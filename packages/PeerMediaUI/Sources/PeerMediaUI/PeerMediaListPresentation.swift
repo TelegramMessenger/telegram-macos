@@ -42,6 +42,7 @@ final class PeerMediaListPresentation {
         let stableVersion: UInt32
         let status: MediaResourceStatus?
         let complete: Bool
+        let needsSave: Bool
         let instantReady: Bool
         let border: Bool
         let corners: Int
@@ -71,7 +72,7 @@ final class PeerMediaListPresentation {
         }
     }
 
-    func record(entries: [PeerMediaSharedEntry], status: (String) -> MediaResourceStatus?, complete: (String) -> Bool, instantReady: (String) -> Bool = { _ in false }, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: PeerMediaProfileColors?, ready: Bool, loading: Bool, provider: String, scrollReset: Int = 0) -> Value {
+    func record(entries: [PeerMediaSharedEntry], status: (String) -> MediaResourceStatus?, complete: (String) -> Bool, needsSave: (String) -> Bool = { _ in false }, instantReady: (String) -> Bool = { _ in false }, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: PeerMediaProfileColors?, ready: Bool, loading: Bool, provider: String, scrollReset: Int = 0) -> Value {
         if lastTheme !== theme || lastProfile != profile {
             revision += 1
             lastTheme = theme
@@ -117,7 +118,7 @@ final class PeerMediaListPresentation {
                 let id = LoomMediaImages.key(message.id)
                 let hasNext = index + 1 < entries.count && entries[index + 1].message != nil
                 let top = type.roundsTop, bottom = type.roundsBottom
-                let signature = RowSignature(stableId: message.stableId, stableVersion: message.stableVersion, status: status(id), complete: complete(id), instantReady: instantReady(id),
+                let signature = RowSignature(stableId: message.stableId, stableVersion: message.stableVersion, status: status(id), complete: complete(id), needsSave: needsSave(id), instantReady: instantReady(id),
                                              border: type.hasBorder && hasNext, corners: (top ? 1 : 0) | (bottom ? 2 : 0), selected: interface.presentation.isSelectedMessageId(message.id),
                                              revision: revision, rowsRevision: rowsRevision)
                 let artworkKey = artworkKey(id)
@@ -126,7 +127,7 @@ final class PeerMediaListPresentation {
                     nextCache[id] = cached
                     return cached.value
                 }
-                var fields = row(message, id: id, status: signature.status, complete: signature.complete, instantReady: signature.instantReady, border: signature.border, interface: interface, theme: theme, profile: profile)
+                var fields = row(message, id: id, status: signature.status, complete: signature.complete, needsSave: signature.needsSave, instantReady: signature.instantReady, border: signature.border, interface: interface, theme: theme, profile: profile)
                 fields["topRadius"] = .int(top ? 20 : 0)
                 fields["bottomRadius"] = .int(bottom ? 20 : 0)
                 let value: Value = .record(fields)
@@ -185,13 +186,14 @@ final class PeerMediaListPresentation {
         message.isCopyProtected() || message.peers[message.id.peerId]?.isCopyProtected(cachedData: interface.presentation.cachedData) == true
     }
 
-    private func row(_ message: Message, id: String, status: MediaResourceStatus?, complete: Bool, instantReady: Bool, border: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: PeerMediaProfileColors?) -> [String: Value] {
+    private func row(_ message: Message, id: String, status: MediaResourceStatus?, complete: Bool, needsSave: Bool, instantReady: Bool, border: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: PeerMediaProfileColors?) -> [String: Value] {
         let file = message.anyMedia as? TelegramMediaFile
         let canSave = file != nil && !copyProtected(message, interface: interface)
         var fields: [String: Value] = [
             "id": .string(id),
             "canSave": .bool(canSave),
             "canFinder": .bool(canSave && complete),
+            "needsSave": .bool(canSave && complete && needsSave),
             "canForward": .bool(canForwardMessage(message, chatInteraction: interface)),
             "canDelete": .bool(canDeleteMessage(message, account: context.account, chatLocation: interface.chatLocation, mode: .history)),
             "selected": .bool(interface.presentation.isSelectedMessageId(message.id)),

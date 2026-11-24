@@ -1160,7 +1160,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             return true
         }
         if parts.count == 3, parts[0] == "richtext", let index = Int(parts[2]),
-           ["media", "file", "finder", "reveal", "transfer"].contains(parts[1]) {
+           ["media", "file", "finder", "save", "reveal", "transfer"].contains(parts[1]) {
             return ChatLoomDrawnRichText.activateMedia(index, action: String(parts[1]), in: self)
         }
         if parts.count == 3, parts[0] == "richtext", parts[1] == "button", let index = Int(parts[2]), let message, let richLayout, let richTheme {

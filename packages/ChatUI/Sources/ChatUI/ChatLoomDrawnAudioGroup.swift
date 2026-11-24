@@ -33,9 +33,10 @@ enum ChatLoomDrawnAudioGroup {
                     let labels = ChatFileLayoutParameters.labels(file: file, presentation: presentation, isIncoming: item.isIncoming, isChatRelated: true, isCopyProtected: parameters.isProtected)
                     if let download = ChatCompactAttachmentItem.text(labels.download, width: width),
                        let finder = ChatCompactAttachmentItem.text(labels.finder, width: width),
+                       let save = ChatCompactAttachmentItem.text(labels.save, width: width),
                        let name = ChatCompactAttachmentItem.prepareFileName(fileName, color: presentation.text, width: width) {
                         ok = drawn.addFile(item, presentation: presentation, name: .prepared(name, presentation.text), fileName: fileName, download: download,
-                                           finder: finder, hasThumb: hasThumb, hasModelPreview: false, size: frame.size, file: file, message: message, live: live)
+                                           finder: finder, save: save, hasThumb: hasThumb, hasModelPreview: false, size: frame.size, file: file, message: message, live: live)
                     } else {
                         ok = false
                     }

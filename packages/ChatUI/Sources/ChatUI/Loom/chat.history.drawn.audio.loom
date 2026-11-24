@@ -159,6 +159,8 @@ component AudioFile(a, v) {
         Image(a.nm).frame(width: a.nw, height: a.nh).offset(x: a.nx, y: a.ny)
         if v.a == "finder" {
             Text(spans: a.ff).margin(leading: a.ax, top: a.ay).onLink { emit("chatAudio", a.id, "finder") }
+        } else if v.a == "save" {
+            Text(spans: a.fs).margin(leading: a.ax, top: a.ay).onLink { emit("chatAudio", a.id, "save") }
         } else if v.a == "download" {
             Text(spans: a.fd).margin(leading: a.ax, top: a.ay).onLink { emit("chatAudio", a.id, "download") }
         } else if v.a == "text" {

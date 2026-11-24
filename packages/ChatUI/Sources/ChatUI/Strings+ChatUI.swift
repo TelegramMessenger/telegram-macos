@@ -1431,6 +1431,7 @@ enum L {
         static func fileStateFetchingOut2(_ p1: String) -> String { Localization.translate(key: "Messages.File.State.FetchingOut_2", hash: 0x68cbde7c07e8851d, [p1]) }
         static var fileStateLocal: String { Localization.translate(key: "Messages.File.State.Local", hash: 0x2ec4353cd9b159ce) }
         static var fileStateRemote: String { Localization.translate(key: "Messages.File.State.Remote", hash: 0x2fe4c3b38ba34f0e) }
+        static var fileStateSave: String { Localization.translate(key: "Messages.File.State.Save", hash: 0xb96de063b8dc0ee6) }
         static var forwardHeader: String { Localization.translate(key: "Messages.ForwardHeader", hash: 0x667d4dfb24e21f10) }
         static var placeholderAnonymous: String { Localization.translate(key: "Messages.Placeholder.Anonymous", hash: 0x15fe4c928c145253) }
         static var placeholderBroadcast: String { Localization.translate(key: "Messages.Placeholder.Broadcast", hash: 0x74aa5e04d2130dc8) }

@@ -38,6 +38,10 @@ enum L {
         static var contextSelect: String { Localization.translate(key: "Message.Context.Select", hash: 0xb5ea8fb04be1be8d) }
     }
 
+    enum messages {
+        static var fileStateSave: String { Localization.translate(key: "Messages.File.State.Save", hash: 0xb96de063b8dc0ee6) }
+    }
+
     enum peer {
         static var mediaSharedFilesEmptyList1: String { Localization.translate(key: "Peer.Media.SharedFilesEmptyList1", hash: 0x49276a01f2f58b7b) }
         static var mediaSharedLinksEmptyList: String { Localization.translate(key: "Peer.Media.SharedLinksEmptyList", hash: 0xe83925cb6c1452e5) }

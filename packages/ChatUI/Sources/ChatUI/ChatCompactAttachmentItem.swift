@@ -43,7 +43,10 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
         let name: LoomHostTextLayout
         let download: ChatHostSelectableText
         let finder: ChatHostSelectableText
+        let save: ChatHostSelectableText
     }
+
+    private weak var audioLive: ChatLoomDrawnAudioLive?
 
     private struct Layout {
         let file: FileLabels?
@@ -510,15 +513,16 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
             let labels = ChatFileLayoutParameters.labels(file: file, presentation: parameters.presentation, isIncoming: isIncoming, isChatRelated: true, isCopyProtected: isCopyProtected)
             guard let download = Self.text(labels.download, width: labelWidth),
                   let finder = Self.text(labels.finder, width: labelWidth),
+                  let save = Self.text(labels.save, width: labelWidth),
                   let uploading = ChatCompactTextLayout.body(labels.uploading, maxWidth: labelWidth),
                   let downloading = ChatCompactTextLayout.body(labels.downloading, maxWidth: labelWidth),
                   let name = Self.prepareFileName(fileName, color: parameters.presentation.text, width: labelWidth) else { return nil }
-            let statusWidth = max(uploading.size.width, downloading.size.width, finder.layoutSize.width) + left
+            let statusWidth = max(uploading.size.width, downloading.size.width, finder.layoutSize.width, save.layoutSize.width) + left
             contentWidth = min(block, max(statusWidth, name.size.width + left, download.layoutSize.width + left))
             dateBelow = !hasThumb && contentWidth < statusWidth + right.width + Geometry.dateGap
             reactionsWidth = block
             duration = nil
-            fileLabels = .init(name: name, download: download, finder: finder)
+            fileLabels = .init(name: name, download: download, finder: finder, save: save)
         }
         if let captionString, listChrome != nil {
             guard let text = captionBody(captionString, width: max(1, contentWidth - ChatHistoryMetrics.defaultContentInnerInset)) else { return nil }
@@ -628,6 +632,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
 
     func audioRow(width: CGFloat, live: ChatLoomDrawnAudioLive?) -> ChatLoomDrawnAudio? {
         guard width == layoutWidth else { return nil }
+        audioLive = live
         var backdrop = self.backdrop
         guard !isBubbled || backdrop != nil else { return nil }
         var fillMode = ChatLoomTextBubble.stretchFill
@@ -665,7 +670,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
         }
         if let labels = layout.file {
             guard drawn.addFile(self, presentation: parameters.presentation, name: .prepared(labels.name, parameters.presentation.text), fileName: fileName, download: labels.download,
-                                finder: labels.finder, hasThumb: hasThumb, hasModelPreview: false, size: layout.content.size,
+                                finder: labels.finder, save: labels.save, hasThumb: hasThumb, hasModelPreview: false, size: layout.content.size,
                                 file: file, message: attachment, live: live) else { return nil }
         } else if let voice = parameters.voice, let duration = layout.duration {
             guard drawn.addVoice(scale: presentation.scaleFactor, presentation: parameters.presentation, waveform: voice.waveform,
@@ -728,6 +733,17 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
             actions.append(NSAccessibilityCustomAction(name: L.voiceOver.messageContextReply) { [weak self] in
                 self?.historyRowActions.reply() ?? false
             })
+        }
+        if layout.file != nil, !isCopyProtected, let needsSave = audioLive?.localFileNeedsSave(message: attachment.id, file: file) {
+            actions.insert(NSAccessibilityCustomAction(name: needsSave ? L.messages.fileStateSave : L.messages.fileStateLocal) { [weak self] in
+                guard let self, self.audioLive?.localFileNeedsSave(message: self.attachment.id, file: self.file) == needsSave else { return false }
+                if needsSave {
+                    saveToDownloadFolder(self.file, messageId: self.attachment.id, account: self.context.account, window: self.context.window)
+                } else {
+                    showInFinder(self.file, account: self.context.account)
+                }
+                return true
+            }, at: 0)
         }
         return actions
     }
