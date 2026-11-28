@@ -49,21 +49,31 @@ func focusAccountCatalog(transaction: Transaction, accountId: Int64, filters: [C
     let chats = peers.values.map { entry in
         FocusCatalogChat(id: FocusChatIdentifier(accountId: accountId, peerId: entry.peer.id.toInt64()), title: focusChatTitle(entry.peer, transaction: transaction), isArchived: entry.groupId == Namespaces.PeerGroup.archive, telegramChatId: focusTelegramChatId(entry.peer.id))
     }.sorted { $0.id.peerId < $1.id.peerId }
-    lazy var folderStates: [FocusFolderChatState] = {
-        let globalSettings = transaction.getGlobalNotificationSettings()
-        return peers.values.map { entry in
-            FocusFolderChatState(transaction: transaction, peer: entry.peer, groupId: entry.groupId, globalSettings: globalSettings)
-        }
-    }()
-    let folders = filters.map { filter -> FocusCatalogFolder in
-        let peerIds: Set<Int64>
-        if let predicate = chatListFilterPredicate(for: filter, communityCategories: communityCategories) {
-            let members = folderStates.lazy.filter { $0.belongs(to: predicate, transaction: transaction) }
-            peerIds = Set(members.map { $0.peer.id.toInt64() })
-        } else {
-            peerIds = Set(chats.lazy.map { $0.id.peerId })
-        }
-        return FocusCatalogFolder(id: FocusFolderIdentifier(accountId: accountId, folderId: filter.id), title: filter.title, peerIds: peerIds)
-    }.sorted { $0.id.folderId < $1.id.folderId }
+    let folders = focusCatalogFolders(transaction: transaction, accountId: accountId, peers: peers, filters: filters, communityCategories: communityCategories)
     return FocusFilterCatalog(chats: chats, folders: folders)
+}
+
+private func focusCatalogFolders(transaction: Transaction, accountId: Int64, peers: [PeerId: (peer: Peer, groupId: PeerGroupId)], filters: [ChatListFilter], communityCategories: [PeerId: ChatListFilterPeerCategories]) -> [FocusCatalogFolder] {
+    var members = Array(repeating: Set<Int64>(), count: filters.count)
+    var dynamicFolders: [(index: Int, predicate: ChatListFilterPredicate)] = []
+    lazy var allPeerIds = Set(peers.keys.lazy.map { $0.toInt64() })
+    for (index, filter) in filters.enumerated() {
+        if let predicate = chatListFilterPredicate(for: filter, communityCategories: communityCategories) {
+            dynamicFolders.append((index, predicate))
+        } else {
+            members[index] = allPeerIds
+        }
+    }
+    if !dynamicFolders.isEmpty {
+        let globalSettings = transaction.getGlobalNotificationSettings()
+        for entry in peers.values {
+            var state = FocusFolderChatState(transaction: transaction, peer: entry.peer, groupId: entry.groupId, globalSettings: globalSettings)
+            for folder in dynamicFolders where state.belongs(to: folder.predicate) {
+                members[folder.index].insert(entry.peer.id.toInt64())
+            }
+        }
+    }
+    return zip(filters, members).map { filter, peerIds in
+        FocusCatalogFolder(id: FocusFolderIdentifier(accountId: accountId, folderId: filter.id), title: filter.title, peerIds: peerIds)
+    }.sorted { $0.id.folderId < $1.id.folderId }
 }

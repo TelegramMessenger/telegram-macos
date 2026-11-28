@@ -97,7 +97,7 @@ struct FocusFolderChatState {
         self.groupId = groupId
     }
 
-    func belongs(to predicate: ChatListFilterPredicate?, transaction: Transaction) -> Bool {
+    mutating func belongs(to predicate: ChatListFilterPredicate?) -> Bool {
         predicate?.includes(peer) ?? true
     }
 }

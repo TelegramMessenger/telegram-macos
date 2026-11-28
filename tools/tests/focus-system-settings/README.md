@@ -21,13 +21,22 @@ Apple documents Focus app-context invalidation for system behavior such as
 notification filtering. We found no public API for withdrawing labels from an
 open Focus editor. The tests keep checking this boundary on the runner's OS.
 
-On macOS 26.7.2 with Xcode 26.6, two of the previous seven cases passed.
-They covered unlocked selection/search and locked access with unlock recovery. All three
-open pickers and the editor with existing selections retained fixture data after
-locking. The remaining case saved the filter, then timed out querying the saved
-row after lock and before relaunch. That run did not establish whether the
-locked summary exposed data or whether selections survived relaunch.
-[Workflow run 46188607795](https://github.com/zkelo/telegram-macos/actions/runs/46188607795)
+On macOS 26.7.2 with Xcode 26.6, three of eight cases passed. Unlocked
+selection/search and unlock recovery worked. The saved summary contained no
+fixture name or ID ten seconds after locking. All three open pickers and the
+open editor with existing selections retained fixture data after locking.
+
+The persistence case saved the filter, restarted System Settings and reopened
+the same filter after unlocking the host. Each parameter reported one selected
+item, but the accessibility tree contained three empty rows. The screenshot
+confirmed a blank account row. At that point App Intents logged a query
+retrieval failure and unregistered entity identifiers while the extension's
+connection to `com.apple.linkd.autoShortcut` was interrupted. The log redacts
+the identifiers. It leaves the cause of the registration failure and the
+contents of the saved identifiers undetermined. Repeating this case with a
+distribution-signed app would distinguish behavior of that build from the
+ad-hoc fixture.
+[Workflow run 46190283811](https://github.com/zkelo/telegram-macos/actions/runs/46190283811)
 
 The fixture host embeds the production FocusIntents extension built from the
 production target. Its storage, admission, queries, entity displays and intent
@@ -51,3 +60,9 @@ uploads logs and an `.xcresult` bundle with screenshots and accessibility trees
 for seven days; these show whether a failure is in setup, UI navigation or the
 actual behavior being tested. Existing native unit/regression jobs remain
 independent.
+
+If the persistence test reaches the reopen step, `restore-registration.log`
+collects linkd and sandbox messages from two seconds before the click through
+25 seconds after it. Entries must identify the synthetic app by bundle ID,
+host name or a process ID observed for the fixture during that interval.
+macOS may redact or omit daemon messages.

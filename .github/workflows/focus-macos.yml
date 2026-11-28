@@ -43,10 +43,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: focus-macos-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
   full-build-request:
     name: Check full build request
@@ -79,6 +75,9 @@ jobs:
           fi
 
   full-app-build:
+    concurrency:
+      group: focus-full-app-${{ github.event.pull_request.head.sha || github.sha }}
+      cancel-in-progress: true
     name: Full unsigned Telegram Debug build
     needs: full-build-request
     if: needs.full-build-request.outputs.enabled == 'true'
@@ -145,6 +144,9 @@ jobs:
           retention-days: 7
 
   native-tests:
+    concurrency:
+      group: focus-native-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     name: Focus native tests (macOS)
     runs-on: macos-26
     timeout-minutes: 30
@@ -217,6 +219,9 @@ jobs:
           retention-days: 7
 
   extension-build:
+    concurrency:
+      group: focus-extension-${{ matrix.configuration }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     name: Focus extension ${{ matrix.configuration }} (macOS)
     runs-on: macos-26
     timeout-minutes: 30

@@ -184,6 +184,8 @@ final class Transaction {
     var pendingMentionCount: Int32 = 0
     private(set) var requestedPeers: [PeerId] = []
     private(set) var folderStateReads = 0
+    private(set) var tagReads = 0
+    private(set) var actionReads = 0
 
     init(peer: Peer) { self.peer = peer }
 
@@ -226,12 +228,16 @@ __TRANSACTION_UNREAD__
     }
 
     func getMessageTagSummary(peerId: PeerId, threadId: Int64?, tagMask: MessageTags, namespace: MessageId.Namespace, customTag: Data?) -> MessageHistoryTagNamespaceSummary? {
-        precondition(peer?.id == peerId && threadId == nil && tagMask == .unseenPersonalMessage && namespace == Namespaces.Message.Cloud && customTag == nil)
+        precondition(peer?.id == peerId && threadId == nil && customTag == nil)
+        tagReads += 1
+        guard tagMask == .unseenPersonalMessage, namespace == Namespaces.Message.Cloud else { return nil }
         return MessageHistoryTagNamespaceSummary(count: mentionCount)
     }
 
     func getPendingMessageActionsSummary(peerId: PeerId, type: PendingMessageActionType, namespace: MessageId.Namespace) -> Int32? {
-        precondition(peer?.id == peerId && type == .consumeUnseenPersonalMessage && namespace == Namespaces.Message.Cloud)
+        precondition(peer?.id == peerId)
+        actionReads += 1
+        guard type == .consumeUnseenPersonalMessage, namespace == Namespaces.Message.Cloud else { return nil }
         return pendingMentionCount
     }
 }
@@ -379,8 +385,67 @@ private enum Tests {
         print("PASS All Chats includes archived peers without folder-state reads and preserves live unread membership")
     }
 
+    static func testSharedFolderSummary() {
+        var unread = ChatListFilterData()
+        unread.excludeRead = true
+        var unmuted = ChatListFilterData()
+        unmuted.excludeMuted = true
+        let secret = TelegramSecretChat(7, associatedId: peer.id.toInt64())
+        func check(mentions: Int32, pending: Int32, pinned: Bool, matches: Bool) {
+            let transaction = Transaction(peer: secret)
+            transaction.mentionCount = mentions
+            transaction.pendingMentionCount = pending
+            transaction.mutedPeers[peer.id] = true
+            let filters = [unread, unmuted, unread].enumerated().map { index, filter in
+                var data = filter
+                if pinned { data.includePeers.pinnedPeers = [secret.id] }
+                return ChatListFilter(id: Int32(index + 4), title: "Folder", data: data)
+            }
+            let ids = filters.map { FocusFolderIdentifier(accountId: account, folderId: $0.id) }
+            let selected = FocusFilterConfiguration(accountIds: [account], folderIds: Set(ids))
+            let chat = FocusChatIdentifier(accountId: account, peerId: secret.id.toInt64())
+            let expected = ids.map { FocusCatalogFolder(id: $0, title: "Folder", peerIds: matches ? [chat.peerId] : []) }
+            let catalog = focusAccountCatalog(transaction: transaction, accountId: account, filters: filters, communityCategories: [:])
+            let reads = pinned ? 0 : 1
+            precondition(catalog.folders == expected && transaction.tagReads == reads && transaction.actionReads == reads)
+            let live = focusNotificationPolicy(transaction: transaction, request: .init(chat: chat, configuration: selected, filters: filters, communityCategories: [:]))
+            precondition(live.catalog.folders == expected && live.includes(accountId: account, peerId: chat.peerId, effect: .notifications) == matches)
+            precondition(transaction.tagReads == 2 * reads && transaction.actionReads == 2 * reads)
+        }
+        check(mentions: 2, pending: 1, pinned: false, matches: true)
+        check(mentions: 2, pending: 2, pinned: false, matches: false)
+        check(mentions: 0, pending: 0, pinned: true, matches: true)
+        print("PASS catalog and delivery each read one summary pair per peer and transaction across three folders; pins read none")
+    }
+
+    static func testDistinctSummaryCalculations() {
+        func calculation(tag: MessageTags = .unseenPersonalMessage, tagNamespace: Int32 = 0, action: PendingMessageActionType = .consumeUnseenPersonalMessage, actionNamespace: Int32 = 0) -> ChatListMessageTagSummaryResultCalculation {
+            .init(addCount: .init(tag: tag, namespace: tagNamespace), subtractCount: .init(type: action, namespace: actionNamespace))
+        }
+        let changes = [
+            calculation(tag: MessageTags(rawValue: 2)), calculation(tagNamespace: 1),
+            calculation(action: PendingMessageActionType(rawValue: 2)), calculation(actionNamespace: 1)
+        ]
+        for changed in changes {
+            let transaction = Transaction(peer: peer)
+            transaction.mentionCount = 1
+            transaction.pendingMentionCount = 1
+            var state = FocusFolderChatState(transaction: transaction, peer: peer, groupId: .root, globalSettings: transaction.getGlobalNotificationSettings())
+            var predicate = ChatListFilterPredicate(includePeerIds: [], excludePeerIds: [], pinnedPeerIds: [], messageTagSummary: calculation(), includeAdditionalPeerGroupIds: [], include: { _, _, _, _, summary in summary == true })
+            precondition(!state.belongs(to: predicate))
+            predicate.messageTagSummary = changed
+            let hasRemaining = changed.subtractCount.type != .consumeUnseenPersonalMessage || changed.subtractCount.namespace != Namespaces.Message.Cloud
+            precondition(state.belongs(to: predicate) == hasRemaining)
+            precondition(state.belongs(to: predicate) == hasRemaining)
+            precondition(transaction.tagReads == 2 && transaction.actionReads == 2)
+        }
+        print("PASS a change to any summary component fetches the new counts")
+    }
+
     static func main() {
         testCatalogFolderStateReads()
+        testSharedFolderSummary()
+        testDistinctSummaryCalculations()
         let transaction = Transaction(peer: peer)
         var unreadFolder = ChatListFilterData()
         unreadFolder.excludeRead = true

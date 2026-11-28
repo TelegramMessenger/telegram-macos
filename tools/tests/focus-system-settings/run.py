@@ -1,8 +1,10 @@
 import argparse
+from datetime import datetime
 import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import subprocess
 
@@ -66,6 +68,32 @@ def collect_diagnostics(output, manifest):
     command(['/usr/bin/log', 'show', '--last', '15m', '--style', 'compact', '--predicate',
              'process == "Telegram Focus CI" OR process == "Telegram Focus Filters"'],
             output / 'extension-system.log', check=False)
+    collect_restore_diagnostics(output, manifest['bundle_id'])
+
+
+def collect_restore_diagnostics(output, bundle_id):
+    ui_log = output / 'ui-tests.log'
+    if not ui_log.is_file():
+        return
+    marker = re.search(r'^FOCUS_UI_RESTORE_EPOCH (\d+)$', ui_log.read_text(), re.MULTILINE)
+    if marker is None:
+        return
+    epoch = int(marker[1])
+    start, end = [datetime.fromtimestamp(epoch + offset).strftime('%Y-%m-%d %H:%M:%S') for offset in (-2, 25)]
+    processes = re.compile(r'^\d{4}-\d{2}-\d{2} \S+\s+\S+\s+Telegram Focus (?:CI|Filters)\[(\d+):')
+    pids = set()
+    for line in (output / 'extension-system.log').read_text().splitlines():
+        match = processes.match(line) if start <= line[:19] < end else None
+        if match:
+            pids.add(match[1])
+    fixture_terms = [f'eventMessage CONTAINS[c] {json.dumps(bundle_id)}', 'eventMessage CONTAINS "Telegram Focus CI"']
+    if pids:
+        ids = '(' + '|'.join(sorted(pids)) + ')'
+        fixture_terms.append(f'eventMessage MATCHES[c] ".*(pid[ =:]+{ids}([^0-9].*|$)|[(]{ids}[)].*)"')
+    daemon = '(process == "linkd" OR process == "sandboxd" OR (process == "kernel" AND eventMessage CONTAINS[c] "Sandbox:"))'
+    predicate = daemon + ' AND (' + ' OR '.join(fixture_terms) + ')'
+    command(['/usr/bin/log', 'show', '--start', start, '--end', end, '--style', 'compact',
+             '--info', '--debug', '--predicate', predicate], output / 'restore-registration.log', check=False)
 
 
 def main():

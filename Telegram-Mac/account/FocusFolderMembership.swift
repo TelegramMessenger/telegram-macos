@@ -2,13 +2,16 @@ import Postbox
 import TelegramCore
 
 struct FocusFolderChatState {
-    let peer: Peer
+    private let transaction: Transaction
+    private let peer: Peer
     private let groupId: PeerGroupId
     private let isMuted: Bool
     private let isUnread: Bool
     private let isContact: Bool
+    private var lastSummary: (calculation: ChatListMessageTagSummaryResultCalculation, hasRemaining: Bool)?
 
     init(transaction: Transaction, peer: Peer, groupId: PeerGroupId, globalSettings: PostboxGlobalNotificationSettings) {
+        self.transaction = transaction
         self.peer = peer
         self.groupId = groupId
         let notificationSettingsPeerId = peer.notificationSettingsPeerId ?? peer.id
@@ -26,18 +29,31 @@ struct FocusFolderChatState {
         self.init(transaction: transaction, peer: peer, groupId: groupId, globalSettings: transaction.getGlobalNotificationSettings())
     }
 
-    func belongs(to predicate: ChatListFilterPredicate?, transaction: Transaction) -> Bool {
+    mutating func belongs(to predicate: ChatListFilterPredicate?) -> Bool {
         guard let predicate = predicate else { return true }
         if predicate.pinnedPeerIds.contains(peer.id) {
             return true
         }
-        return predicate.includes(peer: peer, groupId: groupId, isRemovedFromTotalUnreadCount: isMuted, isUnread: isUnread, isContact: isContact, messageTagSummaryResult: messageTagSummary(predicate.messageTagSummary, transaction: transaction))
+        let hasRemaining = messageTagSummary(predicate.messageTagSummary)
+        return predicate.includes(peer: peer, groupId: groupId, isRemovedFromTotalUnreadCount: isMuted, isUnread: isUnread, isContact: isContact, messageTagSummaryResult: hasRemaining)
     }
 
-    private func messageTagSummary(_ calculation: ChatListMessageTagSummaryResultCalculation?, transaction: Transaction) -> Bool? {
-        guard let calculation = calculation else { return nil }
+    private mutating func messageTagSummary(_ calculation: ChatListMessageTagSummaryResultCalculation?) -> Bool? {
+        guard let calculation else { return nil }
+        if let lastSummary, lastSummary.calculation.readsSameCounts(as: calculation) {
+            return lastSummary.hasRemaining
+        }
         let addCount = transaction.getMessageTagSummary(peerId: peer.id, threadId: nil, tagMask: calculation.addCount.tag, namespace: calculation.addCount.namespace, customTag: nil)?.count ?? 0
         let subtractCount = transaction.getPendingMessageActionsSummary(peerId: peer.id, type: calculation.subtractCount.type, namespace: calculation.subtractCount.namespace) ?? 0
-        return addCount - subtractCount > 0
+        let hasRemaining = addCount - subtractCount > 0
+        lastSummary = (calculation, hasRemaining)
+        return hasRemaining
+    }
+}
+
+private extension ChatListMessageTagSummaryResultCalculation {
+    func readsSameCounts(as other: Self) -> Bool {
+        addCount.tag == other.addCount.tag && addCount.namespace == other.addCount.namespace
+            && subtractCount.type == other.subtractCount.type && subtractCount.namespace == other.subtractCount.namespace
     }
 }

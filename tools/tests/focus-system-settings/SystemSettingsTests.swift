@@ -106,6 +106,7 @@ final class SystemSettingsTests: XCTestCase {
         openFixtureFocus(name)
         XCTAssertTrue(savedFilterButton.waitForExistence(timeout: 15), settings.debugDescription)
         print("FOCUS_UI_STEP Reopening saved filter in \(name)")
+        print("FOCUS_UI_RESTORE_EPOCH \(Int(Date().timeIntervalSince1970))")
         savedFilterButton.click()
         for parameter in parameters {
             assertSelectedItem(try XCTUnwrap(titles[parameter]), for: parameter)
