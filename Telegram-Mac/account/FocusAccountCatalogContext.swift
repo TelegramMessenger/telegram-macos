@@ -13,7 +13,7 @@ private struct FocusCatalogSnapshotInput {
 final class FocusAccountCatalogContext {
     let account: Account
     var title: String
-    var catalog = FocusFilterCatalog()
+    private(set) var catalog: FocusFilterCatalog?
 
     private let queue: Queue
     private let updated: () -> Void

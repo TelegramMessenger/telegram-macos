@@ -129,10 +129,52 @@ struct MessageHistoryTagNamespaceSummary {
     let count: Int32
 }
 
+private struct UnreadSeed {
+    struct UnreadMode { let value: Bool }
+    let isThreadBased: Bool
+    func peerSummaryIsThreadBased(_ peer: Peer, _ associated: Peer?) -> UnreadMode { UnreadMode(value: isThreadBased) }
+    func decodeDisplayPeerAsRegularChat(_ cached: Bool) -> Bool { cached }
+}
+
+private struct PostboxImpl {
+    struct Threads {
+        struct Summary { let effectiveUnreadCount: Int32 }
+        let summary: (PeerId) -> Summary?
+        func get(peerId: PeerId) -> Summary? { summary(peerId) }
+    }
+    struct ReadStates {
+        let getCombinedState: (PeerId) -> CombinedPeerReadState?
+    }
+    let seedConfiguration: UnreadSeed
+    let peerTable: [PeerId: Peer]
+    let cachedPeerDataTable: [PeerId: Bool]
+    let peerThreadsSummaryTable: Threads
+    let readStateTable: ReadStates
+}
+
+private extension Dictionary {
+    func get(_ key: Key) -> Value? { self[key] }
+}
+
+private __POSTBOX_UNREAD__
+
 final class Transaction {
+    private let disposed = false
+    private var postbox: PostboxImpl? {
+        guard let peer else { return nil }
+        folderStateReads += 1
+        return PostboxImpl(
+            seedConfiguration: UnreadSeed(isThreadBased: isForum),
+            peerTable: [peer.id: peer],
+            cachedPeerDataTable: [peer.id: displayForumAsRegularChat],
+            peerThreadsSummaryTable: .init(summary: { _ in self.forumUnreadCount.map { .init(effectiveUnreadCount: $0) } }),
+            readStateTable: .init(getCombinedState: getCombinedPeerReadState)
+        )
+    }
     var peer: Peer?
     var groupId: PeerGroupId? = .root
     var isUnread = false
+    var isForum = false
     var forumUnreadCount: Int32?
     var displayForumAsRegularChat = false
     var contactPeerIds: Set<PeerId> = []
@@ -156,23 +198,12 @@ final class Transaction {
     }
 
     func getChatListPeers(groupId: PeerGroupId, filterPredicate: ChatListFilterPredicate?, additionalFilter: ((Peer) -> Bool)?) -> [Peer] {
+        precondition(filterPredicate == nil && additionalFilter == nil)
         guard self.groupId == groupId, let peer else { return [] }
-        if let predicate = filterPredicate {
-            let isMuted = resolvedIsRemovedFromTotalUnreadCount(globalSettings: getGlobalNotificationSettings(), peer: peer, peerSettings: getPeerNotificationSettings(id: peer.id))
-            let tagSummary: Bool? = predicate.messageTagSummary == nil ? nil : mentionCount > pendingMentionCount
-            let included = predicate.pinnedPeerIds.contains(peer.id) || predicate.includes(peer: peer, groupId: groupId, isRemovedFromTotalUnreadCount: isMuted, isUnread: isUnread, isContact: isPeerContact(peerId: peer.id), messageTagSummaryResult: tagSummary)
-            guard included else { return [] }
-        }
-        return additionalFilter?(peer) == false ? [] : [peer]
+        return [peer]
     }
 
-    func isChatListPeerUnread(_ peer: Peer) -> Bool {
-        folderStateReads += 1
-        if let forumUnreadCount, !displayForumAsRegularChat {
-            return forumUnreadCount > 0
-        }
-        return isUnread
-    }
+__TRANSACTION_UNREAD__
 
     func getCombinedPeerReadState(_ peerId: PeerId) -> CombinedPeerReadState? {
         precondition(peer?.id == peerId)
@@ -205,7 +236,7 @@ final class Transaction {
     }
 }
 
-func focusCatalogTitle(_ peer: Peer) -> String { String(peer.id.toInt64()) }
+func focusChatTitle(_ peer: Peer, transaction: Transaction) -> String { String(peer.id.toInt64()) }
 func focusTelegramChatId(_ peerId: PeerId) -> Int64? { peerId.toInt64() }
 
 __FOLDER_MEMBERSHIP__
@@ -353,6 +384,7 @@ private enum Tests {
         let transaction = Transaction(peer: peer)
         var unreadFolder = ChatListFilterData()
         unreadFolder.excludeRead = true
+        transaction.isForum = true
         transaction.forumUnreadCount = 1
         transaction.isUnread = false
         assertMembership(true, transaction: transaction, data: unreadFolder)
@@ -363,6 +395,8 @@ private enum Tests {
         assertMembership(true, transaction: transaction, data: unreadFolder)
         transaction.forumUnreadCount = nil
         transaction.displayForumAsRegularChat = false
+        assertMembership(false, transaction: transaction, data: unreadFolder)
+        transaction.isForum = false
         transaction.isUnread = false
         print("PASS forum topic counts drive catalog and delivery, with regular-chat fallback")
         for mode in [FocusFilterMode.allowSelected, .excludeSelected] {

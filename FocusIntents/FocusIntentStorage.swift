@@ -19,21 +19,21 @@ enum FocusIntentStorage {
         return try FocusFilterStorageLocation.resolve(appGroupIdentifier: group, buildSource: source)
     }
 
-    private static let catalogAccess = FocusIntentCatalogAccess {
+    private static let catalogAccess = FocusIntentResource<() -> FocusCatalogAccessState> {
         let location = try resolveLocation()
-        let reader = try FocusCatalogAccessReader(storageDirectory: location.directory, extensionBundle: .main)
+        let reader = try FocusCatalogAccessReader(storageDirectory: location.catalogAccessDirectory, extensionBundle: .main)
         return { reader.state }
     }
 
     static var catalogAccessState: FocusCatalogAccessState {
-        catalogAccess.state
+        (try? catalogAccess.get()()) ?? .unavailable
     }
 
     static var isCatalogAccessible: Bool {
         catalogAccessState == .accessible
     }
 
-    private static let repository: Result<any FocusFilterRepository, Error> = Result {
+    private static let repository = FocusIntentResource<any FocusFilterRepository> {
         FocusFilterStore(location: try resolveLocation(), onReadFailure: logReadFailure)
     }
 
@@ -76,25 +76,21 @@ enum FocusStorageError: LocalizedError {
     }
 }
 
-final class FocusIntentCatalogAccess {
+final class FocusIntentResource<Value> {
     private let lock = NSLock()
-    private let makeReader: () throws -> () -> FocusCatalogAccessState
-    private var readState: (() -> FocusCatalogAccessState)?
+    private let create: () throws -> Value
+    private var cached: Value?
 
-    init(makeReader: @escaping () throws -> () -> FocusCatalogAccessState) {
-        self.makeReader = makeReader
+    init(_ create: @escaping () throws -> Value) {
+        self.create = create
     }
 
-    var state: FocusCatalogAccessState {
+    func get() throws -> Value {
         lock.lock()
         defer { lock.unlock() }
-        if readState == nil {
-            do {
-                readState = try makeReader()
-            } catch {
-                return .unavailable
-            }
-        }
-        return readState?() ?? .unavailable
+        if let cached { return cached }
+        let value = try create()
+        cached = value
+        return value
     }
 }

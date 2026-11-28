@@ -92,20 +92,35 @@ final class FocusExtensionInstallationTests: XCTestCase {
         XCTAssertFalse(installation.isCurrent(try XCTUnwrap(installation.snapshot())))
     }
 
-    func testMissingFilesYieldNoDecisionAndInitialIncompleteInstallRecovers() throws {
+    func testHostVisibilityChangesAloneDoNotRetireTheExtension() throws {
         let fixture = try makeInstallation()
         let info = fixture.app.appendingPathComponent("Contents/Info.plist")
         let original = try Data(contentsOf: info)
         try FileManager.default.removeItem(at: info)
         let installation = try XCTUnwrap(FocusExtensionInstallation(bundleURL: fixture.bundle, executableURL: fixture.executable, loadedUUID: firstUUID))
-        XCTAssertNil(installation.initial)
-        XCTAssertNil(installation.snapshot())
+        XCTAssertTrue(installation.isCurrent(try XCTUnwrap(installation.snapshot())))
         try original.write(to: info)
         let restored = try XCTUnwrap(installation.snapshot())
         XCTAssertTrue(installation.isCurrent(restored))
         XCTAssertEqual(installation.initial, restored)
+        let hidden = directory.appendingPathComponent("HiddenInfo.plist")
+        try FileManager.default.moveItem(at: info, to: hidden)
+        XCTAssertTrue(installation.isCurrent(try XCTUnwrap(installation.snapshot())))
+        try original.write(to: info)
+        XCTAssertFalse(installation.isCurrent(try XCTUnwrap(installation.snapshot())))
+    }
+
+    func testIncompleteExtensionRecoversAndThenDetectsReplacementWithoutHostFiles() throws {
+        let fixture = try makeInstallation()
+        try FileManager.default.removeItem(at: fixture.app.appendingPathComponent("Contents/Info.plist"))
         try FileManager.default.removeItem(at: fixture.executable)
+        let installation = try XCTUnwrap(FocusExtensionInstallation(bundleURL: fixture.bundle, executableURL: fixture.executable, loadedUUID: firstUUID))
+        XCTAssertNil(installation.initial)
         XCTAssertNil(installation.snapshot())
+        try thin(firstUUID).write(to: fixture.executable)
+        XCTAssertTrue(installation.isCurrent(try XCTUnwrap(installation.snapshot())))
+        try thin(secondUUID).write(to: fixture.executable, options: .atomic)
+        XCTAssertFalse(installation.isCurrent(try XCTUnwrap(installation.snapshot())))
     }
 
     func testCatalogSnapshotDoesNotRequireHostMetadata() throws {

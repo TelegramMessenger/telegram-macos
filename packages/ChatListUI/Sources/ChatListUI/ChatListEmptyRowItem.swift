@@ -57,7 +57,7 @@ public class ChatListEmptyRowItem: TableRowItem {
     
     var text: String {
         if case .filter = filter {
-            return hiddenByFocus ? chatListFocusEmptyText() : strings().chatListFilterEmpty
+            return hiddenByFocus ? chatListFocusEmptyText() : chatListEmptyFolderText()
         }
         switch mode {
         case .forum:
@@ -67,13 +67,19 @@ public class ChatListEmptyRowItem: TableRowItem {
         }
     }
 
+    fileprivate func attributedText(linkAttribute: @escaping (String) -> (String, Any)?) -> NSAttributedString {
+        let attributes = MarkdownAttributes(
+            body: MarkdownAttributeSet(font: .normal(.title), textColor: theme.colors.text),
+            bold: MarkdownAttributeSet(font: .medium(.title), textColor: theme.colors.text),
+            link: MarkdownAttributeSet(font: .normal(.title), textColor: theme.colors.link),
+            linkAttribute: linkAttribute
+        )
+        return parseMarkdownIntoAttributedString(text, attributes: attributes).detectBold(with: .medium(.title))
+    }
+
     public override var accessibilityLabel: String? {
-        if shouldHideContent {
-            return nil
-        }
-        return parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.title), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .medium(.title), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .normal(.title), textColor: theme.colors.link), linkAttribute: { _ in
-            return nil
-        })).string
+        guard !shouldHideContent else { return nil }
+        return attributedText { _ in nil }.string
     }
     
     public override var accessibilityIsSpacer: Bool {
@@ -228,17 +234,14 @@ private class ChatListEmptyRowView : TableRowView {
         }
         
         
-        let attr = parseMarkdownIntoAttributedString(item.text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.title), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .medium(.title), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .normal(.title), textColor: theme.colors.link), linkAttribute: { [weak item] contents in
+        let attr = item.attributedText { [weak item] contents in
             return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink(contents, { [weak item] value in
                 if value == "filter", let filter = item?.filter {
                     item?.openFilterSettings(filter)
                 }
                
             }))
-        })).mutableCopy() as! NSMutableAttributedString
-        
-        
-        attr.detectBoldColorInString(with: .medium(.title))
+        }
         
         let layout = TextViewLayout(attr, alignment: .center)
 

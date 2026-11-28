@@ -1,10 +1,13 @@
 import Foundation
 
 public struct FocusFilterStorageLocation: Equatable {
+    public static let runtimeDirectoryName = "FocusRuntime"
+    public let catalogAccessDirectory: URL
     public let directory: URL
     public let notificationName: String
 
     public init(container: URL, appGroupIdentifier: String, buildChannel: String) {
+        catalogAccessDirectory = container.appendingPathComponent(Self.runtimeDirectoryName, isDirectory: true).appendingPathComponent(buildChannel, isDirectory: true)
         directory = container.appendingPathComponent(buildChannel, isDirectory: true).appendingPathComponent("FocusFilters", isDirectory: true)
         notificationName = "\(appGroupIdentifier).FocusFilters.\(buildChannel)"
     }

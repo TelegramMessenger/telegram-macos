@@ -21,5 +21,6 @@ Coverage includes:
 - The baseline uses the selected folder and its initial page independently of the currently displayed page.
 - Live baseline membership and loading changes refresh the reason without restarting the filtered query; disabling Focus restores the unfiltered folder.
 - Actual bundled Russian/English strings follow the application language, custom-language fallback and downloaded translation priority.
+- The production `ChatListEmptyRowItem.accessibilityLabel` getter runs with AppKit and the real TGUIKit Markdown parser. In English and Russian it distinguishes an empty folder from one hidden by Focus, reads the edit-link label without formatting characters and omits hidden or minimized content. The row uses lightweight table, context and theme dependencies.
 
-This isolated check does not render the row or exercise the full Postbox database, signed application, VoiceOver or live system Focus settings. Verify the visible message and accessibility text after rebuilding the application.
+Rendering the row, navigating to it with VoiceOver and capturing the signed application require a separate check with a Telegram account. The isolated check does not run the full Postbox database or the system Focus editor.

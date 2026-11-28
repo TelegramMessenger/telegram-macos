@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 func require(_ condition: @autoclosure () -> Bool, _ message: String) {
     if !condition() {
@@ -14,7 +17,11 @@ final class AccessEvents {
 
 func makeState(verified: Bool = true) -> (LockStateHarness, AccessEvents) {
     let events = AccessEvents()
-    return (LockStateHarness(initialUnlockVerified: verified, catalogAccessUpdated: events.record), events)
+    let state = LockStateHarness(initialUnlockVerified: verified, catalogAccessUpdated: events.record)
+    state.updateCatalogAccounts(active: [17])
+    state.updateCatalogAccounts(published: [17])
+    _ = state.observeScreenLock(false)
+    return (state, events)
 }
 
 func request(_ id: UUID, _ locked: Bool) -> PasscodeLockRequest {
@@ -34,7 +41,7 @@ func testUnverifiedStartup() {
 
 func testVerifiedStartup() {
     let (_, events) = makeState()
-    require(events.values == [false, true], "Only explicit verified startup may grant access")
+    require(!events.values.dropLast().contains(true) && events.latest, "Only explicit verified startup may grant access")
 }
 
 func testDelayedLockAndSettings() {
@@ -117,7 +124,87 @@ func testCallbackRevocationOrder() {
     require(observed == [false], "Catalog access must revoke before existing UI callbacks")
 }
 
+func testCurrentConsoleEvidence() {
+    let active = [kCGSessionOnConsoleKey: true, kCGSessionLoginDoneKey: true]
+    require(screenLockState(session: nil) { false } == nil, "Missing session is unknown")
+    require(screenLockState(session: [:]) { false } == nil, "Incomplete session is unknown")
+    require(screenLockState(session: active) { nil } == nil, "Missing lock evidence cannot grant")
+    require(screenLockState(session: active) { true } == true, "Initially locked console")
+    require(screenLockState(session: active) { false } == false, "Confirmed unlocked console")
+    require(screenLockState(session: active.merging(["CGSSessionScreenIsLocked": true]) { _, b in b }) { false } == true, "Session lock takes priority")
+    require(screenLockState(session: [kCGSessionOnConsoleKey: false, kCGSessionLoginDoneKey: true]) { false } == true, "Inactive GUI session denies")
+    require(screenLockState(session: [kCGSessionOnConsoleKey: true, kCGSessionLoginDoneKey: false]) { false } == true, "Incomplete login denies")
+
+    let states = [false, true].flatMap { screen in
+        [false, true].map { LockNotificationsData(screenLock: screen, passcodeLock: $0) }
+    }
+    for (index, lhs) in states.enumerated() {
+        for (other, rhs) in states.enumerated() {
+            require((lhs == rhs) == (index == other), "Equality must compare both lock flags")
+        }
+    }
+}
+
+func testColdScreenSnapshot() {
+    let events = AccessEvents()
+    let state = LockStateHarness(initialUnlockVerified: true, catalogAccessUpdated: events.record)
+    state.updateCatalogAccounts(active: [17])
+    state.updateCatalogAccounts(published: [17])
+    require(!events.latest, "Decryption before screen snapshot cannot grant")
+    _ = state.observeScreenLock(nil)
+    require(!events.latest, "Unknown screen remains denied")
+    require(state.observeScreenLock(true), "An already locked screen requests the Telegram challenge")
+    let id = state.beginPasscodeLockRequest()!
+    _ = state.observeScreenLock(false)
+    require(!events.latest, "Screen unlock still awaits Telegram challenge")
+    require(state.receivePasscodeLockRequest(request(id, false)), "No-passcode signal accepted")
+    require(events.latest, "Picker opens after verified unlock without Telegram passcode")
+    _ = state.observeScreenLock(nil)
+    require(!events.latest, "Loss of current screen evidence revokes immediately")
+}
+
+func testAutomaticLockAfterManualAndLogout() {
+    let (state, _) = makeState()
+    let manual = state.beginPasscodeLockRequest()!
+    require(state.automaticPasscodeLockRequest(false) == nil, "Timer must not replace a pending manual check")
+    require(state.receivePasscodeLockRequest(request(manual, false)), "No passcode at first")
+    let automatic = state.automaticPasscodeLockRequest(true)!
+    require(state.receivePasscodeLockRequest(automatic), "Timeout still locks after a manual check")
+    state.completePasscodeLockRequest(request(automatic.id, false))
+    require(state.automaticPasscodeLockRequest(true) != nil, "Periodic checks survive authenticated unlock")
+    state.revokeCatalogAccess()
+    require(state.automaticPasscodeLockRequest(true) == nil, "No stale timeout during logout")
+    state.finishLogout()
+    state.updateCatalogAccounts(active: [42])
+    state.updateCatalogAccounts(published: [42])
+    let next = state.automaticPasscodeLockRequest(true)!
+    require(next.id != automatic.id && state.receivePasscodeLockRequest(next), "New login gets fresh timeout challenges")
+}
+
+func testWarmRelogin() {
+    let (state, events) = makeState()
+    let id = state.beginPasscodeLockRequest()!
+    require(state.receivePasscodeLockRequest(request(id, true)), "Old account locked")
+    state.revokeCatalogAccess()
+    state.finishLogout()
+    require(!events.latest, "Old sessions cannot regain permission")
+    state.updateCatalogAccounts(active: [42])
+    require(!events.latest, "New account must wait for persisted replacement catalog")
+    state.completePasscodeLockRequest(request(id, false))
+    require(!events.latest, "Stale authenticate callback cannot grant")
+    state.updateCatalogAccounts(published: [17, 42])
+    require(!events.latest, "Old catalog entries must have been removed")
+    state.updateCatalogAccounts(published: [42])
+    require(events.latest, "A signed-in replacement can use its own published catalog")
+    state.updateCatalogAccounts(active: [])
+    require(!events.latest, "Last account removed revokes regardless of publication order")
+}
+
 let tests: [(String, () -> Void)] = [
+    ("console evidence and lock flag equality", testCurrentConsoleEvidence),
+    ("startup screen snapshot", testColdScreenSnapshot),
+    ("independent periodic timeout", testAutomaticLockAfterManualAndLogout),
+    ("warm relogin with new catalog", testWarmRelogin),
     ("unverified startup", testUnverifiedStartup),
     ("verified startup", testVerifiedStartup),
     ("delayed lock and settings", testDelayedLockAndSettings),

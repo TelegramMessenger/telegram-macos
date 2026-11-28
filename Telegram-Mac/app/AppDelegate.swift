@@ -282,6 +282,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     private var rustEngineCrash: CrashedRun?
     private var focusFilterCoordinator: FocusFilterCoordinator?
     private var focusCatalogAccessSession: FocusCatalogAccessSession?
+    private var focusCatalogUnlocked = false
+    private var focusCatalogAccessRetry: DispatchWorkItem?
     private let focusFilterWarningDisposable = MetaDisposable()
     private var didShowFocusFilterWarning = false
     private var focusFilterWarningIsVisible = false
@@ -376,7 +378,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
 //        window.addTitlebarAccessoryViewController(titleBarAccessoryViewController)
         
         appDelegate = self
-        ApiEnvironment.migrate()
+        ApiEnvironment.migrate(preserving: [FocusFilterStorageLocation.runtimeDirectoryName])
         
         if let containerUrl = ApiEnvironment.containerURL {
             self.containerUrl = containerUrl.path
@@ -485,22 +487,43 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
     
     
-    private func prepareFocusCatalogAccess() {
-        guard #available(macOS 13.0, *) else { return }
+    private func updateFocusCatalogAccess(isUnlocked: Bool) {
+        focusCatalogUnlocked = isUnlocked
+        refreshFocusCatalogAccess()
+    }
+
+    private func refreshFocusCatalogAccess() {
+        guard #available(macOS 13.0, *), !terminated else { return }
         do {
-            if let session = focusCatalogAccessSession {
-                try session.update(isUnlocked: false)
-            } else {
+            if focusCatalogAccessSession == nil {
                 let location = try FocusFilterStorageLocation.resolve(appGroupIdentifier: ApiEnvironment.group, buildSource: Configuration.value(for: .source))
-                focusCatalogAccessSession = try FocusCatalogAccessSession(storageDirectory: location.directory, applicationBundleURL: Bundle.main.bundleURL)
+                focusCatalogAccessSession = try FocusCatalogAccessSession(storageDirectory: location.catalogAccessDirectory, applicationBundleURL: Bundle.main.bundleURL)
             }
+            guard try focusCatalogAccessSession?.update(isUnlocked: focusCatalogUnlocked) == true else {
+                scheduleFocusCatalogAccessRetry()
+                return
+            }
+            focusCatalogAccessRetry?.cancel()
+            focusCatalogAccessRetry = nil
         } catch {
-            os_log("Unable to prepare Focus catalog access: %{private}@", log: focusFilterLogger, type: .error, error.localizedDescription)
+            guard focusCatalogAccessRetry == nil else { return }
+            os_log("Unable to update Focus catalog access: %{private}@", log: focusFilterLogger, type: .error, error.localizedDescription)
+            scheduleFocusCatalogAccessRetry()
         }
     }
 
+    private func scheduleFocusCatalogAccessRetry() {
+        guard focusCatalogAccessRetry == nil else { return }
+        let retry = DispatchWorkItem { [weak self] in
+            self?.focusCatalogAccessRetry = nil
+            self?.refreshFocusCatalogAccess()
+        }
+        focusCatalogAccessRetry = retry
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: retry)
+    }
+
     private func launchInterface() {
-        prepareFocusCatalogAccess()
+        updateFocusCatalogAccess(isUnlocked: false)
         initializeAccountManagement()
         
 
@@ -862,18 +885,18 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 
                 let sharedContext = SharedAccountContext(accountManager: accountManager, networkArguments: networkArguments, rootPath: rootPath, encryptionParameters: encryptionParameters, appEncryption: appEncryption, displayUpgradeProgress: displayUpgrade)
                 let focusPolicySource: any FocusFilterPolicySource
+                let publishedCatalogAccounts = ValuePromise<Set<Int64>?>(nil, ignoreRepeated: true)
                 if #available(macOS 13.0, *) {
-                    do {
+                    let coordinator = FocusFilterCoordinator(sharedContext: sharedContext, makeRepository: { [logger = self.focusFilterLogger] in
                         let location = try FocusFilterStorageLocation.resolve(appGroupIdentifier: ApiEnvironment.group, buildSource: Configuration.value(for: .source))
-                        let repository = FocusFilterStore(location: location, onReadFailure: { [logger = self.focusFilterLogger] error in
+                        return FocusFilterStore(location: location, onReadFailure: { error in
                             os_log("Unable to read Focus filter state: %{private}@", log: logger, type: .error, error.localizedDescription)
                         })
-                        self.focusFilterCoordinator = FocusFilterCoordinator(sharedContext: sharedContext, repository: repository)
-                        focusPolicySource = repository
-                    } catch {
-                        os_log("Unable to resolve Focus filter storage: %{private}@", log: self.focusFilterLogger, type: .error, error.localizedDescription)
-                        focusPolicySource = InactiveFocusFilterPolicySource(isNotificationFilteringUnavailable: true)
-                    }
+                    }, catalogPublished: { ids in
+                        publishedCatalogAccounts.set(ids)
+                    })
+                    self.focusFilterCoordinator = coordinator
+                    focusPolicySource = coordinator
                 } else {
                     focusPolicySource = InactiveFocusFilterPolicySource()
                 }
@@ -1023,13 +1046,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
 
                 })
                 
-                let catalogAccessSession = self.focusCatalogAccessSession
-                let sharedNotificationManager = SharedNotificationManager(activeAccounts: sharedContext.activeAccounts |> map { ($0.0, $0.1.map { ($0.0, $0.1) }) }, appEncryption: appEncryption, accountManager: accountManager, bindings: notificationsBindings, focusPolicySource: focusPolicySource, initialUnlockVerified: true, catalogAccessUpdated: { [logger = self.focusFilterLogger] isUnlocked in
-                    do {
-                        try catalogAccessSession?.update(isUnlocked: isUnlocked)
-                    } catch {
-                        os_log("Unable to update Focus catalog access: %{private}@", log: logger, type: .error, error.localizedDescription)
-                    }
+                let sharedNotificationManager = SharedNotificationManager(activeAccounts: sharedContext.activeAccounts |> map { ($0.0, $0.1.map { ($0.0, $0.1) }) }, appEncryption: appEncryption, accountManager: accountManager, bindings: notificationsBindings, focusPolicySource: focusPolicySource, initialUnlockVerified: true, publishedCatalogAccounts: publishedCatalogAccounts.get(), catalogAccessUpdated: { [weak self] isUnlocked in
+                    self?.updateFocusCatalogAccess(isUnlocked: isUnlocked)
                 })
                 let sharedWakeupManager = SharedWakeupManager(sharedContext: sharedContext, inForeground: self.presentAccountStatus.get())
                 let sharedApplicationContext = SharedApplicationContext(sharedContext: sharedContext, notificationManager: sharedNotificationManager, sharedWakeupManager: sharedWakeupManager)
@@ -1615,6 +1633,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     func applicationDidBecomeActive(_ notification: Notification) {
         if #available(macOS 13.0, *) {
             focusFilterCoordinator?.refresh()
+            refreshFocusCatalogAccess()
         }
         updatePeerPresence()
         Analytics.shared.startSession()
@@ -1747,6 +1766,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
     
     func applicationWillTerminate(_ notification: Notification) {
+        focusCatalogAccessRetry?.cancel()
         try? focusCatalogAccessSession?.update(isUnlocked: false)
         self.terminated = true
         disarmCrashMarker()

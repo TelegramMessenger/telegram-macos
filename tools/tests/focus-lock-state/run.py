@@ -1,5 +1,7 @@
 import argparse
 import pathlib
+import platform
+import plistlib
 import shutil
 import subprocess
 import tempfile
@@ -25,13 +27,20 @@ def declaration(source, marker):
 
 def harness(source):
     types = [declaration(source, marker) for marker in (
-        "struct LockNotificationsData", "private struct PasscodeLockRequest"
+        "struct LockNotificationsData", "private struct PasscodeLockRequest",
+        "private func screenLockState("
     )]
     methods = [declaration(source, marker) for marker in (
         "private(set) var _lockedValue:",
         "private func publishCatalogAccess()",
         "private func updateLocked(",
+        "private func observeScreenLock(",
+        "private func updateCatalogAccounts(active:",
+        "private func updateCatalogAccounts(published:",
+        "private func reconcileCatalogAccounts()",
+        "private func finishLogout()",
         "private func beginPasscodeLockRequest()",
+        "private func automaticPasscodeLockRequest(",
         "private func isCurrentPasscodeLockRequest(",
         "private func receivePasscodeLockRequest(",
         "private func completePasscodeLockRequest(",
@@ -39,6 +48,7 @@ def harness(source):
     )]
     return "\n".join([
         "import Foundation",
+        "#if canImport(CoreGraphics)\nimport CoreGraphics\n#else\nlet kCGSessionOnConsoleKey = \"console\"\nlet kCGSessionLoginDoneKey = \"logged-in\"\n#endif",
         *types,
         """
 struct Signal<Value> {
@@ -50,7 +60,16 @@ final class Promise<Value> {
 enum PasscodeSession {
     static func setApplicationAvailable(_ available: Bool) {}
 }
+final class ScreenLockValue {
+    func set(_ value: Bool) {}
+}
 final class LockStateHarness {
+    let _isLockedValue = ScreenLockValue()
+    var lastKnownScreenLock: Bool?
+    var activeCatalogAccounts = Set<Int64>()
+    var publishedCatalogAccounts: Set<Int64>?
+    var loggingOutAccounts: Set<Int64>?
+    var didFinishLogout = false
     let screenLocked = Promise<LockNotificationsData>()
     var didUpdateLocked: ((LockNotificationsData) -> Void)?
     var passcodeLockRequestId = UUID()
@@ -70,6 +89,39 @@ final class LockStateHarness {
     ])
 
 
+def verify_sandbox_screen_state(swiftc, source, directory):
+    screen_source = directory / "screen.swift"
+    adapter = [declaration(source, name) for name in (
+        "private func screenLockState(", "private func currentScreenLock()"
+    )]
+    screen_source.write_text("\n".join([
+        "import Cocoa", "import IOKit", *adapter,
+        'print(currentScreenLock().map { $0 ? "locked" : "unlocked" } ?? "unknown")',
+    ]))
+    app = directory / "ScreenProbe.app" / "Contents"
+    binary = app / "MacOS" / "ScreenProbe"
+    binary.parent.mkdir(parents=True)
+    subprocess.run([swiftc, str(screen_source), "-o", str(binary)], check=True)
+    identifier = "org.telegram.FocusScreenProbe"
+    (app / "Info.plist").write_bytes(plistlib.dumps({
+        "CFBundleExecutable": binary.name, "CFBundleIdentifier": identifier,
+        "CFBundlePackageType": "APPL", "CFBundleVersion": "1",
+    }))
+    def observe():
+        return subprocess.check_output([str(binary)], text=True).strip()
+
+    before = observe()
+    entitlements = directory / "screen.entitlements"
+    entitlements.write_bytes(plistlib.dumps({"com.apple.security.app-sandbox": True}))
+    subprocess.run(["codesign", "--force", "--sign", "-", "--entitlements", str(entitlements), str(app.parent)], check=True)
+    after = observe()
+    if before == "unlocked" and after != "unlocked":
+        raise AssertionError(f"Sandboxed app could not confirm the interactive console was unlocked: {after}")
+    if before == "locked" and after == "unlocked":
+        raise AssertionError("Sandboxed app reported unlocked while the control observed a locked console")
+    print(f"Live screen state: control={before}, sandbox={after}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--swiftc", default=shutil.which("swiftc"))
@@ -85,6 +137,8 @@ def main():
         executable = directory / "focus-lock-state"
         subprocess.run([args.swiftc, str(production), str(tests), "-o", str(executable)], check=True)
         subprocess.run([str(executable)], check=True)
+        if platform.system() == "Darwin":
+            verify_sandbox_screen_state(args.swiftc, SOURCE.read_text(), directory)
 
 
 if __name__ == "__main__":

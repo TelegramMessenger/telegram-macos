@@ -12,10 +12,13 @@ OpenSSL sources, Rust toolchains and Cargo dependencies.
   build compiles an x86_64 code-generation tool and runs it.
 - Full Xcode 16 or newer (Command Line Tools alone are not enough). Xcode 26 is what the
   team builds with. Xcode 27 supports macOS 12.0 and newer only, so it needs the local
-  changes in [XCODE27.md](XCODE27.md) before anything builds. Make it the active
-  developer directory:
+  changes in [XCODE27.md](XCODE27.md) before building. Setup uses the Xcode selected
+  by `xcode-select`. To select another installation for this terminal session, set
+  its developer directory before running any setup or build commands:
   ```
-  sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+  export DEVELOPER_DIR=/Applications/Xcode-27.app/Contents/Developer
+  xcodebuild -version
+  xcrun --sdk macosx --show-sdk-path
   ```
 - Homebrew and these packages:
   ```
@@ -32,30 +35,23 @@ OpenSSL sources, Rust toolchains and Cargo dependencies.
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
   . "$HOME/.cargo/env"
   ```
-- Git access to `github.com` and `gitlab.com` for the submodules. The checked-in
-  submodule URLs use HTTPS; global SSH-to-HTTPS Git rewrites are not required.
+- HTTPS access to GitHub and GitLab for the submodules. Some submodule URLs use SSH.
+  The setup script rewrites those URLs to HTTPS for its recursive checkout.
 
-## 1. Clone with submodules
+## 1. Clone the repository
 
 ```
-git clone --recurse-submodules https://github.com/TelegramMessenger/telegram-macos.git
+git clone https://github.com/TelegramMessenger/telegram-macos.git
 cd telegram-macos
 ```
 
-For an existing checkout:
-
-```
-git submodule update --init --recursive
-```
-
-`--recursive` matters: `submodules/telegram-ios` has nested submodules that the native
-libraries are built from (`third-party/td`, `third-party/dav1d`, `third-party/libvpx`,
-`third-party/webrtc`, `third-party/wallet-engine`, and others).
+For an existing checkout, run the following steps from its root. Step 2 initializes
+both top-level and nested submodules at their pinned commits.
 
 ## 2. Prepare the machine
 
 ```
-sh scripts/setup_build_env.sh
+bash scripts/setup_build_env.sh
 ```
 
 The script is idempotent and does everything from the requirements list that can be
@@ -79,9 +75,7 @@ python3 -m unittest discover -s tools/tests/build-setup -p 'test_*.py' -v
 ## 3. Build the native libraries (once)
 
 ```
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-CMAKE_POLICY_VERSION_MINIMUM=3.5 \
-sh scripts/configure_frameworks.sh
+CMAKE_POLICY_VERSION_MINIMUM=3.5 bash scripts/configure_frameworks.sh
 ```
 
 This takes a while, mostly because of WebRTC. The script:
@@ -141,6 +135,7 @@ Schemes:
 |---|---|
 | `Telegram` | Day-to-day development, Debug configuration (`Telegram-Mac/Debug.xcconfig`) |
 | `TelegramShare` | The share extension on its own |
+| `FocusIntents` | The embedded Focus filter extension on its own |
 | `Release` | Release archives (`Telegram-Mac/Release.xcconfig`) |
 
 From the command line:
@@ -149,14 +144,17 @@ From the command line:
 xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug build
 ```
 
-The main app targets macOS 11.0 and the share extension macOS 10.13. Swift packages are
+The Telegram and TelegramShare targets specify macOS 10.13. The FocusIntents target
+requires macOS 13.0. The local Xcode 27 preparation raises Telegram and TelegramShare
+to 12.0 and keeps FocusIntents at 13.0. Swift packages are
 resolved from the local paths in the workspace; no network access is needed.
 
 ### Telegram-iOS compatibility
 
 The Telegram-iOS submodule points to the official upstream commit. The framework
-preparation applies `scripts/telegram-ios-macos.patch` to keep the Mac app's
-shared-core changes. If the frameworks are already built, run
+preparation applies the macOS compatibility patch and the Focus Postbox patch.
+A checkout previously prepared on master receives only the missing patch. If the
+frameworks are already built, run
 `sh scripts/prepare-telegram-ios.sh` before opening Xcode or resolving packages.
 Run `sh scripts/prepare-telegram-ios.sh --reverse` before checking out a different
 Telegram-iOS revision if the patch is applied.
@@ -286,12 +284,11 @@ actual archive script against a small unsigned universal app, checking its chann
 condition and dSYM with default settings and with compilation caching enabled.
 It does not replace validation of a signed Telegram archive on the release runner.
 
-Version numbers are bumped manually at release time, not per build: run
-`tools/bump_build_number.sh Telegram-Mac/Info.plist` to increment `CFBundleVersion`, then
-`tools/sync_share_version.sh Telegram-Mac/Info.plist TelegramShare/Info.plist` so the share
-extension matches (App Store validation requires it). These used to run from a build phase on the
-`Telegram` target, which rewrote `Info.plist` on every build and so made every incremental build
-re-package and re-link the app.
+Telegram, FocusIntents and TelegramShare use the release version and build number
+from `Telegram-Mac/common.xcconfig` in every build configuration. Set
+`MARKETING_VERSION` there when changing the release version. Run
+`sh tools/bump_build_number.sh` once when preparing a release to increment
+`CURRENT_PROJECT_VERSION`. Commit the updated configuration.
 
 ## Localized strings
 

@@ -1,4 +1,5 @@
 import Cocoa
+import IOKit
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -82,33 +83,47 @@ private func notificationPresentation(source: SharedNotificationManager.Source, 
     }
 }
 
-struct LockNotificationsData : Equatable {
-    let screenLock:Bool
-    let passcodeLock:Bool
-    
-    init() {
-        self.screenLock = false
-        self.passcodeLock = false
+private func screenLockState(session: [String: Any]?, consoleLock: () -> Bool?) -> Bool? {
+    guard let session,
+          let onConsole = session[kCGSessionOnConsoleKey] as? Bool,
+          let loginDone = session[kCGSessionLoginDoneKey] as? Bool else { return nil }
+    guard onConsole && loginDone else { return true }
+    let sessionLock = session["CGSSessionScreenIsLocked"]
+    if let value = sessionLock {
+        guard let locked = value as? Bool else { return nil }
+        if locked { return true }
     }
-    
-    init(screenLock: Bool, passcodeLock: Bool) {
+    return consoleLock() ?? (sessionLock as? Bool)
+}
+
+private func currentScreenLock() -> Bool? {
+    screenLockState(session: CGSessionCopyCurrentDictionary() as? [String: Any]) {
+        let root = IORegistryGetRootEntry(kIOMasterPortDefault)
+        guard root != IO_OBJECT_NULL else { return nil }
+        defer { IOObjectRelease(root) }
+        return IORegistryEntryCreateCFProperty(root, "IOConsoleLocked" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool
+    }
+}
+
+struct LockNotificationsData: Equatable {
+    let screenLock: Bool
+    let passcodeLock: Bool
+
+    init(screenLock: Bool = true, passcodeLock: Bool = false) {
         self.screenLock = screenLock
         self.passcodeLock = passcodeLock
     }
-    
+
     func withUpdatedScreenLock(_ lock: Bool) -> LockNotificationsData {
-        return LockNotificationsData(screenLock: lock, passcodeLock: passcodeLock)
+        LockNotificationsData(screenLock: lock, passcodeLock: passcodeLock)
     }
+
     func withUpdatedPasscodeLock(_ lock: Bool) -> LockNotificationsData {
-        return LockNotificationsData(screenLock: screenLock, passcodeLock: lock)
+        LockNotificationsData(screenLock: screenLock, passcodeLock: lock)
     }
-    
-    static func ==(lhs:LockNotificationsData, rhs: LockNotificationsData) -> Bool {
-        return lhs.screenLock == rhs.screenLock && lhs.passcodeLock == rhs.screenLock
-    }
-    
+
     var isLocked: Bool {
-        return screenLock || passcodeLock
+        screenLock || passcodeLock
     }
 }
 
@@ -148,6 +163,12 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     private let _passlock = Promise<PasscodeLockRequest>()
     private var passcodeLockRequestId = UUID()
     private var isPasscodeLockRequestPending = false
+    private var lastKnownScreenLock: Bool?
+    private var screenLockRetry: DispatchWorkItem?
+    private var activeCatalogAccounts = Set<Int64>()
+    private var publishedCatalogAccounts: Set<Int64>?
+    private var loggingOutAccounts: Set<Int64>?
+    private var didFinishLogout = false
     private var hasVerifiedUnlock: Bool
     private let catalogAccessUpdated: (Bool) -> Void
 
@@ -156,10 +177,34 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     }
 
     private func publishCatalogAccess() {
-        catalogAccessUpdated(hasVerifiedUnlock && !isPasscodeLockRequestPending && !_lockedValue.isLocked)
+        let currentCatalog = !activeCatalogAccounts.isEmpty && publishedCatalogAccounts == activeCatalogAccounts
+        catalogAccessUpdated(currentCatalog && loggingOutAccounts == nil && hasVerifiedUnlock && !isPasscodeLockRequestPending && !_lockedValue.isLocked)
     }
 
     
+    private func updateCatalogAccounts(active: Set<Int64>) {
+        activeCatalogAccounts = active
+        reconcileCatalogAccounts()
+    }
+
+    private func updateCatalogAccounts(published: Set<Int64>?) {
+        publishedCatalogAccounts = published
+        reconcileCatalogAccounts()
+    }
+
+    private func reconcileCatalogAccounts() {
+        if loggingOutAccounts != nil, activeCatalogAccounts.isEmpty, publishedCatalogAccounts == [] {
+            loggingOutAccounts = []
+        }
+        if let previous = loggingOutAccounts, didFinishLogout,
+           !activeCatalogAccounts.isEmpty, previous.isDisjoint(with: activeCatalogAccounts),
+           publishedCatalogAccounts == activeCatalogAccounts {
+            loggingOutAccounts = nil
+            hasVerifiedUnlock = true
+        }
+        publishCatalogAccess()
+    }
+
     private func updateLocked(_ f:(LockNotificationsData) -> LockNotificationsData) {
         _lockedValue = f(_lockedValue)
         if #available(macOS 10.15, *) {
@@ -176,6 +221,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     private let storyDisposableDict: DisposableDict<AccountRecordId> = DisposableDict()
     private let inAppSettingsDisposable = MetaDisposable()
     private let lockTimeoutDisposable = MetaDisposable()
+    private let automaticLockDisposable = MetaDisposable()
     let accountManager: AccountManager<TelegramAccountManagerTypes>
     var resignTimestamp:Int32? = nil
     
@@ -185,7 +231,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
     
     private var lockers:[PasscodeLockController] = []
     
-    init(activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account)]), NoError>, appEncryption: AppEncryptionParameters, accountManager: AccountManager<TelegramAccountManagerTypes>, bindings: SharedNotificationBindings, focusPolicySource: any FocusFilterPolicySource, initialUnlockVerified: Bool, catalogAccessUpdated: @escaping (Bool) -> Void) {
+    init(activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account)]), NoError>, appEncryption: AppEncryptionParameters, accountManager: AccountManager<TelegramAccountManagerTypes>, bindings: SharedNotificationBindings, focusPolicySource: any FocusFilterPolicySource, initialUnlockVerified: Bool, publishedCatalogAccounts: Signal<Set<Int64>?, NoError>, catalogAccessUpdated: @escaping (Bool) -> Void) {
         self.accountManager = accountManager
         self.bindings = bindings
         self.appEncryption = appEncryption
@@ -215,14 +261,20 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
         
         
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(screenIsLocked), name: NSNotification.Name(rawValue: "com.apple.screenIsLocked"), object: nil)
-        DistributedNotificationCenter.default().addObserver(self, selector: #selector(screenIsUnlocked), name: NSNotification.Name(rawValue: "com.apple.screenIsUnlocked"), object: nil)
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(screenMayHaveUnlocked), name: NSNotification.Name(rawValue: "com.apple.screenIsUnlocked"), object: nil)
+
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(screenIsLocked), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(screenMayHaveUnlocked), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
 
         
         _ = (_passlock.get()
         |> deliverOnMainQueue
         |> filter { self.receivePasscodeLockRequest($0) }
         |> mapToSignal { request in
-            additionalSettings(accountManager: accountManager) |> take(1) |> map { (request, $0) }
+            additionalSettings(accountManager: accountManager) |> take(1) |> mapToSignal { settings -> Signal<(PasscodeLockRequest, AdditionalSettings), NoError> in
+                guard request.shouldLock else { return .single((request, settings)) }
+                return activeAccounts |> filter { !$0.accounts.isEmpty } |> take(1) |> map { _ in (request, settings) }
+            }
         } |> deliverOnMainQueue |> mapToSignal { request, settings -> Signal<PasscodeLockRequest, NoError> in
             let show = request.shouldLock
             if show {
@@ -230,22 +282,27 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                 closeGalleryViewer(false)
                 closePipVideo()
                 
-                var signals:[Signal<Bool, NoError>] = []
-                
-                
-                let lock: (AccountContext)->Void = { context in
-                    closeAllModals(window: context.window)
-                    _ = context.sharedContext.getAudioPlayer()?.pause()
+                var signals: [Signal<Bool, NoError>] = []
+                var lockedWindows = Set<ObjectIdentifier>()
+                let lockWindow: (Window) -> Void = { window in
+                    guard lockedWindows.insert(ObjectIdentifier(window)).inserted else { return }
+                    closeAllModals(window: window)
                     let controller = PasscodeLockController(accountManager, useTouchId: settings.useTouchId, logoutImpl: {
-                        return self.logout()
+                        self.logout()
                     }, updateCurrectController: bindings.updateCurrectController)
-                    
                     self.lockers.append(controller)
-                    showModal(with: controller, for: context.window, isOverlay: true)
+                    showModal(with: controller, for: window, isOverlay: true)
                     signals.append(controller.doneValue)
+                }
+                let lock: (AccountContext) -> Void = { context in
+                    _ = context.sharedContext.getAudioPlayer()?.pause()
+                    lockWindow(context.window)
                 }
                 appDelegate?.enumerateExternalChatContexts(lock)
                 appDelegate?.enumerateAccountContexts(lock)
+                if let window = appDelegate?.window {
+                    lockWindow(window)
+                }
                 let signal: Signal<Bool, NoError> = combineLatest(signals)
                 |> map { values in
                     if values.contains(true) {
@@ -288,9 +345,14 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                 self.startNotifyListener(with: account.1, primary: account.0 == accounts.primary?.id)
             }
             self.activeAccounts = accounts
+            self.updateCatalogAccounts(active: Set(activeIds.map { $0.int64 }))
         })
         
         
+        _ = (publishedCatalogAccounts |> deliverOnMainQueue).start(next: { [weak self] ids in
+            self?.updateCatalogAccounts(published: ids)
+        })
+
         let cachedLockTimeout = Atomic<Int32??>(value: nil)
         lockTimeoutDisposable.set(combineLatest(accountManager.accessChallengeData(), passcodeSettingsView(accountManager)).start(next: { challenge, settings in
             let _ = cachedLockTimeout.swap(.some(challenge.data.isLockable ? settings.timeout : nil))
@@ -307,7 +369,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                     return nil
                 }
             }
-            } |> map { [weak self] timeout -> Bool in
+            } |> deliverOnMainQueue |> map { [weak self] timeout -> Bool in
                 if let timeout = timeout {
                     if let resignTimestamp = self?.resignTimestamp  {
                         let current = Int32(Date().timeIntervalSince1970)
@@ -320,19 +382,24 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                     return false
                 }
             }
-            |> filter { _ in
-                return !self._lockedValue.passcodeLock
-            }
-            |> deliverOnMainQueue
-        
-
-        let requestId = passcodeLockRequestId
-        _passlock.set(passlock |> map { PasscodeLockRequest(id: requestId, shouldLock: $0) })
-        publishCatalogAccess()
+        automaticLockDisposable.set(passlock.start(next: { [weak self] shouldLock in
+            guard let self, let request = self.automaticPasscodeLockRequest(shouldLock) else { return }
+            self._passlock.set(.single(request))
+        }))
+        refreshScreenLock()
     }
-    
+
+    private func automaticPasscodeLockRequest(_ shouldLock: Bool) -> PasscodeLockRequest? {
+        guard loggingOutAccounts == nil || didFinishLogout, !isPasscodeLockRequestPending, !_lockedValue.passcodeLock else { return nil }
+        if shouldLock {
+            guard let id = beginPasscodeLockRequest() else { return nil }
+            return PasscodeLockRequest(id: id, shouldLock: true)
+        }
+        return PasscodeLockRequest(id: passcodeLockRequestId, shouldLock: false)
+    }
+
     private func beginPasscodeLockRequest() -> UUID? {
-        guard !_lockedValue.passcodeLock else { return nil }
+        guard !_lockedValue.passcodeLock, loggingOutAccounts == nil || didFinishLogout else { return nil }
         let requestId = UUID()
         passcodeLockRequestId = requestId
         isPasscodeLockRequestPending = true
@@ -367,7 +434,15 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
         passcodeLockRequestId = UUID()
         isPasscodeLockRequestPending = false
         hasVerifiedUnlock = false
+        loggingOutAccounts = activeCatalogAccounts
+        didFinishLogout = false
         publishCatalogAccess()
+    }
+
+    private func finishLogout() {
+        didFinishLogout = true
+        updateLocked { $0.withUpdatedPasscodeLock(false) }
+        reconcileCatalogAccounts()
     }
 
     func updatePasslock(_ signal: Signal<Bool, NoError>) {
@@ -388,7 +463,13 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
             _ = try? resetWalletLocalSecrets()
         }
         let removePasscode = accountManager.transaction { $0.setAccessChallengeData(.none) }  |> deliverOnMainQueue
-        return combineLatest(removePasscode, signal) |> ignoreValues
+        return combineLatest(removePasscode, signal) |> ignoreValues |> deliverOnMainQueue |> afterCompleted { [weak self] in
+            guard let self else { return }
+            while !self.lockers.isEmpty {
+                self.lockers.removeLast().close()
+            }
+            self.finishLogout()
+        }
     }
     
     
@@ -400,32 +481,43 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
         self.resignTimestamp = Int32(Date().timeIntervalSince1970)
     }
     
-    @objc func screenIsLocked() {
-        updateLocked { previous in
-            previous.withUpdatedScreenLock(true)
-        }
-        _isLockedValue.set(true)
+    @objc private func screenIsLocked() {
+        applyScreenLock(true)
+    }
 
-        if !_lockedValue.passcodeLock {
-            updatePasslock(accountManager.transaction { transaction -> Bool in
-                switch transaction.getAccessChallengeData() {
-                case .none:
-                    return false
-                default:
-                    return true
-                }
-            })
+    @objc private func screenMayHaveUnlocked() {
+        refreshScreenLock(expectingUnlock: true)
+    }
+
+    private func refreshScreenLock(expectingUnlock: Bool = false) {
+        applyScreenLock(currentScreenLock(), expectingUnlock: expectingUnlock)
+    }
+
+    private func applyScreenLock(_ locked: Bool?, expectingUnlock: Bool = false) {
+        screenLockRetry?.cancel()
+        screenLockRetry = nil
+        if observeScreenLock(locked) && !_lockedValue.passcodeLock {
+            updatePasslock(accountManager.transaction { $0.getAccessChallengeData().isLockable })
+        }
+        if locked == nil || (expectingUnlock && locked == true) {
+            let retry = DispatchWorkItem { [weak self] in self?.refreshScreenLock(expectingUnlock: expectingUnlock) }
+            screenLockRetry = retry
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: retry)
         }
     }
 
-    @objc func screenIsUnlocked() {
-        updateLocked { (previous) -> LockNotificationsData in
-            return previous.withUpdatedScreenLock(false)
+    private func observeScreenLock(_ locked: Bool?) -> Bool {
+        let requiresChallenge = locked == true && lastKnownScreenLock != true
+        lastKnownScreenLock = locked
+        let deny = locked ?? true
+        if _lockedValue.screenLock != deny {
+            updateLocked { $0.withUpdatedScreenLock(deny) }
         }
-        _isLockedValue.set(false)
+        _isLockedValue.set(deny)
+        return requiresChallenge
     }
-    
-    private let _isLockedValue = ValuePromise(false, ignoreRepeated: true)
+
+    private let _isLockedValue = ValuePromise(true, ignoreRepeated: true)
     var isLockedValue: Signal<Bool, NoError> {
         return _isLockedValue.get()
     }

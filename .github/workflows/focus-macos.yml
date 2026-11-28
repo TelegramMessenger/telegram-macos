@@ -5,14 +5,30 @@ on:
     paths:
       - '.github/workflows/focus-macos.yml'
       - '.gitmodules'
+      - 'scripts/prepare-telegram-ios.sh'
+      - 'scripts/telegram-ios-*.patch'
+      - 'scripts/setup_build_env.sh'
+      - 'configurations/**/*.xcconfig'
+      - 'Telegram-Mac/app/main.swift'
+      - 'Telegram-Mac/**/UNUserNotifications.swift'
       - 'FocusIntents/**'
       - 'Telegram-Mac/*.xcconfig'
+      - 'Telegram-Mac/Info.plist'
+      - 'TelegramShare/Info.plist'
+      - 'tools/bump_build_number.sh'
+      - 'buildbox/appdiff.py'
+      - 'buildbox/main.cpp'
+      - 'core-xprojects/dav1d/*.meson'
+      - 'tools/tests/build-setup/**'
+      - 'tools/bundle_version.py'
       - 'Telegram-Mac/en.lproj/Localizable.strings'
       - 'Telegram-Mac/ru.lproj/Localizable.strings'
       - 'packages/FocusFilterCore/**'
       - 'Telegram-Mac/account/**'
       - 'Telegram-Mac/app/AppDelegate.swift'
       - 'packages/ChatListUI/**'
+      - 'packages/TGUIKit/Sources/Markdown.swift'
+      - 'packages/TGUIKit/Sources/Extensions.swift'
       - 'packages/TelegramUtils/**'
       - 'Telegram.xcodeproj/**'
       - 'submodules/telegram-ios'
@@ -47,6 +63,17 @@ jobs:
           { sw_vers; xcodebuild -version; xcrun swift --version; python3 --version; git rev-parse HEAD; } | tee "$RESULTS_DIR/environment.log"
       - name: Check out pinned Postbox and SwiftSignalKit sources
         run: git -c submodule.recurse=false submodule update --init --depth 1 submodules/telegram-ios
+      - name: Build preparation and archive comparison regressions
+        if: ${{ !cancelled() }}
+        run: python3 -m unittest discover -s tools/tests/build-setup -v 2>&1 | tee "$RESULTS_DIR/setup.log"
+      - name: Shared app and extension release versions
+        if: ${{ !cancelled() }}
+        run: python3 tools/tests/focus-filters/test_bundle_versions.py 2>&1 | tee "$RESULTS_DIR/versions.log"
+      - name: Prepare pinned sources and compile patched Postbox
+        if: ${{ !cancelled() }}
+        run: |
+          sh scripts/prepare-telegram-ios.sh
+          xcrun swift build --package-path submodules/telegram-ios/submodules/Postbox --target Postbox --disable-sandbox 2>&1 | tee "$RESULTS_DIR/postbox.log"
       - name: Core policy, persistence and installation tests
         if: ${{ !cancelled() }}
         run: xcrun swift test --package-path packages/FocusFilterCore --disable-sandbox 2>&1 | tee "$RESULTS_DIR/package.log"
@@ -62,6 +89,9 @@ jobs:
       - name: Verified lock-state transitions
         if: ${{ !cancelled() }}
         run: python3 tools/tests/focus-lock-state/run.py 2>&1 | tee "$RESULTS_DIR/lock-state.log"
+      - name: Synthetic large catalog file I/O and picker search
+        if: ${{ !cancelled() }}
+        run: python3 tools/tests/focus-intents/run.py --benchmark 2>&1 | tee "$RESULTS_DIR/catalog-benchmark.log"
       - name: Catalog projection and stable identities
         if: ${{ !cancelled() }}
         run: python3 tools/tests/focus-catalog/run.py 2>&1 | tee "$RESULTS_DIR/catalog.log"

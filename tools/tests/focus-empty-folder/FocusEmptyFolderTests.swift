@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import SwiftSignalKit
 
 public struct PeerId: Hashable {
@@ -159,9 +159,13 @@ public struct TelegramLocalization {
     var baseLanguageCode: String { secondaryLanguage?.languageCode ?? primaryLanguage.languageCode }
 }
 
-public let appCurrentLanguage = TelegramLocalization(primaryLanguage: Language(languageCode: "en", strings: [:]), secondaryLanguage: nil)
+public var appCurrentLanguage = TelegramLocalization(primaryLanguage: Language(languageCode: "en", strings: [:]), secondaryLanguage: nil)
 
 __FOCUS_TEXT__
+__MARKDOWN__
+extension NSAttributedString { __BOLD_TEXT__ }
+extension NSMutableAttributedString { __BOLD_TEXT_COLOR__ }
+__EMPTY_ROW__
 
 @main
 private enum Tests {
@@ -245,7 +249,7 @@ private enum Tests {
     }
 
     static func testLocalization() {
-        let bundle = Bundle(path: CommandLine.arguments[1])!
+        let bundle = Bundle.main
         let key = "ChatList.Filter.EmptyFocus"
         let russian = "Все чаты в этой папке скрыты настройками фокусирования"
         let english = "All chats in this folder are hidden by Focus settings."
@@ -264,7 +268,7 @@ private enum Tests {
         precondition(chatListFocusEmptyText(language: language("custom", secondary: "ru", primaryValues: [key: "Primary"], secondaryValues: [key: "Secondary"]), bundle: bundle) == "Primary")
         precondition(chatListFocusEmptyText(language: language("custom", secondary: "ru", primaryValues: [key: ""], secondaryValues: [key: "Secondary"]), bundle: bundle) == "Secondary")
         precondition(chatListFocusEmptyText(language: language("ru", primaryValues: [key: ""]), bundle: bundle) == russian)
-        precondition(chatListFocusEmptyText(language: language("ru"), bundle: .main) == english)
+        precondition(chatListFocusEmptyText(language: language("ru"), bundle: Bundle(for: NSObject.self)) == english)
 
         let warning = focusFilterConfigurationWarning(language: language("ru-RU"), bundle: bundle)
         precondition(warning.title == "Фильтр фокусирования недоступен")
@@ -277,10 +281,32 @@ private enum Tests {
         print("PASS: bundled Russian/English text, app-language variants, custom language base, remote override priority and missing-resource fallback")
     }
 
+    static func testRowAccessibilityLabels() {
+        let hidden = result().hiddenByFocus
+        let empty = result(account: Account(baseline: .init(peers: []), filtered: .init(peers: []))).hiddenByFocus
+        func row(_ hiddenByFocus: Bool, hideContent: Bool = false, layout: SplitViewState = .dual) -> ChatListEmptyRowItem {
+            ChatListEmptyRowItem(.zero, stableId: 1, filter: folder, mode: .chats, peer: nil,
+                                 layoutState: layout, hideContent: hideContent, hiddenByFocus: hiddenByFocus,
+                                 context: RowContext(), openFilterSettings: { _ in }, createTopic: {}, switchOffForum: {})
+        }
+        for (code, ordinary, filtered) in [
+            ("en", "No chats currently match this folder.\n\nEdit Folder", "All chats in this folder are hidden by Focus settings."),
+            ("ru", "В этой папке пока нет подходящих чатов.\n\nИзменить папку", "Все чаты в этой папке скрыты настройками фокусирования")
+        ] {
+            appCurrentLanguage = TelegramLocalization(primaryLanguage: Language(languageCode: code, strings: [:]), secondaryLanguage: nil)
+            precondition(row(empty).accessibilityLabel == ordinary)
+            precondition(row(hidden).accessibilityLabel == filtered)
+            precondition(row(hidden, hideContent: true).accessibilityLabel == nil)
+            precondition(row(empty, layout: .minimisize).accessibilityLabel == nil)
+        }
+        print("PASS: actual empty-row accessibility labels in English and Russian distinguish ordinary emptiness and Focus, strip Markdown and respect hidden content")
+    }
+
     static func main() {
         testReasons()
         testLiveBaseline()
         testPolicyChanges()
         testLocalization()
+        testRowAccessibilityLabels()
     }
 }

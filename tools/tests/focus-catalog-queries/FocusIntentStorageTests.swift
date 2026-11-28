@@ -2,6 +2,7 @@ import FocusFilterCore
 import FocusFilterInfrastructure
 import Foundation
 
+#if os(Linux)
 extension String {
     init(localized value: String) {
         self = value
@@ -10,6 +11,7 @@ extension String {
 
 struct FocusFilterStorageLocation {
     var directory: URL { URL(fileURLWithPath: "/unavailable") }
+    var catalogAccessDirectory: URL { directory }
 
     static func resolve(appGroupIdentifier: String, buildSource: String?) throws -> Self {
         throw FocusCatalogAccessError.unavailable
@@ -42,6 +44,8 @@ final class FocusFilterStore: FocusFilterRepository {
         fatalError("Unexpected repository observation")
     }
 }
+
+#endif
 
 private final class Probe: @unchecked Sendable {
     private let lock = NSLock()
@@ -85,27 +89,28 @@ private final class Probe: @unchecked Sendable {
 private enum FocusIntentStorageTests {
     static func main() {
         let probe = Probe()
-        let access = FocusIntentCatalogAccess(makeReader: probe.makeReader)
-        precondition(access.state == .unavailable)
-        precondition(access.state == .unavailable)
+        let resource = FocusIntentResource(probe.makeReader)
+        func accessState() -> FocusCatalogAccessState { (try? resource.get()()) ?? .unavailable }
+        precondition(accessState() == .unavailable)
+        precondition(accessState() == .unavailable)
         precondition(probe.counts.reads == 0)
-        precondition(access.state == .accessible)
+        precondition(accessState() == .accessible)
         precondition(probe.counts.attempts == 3)
         for state in [FocusCatalogAccessState.locked, .unavailable, .accessible] {
             probe.setState(state)
             DispatchQueue.concurrentPerform(iterations: 100) { _ in
-                precondition(access.state == state)
+                precondition(accessState() == state)
             }
         }
         precondition(probe.counts.attempts == 3)
         precondition(probe.counts.reads == 301)
         let concurrentProbe = Probe()
-        let concurrentAccess = FocusIntentCatalogAccess(makeReader: concurrentProbe.makeReader)
+        let concurrentAccess = FocusIntentResource(concurrentProbe.makeReader)
         let resultLock = NSLock()
         var unavailable = 0
         var accessible = 0
         DispatchQueue.concurrentPerform(iterations: 100) { _ in
-            let state = concurrentAccess.state
+            let state = (try? concurrentAccess.get()()) ?? FocusCatalogAccessState.unavailable
             resultLock.lock()
             defer { resultLock.unlock() }
             switch state {
@@ -117,6 +122,33 @@ private enum FocusIntentStorageTests {
         precondition(unavailable == 2 && accessible == 98)
         precondition(concurrentProbe.counts.attempts == 3)
         precondition(concurrentProbe.counts.reads == 98)
+        #if os(Linux)
+        let location = FocusFilterStorageLocation()
+        #else
+        let container = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: container) }
+        let location = FocusFilterStorageLocation(container: container, appGroupIdentifier: UUID().uuidString, buildChannel: "debug")
+        #endif
+        var storeAttempts = 0
+        let storage = FocusIntentResource<any FocusFilterRepository> {
+            storeAttempts += 1
+            if storeAttempts == 1 { throw FocusStorageError.unavailable }
+            return FocusFilterStore(location: location, onReadFailure: { _ in })
+        }
+        precondition((try? storage.get()) == nil)
+        guard let first = try? storage.get(), let second = try? storage.get() else { preconditionFailure("Store recovery") }
+        precondition(first === second && storeAttempts == 2)
+        #if !os(Linux)
+        let configuration = FocusFilterConfiguration(accountIds: [71], chatIds: [.init(accountId: 71, peerId: 21)])
+        do {
+            try first.updateConfiguration(configuration)
+        } catch {
+            preconditionFailure("Unable to save a rule after storage recovery: \(error)")
+        }
+        second.reload()
+        precondition(second.policy.configuration == configuration)
+        #endif
+        print("PASS: repository retries initial failure and reuses a successful connection")
         print("PASS: production admission cache retries failed initialization, serializes concurrent requests and observes live lock/error recovery")
     }
 }

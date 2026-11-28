@@ -204,13 +204,25 @@ public final class FocusCatalogAccessSession {
     }
 
     private func initializeIfPossible() throws {
-        guard initialization == .pending else { return }
+        guard initialization != .ready else { return }
         guard try FocusCatalogAccessFiles.changeLock(descriptor, type: Int16(F_WRLCK), at: .initialization, allowContention: true) else { return }
         do {
-            if try FocusCatalogAccessFiles.lockOwner(descriptor, at: .presence) == nil {
+            let otherOwner = try FocusCatalogAccessFiles.lockOwner(descriptor, at: .presence)
+            if initialization == .failed {
+                guard otherOwner == nil,
+                      try FocusCatalogAccessFiles.lockOwner(descriptor, at: .denial) == nil,
+                      try FocusCatalogAccessFiles.lockOwner(descriptor, at: .emergencyDenial) == nil else {
+                    throw FocusCatalogAccessError.unavailable
+                }
+                try FocusCatalogAccessFiles.changeLock(descriptor, type: Int16(F_RDLCK), at: .denial)
+            }
+            if otherOwner == nil {
                 try FocusCatalogAccessFiles.resetFailure(descriptor)
             }
             try FocusCatalogAccessFiles.changeLock(descriptor, type: Int16(F_RDLCK), at: .presence)
+            if initialization == .failed {
+                try FocusCatalogAccessFiles.changeLock(descriptor, type: Int16(F_UNLCK), at: .emergencyDenial)
+            }
             try FocusCatalogAccessFiles.changeLock(descriptor, type: Int16(F_UNLCK), at: .initialization)
             initialization = .ready
         } catch {
@@ -219,14 +231,16 @@ public final class FocusCatalogAccessSession {
         }
     }
 
-    public func update(isUnlocked: Bool) throws {
+    @discardableResult
+    public func update(isUnlocked: Bool) throws -> Bool {
         FocusCatalogAccessFiles.lock.lock()
         defer { FocusCatalogAccessFiles.lock.unlock() }
-        guard descriptor >= 0, initialization != .failed else { throw FocusCatalogAccessError.unavailable }
+        guard descriptor >= 0 else { throw FocusCatalogAccessError.unavailable }
         do {
             try initializeIfPossible()
             let permitted = initialization == .ready && isUnlocked && location.isCurrent && applicationIdentity.isCurrent && applicationIdentity.matchesLoadedExecutable && FocusCatalogAccessFiles.isHealthy(descriptor)
             try FocusCatalogAccessFiles.changeLock(descriptor, type: Int16(permitted ? F_UNLCK : F_RDLCK), at: .denial)
+            return initialization == .ready
         } catch {
             initialization = .failed
             FocusCatalogAccessFiles.recordFailure(descriptor)

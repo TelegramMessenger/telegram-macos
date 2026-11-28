@@ -1,3 +1,4 @@
+from difflib import unified_diff
 import os
 from pathlib import Path
 import re
@@ -46,6 +47,10 @@ class SetupTests(TemporaryTest):
     def setUp(self):
         super().setUp()
         self.copy_script("setup_build_env.sh")
+        self.environment.pop("DEVELOPER_DIR", None)
+        sdk = self.root / "MacOSX.sdk"
+        sdk.mkdir()
+        self.environment["BUILD_SETUP_SDK"] = str(sdk)
         self.command_log = self.root / "commands"
         self.environment["BUILD_SETUP_COMMAND_LOG"] = str(self.command_log)
         write(
@@ -72,8 +77,15 @@ class SetupTests(TemporaryTest):
         )
         write(self.bin / "xcodebuild", '#!/bin/sh\necho "Xcode fixture"\n', executable=True)
         write(
+            self.bin / "xcrun",
+            '#!/bin/sh\n[ "$*" = "--sdk macosx --show-sdk-path" ] || exit 1\n'
+            'printf "sdk %s\\n" "$DEVELOPER_DIR" >> "$BUILD_SETUP_COMMAND_LOG"\n'
+            'echo "$BUILD_SETUP_SDK"\n',
+            executable=True,
+        )
+        write(
             self.root / "scripts/configure_frameworks.sh",
-            '#!/bin/sh\nprintf "frameworks\\n" >> "$BUILD_SETUP_COMMAND_LOG"\n',
+            '#!/bin/sh\nprintf "frameworks %s\\n" "$DEVELOPER_DIR" >> "$BUILD_SETUP_COMMAND_LOG"\n',
         )
 
     def test_preparation_installs_build_tools_without_homebrew_openssl(self):
@@ -84,8 +96,27 @@ class SetupTests(TemporaryTest):
         self.assertEqual(len(installs), 1)
         self.assertTrue({"cmake", "ninja", "meson", "nasm", "yasm"}.issubset(installs[0]))
         self.assertFalse(any(package.startswith("openssl") for package in installs[0]))
-        self.assertIn("submodule update --init --recursive", "\n".join(commands))
+        git_command = next(command for command in commands if command.startswith("git "))
+        self.assertIn("url.https://github.com/.insteadOf=git@github.com:", git_command)
+        self.assertIn("submodule update --init --recursive", git_command)
+        self.assertIn("sdk /Applications/Xcode.app/Contents/Developer", commands)
         self.assertIn("Environment ready.", result.stdout)
+
+    def test_frameworks_and_sdk_use_selected_xcode(self):
+        selected = str(self.root / "Xcode Beta.app/Contents/Developer")
+        self.environment["DEVELOPER_DIR"] = selected
+        result = self.run_script("setup_build_env.sh", "--build")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        commands = self.command_log.read_text().splitlines()
+        self.assertIn(f"sdk {selected}", commands)
+        self.assertIn(f"frameworks {selected}", commands)
+
+    def test_missing_selected_sdk_fails_before_installing_or_building(self):
+        self.environment["BUILD_SETUP_SDK"] = str(self.root / "missing")
+        result = self.run_script("setup_build_env.sh", "--build")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("macOS SDK", result.stderr)
+        self.assertFalse(any(command.startswith(("brew ", "frameworks ", "git ")) for command in self.command_log.read_text().splitlines()))
 
     def test_failed_submodules_stop_before_success_or_framework_build(self):
         self.environment["BUILD_SETUP_GIT_EXIT_CODE"] = "37"
@@ -93,7 +124,59 @@ class SetupTests(TemporaryTest):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Submodule initialization failed", result.stderr)
         self.assertNotIn("Environment ready.", result.stdout)
-        self.assertNotIn("frameworks", self.command_log.read_text().splitlines())
+        self.assertFalse(any(command.startswith("frameworks ") for command in self.command_log.read_text().splitlines()))
+
+
+class TelegramIOSPreparationTests(TemporaryTest):
+    def setUp(self):
+        super().setUp()
+        self.copy_script("prepare-telegram-ios.sh")
+        self.ios = self.root / "submodules/telegram-ios"
+        self.manifest = write(self.ios / "submodules/TelegramVoip/Package.swift", "original\n")
+        self.postbox = write(self.ios / "submodules/Postbox/Sources/Postbox.swift", "original\n")
+        self.managed_file = write(self.ios / "submodules/ManagedFile/Package.swift", "original\n")
+        subprocess.run(["git", "init", "-q", self.ios], check=True)
+        for name, source in [("macos", self.manifest), ("focus", self.postbox), ("managed-file", self.managed_file)]:
+            path = source.relative_to(self.ios).as_posix()
+            patch = unified_diff(["original\n"], [f"{name}\n"], "a/" + path, "b/" + path)
+            write(self.root / f"scripts/telegram-ios-{name}.patch", "".join(patch))
+
+    def prepare(self, *arguments):
+        result = self.run_script("prepare-telegram-ios.sh", *arguments)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_upgrade_from_prepared_master_preserves_local_edits_and_supports_reverse(self):
+        self.manifest.write_text("macos\n")
+        unrelated = write(self.ios / "other.swift", "local\n")
+        self.prepare()
+        self.prepare()
+        self.assertEqual(self.postbox.read_text(), "focus\n")
+        self.prepare("--reverse")
+        self.prepare("--reverse")
+        self.assertEqual(self.manifest.read_text(), "original\n")
+        self.assertEqual(self.postbox.read_text(), "original\n")
+        self.prepare()
+        self.assertEqual(self.manifest.read_text(), "macos\n")
+        self.assertEqual(self.postbox.read_text(), "focus\n")
+        self.assertEqual(unrelated.read_text(), "local\n")
+
+    def test_prepared_focus_checkout_updates_only_missing_dependency_path(self):
+        self.manifest.write_text("macos\n")
+        self.postbox.write_text("focus\n")
+        self.prepare()
+        self.prepare()
+        self.assertEqual(self.managed_file.read_text(), "managed-file\n")
+        self.prepare("--reverse")
+        self.assertEqual(self.managed_file.read_text(), "original\n")
+
+    def test_conflict_leaves_every_file_untouched_in_either_direction(self):
+        self.postbox.write_text("local\n")
+        for arguments, manifest in [((), "original\n"), (("--reverse",), "macos\n")]:
+            self.manifest.write_text(manifest)
+            result = self.run_script("prepare-telegram-ios.sh", *arguments)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(self.postbox.read_text(), "local\n")
+            self.assertEqual(self.manifest.read_text(), manifest)
 
 
 class Xcode27Tests(TemporaryTest):

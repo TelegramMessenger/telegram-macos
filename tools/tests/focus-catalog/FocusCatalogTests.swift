@@ -32,6 +32,17 @@ enum Namespaces {
 protocol Peer {
     var id: PeerId { get }
     var displayTitle: String { get }
+    var associatedPeerId: PeerId? { get }
+}
+
+extension Peer {
+    var associatedPeerId: PeerId? { nil }
+}
+
+struct SecretChat: Peer {
+    let id: PeerId
+    let displayTitle = " "
+    let associatedPeerId: PeerId?
 }
 
 struct GroupPeer: Peer {
@@ -54,6 +65,7 @@ final class TelegramUser: Peer {
 
 struct TestStrings {
     let peerDeletedUser = "Deleted Account"
+    let composeSelectSecretChat = "Secret Chat"
 }
 
 func strings() -> TestStrings { TestStrings() }
@@ -93,9 +105,14 @@ struct FocusFolderChatState {
 final class Transaction {
     var groups: [PeerGroupId: [Peer]]
 
-    init(groups: [PeerGroupId: [Peer]]) {
+    let associatedPeers: [PeerId: Peer]
+
+    init(groups: [PeerGroupId: [Peer]], associatedPeers: [PeerId: Peer] = [:]) {
         self.groups = groups
+        self.associatedPeers = associatedPeers
     }
+
+    func getPeer(_ id: PeerId) -> Peer? { associatedPeers[id] }
 
     func getGlobalNotificationSettings() -> PostboxGlobalNotificationSettings {
         PostboxGlobalNotificationSettings()
@@ -133,6 +150,18 @@ struct FocusCatalogTests {
             precondition(catalog.chats.first?.id == .init(accountId: -71, peerId: peer.id.toInt64()))
         }
         print("PASS Telegram dialog IDs for users, groups, channels, monoforums and secret chats preserve internal selection identity")
+
+        let user = TelegramUser(id: 21, firstName: "Ada", lastName: "Lovelace")
+        let unnamed = TelegramUser(id: 22, firstName: nil, lastName: nil)
+        let secretChats = [user.id, user.id, unnamed.id, PeerId(value: 23)].enumerated().map { offset, userId in
+            SecretChat(id: PeerId(value: Int64(offset + 1), namespace: Namespaces.Peer.SecretChat), associatedPeerId: userId)
+        }
+        let secrets = Transaction(groups: [.root: secretChats], associatedPeers: [user.id: user, unnamed.id: unnamed])
+        let projected = focusAccountCatalog(transaction: secrets, accountId: 71, filters: [], communityCategories: [:])
+        precondition(projected.chats.map(\.title) == ["Ada Lovelace", "Ada Lovelace", "Deleted Account", "Secret Chat"])
+        precondition(projected.chats.map(\.id.peerId) == [1, 2, 3, 4])
+        precondition(projected.chats.compactMap(\.telegramChatId) == secretChats.compactMap { focusTelegramChatId($0.id) })
+        print("PASS secret chats keep independent IDs and use only the linked user's public name or a localized placeholder")
 
         let work = GroupPeer(id: PeerId(value: 30), displayTitle: "Work")
         let archived = GroupPeer(id: PeerId(value: 20), displayTitle: "Archived")

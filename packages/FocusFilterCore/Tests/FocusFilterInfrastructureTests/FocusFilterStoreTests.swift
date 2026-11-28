@@ -169,6 +169,48 @@ final class FocusFilterStoreTests: XCTestCase {
         XCTAssertFalse(store.policy.includes(accountId: 10, peerId: 42, effect: .notifications))
     }
 
+    func testMissingSavedConfigurationOnRestartWarnsAndRestoredRuleResumes() throws {
+        let chat = FocusChatIdentifier(accountId: 10, peerId: 42)
+        let configuration = FocusFilterConfiguration(accountIds: [10], chatIds: [chat], mode: .excludeSelected)
+        try makeStore().updateConfiguration(configuration)
+        try FileManager.default.removeItem(at: directory.appendingPathComponent("configuration.json"))
+
+        var failures: [Error] = []
+        let restarted = makeStore { failures.append($0) }
+        XCTAssertEqual(failures.count, 1)
+        XCTAssertTrue(restarted.policy.isNotificationFilteringUnavailable)
+        XCTAssertTrue(restarted.policy.includes(accountId: 10, peerId: 42, effect: .notifications))
+
+        try FocusFilterFilePersistence(directory: directory).saveConfiguration(configuration)
+        restarted.reload()
+        XCTAssertFalse(restarted.policy.isNotificationFilteringUnavailable)
+        XCTAssertFalse(restarted.policy.includes(accountId: 10, peerId: 42, effect: .notifications))
+
+        try restarted.updateConfiguration(.init())
+        XCTAssertEqual(makeStore().policy, FocusFilterPolicy())
+    }
+
+    func testFailedMarkerCreationDoesNotReplaceThePreviouslyVisibleConfiguration() throws {
+        let previous = FocusFilterConfiguration(accountIds: [10])
+        try FileManager.default.createDirectory(at: directory.appendingPathComponent("configuration.saved"), withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("configuration.json")
+        try JSONEncoder().encode(previous).write(to: url)
+        let store = makeStore()
+        XCTAssertThrowsError(try store.updateConfiguration(.init(accountIds: [42])))
+        XCTAssertEqual(store.policy.configuration, previous)
+        XCTAssertEqual(makeStore().policy.configuration, previous)
+    }
+
+    func testReadingLegacyConfigurationDetectsLaterLossAcrossRestarts() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("configuration.json")
+        let configuration = FocusFilterConfiguration(accountIds: [42])
+        try JSONEncoder().encode(configuration).write(to: url)
+        XCTAssertEqual(makeStore().policy.configuration, configuration)
+        try FileManager.default.removeItem(at: url)
+        XCTAssertTrue(makeStore().policy.isNotificationFilteringUnavailable)
+    }
+
     func testCorruptConfigurationOnStartupAllowsNotificationsUntilRepaired() throws {
         let persistence = FocusFilterFilePersistence(directory: directory)
         let catalog = FocusFilterCatalog(accounts: [.init(id: 10, title: "Work")])

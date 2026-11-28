@@ -107,9 +107,11 @@ a check of the extension's original installation path, never unconditional exit.
 
 The observer compares the running executable's Mach-O UUID and frozen file metadata
 with the installed bundle. This detects development rebuilds with the same version
-number, host-only updates and signed resource changes. Reading executable identity
+number and signed resource changes. It also detects host-only updates when the
+host metadata can be read both before and after replacement. Reading executable identity
 is bounded to Mach-O headers and load commands, rather than loading the whole file.
-Unavailable installation metadata or incomplete Mach-O headers postpone retirement. A changed
+Unreadable extension metadata or incomplete Mach-O headers postpone retirement.
+When the sandbox hides the host metadata, the observer still checks its own extension. A changed
 installation must remain stable for two seconds, with no active entity query,
 notification-context calculation or configuration write, and two seconds since the
 last such operation. The old process then exits successfully. No other process is
@@ -141,8 +143,8 @@ replacement at its original path does not trigger retirement.
 | Chat-list presentation | Query composition, archive/pin preservation and visible results | Core policies supplied through `ChatListFocusHooks` |
 | App Intents presentation | Native parameters and searchable entities | Core values; Infrastructure creates the native notification predicate and the repository in extension composition |
 
-AppDelegate creates the process repository once and injects it into catalogue and
-notification adapters. It installs the chat-list policy stream before creating
+The coordinator connects to the shared repository, retries a failed connection
+and supplies the policy to the catalogue and notification adapters. It installs the chat-list policy stream before creating
 those screens. The extension has its own composition point. Consumers do not
 resolve paths or access a mutable shared store.
 
@@ -158,7 +160,12 @@ The chat list can still use the last configuration and catalogue held in memory.
 Telegram shows a warning once per failure when the main window is ready. It
 explains how to save the filter again in System Settings → Focus. Once the
 required data is available, filtering resumes automatically. Explicitly disabling
-the filter or starting without saved settings does not trigger a warning.
+the filter or starting with a fresh container does not trigger a warning. Saving
+a configuration records its presence separately in the channel's storage directory.
+Reading a valid configuration from an earlier build also records its presence
+when the directory is writable. If only the configuration file is lost between
+launches, Telegram can warn and recover when it reappears. Removing the entire
+directory also removes the record.
 
 Catalogue publication and delivery-time membership are separate operations. The
 notification resolver consumes a policy source and live-lookup dependency, returns
@@ -173,12 +180,17 @@ The extension alone declares `TelegramFocusFilter`; it atomically persists the
 parameters delivered by the system. The application reads them at startup, on
 activation and after a distributed notification. The shared directory is
 `<App Group>/<build channel>/FocusFilters`, isolated between Debug, Stable,
-App Store and Beta builds. New files use mode 0600 in a 0700 directory.
+App Store and Beta builds. Configuration and catalogue files use mode 0600 in a
+0700 directory. The process permit lives separately under `FocusRuntime`, so
+removing account data during logout does not leave a live owner on an unlinked
+file.
 
 The application publishes a local catalogue of account/chat/folder identifiers,
 display names, archive membership and resolved folder membership. It exports no
 message content or phone-number fallback names. Account logout removes that
-account from the catalogue. The catalogue uses local Postbox views and coalesced
+account from the catalogue. A returning account retains its last published
+folder membership until its first current snapshot arrives. Failed writes are
+retried with the latest pending snapshot. The catalogue uses local Postbox views and coalesced
 transactions, without requesting remote chat history. Its additional view memory
 and transaction cost should be measured with large accounts before release.
 
@@ -196,8 +208,8 @@ reading the containing application's Info.plist or executable. The application
 verifies its own loaded executable when creating and updating its permit. A
 verification failure has a separate picker error from a locked or absent app;
 failed reader initialization is retried on the next request. Neither failure
-allows catalogue access. The lifecycle observer retains its broader installation
-check; unavailable host metadata can still postpone automatic retirement.
+allows catalogue access. The lifecycle observer tracks the embedded extension
+independently and also compares host metadata whenever it is available.
 
 Replacing only the host executable in place while leaving the extension unchanged
 is detected on the owner's next permit update. A newly started locked host shares
@@ -239,9 +251,13 @@ direct changes to saved system Focus settings are used.
 
 ## Development checks
 
-Run from the repository root:
+Run from the repository root on macOS with Xcode installed. Prepare the pinned
+Postbox sources and compile the package before running the Focus checks.
 
-```
+```sh
+git -c submodule.recurse=false submodule update --init --depth 1 submodules/telegram-ios
+sh scripts/prepare-telegram-ios.sh
+xcrun swift build --package-path submodules/telegram-ios/submodules/Postbox --target Postbox --disable-sandbox
 swift test --package-path packages/FocusFilterCore --disable-sandbox
 python3 tools/tests/focus-chat-list/run.py
 python3 tools/tests/focus-catalog/run.py
@@ -258,8 +274,9 @@ The chat-list test compiles the actual production predicate adapter with the
 predicate and group type extracted from the pinned Postbox source. The catalogue
 test uses lightweight transaction fixtures around the production projection.
 The notification test combines the production catalogue projection, shared folder
-state, live adapter and folder mapper with the pinned Postbox predicate and mute
-resolver. It compares catalogue-derived chat-list policy with delivery-time policy
+state, live adapter and folder mapper with the prepared Postbox predicate, mute
+resolver, transaction unread method and the unread helper used by the folder view.
+In-memory tables supply forum topic counts and peer read states to that helper. It compares catalogue-derived chat-list policy with delivery-time policy
 under both selection rules, including a newly unread chat before publication.
 Secret-chat cases give the chat and associated user opposite contact/mute values,
 cover global mute fallback and keep unread/mention lookups on the secret chat.
@@ -308,12 +325,9 @@ requires the local compatibility preparation in [XCODE27.md](../XCODE27.md).
 For a signed development build, use your own bundle identifier, development team
 and matching App Group in the app and extension, including `FOCUS_APP_GROUP` on
 the extension. Follow the existing fork instructions in INSTALL.md. Do not install
-a development build over an existing Telegram installation. When bumping the host
-version, synchronize the extension with the existing helper:
-
-```
-sh tools/sync_share_version.sh Telegram-Mac/Info.plist FocusIntents/Info.plist
-```
+a development build over an existing Telegram installation. The extension and host both take
+their release version and build number from `Telegram-Mac/common.xcconfig` at
+build time.
 
 System Settings discovery, activation/deactivation, real notification delivery,
 signing and interaction with a user's existing accounts require a separately

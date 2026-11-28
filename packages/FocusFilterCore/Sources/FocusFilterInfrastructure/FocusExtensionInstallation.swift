@@ -5,8 +5,26 @@ import MachO
 
 final class FocusExtensionInstallation {
     struct Snapshot: Equatable {
-        fileprivate let files: [FileIdentity?]
+        fileprivate let extensionFiles: BundleFiles
+        fileprivate let applicationFiles: BundleFiles?
         fileprivate let executableUUIDs: Set<UUID>
+    }
+
+    fileprivate struct BundleFiles: Equatable {
+        let directory: FileIdentity
+        let executable: FileIdentity
+        let info: FileIdentity
+        let signature: FileIdentity?
+
+        init?(bundle: URL, executableURL: URL) {
+            guard let directory = FileIdentity(url: bundle, directory: true),
+                  let executable = FileIdentity(url: executableURL),
+                  let info = FileIdentity(url: bundle.appendingPathComponent("Contents/Info.plist")) else { return nil }
+            self.directory = directory
+            self.executable = executable
+            self.info = info
+            signature = FileIdentity(url: bundle.appendingPathComponent("Contents/_CodeSignature/CodeResources"))
+        }
     }
 
     fileprivate struct FileIdentity: Equatable {
@@ -60,29 +78,23 @@ final class FocusExtensionInstallation {
     }
 
     func snapshot() -> Snapshot? {
-        var required = [
-            FileIdentity(url: bundleURL, directory: true),
-            FileIdentity(url: executableURL),
-            FileIdentity(url: bundleURL.appendingPathComponent("Contents/Info.plist"))
-        ]
-        var bundles = [bundleURL]
-        if includesApplication {
-            guard let applicationExecutable = FocusApplicationLocation.executableURL(in: applicationURL) else { return nil }
-            required += [
-                FileIdentity(url: applicationURL, directory: true),
-                FileIdentity(url: applicationURL.appendingPathComponent("Contents/Info.plist")),
-                FileIdentity(url: applicationExecutable)
-            ]
-            bundles.append(applicationURL)
+        guard let extensionFiles = BundleFiles(bundle: bundleURL, executableURL: executableURL),
+              let uuids = Self.executableUUIDs(at: executableURL) else { return nil }
+        var applicationFiles: BundleFiles?
+        if includesApplication, let executable = FocusApplicationLocation.executableURL(in: applicationURL) {
+            applicationFiles = BundleFiles(bundle: applicationURL, executableURL: executable)
         }
-        guard required.allSatisfy({ $0 != nil }), let uuids = Self.executableUUIDs(at: executableURL) else { return nil }
-        let optional = bundles.map { FileIdentity(url: $0.appendingPathComponent("Contents/_CodeSignature/CodeResources")) }
-        return Snapshot(files: required + optional, executableUUIDs: uuids)
+        return Snapshot(extensionFiles: extensionFiles, applicationFiles: applicationFiles, executableUUIDs: uuids)
     }
 
     func isCurrent(_ snapshot: Snapshot) -> Bool {
         guard snapshot.executableUUIDs.contains(loadedUUID) else { return false }
-        if let initial { return snapshot == initial }
+        if let initial {
+            guard initial.extensionFiles == snapshot.extensionFiles,
+                  initial.executableUUIDs == snapshot.executableUUIDs else { return false }
+            guard let observedHost = snapshot.applicationFiles else { return true }
+            if let initialHost = initial.applicationFiles { return observedHost == initialHost }
+        }
         initial = snapshot
         return true
     }

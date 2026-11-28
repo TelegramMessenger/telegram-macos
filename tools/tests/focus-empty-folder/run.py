@@ -49,6 +49,13 @@ for token, filename in [
     ('__FOCUS_TEXT__', 'ChatListFocusEmptyText.swift'),
 ]:
     fixture = fixture.replace(token, without_imports((root / 'packages/ChatListUI/Sources/ChatListUI' / filename).read_text()))
+row = (root / 'packages/ChatListUI/Sources/ChatListUI/ChatListEmptyRowItem.swift').read_text()
+markdown = (root / 'packages/TGUIKit/Sources/Markdown.swift').read_text()
+extensions = (root / 'packages/TGUIKit/Sources/Extensions.swift').read_text()
+fixture = fixture.replace('__EMPTY_ROW__', declaration(row, 'public class ChatListEmptyRowItem:').replace('public ', ''))
+fixture = fixture.replace('__MARKDOWN__', without_imports(markdown).replace('public ', ''))
+fixture = fixture.replace('__BOLD_TEXT__', declaration(extensions, 'func detectBold(with font:'))
+fixture = fixture.replace('__BOLD_TEXT_COLOR__', declaration(extensions, 'func detectBoldColorInString(with font: NSFont, string:'))
 core = sorted((root / 'packages/FocusFilterCore/Sources/FocusFilterCore').glob('*.swift'))
 with tempfile.TemporaryDirectory(prefix='telegram-focus-empty-folder-') as directory:
     directory = Path(directory)
@@ -58,16 +65,19 @@ with tempfile.TemporaryDirectory(prefix='telegram-focus-empty-folder-') as direc
                   '-o', str(directory / 'libSwiftSignalKit.dylib')])
     source = directory / 'Tests.swift'
     source.write_text(fixture)
-    executable = directory / 'tests'
+    bundle = directory / 'FocusEmptyTests.app'
+    executable = bundle / 'Contents/MacOS/FocusEmptyTests'
+    executable.parent.mkdir(parents=True)
     run(common + ['-parse-as-library', '-I', str(directory), '-L', str(directory), '-lSwiftSignalKit',
-                  '-Xlinker', '-rpath', '-Xlinker', str(directory), *map(str, core), str(source), '-o', str(executable)])
-    bundle = directory / 'FocusEmptyTests.bundle'
+                  '-Xlinker', '-rpath', '-Xlinker', str(directory), *map(str, core),
+                  str(Path(__file__).with_name('RowDependencies.swift')), str(source), '-o', str(executable)])
     resources = bundle / 'Contents/Resources'
     resources.mkdir(parents=True)
     with (bundle / 'Contents/Info.plist').open('wb') as output:
-        plistlib.dump({'CFBundleIdentifier': 'test.focus.empty-folder', 'CFBundleDevelopmentRegion': 'en'}, output)
+        plistlib.dump({'CFBundleIdentifier': 'test.focus.empty-folder', 'CFBundleDevelopmentRegion': 'en',
+                       'CFBundleExecutable': executable.name, 'CFBundlePackageType': 'APPL'}, output)
     for language in ['en', 'ru']:
         target = resources / (language + '.lproj')
         target.mkdir()
         shutil.copyfile(root / 'Telegram-Mac' / (language + '.lproj') / 'Localizable.strings', target / 'Localizable.strings')
-    print(run([str(executable), str(bundle)]), end='')
+    print(run([str(executable)]), end='')

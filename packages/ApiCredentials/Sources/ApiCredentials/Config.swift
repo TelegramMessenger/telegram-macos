@@ -27,7 +27,7 @@ public final class ApiEnvironment {
         return nil
     }
     
-    public static func migrate() {
+    public static func migrate(preserving groupDirectories: Set<String> = []) {
         if let containerURL = containerURL, let legacy = legacyContainerURL, let sequence = FileManager.default.enumerator(atPath: legacy.path) {
             let contents = try? FileManager.default.contentsOfDirectory(at: containerURL, includingPropertiesForKeys: nil, options: [])
             if let contents = contents, !contents.isEmpty {
@@ -35,7 +35,9 @@ public final class ApiEnvironment {
             }
             for value in sequence {
                 if let value = value as? String {
-                    if !prefixList.contains(value) {
+                    if groupDirectories.contains(value) {
+                        sequence.skipDescendants()
+                    } else if !prefixList.contains(value) {
                         try? FileManager.default.moveItem(at: legacy.appendingPathComponent(value), to: containerURL.appendingPathComponent(value))
                     }
                 }

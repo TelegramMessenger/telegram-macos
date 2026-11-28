@@ -5,6 +5,7 @@ final class SystemSettingsTests: XCTestCase {
     private let host = XCUIApplication(bundleIdentifier: "org.telegram.FocusSettingsCI")
     private let settings = XCUIApplication(bundleIdentifier: "com.apple.systempreferences")
     private var activeParameter = ""
+    private let parameters = ["Accounts", "Folders", "Chats"]
     private let titles = ["Accounts": "Focus CI Account", "Folders": "Focus CI Folder", "Chats": "Focus CI Chat"]
 
     override func setUpWithError() throws {
@@ -36,7 +37,7 @@ final class SystemSettingsTests: XCTestCase {
         executionTimeAllowance = 180
         unlock()
         try openEditor()
-        for parameter in ["Accounts", "Folders", "Chats"] {
+        for parameter in parameters {
             try openPicker(parameter)
             let title = try XCTUnwrap(titles[parameter])
             XCTAssertTrue(catalogItem(title).waitForExistence(timeout: 20), settings.debugDescription)
@@ -45,13 +46,7 @@ final class SystemSettingsTests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [absent], timeout: 10), .completed, settings.debugDescription)
             try search(title)
             XCTAssertTrue(catalogItem(title).waitForExistence(timeout: 10), settings.debugDescription)
-            catalogItem(title).click()
-            closePicker()
-            let selected = parameterGroup(parameter).descendants(matching: .any).matching(NSPredicate(
-                format: "label BEGINSWITH %@ OR value BEGINSWITH %@", title, title
-            )).firstMatch
-            XCTAssertTrue(selected.waitForExistence(timeout: 10), settings.debugDescription)
-            XCTAssertTrue(parameterGroup(parameter).staticTexts.matching(textPredicate("1 item")).firstMatch.exists, settings.debugDescription)
+            selectItem(title, for: parameter)
         }
         record(settings, name: "Selected account folder and chat")
     }
@@ -69,19 +64,118 @@ final class SystemSettingsTests: XCTestCase {
         XCTAssertTrue(catalogItem("Focus CI Account").waitForExistence(timeout: 20), settings.debugDescription)
     }
 
-    func testLockingWithPickerAlreadyOpen() throws {
+    func testLockingWithAccountPickerAlreadyOpen() throws {
+        try assertLockWithOpenPicker("Accounts")
+    }
+
+    func testLockingWithFolderPickerAlreadyOpen() throws {
+        try assertLockWithOpenPicker("Folders")
+    }
+
+    func testLockingWithChatPickerAlreadyOpen() throws {
+        try assertLockWithOpenPicker("Chats")
+    }
+
+    func testLockingWithSelectedEntitiesInOpenEditor() throws {
+        executionTimeAllowance = 180
         unlock()
         try openEditor()
-        try openPicker("Chats")
-        XCTAssertTrue(catalogItem("Focus CI Chat").waitForExistence(timeout: 20), settings.debugDescription)
-        record(settings, name: "Visible chat before lock")
+        try selectAllFixtureItems()
+        record(settings, name: "Selected catalog items before lock")
+        lockWhileEditing()
+        let editor = settings.scrollViews.containing(.group, identifier: parameterGroup("Accounts").identifier).firstMatch
+        XCTAssertTrue(editor.exists, settings.debugDescription)
+        let details = privateDetails(in: editor)
+        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: details)
+        XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 10), .completed, "The open editor retained a selected name or ID.\n\(settings.debugDescription)")
+        for parameter in parameters {
+            assertOneSelectedItem(in: parameter)
+        }
+    }
+
+    func testSavedSystemFilterSummaryAndRestoredSelections() throws {
+        executionTimeAllowance = 180
+        unlock()
+        let name = "Telegram CI " + String(UUID().uuidString.prefix(8))
+        try openFocusSettings()
+        XCTAssertFalse(element(name, in: settings).exists, settings.debugDescription)
+        clickContaining("Add Focus", in: settings)
+        clickContaining("Custom", in: settings)
+        let nameField = settings.sheets.textFields.firstMatch
+        XCTAssertTrue(nameField.waitForExistence(timeout: 10), settings.debugDescription)
+        XCTAssertEqual(settings.sheets.textFields.count, 1, settings.debugDescription)
+        nameField.click()
+        nameField.typeKey("a", modifierFlags: .command)
+        nameField.typeText(name)
+        click("OK", in: settings)
+        waitForSheetsToClose()
+        openFixtureFocus(name)
+        openFilterEditor()
+        try selectAllFixtureItems()
+        let add = settings.sheets.buttons.matching(textPredicate("Add")).firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 10) && add.isEnabled, settings.debugDescription)
+        add.click()
+        waitForSheetsToClose()
+        XCTAssertTrue(savedFilterButton.waitForExistence(timeout: 15), settings.debugDescription)
+        record(settings, name: "Saved system filter summary before lock")
+        lockWhileEditing()
+        let details = privateDetails(in: settings.windows["main"])
+        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: details)
+        let result = XCTWaiter.wait(for: [hidden], timeout: 10)
+        continueAfterFailure = true
+        XCTAssertTrue(savedFilterButton.exists, "The saved filter row disappeared while its summary was being checked.")
+        XCTAssertEqual(result, .completed, "The saved filter summary retained a catalog name or ID.\n\(settings.debugDescription)")
+        continueAfterFailure = false
+        settings.terminate()
+        unlock()
+        try openFocusSettings()
+        openFixtureFocus(name)
+        XCTAssertTrue(savedFilterButton.waitForExistence(timeout: 15), settings.debugDescription)
+        savedFilterButton.click()
+        for parameter in parameters {
+            assertSelectedItem(try XCTUnwrap(titles[parameter]), for: parameter)
+        }
+        record(settings, name: "Restored system filter selections")
+    }
+
+    private var savedFilterButton: XCUIElement {
+        settings.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Telegram Focus CI", "Filter Telegram", "Filter Chats and Notifications")).firstMatch
+    }
+
+    private func openFixtureFocus(_ name: String) {
+        let detailWindow = settings.windows.matching(NSPredicate(format: "title == %@", name)).firstMatch
+        if !detailWindow.exists {
+            click(name, in: settings)
+        }
+        XCTAssertTrue(detailWindow.waitForExistence(timeout: 15), settings.debugDescription)
+    }
+
+    private func waitForSheetsToClose() {
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: settings.sheets.firstMatch)
+        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 15), .completed, settings.debugDescription)
+    }
+
+    private func selectAllFixtureItems() throws {
+        for parameter in parameters {
+            try openPicker(parameter)
+            let title = try XCTUnwrap(titles[parameter])
+            XCTAssertTrue(catalogItem(title).waitForExistence(timeout: 20), settings.debugDescription)
+            selectItem(title, for: parameter)
+        }
+    }
+
+    private func assertLockWithOpenPicker(_ parameter: String) throws {
+        unlock()
+        try openEditor()
+        try openPicker(parameter)
+        let title = try XCTUnwrap(titles[parameter])
+        XCTAssertTrue(catalogItem(title).waitForExistence(timeout: 20), settings.debugDescription)
+        record(settings, name: "\(parameter) before lock")
         let searchField = try pickerSearchField()
         XCTAssertTrue(searchField.isHittable, settings.debugDescription)
-        DistributedNotificationCenter.default().postNotificationName(Notification.Name("org.telegram.FocusSettingsCI.lock"), object: nil, userInfo: nil, deliverImmediately: true)
-        assertHostState("Locked")
-        XCTAssertEqual(settings.state, .runningForeground)
+        lockWhileEditing()
         XCTAssertTrue(searchField.exists && searchField.isHittable, "The existing picker closed instead of redacting its content")
-        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: catalogRowWithPrivateDetails)
+        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: privateDetails(in: picker))
         let result = XCTWaiter.wait(for: [hidden], timeout: 10)
         continueAfterFailure = true
         XCTAssertEqual(result, .completed, "System Settings retained a catalog name or ID after Telegram locked.\n\(settings.debugDescription)")
@@ -89,6 +183,30 @@ final class SystemSettingsTests: XCTestCase {
         XCTAssertTrue(searchField.exists && searchField.isHittable, "The picker closed before the locked search")
         try search("Focus CI")
         assertLockedPicker()
+    }
+
+    private func selectItem(_ title: String, for parameter: String) {
+        catalogItem(title).click()
+        closePicker()
+        assertSelectedItem(title, for: parameter)
+    }
+
+    private func assertSelectedItem(_ title: String, for parameter: String) {
+        let selected = parameterGroup(parameter).descendants(matching: .any).matching(NSPredicate(
+            format: "label BEGINSWITH %@ OR value BEGINSWITH %@", title, title
+        )).firstMatch
+        XCTAssertTrue(selected.waitForExistence(timeout: 10), settings.debugDescription)
+        assertOneSelectedItem(in: parameter)
+    }
+
+    private func assertOneSelectedItem(in parameter: String) {
+        XCTAssertTrue(parameterGroup(parameter).staticTexts.matching(textPredicate("1 item")).firstMatch.exists, settings.debugDescription)
+    }
+
+    private func lockWhileEditing() {
+        DistributedNotificationCenter.default().postNotificationName(Notification.Name("org.telegram.FocusSettingsCI.lock"), object: nil, userInfo: nil, deliverImmediately: true)
+        assertHostState("Locked")
+        XCTAssertEqual(settings.state, .runningForeground)
     }
 
     private func unlock() {
@@ -103,12 +221,20 @@ final class SystemSettingsTests: XCTestCase {
     }
 
     private func openEditor() throws {
+        try openFocusSettings()
+        click("Do Not Disturb", in: settings, timeout: 30)
+        openFilterEditor()
+    }
+
+    private func openFocusSettings() throws {
         settings.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         settings.launch()
         let url = try XCTUnwrap(URL(string: "x-apple.systempreferences:com.apple.Focus-Settings.extension"))
         XCTAssertTrue(NSWorkspace.shared.open(url))
         settings.activate()
-        click("Do Not Disturb", in: settings, timeout: 30)
+    }
+
+    private func openFilterEditor() {
         clickContaining("Add Filter", in: settings)
         clickContaining("Telegram Focus CI", in: settings)
         XCTAssertTrue(element("Accounts", in: settings).waitForExistence(timeout: 20), settings.debugDescription)
@@ -170,16 +296,16 @@ final class SystemSettingsTests: XCTestCase {
         NSPredicate(format: "label == %@ OR value == %@", title, title)
     }
 
-    private var catalogRowWithPrivateDetails: XCUIElement {
+    private func privateDetails(in container: XCUIElement) -> XCUIElement {
         let privateDetails = Array(titles.values) + ["1042", "1043", "1044"]
-        let predicates = privateDetails.map { NSPredicate(format: "label CONTAINS %@", $0) }
-        return picker.buttons.matching(NSCompoundPredicate(orPredicateWithSubpredicates: predicates)).firstMatch
+        let predicates = privateDetails.map { NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", $0, $0) }
+        return container.descendants(matching: .any).matching(NSCompoundPredicate(orPredicateWithSubpredicates: predicates)).firstMatch
     }
 
     private func assertLockedPicker() {
         let locked = settings.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@", "Open and unlock Telegram", "Open and unlock Telegram")).firstMatch
         XCTAssertTrue(locked.waitForExistence(timeout: 15), settings.debugDescription)
-        XCTAssertFalse(catalogRowWithPrivateDetails.exists, "Locked picker disclosed a catalog name or ID")
+        XCTAssertFalse(privateDetails(in: picker).exists, "Locked picker disclosed a catalog name or ID")
         record(settings, name: "Locked picker")
     }
 

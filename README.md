@@ -68,16 +68,21 @@ You can fork this application and make something awesome! Make sure that your fo
 
 ## How to Build
 
-Quick start (full details, requirements and troubleshooting are in [INSTALL.md](INSTALL.md)):
+Install full Xcode, Homebrew and a Rust toolchain as described in [INSTALL.md](INSTALL.md).
 
-1. Install Xcode 16 or newer, Homebrew and a Rust toolchain (rustup). On Xcode 27, apply the local changes in
-   [XCODE27.md](XCODE27.md) first: it supports macOS 12.0 and newer only, and the project targets 10.13.
-2. Clone with submodules:
+1. Clone the repository and prepare its dependencies from the checkout root. The setup
+   script initializes the nested submodules over HTTPS.
    ```
-   git clone --recurse-submodules https://github.com/macosswift/telegram.git
+   git clone https://github.com/TelegramMessenger/telegram-macos.git
+   cd telegram-macos
+   bash scripts/setup_build_env.sh
    ```
-3. Prepare the machine and build the native libraries once:
+2. For Xcode 27, run `bash scripts/xcode27.sh apply` now and install the Metal toolchain
+   if prompted. See [XCODE27.md](XCODE27.md).
+3. Build the native libraries.
    ```
-   sh scripts/setup_build_env.sh --build
+   CMAKE_POLICY_VERSION_MINIMUM=3.5 bash scripts/configure_frameworks.sh
    ```
-4. Open `Telegram-Mac.xcworkspace` in Xcode and build the `Telegram` scheme.
+4. Open `Telegram-Mac.xcworkspace` in the selected Xcode and build the `Telegram`
+   scheme. The app target specifies macOS 10.13, or 12.0 with the Xcode 27
+   preparation. Its embedded `FocusIntents` extension requires macOS 13.0.

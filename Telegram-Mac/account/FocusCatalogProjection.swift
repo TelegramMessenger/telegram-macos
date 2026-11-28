@@ -13,6 +13,14 @@ func focusCatalogTitle(_ peer: Peer) -> String {
     return peer.displayTitle
 }
 
+private func focusChatTitle(_ peer: Peer, transaction: Transaction) -> String {
+    guard peer.id.namespace == Namespaces.Peer.SecretChat else { return focusCatalogTitle(peer) }
+    guard let userId = peer.associatedPeerId, let user = transaction.getPeer(userId) as? TelegramUser else {
+        return strings().composeSelectSecretChat
+    }
+    return focusCatalogTitle(user)
+}
+
 func focusTelegramChatId(_ peerId: PeerId) -> Int64? {
     let id = peerId.id._internalGetInt64Value()
     switch peerId.namespace {
@@ -39,7 +47,7 @@ func focusAccountCatalog(transaction: Transaction, accountId: Int64, filters: [C
         }
     }
     let chats = peers.values.map { entry in
-        FocusCatalogChat(id: FocusChatIdentifier(accountId: accountId, peerId: entry.peer.id.toInt64()), title: focusCatalogTitle(entry.peer), isArchived: entry.groupId == Namespaces.PeerGroup.archive, telegramChatId: focusTelegramChatId(entry.peer.id))
+        FocusCatalogChat(id: FocusChatIdentifier(accountId: accountId, peerId: entry.peer.id.toInt64()), title: focusChatTitle(entry.peer, transaction: transaction), isArchived: entry.groupId == Namespaces.PeerGroup.archive, telegramChatId: focusTelegramChatId(entry.peer.id))
     }.sorted { $0.id.peerId < $1.id.peerId }
     lazy var folderStates: [FocusFolderChatState] = {
         let globalSettings = transaction.getGlobalNotificationSettings()

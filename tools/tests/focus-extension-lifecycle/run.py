@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import platform
 import plistlib
@@ -9,9 +10,10 @@ import uuid
 
 
 class FixtureProcess:
-    def __init__(self, executable):
+    def __init__(self, executable, profile, denied_paths):
         self.process = subprocess.Popen(
-            [str(executable)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            ['/usr/bin/sandbox-exec', '-f', str(profile), str(executable), *(str(path) for path in denied_paths)],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, bufsize=1,
         )
         self.lines = []
@@ -119,7 +121,7 @@ def run():
     root = fixtures.parents[2]
     sources = root / 'packages/FocusFilterCore/Sources'
     with tempfile.TemporaryDirectory(prefix='telegram-focus-lifecycle-') as temporary:
-        directory = Path(temporary)
+        directory = Path(temporary).resolve()
         shared = [
             'xcrun', 'swiftc', '-swift-version', '5',
             '-target', f'{platform.machine()}-apple-macosx13.0',
@@ -132,7 +134,12 @@ def run():
         identity = 'org.telegram.FocusLifecycleFixture.' + uuid.uuid4().hex
         first_executable = make_application(installed, 'A', directory, fixtures / 'Fixture.swift', shared, identity)
         make_application(replacement, 'B', directory, fixtures / 'Fixture.swift', shared, identity)
-        first = FixtureProcess(first_executable)
+        denied_paths = [installed / 'Contents/Info.plist', installed / 'Contents/MacOS/Telegram']
+        profile = directory / 'lifecycle.sb'
+        profile.write_text('(version 1)\n(allow default)\n' + ''.join(
+            f'(deny file-read* (literal {json.dumps(str(path))}))\n' for path in denied_paths
+        ))
+        first = FixtureProcess(first_executable, profile, denied_paths)
         try:
             first.read_until('READY A', timeout=10)
             installed.rename(directory / 'Previous.app')
@@ -156,7 +163,7 @@ def run():
         finally:
             first.close()
 
-        second = FixtureProcess(second_executable)
+        second = FixtureProcess(second_executable, profile, denied_paths)
         try:
             second.read_until('READY B', timeout=10)
             second.read_until()

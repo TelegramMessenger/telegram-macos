@@ -137,6 +137,21 @@ with tempfile.TemporaryDirectory(prefix='telegram-focus-access-') as temporary:
         gate_file.rmdir()
         gate_file.with_suffix('.saved').rename(gate_file)
         state('accessible')
+        recovery_storage = temporary / 'session-recovery'
+        recovery_file = recovery_storage / 'CatalogAccess' / gate_file.name
+        recovery_file.parent.mkdir(parents=True)
+        recovery_file.write_bytes(b'\x00')
+        with recovery_file.open('r+b') as contention:
+            fcntl.lockf(contention, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, 1)
+            recovering = start(directory=recovery_storage)
+            state('unavailable', directory=recovery_storage)
+            command(recovering, 'attempt-unlock', 'unavailable')
+        command(recovering, 'lock')
+        state('locked', directory=recovery_storage)
+        command(recovering, 'unlock')
+        state('accessible', directory=recovery_storage)
+        stop(recovering)
+        state('locked', directory=recovery_storage)
         invalid_storage = temporary / 'invalid-presence'
         invalid_file = invalid_storage / 'CatalogAccess' / gate_file.name
         invalid_file.parent.mkdir(parents=True)

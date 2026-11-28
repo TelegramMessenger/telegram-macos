@@ -75,8 +75,29 @@ final class FocusFilterDependencyTests: XCTestCase {
             let location = FocusFilterStorageLocation(container: container, appGroupIdentifier: "test.group", buildChannel: channel)
             XCTAssertEqual(channel, expectedChannel)
             XCTAssertEqual(location.directory.path, "/temporary-fixture/\(expectedChannel)/FocusFilters")
+            XCTAssertEqual(location.catalogAccessDirectory.path, "/temporary-fixture/FocusRuntime/\(expectedChannel)")
             XCTAssertEqual(location.notificationName, "test.group.FocusFilters.\(expectedChannel)")
         }
+    }
+
+    func testColdLogoutRemovesAccountDataAndPreservesRuntime() throws {
+        let files = FileManager.default
+        let group = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: group) }
+        let location = FocusFilterStorageLocation(container: group, appGroupIdentifier: "test.group", buildChannel: "stable")
+        let data = location.directory.appendingPathComponent("catalog")
+        let gate = location.catalogAccessDirectory.appendingPathComponent("permit")
+        try files.createDirectory(at: location.directory, withIntermediateDirectories: true)
+        try files.createDirectory(at: location.catalogAccessDirectory, withIntermediateDirectories: true)
+        try Data([1]).write(to: data)
+        try Data([2]).write(to: gate)
+        let descriptor = try FileHandle(forReadingFrom: gate)
+        defer { descriptor.closeFile() }
+
+        try files.removeItem(at: group.appendingPathComponent("stable"))
+
+        XCTAssertFalse(files.fileExists(atPath: data.path))
+        XCTAssertEqual(descriptor.readDataToEndOfFile(), try Data(contentsOf: gate))
     }
 
     func testUnreadableDirectoryReportsFailureInsteadOfTreatingStateAsMissing() throws {

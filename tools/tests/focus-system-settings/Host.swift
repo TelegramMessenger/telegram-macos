@@ -95,7 +95,7 @@ private final class FixtureDelegate: NSObject, NSApplicationDelegate {
             folders: [FocusCatalogFolder(id: FocusFolderIdentifier(accountId: 1042, folderId: 1044), title: "Focus CI Folder", peerIds: [1043])]
         ))
         self.store = store
-        session = try FocusCatalogAccessSession(storageDirectory: location.directory, applicationBundleURL: Bundle.main.bundleURL)
+        session = try FocusCatalogAccessSession(storageDirectory: location.catalogAccessDirectory, applicationBundleURL: Bundle.main.bundleURL)
     }
 
     private func showWindow() {

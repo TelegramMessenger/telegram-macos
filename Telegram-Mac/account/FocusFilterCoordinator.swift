@@ -1,28 +1,44 @@
 import Foundation
 import OSLog
 import FocusFilterCore
+import FocusFilterInfrastructure
 import SwiftSignalKit
 import TelegramContext
 
-final class FocusFilterCoordinator {
+final class FocusFilterCoordinator: FocusFilterPolicySource {
     private let queue = Queue(name: "FocusFilterCatalog", qos: .utility)
+    private let policyQueue = Queue(name: "FocusFilterPolicy")
     private let accountsDisposable = MetaDisposable()
     private let logger = OSLog(subsystem: "org.telegram.macos", category: "FocusFilters")
+    private let makeRepository: () throws -> any FocusFilterRepository
+    private let catalogPublished: (Set<Int64>) -> Void
+    private let currentPolicy = Atomic(value: FocusFilterPolicy(isNotificationFilteringUnavailable: true))
+    private let policies = ValuePromise(FocusFilterPolicy(isNotificationFilteringUnavailable: true))
+    private var repository: (any FocusFilterRepository)?
+    private var observation: (any FocusFilterObservation)?
+    private var activeAccountIds: Set<Int64>?
     private var accounts: [Int64: FocusAccountCatalogContext] = [:]
+    private var retryTimer: SwiftSignalKit.Timer?
+    private var retryDelay: Double = 1
 
-    private let repository: any FocusFilterRepository
-
-    init(sharedContext: SharedAccountContext, repository: any FocusFilterRepository) {
-        self.repository = repository
-        self.accountsDisposable.set((sharedContext.activeAccountsWithInfo |> deliverOn(queue)).start(next: { [weak self] _, infos in
-            guard let self = self else { return }
-            let currentIds = Set(infos.map { $0.account.id.int64 })
-            for id in Array(self.accounts.keys) where !currentIds.contains(id) {
-                self.accounts.removeValue(forKey: id)
+    init(sharedContext: SharedAccountContext, makeRepository: @escaping () throws -> any FocusFilterRepository, catalogPublished: @escaping (Set<Int64>) -> Void) {
+        self.makeRepository = makeRepository
+        self.catalogPublished = catalogPublished
+        self.publishCatalog()
+        self.accountsDisposable.set((combineLatest(sharedContext.activeAccounts, sharedContext.activeAccountsWithInfo)
+        |> deliverOn(queue)).start(next: { [weak self] active, infos in
+            guard let self else { return }
+            let activeAccounts = Dictionary(uniqueKeysWithValues: active.accounts.map { ($0.0.int64, $0.1) })
+            let activeIds = Set(activeAccounts.keys)
+            if let previous = self.activeAccountIds, !previous.isSubset(of: activeIds) {
+                self.cancelRetry()
             }
-            for info in infos {
+            self.activeAccountIds = activeIds
+            self.accounts = self.accounts.filter { activeAccounts[$0.key] === $0.value.account }
+            for info in infos.accounts {
                 let id = info.account.id.int64
-                if let current = self.accounts[id], current.account === info.account {
+                guard activeAccounts[id] === info.account else { continue }
+                if let current = self.accounts[id] {
                     current.title = focusCatalogTitle(info.peer)
                 } else {
                     self.accounts[id] = FocusAccountCatalogContext(account: info.account, title: focusCatalogTitle(info.peer), queue: self.queue, updated: { [weak self] in
@@ -34,26 +50,101 @@ final class FocusFilterCoordinator {
         }))
     }
 
+    var policy: FocusFilterPolicy {
+        currentPolicy.with { $0 }
+    }
+
+    func observe(_ observer: @escaping (FocusFilterPolicy) -> Void) -> any FocusFilterObservation {
+        let disposable = MetaDisposable()
+        policyQueue.sync { disposable.set(policies.get().start(next: observer)) }
+        return FocusFilterObservationToken { disposable.dispose() }
+    }
+
     func refresh() {
-        repository.reload()
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.repository?.reload()
+            if self.retryTimer != nil {
+                self.cancelRetry()
+                self.publishCatalog()
+            }
+        }
+    }
+
+    private func connectedRepository() throws -> any FocusFilterRepository {
+        if let repository { return repository }
+        let repository = try makeRepository()
+        self.repository = repository
+        observation = repository.observe { [currentPolicy, policyQueue, policies] policy in
+            _ = currentPolicy.swap(policy)
+            policyQueue.justDispatch { policies.set(policy) }
+        }
+        return repository
+    }
+
+    private func catalogToPublish(activeIds: Set<Int64>, repository: any FocusFilterRepository) -> FocusFilterCatalog? {
+        var snapshots: [Int64: FocusFilterCatalog] = [:]
+        for (id, context) in accounts {
+            guard var snapshot = context.catalog else { continue }
+            snapshot.accounts = [FocusCatalogAccount(id: id, title: context.title, telegramUserId: context.account.peerId.id._internalGetInt64Value())]
+            snapshots[id] = snapshot
+        }
+        let pendingIds = activeIds.subtracting(snapshots.keys)
+        if !pendingIds.isEmpty {
+            let policy = repository.policy
+            let previous = policy.catalog
+            let missingFolderMembership = policy.configuration.folderIds.contains {
+                pendingIds.contains($0.accountId) && policy.configuration.accountIds.contains($0.accountId)
+            }
+            if policy.isNotificationFilteringUnavailable && missingFolderMembership { return nil }
+            if snapshots.isEmpty && previous.accounts.isEmpty { return nil }
+            for account in previous.accounts where pendingIds.contains(account.id) {
+                snapshots[account.id] = FocusFilterCatalog(accounts: [account])
+            }
+            for chat in previous.chats where pendingIds.contains(chat.id.accountId) {
+                snapshots[chat.id.accountId]?.chats.append(chat)
+            }
+            for folder in previous.folders where pendingIds.contains(folder.id.accountId) {
+                snapshots[folder.id.accountId]?.folders.append(folder)
+            }
+        }
+        let ordered = activeIds.sorted().compactMap { snapshots[$0] }
+        return FocusFilterCatalog(accounts: ordered.flatMap(\.accounts), chats: ordered.flatMap(\.chats), folders: ordered.flatMap(\.folders))
     }
 
     private func publishCatalog() {
-        var catalog = FocusFilterCatalog()
-        for id in accounts.keys.sorted() {
-            guard let context = accounts[id] else { continue }
-            catalog.accounts.append(FocusCatalogAccount(id: id, title: context.title, telegramUserId: context.account.peerId.id._internalGetInt64Value()))
-            catalog.chats.append(contentsOf: context.catalog.chats)
-            catalog.folders.append(contentsOf: context.catalog.folders)
-        }
+        guard retryTimer == nil else { return }
         do {
+            let repository = try connectedRepository()
+            guard let activeAccountIds, let catalog = catalogToPublish(activeIds: activeAccountIds, repository: repository) else { return }
             try repository.updateCatalog(catalog)
+            catalogPublished(Set(catalog.accounts.map(\.id)))
+            retryDelay = 1
         } catch {
-            os_log("Unable to update Focus filter catalog: %{private}@", log: logger, type: .error, error.localizedDescription)
+            os_log("Unable to prepare Focus filter catalog: %{private}@", log: logger, type: .error, error.localizedDescription)
+            scheduleRetry()
         }
+    }
+
+    private func cancelRetry() {
+        retryTimer?.invalidate()
+        retryTimer = nil
+    }
+
+    private func scheduleRetry() {
+        let timer = SwiftSignalKit.Timer(timeout: retryDelay, repeat: false, completion: { [weak self] elapsed in
+            guard let self, self.retryTimer === elapsed else { return }
+            self.retryTimer = nil
+            self.publishCatalog()
+        }, queue: queue)
+        retryDelay = min(60, retryDelay * 2)
+        retryTimer = timer
+        timer.start()
     }
 
     deinit {
         accountsDisposable.dispose()
+        observation?.invalidate()
+        retryTimer?.invalidate()
     }
 }

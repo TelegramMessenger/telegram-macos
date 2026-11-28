@@ -27,6 +27,25 @@ SwiftSignalKit tests; unrelated native dependencies are not downloaded.
 - Isolated production extension compilation and App Intents metadata validation
   in Debug and Release, including both arm64 and x86_64 Release binaries.
 
+## Synthetic catalogue timing
+
+Run `python3 tools/tests/focus-intents/run.py --benchmark` with macOS and Xcode,
+or read `catalog-benchmark.log` in the native test artifact. The optimized Swift
+executable uses generated data in a temporary directory. It measures one account
+with 10,000 chats and four accounts sharing 100,000 chats. Each account has 20
+folders, each chat belongs to one folder, and every fifth chat is archived.
+
+Each CSV row gives the serialized byte count and five-sample median elapsed
+milliseconds for three operations. They are production JSON encoding and atomic
+file replacement, a fresh file read and JSON decode, and a selective chat search
+using the production App Intents query on an in-memory catalogue. The OS file
+cache stays enabled. Each iteration checks the catalogue round trip and the
+search result. There is no timing threshold across different GitHub runners.
+
+Measuring Postbox view memory, CPU while processing message bursts, and the time
+from a change on a large signed-in account to a refreshed picker requires an
+instrumented Telegram application and an account with those workloads.
+
 ## Limits
 
 The sandbox fixture deliberately uses a small command-line application and a

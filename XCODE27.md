@@ -11,12 +11,12 @@ Run the repository's compatibility preparation after checking out submodules and
 before building native libraries:
 
 ```
-sh scripts/xcode27.sh apply
+bash scripts/xcode27.sh apply
 ```
 
 The following sections describe its three changes. Do not commit the resulting local
 compatibility edits: the shipped app still supports older macOS versions.
-`sh scripts/xcode27.sh revert` undoes those changes, keeping any other edits in the
+`bash scripts/xcode27.sh revert` undoes those changes, keeping any other edits in the
 same files; run it before you stage any of these files.
 
 ## 1. Set the minimum macOS version to 12.0

@@ -5,13 +5,17 @@ func chatListFocusEmptyText(language: TelegramLocalization = appCurrentLanguage,
     focusFilterText("ChatList.Filter.EmptyFocus", fallback: "All chats in this folder are hidden by Focus settings.", language: language, bundle: bundle)
 }
 
+func chatListEmptyFolderText(language: TelegramLocalization = appCurrentLanguage, bundle: Bundle = .main) -> String {
+    focusFilterText("ChatList.Filter.Empty", fallback: strings().chatListFilterEmpty, language: language, bundle: bundle)
+}
+
 public func focusFilterConfigurationWarning(language: TelegramLocalization = appCurrentLanguage, bundle: Bundle = .main) -> (title: String, message: String) {
     let title = focusFilterText("FocusFilter.Unavailable.Title", fallback: "Focus filter unavailable", language: language, bundle: bundle)
     let message = focusFilterText("FocusFilter.Unavailable.Message", fallback: "Telegram couldn’t load the Focus filter. Chat notifications for all accounts will follow your usual Telegram and macOS settings until the filter loads. To reapply it, open System Settings → Focus, select your Focus and save the Telegram filter again.", language: language, bundle: bundle)
     return (title, message)
 }
 
-private func focusFilterText(_ key: String, fallback: String, language: TelegramLocalization, bundle: Bundle) -> String {
+private func focusFilterText(_ key: String, fallback: @autoclosure () -> String, language: TelegramLocalization, bundle: Bundle) -> String {
     for translation in [language.primaryLanguage.strings[key], language.secondaryLanguage?.strings[key]] {
         if let translation, !translation.isEmpty {
             return translation
@@ -30,5 +34,5 @@ private func focusFilterText(_ key: String, fallback: String, language: Telegram
             return value
         }
     }
-    return fallback
+    return fallback()
 }

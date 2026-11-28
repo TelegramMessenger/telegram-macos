@@ -3,8 +3,23 @@
 The separate `Focus System Settings UI (macOS)` PR check runs XCTest against the
 real `com.apple.systempreferences` application on a disposable GitHub-hosted Mac.
 It opens Focus → Do Not Disturb → Add Filter → Telegram Focus CI and exercises
-account, folder and chat selection/search, locked access, unlock recovery, and
-locking while a chat picker is already open. Retained names cause a failure.
+account, folder and chat selection/search, locked access and unlock recovery.
+Each picker is tested independently with its results visible while the host locks.
+A separate case locks the host while all three selected values are visible in
+the editor. A retained fixture name or ID fails the corresponding test.
+
+The persistence case creates a uniquely named custom Focus on the disposable
+runner, saves a filter with all three selections and checks the saved summary
+when the fixture locks. It then quits System Settings, unlocks the fixture,
+reopens that same Focus and checks the selected values. The custom Focus is
+discarded with the runner. The other cases dismiss their editors without saving.
+
+Telegram can refuse new queries and redact display representations it supplies
+after locking. System Settings owns any labels it has already rendered. On
+macOS 26 the open chat picker has retained those labels after the host locked.
+Apple documents Focus app-context invalidation for system behavior such as
+notification filtering. We found no public API for withdrawing labels from an
+open Focus editor. The tests keep checking this boundary on the runner's OS.
 
 The fixture host embeds the production FocusIntents extension built from the
 production target. Its storage, admission, queries, entity displays and intent

@@ -14,6 +14,13 @@ struct LifecycleFixture {
     private static var request: (any FocusFilterObservation)?
 
     static func main() {
+        for path in CommandLine.arguments.dropFirst() {
+            let descriptor = open(path, O_RDONLY)
+            guard descriptor < 0, errno == EACCES || errno == EPERM else {
+                emit("HOST_FILE_ACCESS_UNEXPECTED")
+                exit(78)
+            }
+        }
         let expectedName = "Telegram Focus Filters"
         guard ProcessInfo.processInfo.processName == expectedName,
               Bundle.main.executableURL?.lastPathComponent == expectedName,
