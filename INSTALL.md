@@ -276,7 +276,11 @@ GitLab retains `.ci-build-logs/<job-id>/` for seven days, including failed jobs:
 
 Archive builds disable compiler indexing. Optimization, both CPU architectures,
 channel conditions, signing, dSYMs and deployment serialization are preserved.
-No explicit DerivedData cleanup is added; Xcode continues to use its normal location.
+The runner checks for 40 GB of free disk space before building and after the job's
+build and deployment commands exit. Set `TELEGRAM_MIN_FREE_GB` to override that
+threshold. Under disk pressure it removes rebuildable caches from older inactive
+channels first, then from the active channel if needed. The build output and
+pending symbol uploads are retained.
 
 On a runner with compilation-cache support, set the CI variable
 `TELEGRAM_COMPILATION_CACHE=YES` to trial Xcode compilation caching with diagnostic

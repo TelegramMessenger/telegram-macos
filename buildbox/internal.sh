@@ -13,6 +13,7 @@ export PATH="$PATH:/opt/homebrew/bin"
 
 tag="$1"
 BUILD_OUTPUT="${TELEGRAM_BUILD_ROOT:-$HOME}/build-$tag"
+export TELEGRAM_CACHE_NAMESPACE="${TELEGRAM_CACHE_NAMESPACE:-${tag}${TELEGRAM_EXTRA_CONDITION:+-$TELEGRAM_EXTRA_CONDITION}}"
 
 if [ -n "${SHIP_GATE:-}" ] && [ -z "${TELEGRAM_BUILD_LOCK_HELD:-}" ]; then
     gate=0
@@ -45,6 +46,9 @@ printf 'stage\tseconds\texit_code\n' > "$BUILD_TIMING_LOG"
 
 sh ./buildbox/stop-leftover-builds.sh
 sh ./scripts/time-step.sh free-disk bash ./buildbox/free-disk.sh
+if [ "${CI:-}" = true ]; then
+    trap 'sh ./scripts/time-step.sh free-disk-after bash ./buildbox/free-disk.sh --best-effort || true' EXIT
+fi
 
 case "$tag" in
     Beta|Stable) export TELEGRAM_DEFER_SYMBOLS=1 ;;
