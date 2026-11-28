@@ -78,11 +78,18 @@ public enum AIAssistantConnection: Equatable {
 }
 
 public final class AIAssistantService {
-    public static let shared = AIAssistantService()
+    public static let shared: AIAssistantService = {
+        #if HARNESS
+        return AIAssistantService()
+        #else
+        return AIAssistantService(isAvailable: false)
+        #endif
+    }()
 
     public static let harnessBundleIdentifier = "org.telegram.agent-harness"
     private static let enabledKey = "aiAssistant.enabled"
 
+    public let isAvailable: Bool
     private let queue = Queue(name: "AIAssistantService")
     private let connectionValue = Atomic<AIAssistantConnection>(value: .notRunning)
     private let appHooksValue = Atomic<(version: Int, hooks: [LocalAgentAppHook])>(value: (-1, []))
@@ -121,9 +128,10 @@ public final class AIAssistantService {
         return lockdownEnforcedValue.with { $0 }
     }
 
-    public init(defaults: UserDefaults = .standard, passcodeGate: LocalAgentPasscodeGate = .shared, makeClient: @escaping () -> LocalAgentClient = { LocalAgentClient() }) {
+    public init(defaults: UserDefaults = .standard, passcodeGate: LocalAgentPasscodeGate = .shared, isAvailable: Bool = true, makeClient: @escaping () -> LocalAgentClient = { LocalAgentClient() }) {
         self.defaults = defaults
         self.passcodeGate = passcodeGate
+        self.isAvailable = isAvailable
         self.makeClient = makeClient
         self.enabledPromise = ValuePromise(defaults.bool(forKey: AIAssistantService.enabledKey), ignoreRepeated: true)
     }
@@ -164,15 +172,21 @@ public final class AIAssistantService {
 
     public var isEnabled: Bool {
         get {
-            return defaults.bool(forKey: AIAssistantService.enabledKey)
+            return isAvailable && defaults.bool(forKey: AIAssistantService.enabledKey)
         }
         set {
+            guard isAvailable else {
+                return
+            }
             defaults.set(newValue, forKey: AIAssistantService.enabledKey)
             enabledPromise.set(newValue)
         }
     }
 
     public var enabled: Signal<Bool, NoError> {
+        guard isAvailable else {
+            return .single(false)
+        }
         let installed = DictatorInstaller.shared.state |> map { $0.app != nil } |> distinctUntilChanged
         return combineLatest(enabledPromise.get(), installed) |> map { $0 && $1 } |> distinctUntilChanged
     }
@@ -182,7 +196,7 @@ public final class AIAssistantService {
     }
 
     public func start() {
-        guard timer == nil else {
+        guard isAvailable, timer == nil else {
             return
         }
         let timer = SwiftSignalKit.Timer(timeout: 2, repeat: true, completion: { [weak self] in
@@ -204,6 +218,9 @@ public final class AIAssistantService {
     }
 
     public func refresh() {
+        guard isAvailable else {
+            return
+        }
         queue.async { [weak self] in
             self?.modelInfoForced = true
             self?.poll()

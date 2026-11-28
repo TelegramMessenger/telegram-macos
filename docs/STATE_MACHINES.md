@@ -2094,7 +2094,9 @@ Spotlight items (`SpotlightContext`, `Telegram-Mac/utils/Spotlight.swift`) are b
 
 #### APP-M11. Dictator from Settings: install, update, uninstall. `DictatorInstaller` in `packages/LocalAgent/Sources/LocalAgent/DictatorInstaller.swift`, checks in `DictatorInstall.swift`, panel in `packages/AIAssistantUI/Sources/AIAssistantUI/DictatorController.swift`
 
-The Settings row "Dictator" (Debug and Beta builds only, gated in `LocalAgentHooksInstall.swift`) opens the Dictator panel. The installer is a main-queue singleton whose state (`app`, `task`, `notice`) feeds both the row and the panel.
+In the dedicated Harness build, the Settings row "Dictator" opens the Dictator panel. The installer is a main-queue singleton whose state (`app`, `task`, `notice`) feeds both the row and the panel.
+
+Regular Telegram builds skip the Dictator hooks and account services while retaining the saved pairing. Contacts visibility follows the user's Contacts tab preference.
 
 **States (`task`):** `idle`, `checking` (loading the update list of the Dictator channel), `downloading(percent)`, `installing` (unpacking, checking and moving on `workQueue`), `quitting` (waiting up to 60 s for Dictator to quit), `removing` (moving it to the Trash). `notice` keeps the last outcome: up to date, an available build, a local build, installed, updated, uninstalled, or a failure message. `app` is re-read from LaunchServices when Telegram becomes active and when Dictator launches or quits.
 

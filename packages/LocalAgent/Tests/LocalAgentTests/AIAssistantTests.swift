@@ -1,5 +1,6 @@
 import XCTest
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 @testable import LocalAgent
 
@@ -285,6 +286,27 @@ final class AIAssistantHistoryTests: XCTestCase {
 }
 
 final class AIAssistantConnectionTests: XCTestCase {
+    func testUnavailableAssistantStaysOffWithoutClearingSavedPreference() {
+        let suite = "ai-assistant-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let available = AIAssistantService(defaults: defaults)
+        available.isEnabled = true
+
+        let unavailable = AIAssistantService(defaults: defaults, isAvailable: false)
+        XCTAssertFalse(unavailable.isEnabled)
+        let reportsOff = expectation(description: "Assistant reports off")
+        let disposable = unavailable.enabled.start(next: { enabled in
+            XCTAssertFalse(enabled)
+            reportsOff.fulfill()
+        })
+        wait(for: [reportsOff], timeout: 2)
+        disposable.dispose()
+
+        unavailable.isEnabled = false
+        XCTAssertTrue(available.isEnabled)
+    }
+
     func testStatusTextFollowsHarnessPhase() {
         XCTAssertEqual(AIAssistantConnection.notRunning.statusText, "Dictator isn't running")
         XCTAssertEqual(AIAssistantConnection.connected(LocalAgentStatus(paired: false, pairingRequested: true)).statusText, "waiting for approval")

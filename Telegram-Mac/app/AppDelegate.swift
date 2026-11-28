@@ -1534,7 +1534,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                         LaunchTimeline.mark("context.ready")
                         
                         if let contextValue = self.contextValue {
-                            LocalAgentActionService.shared.stop()
+                            if AIAssistantService.shared.isAvailable {
+                                LocalAgentActionService.shared.stop()
+                            }
                             contextValue.context.isCurrent = false
                             contextValue.rootView.removeFromSuperview()
                         }
@@ -1545,14 +1547,16 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                         closeAllPopovers(for: window)
                         
                         self.contextValue = context
-                        if context == nil {
+                        if context == nil && AIAssistantService.shared.isAvailable {
                             deactivateFloatingAssistant()
                         }
                                                 
                         if let context = context {
                             context.context.isCurrent = true
-                            LocalAgentActionService.shared.start(context: context.context)
-                            activateAIAssistant(context: context.context)
+                            if AIAssistantService.shared.isAvailable {
+                                LocalAgentActionService.shared.start(context: context.context)
+                                activateAIAssistant(context: context.context)
+                            }
                             context.applyNewTheme()
                             self.window.contentView?.addSubview(context.rootView, positioned: .below, relativeTo: self.window.contentView?.subviews.first)
                             LaunchTimeline.mark("context.rootViewAdded")

@@ -58,6 +58,9 @@ private func enqueueAgentFile(_ context: any AccountContextProtocol, _ peerId: P
 
 func installLocalAgentHooks() {
     LocalAgentClient.serverRequirement = "identifier \"org.telegram.agent-harness\" and anchor apple generic and certificate leaf[subject.OU] = \"6N38VWS5BX\""
+    guard AIAssistantService.shared.isAvailable else {
+        return
+    }
     var hooks = LocalAgentHooks(
         openChat: { context, peerId, text in
             guard let context = context as? AccountContext else {
@@ -2105,6 +2108,9 @@ private func aiAssistantModalTarget(_ context: any AccountContextProtocol, _ win
 
 func installAIAssistantHooks() {
     let service = AIAssistantService.shared
+    guard service.isAvailable else {
+        return
+    }
     DictatorReleaseLink.open = { context, link in
         guard let context = context as? AccountContext else {
             return

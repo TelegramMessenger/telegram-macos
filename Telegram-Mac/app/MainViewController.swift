@@ -568,7 +568,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             }
         }))
                 
-        showsAIAssistantTab = AIAssistantService.shared.isEnabled
+        showsAIAssistantTab = AIAssistantService.shared.isEnabled && DictatorInstaller.shared.value.app != nil
         let showsContactsSlot = showsAIAssistantTab || context.sharedContext.baseSettings.showContactsTab
         let showsNews = isNewsTabShown(appConfiguration: context.appConfiguration)
         for tab in tabOrder where (tab != .news || showsNews) && (tab != .contacts || showsContactsSlot) {
