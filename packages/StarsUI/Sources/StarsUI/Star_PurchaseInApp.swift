@@ -148,12 +148,12 @@ private final class HeaderItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
     
     override var accessibilityValue: String? {
-        let balance = balanceLayout.attributedString.string.replacingOccurrences(of: clown, with: "")
-        return [infoLayout.attributedString.string, balance].joined(separator: ", ")
+        let balance = TGUIKitAccessibility.spokenText(balanceLayout.attributedString).replacingOccurrences(of: clown, with: "")
+        return [TGUIKitAccessibility.spokenText(infoLayout.attributedString), balance].joined(separator: ", ")
     }
     
     public override func viewClass() -> AnyClass {
@@ -194,7 +194,7 @@ private final class AcceptView : Control {
         textView.set(text: layout, context: item.context)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -235,7 +235,7 @@ private class PreviewMediaView: Control {
         return buttonPath
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -307,7 +307,7 @@ private final class HeaderItemView : GeneralContainableRowView {
             layer?.cornerRadius = 12.5
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -377,7 +377,7 @@ private final class HeaderItemView : GeneralContainableRowView {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -717,14 +717,15 @@ public func Star_PurschaseInApp(context: (any AccountContextProtocol), invoice: 
     defer { presentation.end() }
     let session = StarPurchaseSession()
     let actionsDisposable = DisposableSet()
-    let paymentDisposable = MetaDisposable()
-    actionsDisposable.add(paymentDisposable)
+    var lastAttemptFailed = false
     let dismiss = {
         let delivery = origin.beginPresentation()
         defer { delivery.end() }
-        let cancelled = session.close()
+        let closed = session.close()
         actionsDisposable.dispose()
-        if cancelled { completion(.cancelled) }
+        if closed == .cancelled {
+            completion(lastAttemptFailed ? .failed : .cancelled)
+        }
     }
 
     let request: State.Request
@@ -814,6 +815,7 @@ public func Star_PurschaseInApp(context: (any AccountContextProtocol), invoice: 
     }, buy: {
         let state = stateValue.with { $0 }
         guard let myBalance = state.myBalance, let peer = state.peer, let attempt = session.begin() else { return }
+        lastAttemptFailed = false
         let actionOrigin: AnalyticsContext
         if case .subscription = type {
             actionOrigin = origin
@@ -844,11 +846,25 @@ public func Star_PurschaseInApp(context: (any AccountContextProtocol), invoice: 
             showModal(with: controller, for: window)
         } else {
             if let formId = state.formId {
-                let request = MetaDisposable()
-                paymentDisposable.set(request)
-                let signal = showModalProgress(signal: context.engine.payments.sendStarsPaymentForm(formId: formId, source: source) |> take(1) |> deliverOnMainQueue, for: window)
-                guard session.isCurrent(attempt) else { return }
-                request.set(actionOrigin.preservingPresentation(signal).start(next: { result in
+                let payment = context.engine.payments.sendStarsPaymentForm(formId: formId, source: source)
+                let progressDisposable = showModalProgress(signal: Signal<Never, NoError>.never(), for: window).start()
+                guard session.markPaying(attempt) else {
+                    progressDisposable.dispose()
+                    return
+                }
+                let fail: (String) -> Void = { text in
+                    guard session.finish(attempt) else { return }
+                    lastAttemptFailed = true
+                    if session.isOpen {
+                        showModalText(for: window, text: text)
+                    } else {
+                        completion(.failed)
+                    }
+                }
+                var receivedResult = false
+                _ = actionOrigin.preservingPresentation(payment |> take(1) |> deliverOnMainQueue).startStandalone(next: { result in
+                    receivedResult = true
+                    progressDisposable.dispose()
                     switch result {
                     case let .done(receiptMessageId, subscriptionPeerId, _):
                         guard session.finish(attempt, paid: true) else { return }
@@ -881,11 +897,11 @@ public func Star_PurschaseInApp(context: (any AccountContextProtocol), invoice: 
 
                         completion(.paid(messageId: receiptMessageId, peerId: subscriptionPeerId))
                         close?()
-                    default:
-                        break
+                    case .externalVerificationRequired:
+                        fail(strings().checkoutErrorPaymentFailed)
                     }
                 }, error: { error in
-                    guard session.finish(attempt) else { return }
+                    progressDisposable.dispose()
                     let text: String
                     switch error {
                     case .alreadyPaid:
@@ -905,9 +921,13 @@ public func Star_PurschaseInApp(context: (any AccountContextProtocol), invoice: 
                     case let .serverProvided(value):
                         text = value
                     }
-                    completion(.failed)
-                    if session.isOpen { showModalText(for: window, text: text) }
-                }))
+                    fail(text)
+                }, completed: {
+                    progressDisposable.dispose()
+                    if !receivedResult {
+                        fail(strings().checkoutErrorPaymentFailed)
+                    }
+                })
             } else {
                 session.finish(attempt)
             }

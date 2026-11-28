@@ -79,7 +79,7 @@ final class ChatDateGroupingCache {
             startMonth = monthInterval.start
         } else {
             interval = nil
-            startMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: date))!
+            startMonth = calendar.date(from: calendar.dateComponents([.era, .year, .month], from: date))!
         }
         let lastDay = calendar.date(byAdding: DateComponents(month: 1, day: -1), to: startMonth)!
         let id = Int64(lastDay.timeIntervalSince1970)

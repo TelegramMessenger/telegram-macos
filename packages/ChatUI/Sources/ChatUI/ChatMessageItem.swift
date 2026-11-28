@@ -60,8 +60,24 @@ private let _streamingStates = Atomic<[MessageId: WeakReference<FoldingTextLayou
 
 public class ChatMessageItem: ChatRowItem {
     public private(set) var messageText:NSAttributedString
+
+    public private(set) lazy var centeredTextOffset: CGFloat = {
+        guard chatInteraction.assistantLayout, !isIncoming else {
+            return 0
+        }
+        let size = (messageText.length > 0 ? messageText.attribute(.font, at: 0, effectiveRange: nil) as? NSFont : nil)?.pointSize ?? presentation.fontSize
+        let font = NSFont.normal(size) as CTFont
+        let ascent = CTFontGetAscent(font)
+        let descent = CTFontGetDescent(font)
+        let lineHeight = floor(ascent + descent)
+        let spacing = floor(lineHeight * 0.12)
+        let baseline = floor(lineHeight - spacing * 2)
+        return max(0, floor((lineHeight + spacing) / 2 - (baseline + (descent - ascent) / 2)))
+    }()
     public private(set) var textLayout: FoldingTextLayout
     private var relativeDateTimer: RelativeDateUpdateTimer?
+    private var relativeDateTimestamps: [Int32] = []
+    private var relativeDateReferenceTimestamp: TimeInterval = 0
         
     
     public var isFragmentAd: Bool {
@@ -83,6 +99,11 @@ public class ChatMessageItem: ChatRowItem {
     
     public override func tableViewDidUpdated() {
         webpageLayout?.table = self.table
+        if self.table != nil, self.relativeDateTimer == nil {
+            self.relativeDateTimer = RelativeDateUpdateTimer(timestamps: self.relativeDateTimestamps, relativeTo: self.relativeDateReferenceTimestamp, update: { [weak self] in
+                self?.updateRelativeDates()
+            })
+        }
     }
     
     public override var isSharable: Bool {
@@ -192,7 +213,8 @@ public class ChatMessageItem: ChatRowItem {
     public private(set) var papercutLayout: ChatUnsupportedPapercutLayout?
 
     public var actionButtonText: String? {
-        return nil
+        guard !isUnsupportedCard, message?.anyMedia is TelegramMediaUnsupported else { return nil }
+        return strings().updateAppUpdateTelegram
     }
     
     public override var isEditMarkVisible: Bool {
@@ -200,12 +222,22 @@ public class ChatMessageItem: ChatRowItem {
     }
     
     public func invokeAction(morphSource: (() -> NSView?)? = nil) {
+        if actionButtonText != nil {
+            invokeUpdateApp()
+            return
+        }
         if let webpage = webpageLayout, webpage.openUniqueGift(morphSource: morphSource) {
             return
         }
         if let webpage = webpageLayout {
             let link = ChatHistoryLink.inApp(for: webpage.content.url.nsstring, context: context, messageId: message?.id, openInfo: chatInteraction.openInfo)
-            ChatHistoryLink.execute(inapp: link, morphSource: morphSource)
+            if let messageId = self.message?.id {
+                ModalMorphContextSource.withSource(morphSource) {
+                    self.chatInteraction.processMessageLink(link, messageId: messageId)
+                }
+            } else {
+                ChatHistoryLink.execute(inapp: link, morphSource: morphSource)
+            }
         } else if unsupported {
             invokeUpdateApp()
         }
@@ -238,6 +270,8 @@ public class ChatMessageItem: ChatRowItem {
              
              var text: String = message.text
              var attributes: [MessageAttribute] = message.attributes
+             self.isThinking = chatInteraction.mode.customChatContents?.isThinking(message) ?? false
+             self.thinkingLine = self.isThinking ? chatInteraction.mode.customChatContents?.thinkingLine(message) : nil
              if let translate = entry.additionalData.translate {
                  switch translate {
                  case .loading:
@@ -355,7 +389,11 @@ public class ChatMessageItem: ChatRowItem {
            
            
              
-             InlineStickerItem.apply(to: copy, associatedMedia: message.associatedMedia)
+             if LockdownContentPolicy.restricts(message) {
+                 copy.removeAttribute(TextInputAttributes.customEmoji, range: copy.range)
+             } else {
+                 InlineStickerItem.apply(to: copy, associatedMedia: message.associatedMedia)
+             }
 
 //             copy.fixUndefinedEmojies()
 
@@ -392,7 +430,7 @@ public class ChatMessageItem: ChatRowItem {
              }
 
              textLayout = FoldingTextLayout.make(self.messageText, context: context, revealed: entry.additionalData.quoteRevealed, takeLayout: { [chatInteraction] string in
-                 let textLayout = TextViewLayout(string, selectText: theme.chat.selectText(isIncoming, entry.renderType == .bubble), strokeLinks: entry.renderType == .bubble && !containsBigEmoji, alwaysStaticItems: true, disableTooltips: false, mayItems: !message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData), spoilerColor: spoilerColor, isSpoilerRevealed: isSpoilerRevealed, onSpoilerReveal: { [weak chatInteraction] in
+                 let textLayout = TextViewLayout(string, selectText: theme.chat.selectText(isIncoming, entry.renderType == .bubble), strokeLinks: theme.chat.strokeLinks(isIncoming, entry.renderType == .bubble) && !containsBigEmoji, alwaysStaticItems: true, disableTooltips: false, mayItems: !message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData), spoilerColor: spoilerColor, isSpoilerRevealed: isSpoilerRevealed, onSpoilerReveal: { [weak chatInteraction] in
                      chatInteraction?.update({
                          $0.updatedInterfaceState({
                              $0.withRevealedSpoiler(message.id)
@@ -425,6 +463,16 @@ public class ChatMessageItem: ChatRowItem {
                  }
              }
 
+             if let contents = chatInteraction.mode.customChatContents, contents.kind.isAIAssistant, message.flags.contains(.Incoming), !isRichMessage, !isStreaming {
+                 let key = AnyHashable(message.stableId)
+                 if self.isThinking || contents.isStreaming(message) {
+                     ChatTextReveal.begin(key)
+                 }
+                 if !self.isThinking {
+                     self.revealsText = !textLayout.string.isEmpty && ChatTextReveal.update(key, text: textLayout.string)
+                 }
+             }
+
              textLayout.applyRanges(selectManager.findAll(entry.stableId))
 
             
@@ -452,9 +500,10 @@ public class ChatMessageItem: ChatRowItem {
              if let webpage = media as? TelegramMediaWebpage, !ignoreWebpage {
                  switch webpage.content {
                  case let .Loaded(content):
-                     var content = content
-                     var forceArticle: Bool = false
-                     if let instantPage = content.instantPage?._parse() {
+                     let lockdownRestricted = LockdownContentPolicy.restricts(message)
+                     var content = lockdownRestricted ? content.withoutMedia : content
+                     var forceArticle: Bool = lockdownRestricted
+                     if !lockdownRestricted, let instantPage = content.instantPage?._parse() {
                          if instantPage.blocks.count == 3 {
                              switch instantPage.blocks[2] {
                              case .collage, .slideshow:
@@ -579,10 +628,12 @@ public class ChatMessageItem: ChatRowItem {
             }
             
             let interactions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor()
-            if let adAttribute = message.adAttribute {
-                interactions.processURL = { [weak chatInteraction] link in
+            interactions.processURL = { [weak chatInteraction] link in
+                if let adAttribute = message.adAttribute {
                     chatInteraction?.markAdAction(adAttribute.opaqueId, adAttribute.hasContentMedia)
                     LinkHooks.shared.globalLinkExecutor().processURL(link)
+                } else {
+                    chatInteraction?.processMessageLink(link, messageId: message.id)
                 }
             }
             interactions.copy = {
@@ -624,9 +675,8 @@ public class ChatMessageItem: ChatRowItem {
                     break
                 }
             }
-            self.relativeDateTimer = RelativeDateUpdateTimer(timestamps: relativeDateTimestamps, relativeTo: relativeDateReferenceTimestamp, update: { [weak self] in
-                self?.updateRelativeDates()
-            })
+            self.relativeDateTimestamps = relativeDateTimestamps
+            self.relativeDateReferenceTimestamp = relativeDateReferenceTimestamp
 
             return
         }
@@ -664,6 +714,9 @@ public class ChatMessageItem: ChatRowItem {
     
     public private(set) var isTranslateLoading: Bool = false
     public private(set) var isSummarizeLoading: Bool = false
+    public private(set) var isThinking: Bool = false
+    public private(set) var thinkingLine: ChatThinkingLine?
+    public private(set) var revealsText: Bool = false
     public override func makeContentSize(_ width: CGFloat) -> NSSize {
         if let papercutLayout = self.papercutLayout {
             papercutLayout.measure(width: width)

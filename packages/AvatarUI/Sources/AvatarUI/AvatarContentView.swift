@@ -9,25 +9,33 @@ import Postbox
 
 
 private final class AvatarClipImageEntry {
-    let source: CGImage
-    let clip: CGImage
+    weak var source: CGImage?
+    weak var clip: CGImage?
     init(source: CGImage, clip: CGImage) {
         self.source = source
         self.clip = clip
     }
 }
 
-private let avatarClipImageCache: NSCache<NSString, AvatarClipImageEntry> = {
+private let avatarClipImageEntries: NSCache<NSString, AvatarClipImageEntry> = {
     let cache = NSCache<NSString, AvatarClipImageEntry>()
     cache.countLimit = 200
     return cache
 }()
 
+private let avatarClipImageCache = ScopedImageCache(countLimit: 200, byteLimit: 2 * 1024 * 1024, idleTimeout: 60, closedScopeGrace: 15, sweepInterval: 10)
+
+public func purgeAvatarClipImageCache() {
+    avatarClipImageCache.removeAll()
+    avatarClipImageEntries.removeAllObjects()
+}
+
 private func avatarClipImage(_ image: CGImage, frameSize: NSSize, inset: CGFloat) -> CGImage {
     let scale = System.backingScale
     let key = "\(UInt(bitPattern: ObjectIdentifier(image).hashValue))_\(frameSize.width)_\(frameSize.height)_\(inset)_\(scale)" as NSString
-    if let entry = avatarClipImageCache.object(forKey: key), entry.source === image {
-        return entry.clip
+    if let entry = avatarClipImageEntries.object(forKey: key), entry.source === image,
+       let clip = avatarClipImageCache.image(forKey: key.hash)?.0, clip === entry.clip {
+        return clip
     }
     let clip = generateImage(frameSize, scale: scale, rotatedContext: { size, context in
         context.clear(CGRect(origin: CGPoint(), size: size))
@@ -43,7 +51,8 @@ private func avatarClipImage(_ image: CGImage, frameSize: NSSize, inset: CGFloat
         context.setFillColor(NSColor.clear.cgColor)
         context.fillEllipse(in: CGRect(origin: CGPoint(), size: size).insetBy(dx: -(inset / 2), dy: -(inset / 2)).offsetBy(dx: -(frameSize.width - inset), dy: 0.0))
     })!
-    avatarClipImageCache.setObject(AvatarClipImageEntry(source: image, clip: clip), forKey: key)
+    avatarClipImageCache.setImage(clip, sampleBuffer: nil, forKey: key.hash)
+    avatarClipImageEntries.setObject(AvatarClipImageEntry(source: image, clip: clip), forKey: key)
     return clip
 }
 
@@ -87,7 +96,7 @@ public final class AvatarContentView: View {
         }
         
         let disposable = (signal
-            |> deliverOnMainQueue).start(next: { [weak self] values in
+            |> deliverOnImageDisplayQueue).start(next: { [weak self] values in
                 guard let strongSelf = self else {
                     return
                 }
@@ -158,7 +167,7 @@ public final class AvatarContentView: View {
   }
 
     
-    public required init?(coder decoder: NSCoder) {
+    public required convenience init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -220,7 +229,7 @@ public final class AvatarContentLayer: SimpleLayer {
         }
         
         let disposable = (signal
-            |> deliverOnMainQueue).start(next: { [weak self] values in
+            |> deliverOnImageDisplayQueue).start(next: { [weak self] values in
                 guard let strongSelf = self else {
                     return
                 }
@@ -235,7 +244,7 @@ public final class AvatarContentLayer: SimpleLayer {
 
 
     
-    public required init?(coder decoder: NSCoder) {
+    public required convenience init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

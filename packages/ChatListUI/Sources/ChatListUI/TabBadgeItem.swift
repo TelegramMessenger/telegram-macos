@@ -9,12 +9,44 @@ import TelegramTheme
 import TelegramUtils
 import GeneralRows
 import AvatarUI
+import HiddenChats
 import TelegramMedia
 import LocalAnimations
 
 
+private func hiddenChatsTabImage(side: CGFloat) -> CGImage? {
+    return generateImage(NSMakeSize(side, side), contextGenerator: { size, ctx in
+        ctx.clear(CGRect(origin: CGPoint(), size: size))
+        ctx.setFillColor(NSColor(red: 0x58 / 255.0, green: 0x56 / 255.0, blue: 0xD6 / 255.0, alpha: 1).cgColor)
+        ctx.fillEllipse(in: CGRect(origin: CGPoint(), size: size))
+        guard #available(macOS 11.0, *), let base = NSImage(systemSymbolName: "eye.slash.fill", accessibilityDescription: nil) else {
+            return
+        }
+        let symbol = base.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size.width * 0.42, weight: .semibold)) ?? base
+        let scale: CGFloat = 4
+        guard let glyphContext = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return
+        }
+        glyphContext.scaleBy(x: scale, y: scale)
+        let symbolSize = symbol.size
+        let rect = NSRect(x: (size.width - symbolSize.width) / 2, y: (size.height - symbolSize.height) / 2, width: symbolSize.width, height: symbolSize.height)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: glyphContext, flipped: false)
+        symbol.draw(in: rect)
+        NSGraphicsContext.restoreGraphicsState()
+        glyphContext.setBlendMode(.sourceIn)
+        glyphContext.setFillColor(NSColor.white.cgColor)
+        glyphContext.fill(CGRect(origin: CGPoint(), size: size))
+        if let glyph = glyphContext.makeImage() {
+            ctx.draw(glyph, in: CGRect(origin: CGPoint(), size: size))
+        }
+    }, scale: System.backingScale)
+}
+
 final class AvatarTabContainer : View {
     private let avatar = AvatarControl(font: .avatar(12))
+    private let hiddenBadge = View()
+    private var isHiddenMode = false
     private let disposable = MetaDisposable()
     private var selected: Bool = false
     private let circle: View = View()
@@ -24,12 +56,16 @@ final class AvatarTabContainer : View {
         avatar.userInteractionEnabled = false
         circle.layer?.borderWidth = 1.33
         circle.layer?.borderColor = theme.colors.accentIcon.cgColor
+        hiddenBadge.isEventLess = true
+        hiddenBadge.isHidden = true
+        hiddenBadge.layer?.contentsGravity = .resizeAspect
         addSubview(circle)
         addSubview(avatar)
+        addSubview(hiddenBadge)
         setSelected(false, animated: false)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     func setPeer(account: Account, peer: Peer?) {
@@ -37,9 +73,24 @@ final class AvatarTabContainer : View {
     }
 
     func setAccount(_ account: Account) {
-        disposable.set((account.postbox.peerView(id: account.peerId) |> map { $0.peers[$0.peerId] } |> deliverOnMainQueue).start(next: { [weak self] peer in
+        let peer = account.postbox.peerView(id: account.peerId) |> map { $0.peers[$0.peerId] }
+        let isPrivate = HiddenChatsContext.context(for: account).visibility |> map { $0.isPrivate } |> distinctUntilChanged
+        disposable.set((combineLatest(peer, isPrivate) |> deliverOnMainQueue).start(next: { [weak self] peer, isPrivate in
             self?.setPeer(account: account, peer: peer)
+            self?.setHiddenMode(isPrivate)
         }))
+    }
+
+    private func setHiddenMode(_ isHiddenMode: Bool) {
+        guard self.isHiddenMode != isHiddenMode else {
+            return
+        }
+        self.isHiddenMode = isHiddenMode
+        if isHiddenMode, hiddenBadge.layer?.contents == nil {
+            hiddenBadge.layer?.contents = hiddenChatsTabImage(side: 30)
+        }
+        avatar.isHidden = isHiddenMode
+        hiddenBadge.isHidden = !isHiddenMode
     }
 
     deinit {
@@ -68,7 +119,7 @@ final class AvatarTabContainer : View {
         updateGeometry()
         return [
             LiquidGlassLensContentSource(view: circle, lensedTintColor: tintColor, unlensedTintColor: .clear),
-            LiquidGlassLensContentSource(view: avatar, lensedScale: bounds.height > 0 ? 24 / bounds.height : 1),
+            LiquidGlassLensContentSource(view: isHiddenMode ? hiddenBadge : avatar, lensedScale: bounds.height > 0 ? 24 / bounds.height : 1),
         ]
     }
 
@@ -79,7 +130,7 @@ final class AvatarTabContainer : View {
         laidOutBounds = bounds
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for view in [avatar, circle] {
+        for view in [avatar, circle, hiddenBadge] {
             view.layer?.removeAnimation(forKey: "transform")
             view.layer?.transform = CATransform3DIdentity
             view.frame = bounds
@@ -91,6 +142,7 @@ final class AvatarTabContainer : View {
 
     private func updateSelectionScales(animated: Bool) {
         updateScale(selected && bounds.height > 0 ? 24 / bounds.height : 1, for: avatar.layer, animated: animated)
+        updateScale(selected && bounds.height > 0 ? 24 / bounds.height : 1, for: hiddenBadge.layer, animated: animated)
         updateScale(selected ? 1 : 0.5, for: circle.layer, animated: animated)
     }
 
@@ -145,7 +197,7 @@ final class TabAnimatedIconView : LottiePlayerView {
         fatalError("init() has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

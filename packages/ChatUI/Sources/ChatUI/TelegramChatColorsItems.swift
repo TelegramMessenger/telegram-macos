@@ -100,7 +100,7 @@ extension TelegramChatColors {
             let accept = item.isIncoming || item.renderType == .list
             if let nameColor = author.nameColor {
                 let color = nameColor.nameColors(item.context)
-                if accept {
+                if accept && !item.presentation.colors.parent.isMonochrome {
                     return color
                 }
                 hasSecondary = color.secondary != nil
@@ -128,7 +128,7 @@ extension TelegramChatColors {
         if let author = author {
             if let nameColor = author.nameColor {
                 let color =  nameColor.nameColors(colors)
-                if isIncoming || !bubbled {
+                if (isIncoming || !bubbled) && !palette.parent.isMonochrome {
                     return color
                 }
                 hasSecondary = color.secondary != nil
@@ -198,7 +198,7 @@ extension TelegramChatColors {
     private static let quoteBaseImage: NSImage = TelegramThemeHooks.shared.image(.iconQuote)
 
     public func replyQuote(_ item: ChatRowItem) -> CGImage {
-        if let message = item.message, let replyAttr = message.replyAttribute, let replyMessage = message.associatedMessages[replyAttr.messageId], let author = replyMessage.effectiveAuthor {
+        if !item.presentation.colors.parent.isMonochrome, let message = item.message, let replyAttr = message.replyAttribute, let replyMessage = message.associatedMessages[replyAttr.messageId], let author = replyMessage.effectiveAuthor {
             if item.isIncoming || item.renderType == .list {
                 if let nameColor = author.namePeerColor {
                     let color = item.context.peerNameColors.get(nameColor).main

@@ -96,7 +96,7 @@ public final class InstantPageAudioView: View, InstantPageView, APDelegate {
     
     public var wrapper: APSingleWrapper {
         let file = self.media.media as! TelegramMediaFile
-        return APSingleWrapper(resource: file.resource, name: nil, performer: nil, duration: file.duration, id: file.id ?? MediaId(namespace: 0, id: 0))
+        return APSingleWrapper(resource: file.resource, name: nil, performer: nil, duration: file.duration, id: file.id ?? MediaId(namespace: 0, id: 0), file: file)
     }
     
     public override func layout() {
@@ -185,7 +185,7 @@ public final class InstantPageAudioView: View, InstantPageView, APDelegate {
         fatalError("init(frame:) has not been implemented")
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

@@ -53,6 +53,7 @@ final class ListeningHarness {
     var insertedText: String?
     var discarded = false
     var enhanceCancels = 0
+    var closeClipRecorder: (() -> Bool)?
 
     func cancelEnhance() {
         enhanceCancels += 1
@@ -98,6 +99,17 @@ final class ListeningEscapeRouter {
     func escape() -> KeyHandlerResult {
         __ESCAPE__
         return .rejected
+    }
+}
+
+final class ListeningReturnRouter {
+    let interaction: ListeningChatInteraction
+    var sendCount = 0
+    init(_ transcription: ListeningHarness?) { interaction = ListeningChatInteraction(transcription) }
+    func enter() -> Bool {
+        __RETURN__
+        sendCount += 1
+        return true
     }
 }
 
@@ -185,6 +197,53 @@ final class ListeningLifecycleTests: XCTestCase {
         XCTAssertEqual(engine.stopCount, 1)
         session.finish()
         XCTAssertEqual(session.insertedText, "Hello")
+    }
+
+    func testReturnInTheComposerFinishesDictationInsteadOfSending() {
+        let session = ListeningHarness()
+        let engine = session.engine!
+        let router = ListeningReturnRouter(session)
+        XCTAssertTrue(router.enter())
+        XCTAssertEqual(router.sendCount, 0)
+        XCTAssertEqual(session.phase, .finishing)
+        XCTAssertEqual(engine.stopCount, 1)
+        session.text = "Hello, how are you?"
+        session.finish()
+        XCTAssertEqual(session.insertedText, "Hello, how are you?")
+        XCTAssertEqual(session.phase, .idle)
+        XCTAssertTrue(router.enter())
+        XCTAssertEqual(router.sendCount, 1)
+    }
+
+    func testRepeatedReturnWhileFinishingNeitherStopsTwiceNorSends() {
+        let session = ListeningHarness()
+        let engine = session.engine!
+        let router = ListeningReturnRouter(session)
+        XCTAssertTrue(router.enter())
+        XCTAssertTrue(router.enter())
+        XCTAssertEqual(engine.stopCount, 1)
+        XCTAssertEqual(router.sendCount, 0)
+        session.finish()
+        XCTAssertEqual(session.insertedText, "Hello")
+    }
+
+    func testReturnWhileTranscribingAClipWaitsForTheTranscript() {
+        let session = ListeningHarness()
+        session.phase = .finishing
+        session.closeClipRecorder = { true }
+        let engine = session.engine!
+        let router = ListeningReturnRouter(session)
+        XCTAssertTrue(router.enter())
+        XCTAssertEqual(router.sendCount, 0)
+        XCTAssertEqual(engine.stopCount, 0)
+        XCTAssertFalse(session.discarded)
+        XCTAssertEqual(session.phase, .finishing)
+    }
+
+    func testReturnWithoutDictationSends() {
+        let router = ListeningReturnRouter(nil)
+        XCTAssertTrue(router.enter())
+        XCTAssertEqual(router.sendCount, 1)
     }
 
     func testDiscardDoesNotWaitForAnotherRecognitionResult() {

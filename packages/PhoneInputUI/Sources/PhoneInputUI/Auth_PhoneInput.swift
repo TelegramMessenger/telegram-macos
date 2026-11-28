@@ -190,6 +190,9 @@ public final class Auth_PhoneInput: View, NSTextFieldDelegate {
         country_overlay.setAccessibilityLabel(strings().loginCountryLabel)
         
         codeText.stringValue = "+"
+        codeText.cell?.setAccessibilityLabel(strings().voiceOverLoginPhoneCountryCode)
+        numberText.cell?.setAccessibilityLabel(strings().voiceOverLoginPhoneNumber)
+        placeholder.isAccessibilityDecorative = true
         codeText.font = .code(.title)
         numberText.font = .code(.title)
         
@@ -472,7 +475,7 @@ public final class Auth_PhoneInput: View, NSTextFieldDelegate {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import TGUIKit
 import SwiftSignalKit
@@ -55,7 +56,7 @@ private final class WallpaperActionButton : Control {
         }
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -66,7 +67,7 @@ private final class WallpaperActionButton : Control {
         textView.update(layout)
         
         if let lottie = lottie, let data = lottie.data {
-            let colors:[LottieColor] = [.init(keyPath: "", color: NSColor(0xffffff))]
+            let colors:[LottieColor] = [.init(keyPath: "", color: theme.colors.underSelectedColor)]
             imageView.set(LottieAnimation(compressed: data, key: .init(key: .bundle("bundle_\(lottie.rawValue)"), size: NSMakeSize(20, 20), colors: colors), cachePurpose: .temporaryLZ4(.thumb), playPolicy: .onceEnd, maximumFps: 60, colors: colors, runOnQueue: .mainQueue()))
         }
         imageView.isHidden = lottie == nil
@@ -196,6 +197,22 @@ private final class WallpaperPreviewView: View {
     private let controlsBg = LiquidGlassView(frame: NSZeroRect, cornerRadius: 20, hasShadow: true, hasBorder: true, forceAppearance: .forceDark)
     
     private var previewState: WallpaperPreviewViewState = .normal
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        var closed: [NSView] = []
+        switch previewState {
+        case .normal:
+            closed = [colorPicker, patternsController.view]
+        case .color:
+            closed = [patternsController.view]
+        case .pattern:
+            closed = [colorPicker]
+        }
+        return NSAccessibility.unignoredChildren(from: subviews.filter { view in !view.isHidden && !closed.contains(where: { $0 === view }) })
+    }
     private var imageSize: NSSize = NSZeroSize
     private let context: any AccountContextProtocol
     
@@ -757,26 +774,39 @@ private final class WallpaperPreviewView: View {
         
         
         let intense = CGFloat(abs(wallpaper.settings.intensity ?? 0)) / 100.0
-        let signal: Signal<CGImage?, NoError> = signal |> map { result in
-            var image = result.execute(arguments, result.data)?.generateImage()
-            if palette.isDark, let img = image, isPattern {
-                image = generateImage(img.size, contextGenerator: { size, ctx in
-                    ctx.clear(size.bounds)
-                    ctx.setFillColor(NSColor.black.cgColor)
-                    ctx.fill(size.bounds)
-                    ctx.clip(to: size.bounds, mask: img)
-                    
-                    ctx.clear(size.bounds)
-                    
-                    ctx.setFillColor(NSColor.black.withAlphaComponent(1 - intense).cgColor)
-                    ctx.fill(size.bounds)
-                })
+        let signal: Signal<CGImage?, NoError> = signal |> mapToSignal { result in
+            return Signal<ImageDataTransformation, NoError> { subscriber in
+                let prepared = {
+                    subscriber.putNext(result)
+                    subscriber.putCompletion()
+                }
+                if let prepare = result.prepare {
+                    prepare(arguments, result.data, prepared)
+                } else {
+                    prepared()
+                }
+                return EmptyDisposable
+            } |> deliverOn(graphicsThreadPool) |> map { result in
+                var image = result.execute(arguments, result.data)?.generateImage()
+                if palette.isDark, let img = image, isPattern {
+                    image = generateImage(img.size, contextGenerator: { size, ctx in
+                        ctx.clear(size.bounds)
+                        ctx.setFillColor(NSColor.black.cgColor)
+                        ctx.fill(size.bounds)
+                        ctx.clip(to: size.bounds, mask: img)
+
+                        ctx.clear(size.bounds)
+
+                        ctx.setFillColor(NSColor.black.withAlphaComponent(1 - intense).cgColor)
+                        ctx.fill(size.bounds)
+                    })
+                }
+                return image
             }
-            return image
         } |> deliverOnMainQueue
         
         loadImageDisposable.set(signal.start(next: { [weak self] image in
-            guard let strongSelf = self else {
+            guard let strongSelf = self, let image = image else {
                 return
             }
             strongSelf.image = image
@@ -996,7 +1026,7 @@ private final class WallpaperPreviewView: View {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1096,8 +1126,8 @@ private func cropWallpaperIfNeeded(_ wallpaper: Wallpaper, account: Account, rec
         switch wallpaper {
         case let .image(representations, _):
             if let representation = largestImageRepresentation(representations) {
-                let path = account.postbox.mediaBox.resourcePath(representation.resource)
-                if let image = NSImage(contentsOfFile: path)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                let path = account.postbox.mediaBox.resourceStoragePath(representation.resource)
+                if let image = MediaBoxContent.read(path: path).flatMap({ NSImage(isolatedData: $0, displayColorSpace: .displayP3) })?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                     
                     let fittedImage = cropWallpaperImage(image, dimensions: representation.dimensions.size, rect: rect, magnify: magnify, settings: nil)
 
@@ -1146,9 +1176,9 @@ private func cropWallpaperIfNeeded(_ wallpaper: Wallpaper, account: Account, rec
             let dimensions = file.dimensions?.size ?? WallpaperDimensions
             if isPattern {
                 
-                let path = account.postbox.mediaBox.cachedRepresentationCompletePath(file.resource.id, representation: CachedPatternWallpaperMaskRepresentation(size: nil))
+                let path = account.postbox.mediaBox.cachedRepresentationStoragePath(file.resource.id, representation: CachedPatternWallpaperMaskRepresentation(size: nil))
                 
-                if let image = NSImage(contentsOf: URL(fileURLWithPath: path)) {
+                if let image = MediaBoxContent.read(path: path).flatMap({ NSImage(isolatedData: $0, displayColorSpace: .displayP3) }) {
                     let size = image.size.aspectFilled(WallpaperDimensions)
                     
                     let image = generateImage(size, contextGenerator: { size, ctx in
@@ -1239,7 +1269,7 @@ private func cropWallpaperIfNeeded(_ wallpaper: Wallpaper, account: Account, rec
                 subscriber.putNext(wallpaper.withUpdatedSettings(settings))
                 subscriber.putCompletion()
             } else {
-                if let path = account.postbox.mediaBox.completedResourcePath(file.resource), let image = NSImage(contentsOfFile: path)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                if let path = account.postbox.mediaBox.completedResourceStoragePath(file.resource), let image = MediaBoxContent.read(path: path).flatMap({ NSImage(isolatedData: $0, displayColorSpace: .displayP3) })?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                     let fittedImage = cropWallpaperImage(image, dimensions: dimensions, rect: rect, magnify: magnify, settings: isPattern ? settings : nil)
                     
                     let options = NSMutableDictionary()

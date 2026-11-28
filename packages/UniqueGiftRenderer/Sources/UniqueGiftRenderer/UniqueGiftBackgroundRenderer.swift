@@ -2,11 +2,16 @@ import Foundation
 import CoreGraphics
 
 public final class UniqueGiftGlyph {
-    public let template: CGImage
     public let mask: CGImage
+    private let lock = NSLock()
+    private var builtTemplate: CGImage?
 
     public init(template: CGImage, mask: CGImage) {
-        self.template = template
+        self.builtTemplate = template
+        self.mask = mask
+    }
+
+    public init(mask: CGImage) {
         self.mask = mask
     }
 
@@ -14,7 +19,30 @@ public final class UniqueGiftGlyph {
         guard let template = UniqueGiftBackgroundRenderer.makeGlyphTemplate(from: image), let mask = UniqueGiftBackgroundRenderer.makeGlyphMask(from: template) else {
             return nil
         }
-        self.init(template: template, mask: mask)
+        self.init(mask: mask)
+    }
+
+    public var template: CGImage {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        if let template = self.builtTemplate {
+            return template
+        }
+        let template = UniqueGiftBackgroundRenderer.makeGlyphTemplate(fromMask: self.mask) ?? self.mask
+        self.builtTemplate = template
+        return template
+    }
+
+    var hasTemplate: Bool {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.builtTemplate != nil
+    }
+
+    public var byteCost: Int {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.mask.bytesPerRow * self.mask.height + (self.builtTemplate.map { $0.bytesPerRow * $0.height } ?? 0)
     }
 }
 
@@ -41,6 +69,19 @@ public enum UniqueGiftBackgroundRenderer {
         let rect = CGRect(x: 0.0, y: 0.0, width: CGFloat(width), height: CGFloat(height))
         context.draw(image, in: rect)
         context.setBlendMode(.sourceIn)
+        context.setFillColor(color(0xffffff))
+        context.fill(rect)
+        return context.makeImage()
+    }
+
+    public static func makeGlyphTemplate(fromMask mask: CGImage) -> CGImage? {
+        let width = mask.width
+        let height = mask.height
+        guard width > 0, height > 0, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
+            return nil
+        }
+        let rect = CGRect(x: 0.0, y: 0.0, width: CGFloat(width), height: CGFloat(height))
+        context.clip(to: rect, mask: mask)
         context.setFillColor(color(0xffffff))
         context.fill(rect)
         return context.makeImage()
@@ -83,10 +124,12 @@ public enum UniqueGiftBackgroundRenderer {
             context.addPath(CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil))
             context.clip()
         }
-        context.setFillColor(color(colors.edge))
-        context.fill(bounds)
+        if !geometry.patternOnly {
+            context.setFillColor(color(colors.edge))
+            context.fill(bounds)
 
-        drawEllipse(geometry.gradientEllipse, clip: geometry.gradientFrame.intersection(bounds), from: color(colors.center), to: color(colors.edge), in: context)
+            drawEllipse(geometry.gradientEllipse, clip: geometry.gradientFrame.intersection(bounds), from: color(colors.center), to: color(colors.edge), in: context)
+        }
 
         if let glyph = glyph, let mask = makePatternMask(geometry: geometry, glyph: glyph, pixelSize: pixelSize, scale: scale) {
             let tintFrame = geometry.patternTintFrame.intersection(bounds)

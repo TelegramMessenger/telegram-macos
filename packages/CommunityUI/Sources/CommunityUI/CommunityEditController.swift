@@ -266,10 +266,9 @@ public func CommunityEditController(_ context: (any AccountContextProtocol), com
             updatePhotoDisposable.set(nil)
             updateState { var c = $0; c.updatingPhotoState = nil; return c }
         }
-        let updateSignal = Signal<String, NoError>.single(path) |> map { path -> TelegramMediaResource in
+        let updateSignal = isolatedImageSignal(URL(fileURLWithPath: path)) |> map { image -> TelegramMediaResource in
+            updateState { var c = $0; c.updatingPhotoState = PeerInfoUpdatingPhotoState(progress: 0, image: image?._cgImage, cancel: cancel); return c }
             return LocalFileReferenceMediaResource(localFilePath: path, randomId: arc4random64())
-        } |> beforeNext { _ in
-            updateState { var c = $0; c.updatingPhotoState = PeerInfoUpdatingPhotoState(progress: 0, image: NSImage(contentsOfFile: path)?.cgImage(forProposedRect: nil, context: nil, hints: nil), cancel: cancel); return c }
         } |> castError(UploadPeerPhotoError.self) |> mapToSignal { resource -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> in
             return context.engine.peers.updatePeerPhoto(peerId: communityId, photo: context.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource(resource)), mapResourceToAvatarSizes: { resource, representations in
                 return mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
@@ -296,14 +295,17 @@ public func CommunityEditController(_ context: (any AccountContextProtocol), com
 
     let selectPhoto: () -> Void = {
         filePanel(with: photoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { paths in
-            guard let path = paths?.first, let image = NSImage(contentsOfFile: path) else { return }
-            _ = (putToTemp(image: image, compress: true) |> deliverOnMainQueue).start(next: { tempPath in
+            guard let path = paths?.first else { return }
+            updatePhotoDisposable.set((isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { image -> Signal<String, NoError> in
+                guard let image else { return .complete() }
+                return putToTemp(image: image, compress: true)
+            } |> deliverOnMainQueue).start(next: { tempPath in
                 CommunityHooks.shared.cropImage(context, URL(fileURLWithPath: tempPath), { url in
                     uploadPhoto(url.path)
                 }, {
                     removeFile(at: tempPath)
                 })
-            })
+            }))
         })
     }
 
@@ -525,7 +527,7 @@ private final class CommunityPhotoItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -573,7 +575,7 @@ private final class CommunityPhotoView: GeneralRowView {
         }, for: .Click)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -588,7 +590,7 @@ private final class CommunityPhotoView: GeneralRowView {
             avatar.setState(account: item.context.account, state: .PeerAvatar(peer, peer.displayLetters, peer.smallProfileImage, peer.namePeerColor, nil, NSMakeSize(90, 90), true, nil))
         }
         textView.update(item.textLayout)
-        control.setAccessibilityLabel(item.textLayout.attributedString.string)
+        control.setAccessibilityLabel(TGUIKitAccessibility.spokenText(item.textLayout.attributedString))
         photoEditable.updateState(item.updatingPhotoState, animated: animated)
         needsLayout = true
     }

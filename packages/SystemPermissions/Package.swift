@@ -9,13 +9,13 @@ let package = Package(
         .library(name: "SystemPermissions", targets: ["SystemPermissions"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
+        .package(name: "SharedCore", path: "../SharedCore"),
     ],
     targets: [
         .target(
             name: "SystemPermissions",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
             ],
             path: "Sources/SystemPermissions"),
     ]

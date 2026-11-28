@@ -57,7 +57,7 @@ func installAudioPlayerUIHooks() {
             navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(message.id.peerId), focusTarget: .init(messageId: message.id))
         }
     }, showChatPlayerList: { audioPlayer, controller, context, message, window in
-        showModal(with: PlayerListController(audioPlayer: audioPlayer, context: controller.context.concrete, currentContext: context.concrete, source: .chat(message.id.peerId, MessageIndex(message), controller.messages)), for: window)
+        showModal(with: PlayerListController(audioPlayer: audioPlayer, context: controller.context.concrete, currentContext: context.concrete, source: .chat(message.id.peerId, MessageIndex(message), controller.messages), messageFilter: controller.messageFilter), for: window)
     }, showProfilePlayerList: { audioPlayer, controller, context, reference, window in
         showModal(with: PlayerListController(audioPlayer: audioPlayer, context: controller.context.concrete, currentContext: context.concrete, source: .profile(controller.peer, reference.media, controller.currentState, controller.profileMusicContext)), for: window)
     }, endInlinePlayer: { context, animated in
@@ -65,6 +65,6 @@ func installAudioPlayerUIHooks() {
     }, getAudioPlayer: { context in
         return (context as! AccountContext).sharedContext.getAudioPlayer()
     }, focusSearch: { context, text in
-        context.bindings.mainViewController.focusSearch(animated: true, text: text)
+        appDelegate?.activeContext(for: context.account.id)?.bindings.mainViewController.focusSearch(animated: true, text: text)
     }))
 }

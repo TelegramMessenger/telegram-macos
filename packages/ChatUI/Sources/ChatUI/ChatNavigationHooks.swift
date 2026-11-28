@@ -16,6 +16,7 @@ import ThemeSettings
 import InputView
 import InstantPageUI
 import GeneralRows
+import HiddenChats
 
 public protocol ChatMediaEditControl: NSView {
 }
@@ -133,6 +134,7 @@ public struct ChatNewContactState: Equatable {
 public struct ChatNavigationHooks {
     public var widgetWalletAvailable: (any AccountContextProtocol) -> Bool = { _ in false }
     public var openWidgetWallet: (any AccountContextProtocol, Message, WalletCall, @escaping (Result<WidgetRequestAnswer, WidgetRequestFailure>) -> Void) -> Void = { _, _, _, complete in complete(.failure(.notAllowed)) }
+    public var openProfileWidgetWallet: (any AccountContextProtocol, TelegramUser, WalletCall, @escaping (Result<WidgetRequestAnswer, WidgetRequestFailure>) -> Void) -> Void = { _, _, _, complete in complete(.failure(.notAllowed)) }
     public var showAddTonBalance: (any AccountContextProtocol, Int64, Window) -> Void = { _, _, _ in }
     public var makeCalendarModal: (any AccountContextProtocol, PeerId, Int64?, Date, @escaping (Date) -> Void) -> ModalViewController? = { _, _, _, _, _ in nil }
     public var makeSearchCalendar: (any AccountContextProtocol, PeerId, Int64?, Date, @escaping (Date) -> Void) -> ModalViewController? = { _, _, _, _, _ in nil }
@@ -179,7 +181,6 @@ public struct ChatNavigationHooks {
         }
     }
     public var showVerifyAgeAlert: (any AccountContextProtocol, Window) -> Void = { _, _ in }
-    public var openHTMLPage: (any AccountContextProtocol, URL) -> Void = { _, _ in }
     public var chatExportMenuTitle: () -> String = { "" }
     public var showChatExport: (any AccountContextProtocol, Peer) -> Void = { _, _ in }
     public var canExportChat: (Peer, CachedPeerData?) -> Bool = { _, _ in false }
@@ -395,6 +396,10 @@ public struct ChatNavigationHooks {
 }
 
 func showChatGallery(context: any AccountContextProtocol, message: Message, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: ChatMediaLayoutParameters? = nil, type: ChatGalleryAppearType = .history, reversed: Bool = false, chatMode: ChatMode?, chatLocation: ChatLocation?, contextHolder: Atomic<ChatLocationContextHolder?> = Atomic(value: nil), cachedPeerData: CachedPeerData? = nil, analyticsContext: AnalyticsContext? = nil) {
+    var type = type
+    if case .history = type, HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(message.id.peerId) {
+        type = .alone
+    }
     var origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: message.id.peerId)
     if let peerId = chatLocation?.peerId { origin = origin.restricting(peerId: peerId) }
     var messages = [message]

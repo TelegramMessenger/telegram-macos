@@ -8,6 +8,7 @@ import Localization
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
+import HiddenChats
 
 public final class ChatUserInfoRowItem : ChatRowItem {
     
@@ -33,7 +34,9 @@ public final class ChatUserInfoRowItem : ChatRowItem {
         
         let groupsCount: Int
         if let commonGroups {
-            groupsCount = commonGroups.count ?? 0
+            let visibility = HiddenChatsContext.context(for: context.account).current
+            let hiddenCount = commonGroups.peers.filter { !visibility.isVisible($0.peerId) }.count
+            groupsCount = max(0, (commonGroups.count ?? 0) - hiddenCount)
         } else {
             groupsCount = 0
         }
@@ -166,7 +169,7 @@ private final class ChatUserInfoRowView : TableRowView {
         deinit {
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -180,7 +183,7 @@ private final class ChatUserInfoRowView : TableRowView {
         addSubview(containerView)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

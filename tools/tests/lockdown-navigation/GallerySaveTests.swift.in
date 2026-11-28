@@ -1,0 +1,152 @@
+import Foundation
+import SwiftSignalKit
+import XCTest
+
+__LOCKDOWN__
+
+final class Window {}
+struct MediaId { let namespace: Int; let id: Int64 }
+struct TelegramMediaFile {
+    enum Attribute { case FileName(fileName: String) }
+    init() {}
+    init(fileId: MediaId, partialReference: Int?, resource: Int, previewRepresentations: [Int], videoThumbnails: [Int], immediateThumbnailData: Data?, mimeType: String, size: Int?, attributes: [Attribute], alternativeRepresentations: [Int]) {}
+}
+final class Message {
+    var adAttribute: Int?
+    var protected = false
+    func isCopyProtected(cachedData: Int?) -> Bool { protected }
+}
+struct Entry { var file: TelegramMediaFile? = TelegramMediaFile(); var isProtected = false; var message: Message? = Message() }
+enum Status { case Local, Remote }
+class MGalleryItem {
+    var entry = Entry()
+    let stableId = 1
+    var realStatus: Signal<Status, NoError> = .single(.Remote)
+    let path = Promise<String>("/tmp/telegram-media.mp4")
+}
+final class MGalleryVideoItem: MGalleryItem { let media = TelegramMediaFile() }
+final class MGalleryGIFItem: MGalleryItem { let media = TelegramMediaFile() }
+struct Photo { struct Representation { let resource = 1 }; let representations = [Representation()] }
+final class MGalleryPhotoItem: MGalleryItem { let media = Photo() }
+final class MGalleryPeerPhotoItem: MGalleryItem { let media = Photo() }
+final class MGalleryExternalVideoItem: MGalleryItem {}
+final class Pager { var selectedItem: MGalleryItem? }
+final class Postbox {}
+final class Account { let postbox = Postbox() }
+final class Context { let account = Account() }
+struct Font { static func bold(_ size: Int) -> Self { Self() } }
+struct Color { static let white = Color(); static let link = Color() }
+struct MarkdownAttributeSet { let font: Font; let textColor: Color }
+struct MarkdownAttributes { let body: MarkdownAttributeSet; let bold: MarkdownAttributeSet; let link: MarkdownAttributeSet; let linkAttribute: (String) -> Int }
+func parseMarkdownIntoAttributedString(_ text: String, attributes: MarkdownAttributes) -> NSAttributedString { NSAttributedString(string: text) }
+final class GeneralRowsHooks { static let shared = GeneralRowsHooks(); func linkAttribute(_ value: String, _ action: (Int) -> Void) -> Int { 0 } }
+enum Alignment { case center }
+struct TextViewInteractions { let processURL: (String) -> Void }
+final class TextViewLayout {
+    var interactions: TextViewInteractions?
+    init(_ value: NSAttributedString, alignment: Alignment, lineSpacing: Double, alwaysStaticItems: Bool) {}
+    func measure(width: Int) {}
+}
+enum LocalAnimatedSticker { static let success_saved = 0 }
+struct Texts {
+    let galleryWaitDownloadPhoto = "Wait for photo download"
+    let galleryWaitDownloadVideo = "Wait for video download"
+    let galleryViewFastSaveVideo1 = "Video saved"
+    let galleryViewFastSaveGif1 = "GIF saved"
+    let galleryViewFastSaveImage1 = "Image saved"
+}
+func strings() -> Texts { Texts() }
+func makeNewDateFormatter() -> DateFormatter { DateFormatter() }
+func arc4random64() -> Int64 { 1 }
+extension String { var nsstring: NSString { self as NSString } }
+enum Spy {
+    static var explanations: [String] = []
+    static var savedPaths: [String] = []
+    static var fastSaves = 0
+    static var drags = 0
+    static var blocked = 0
+    static func reset() { explanations = []; savedPaths = []; fastSaves = 0; drags = 0; blocked = 0 }
+}
+func alert(for window: Window, info: String) { Spy.explanations.append(info) }
+func savePanel(file: String, ext: String, for window: Window) { Spy.savedPaths.append(file + "." + ext) }
+func showInFinder(_ file: TelegramMediaFile, account: Account) {}
+func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAnyway: Bool) -> Signal<String?, NoError> { Spy.fastSaves += 1; return .single("/Downloads/telegram-media.mp4") }
+func showSaveModal(for window: Window, context: Context, animation: Int, shouldBlur: Bool, text: TextViewLayout, delay: Double) -> Signal<Void, NoError> { .complete() }
+func lockdownFileRule(_ file: TelegramMediaFile, scope: LockdownMode.Scope) -> LockdownMode.Rule { LockdownMode.effectiveRule(for: .riskyFiles, scope: scope) }
+func confirmLockdownFileExport(_ file: TelegramMediaFile, for window: Window, completion: @escaping (Bool) -> Void) {
+    LockdownMode.authorize(.riskyFiles, scope: .extended, confirm: { answer in Spy.drags += 1; answer(true) }, blocked: { Spy.blocked += 1 }, completion: completion)
+}
+final class GalleryHost {
+    let pager = Pager()
+    let window = Window()
+    let context = Context()
+    let operationDisposable = MetaDisposable()
+    let cachedPeerData: Int? = nil
+    func close(_ animated: Bool) {}
+    deinit { operationDisposable.dispose() }
+__SAVE_AS__
+__SAVE_AUTHORIZED_MEDIA__
+}
+final class GallerySaveTests: XCTestCase {
+    var defaultsName = ""
+    override func setUp() {
+        defaultsName = "GallerySaveTests-\(UUID().uuidString)"
+        LockdownMode.defaults = UserDefaults(suiteName: defaultsName)!
+        Spy.reset()
+    }
+    override func tearDown() { LockdownMode.defaults.removePersistentDomain(forName: defaultsName); LockdownMode.defaults = .standard }
+    func drain() {
+        let done = expectation(description: "delivery")
+        DispatchQueue.main.async { done.fulfill() }
+        wait(for: [done], timeout: 1)
+    }
+    func testIncompleteSaveAsExplainsDownloadForPhotoAndVideoAtDefaultAndOff() {
+        for enabled in [false, true] {
+            LockdownMode.isEnabled = enabled
+            for item in [MGalleryPhotoItem(), MGalleryVideoItem()] as [MGalleryItem] {
+                Spy.reset()
+                let host = GalleryHost()
+                host.pager.selectedItem = item
+                host.saveAs(); drain()
+                XCTAssertEqual(Spy.explanations, [item is MGalleryPhotoItem ? strings().galleryWaitDownloadPhoto : strings().galleryWaitDownloadVideo])
+                XCTAssertTrue(Spy.savedPaths.isEmpty)
+                XCTAssertEqual(Spy.drags, 0)
+            }
+        }
+    }
+    func testCompletedSaveAsKeepsBaseSavePanelAtDefaultAndOff() {
+        for enabled in [false, true] {
+            LockdownMode.isEnabled = enabled
+            Spy.reset()
+            let item = MGalleryVideoItem()
+            item.realStatus = .single(.Local)
+            let host = GalleryHost()
+            host.pager.selectedItem = item
+            host.saveAs(); drain()
+            XCTAssertEqual(Spy.savedPaths, ["/tmp/telegram-media.mp4"])
+            XCTAssertTrue(Spy.explanations.isEmpty)
+            XCTAssertEqual(Spy.drags, 0)
+        }
+    }
+    func testCompletedFastSaveKeepsBaseDownloadsRoute() {
+        let item = MGalleryVideoItem()
+        item.realStatus = .single(.Local)
+        let host = GalleryHost()
+        host.pager.selectedItem = item
+        host.saveAs(true); drain()
+        XCTAssertEqual(Spy.fastSaves, 1)
+        XCTAssertTrue(Spy.savedPaths.isEmpty)
+    }
+    func testOffWithNeverStoredStillExplainsIncompleteSaveAndSavesCompletedFile() {
+        LockdownMode.setRule(.never, for: .riskyFiles)
+        let item = MGalleryVideoItem()
+        let host = GalleryHost()
+        host.pager.selectedItem = item
+        host.saveAs(); drain()
+        XCTAssertEqual(Spy.explanations, [strings().galleryWaitDownloadVideo])
+        item.realStatus = .single(.Local)
+        host.saveAs(); drain()
+        XCTAssertEqual(Spy.savedPaths, ["/tmp/telegram-media.mp4"])
+        XCTAssertEqual(Spy.blocked, 0)
+    }
+}

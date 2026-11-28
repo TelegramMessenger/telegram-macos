@@ -1,0 +1,28 @@
+Review measurements, Release, November 15 2026. Anonymous same-process XPC / checked BGRA; no signed helper or compositor timing.
+
+SCREEN (80 samples, host cache disabled)
+mode=anonymous-same-process-XPC samples=80 hostCache=disabled baseline=original-ImageIO-WebP
+screen60 firstScreen nativeSerial=43.870ms nativeParallel=11.470ms serviceBatch=19.041ms workers=4
+screen60 fixtures=30x320+30x64 distinct=60 pixelsRetainedUntilScreenComplete=true
+  nativeSerial p50=41.404ms p95=52.738ms mean=42.584ms throughput=23.5/s
+  nativeParallel p50=13.545ms p95=16.617ms mean=13.874ms throughput=72.1/s
+  engineParallel p50=13.975ms p95=18.264ms mean=14.397ms throughput=69.5/s
+  nativeAppQueues thumbnails=2 avatars=5 p50=19.913ms p95=28.035ms mean=20.609ms throughput=48.5/s
+  serviceBatch p50=18.694ms p95=20.636ms mean=18.650ms throughput=53.6/s
+  batchRatio appQueues=0.939x serial=0.452x parallel=1.380x
+
+CACHE PAINT (50 samples after 10 warmups; actual layer-publication callback)
+IMAGE_CACHE_PAINT baseline=true samples=50 rows=60 p50_ms=1.119 p95_ms=1.211 same_pass=0/3000
+IMAGE_CACHE_PAINT baseline=false samples=50 rows=60 p50_ms=0.945 p95_ms=1.003 same_pass=3000/3000
+
+GIF (64x64, one sequential pass per fixture, in-process engine, excludes XPC/encoder)
+GIF_SCALING frames=100 session_ms=28.4965832834132 fresh_source_ms=233.39154169661924 sources=1
+GIF_SCALING frames=400 session_ms=56.81024998193607 fresh_source_ms=3543.2552916463464 sources=1
+
+TEST SUITES
+ImageDecodeXPC: 52 tests passed; final retained-cache/slot-budget checks passed after SVG identity restriction.
+Renderer/avatar: 15 passed, 1 CoreVideo allocation skip.
+TGGifConverter: 5 passed, 4 encoder-unavailable skips.
+Share fallback: 6 passed.
+TelegramUtils and TelegramShare standalone typechecks passed.
+Routing, plutil lint, and diff whitespace checks passed.

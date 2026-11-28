@@ -38,7 +38,7 @@ public final class PeerMediaGifsView : View {
         addSubview(tableView)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

@@ -73,7 +73,7 @@ private final class ThemeChatPreviewRowView: TableRowView {
         addSubview(bubblesCheckbox)
 
         applyButton.set(font: .medium(.text), for: .Normal)
-        applyButton.set(color: .white, for: .Normal)
+        applyButton.set(color: theme.colors.underSelectedColor, for: .Normal)
         applyButton.set(text: strings().modalSet, for: .Normal)
         applyButton.layer?.cornerRadius = 10
         applyButton.setGlassEffect(tintColor: theme.colors.accent)
@@ -105,7 +105,7 @@ private final class ThemeChatPreviewRowView: TableRowView {
         }
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError()
     }
 
@@ -406,7 +406,7 @@ public func loadCloudPaletteAndWallpaper(context: any AccountContextProtocol, fi
     return context.account.postbox.mediaBox.resourceData(file.resource)
         |> filter { $0.complete }
         |> take(1)
-        |> map { importPalette($0.path) }
+        |> map { $0.read().flatMap { String(data: $0, encoding: .utf8) }.flatMap { importPalette(contents: $0) } }
         |> mapToSignal { palette -> Signal<(ColorPalette, Wallpaper, TelegramWallpaper?)?, NoError> in
             if let palette = palette {
                 switch palette.wallpaper {

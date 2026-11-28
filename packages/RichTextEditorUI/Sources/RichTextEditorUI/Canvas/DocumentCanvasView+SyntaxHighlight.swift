@@ -70,7 +70,7 @@ extension DocumentCanvasView {
                 // An answer produced under a palette the canvas has already left is DROPPED, never cached:
                 // the appearance change that retired that palette also scheduled a pass which re-asks for
                 // this spec, and storing the old colours here would out-live the fresh answer.
-                guard paletteToken == self.syntaxHighlightPaletteToken else { return }
+                guard paletteToken == self.syntaxHighlightPaletteToken, let tokens else { return }
                 self.syntaxHighlightCache[spec] = CachedSyntaxHighlight(paletteToken: paletteToken, tokens: tokens)
                 self.applySyntaxHighlightsToBoxes()
             }

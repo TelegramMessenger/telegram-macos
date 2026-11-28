@@ -31,7 +31,7 @@ public final class EmojiTabsItem: TableRowItem {
     }
     
     public override var height: CGFloat {
-        return isSelected ? min(CGFloat(segments.count) * 36, 4 * 36 + 15) : 36
+        return isSelected ? CGFloat(min(segments.count, 4)) * width : width
     }
     
     public override func viewClass() -> AnyClass {
@@ -48,68 +48,40 @@ private final class EmojiTabsView: HorizontalRowView {
     
     private final class SegmentsView : View {
         private let container = View()
-        
-        private let leftGradient = ShadowView()
-        private let rightGradient = ShadowView()
+        private var scrollOffset: CGFloat?
 
-        private var scrollPoint: NSPoint?
-        
         override func scrollWheel(with event: NSEvent) {
-            
-            if frame.width == frame.height {
+            guard frame.width > frame.height else {
                 super.scrollWheel(with: event)
                 return
             }
-            
-            var scrollPoint = container.frame.origin
-            let isInverted: Bool = System.isScrollInverted
-            if event.scrollingDeltaY != 0 {
-                if isInverted {
-                    scrollPoint.x -= -event.scrollingDeltaY
-                } else {
-                    scrollPoint.x += event.scrollingDeltaY
-                }
-            }
-            if event.scrollingDeltaX != 0 {
-                if !isInverted {
-                    scrollPoint.x -= -event.scrollingDeltaX
-                } else {
-                    scrollPoint.x += event.scrollingDeltaX
-                }
-            }
-            scrollPoint.x = min(0, max(scrollPoint.x, frame.width - container.frame.width))
-            
-            self.scrollPoint = scrollPoint
-            
-            self.updateLayout(size: frame.size, transition: .immediate)
+
+            let direction: CGFloat = System.isScrollInverted ? -1 : 1
+            let offset = (scrollOffset ?? container.frame.minX) + direction * (event.scrollingDeltaX + event.scrollingDeltaY)
+            scrollOffset = min(0, max(offset, frame.width - container.frame.width))
+            updateLayout(size: frame.size, transition: .immediate)
         }
-        
+
         required init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
             addSubview(container)
             container.layer?.cornerRadius = 18
             self.layer?.cornerRadius = 18
-            
-            self.addSubview(leftGradient)
-            self.addSubview(rightGradient)
-            
         }
-        
-        func update(item: EmojiTabsItem, animated: Bool) {
-            
-            
+
+        func update(item: EmojiTabsItem) {
             let theme = item.presentation ?? theme
-            
-            leftGradient.shadowBackground = theme.colors.background.withAlphaComponent(1)
-            leftGradient.direction = .horizontal(false)
-            rightGradient.shadowBackground = theme.colors.background.withAlphaComponent(1)
-            rightGradient.direction = .horizontal(true)
 
             container.backgroundColor = .clear
 
             
             while container.subviews.count < item.segments.count {
-                container.addSubview(ImageButton())
+                let button = ImageButton()
+                for state: ControlState in [.Normal, .Hover, .Highlight] {
+                    button.set(additionBackgroundMultiplier: 5.0 / 6.0, for: state)
+                }
+                button.set(cornerRadius: .half, for: .Highlight)
+                container.addSubview(button)
             }
             
             while container.subviews.count > item.segments.count {
@@ -142,21 +114,25 @@ private final class EmojiTabsView: HorizontalRowView {
             tabIconsSelected.append(theme.icons.emojiSymbolsTabActive)
             tabIconsSelected.append(theme.icons.emojiFlagsTabActive)
             
+            let selectionColor = pickerSelectionColor(theme: theme)
             let views = container.subviews.compactMap { $0 as? ImageButton }
             for (i, segment) in item.segments.enumerated() {
-                views[i].set(image: tabIcons[segment.hashValue], for: .Normal)
-                views[i].set(image: tabIconsSelected[segment.hashValue], for: .Highlight)
-                views[i].setAccessibilityLabel(segment.localizedString)
-                let frame = CGRect(origin: NSMakePoint(CGFloat(i) * container.frame.height, 0), size: NSMakeSize(item.width, item.width))
-                views[i].frame = frame
-                views[i].isSelected = (item.selected == segment || (item.selected == nil && i == 0)) && item.isSelected
-                views[i].userInteractionEnabled = item.isSelected
-                views[i].removeAllHandlers()
-                views[i].set(handler: { [weak item] _ in
+                let button = views[i]
+                let isSelected = item.isSelected && (item.selected == segment || (item.selected == nil && i == 0))
+                button.frame = NSMakeRect(CGFloat(i) * item.width, 0, item.width, item.width)
+                button.set(image: tabIcons[segment.hashValue], for: .Normal)
+                let selectedIcon = tabIconsSelected[segment.hashValue]._NSImage.precomposed(theme.colors.text)
+                button.set(image: selectedIcon, for: .Highlight)
+                button.setAccessibilityLabel(segment.localizedString)
+                button.set(additionBackgroundColor: isSelected ? selectionColor : .clear, for: .Highlight)
+                button.isSelected = isSelected
+                button.userInteractionEnabled = item.isSelected
+                button.removeAllHandlers()
+                button.set(handler: { [weak item] _ in
                     item?.select(segment)
                 }, for: .Click)
             }
-            self.scrollPoint = nil
+            self.scrollOffset = nil
         }
         
         override func layout() {
@@ -165,25 +141,15 @@ private final class EmojiTabsView: HorizontalRowView {
         }
         
         func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-            var rect = NSMakeRect(0, 0, container.subviewsWidthSize.width, size.height)
-            let subviews = container.subviews.compactMap { $0 as? Control}
-            let selected = subviews.first(where: { $0.isSelected }) ?? subviews.first
-            if let scrollPoint = scrollPoint {
-                rect.origin.x = scrollPoint.x
-            } else if let selected = selected {
-                rect.origin.x = floor( min(0, max(-selected.frame.minX + size.width / 2 - selected.frame.width / 2, size.width - rect.width)) )
-            }
-
-            transition.updateFrame(view: container, frame: rect)
-            transition.updateFrame(view: leftGradient, frame: NSMakeRect(0, 0, 5, size.height))
-            transition.updateFrame(view: rightGradient, frame: NSMakeRect(size.width - 5, 0, 5, size.height))
-            
-            
-            transition.updateAlpha(view: leftGradient, alpha: size.width > size.height && rect.minX < 0 ? 1 : 0)
-            transition.updateAlpha(view: rightGradient, alpha: size.width > size.height && rect.minX > size.width - rect.width ? 1 : 0)
+            let contentWidth = container.subviewsWidthSize.width
+            let selected = container.subviews.first(where: { ($0 as? ImageButton)?.isSelected == true })
+            let offset = scrollOffset ?? selected.map { size.width / 2 - $0.frame.midX } ?? 0
+            let snappedOffset = size.height > 0 ? (offset / size.height).rounded() * size.height : 0
+            let x = min(0, max(snappedOffset, size.width - contentWidth))
+            transition.updateFrame(view: container, frame: NSMakeRect(x, 0, contentWidth, size.height))
         }
-        
-        required init?(coder: NSCoder) {
+
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -209,7 +175,7 @@ private final class EmojiTabsView: HorizontalRowView {
         return .clear
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -227,7 +193,7 @@ private final class EmojiTabsView: HorizontalRowView {
         }
         let rect = NSMakeRect(0, 0, item.height, item.width)
         
-        self.segments.update(item: item, animated: animated)
+        self.segments.update(item: item)
         
         self.segments.updateLayout(size: rect.size, transition: transiton)
         transiton.updateFrame(view: self.segments, frame: rect)

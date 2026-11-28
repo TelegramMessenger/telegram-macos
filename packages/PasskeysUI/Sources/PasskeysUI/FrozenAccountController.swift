@@ -45,7 +45,7 @@ private final class HeaderItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
 }
 
@@ -72,7 +72,7 @@ private final class HeaderItemView : TableRowView {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -164,7 +164,7 @@ private final class OptionsItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return options.map { $0.header.attributedString.string }.joined(separator: ", ")
+        return options.map { TGUIKitAccessibility.spokenText($0.header.attributedString) }.joined(separator: ", ")
     }
 }
 
@@ -181,7 +181,7 @@ private final class OptionsItemView: GeneralRowView {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

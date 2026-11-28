@@ -118,7 +118,7 @@ private final class AnimatedClueRowView: HorizontalRowView {
         containerView.layer?.cornerRadius = .cornerRadius
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -208,7 +208,7 @@ private final class ClueRowItem : TableRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return layout.attributedString.string
+        return TGUIKitAccessibility.spokenText(layout.attributedString)
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -265,7 +265,7 @@ private final class ClueRowView : HorizontalRowView {
         textView.center()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -369,7 +369,7 @@ private class ContextClueRowView : TableRowView, TableViewDelegate {
         return .clear
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

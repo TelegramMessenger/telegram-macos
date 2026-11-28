@@ -113,12 +113,15 @@ private func removeConfirmedChat(context: any AccountContextProtocol, peer: Peer
     return context.globalPeerHandler.get()
         |> take(1)
         |> deliverOnMainQueue
-        |> map { location -> Bool in
-            scheduleChatRemoval(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: deleteGloballyIfPossible)
-            if location?.peerId == peerId {
-                context.bindings.rootNavigation().close()
+        |> mapToSignal { location -> Signal<Bool, NoError> in
+            return confirmLockdownDestructiveActionSignal(for: context.window, scope: .extended, title: strings().confirmDelete, information: peer.compactDisplayTitle, action: strings().confirmDelete) |> map { confirmed in
+                guard confirmed else { return false }
+                scheduleChatRemoval(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: deleteGloballyIfPossible)
+                if location?.peerId == peerId {
+                    context.bindings.rootNavigation().close()
+                }
+                return true
             }
-            return true
         }
 }
 
@@ -193,9 +196,7 @@ private func showOwnerLeaveGroupModal<Context: AccountContextProtocol>(context: 
                         }
                     }
             case .basic:
-                scheduleChatRemoval(context: context, peer: peer, peerId: peer.id, deleteGloballyIfPossible: false)
-                context.bindings.rootNavigation().close()
-                return .single(true)
+                return removeConfirmedChat(context: context, peer: peer, peerId: peer.id, deleteGloballyIfPossible: false)
             case .none:
                 return .single(false)
             }
@@ -377,40 +378,43 @@ private func showStandardLeaveDialog(context: any AccountContextProtocol, peer: 
 
             let verify = verifyAlertSignal(for: context.window, information: text, ok: okTitle ?? strings().alertOK, option: thridTitle, optionIsSelected: false, completeWhenDismissed: true) |> filter { $0 != nil }
 
-            return combineLatest(verify, context.globalPeerHandler.get() |> take(1)) |> deliverOnMainQueue |> map { result, location -> Bool in
+            return combineLatest(verify, context.globalPeerHandler.get() |> take(1)) |> deliverOnMainQueue |> mapToSignal { result, location -> Signal<Bool, NoError> in
+                return confirmLockdownDestructiveActionSignal(for: context.window, scope: .extended, title: okTitle ?? strings().confirmDelete, information: peer.compactDisplayTitle + "\n\n" + text, action: okTitle ?? strings().confirmDelete) |> map { confirmed in
+                    guard confirmed else { return false }
 
-                if let threadId = threadId {
-                    _ = context.engine.peers.removeForumChannelThread(id: peerId, threadId: threadId).start()
-                } else {
-                    scheduleChatRemoval(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: result == .thrid || forceRemoveGlobally, blockBot: peer.isBot && result == .thrid)
-                }
+                    if let threadId = threadId {
+                        _ = context.engine.peers.removeForumChannelThread(id: peerId, threadId: threadId).start()
+                    } else {
+                        scheduleChatRemoval(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: result == .thrid || forceRemoveGlobally, blockBot: peer.isBot && result == .thrid)
+                    }
 
-                if let threadId = threadId, peerId == context.peerId {
-                    SavedChatControllerRegistry.shared.remove(accountId: context.account.id, peerId: peerId, threadId: threadId)
+                    if let threadId = threadId, peerId == context.peerId {
+                        SavedChatControllerRegistry.shared.remove(accountId: context.account.id, peerId: peerId, threadId: threadId)
+                        return true
+                    }
+
+                    switch location {
+                    case let .peer(id):
+                        if id == peerId {
+                            if threadId == nil {
+                                context.bindings.rootNavigation().close()
+                            }
+                        }
+                    case let .thread(data):
+                        if threadId == nil {
+                            if data.peerId == peerId {
+                                context.bindings.rootNavigation().close()
+                            }
+                        } else {
+                            if data.threadId == threadId {
+                                context.bindings.rootNavigation().close()
+                            }
+                        }
+                    case .none:
+                        break
+                    }
+
                     return true
                 }
-
-                switch location {
-                case let .peer(id):
-                    if id == peerId {
-                        if threadId == nil {
-                            context.bindings.rootNavigation().close()
-                        }
-                    }
-                case let .thread(data):
-                    if threadId == nil {
-                        if data.peerId == peerId {
-                            context.bindings.rootNavigation().close()
-                        }
-                    } else {
-                        if data.threadId == threadId {
-                            context.bindings.rootNavigation().close()
-                        }
-                    }
-                case .none:
-                    break
-                }
-
-                return true
             }
 }

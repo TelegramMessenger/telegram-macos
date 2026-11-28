@@ -109,7 +109,7 @@ open class TextButton: ImageButton {
         disableActions()
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -199,7 +199,7 @@ open class TextButton: ImageButton {
         } else {
             var subColor = stateSubColor[state] ?? stateSubColor[.Normal] ?? titleColor.withAlphaComponent(0.8)
             if !isEnabled { subColor = subColor.withAlphaComponent(0.5) }
-            let subFont = stateSubFont[state] ?? stateSubFont[.Normal] ?? NSFont.systemFont(ofSize: max(10, titleFont.pointSize - 2), weight: .regular)
+            let subFont = stateSubFont[state] ?? stateSubFont[.Normal] ?? NSFont.normal(max(10, titleFont.pointSize - 2))
             let current: TextView
             if let view = self.subText {
                 current = view
@@ -442,10 +442,6 @@ open class TextButton: ImageButton {
     override func prepare() {
         super.prepare()
         self.addSubview(text)
-    }
-
-    public override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
     }
 
     public override func disableActions() {

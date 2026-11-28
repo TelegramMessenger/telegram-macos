@@ -101,6 +101,7 @@ public struct SettingsNavigationHooks {
         }
     }
     public var prefetchQrStudio: (any AccountContextProtocol) -> Void = { _ in }
+    public var showFeatureIntro: ((any AccountContextProtocol, SettingsFeatureIntro) -> Void)?
     public var showStarsList: (any AccountContextProtocol, SettingsStarsCurrency, (() -> NSView?)?) -> Void = { _, _, _ in }
     public var newBadgeFlippedIcon: (NSColor, NSColor) -> CGImage = { bgColor, textColor in generateTextIcon_NewBadge(bgColor: bgColor, textColor: textColor) }
     public var makeDataAndStorageController: (any AccountContextProtocol, SettingsDataAndStorageTag?) -> ViewController = { _, _ in ViewController() }

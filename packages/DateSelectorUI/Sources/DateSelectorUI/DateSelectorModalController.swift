@@ -75,6 +75,7 @@ public final class DateSelectorModalView : View {
             titleView.update(layout)
             titleView.userInteractionEnabled = false
             titleView.isSelectable = false
+            titleView.isAccessibilityDecorative = true
             
             selected.userInteractionEnabled = false
             selected.isSelectable = false
@@ -149,7 +150,7 @@ public final class DateSelectorModalView : View {
             
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -205,6 +206,8 @@ public final class DateSelectorModalView : View {
         self.addSubview(sendOn)
         self.atView.userInteractionEnabled = false
         self.atView.isSelectable = false
+        self.atView.isAccessibilityDecorative = true
+        self.dayPicker.setAccessibilityLabel(strings().voiceOverCommonDate)
         self.sendOn.layer?.cornerRadius = 10
         self.sendOn.scaleOnClick = true
         self.sendOn.disableActions()
@@ -221,7 +224,7 @@ public final class DateSelectorModalView : View {
         self.backgroundColor = theme.colors.listBackground
 
         self.sendOn.set(font: .medium(.text), for: .Normal)
-        self.sendOn.set(color: .white, for: .Normal)
+        self.sendOn.set(color: theme.colors.underSelectedColor, for: .Normal)
         self.sendOn.set(background: theme.colors.accent, for: .Normal)
         self.sendOn.set(background: theme.colors.accent.highlighted, for: .Highlight)
 
@@ -346,7 +349,7 @@ public final class DateSelectorModalView : View {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

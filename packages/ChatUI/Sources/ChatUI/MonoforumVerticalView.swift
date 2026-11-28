@@ -234,7 +234,7 @@ private final class MonoforumToggleView : TableRowView {
         overlay.setAccessibilityLabel(strings().voiceOverChatSwitchTopicsView)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -287,7 +287,7 @@ private final class Monoforum_VerticalItem : TableRowItem {
                 let unreadCount = Int(unreadCount)
                 
                 let textColor: NSColor
-                textColor = .white
+                textColor = item.isMuted && !theme.colors.parent.isMonochrome ? .white : theme.colors.underSelectedColor
 
                 
                 let attributedString = NSAttributedString.initialize(string: "\(unreadCount.prettyNumber)", color: textColor, font: .medium(.short))
@@ -463,7 +463,7 @@ private final class Monoforum_VerticalView : TableRowView {
         
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -696,7 +696,7 @@ public class MonoforumVerticalView : View, TableViewDelegate {
         tableView.getBackgroundColor = { .clear }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

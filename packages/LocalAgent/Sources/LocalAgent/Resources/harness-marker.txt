@@ -1,0 +1,1 @@
+telegram-tools.json ships in Dictator.app/Contents/Resources

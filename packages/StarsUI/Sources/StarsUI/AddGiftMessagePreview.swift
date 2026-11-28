@@ -21,7 +21,7 @@ public final class AddGiftMessagePreviewItem: GeneralRowItem {
     fileprivate let headerLayout: TextViewLayout
     fileprivate let titleLayout: TextViewLayout
     fileprivate let giftMessage: GiftMessage
-    fileprivate let ribbonImage: CGImage
+    fileprivate let ribbonColors: [NSColor]
     fileprivate let backgroundContent: UniqueGiftBackgroundContent?
     fileprivate let stickerFile: TelegramMediaFile?
     fileprivate let send:()->Void
@@ -41,7 +41,7 @@ public final class AddGiftMessagePreviewItem: GeneralRowItem {
             case let .backdrop(_, _, inner, outer, _, text, _):
                 innerColor = NSColor(UInt32(bitPattern: inner)).withAlphaComponent(1)
                 outerColor = NSColor(UInt32(bitPattern: outer)).withAlphaComponent(1)
-                titleColor = NSColor(UInt32(bitPattern: text))
+                titleColor = theme.contentFilter.apply(NSColor(UInt32(bitPattern: text)))
             case let .model(_, file, _, _):
                 if stickerFile == nil {
                     stickerFile = file
@@ -54,8 +54,7 @@ public final class AddGiftMessagePreviewItem: GeneralRowItem {
         self.backgroundContent = UniqueGiftBackgroundContent(gift: gift)
         self.stickerFile = stickerFile
 
-        let ribbon = generateGradientTintedImage(image: TelegramThemeHooks.shared.image(.giftRibbon).precomposed(), colors: [outerColor.withMultiplied(hue: 0.97, saturation: 1.45, brightness: 0.89), outerColor.withMultiplied(hue: 1.01, saturation: 1.22, brightness: 1.04)], direction: .mirroredDiagonal)!
-        self.ribbonImage = generateGiftBadgeBackground(background: ribbon, text: strings().chatServiceGiftRibbonGift)
+        ribbonColors = GiftRibbonPalette.collectible(outer: theme.contentFilter.apply(outerColor))
 
         let myName = context.myPeer?.compactDisplayTitle ?? ""
         self.headerLayout = TextViewLayout(.initialize(string: strings().chatServiceStarGiftFrom(myName), color: .white, font: .medium(.header)), alignment: .center)
@@ -101,11 +100,11 @@ public final class AddGiftMessagePreviewItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
 
     public override func viewClass() -> AnyClass {
@@ -116,7 +115,7 @@ public final class AddGiftMessagePreviewItem: GeneralRowItem {
 final class AddGiftMessagePreviewView: TableRowView {
     private let card = Control(frame: NSMakeRect(0, 0, 220, 0))
     private let backgroundView = UniqueGiftBackgroundView(frame: .zero)
-    private let ribbonView = ImageView()
+    private let ribbonView = GiftRibbonView(frame: GiftRibbonView.cardSize.bounds)
     private let stickerView = StarsHooks.shared.makeStickerView(NSRect(origin: .zero, size: AddGiftMessagePreviewItem.stickerSize))
     private let headerView = TextView()
     private let titleView = TextView()
@@ -128,10 +127,8 @@ final class AddGiftMessagePreviewView: TableRowView {
         super.init(frame: frameRect)
 
         card.layer?.cornerRadius = 24
-        card.layer?.masksToBounds = true
         card.backgroundColor = NSColor.white.withAlphaComponent(0.2)
         card.isAccessibilityDecorative = true
-        ribbonView.isAccessibilityDecorative = true
         addSubview(card)
 
         card.addSubview(backgroundView)
@@ -154,7 +151,7 @@ final class AddGiftMessagePreviewView: TableRowView {
         (stickerView as? View)?.userInteractionEnabled = false
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -170,8 +167,7 @@ final class AddGiftMessagePreviewView: TableRowView {
         }
 
         backgroundView.isHidden = item.backgroundContent == nil
-        ribbonView.image = item.ribbonImage
-        ribbonView.sizeToFit()
+        ribbonView.update(text: strings().chatServiceGiftRibbonGift, colors: item.ribbonColors, direction: .mirroredDiagonal)
 
         if let file = item.stickerFile {
             (stickerView as? StarsStickerView)?.updateStarsSticker(file: file, size: stickerView.frame.size, context: item.context, colors: [], playback: .onceEnd, animated: animated)
@@ -210,7 +206,7 @@ final class AddGiftMessagePreviewView: TableRowView {
         card.setFrameSize(NSMakeSize(220, item.height))
         card.centerX(y: 0)
 
-        ribbonView.setFrameOrigin(NSMakePoint(card.frame.width - ribbonView.frame.width, 0))
+        ribbonView.frame = GiftRibbonView.cardFrame(in: card.bounds.size)
 
         stickerView.centerX(y: 10)
         backgroundView.frame = card.bounds.insetBy(dx: 4, dy: 4)

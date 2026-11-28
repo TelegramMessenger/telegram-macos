@@ -11,6 +11,7 @@ import InputTextView
 import AppAnalytics
 import WalletUI
 import WalletContext
+import TelegramMediaUtils
 
 private func giftsContext(_ context: any AccountContextProtocol) -> AccountContext? {
     return context as? AccountContext
@@ -19,15 +20,21 @@ private func giftsContext(_ context: any AccountContextProtocol) -> AccountConte
 func installStarsUIHooks() {
     var hooks = StarsHooks(openChat: { context, peerId, action in
         guard let context = giftsContext(context) else { return }
-        context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(peerId), initialAction: action))
+        confirmLockdownChatNavigation(context: context, peerId: peerId) {
+            context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(peerId), initialAction: action))
+        }
     }, openChatAt: { context, messageId in
         guard let context = giftsContext(context) else { return }
-        context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(messageId.peerId), focusTarget: .init(messageId: messageId)))
+        confirmLockdownChatNavigation(context: context, peerId: messageId.peerId) {
+            context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(messageId.peerId), focusTarget: .init(messageId: messageId)))
+        }
     }, openChatIfNotCurrent: { context, peerId in
         guard let context = giftsContext(context) else { return }
         let controller = context.bindings.rootNavigation().controller as? ChatController
         if controller?.chatLocation.peerId != peerId {
-            context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(peerId)))
+            confirmLockdownChatNavigation(context: context, peerId: peerId) {
+                context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(peerId)))
+            }
         }
     }, isBubbledServiceItem: { item in
         if let item = item as? ChatServiceItem {
@@ -168,6 +175,99 @@ func installStarsUIHooks() {
         guard let context = giftsContext(context) else { return nil }
         return makeGiftTransferBlockchainOption(context: context, window: window, gift: gift, reference: reference, profileGiftsContext: profileGiftsContext, analyticsContext: analyticsContext)
     }
+    hooks.onchainGiftOwnerAddressLayout = { address in
+        guard #available(macOS 10.15, *), let formattedAddress = WalletContext.transferAddress(from: address) else {
+            return nil
+        }
+        return walletAddressGrid(formattedAddress, font: .code(.text))
+    }
+    hooks.canManageOnchainGift = { context, gift in
+        guard #available(macOS 10.15, *), let context = giftsContext(context) else { return false }
+        return canManageOnchainGift(context: context, gift: gift, walletAddress: giftWalletAddress(context))
+    }
+    hooks.canMakeOnchainGiftOffer = { context, gift in
+        guard #available(macOS 10.15, *), let context = giftsContext(context) else { return false }
+        return canMakeStarGiftOnchainOffer(context: context, gift: gift)
+    }
+    hooks.marketplaceGramBalance = { context in
+        guard #available(macOS 10.15, *), let context = giftsContext(context),
+              WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable else {
+            return nil
+        }
+        return deferred {
+            let revenue = context.engine.payments.peerStarsRevenueContext(peerId: context.peerId, ton: true)
+            let earnings = revenue.state |> map { state -> Int64 in
+                guard let balance = state.stats?.balances.availableBalance, balance.currency == .ton else {
+                    return 0
+                }
+                return max(0, balance.amount.value)
+            }
+            let walletBalance: Signal<Int64, NoError>
+            if let wallet = context.walletContext {
+                walletBalance = Signal { subscriber in
+                    let refresh = wallet.refreshBalance()
+                    let state = wallet.state.start(next: { subscriber.putNext(max(0, $0.balance.currentValue ?? 0)) })
+                    return ActionDisposable {
+                        state.dispose()
+                        refresh.dispose()
+                    }
+                }
+            } else {
+                walletBalance = .single(0)
+            }
+            return combineLatest(walletBalance, earnings)
+            |> map { walletBalance, earnings -> Int64 in
+                withExtendedLifetime(revenue) {
+                    let (total, overflow) = walletBalance.addingReportingOverflow(earnings)
+                    return overflow ? Int64.max : total
+                }
+            }
+            |> distinctUntilChanged
+        }
+    }
+    hooks.openMarketplaceWallet = { context, window in
+        guard #available(macOS 10.15, *), let context = giftsContext(context) else { return }
+        if context.walletContext != nil {
+            showWallet(context: context, for: window)
+        } else {
+            showModal(with: Star_ListScreen(context: context, currency: .ton, source: .account), for: window)
+        }
+    }
+    hooks.onchainGiftOfferBalance = { context in
+        guard #available(macOS 10.15, *), let context = giftsContext(context), let wallet = context.walletContext else { return .single(nil) }
+        return Signal { subscriber in
+            let refresh = wallet.refreshBalance()
+            let state = wallet.state.start(next: { subscriber.putNext($0.balance.currentValue) })
+            return ActionDisposable {
+                state.dispose()
+                refresh.dispose()
+            }
+        }
+    }
+    hooks.depositForOnchainGiftOffer = { context, window, amount in
+        guard #available(macOS 10.15, *), let context = giftsContext(context) else { return }
+        depositForOnchainGiftOffer(context: context, window: window, required: amount)
+    }
+    hooks.sendOnchainGiftOffer = { context, window, gift, amount, duration, fundingForm in
+        guard #available(macOS 10.15, *), let context = giftsContext(context) else {
+            fundingForm?.finishPreparation()
+            return
+        }
+        sendStarGiftOnchainOffer(context: context, window: window, gift: gift, amount: amount, duration: duration, fundingForm: fundingForm)
+    }
+    if #available(macOS 10.15, *) {
+        hooks.resolveOnchainGiftOffer = { context, messageId, decision in
+            guard let context = giftsContext(context) else { return }
+            resolveStarGiftOnchainOffer(context: context, messageId: messageId, decision: decision)
+        }
+    }
+    hooks.performOnchainGiftAction = { context, window, gift, action, submitted, failed in
+        guard #available(macOS 10.15, *), let context = giftsContext(context) else { return }
+        performOnchainGiftWalletAction(context: context, window: window, gift: gift, action: action, submitted: submitted, failed: failed)
+    }
+    #if APP_STORE
+    hooks.restrictGiftResaleToStars = true
+    #endif
     installStarsHooks(hooks)
 }
 
@@ -188,6 +288,8 @@ extension MediaAnimatedStickerView: @retroactive StarsStickerView {
             parameters = colors.isEmpty ? nil : ChatAnimatedStickerMediaLayoutParameters(playPolicy: .loop, alwaysAccept: true, media: file, colors: colors, noThumb: true)
         case .previewFrames:
             parameters = ChatAnimatedStickerMediaLayoutParameters(playPolicy: .framesCount(2), alwaysAccept: true, cache: .temporaryLZ4(.thumb), hidePlayer: false, media: file)
+        case .lastFrame:
+            parameters = ChatAnimatedStickerMediaLayoutParameters(playPolicy: .toEnd(from: .max), alwaysAccept: true, cache: .some(.none), media: file, noThumb: true)
         case .onceEnd:
             parameters = ChatAnimatedStickerMediaLayoutParameters(playPolicy: .onceEnd, media: file)
         case .loopHidden:
@@ -208,7 +310,7 @@ extension FilterChipRowItem: @retroactive StarsFilterChipRow {
 }
 
 @available(macOS 10.15, *)
-private func giftWalletAddress(_ context: any AccountContextProtocol) -> String? {
+func giftWalletAddress(_ context: any AccountContextProtocol) -> String? {
     guard let context = giftsContext(context), let walletContext = context.walletContext, case let .wallet(info) = walletContext.stateValue.phase else {
         return nil
     }
@@ -277,12 +379,17 @@ private final class MoveGiftToWalletRowItem: TableRowItem {
         return textLayout.layoutSize.height + 16 + addressBlockHeight + 16 + appearLayout.layoutSize.height + 4 + pathHeight + 8
     }
 
-    override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
-    }
-
     override func viewClass() -> AnyClass {
         return MoveGiftToWalletRowView.self
+    }
+
+    override var accessibilityLabel: String? {
+        let path = pathLayouts.map { TGUIKitAccessibility.spokenText($0.attributedString) }.joined(separator: ", ")
+        return [TGUIKitAccessibility.spokenText(textLayout.attributedString), TGUIKitAccessibility.spokenText(appearLayout.attributedString), path].joined(separator: " ")
+    }
+
+    override var accessibilityValue: String? {
+        return address
     }
 }
 
@@ -302,6 +409,7 @@ private final class MoveGiftToWalletRowView: TableRowView {
         }
         for view in pathIconViews {
             view.isEventLess = true
+            view.isAccessibilityDecorative = true
             view.contentGravity = .resizeAspect
             addSubview(view)
         }

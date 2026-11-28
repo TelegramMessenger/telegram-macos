@@ -1,10 +1,6 @@
 #if canImport(AppKit)
 import AppKit
 
-/// One highlighted token range in a code block. A package-local value type on purpose: the editor cannot
-/// see the app's highlighter (libprisma lives behind the `CodeSyntax` framework, and this package must
-/// stay SwiftPM-testable with no app dependency), so no app type may cross this boundary. The HOST turns
-/// (language, text) into these.
 public struct RichTextSyntaxToken: Equatable {
     /// A range in the code block's text, in UTF-16 units.
     public let range: NSRange

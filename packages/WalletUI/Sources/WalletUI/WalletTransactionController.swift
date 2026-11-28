@@ -185,6 +185,13 @@ private final class Arguments {
         }
     }
 
+    var usesGiftReceipt: Bool {
+        if case let .transaction(transaction) = subject {
+            return transaction.onchainGiftAction != nil
+        }
+        return false
+    }
+
     var usesCollectibleModalHeader: Bool {
         if case let .transaction(transaction) = subject {
             return transaction.kind != .keyChange && transaction.collectible != nil
@@ -232,7 +239,7 @@ func walletCommentPrivacyDescription(encrypted: Bool) -> String {
 }
 
 @available(macOS 10.15, *)
-private func walletTransactionDisplayCollectible(_ collectible: WalletContext.Transaction.CollectibleTransfer) -> WalletContext.Collectible {
+func walletTransactionDisplayCollectible(_ collectible: WalletContext.Transaction.CollectibleTransfer) -> WalletContext.Collectible {
     let kind: WalletContext.Collectible.Kind
     let subtitle: String
     switch collectible.kind {
@@ -313,7 +320,10 @@ enum WalletTransactionFeeDisplay: Equatable {
     case free
 }
 
-func walletTransactionFeeDisplay(isPreview: Bool, displayedFee: Int64?, transactionFee: Int64, isSelfTransfer: Bool, isOutgoing: Bool, gasless: Bool) -> WalletTransactionFeeDisplay {
+func walletTransactionFeeDisplay(isPreview: Bool, displayedFee: Int64?, transactionFee: Int64, isSelfTransfer: Bool, isOutgoing: Bool, gasless: Bool, isOnchainGift: Bool = false) -> WalletTransactionFeeDisplay {
+    if isOnchainGift {
+        return transactionFee > 0 ? .fee(transactionFee) : .none
+    }
     let fee: Int64? = isPreview ? displayedFee : transactionFee
     if isSelfTransfer || (isOutgoing && !gasless) {
         guard let fee else {
@@ -510,7 +520,7 @@ final class WalletTransactionCommentRowItem: GeneralRowItem {
         if isSpoiler {
             return strings().walletTransactionControllerEncryptedComment
         }
-        let text = fullLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(fullLayout.attributedString)
         return text.isEmpty ? nil : text
     }
 
@@ -590,7 +600,7 @@ final class WalletTransactionCommentRowView: GeneralRowView {
         addSubview(revealControl)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -709,7 +719,7 @@ private final class WalletTransactionLinkRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        let title = titleLayout.attributedString.string
+        let title = TGUIKitAccessibility.spokenText(titleLayout.attributedString)
         return title.isEmpty ? nil : title
     }
 
@@ -747,7 +757,7 @@ private final class WalletTransactionLinkRowView: GeneralRowView {
         addSubview(control)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -761,7 +771,7 @@ private final class WalletTransactionLinkRowView: GeneralRowView {
             return
         }
         titleView.update(item.titleLayout)
-        control.setAccessibilityLabel(item.titleLayout.attributedString.string)
+        control.setAccessibilityLabel(TGUIKitAccessibility.spokenText(item.titleLayout.attributedString))
         needsLayout = true
     }
 
@@ -785,7 +795,44 @@ private struct AmountData: Equatable {
     let isFailed: Bool
 }
 
+@available(macOS 10.15, *)
+func walletTransactionShowsAmount(kind: WalletContext.Transaction.Kind, giftAction: WalletOnchainGiftAction?, amount: Int64, hasHeroCollectible: Bool) -> Bool {
+    guard kind != .keyChange else {
+        return false
+    }
+    switch giftAction {
+    case nil:
+        return !hasHeroCollectible
+    case .list, .changePrice, .delist:
+        return amount != 0 && !hasHeroCollectible
+    case .buy, .offerCreate, .offerAccept, .offerCancel, .offerDecline, .offerExpire:
+        return amount != 0
+    }
+}
+
+@available(macOS 10.15, *)
+func walletOnchainGiftCounterparty(_ action: WalletOnchainGiftAction, direction: WalletContext.Transaction.Direction, offer: WalletOnchainGiftOfferDetails?, counterpartyAddress: String?, walletAddress: String?) -> (title: String, address: String?)? {
+    switch action {
+    case .offerCreate, .offerAccept, .offerCancel, .offerDecline, .offerExpire:
+        return offer.map { ($0.counterpartyTitle, $0.counterpartyAddress) }
+    case .buy:
+        guard let counterpartyAddress else {
+            return nil
+        }
+        return (action.isSoldLot(direction: direction) ? strings().walletTransactionControllerBuyer : strings().walletTransactionControllerSeller, counterpartyAddress)
+    case .list, .changePrice, .delist:
+        guard let walletAddress else {
+            return nil
+        }
+        return (strings().walletTransactionControllerSeller, walletAddress)
+    }
+}
+
 private struct DetailsData: Equatable {
+    let giftAction: WalletOnchainGiftAction?
+    let giftOffer: WalletOnchainGiftOfferDetails?
+    let giftCounterpartyTitle: String?
+    let giftCounterpartyAddress: String?
     let counterpartyTitle: String
     let counterpartyValue: String?
     let counterpartyPeerId: Int64?
@@ -816,11 +863,13 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     var index: Int32 = 0
 
     let transaction = displayTransaction(state, arguments: arguments)
+    let giftAction = transaction.onchainGiftAction
+    let offer = giftAction?.offer
     let heroCollectible = walletTransactionHeroCollectible(state, arguments: arguments, transaction: transaction)
-    let showsAmountHero = transaction.kind != .keyChange && heroCollectible == nil
+    let showsAmount = walletTransactionShowsAmount(kind: transaction.kind, giftAction: giftAction, amount: transaction.amount, hasHeroCollectible: heroCollectible != nil)
 
     if !arguments.usesCollectibleModalHeader {
-        entries.append(.sectionId(sectionId, type: .customModern(showsAmountHero ? 8 : 20)))
+        entries.append(.sectionId(sectionId, type: .customModern(showsAmount ? 8 : 20)))
         sectionId += 1
     }
 
@@ -834,7 +883,14 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         walletAddress = nil
     }
     let isSelfTransfer = transaction.isSelfTransfer(walletAddress: walletAddress)
-    let displayedDirection: WalletContext.Transaction.Direction = isSelfTransfer && showsTransactionDetails ? .incoming : transaction.direction
+    let displayedDirection: WalletContext.Transaction.Direction
+    if offer != nil {
+        displayedDirection = transaction.amount == 0 ? .unknown : (transaction.amount > 0 ? .incoming : .outgoing)
+    } else if giftAction != nil, transaction.amount == 0 {
+        displayedDirection = .unknown
+    } else {
+        displayedDirection = isSelfTransfer && showsTransactionDetails ? .incoming : transaction.direction
+    }
 
     let fiatCurrency = state.walletState?.fiat.selectedCurrency ?? .usd
     let fiatRate = state.walletState?.fiat.selectedRate
@@ -855,21 +911,24 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         }))
     } else if let collectible = heroCollectible {
         let media = transaction.collectible
-        var subtitle: String? = collectible.kind == .other ? collectible.collectionName : nil
+        let operation = transaction.onchainGiftAction.map { walletOnchainGiftActionStatus($0, direction: transaction.direction) }
+        var subtitle = operation ?? (collectible.kind == .other ? collectible.collectionName : nil)
         if case .telegramGift(true) = transaction.peer {
             subtitle = displayedDirection == .incoming ? strings().walletTransactionRowItemMovedFromProfile : strings().walletTransactionRowItemMovedToProfile
         }
         entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_collectible_hero, equatable: .init(collectible), comparable: nil, item: { initialSize, stableId in
-            let item = WalletCollectibleHeroRowItem(initialSize, stableId: stableId, context: arguments.context, environment: arguments.environment, collectible: collectible, displaysGift: collectible.nft?.gift != nil || collectible.giftSlug != nil, subtitle: subtitle, image: media?.image, lottie: media?.lottie, collectionAction: collectible.collectionUrl.map { url in
+            let item = WalletCollectibleHeroRowItem(initialSize, stableId: stableId, context: arguments.context, environment: arguments.environment, collectible: collectible, displaysGift: collectible.nft?.gift != nil || collectible.giftSlug != nil, subtitle: subtitle, image: media?.image, lottie: media?.lottie, collectionAction: arguments.usesGiftReceipt ? nil : collectible.collectionUrl.map { url in
                 { arguments.environment.openExternalURL(url) }
-            })
+            }, showsStatusPill: arguments.usesGiftReceipt)
             if arguments.usesCollectibleModalHeader {
                 item.updateHeader = { arguments.updateHeader($0, $1) }
                 item.close = { arguments.close() }
             }
             return item
         }))
-    } else {
+        index += 1
+    }
+    if showsAmount {
         let amountData = AmountData(
             amount: transaction.amount,
             direction: displayedDirection,
@@ -888,7 +947,8 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
                 fiatText: amountData.fiatText,
                 isPending: amountData.isPending,
                 isFailed: amountData.isFailed,
-                viewType: .singleItem
+                viewType: .singleItem,
+                showsHero: !arguments.usesGiftReceipt
             )
             item.intro = arguments.intro
             return item
@@ -931,7 +991,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         index += 1
     }
 
-    entries.append(.sectionId(sectionId, type: .customModern(16)))
+    entries.append(.sectionId(sectionId, type: .customModern(giftAction == .buy ? 4 : 16)))
     sectionId += 1
 
     let counterpartyTitle = walletTransactionCounterpartyTitle(isUnfinishedPreview: isPreview && !state.previewOperation.isTerminal, peer: transaction.peer, direction: displayedDirection)
@@ -940,9 +1000,14 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     var feeFiat: String? = nil
     var feeIsFree = false
     var feeIsLoading = false
-    switch walletTransactionFeeDisplay(isPreview: isPreview, displayedFee: state.displayedFee, transactionFee: transaction.fee, isSelfTransfer: isSelfTransfer, isOutgoing: transaction.direction == .outgoing, gasless: transaction.gasless) {
+    let feeDisplay = walletTransactionFeeDisplay(
+        isPreview: isPreview, displayedFee: state.displayedFee, transactionFee: transaction.fee,
+        isSelfTransfer: isSelfTransfer, isOutgoing: transaction.direction == .outgoing, gasless: transaction.gasless,
+        isOnchainGift: giftAction != nil
+    )
+    switch feeDisplay {
     case let .fee(fee):
-        feeText = formatTonAmountText(fee, maxDecimalPositions: 5)
+        feeText = formatTonAmountText(fee, maxDecimalPositions: transaction.onchainGiftAction == nil ? 5 : nil)
         if let fiatRate = fiatRate {
             feeFiat = "~ " + formatTonFiatValuePrecise(fee, rate: fiatRate.unitsPerGram, currencySymbol: fiatCurrency.symbol)
         }
@@ -974,6 +1039,11 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     case .unsupported:
         counterpartyValue = nil
     }
+    let isSoldLot = giftAction?.isSoldLot(direction: transaction.direction) == true
+    if counterpartyAddress == nil, isSoldLot, case let .address(owner) = transaction.collectible?.nft?.gift?.owner, !owner.isEmpty,
+       !WalletContext.isSelfTransfer(recipient: owner, walletAddress: walletAddress) {
+        counterpartyAddress = owner
+    }
     let canSendToPeer: Bool
     switch transaction.peer {
     case .user:
@@ -983,7 +1053,17 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     case .channel, .onramp, .telegramGift, .unsupported:
         canSendToPeer = false
     }
+    let giftOffer = giftAction.flatMap {
+        WalletOnchainGiftOfferDetails($0, giftOwner: transaction.collectible?.nft?.gift?.owner, walletAddress: walletAddress)
+    }
+    let giftCounterparty = giftAction.flatMap {
+        walletOnchainGiftCounterparty($0, direction: transaction.direction, offer: giftOffer, counterpartyAddress: counterpartyAddress, walletAddress: walletAddress)
+    }
     let detailsData = DetailsData(
+        giftAction: giftAction,
+        giftOffer: giftOffer,
+        giftCounterpartyTitle: giftCounterparty?.title,
+        giftCounterpartyAddress: giftCounterparty?.address.map { WalletContext.transferAddress(from: $0, preserveBounce: true) ?? $0 },
         counterpartyTitle: counterpartyTitle,
         counterpartyValue: counterpartyValue,
         counterpartyPeerId: counterpartyPeerId,
@@ -1024,33 +1104,64 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
                 action: action
             )
         }
-        if let counterpartyValue = detailsData.counterpartyValue {
-            if let peerId = detailsData.counterpartyPeerId {
-                let context = arguments.context
-                rows.append(WalletDetailsTableRowItem.Row(
-                    label: detailsData.counterpartyTitle,
-                    value: counterpartyValue,
-                    icon: detailsData.counterpartyAvatar,
-                    valueColor: walletClassicAccent,
-                    onClick: {
-                        closeAllModals(window: context.window)
-                        arguments.environment.openChat(PeerId(peerId))
-                    },
-                    action: sendAction
-                ))
-            } else {
-                rows.append(WalletDetailsTableRowItem.Row(label: detailsData.counterpartyTitle, value: counterpartyValue, action: sendAction))
+        switch detailsData.giftAction {
+        case .buy, .list:
+            break
+        case let .changePrice(oldPrice, newPrice):
+            let currencyIcon = NSImage(named: "Wallet_TransactionGram")?.precomposed()
+            let label = oldPrice == nil ? strings().walletTransactionControllerPrice : strings().walletTransactionControllerNewPrice
+            rows.append(.init(label: label, value: formatTonAmountText(newPrice, maxDecimalPositions: nil), icon: currencyIcon))
+            if let oldPrice {
+                rows.append(.init(label: strings().walletTransactionControllerPreviousPrice, value: formatTonAmountText(oldPrice, maxDecimalPositions: nil), icon: currencyIcon, isStruckThrough: true))
             }
-            if let row = addressRow(addressTitle, nil) {
+        case .delist:
+            break
+        case .offerCreate, .offerAccept, .offerCancel, .offerDecline, .offerExpire:
+            guard let offer = detailsData.giftOffer else {
+                break
+            }
+            let currencyIcon = NSImage(named: "Wallet_TransactionGram")?.precomposed()
+            if let price = offer.price {
+                rows.append(.init(label: strings().walletTransactionControllerPrice, value: formatTonAmountText(price, maxDecimalPositions: nil), icon: currencyIcon))
+            }
+            if let serviceFee = offer.serviceFee {
+                rows.append(.init(label: strings().walletTransactionControllerPlatformFee, value: formatTonAmountText(serviceFee, maxDecimalPositions: nil), icon: currencyIcon, secondaryValue: offer.serviceFeePercentText))
+            }
+            if let fine = offer.fine {
+                rows.append(.init(label: "Cancellation fee", value: formatTonAmountText(fine, maxDecimalPositions: nil), icon: currencyIcon)) //TODOLANG
+            }
+            if let expiresAt = offer.expiresAt {
+                rows.append(.init(label: "Expiration", value: walletTransactionDateText(expiresAt, environment: arguments.environment))) //TODOLANG
+            }
+        case nil:
+            if let counterpartyValue = detailsData.counterpartyValue {
+                if let peerId = detailsData.counterpartyPeerId {
+                    let context = arguments.context
+                    rows.append(WalletDetailsTableRowItem.Row(
+                        label: detailsData.counterpartyTitle,
+                        value: counterpartyValue,
+                        icon: detailsData.counterpartyAvatar,
+                        valueColor: walletClassicAccent,
+                        onClick: {
+                            closeAllModals(window: context.window)
+                            arguments.environment.openChat(PeerId(peerId))
+                        },
+                        action: sendAction
+                    ))
+                } else {
+                    rows.append(WalletDetailsTableRowItem.Row(label: detailsData.counterpartyTitle, value: counterpartyValue, action: sendAction))
+                }
+                if let row = addressRow(addressTitle, nil) {
+                    rows.append(row)
+                }
+            } else if let row = addressRow(detailsData.counterpartyTitle, sendAction) {
                 rows.append(row)
+            } else {
+                let unknownAddress = strings().walletTransactionControllerUnknownAddress
+                rows.append(WalletDetailsTableRowItem.Row(label: detailsData.counterpartyTitle, value: unknownAddress))
             }
-        } else if let row = addressRow(detailsData.counterpartyTitle, sendAction) {
-            rows.append(row)
-        } else {
-            let unknownAddress = strings().walletTransactionControllerUnknownAddress
-            rows.append(WalletDetailsTableRowItem.Row(label: detailsData.counterpartyTitle, value: unknownAddress))
         }
-        let feeTitle = strings().walletTransactionControllerFee
+        let feeTitle = detailsData.giftAction != nil ? strings().walletTransactionControllerNetworkFee : strings().walletTransactionControllerFee
         if detailsData.feeIsLoading {
             rows.append(WalletDetailsTableRowItem.Row(label: feeTitle, value: "", isLoading: true))
         } else if detailsData.feeIsFree || detailsData.feeText != nil {
@@ -1063,9 +1174,16 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
                 action: detailsData.feeIsFree ? (title: "?", handler: arguments.showFeeInfo) : nil
             ))
         }
+        if let title = detailsData.giftCounterpartyTitle {
+            if let address = detailsData.giftCounterpartyAddress {
+                rows.append(.init(label: title, value: address, isAddress: true, onClick: { arguments.copyAddress(address) }))
+            } else {
+                rows.append(.init(label: title, value: strings().walletTransactionRowItemTelegram))
+            }
+        }
         let dateTitle = strings().walletTransactionControllerDate
         rows.append(WalletDetailsTableRowItem.Row(label: dateTitle, value: detailsData.dateText))
-        let item = WalletDetailsTableRowItem(initialSize, stableId: stableId, rows: rows, viewType: .singleItem)
+        let item = WalletDetailsTableRowItem(initialSize, stableId: stableId, rows: rows, viewType: .singleItem, isGiftReceipt: detailsData.giftAction != nil)
         item.intro = arguments.intro
         return item
     }))
@@ -1095,17 +1213,16 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         index += 1
     }
 
-    entries.append(.sectionId(sectionId, type: .customModern(3)))
+    entries.append(.sectionId(sectionId, type: .customModern(arguments.usesGiftReceipt ? 18 : 3)))
     sectionId += 1
 
-    let whatsGramTitle = strings().walletTransactionControllerWhatsGram
-    entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_whats_gram, equatable: nil, comparable: nil, item: { initialSize, stableId in
-        return WalletTransactionLinkRowItem(initialSize, stableId: stableId, title: whatsGramTitle, action: arguments.showWhatsGram)
-    }))
-    index += 1
-
-    entries.append(.sectionId(sectionId, type: .customModern(3)))
-    sectionId += 1
+    if !arguments.usesGiftReceipt {
+        let whatsGramTitle = strings().walletTransactionControllerWhatsGram
+        entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_whats_gram, equatable: nil, comparable: nil, item: { initialSize, stableId in
+            return WalletTransactionLinkRowItem(initialSize, stableId: stableId, title: whatsGramTitle, action: arguments.showWhatsGram)
+        }))
+        entries.append(.sectionId(sectionId + 1, type: .customModern(3)))
+    }
 
     return entries
 }
@@ -1923,6 +2040,8 @@ public func WalletTransactionController(context: any AccountContextProtocol, env
     let title: String
     if arguments.usesCollectibleModalHeader {
         title = ""
+    } else if let giftAction = initialState.transaction?.onchainGiftAction {
+        title = walletOnchainGiftActionStatus(giftAction, direction: initialState.transaction?.direction ?? .unknown)
     } else if isPreview {
         title = strings().walletTransactionControllerConfirmation
     } else {
@@ -1930,7 +2049,7 @@ public func WalletTransactionController(context: any AccountContextProtocol, env
     }
 
     let controller = InputDataController(dataSignal: signal, title: title, hasDone: false, getBackgroundColor: {
-        arguments.usesCollectibleModalHeader ? theme.colors.listBackground : theme.colors.background
+        arguments.usesCollectibleModalHeader && !arguments.usesGiftReceipt ? theme.colors.listBackground : theme.colors.background
     })
     switch subject {
     case .transaction:
@@ -2045,7 +2164,12 @@ public func WalletTransactionController(context: any AccountContextProtocol, env
         } else {
             finishSheet()
         }
-    }, singleButton: true, customTheme: { walletModalTheme })
+    }, singleButton: true, customTheme: {
+        if arguments.usesGiftReceipt {
+            return .init(accent: walletGramColor(for: theme.colors), listBackground: theme.colors.background)
+        }
+        return walletModalTheme
+    })
 
     controller.afterTransaction = { [weak modalInteractions] _ in
         modalInteractions?.updateDone { button in
@@ -2079,7 +2203,7 @@ public func WalletTransactionController(context: any AccountContextProtocol, env
                 environment.openExternalURL(explorerUrl)
             }, itemImage: environment.menuImage(.menu_open_with)))
         }
-        if let transaction = stateValue.with({ $0.transaction }), transaction.currency == .ton, transaction.collectible == nil {
+        if let transaction = stateValue.with({ $0.transaction }), transaction.currency == .ton, transaction.collectible == nil, !arguments.usesGiftReceipt {
             items.append(ContextMenuItem(strings().walletTransactionControllerWhatIsGram, handler: { showWhatsGram(nil) }, itemImage: environment.menuImage(.menu_show_info)))
         }
         return items
@@ -2089,7 +2213,7 @@ public func WalletTransactionController(context: any AccountContextProtocol, env
         arguments.updateHeader = walletCollectibleModalHeader(controller: controller, close: { close?() }, menu: transactionMenu)
     }
 
-    let modalController = WalletModalController(controller, modalInteractions: modalInteractions, size: NSMakeSize(arguments.usesCollectibleModalHeader ? 400 : 360, 0))
+    let modalController = WalletModalController(controller, modalInteractions: modalInteractions, size: NSMakeSize(arguments.usesCollectibleModalHeader && !arguments.usesGiftReceipt ? 400 : 360, 0))
     if arguments.usesCollectibleModalHeader {
         modalController.allowsVerticalScrollElasticity = false
     } else {

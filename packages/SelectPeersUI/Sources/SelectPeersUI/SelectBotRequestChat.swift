@@ -50,11 +50,11 @@ private final class SelectBotRequestEmptyItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
 
     override var accessibilityValue: String? {
-        let text = requirements.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(requirements.attributedString)
         return text.isEmpty ? nil : text
     }
 }
@@ -97,14 +97,14 @@ private final class SelectBotRequestEmptyView: GeneralRowView {
             textView.center()
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
         func update(animated: Bool, text: String) -> NSSize {
            
             
-            let layout = TextViewLayout(.initialize(string: text, color: NSColor.white, font: .medium(.text)))
+            let layout = TextViewLayout(.initialize(string: text, color: theme.colors.underSelectedColor, font: .medium(.text)))
             layout.measure(width: .greatestFiniteMagnitude)
             textView.update(layout)
                         
@@ -168,7 +168,7 @@ private final class SelectBotRequestEmptyView: GeneralRowView {
         }, for: .Click)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

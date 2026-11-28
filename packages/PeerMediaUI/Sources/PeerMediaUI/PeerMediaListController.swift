@@ -226,30 +226,57 @@ private final class Arguments {
     }
 }
 
-fileprivate func preparedMediaTransition(from fromView:[AppearanceWrapperEntry<PeerMediaSharedEntry>]?, to toView:[AppearanceWrapperEntry<PeerMediaSharedEntry>], arguments: Arguments, initialSize:NSSize, interaction:ChatInteraction, animated:Bool, scroll:TableScrollState, tags:MessageTags) -> TableUpdateTransition {
+private struct PeerMediaListEntry: Comparable, Identifiable {
+    let entry: PeerMediaSharedEntry
+    let appearance: Appearance
+
+    var stableId: AnyHashable {
+        return entry.stableId
+    }
+
+    static func < (lhs: PeerMediaListEntry, rhs: PeerMediaListEntry) -> Bool {
+        return lhs.entry < rhs.entry
+    }
+}
+
+private final class PeerMediaSearchEmptyRowItem: SearchEmptyRowItem {
+    let profileTheme: GeneralRowItem.Theme?
+
+    init(_ initialSize: NSSize, stableId: AnyHashable, profileTheme: GeneralRowItem.Theme?) {
+        self.profileTheme = profileTheme
+        let icon = profileTheme.map { theme.icons.emptySearch.highlight(color: $0.grayTextColor) } ?? theme.icons.emptySearch
+        super.init(initialSize, stableId: stableId, icon: icon, viewType: .separator)
+    }
+}
+
+private func mediaListItem(_ entry: PeerMediaSharedEntry, initialSize: NSSize, interaction: ChatInteraction, gallery: @escaping (Message, GalleryAppearType) -> Void, music: @escaping (Message, GalleryAppearType) -> Void, tags: MessageTags, profileTheme: GeneralRowItem.Theme?) -> TableRowItem {
+    switch entry {
+    case let .messageEntry(message, _, _, viewType):
+        let rowInset = NSEdgeInsets(left: 0, right: 0)
+        if tags == .file, message.anyMedia is TelegramMediaFile {
+            return PeerMediaFileRowItem(initialSize, interaction, entry, gallery: gallery, viewType: viewType, inset: rowInset, customTheme: profileTheme)
+        } else if tags == .webPage {
+            return PeerMediaWebpageRowItem(initialSize,interaction, entry, gallery: gallery, viewType: viewType, inset: rowInset, customTheme: profileTheme)
+        } else if tags == .music, message.anyMedia is TelegramMediaFile {
+            return PeerMediaMusicRowItem(initialSize, interaction, entry, gallery: gallery, music: music, viewType: viewType, inset: rowInset, customTheme: profileTheme)
+        } else if tags == .voiceOrInstantVideo, message.anyMedia is TelegramMediaFile {
+            return PeerMediaVoiceRowItem(initialSize,interaction, entry, gallery: gallery, music: music, viewType: viewType, inset: rowInset, customTheme: profileTheme)
+        } else {
+            return GeneralRowItem(initialSize, height: 1, stableId: entry.stableId)
+        }
+    case .date(let index):
+        return PeerMediaDateItem(initialSize, index: index, stableId: entry.stableId, customTheme: profileTheme)
+    case .sectionId:
+        return GeneralRowItem(initialSize, height: 20, stableId: entry.stableId, viewType: .separator)
+    case .emptySearchEntry:
+        return PeerMediaSearchEmptyRowItem(initialSize, stableId: entry.stableId, profileTheme: profileTheme)
+    }
+}
+
+fileprivate func preparedMediaTransition(from fromView:[PeerMediaListEntry]?, to toView:[PeerMediaListEntry], arguments: Arguments, initialSize:NSSize, interaction:ChatInteraction, animated:Bool, scroll:TableScrollState, tags:MessageTags, profileTheme: GeneralRowItem.Theme?) -> TableUpdateTransition {
     let (removed,inserted,updated) = proccessEntries(fromView, right: toView, { entry -> TableRowItem in
         
-        switch entry.entry {
-        case let .messageEntry(message, _, _, viewType):
-            let rowInset = NSEdgeInsets(left: 0, right: 0)
-            if tags == .file, message.anyMedia is TelegramMediaFile {
-                return PeerMediaFileRowItem(initialSize, interaction, entry.entry, gallery: arguments.gallery, viewType: viewType, inset: rowInset)
-            } else if tags == .webPage {
-                return PeerMediaWebpageRowItem(initialSize,interaction, entry.entry, gallery: arguments.gallery, viewType: viewType, inset: rowInset)
-            } else if tags == .music, message.anyMedia is TelegramMediaFile {
-                return PeerMediaMusicRowItem(initialSize, interaction, entry.entry, gallery: arguments.gallery, music: arguments.music, viewType: viewType, inset: rowInset)
-            } else if tags == .voiceOrInstantVideo, message.anyMedia is TelegramMediaFile {
-                return PeerMediaVoiceRowItem(initialSize,interaction, entry.entry, gallery: arguments.gallery, music: arguments.music, viewType: viewType, inset: rowInset)
-            } else {
-                return GeneralRowItem(initialSize, height: 1, stableId: entry.stableId)
-            }
-        case .date(let index):
-            return PeerMediaDateItem(initialSize, index: index, stableId: entry.stableId)
-        case .sectionId:
-            return GeneralRowItem(initialSize, height: 20, stableId: entry.stableId, viewType: .separator)
-        case .emptySearchEntry:
-            return SearchEmptyRowItem(initialSize, stableId: entry.stableId, isLoading: false, viewType: .separator)
-        }
+        return mediaListItem(entry.entry, initialSize: initialSize, interaction: interaction, gallery: arguments.gallery, music: arguments.music, tags: tags, profileTheme: profileTheme)
         
     })
     
@@ -302,7 +329,14 @@ open class PeerMediaListController<Context: AccountContextProtocol>: TableViewCo
     private var peerId:PeerId
     private var chatInteraction:ChatInteraction
     private let disposable: MetaDisposable = MetaDisposable()
-    private let entires = Atomic<[AppearanceWrapperEntry<PeerMediaSharedEntry>]?>(value: nil)
+    private let entries = Atomic<[PeerMediaListEntry]?>(value: nil)
+    private let profileTheme = Atomic<GeneralRowItem.Theme?>(value: nil)
+    private var applyProfileTheme: (() -> Void)?
+
+    public func setProfileTheme(_ theme: GeneralRowItem.Theme?) {
+        guard profileTheme.swap(theme) != theme else { return }
+        applyProfileTheme?()
+    }
     private let updateView = Atomic<PeerMediaUpdate?>(value: nil)
     private let mediaSearchState:ValuePromise<MediaSearchState> = ValuePromise(ignoreRepeated: true)
     private let searchState:Promise<SearchState> = Promise()
@@ -486,7 +520,7 @@ open class PeerMediaListController<Context: AccountContextProtocol>: TableViewCo
         
         
         let _updateView = self.updateView
-        let _entries = self.entires
+        let _entries = self.entries
         
         
         let chatLocation = chatInteraction.chatLocation
@@ -513,9 +547,20 @@ open class PeerMediaListController<Context: AccountContextProtocol>: TableViewCo
                 }
                 showChatGallery(context: context, message: message, self?.genericView, interactions, type: type, chatMode: mode, chatLocation: chatLocation, contextHolder: contextHolder, cachedPeerData: self?.chatInteraction.presentation.cachedData)
             }
-        }, music: { message, type in
-            
+        }, music: { [weak self] message, type in
+            let listen: (APController) -> Void = { controller in
+                self?.genericView.enumerateViews(with: { view in
+                    if let delegate = view as? APDelegate {
+                        controller.add(listener: view)
+                        if let song = controller.currentSong {
+                            delegate.songDidChangedState(song: song, for: controller, animated: false)
+                        }
+                    }
+                    return true
+                })
+            }
             if let controller = PeerMediaUIHooks.shared.getAudioPlayer(context), controller.playOrPause(message.id) {
+                listen(controller)
                 return
             }
             let messages: [Message]
@@ -534,19 +579,47 @@ open class PeerMediaListController<Context: AccountContextProtocol>: TableViewCo
                     controller = APChatVoiceController(context: context, chatLocationInput: chatLocationInput, mode: mode, index: MessageIndex(message), baseRate: FastSettings.playingRate, volume: FastSettings.volumeRate)
                 }
                 chatInteraction.inlineAudioPlayer(controller)
+                listen(controller)
                 controller.start()
             }
             
         })
         
         
-        let historyViewTransition = combineLatest(queue: prepareQueue,historyPromise.get(), appearanceSignal) |> map { update, appearance -> (transition: TableUpdateTransition, previousUpdate: PeerMediaUpdate?, currentUpdate: PeerMediaUpdate) in
+        let profileTheme = self.profileTheme
+        func retint(_ item: TableRowItem, for theme: GeneralRowItem.Theme?) -> TableRowItem {
+            if let row = item as? PeerMediaRowItem, row.customTheme != theme {
+                return mediaListItem(row.entry, initialSize: NSSize(width: item.width, height: item.height), interaction: chatInteraction, gallery: arguments.gallery, music: arguments.music, tags: tagMask, profileTheme: theme)
+            }
+            if let empty = item as? PeerMediaSearchEmptyRowItem, empty.profileTheme != theme {
+                return PeerMediaSearchEmptyRowItem(item.size, stableId: item.stableId, profileTheme: theme)
+            }
+            return item
+        }
+
+        genericView.resolveRowAppearance = { item in
+            retint(item, for: profileTheme.with { $0 })
+        }
+        applyProfileTheme = { [weak self] in
+            guard let self else { return }
+            let rowTheme = profileTheme.with { $0 }
+            let table = self.genericView
+            table.emptyItem = PeerMediaEmptyRowItem(self.atomicSize.with { $0 }, tags: tagMask, customTheme: rowTheme)
+            updateMediaDateAppearance(in: table, profileTheme: rowTheme)
+            table.refreshVisibleRowAppearance()
+        }
+        applyProfileTheme?()
+
+        let historyViewTransition = combineLatest(queue: prepareQueue, historyPromise.get(), appearanceSignal) |> map { update, appearance -> (transition: TableUpdateTransition, previousUpdate: PeerMediaUpdate?, currentUpdate: PeerMediaUpdate, profileTheme: GeneralRowItem.Theme?) in
+            let currentTheme = profileTheme.with { $0 }
             let animated = animated.swap(true)
             var scroll:TableScrollState = animated ? .none(nil) : .saveVisible(.upper, false)
             
             
             
-            let entries = convertEntries(from: update, tags: tagMask, timeDifference: context.timeDifference, isExternalSearch: isExternalSearch).map({AppearanceWrapperEntry(entry: $0, appearance: appearance)})
+            let entries = convertEntries(from: update, tags: tagMask, timeDifference: context.timeDifference, isExternalSearch: isExternalSearch).map {
+                PeerMediaListEntry(entry: $0, appearance: appearance)
+            }
             let previous = _entries.swap(entries)
             let previousUpdate = _updateView.swap(update)
             
@@ -554,9 +627,9 @@ open class PeerMediaListController<Context: AccountContextProtocol>: TableViewCo
                 scroll = .upOffset(animated, 0)
             }
             
-            let transition = preparedMediaTransition(from: previous, to: entries, arguments: arguments, initialSize: initialSize.modify({$0}), interaction: chatInteraction, animated: previousUpdate?.searchState.state != update.searchState.state, scroll:scroll, tags:tagMask)
+            let transition = preparedMediaTransition(from: previous, to: entries, arguments: arguments, initialSize: initialSize.modify({$0}), interaction: chatInteraction, animated: previousUpdate?.searchState.state != update.searchState.state, scroll:scroll, tags:tagMask, profileTheme: currentTheme)
             
-            return (transition: transition, previousUpdate: previousUpdate, currentUpdate: update)
+            return (transition: transition, previousUpdate: previousUpdate, currentUpdate: update, profileTheme: currentTheme)
 
         } |> deliverOnMainQueue
         
@@ -565,6 +638,12 @@ open class PeerMediaListController<Context: AccountContextProtocol>: TableViewCo
             guard let `self` = self else {return}
             
             let state = MediaSearchState(state: values.currentUpdate.searchState, animated: values.currentUpdate.searchState != values.previousUpdate?.searchState, isLoading: values.currentUpdate.updateType == .loading)
+            let theme = profileTheme.with { $0 }
+            if values.profileTheme != theme {
+                for (_, item) in values.transition.inserted + values.transition.updated {
+                    (item as? PeerMediaDateItem)?.setProfileTheme(theme)
+                }
+            }
             self.genericView.merge(with: values.transition)
             self.mediaSearchState.set(state)
             self.readyOnce()

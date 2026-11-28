@@ -14,9 +14,9 @@ private let walletRecipientScrambleAlphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZa
 private let walletRecipientScrambleFlipDuration: Double = 0.14
 private let walletRecipientScrambleSweepDuration: Double = 0.4
 private let walletRecipientScrambleSettleDuration: Double = 0.546
-private let walletRecipientNameFont: NSFont = .medium(.title)
-private let walletRecipientUsernameFont: NSFont = .normal(.text)
-let walletRecipientAddressFont: NSFont = .menlo(11.5)
+private var walletRecipientNameFont: NSFont { .medium(.title) }
+private var walletRecipientUsernameFont: NSFont { .normal(.text) }
+var walletRecipientAddressFont: NSFont { .menlo(11.5) }
 private let walletRecipientAddressKerning = ("0" as NSString).size(withAttributes: [.font: walletRecipientAddressFont]).width * 0.08
 private let walletRecipientAddressAttributes: [NSAttributedString.Key: Any] = [.font: walletRecipientAddressFont, .kern: walletRecipientAddressKerning]
 
@@ -110,12 +110,12 @@ final class WalletLinkedRecipientRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        let name = nameLayout.attributedString.string
+        let name = TGUIKitAccessibility.spokenText(nameLayout.attributedString)
         return name.isEmpty ? nil : name
     }
 
     override var accessibilityValue: String? {
-        let parts = [usernameLayout?.attributedString.string, isLoading ? Optional(strings().voiceOverCommonLoading) : address].compactMap { $0 }.filter { !$0.isEmpty }
+        let parts = [usernameLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), isLoading ? Optional(strings().voiceOverCommonLoading) : address].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 }
@@ -281,7 +281,7 @@ final class WalletLinkedRecipientRowView: GeneralRowView {
         addSubview(cardView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -545,7 +545,7 @@ private final class WalletLinkedRecipientInfoRowItem: TableRowItem {
     }
 
     override var accessibilityLabel: String? {
-        let text = textLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(textLayout.attributedString)
         return text.isEmpty ? address : text
     }
 
@@ -588,7 +588,7 @@ private final class WalletLinkedRecipientInfoRowView: TableRowView {
         addSubview(addressBlockView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

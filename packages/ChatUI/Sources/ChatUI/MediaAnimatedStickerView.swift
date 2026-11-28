@@ -53,7 +53,7 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
         addSubview(self.thumbView)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -214,10 +214,7 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
     }
     
     public var chatLoopAnimated: Bool {
-        if let context = self.context {
-            return context.autoplayMedia.loopAnimatedStickers
-        }
-        return true
+        return !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended)
     }
     
     private let animatableContentObserver = AnimatableContentObserver()
@@ -304,13 +301,7 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
         
         let data: Signal<MediaResourceData, NoError>
         if let resource = file.resource as? LocalBundleResource {
-            data = Signal { subscriber in
-                if let path = Bundle.main.path(forResource: resource.name, ofType: resource.ext), let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: [.mappedRead]) {
-                    subscriber.putNext(MediaResourceData(path: path, offset: 0, size: Int64(data.count), complete: true))
-                    subscriber.putCompletion()
-                }
-                return EmptyDisposable
-            } |> runOn(resourcesQueue)
+            data = LocalBundleResources.data(name: resource.name, ext: resource.ext) |> runOn(resourcesQueue)
         } else {
             data = context.account.postbox.mediaBox.resourceData(file.resource, attemptSynchronously: approximateSynchronousValue)
         }
@@ -318,9 +309,9 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
         if updated {
             firstFrameReadyValue.set(false)
             self.loadResourceDisposable.set((data |> map { resourceData -> Data? in
-                if resourceData.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: resourceData.path), options: [.mappedIfSafe]) {
+                if resourceData.complete, let data = resourceData.read() {
                     if file.isWebm {
-                        return resourceData.path.data(using: .utf8)!
+                        return resourceData.storagePath.data(using: .utf8)!
                     } else {
                         return data
                     }
@@ -329,7 +320,7 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
             } |> deliverOnMainQueue).start(next: { [weak self] data in
                 if let data = data, let `self` = self {
                     
-                    var playPolicy: LottiePlayPolicy = params?.playPolicy ?? (file.isEmojiAnimatedSticker || !self.chatLoopAnimated ? .loop : .loop)
+                    var playPolicy: LottiePlayPolicy = self.chatLoopAnimated ? (params?.playPolicy ?? .loop) : .onceEnd
                     
                     if TelegramUtilsHooks.shared.isLite(.stickers), parent != nil {
                         playPolicy = .toStart(from: 0)

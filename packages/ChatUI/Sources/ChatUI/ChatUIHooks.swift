@@ -40,6 +40,8 @@ protocol ChatControllerKind: ViewController {
     var genericView: ChatControllerView { get }
     #if DEBUG
     func debugRebuildFloatingAvatars()
+    var debugTextSendFlight: ChatTextSendFlight? { get }
+    var debugReadingSpace: ChatReadingSpace? { get }
     #endif
 }
 
@@ -55,6 +57,7 @@ public struct ChatUIHooks {
     public let updateEntertainment: (any AccountContextProtocol, ChatInteraction) -> Void
     public let showMessageEffectsWindow: (any AccountContextProtocol, PeerId, [ChatUIEmojiSelectedItem], @escaping (StickerPackItem, NSRect?) -> Void, NSView & StickerFramesCollector) -> Void
     public let makeForwardMessagesShareModal: (any AccountContextProtocol, [Message], @escaping ([MessageId], Bool) -> Signal<[Message], NoError>) -> ModalViewController
+    public var makeShareModal: ((ShareObject) -> ModalViewController)?
     public var makeForwardMessagesShareModalWithContext: ((any AccountContextProtocol, [Message], @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, AnalyticsContext) -> ModalViewController)?
     public var makeForwardMessagesShareModalWithSource: ((any AccountContextProtocol, [Message], @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, AnalyticsContext, AnalyticsFlows.ChatForwardPicker.EntryPoint) -> ModalViewController)?
     public var attachForwardJourney: (ModalViewController, AnalyticsForwardPickerJourney) -> Void = { _, journey in journey.discard() }
@@ -196,8 +199,8 @@ public struct ChatUIHooks {
     public let requestOrJoinGroupCall: (any AccountContextProtocol, PeerId?, PeerId, CachedChannelData.ActiveCall?, GroupCallInfo?, String?, InternalGroupCallReference?) -> Signal<ChatGroupCallJoinResult, NoError>
     public let createVoiceChat: (any AccountContextProtocol, PeerId) -> Void
     public let createVoiceChatCanBeScheduled: (any AccountContextProtocol, PeerId, Bool) -> Void
-    public let makeCodeSyntaxKey: (MessageId, NSRange, String, ChatInterfaceSyntaxTheme) -> CodeSyntaxKey
-    public let highlightCodeSyntax: (String, String, ChatInterfaceSyntaxTheme) -> NSAttributedString
+    public let makeCodeSyntaxKey: (MessageId, NSRange, String, String, ChatInterfaceSyntaxTheme) -> CodeSyntaxKey
+    public let highlightCodeSyntax: (String, String, ChatInterfaceSyntaxTheme, @escaping (NSAttributedString?) -> Void) -> Void
     public let makeDiceRollController: (any AccountContextProtocol, ChatInteraction) -> ModalViewController
     public let editForumTopic: (PeerId, MessageHistoryThreadData, Int64, any AccountContextProtocol) -> Void
     public let openForum: (PeerId, Bool, any AccountContextProtocol) -> Void
@@ -246,8 +249,8 @@ public struct ChatUIHooks {
                 requestOrJoinGroupCall: @escaping (any AccountContextProtocol, PeerId?, PeerId, CachedChannelData.ActiveCall?, GroupCallInfo?, String?, InternalGroupCallReference?) -> Signal<ChatGroupCallJoinResult, NoError>,
                 createVoiceChat: @escaping (any AccountContextProtocol, PeerId) -> Void,
                 createVoiceChatCanBeScheduled: @escaping (any AccountContextProtocol, PeerId, Bool) -> Void,
-                makeCodeSyntaxKey: @escaping (MessageId, NSRange, String, ChatInterfaceSyntaxTheme) -> CodeSyntaxKey,
-                highlightCodeSyntax: @escaping (String, String, ChatInterfaceSyntaxTheme) -> NSAttributedString,
+                makeCodeSyntaxKey: @escaping (MessageId, NSRange, String, String, ChatInterfaceSyntaxTheme) -> CodeSyntaxKey,
+                highlightCodeSyntax: @escaping (String, String, ChatInterfaceSyntaxTheme, @escaping (NSAttributedString?) -> Void) -> Void,
                 makeDiceRollController: @escaping (any AccountContextProtocol, ChatInteraction) -> ModalViewController,
                 editForumTopic: @escaping (PeerId, MessageHistoryThreadData, Int64, any AccountContextProtocol) -> Void,
                 openForum: @escaping (PeerId, Bool, any AccountContextProtocol) -> Void,
@@ -368,10 +371,10 @@ public struct ChatUIHooks {
         .single(.fail)
     }, createVoiceChat: { _, _ in
     }, createVoiceChatCanBeScheduled: { _, _, _ in
-    }, makeCodeSyntaxKey: { _, _, _, _ in
+    }, makeCodeSyntaxKey: { _, _, _, _, _ in
         preconditionFailure("ChatUIHooks not installed")
-    }, highlightCodeSyntax: { code, _, _ in
-        NSAttributedString(string: code)
+    }, highlightCodeSyntax: { code, _, _, completion in
+        completion(nil)
     }, makeDiceRollController: { _, _ in
         ModalViewController()
     }, editForumTopic: { _, _, _, _ in

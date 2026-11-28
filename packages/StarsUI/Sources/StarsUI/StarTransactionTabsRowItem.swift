@@ -1,6 +1,7 @@
 import Cocoa
 import TGUIKit
 import TelegramTheme
+import Localization
 import GeneralRows
 
 final class StarTransactionTabsRowItem: GeneralRowItem {
@@ -24,7 +25,7 @@ final class StarTransactionTabsRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return items.first(where: { $0.selected })?.title ?? items.first?.title
+        return strings().starListTransactionsHeader.localizedCapitalized
     }
 
     override var accessibilityRole: NSAccessibility.Role? {
@@ -78,7 +79,7 @@ private final class StarTransactionTabsRowView: GeneralContainableRowView {
         }
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

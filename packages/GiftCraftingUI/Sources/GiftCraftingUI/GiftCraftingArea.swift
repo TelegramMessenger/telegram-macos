@@ -30,7 +30,7 @@ public final class CraftAnvilPatternView: View {
         patternContainer.masksToBounds = false
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -158,7 +158,7 @@ public final class CraftAboutFeatureItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return features.map { "\($0.titleLayout.attributedString.string). \($0.descriptionLayout.attributedString.string)" }.joined(separator: "\n")
+        return features.map { "\(TGUIKitAccessibility.spokenText($0.titleLayout.attributedString)). \(TGUIKitAccessibility.spokenText($0.descriptionLayout.attributedString))" }.joined(separator: "\n")
     }
 
     public override var accessibilityIncludesChildren: Bool {
@@ -197,7 +197,7 @@ private final class CraftAboutFeatureView: GeneralContainableRowView {
             descriptionView.isSelectable = false
         }
 
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -223,7 +223,7 @@ private final class CraftAboutFeatureView: GeneralContainableRowView {
         addSubview(featuresView)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -385,11 +385,11 @@ public final class CraftingAreaItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return descriptionLayout.attributedString.string.replacingOccurrences(of: clown, with: "")
+        return TGUIKitAccessibility.spokenText(descriptionLayout.attributedString).replacingOccurrences(of: clown, with: "")
     }
 
     public override var height: CGFloat {
@@ -410,8 +410,9 @@ private final class CraftLostGiftView: View {
     private let backgroundView = UniqueGiftBackgroundView(frame: .zero)
     private var backgroundContent: UniqueGiftBackgroundContent?
     private var backgroundContext: (any AccountContextProtocol)?
-    private var badgeView: ImageView?
+    private var badgeView: GiftRibbonView?
     private let lostOverlay = View()
+    private var glassView: LiquidGlassView?
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -428,7 +429,7 @@ private final class CraftLostGiftView: View {
         addSubview(lostOverlay)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -441,21 +442,31 @@ private final class CraftLostGiftView: View {
         backgroundContext = context
         backgroundView.isHidden = backgroundContent == nil
 
-        let badge: ImageView
+        if System.liquidGlass, let content = backgroundContent {
+            if glassView == nil {
+                let glass = LiquidGlassView(frame: bounds, cornerRadius: 10, hasShadow: false, customTint: content.colors.cardGlassTint)
+                glass.isEventLess = true
+                addSubview(glass, positioned: .below, relativeTo: backgroundView)
+                glassView = glass
+            } else {
+                glassView?.customTint = content.colors.cardGlassTint
+            }
+        } else {
+            glassView?.removeFromSuperview()
+            glassView = nil
+        }
+
+        let badge: GiftRibbonView
         if let existing = badgeView {
             badge = existing
         } else {
-            badge = ImageView()
-            badge.isAccessibilityDecorative = true
+            let ribbonSize = GiftRibbonView.cardSize
+            badge = GiftRibbonView(frame: NSMakeSize(ribbonSize.width / 2, ribbonSize.height / 2).bounds)
             addSubview(badge)
             badgeView = badge
         }
-        let colors: [NSColor] = [NSColor(0xCC3333), NSColor(0x8B0000)]
-        let ribbon = generateGradientTintedImage(image: TelegramThemeHooks.shared.image(.giftRibbon).precomposed(), colors: colors, direction: .diagonal)!
-        let badgeImage = generateGiftBadgeBackground(background: ribbon, text: "#\(unique.number)", textColor: .white)
-        let scaledSize = NSMakeSize(badgeImage.backingSize.width * 0.5, badgeImage.backingSize.height * 0.5)
-        badge.image = generateScaledImage(image: badgeImage, size: scaledSize)
-        badge.setFrameSize(scaledSize)
+        let colors = GiftRibbonPalette.collectible(outer: theme.contentFilter.apply(NSColor(rgb: 0xff645b)))
+        badge.update(text: "#\(unique.number)", colors: colors)
 
         needsLayout = true
     }
@@ -465,9 +476,10 @@ private final class CraftLostGiftView: View {
 
         lostOverlay.frame = bounds
         modelView.center()
-        backgroundView.frame = bounds
+        backgroundView.frame = bounds.insetBy(dx: 1, dy: 1)
+        glassView?.frame = bounds
         if let content = backgroundContent, let context = backgroundContext {
-            backgroundView.update(context: context, content: content, style: .item(giftCenterY: modelView.frame.midY, cornerRadius: 10))
+            backgroundView.update(context: context, content: content, style: .item(giftCenterY: modelView.frame.midY - backgroundView.frame.minY, cornerRadius: 10))
         }
         badgeView?.setFrameOrigin(NSMakePoint(frame.width - (badgeView?.frame.width ?? 0), 0))
     }
@@ -523,7 +535,7 @@ private final class CraftingAreaView: GeneralRowView {
             self.layer?.masksToBounds = false
         }
 
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -727,7 +739,7 @@ private final class CraftingAreaView: GeneralRowView {
         craftButton.scaleOnClick = true
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1009,11 +1021,11 @@ private final class CraftingAreaView: GeneralRowView {
             } else {
                 craftGiftName = strings().starGiftCraftTitle
             }
-            let titleLayout = TextViewLayout(.initialize(string: craftGiftName, color: .white, font: .medium(.text)), alignment: .center)
+            let titleLayout = TextViewLayout(.initialize(string: craftGiftName, color: item.successChance >= 95 ? .white : theme.colors.underSelectedColor, font: .medium(.text)), alignment: .center)
             titleLayout.measure(width: .greatestFiniteMagnitude)
             craftButtonTitle.update(titleLayout)
 
-            let subtitleLayout = TextViewLayout(.initialize(string: strings().starGiftCraftSuccessChance(item.successChance), color: NSColor.white.withAlphaComponent(0.8), font: .normal(.small)), alignment: .center)
+            let subtitleLayout = TextViewLayout(.initialize(string: strings().starGiftCraftSuccessChance(item.successChance), color: (item.successChance >= 95 ? NSColor.white : theme.colors.underSelectedColor).withAlphaComponent(0.8), font: .normal(.small)), alignment: .center)
             subtitleLayout.measure(width: .greatestFiniteMagnitude)
             craftButtonSubtitle.update(subtitleLayout)
             craftButton.setAccessibilityLabel("\(craftGiftName), \(strings().starGiftCraftSuccessChance(item.successChance))")

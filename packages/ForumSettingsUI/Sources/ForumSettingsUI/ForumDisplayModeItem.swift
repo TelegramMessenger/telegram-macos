@@ -29,6 +29,21 @@ final class ForumDisplayModeItem: GeneralRowItem {
 
     override var height: CGFloat { 178 }
 
+    static func title(_ mode: ForumDisplayMode) -> String {
+        switch mode {
+        case .sidebar:
+            return strings().voiceOverForumSidebar
+        case .tabs:
+            return strings().chatListMonoforumTabBarTabs
+        case .list:
+            return strings().chatListMonoforumTabBarList
+        }
+    }
+
+    override var accessibilityLabel: String? {
+        return ForumDisplayModeItem.title(mode)
+    }
+
     override func viewClass() -> AnyClass { ForumDisplayModeView.self }
 }
 
@@ -41,11 +56,12 @@ private final class ForumDisplayChoice: Control {
         addSubview(imageView)
         addSubview(titleLabel)
         imageView.isEventLess = true
+        imageView.isAccessibilityDecorative = true
         titleLabel.alignment = .center
-        titleLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        titleLabel.font = .medium(12)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -80,16 +96,16 @@ private final class ForumDisplayModeView: GeneralContainableRowView {
         addSubview(list)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     override func set(item: TableRowItem, animated: Bool = false) {
         super.set(item: item, animated: animated)
         guard let item = item as? ForumDisplayModeItem else { return }
-        sidebar.set(image: item.sidebarImage, title: "Sidebar", selected: item.mode == .sidebar)
-        tabs.set(image: item.tabsImage, title: strings().chatListMonoforumTabBarTabs, selected: item.mode == .tabs)
-        list.set(image: item.listImage, title: strings().chatListMonoforumTabBarList, selected: item.mode == .list)
+        sidebar.set(image: item.sidebarImage, title: ForumDisplayModeItem.title(.sidebar), selected: item.mode == .sidebar)
+        tabs.set(image: item.tabsImage, title: ForumDisplayModeItem.title(.tabs), selected: item.mode == .tabs)
+        list.set(image: item.listImage, title: ForumDisplayModeItem.title(.list), selected: item.mode == .list)
         for view in [sidebar, tabs, list] { view.removeAllHandlers() }
         sidebar.set(handler: { [weak item] _ in item?.select(.sidebar) }, for: .Click)
         tabs.set(handler: { [weak item] _ in item?.select(.tabs) }, for: .Click)

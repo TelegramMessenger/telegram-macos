@@ -653,7 +653,7 @@ open class LegacyHoverControl: View {
     }
 
     open func showContextMenu() {
-        if let menu = self.contextMenu?(), let event = NSApp.currentEvent {
+        if let menu = self.contextMenu?(), let event = Control.currentInteractionEvent {
             AppMenu.show(menu: menu, event: event, for: self)
         }
     }
@@ -837,7 +837,7 @@ open class LegacyHoverControl: View {
         //self.layer?.isOpaque = true
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

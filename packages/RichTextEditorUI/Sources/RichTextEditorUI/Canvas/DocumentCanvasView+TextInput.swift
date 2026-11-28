@@ -201,8 +201,13 @@ extension DocumentCanvasView: NSTextInputClient {
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         guard let text = (string as? String) ?? (string as? NSAttributedString)?.string else { return }
+        if text.isEmpty, hasMarkedText() || replacementRange.location == NSNotFound {
+            cancelMarkedText()
+            return
+        }
         let range = textInputReplacementRange(replacementRange)
         let attributes = markedTextState?.attributes ?? typingAttributesAtGlobal(range.location)
+        let original = markedTextState?.original ?? (blocks: currentModelBlocks(), anchor: anchor, head: head)
         isUpdatingTextInput = true
         defer { isUpdatingTextInput = false }
         anchor = range.location
@@ -213,7 +218,7 @@ extension DocumentCanvasView: NSTextInputClient {
         let length = min((text as NSString).length, head)
         if length > 0 {
             let marked = NSRange(location: head - length, length: length)
-            markedTextState = (marked, attributes)
+            markedTextState = (marked, attributes, original)
             let location = selectedRange.location == NSNotFound ? length : min(max(0, selectedRange.location), length)
             anchor = marked.location + location
             head = anchor + min(max(0, selectedRange.length), length - location)
@@ -232,9 +237,14 @@ extension DocumentCanvasView: NSTextInputClient {
     }
 
     func cancelMarkedText() {
-        guard hasMarkedText() else { return }
-        setMarkedText("", selectedRange: NSRange(location: 0, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        guard let original = markedTextState?.original else { return }
+        markedTextState = nil
+        setModelBlocks(original.blocks, width: effectiveWidth)
+        anchor = original.anchor
+        head = original.head
         inputContext?.discardMarkedText()
+        postAccessibilityValueChanged()
+        notifySelectionChanged()
     }
 
     override func doCommand(by selector: Selector) {

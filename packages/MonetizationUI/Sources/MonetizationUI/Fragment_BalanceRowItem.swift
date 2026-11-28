@@ -88,14 +88,14 @@ final class Fragment_BalanceRowItem : GeneralRowItem {
     override var accessibilityLabel: String? {
         switch balance.currency {
         case .xtr:
-            return tonBalance.attributedString.string + " " + strings().voiceOverCommonStars
+            return TGUIKitAccessibility.spokenText(tonBalance.attributedString) + " " + strings().voiceOverCommonStars
         case .ton:
-            return tonBalance.attributedString.string + " TON"
+            return TGUIKitAccessibility.spokenText(tonBalance.attributedString) + " TON"
         }
     }
 
     override var accessibilityValue: String? {
-        return usdBalance.attributedString.string
+        return TGUIKitAccessibility.spokenText(usdBalance.attributedString)
     }
     
     
@@ -141,7 +141,7 @@ private final class BalanceRowView : GeneralContainableRowView {
                 textView.isSelectable = false
             }
             
-            required init?(coder: NSCoder) {
+            required convenience init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
             }
             
@@ -180,7 +180,7 @@ private final class BalanceRowView : GeneralContainableRowView {
             textView.isSelectable = false
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -257,7 +257,7 @@ private final class BalanceRowView : GeneralContainableRowView {
                 
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

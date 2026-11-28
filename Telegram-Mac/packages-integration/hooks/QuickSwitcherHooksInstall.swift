@@ -23,7 +23,7 @@ func installQuickSwitcherHooks() {
     }, navigateToChatWithFocus: { navigation, context, chatLocation, messageId in
         navigateToChat(navigation: navigation, context: context as! AccountContext, chatLocation: chatLocation, focusTarget: .init(messageId: messageId))
     }, recentlyPeerUsed: { context in
-        return (context as! AccountContext).recentlyPeerUsed
+        return (context as! AccountContext).visibleRecentlyPeerUsed
     }, openForumTopic: { threadId, peerId, context, animated in
         return ForumUI.openTopic(threadId, peerId: peerId, context: context as! AccountContext, animated: animated)
     }, inAppLink: { query, context, peerId in

@@ -1,4 +1,5 @@
 import Cocoa
+import ImageDecodeXPC
 import FastBlur
 import TGUIKit
 import TelegramCore
@@ -48,7 +49,7 @@ private func peerImage(account: Account, peer: Peer, displayDimensions: NSSize, 
                         |> mapToSignal { maybeData -> Signal<(Data?, Bool, Bool), NoError> in
                             return autoreleasepool {
                                if maybeData.complete {
-                                   return .single((try? Data(contentsOf: URL(fileURLWithPath: maybeData.path)), false, false))
+                                   return .single((maybeData.read(), false, false))
                                } else {
                                    return Signal { subscriber in
 
@@ -60,7 +61,7 @@ private func peerImage(account: Account, peer: Peer, displayDimensions: NSSize, 
 
                                        let resourceDataDisposable = resourceData.start(next: { data in
                                            if data.complete {
-                                               subscriber.putNext((try? Data(contentsOf: URL(fileURLWithPath: data.path)), true, false))
+                                               subscriber.putNext((data.read(), true, false))
                                                subscriber.putCompletion()
                                            }
                                        }, completed: {
@@ -100,7 +101,25 @@ private func peerImage(account: Account, peer: Peer, displayDimensions: NSSize, 
                         }
                     }) |> deliverOnMainQueue
 
-                    let loadDataSignal = synchronousLoad ? imageData : imageData |> deliverOn(graphicsThreadPool)
+                    let loadDataSignal = imageData |> mapToSignal { value -> Signal<(Data?, Bool, Bool), NoError> in
+                        guard let data = value.0 else { return .single(value) }
+                        let maximum = max(displayDimensions.width, displayDimensions.height) * scale
+                        guard maximum.isFinite, maximum >= 1, maximum <= CGFloat(ImageDecodeLimits.maximumSide) else { return .single((nil, value.1, value.2)) }
+                        return Signal { subscriber in
+                            let task = ImageDecodeClient.shared.cancellablePrefetchBatch([(data, ImageDecodeOptions(maxPixelSize: Int(maximum), transform: false))]) {
+                                subscriber.putNext(value)
+                                subscriber.putCompletion()
+                            }
+                            return ActionDisposable {
+                                task.cancel()
+                            }
+                        }
+                    } |> mapToSignal { value -> Signal<(Data?, Bool, Bool), NoError> in
+                        if synchronousLoad && Thread.isMainThread {
+                            return .single(value)
+                        }
+                        return .single(value) |> deliverOn(graphicsThreadPool)
+                    }
 
                     let img = loadDataSignal |> mapToSignal { data, animated, tiny -> Signal<(CGImage?, Bool), NoError> in
 
@@ -132,6 +151,10 @@ private func peerImage(account: Account, peer: Peer, displayDimensions: NSSize, 
                         }
                         #endif
                         image = image.flatMap(makeDisplayImage)
+                        let filter = theme.contentFilter
+                        if !filter.isIdentity {
+                            image = image.map(filter.apply(to:))
+                        }
                         if let image = image {
                             if tiny {
                                 return .single((image, animated))
@@ -244,8 +267,9 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
             default:
                 signal = chatMessageAnimatedSticker(postbox: account.postbox, file: reference, small: false, scale: System.backingScale, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
             }
-            return signal |> map { data -> (CGImage?, Bool) in
+            return signal |> deliverOn(graphicsThreadPool) |> map { data -> (CGImage?, Bool) in
                 let context = data.execute(arguments, data.data)
+                context?.isContent = true
                 let image = context?.generateDisplayImage()
                 return (image, true)
             }

@@ -69,11 +69,11 @@ final class PeerRequestJoinRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return nameLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(nameLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
-        return [aboutLayout?.attributedString.string, dateLayout.attributedString.string, statusLayout?.attributedString.string].compactMap { $0 }.joined(separator: ", ")
+        return [aboutLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), TGUIKitAccessibility.spokenText(dateLayout.attributedString), statusLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)].compactMap { $0 }.joined(separator: ", ")
     }
     
     override var height: CGFloat {
@@ -163,7 +163,7 @@ private final class PeerRequestJoinRowView: GeneralContainableRowView {
     }
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

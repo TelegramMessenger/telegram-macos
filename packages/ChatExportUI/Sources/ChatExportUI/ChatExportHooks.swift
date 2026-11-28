@@ -28,6 +28,7 @@ public struct ChatExportHooks {
     public static func install(_ hooks: ChatExportHooks) {
         assert(Thread.isMainThread, "ChatExportHooks.install must be called on the main thread")
         _shared = hooks
+        sweepExportStaging()
     }
 
     public static let placeholder = ChatExportHooks(loadHistoryPage: { _, _, _, _, _, _ in .never() })

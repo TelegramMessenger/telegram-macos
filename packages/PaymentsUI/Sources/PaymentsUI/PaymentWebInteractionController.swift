@@ -1,6 +1,7 @@
 import Cocoa
 import Foundation
 import WebKit
+import LockdownMode
 import TGUIKit
 import TelegramCore
 import Postbox
@@ -33,7 +34,11 @@ public final class PaymentWebInteractionController: ModalViewController, WKNavig
     private let url: String
     private let intent: PaymentWebInteractionIntent
     private var completed = false
-    public init(context: (any AccountContextProtocol), url: String, intent: PaymentWebInteractionIntent) {
+    public convenience init(context: (any AccountContextProtocol), url: String, intent: PaymentWebInteractionIntent) {
+        self.init(url: url, intent: intent)
+    }
+
+    init(url: String, intent: PaymentWebInteractionIntent) {
         self.url = url
         self.intent = intent
         super.init(frame: NSMakeRect(0, 0, 380, 440))
@@ -86,6 +91,21 @@ public final class PaymentWebInteractionController: ModalViewController, WKNavig
     }
     
     public override func initializer() -> NSView {
+        if LockdownMode.effectiveRule(for: .webPayments) == .never {
+            let view = View(frame: NSMakeRect(0, 0, _frameRect.width, _frameRect.height - 50))
+            view.backgroundColor = theme.colors.background
+            let text = NSTextField(wrappingLabelWithString: "Payment pages are blocked by your Lockdown Mode settings.") //TODOLANG
+            text.font = .normal(14)
+            text.textColor = theme.colors.grayText
+            text.alignment = .center
+            text.setAccessibilityElement(true)
+            text.setAccessibilityRole(.staticText)
+            text.setAccessibilityLabel(text.stringValue)
+            text.frame = view.bounds.insetBy(dx: 24, dy: 40)
+            text.autoresizingMask = [.width, .height]
+            view.addSubview(text)
+            return view
+        }
         let webView: WKWebView
         switch intent {
             case .addPaymentMethod:
@@ -96,6 +116,7 @@ public final class PaymentWebInteractionController: ModalViewController, WKNavig
             "var TelegramWebviewProxy = new TelegramWebviewProxyProto();"
                
             let configuration = WKWebViewConfiguration()
+            LockdownMode.applyWebLockdown(to: configuration)
             
             if FastSettings.debugWebApp {
                 configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
@@ -119,13 +140,14 @@ public final class PaymentWebInteractionController: ModalViewController, WKNavig
         case .externalVerification:
             
             let configuration = WKWebViewConfiguration()
+            LockdownMode.applyWebLockdown(to: configuration)
             if FastSettings.debugWebApp {
                 configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
             }
             webView = WKWebView(frame: CGRect(), configuration: configuration)
             webView.allowsLinkPreview = false
-            webView.navigationDelegate = self
         }
+        webView.navigationDelegate = self
         if let parsedUrl = URL(string: url) {
            webView.load(URLRequest(url: parsedUrl))
         }
@@ -134,7 +156,7 @@ public final class PaymentWebInteractionController: ModalViewController, WKNavig
     }
     
     private func handleScriptMessage(_ message: WKScriptMessage) {
-        guard !completed else { return }
+        guard !completed, LockdownMode.effectiveRule(for: .webPayments, scope: .extended) != .never else { return }
         let presentation = (analyticsContext ?? Analytics.shared.unresolvedContext()).beginPresentation()
         defer { presentation.end() }
         guard let body = message.body as? [String: Any] else {
@@ -188,21 +210,38 @@ public final class PaymentWebInteractionController: ModalViewController, WKNavig
    public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let presentation = (analyticsContext ?? Analytics.shared.unresolvedContext()).beginPresentation()
         defer { presentation.end() }
-        guard !completed else {
+        guard !completed, LockdownMode.effectiveRule(for: .webPayments, scope: .extended) != .never else {
             decisionHandler(.cancel)
             return
         }
-        if case let .externalVerification(completion) = self.intent, let host =  navigationAction.request.url?.host {
-            if host == PaymentsHooks.shared.meUrlHost() || host == "telegram.me" {
-                completed = true
-                decisionHandler(.cancel)
-                completion(true)
-                close()
+        let proceed: () -> Void = { [self] in
+            if case let .externalVerification(completion) = self.intent, let host =  navigationAction.request.url?.host {
+                if host == PaymentsHooks.shared.meUrlHost() || host == "telegram.me" {
+                    completed = true
+                    decisionHandler(.cancel)
+                    completion(true)
+                    close()
+                } else {
+                    decisionHandler(.allow)
+                }
             } else {
                 decisionHandler(.allow)
             }
+        }
+        if LockdownMode.effectiveRule(for: .links, scope: .extended) != .allow, navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url {
+            guard let window = self.window else {
+                decisionHandler(.cancel)
+                return
+            }
+            confirmLockdownCategory(for: window, category: .links, scope: .extended, title: "Open Link?", information: url.absoluteString, action: "Open Link", blockedInformation: "Links are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+                if confirmed, LockdownMode.effectiveRule(for: .webPayments, scope: .extended) != .never {
+                    proceed()
+                } else {
+                    decisionHandler(.cancel)
+                }
+            }
         } else {
-            decisionHandler(.allow)
+            proceed()
         }
     }
 

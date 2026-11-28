@@ -40,7 +40,7 @@ public final class ChatListFolderUpdatedRowItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
     
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -99,7 +99,7 @@ private final class ChatListFolderUpdatedRowItemView : TableRowView {
     }
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -119,7 +119,7 @@ private final class ChatListFolderUpdatedRowItemView : TableRowView {
             return
         }
         title.update(item.title)
-        control.setAccessibilityLabel(item.title.attributedString.string)
+        control.setAccessibilityLabel(TGUIKitAccessibility.spokenText(item.title.attributedString))
         
         control.set(background: theme.colors.background, for: .Normal)
         control.set(background: theme.colors.grayTransparent, for: .Highlight)

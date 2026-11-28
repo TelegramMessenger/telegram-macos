@@ -31,6 +31,7 @@ public class WPMediaLayout: WPLayout {
                 
         
                                                   
+        if adAttribute == nil { self.parameters?.feedInteraction = chatInteraction }
         self.parameters?.cancelOperation = { [unowned context] message, media in
             if let media = media as? TelegramMediaFile {
                 messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: media)

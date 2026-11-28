@@ -26,13 +26,34 @@ open class SearchEmptyRowItem: GeneralRowItem {
     }
     
     public let buttonAction: Action?
+    public let centersContent: Bool
+
+    fileprivate static let headerSpacing: CGFloat = 10
+    fileprivate static let actionSpacing: CGFloat = 15
+    fileprivate static let actionHeight: CGFloat = 40
+
+    fileprivate var contentHeight: CGFloat {
+        let headerHeight = header.map { $0.layoutSize.height + Self.headerSpacing } ?? 0
+        let textHeight = text.map { $0.layoutSize.height } ?? 0
+        let actionHeight = buttonAction == nil ? 0 : Self.actionSpacing + Self.actionHeight
+        return headerHeight + textHeight + actionHeight
+    }
+
+    open override var reloadOnTableHeightChanged: Bool {
+        return centersContent
+    }
+
+    open override var instantlyResize: Bool {
+        return centersContent
+    }
 
     
     private let _heightValue: CGFloat?
-    public init(_ initialSize: NSSize, stableId:AnyHashable, height: CGFloat? = nil, isLoading:Bool = false, icon:CGImage = theme.icons.emptySearch, header: String? = nil, text:String? = nil, border:BorderType = [], viewType: GeneralViewType = .legacy, customTheme: GeneralRowItem.Theme? = nil, action: Action? = nil) {
+    public init(_ initialSize: NSSize, stableId:AnyHashable, height: CGFloat? = nil, isLoading:Bool = false, icon:CGImage = theme.icons.emptySearch, header: String? = nil, text:String? = nil, border:BorderType = [], viewType: GeneralViewType = .legacy, customTheme: GeneralRowItem.Theme? = nil, action: Action? = nil, centersContent: Bool = false) {
         self.isLoading = isLoading
         self.icon = icon
         self.buttonAction = action
+        self.centersContent = centersContent
         self._heightValue = height
         if let header = header {
             self.header = TextViewLayout(.initialize(string: header, color: customTheme?.textColor ?? theme.colors.text, font: .normal(.header)), alignment: .center)
@@ -70,7 +91,11 @@ open class SearchEmptyRowItem: GeneralRowItem {
                 }
                 return true
             })
-            return table.frame.height - basic
+            let availableHeight = table.frame.height - basic
+            if centersContent {
+                return max(contentHeight, availableHeight - table.contentInsets.top - table.contentInsets.bottom)
+            }
+            return availableHeight
         } else {
             return initialSize.height
         }
@@ -84,17 +109,17 @@ open class SearchEmptyRowItem: GeneralRowItem {
         if isLoading {
             return strings().voiceOverCommonLoading
         }
-        if let header = header?.attributedString.string, !header.isEmpty {
+        if let header = header.map(\.attributedString).map(TGUIKitAccessibility.spokenText), !header.isEmpty {
             return header
         }
-        if let text = text?.attributedString.string, !text.isEmpty {
+        if let text = text.map(\.attributedString).map(TGUIKitAccessibility.spokenText), !text.isEmpty {
             return text
         }
         return strings().requestJoinListSearchEmptyHeader
     }
 
     open override var accessibilityValue: String? {
-        guard !isLoading, header != nil, let text = text?.attributedString.string, !text.isEmpty else {
+        guard !isLoading, header != nil, let text = text.map(\.attributedString).map(TGUIKitAccessibility.spokenText), !text.isEmpty else {
             return nil
         }
         return text
@@ -150,6 +175,23 @@ open class SearchEmptyRowView : TableRowView {
         if let item = item as? SearchEmptyRowItem {
             
             textView.update(item.text)
+            if item.centersContent {
+                var y = max(0, floor((bounds.height - item.contentHeight) / 2))
+                if let headerView {
+                    headerView.update(item.header)
+                    headerView.centerX(y: y)
+                    y = headerView.frame.maxY + SearchEmptyRowItem.headerSpacing
+                }
+                textView.centerX(y: y)
+                if let action {
+                    let height = SearchEmptyRowItem.actionHeight
+                    var rect = focus(NSMakeSize(max(0, min(260, bounds.width - 40)), height))
+                    rect.origin.y = textView.frame.maxY + SearchEmptyRowItem.actionSpacing
+                    action.frame = rect
+                    action.layer?.cornerRadius = height / 2
+                }
+                return
+            }
             textView.center()
             
             if let headerView {
@@ -164,7 +206,7 @@ open class SearchEmptyRowView : TableRowView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

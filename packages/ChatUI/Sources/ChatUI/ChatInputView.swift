@@ -28,6 +28,7 @@ import InputTextView
 import PremiumUI
 import InlineStickerLayer
 import AppAnalytics
+import ChatModeTypes
 
 public protocol ChatInputDelegate : AnyObject {
     func inputChanged(height:CGFloat, animated:Bool);
@@ -69,7 +70,7 @@ public final class InputMessageEffectView : Control {
         fatalError("init(coder:) has not been implemented")
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -126,6 +127,45 @@ public final class ChatInputContainerView: FlippableView {
     public var sendAsView: ChatInputSendAsView?
 
     public var bottomHeight: CGFloat = 0
+
+    fileprivate var chipsView: ChatInputChipsView?
+    private let chipsDisposable = MetaDisposable()
+    fileprivate var stagedFilesView: ChatInputStagedFilesView?
+    private let stagedFilesDisposable = MetaDisposable()
+
+    var hasChips: Bool {
+        return chipsView != nil
+    }
+
+    var chipsHeight: CGFloat {
+        return chipsView != nil ? ChatInputChipsView.height : 0
+    }
+
+    var hidesChipControls = false {
+        didSet {
+            guard hidesChipControls != oldValue else {
+                return
+            }
+            updateChipControlsVisibility(animated: true)
+        }
+    }
+
+    private var chipControlsHidden: Bool {
+        return hidesChipControls && hasChips
+    }
+
+    private func updateChipControlsVisibility(animated: Bool) {
+        let hidden = chipControlsHidden
+        guard hasChips else {
+            return
+        }
+        for view in [chipsView, actionsView].compactMap({ $0 }) {
+            view.isHidden = hidden || (view === actionsView && richDraftPreview != nil)
+            if !hidden, animated {
+                view.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
+            }
+        }
+    }
 
     var glassSlotsOverride: (() -> ChatInputGlassSlots?)?
     var aiRewriteHeightFloor: CGFloat = 0
@@ -210,15 +250,103 @@ public final class ChatInputContainerView: FlippableView {
         bottomView.backgroundColor = .clear
         self.addSubview(keyboardGlass)
         self.addSubview(bottomView)
+
+        if let contents = chatInteraction.mode.customChatContents {
+            chipsDisposable.set((contents.inputChips |> deliverOnMainQueue).start(next: { [weak self] chips in
+                self?.setChips(chips)
+            }))
+            if contents.acceptsStagedFiles {
+                stagedFilesDisposable.set((contents.stagedFiles |> deliverOnMainQueue).start(next: { [weak self] files in
+                    self?.setStagedFiles(files)
+                }))
+            }
+        }
     }
 
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    deinit {
+        chipsDisposable.dispose()
+        stagedFilesDisposable.dispose()
+    }
+
+    private func setChips(_ chips: [ChatCustomInputChip]) {
+        let hadChips = chipsView != nil
+        if chips.isEmpty {
+            chipsView?.removeFromSuperview()
+            chipsView = nil
+        } else {
+            let current: ChatInputChipsView
+            if let view = chipsView {
+                current = view
+            } else {
+                current = ChatInputChipsView(frame: NSMakeRect(0, 0, 200, ChatInputChipsView.height))
+                current.setAttachMenu(attachView.button.contextMenu, accessibilityLabel: strings().voiceOverAttachMedia)
+                textFieldContainer.addSubview(current)
+                chipsView = current
+            }
+            current.update(chips)
+        }
+        attachView.isHidden = chipsView != nil || chatInteraction.mode.customChatLink != nil
+        if hadChips != (chipsView != nil) {
+            richDraftHeightChanged?()
+        }
+    }
+
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     public required init(frame frameRect: NSRect) { fatalError("use init(frame:chatInteraction:textInteractions:)") }
 
     public var chatState: ChatState { chatInteraction.presentation.state }
 
     public var accessoryHeight: CGFloat {
+        replyAccessoryHeight + stagedFilesHeight
+    }
+
+    private var replyAccessoryHeight: CGFloat {
         accessory.isVisibility() ? 10 + accessory.size.height : 0
+    }
+
+    var stagedFilesHeight: CGFloat {
+        stagedFilesView != nil ? ChatInputStagedFilesView.height : 0
+    }
+
+    var hasStagedFiles: Bool {
+        stagedFilesView != nil
+    }
+
+    public var stagedFilesChanged: (() -> Void)?
+
+    private func setStagedFiles(_ files: [ChatCustomStagedFile]) {
+        let hadFiles = stagedFilesView != nil
+        if files.isEmpty {
+            if let view = stagedFilesView {
+                performSubviewRemoval(view, animated: true)
+                stagedFilesView = nil
+            }
+        } else {
+            let current: ChatInputStagedFilesView
+            var isNew = false
+            if let view = stagedFilesView {
+                current = view
+            } else {
+                current = ChatInputStagedFilesView(frame: NSMakeRect(0, replyAccessoryHeight, max(frame.width, 100), ChatInputStagedFilesView.height))
+                current.onRemove = { [weak self] id in
+                    self?.chatInteraction.mode.customChatContents?.removeStagedFile(id)
+                }
+                current.onEdit = { [weak self] id in
+                    self?.chatInteraction.mode.customChatContents?.editStagedFile(id)
+                }
+                textFieldContainer.addSubview(current)
+                stagedFilesView = current
+                isNew = true
+            }
+            current.update(files, animated: !isNew)
+            if isNew {
+                current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
+            }
+        }
+        if hadFiles != (stagedFilesView != nil) {
+            richDraftHeightChanged?()
+        }
+        stagedFilesChanged?()
     }
 
     fileprivate var richDraftSlotHeight: CGFloat {
@@ -231,10 +359,13 @@ public final class ChatInputContainerView: FlippableView {
         // A rich draft stands IN PLACE of the text (it looks like the entered content), so it replaces the
         // text's base height rather than stacking above an empty field.
         if richDraftPreviewHeight > 0 {
-            return richDraftSlotHeight + accessoryHeight
+            return richDraftSlotHeight + accessoryHeight + chipsHeight
+        }
+        if chatState == .selecting {
+            return CGFloat(textView.min_height)
         }
         let base = (chatState == .normal || chatState == .editing || chatInteraction.voiceTranscription?.isActive == true) ? textViewSize(width).0.height : CGFloat(textView.min_height)
-        return base + accessoryHeight
+        return base + accessoryHeight + chipsHeight
     }
 
     /// Show / update / hide the rich-draft preview. Returns true when the height changed (so the host can
@@ -300,9 +431,9 @@ public final class ChatInputContainerView: FlippableView {
     }
 
     public func textViewSize(_ width: CGFloat) -> (NSSize, CGFloat) {
-        let edge: CGFloat = 12
+        let edge = ChatInputView.inputSideInset
         let gap: CGFloat = 10
-        var leftInset: CGFloat = attachView.frame.width
+        var leftInset: CGFloat = hasChips ? -gap : attachView.frame.width
         if let botMenu = self.botMenuView {
             leftInset += botMenu.glassFrame.width + gap
         }
@@ -310,7 +441,7 @@ public final class ChatInputContainerView: FlippableView {
         let sendSlot = self.sendSlot(gap: gap)
         let containerWidth = width - edge - leftInset - gap - sendSlot.outside - edge
         let textLeftInset: CGFloat = 10 + sendAsInset
-        let actionsWidth = actionsView.visibleWidth + sendSlot.inField
+        let actionsWidth = hasChips ? 0 : actionsView.visibleWidth + sendSlot.inField
         let textWidth = max(0, containerWidth - textLeftInset - actionsWidth)
         let height = self.textView.height(for: textWidth)
         let fitted = dictationHeight.fit(min(max(height, textView.min_height), textView.max_height), transcribing: isTranscribing)
@@ -318,6 +449,9 @@ public final class ChatInputContainerView: FlippableView {
     }
 
     private func sendSlot(gap: CGFloat) -> (outside: CGFloat, inField: CGFloat) {
+        if hasChips {
+            return (0, 0)
+        }
         if sendButton.isInField {
             return (0, ChatInputSendButton.fieldInset + sendButton.desiredSize.width + ChatInputSendButton.fieldTextGap)
         }
@@ -357,7 +491,7 @@ public final class ChatInputContainerView: FlippableView {
         }
         transition.updateFrame(view: bottomView, frame: bottomViewFrame)
 
-        let edge: CGFloat = 12
+        let edge = ChatInputView.inputSideInset
         let gap: CGFloat = 10
 
         transition.updateFrame(view: contentView, frame: NSMakeRect(0, contentY, size.width, contentHeight))
@@ -383,10 +517,10 @@ public final class ChatInputContainerView: FlippableView {
 
         // The AI (rephrase) button lives in the attach view and appears once the input has grown to 4+
         // lines; the attach view then expands into a vertical pill to hold it (glass ghost follows).
-        let showAi = (chatInteraction.presentation.state == .normal || chatInteraction.presentation.state == .editing)
+        let hasExpandedText = (chatInteraction.presentation.state == .normal || chatInteraction.presentation.state == .editing)
             && (chatInteraction.presentation.interfaceState.editState?.loadingState ?? EditStateLoading.none) == EditStateLoading.none
-            && chatInteraction.presentation.peer?.isSecretChat != true
             && textView.numberOfLines(for: textSize.width) >= 4
+        let showAi = hasExpandedText && chatInteraction.peerId.namespace != Namespaces.Peer.SecretChat
 
         let sendAsInset: CGFloat = sendAsView != nil ? 34 + 3 : 0
         let sendSize = sendButton.desiredSize
@@ -400,7 +534,7 @@ public final class ChatInputContainerView: FlippableView {
         transition.updateFrame(view: attachView, frame: attachFrame)
         attachView.setAI(visible: showAi, transition: transition)
 
-        let containerX = attachView.frame.maxX + gap
+        let containerX = hasChips ? attachX : attachView.frame.maxX + gap
         let rightX = size.width - edge - sendWidth
         let sendSlot = self.sendSlot(gap: gap)
         let containerWidth = size.width - edge - sendSlot.outside - containerX
@@ -417,7 +551,11 @@ public final class ChatInputContainerView: FlippableView {
 
         let sendFrame: NSRect
         let voiceGhostFrame: NSRect
-        if sendButton.isInField {
+        if hasChips {
+            sendFrame = NSMakeRect(textFieldFrame.maxX - ChatInputSendButton.fieldInset - sendWidth, inputBarBottom + (ChatInputChipsView.height - sendSize.height) / 2, sendWidth, sendSize.height)
+            let capsule = NSMakeSize(sendWidth, ChatInputSendButton.fieldSize.height)
+            voiceGhostFrame = NSRect(x: sendFrame.midX - capsule.width / 2, y: sendFrame.midY - capsule.height / 2, width: capsule.width, height: capsule.height)
+        } else if sendButton.isInField {
             let capsule = NSMakeSize(sendWidth, ChatInputSendButton.fieldSize.height)
             sendFrame = NSMakeRect(textFieldFrame.maxX - ChatInputSendButton.fieldInset - sendWidth, inputBarBottom, sendWidth, sendSize.height)
             voiceGhostFrame = NSRect(x: sendFrame.midX - capsule.width / 2, y: sendFrame.midY - capsule.height / 2, width: capsule.width, height: capsule.height)
@@ -435,9 +573,9 @@ public final class ChatInputContainerView: FlippableView {
         let keyboardGhostFrame = glassFrame
 
         let morphSlots = glassSlotsOverride?()
-        var attachTarget: NSRect? = attachGhostFrame
+        var attachTarget: NSRect? = hasChips ? nil : attachGhostFrame
         var textTarget = textGhostFrame
-        var voiceTarget: NSRect? = voiceGhostFrame
+        var voiceTarget: NSRect? = hasChips && !sendButton.isInField ? nil : voiceGhostFrame
         var botTarget = botGhostFrame
         if let morphSlots {
             attachTarget = morphSlots.attach
@@ -483,6 +621,10 @@ public final class ChatInputContainerView: FlippableView {
         transition.updateFrame(view: accessory, frame: accessoryFrame)
         accessory.updateLayout(accessoryFrame.size, transition: transition)
 
+        if let stagedFilesView {
+            transition.updateFrame(view: stagedFilesView, frame: NSMakeRect(2, replyAccessoryHeight, containerWidth - 4, ChatInputStagedFilesView.height))
+        }
+
         let textY = accessoryHeight
         if let view = sendAsView {
             let frame = NSMakeRect(3, textY + textSize.height - 34 - 3, 34, 34)
@@ -519,7 +661,7 @@ public final class ChatInputContainerView: FlippableView {
             textView.updateLayout(size: textRect.size, textHeight: textHeight, transition: transition)
         }
 
-        let showExpand = ((showAi && chatInteraction.presentation.state == .normal) || richDraftPreview != nil) && chatInteraction.interactionContext.appConfiguration.isRichTextEditorEnabled
+        let showExpand = ((hasExpandedText && chatInteraction.presentation.state == .normal) || richDraftPreview != nil) && chatInteraction.interactionContext.appConfiguration.isRichTextEditorEnabled && !chatInteraction.assistantLayout
         if showExpand {
             let current: ImageButton
             var isNew = false
@@ -558,10 +700,16 @@ public final class ChatInputContainerView: FlippableView {
         }
 
 
-        let actionsFrame = NSMakeRect(0, textY, fieldContentWidth, textSize.height)
+        if let chipsView {
+            let chipsFrame = NSMakeRect(4, textY + textSize.height, fieldContentWidth - 8 - sendWidth - ChatInputSendButton.fieldInset, ChatInputChipsView.height)
+            transition.updateFrame(view: chipsView, frame: chipsFrame)
+        }
+
+        let actionsFrame = hasChips ? NSMakeRect(0, textY + textSize.height + (ChatInputChipsView.height - 40) / 2, fieldContentWidth - 4 - sendWidth - ChatInputSendButton.fieldInset, 40) : NSMakeRect(0, textY, fieldContentWidth, textSize.height)
         transition.updateFrame(view: actionsView, frame: actionsFrame)
         actionsView.updateLayout(size: actionsFrame.size, transition: transition)
-        actionsView.isHidden = richDraftPreview != nil
+        actionsView.isHidden = richDraftPreview != nil || chipControlsHidden
+        chipsView?.isHidden = chipControlsHidden
 
         if springsFieldMerge, transition.isAnimated {
             sendButton.frame = sendFrame.offsetBy(dx: -ChatInputContainerView.sendAppearOffset, dy: 0)
@@ -729,7 +877,7 @@ public class ChatInputView: View, Notifable {
             container.isTranscribing = false
             let sendState = ChatInputView.sendButtonState(
                 from: chatInteraction.presentation,
-                hasRichDraft: chatInteraction.richTextDraft != nil,
+                hasRichDraft: chatInteraction.richTextDraft != nil || container.hasStagedFiles,
                 canStopIncomingStreamingMessage: canStopIncomingStreamingMessage
             )
             updateSendButton(sendState, animated: animated)
@@ -749,6 +897,7 @@ public class ChatInputView: View, Notifable {
     }
 
     private let rtfAttachmentsDisposable = MetaDisposable()
+    private let richTextImportDisposable = ChatDocumentPasteCoordinator()
     private let slowModeUntilDisposable = MetaDisposable()
     private let accessoryDisposable:MetaDisposable = MetaDisposable()
     private let richDraftDisposable = MetaDisposable()
@@ -768,6 +917,7 @@ public class ChatInputView: View, Notifable {
 
 
     private var replyMarkupModel:ReplyMarkupNode?
+    private var replyMarkupContent: ReplyMarkupContainerView?
     public override var isFlipped: Bool {
         return false
     }
@@ -830,6 +980,17 @@ public class ChatInputView: View, Notifable {
         textInteractions.processAttriburedCopy = { attributedString in
             return LinkHooks.shared.globalLinkExecutor().copyAttributedString(attributedString)
         }
+        if let contents = chatInteraction.mode.customChatContents, let pattern = contents.pasteTokenPattern {
+            self.textView.tokens = InputTextTokens(pattern: pattern, title: { [weak contents] token in
+                return contents?.pasteTokenInfo(token)?.title
+            }, accessibilityLabel: { [weak contents] token in
+                return contents?.pasteTokenInfo(token)?.accessibilityLabel
+            }, expanded: { [weak contents] token in
+                return contents?.pasteTokenInfo(token)?.text
+            }, collapse: { [weak contents] text in
+                return contents?.pasteToken(for: text)
+            })
+        }
 
         // Read-only rich-draft preview above the input. Reopen the editor on click.
         container.reopenRichDraft = { [weak self] in
@@ -889,6 +1050,17 @@ public class ChatInputView: View, Notifable {
         container.richDraftHeightChanged = { [weak self] in
             self?.inputDidUpdateLayout(animated: true)
         }
+        container.stagedFilesChanged = { [weak self] in
+            guard let self else {
+                return
+            }
+            let sendState = ChatInputView.sendButtonState(
+                from: self.chatInteraction.presentation,
+                hasRichDraft: self.chatInteraction.richTextDraft != nil || self.container.hasStagedFiles,
+                canStopIncomingStreamingMessage: self.canStopIncomingStreamingMessage
+            )
+            self.updateSendButton(sendState, animated: true)
+        }
         container.richDraftContentChanged = { [weak self] in
             self?.scheduleInlineRichDraftStore()
         }
@@ -899,7 +1071,7 @@ public class ChatInputView: View, Notifable {
             }
             let sendState = ChatInputView.sendButtonState(
                 from: self.chatInteraction.presentation,
-                hasRichDraft: page != nil,
+                hasRichDraft: page != nil || self.container.hasStagedFiles,
                 canStopIncomingStreamingMessage: self.canStopIncomingStreamingMessage
             )
             self.updateSendButton(sendState, animated: true)
@@ -944,7 +1116,7 @@ public class ChatInputView: View, Notifable {
         self.updateCanStopIncomingStreamingMessage(false, animated: animated)
 
         let viewKey = PostboxViewKey.typingDrafts(key)
-        let signal = self.chatInteraction.interactionContext.account.postbox.combinedView(keys: [viewKey])
+        var signal = self.chatInteraction.interactionContext.account.postbox.combinedView(keys: [viewKey])
         |> map { views -> Bool in
             guard let view = views.views[viewKey] as? TypingDraftsView, let typingDraft = view.typingDraft else {
                 return false
@@ -955,6 +1127,12 @@ public class ChatInputView: View, Notifable {
         }
         |> distinctUntilChanged
         |> deliverOnMainQueue
+
+        if let contents = self.chatInteraction.mode.customChatContents {
+            signal = (.single(contents.isAnswering) |> then(contents.kindUpdated |> deliverOnMainQueue |> map { contents.isAnswering }))
+            |> distinctUntilChanged
+            |> deliverOnMainQueue
+        }
 
         self.incomingTypingDraftDisposable.set(signal.start(next: { [weak self] canStop in
             guard let self, self.incomingTypingDraftKey == key else {
@@ -972,7 +1150,7 @@ public class ChatInputView: View, Notifable {
 
         let sendState = ChatInputView.sendButtonState(
             from: self.chatInteraction.presentation,
-            hasRichDraft: self.chatInteraction.richTextDraft != nil,
+            hasRichDraft: self.chatInteraction.richTextDraft != nil || self.container.hasStagedFiles,
             canStopIncomingStreamingMessage: canStop
         )
         self.updateSendButton(sendState, animated: animated)
@@ -1082,6 +1260,10 @@ public class ChatInputView: View, Notifable {
         let context = interaction.interactionContext
         
         if FastSettings.checkSendingAbility(for: event) {
+            if let transcription = interaction.voiceTranscription, transcription.isActive {
+                transcription.perform(.edit)
+                return true
+            }
             let text = textView.string().trimmed
             if text.length > interaction.maxInputCharacters {
                 if context.isPremium || context.premiumIsBlocked {
@@ -1099,7 +1281,7 @@ public class ChatInputView: View, Notifable {
                 }
                 return true
             }
-            if !text.isEmpty || !interaction.presentation.interfaceState.forwardMessageIds.isEmpty || interaction.presentation.state == .editing {
+            if !text.isEmpty || !interaction.presentation.interfaceState.forwardMessageIds.isEmpty || interaction.presentation.state == .editing || container.hasStagedFiles {
                 interaction.sendMessage(false, nil, interaction.presentation.messageEffect)
                 if interaction.peerIsAccountPeer {
                     interaction.interactionContext.account.updateLocalInputActivity(peerId: interaction.activitySpace, activity: .typingText, isPresent: false)
@@ -1113,6 +1295,7 @@ public class ChatInputView: View, Notifable {
         return false
     }
     
+    static let inputSideInset: CGFloat = 12
     public static let inputBottomInset: CGFloat = 12
 
     public func height(for width: CGFloat) -> CGFloat {
@@ -1203,6 +1386,11 @@ public class ChatInputView: View, Notifable {
                 return ""
             case .htmlDemo:
                 return strings().messagesPlaceholderSentMessage
+            case .aiAssistant:
+                if contents.inputLockedReason != nil {
+                    return strings().chatInputViewCompactingConversation
+                }
+                return contents.inputPlaceholder ?? strings().chatInputViewMessageAIAssistant
             }
         }
         if case .customLink = chatInteraction.mode {
@@ -1346,7 +1534,7 @@ public class ChatInputView: View, Notifable {
             }
             let sendState = ChatInputView.sendButtonState(
                 from: value,
-                hasRichDraft: chatInteraction.richTextDraft != nil,
+                hasRichDraft: chatInteraction.richTextDraft != nil || container.hasStagedFiles,
                 canStopIncomingStreamingMessage: self.canStopIncomingStreamingMessage
             )
             self.updateSendButton(sendState, animated: animated)
@@ -1402,7 +1590,7 @@ public class ChatInputView: View, Notifable {
             }
             
             if updateReplyMarkup {
-                needUpdateReplyMarkup(with: value, animated)
+                needUpdateReplyMarkup(with: value, animated, previous: oldValue)
                 inputDidUpdateLayout(animated: animated)
             }
             
@@ -1428,7 +1616,7 @@ public class ChatInputView: View, Notifable {
                 
                 
                 let showMenu:(Control)->Void = { [weak self] control in
-                    if let event = NSApp.currentEvent, let chatInteraction = self?.chatInteraction {
+                    if let event = Control.currentInteractionEvent, let chatInteraction = self?.chatInteraction {
                         let sendMenu = chatInteraction.sendMessageMenu(true) |> deliverOnMainQueue
                         _ = sendMenu.startStandalone(next: { menu in
                             if let menu {
@@ -1485,7 +1673,7 @@ public class ChatInputView: View, Notifable {
                                         
                     if let animation = messageEffect.effectAnimation?._parse() {
                         signal = context.account.postbox.mediaBox.resourceData(animation.resource) |> filter { $0.complete } |> take(1) |> map { data in
-                            if data.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+                            if data.complete, let data = data.read() {
                                 return (LottieAnimation(compressed: data, key: .init(key: .bundle("_prem_effect_\(animation.fileId.id)"), size: animationSize, backingScale: Int(System.backingScale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd), animation.stickerText ?? "")
                             } else {
                                 return nil
@@ -1494,7 +1682,7 @@ public class ChatInputView: View, Notifable {
                     } else {
                         if let effect = messageEffect.effectSticker._parse().premiumEffect {
                             signal = context.account.postbox.mediaBox.resourceData(effect.resource) |> filter { $0.complete } |> take(1) |> map { data in
-                                if data.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+                                if data.complete, let data = data.read() {
                                     return (LottieAnimation(compressed: data, key: .init(key: .bundle("_prem_effect_\(file.fileId.id)"), size: animationSize, backingScale: Int(System.backingScale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd), file.stickerText ?? "")
                                 } else {
                                     return nil
@@ -1535,14 +1723,57 @@ public class ChatInputView: View, Notifable {
         }
     }
     
-    public func needUpdateReplyMarkup(with state:ChatPresentationInterfaceState, _ animated:Bool) {
-        if let keyboardMessage = state.keyboardButtonsMessage, let attribute = keyboardMessage.replyMarkup, state.isKeyboardShown || attribute.flags.contains(.persistent) {
-            replyMarkupModel = ReplyMarkupNode(attribute.rows, attribute.flags, chatInteraction.processBotKeyboard(with: keyboardMessage), theme, bottomView.documentView as? View, true, outerCornerRadius: 16)
-            replyMarkupModel?.measureSize(frame.width - 40 - 24)
-            replyMarkupModel?.redraw()
-            replyMarkupModel?.layout()
-            bottomView.contentView.scroll(to: NSZeroPoint)
+    public func needUpdateReplyMarkup(with state:ChatPresentationInterfaceState, _ animated:Bool, previous: ChatPresentationInterfaceState? = nil) {
+        guard let keyboardMessage = state.keyboardButtonsMessage, let attribute = keyboardMessage.replyMarkup, state.isKeyboardShown || attribute.flags.contains(.persistent), let documentView = bottomView.documentView else {
+            return
         }
+        let replacesVisible = previous.map {
+            ChatInputReplyMarkupTransition.replacesVisibleKeyboard(
+                wasShown: $0.isKeyboardShown,
+                isShown: state.isKeyboardShown,
+                previous: $0.keyboardButtonsMessage?.replyMarkup?.rows,
+                next: attribute.rows
+            )
+        } ?? false
+        let crossFades = animated && window != nil && replacesVisible
+        let content: ReplyMarkupContainerView
+        if let current = replyMarkupContent, !crossFades {
+            content = current
+        } else {
+            content = ReplyMarkupContainerView(frame: .zero)
+            content.background = .clear
+            if let current = replyMarkupContent {
+                performSubviewRemoval(current, animated: crossFades, duration: ChatInputReplyMarkupTransition.duration, completed: { [weak self, weak current] _ in
+                    current?.removeFromSuperview()
+                    self?.updateReplyMarkupDocumentSize()
+                })
+            }
+            documentView.addSubview(content)
+            replyMarkupContent = content
+            if crossFades {
+                content.layer?.animateAlpha(from: 0, to: 1, duration: ChatInputReplyMarkupTransition.duration)
+            }
+        }
+        let markup = ReplyMarkupNode(attribute.rows, attribute.flags, chatInteraction.processBotKeyboard(with: keyboardMessage), theme, content, true, outerCornerRadius: 16)
+        markup.measureSize(ChatInputView.replyMarkupWidth(for: frame.width))
+        markup.redraw()
+        markup.layout()
+        content.frame = NSMakeRect(0, 0, markup.size.width, markup.size.height)
+        replyMarkupModel = markup
+        updateReplyMarkupDocumentSize()
+        bottomView.contentView.scroll(to: NSZeroPoint)
+    }
+
+    private func updateReplyMarkupDocumentSize() {
+        guard let documentView = bottomView.documentView, let markup = replyMarkupModel else {
+            return
+        }
+        let height = documentView.subviews.reduce(markup.size.height) { max($0, $1.frame.maxY) }
+        documentView.setFrameSize(NSMakeSize(markup.size.width, height))
+    }
+
+    static func replyMarkupWidth(for width: CGFloat) -> CGFloat {
+        return max(0, width - 26 - 3 * 2)
     }
     
     public func isEqual(to other: Notifable) -> Bool {
@@ -1552,7 +1783,33 @@ public class ChatInputView: View, Notifable {
         return false
     }
     
-    public var chatState: ChatState { container.chatState }
+    public var chatState: ChatState { setupState(container.chatState) }
+
+    private var customSetupPanel: ChatCustomSetupPanel?
+
+    private func setupState(_ state: ChatState) -> ChatState {
+        guard let panel = customSetupPanel else {
+            return state
+        }
+        switch state {
+        case .normal, .editing:
+            return .setup(panel)
+        default:
+            return state
+        }
+    }
+
+    public func setCustomSetupPanel(_ panel: ChatCustomSetupPanel?, animated: Bool) {
+        guard customSetupPanel != panel else {
+            return
+        }
+        let wasShown = customSetupPanel != nil
+        customSetupPanel = panel
+        if panel != nil, !wasShown, window?.firstResponder === textView.inputView {
+            window?.makeFirstResponder(nil)
+        }
+        needUpdateChatState(with: chatInteraction.presentation.state, animated)
+    }
 
     public func contentHeight(for width: CGFloat) -> CGFloat {
         return container.contentHeight(for: width)
@@ -1671,7 +1928,22 @@ public class ChatInputView: View, Notifable {
         return slots
     }
 
+    private func newsFeatureState(_ state: ChatState) -> ChatState {
+        guard case let .newsChannel(data, right, left) = state, !ChatInterfaceHooks.shared.newsFeedEnabled(chatInteraction.context) else {
+            return state
+        }
+        if data.isMember {
+            return .action(data.isMuted ? strings().chatInputUnmute : strings().chatInputMute, { chatInteraction in
+                chatInteraction.toggleNotifications(nil)
+            }, right: right, left: left)
+        }
+        return .action(strings().chatInputJoin, { chatInteraction in
+            chatInteraction.joinChannel()
+        }, right: nil, left: nil, accent: true)
+    }
+
     public func needUpdateChatState(with state:ChatState, _ animated:Bool) -> Void {
+        let state = setupState(newsFeatureState(state))
         CATransaction.begin()
 
         let startsDictation: Bool
@@ -1725,10 +1997,25 @@ public class ChatInputView: View, Notifable {
             paidMessageView = nil
         }
         let reusableActionView: ChatInputActionButtonView?
+        let reusableNewsView: ChatInputNewsChannelView?
+        let reusableSetupView: ChatInputSetupView?
+        if case .setup = state, let view = stateView as? ChatInputSetupView {
+            reusableSetupView = view
+        } else {
+            reusableSetupView = nil
+        }
         if animated, case let .action(_, _, rightAddition, leftAddition, accent) = state, let view = stateView as? ChatInputActionButtonView, view.canUpdateInPlace(accent: accent, rightAdditionData: rightAddition, leftAdditionData: leftAddition) {
             reusableActionView = view
+            reusableNewsView = nil
+        } else if case .newsChannel = state, let view = stateView as? ChatInputNewsChannelView {
+            reusableActionView = nil
+            reusableNewsView = view
+        } else if reusableSetupView != nil {
+            reusableActionView = nil
+            reusableNewsView = nil
         } else {
             reusableActionView = nil
+            reusableNewsView = nil
             if let view = stateView {
                 performSubviewRemoval(view, animated: animated)
                 stateView = nil
@@ -1737,10 +2024,11 @@ public class ChatInputView: View, Notifable {
 
         // Reset base controls to default visibility; cases below override.
         textView.isHidden = false
+        container.hidesChipControls = false
         textFieldContainer.isHidden = false
         sendButton.isHidden = false
         if chatInteraction.mode.customChatLink == nil {
-            attachView.isHidden = false
+            attachView.isHidden = container.hasChips
         }
 
         // Recording panel — lazy create / reuse across same-kind transitions,
@@ -1850,6 +2138,14 @@ public class ChatInputView: View, Notifable {
                 view.update(text: text, action: action, chatInteraction: chatInteraction, rightAdditionData: rightAddition, leftAdditionData: leftAddition, accent: accent)
                 installStateView(view)
             }
+        case let .newsChannel(data, rightAddition, leftAddition):
+            if let view = reusableNewsView {
+                view.update(data: data, chatInteraction: chatInteraction, rightAdditionData: rightAddition, leftAdditionData: leftAddition, animated: animated)
+            } else {
+                let view = ChatInputNewsChannelView(frame: bounds)
+                view.update(data: data, chatInteraction: chatInteraction, rightAdditionData: rightAddition, leftAdditionData: leftAddition, animated: false)
+                installStateView(view)
+            }
         case let .botStart(text, action):
             let view = ChatInputActionButtonView(frame: bounds)
             view.update(text: text, action: action, chatInteraction: chatInteraction, isBot: true)
@@ -1862,8 +2158,18 @@ public class ChatInputView: View, Notifable {
             let view = ChatInputFrozenView(frame: bounds)
             view.update(action: action, chatInteraction: chatInteraction)
             installStateView(view)
+        case let .setup(panel):
+            if let view = reusableSetupView {
+                view.update(panel: panel, animated: animated)
+            } else {
+                let view = ChatInputSetupView(frame: bounds)
+                view.updateLocalizationAndTheme(theme: currentChatTheme ?? theme)
+                view.update(panel: panel, animated: false)
+                installStateView(view)
+            }
         case .recording:
             if isTranscribing || startsDictation {
+                container.hidesChipControls = true
                 contentView.isHidden = false
                 contentView.layer?.opacity = 1
                 container.isHidden = false
@@ -2018,7 +2324,7 @@ public class ChatInputView: View, Notifable {
             } else {
                 current = ChatInputMenuView(frame: .zero)
                 self.botMenuView = current
-                contentView.addSubview(current)
+                contentView.addSubview(current, positioned: .below, relativeTo: attachView)
                 current.setInnerGlassHidden(true)
                 current.setSharedGlassGhost(botMenuGhost)
 
@@ -2048,7 +2354,7 @@ public class ChatInputView: View, Notifable {
             } else {
                 current = ChatInputSendAsView(frame: NSMakeRect(0, 0, 34, 34))
                 self.sendAsView = current
-                textFieldContainer.addSubview(current)
+                textFieldContainer.addSubview(current, positioned: .below, relativeTo: textView)
                 let returns = animated && sendAsHiddenByState && window != nil
                 anim = returns
                 appearingSendAs = returns ? current : nil
@@ -2075,8 +2381,6 @@ public class ChatInputView: View, Notifable {
     public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
 
 
-        let keyboardWidth = frame.width - 26
-        let keyboardInset: CGFloat = 3
         // keyboardGlass + bottomView positioning lives in ChatInputContainerView
         // now (they're its subviews); ChatInputView just sets the container frame.
 
@@ -2085,8 +2389,9 @@ public class ChatInputView: View, Notifable {
         }
 
         if let markup = replyMarkupModel, markup.hasButtons, let view = markup.view {
-            markup.measureSize(keyboardWidth - keyboardInset * 2)
+            markup.measureSize(ChatInputView.replyMarkupWidth(for: size.width))
             transition.updateFrame(view: view, frame: NSMakeRect(0, 0, markup.size.width, markup.size.height))
+            updateReplyMarkupDocumentSize()
             markup.layout(transition: transition)
         }
 
@@ -2154,7 +2459,7 @@ public class ChatInputView: View, Notifable {
         return textView.string() 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -2301,6 +2606,7 @@ public class ChatInputView: View, Notifable {
         self.inlineRichDraftStoreDisposable.dispose()
         self.accessoryDisposable.dispose()
         self.rtfAttachmentsDisposable.dispose()
+        richTextImportDisposable.dispose()
         self.slowModeUntilDisposable.dispose()
         self.richDraftDisposable.dispose()
         self.incomingTypingDraftDisposable.dispose()
@@ -2333,6 +2639,11 @@ public class ChatInputView: View, Notifable {
         return LinkHooks.shared.globalLinkExecutor().copyAttributedString(attributedString)
     }
     
+    static func pasteboardHasMedia(_ pasteboard: NSPasteboard) -> Bool {
+        let types = pasteboard.types ?? []
+        return types.contains(.fileURL) || types.contains(.png) || types.contains(.tiff) || types.contains(NSPasteboard.PasteboardType("public.jpeg"))
+    }
+
     public func processPaste(_ pasteboard: NSPasteboard) -> Bool {
         let analyticsContext = chatInteraction.captureAnalyticsContext()
         
@@ -2382,11 +2693,17 @@ public class ChatInputView: View, Notifable {
                 }
             }
             
+            if let contents = interaction.mode.customChatContents, interaction.presentation.interfaceState.editState == nil, !ChatInputView.pasteboardHasMedia(pasteboard), let string = pasteboard.string(forType: .string), let token = contents.pasteToken(for: string) {
+                textView.inputView.insertText(token, replacementRange: textView.inputView.selectedRange())
+                return true
+            }
+
             let result = InputPasteboardParser.proccess(pasteboard: pasteboard, chatInteraction: interaction, window: window)
             if result {
                 if let disallowText = disallowText {
                     disallowText.send(event: .Click)
                     textView.shake(beep: true)
+                    return true
                 } else {
                     if let data = pasteboard.data(forType: .kInApp) {
                         let decoder = AdaptedPostboxDecoder()
@@ -2397,26 +2714,28 @@ public class ChatInputView: View, Notifable {
                             
                             return true
                         }
-                    } else if let data = pasteboard.data(forType: .rtf) {
-                        if let attributed = (try? NSAttributedString(data: data, options: [NSAttributedString.DocumentReadingOptionKey.documentType: NSAttributedString.DocumentType.rtfd], documentAttributes: nil)) ?? (try? NSAttributedString(data: data, options: [NSAttributedString.DocumentReadingOptionKey.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil))  {
-                            
+                    }
+                    if let imported = InputPasteboardParser.attributedText(pasteboard) {
+                        richTextImportDisposable.paste(imported, interaction: interaction) { [weak self, weak interaction] attributed, insert in
+                            guard let self, let interaction else { return }
                             let (attributed, attachments) = attributed.applyRtf()
+                            let attachmentAction = interaction.captureDeferredSendAction()
                             
                             if !attachments.isEmpty {
                                 let journey = interaction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .clipboard, mode: .media)
                                 journey?.preparing()
-                                rtfAttachmentsDisposable.set((prepareTextAttachments(attachments) |> deliverOnMainQueue).start(next: { [weak self] urls in
-                                    if !urls.isEmpty, let interaction = self?.chatInteraction {
+                                self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments) |> deliverOnMainQueue).start(next: { [weak self] urls in
+                                    if !urls.isEmpty, attachmentAction.takeIfCurrent(), let interaction = self?.chatInteraction {
                                         interaction.showPreviewSender(urls, true, attributed, analyticsContext: analyticsContext, journey: journey)
                                     } else if urls.isEmpty {
                                         journey?.fail(.preparation)
                                     }
                                 }))
                             } else {
-                                self.chatInteraction.appendText(attributed)
+                                insert(attributed)
                             }
-                            return true
                         }
+                        return true
                     }
                 }
             }

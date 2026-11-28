@@ -1,0 +1,154 @@
+import Foundation
+import XCTest
+@testable import FileActionsHarness
+
+__CONTENT_INSPECTION__
+
+protocol AccountContextProtocol {
+    var window: Window { get }
+    var account: Account { get }
+}
+
+final class Account {
+    let postbox = 0
+}
+
+final class TestContext: AccountContextProtocol {
+    let window = Window()
+    let account = Account()
+}
+
+final class NSWorkspace {
+    static let shared = NSWorkspace()
+    var reveals: [[URL]] = []
+    func activateFileViewerSelecting(_ urls: [URL]) { reveals.append(urls) }
+}
+
+final class CopyRequest {
+    static var copies = 0
+    static var pending: [(String?) -> Void] = []
+    func startStandalone(next: @escaping (String?) -> Void) { Self.pending.append(next) }
+}
+
+func copyToDownloads(_ file: TelegramMediaFile, postbox: Int) -> CopyRequest {
+    CopyRequest.copies += 1
+    return CopyRequest()
+}
+
+infix operator |> : AdditionPrecedence
+func |> (value: CopyRequest, transform: (CopyRequest) -> CopyRequest) -> CopyRequest { transform(value) }
+func take(_ count: Int) -> (CopyRequest) -> CopyRequest { { $0 } }
+func deliverOnMainQueue(_ request: CopyRequest) -> CopyRequest { request }
+
+func verifyAlert_button(for window: Window, information: String, ok: String, successHandler: @escaping (Bool) -> Void) {
+    successHandler(true)
+}
+
+final class QuickLookPreview {
+    var media: Any?
+    var opens = 0
+
+    func inspect(context: any AccountContextProtocol, file: TelegramMediaFile, path: String, ext: String) {
+        self.media = file
+        let strongSelf = self
+        __MISMATCH__
+        strongSelf.open(path: path, ext: ext)
+    }
+
+    func open(path: String, ext: String) { opens += 1 }
+    static func mismatchText(_ kind: FileContentKind, fileName: String?) -> String { "Mismatch" }
+
+__REFUSE__
+}
+
+final class QuickLookMismatchTests: XCTestCase {
+    private func withDisguisedFile(_ bytes: [UInt8], rule: LockdownMode.Rule, enabled: Bool = true, body: (QuickLookPreview, TestContext) throws -> Void) throws {
+        let suite = "QuickLookMismatchTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let previous = LockdownMode.defaults
+        LockdownMode.defaults = defaults
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            LockdownMode.defaults = previous
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: path)
+            CopyRequest.pending.removeAll()
+        }
+        LockdownMode.isEnabled = enabled
+        LockdownMode.setRule(rule, for: .riskyFiles)
+        CopyRequest.copies = 0
+        NSWorkspace.shared.reveals = []
+        try Data(bytes).write(to: path)
+        let file = TelegramMediaFile(fileName: "paper.pdf", mimeType: "application/pdf")
+        XCTAssertFalse(needsPreviewWarning(file))
+        XCTAssertNotNil(fileContentMismatch(path: path.path, fileName: file.fileName))
+        let preview = QuickLookPreview()
+        let context = TestContext()
+        preview.inspect(context: context, file: file, path: path.path, ext: "pdf")
+        try body(preview, context)
+    }
+
+    func testNeverBlocksDisguisedExecutableAndScriptBeforeFinderCopy() throws {
+        for bytes in [[UInt8](arrayLiteral: 0xfe, 0xed, 0xfa, 0xcf), Array("#!/bin/sh".utf8)] {
+            try withDisguisedFile(bytes, rule: .never) { preview, context in
+                XCTAssertEqual(context.window.blocks.count, 1)
+                XCTAssertTrue(context.window.confirmations.isEmpty)
+                XCTAssertEqual(CopyRequest.copies, 0)
+                XCTAssertTrue(NSWorkspace.shared.reveals.isEmpty)
+                XCTAssertEqual(preview.opens, 0)
+            }
+        }
+    }
+
+    func testDefaultAskRequiresDragConfirmationBeforeFinderCopy() throws {
+        try withDisguisedFile(Array("#!/bin/sh".utf8), rule: .ask) { preview, context in
+            XCTAssertEqual(context.window.confirmations.count, 1)
+            XCTAssertEqual(CopyRequest.copies, 0)
+            XCTAssertTrue(NSWorkspace.shared.reveals.isEmpty)
+            XCTAssertEqual(preview.opens, 0)
+            try XCTUnwrap(context.window.confirmations.first)(true)
+            XCTAssertEqual(CopyRequest.copies, 1)
+            try XCTUnwrap(CopyRequest.pending.first)("/download/paper.pdf")
+            XCTAssertEqual(NSWorkspace.shared.reveals, [[URL(fileURLWithPath: "/download/paper.pdf")]])
+        }
+    }
+
+    func testCancelledMismatchConfirmationDoesNotCopyOrReveal() throws {
+        try withDisguisedFile(Array("#!/bin/sh".utf8), rule: .ask) { _, context in
+            try XCTUnwrap(context.window.confirmations.first)(false)
+            XCTAssertEqual(CopyRequest.copies, 0)
+            XCTAssertTrue(NSWorkspace.shared.reveals.isEmpty)
+        }
+    }
+
+    func testNeverAfterConfirmationWasPresentedDoesNotCopyOrReveal() throws {
+        try withDisguisedFile(Array("#!/bin/sh".utf8), rule: .ask) { _, context in
+            LockdownMode.setRule(.never, for: .riskyFiles)
+            try XCTUnwrap(context.window.confirmations.first)(true)
+            XCTAssertEqual(CopyRequest.copies, 0)
+            XCTAssertTrue(NSWorkspace.shared.reveals.isEmpty)
+        }
+    }
+
+    func testNeverWhileCopyIsPendingDoesNotReveal() throws {
+        try withDisguisedFile(Array("#!/bin/sh".utf8), rule: .ask) { _, context in
+            try XCTUnwrap(context.window.confirmations.first)(true)
+            XCTAssertEqual(CopyRequest.copies, 1)
+            LockdownMode.setRule(.never, for: .riskyFiles)
+            try XCTUnwrap(CopyRequest.pending.first)("/download/paper.pdf")
+            XCTAssertTrue(NSWorkspace.shared.reveals.isEmpty)
+        }
+    }
+
+    func testAllowAndOffKeepTheOriginalMismatchWarningPath() throws {
+        for (rule, enabled) in [(LockdownMode.Rule.allow, true), (.never, false)] {
+            try withDisguisedFile(Array("#!/bin/sh".utf8), rule: rule, enabled: enabled) { preview, context in
+                XCTAssertTrue(context.window.confirmations.isEmpty)
+                XCTAssertTrue(context.window.blocks.isEmpty)
+                XCTAssertEqual(CopyRequest.copies, 0)
+                XCTAssertTrue(NSWorkspace.shared.reveals.isEmpty)
+                XCTAssertEqual(preview.opens, 1)
+            }
+        }
+    }
+}

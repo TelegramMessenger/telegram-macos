@@ -1,0 +1,4 @@
+"NSAppleEventsUsageDescription" = "Dictator esegue gli script approvati che consenti all’agente, come aggiungere un promemoria o creare una nota.";
+"NSMicrophoneUsageDescription" = "Dictator usa il microfono per la dettatura. La voce diventa testo su questo Mac e l’audio non viene conservato.";
+"NSSpeechRecognitionUsageDescription" = "Dictator converte in testo su questo Mac la dettatura e il parlato di audio e video condivisi con l’assistente.";
+"NSAccessibilityUsageDescription" = "Dictator usa Accessibilità per rilevare l’abbreviazione di dettatura in ogni app e incollare le tue parole.";

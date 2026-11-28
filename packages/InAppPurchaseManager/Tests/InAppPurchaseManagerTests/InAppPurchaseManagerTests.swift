@@ -495,6 +495,41 @@ final class InAppPurchaseManagerTests: XCTestCase {
         disposable.dispose()
     }
 
+    func testOlderPurchaseRedeliveryCannotCompleteNewBuyerOfSameProduct() {
+        for oldAssignmentHasFinished in [false, true] {
+            let harness = Harness()
+            harness.loadProducts([annual])
+            harness.setPendingPurchase(annual, .upgrade)
+            let old = FakeTransaction("T1", .purchased, product: annual)
+            harness.deliver([old])
+            XCTAssertEqual(harness.server.requests.count, 1)
+
+            if oldAssignmentHasFinished {
+                harness.server.succeed(0)
+                harness.settle()
+            }
+
+            var purchasedIds: [String] = []
+            let product = InAppPurchaseProduct(skProduct: FakeProduct(annual))
+            let disposable = harness.manager.buyProduct(product, purpose: .subscription).start(next: { state in
+                if case let .purchased(transactionId) = state {
+                    purchasedIds.append(transactionId)
+                }
+            })
+            harness.settle()
+            harness.deliver([FakeTransaction(nil, .purchasing, product: annual)])
+
+            harness.deliver([old])
+            XCTAssertEqual(purchasedIds, [])
+            XCTAssertEqual(harness.server.requests.count, 1)
+
+            harness.deliver([FakeTransaction("T2", .purchased, product: annual)])
+            XCTAssertEqual(purchasedIds, ["T2"])
+            XCTAssertEqual(harness.server.requests.count, 2)
+            disposable.dispose()
+        }
+    }
+
     func testFailedAssignmentOfAnOlderTransactionKeepsThePendingPurchaseOfANewerOne() {
         let harness = Harness()
         harness.loadProducts([annual])

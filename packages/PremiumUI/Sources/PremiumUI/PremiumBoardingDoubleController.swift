@@ -171,6 +171,13 @@ public enum PremiumBoardingDoubleItem {
 }
 
 public final class PremiumBoardingDoubleView: View, PremiumSlideView {
+
+    public override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        return NSAccessibility.unignoredChildren(from: [headerView] + subviews.filter { $0 !== headerView })
+    }
     
     public final class HeaderView: View {
         private let container = View()
@@ -206,7 +213,7 @@ public final class PremiumBoardingDoubleView: View, PremiumSlideView {
             titleView.center()
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -244,7 +251,7 @@ public final class PremiumBoardingDoubleView: View, PremiumSlideView {
         self.bottomBorder.frame = NSMakeRect(0, frame.height - .borderSize, frame.width, .borderSize)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

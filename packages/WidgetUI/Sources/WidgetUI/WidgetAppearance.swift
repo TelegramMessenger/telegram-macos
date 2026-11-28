@@ -52,7 +52,7 @@ private final class ThemePreview : Control {
             }
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -75,7 +75,25 @@ private final class ThemePreview : Control {
         self.scaleOnClick = true
     }
     
+    private var isChosen: Bool = false
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        if isAccessibilityElement() {
+            return .radioButton
+        }
+        return super.accessibilityRole()
+    }
+
+    override func accessibilityValue() -> Any? {
+        return NSNumber(value: isChosen)
+    }
+
+    override func isAccessibilitySelected() -> Bool {
+        return isChosen
+    }
+
     func update(_ text: String, source: ThemeSource, bubbled: Bool, context: any AccountContextProtocol, isSelected: Bool) {
+        self.isChosen = isSelected
         let layout = TextViewLayout(.initialize(string: text, color: isSelected ? theme.colors.accent : theme.colors.text, font: .medium(.text)))
         layout.measure(width: .greatestFiniteMagnitude)
         
@@ -84,8 +102,13 @@ private final class ThemePreview : Control {
         container.set(source, bubbled: bubbled, context: context)
         
         container.layer?.cornerRadius = 20
-        container.layer?.borderWidth = isSelected ? 1.66 : 1
-        container.layer?.borderColor = isSelected ? theme.colors.accent.cgColor : theme.colors.border.withAlphaComponent(0.6).cgColor
+        if theme.colors.parent.isMonochrome {
+            container.layer?.borderWidth = isSelected ? 1.5 : 1
+            container.layer?.borderColor = isSelected ? theme.colors.accent.withAlphaComponent(0.65).cgColor : theme.colors.border.cgColor
+        } else {
+            container.layer?.borderWidth = isSelected ? 1.66 : 1
+            container.layer?.borderColor = isSelected ? theme.colors.accent.cgColor : theme.colors.border.withAlphaComponent(0.6).cgColor
+        }
 
     }
     
@@ -99,7 +122,7 @@ private final class ThemePreview : Control {
         super.updateLocalizationAndTheme(theme: theme)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -187,7 +210,7 @@ public final class WidgetAppearanceView : View {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

@@ -6,6 +6,7 @@ import StarsUI
 import TelegramContext
 import TelegramUtils
 import Cocoa
+import LockdownMode
 import TGUIKit
 import Postbox
 import TelegramCore
@@ -39,6 +40,17 @@ func installBrowserUIHooks() {
             return
         }
         let link = inApp(for: url.nsstring, context: context, openInfo: { peerId, toChat, messageId, initialAction in
+            if context.isExternal {
+                var isOpen = false
+                appDelegate?.enumerateExternalChatContexts { external in
+                    if external === context {
+                        isOpen = true
+                    }
+                }
+                guard isOpen else {
+                    return
+                }
+            }
             if toChat || initialAction != nil {
                 navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: messageId), initialAction: initialAction, additional: true, callback: { controller in
                     controller.window?.makeKeyAndOrderFront(nil)
@@ -179,7 +191,7 @@ func installBrowserUIHooks() {
     }, makeSharePreviewMessageItem: { initialSize, context, message, heightDidChange in
         let interactions = ChatInteraction(chatLocation: .peer(context.peerId), context: context, isLogInteraction: true)
         let entry = ChatHistoryEntry.MessageEntry(message, .init(message), true, theme.bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
-        if let widget = message.media.first as? TelegramMediaWidget {
+        if LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never, let widget = message.media.first as? TelegramMediaWidget {
             return ChatHTMLRowItem(initialSize, interactions, context, entry, theme: theme, previewWidget: widget, heightDidChange: heightDidChange)
         }
         return ChatRowItem.item(initialSize, from: entry, interaction: interactions, theme: theme)
@@ -228,22 +240,21 @@ extension MediaAnimatedStickerView: @retroactive BrowserStickerView {
 private func presentBrowserInvoice(context: any AccountContextProtocol, invoice: TelegramMediaInvoice, slug: String, window: Window, analyticsContext: AnalyticsContext, completion: @escaping (String) -> Void) {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
     let lifetime = origin.beginPresentation()
-    let result = Atomic(value: "cancelled")
-    let update: (String) -> Void = { status in
-        _ = result.modify { current in current == "paid" ? current : status }
+    let deliverResult: (String) -> Void = { status in
+        let delivery = origin.beginPresentation()
+        defer { delivery.end() }
+        completion(status)
     }
     let controller: InputDataModalController
     if invoice.currency == XTR {
-        controller = Star_PurschaseInApp(context: context, invoice: invoice, source: .slug(slug), type: invoice.subscriptionPeriod != nil ? .botSubscription(invoice) : .bot, analyticsContext: origin, completion: { update($0.rawValue) })
+        controller = Star_PurschaseInApp(context: context, invoice: invoice, source: .slug(slug), type: invoice.subscriptionPeriod != nil ? .botSubscription(invoice) : .bot, analyticsContext: origin, completion: { deliverResult($0.rawValue) })
     } else {
-        controller = PaymentsCheckoutController(context: context, source: .slug(slug), invoice: invoice, analyticsContext: origin, completion: { update($0.rawValue) })
+        controller = PaymentsCheckoutController(context: context, source: .slug(slug), invoice: invoice, analyticsContext: origin, completion: { deliverResult($0.rawValue) })
     }
     let onDeinit = controller.onDeinit
     controller.onDeinit = {
-        let delivery = origin.beginPresentation()
-        defer { delivery.end(); lifetime.end() }
         onDeinit?()
-        completion(result.with { $0 })
+        lifetime.end()
     }
     showModal(with: controller, for: window)
 }

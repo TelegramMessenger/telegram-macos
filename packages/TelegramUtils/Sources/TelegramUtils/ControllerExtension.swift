@@ -118,6 +118,7 @@ open class EditableViewController<T: NSView, Context: AccountContextProtocol>: T
         didSet {
             if state != oldValue {
                 updateEditStateTitles()
+                stackedBar?.superview?.needsLayout = true
                 requestUpdateRightBar()
                 requestUpdateBackBar()
                 requestUpdateCenterBar()
@@ -189,7 +190,9 @@ open class EditableViewController<T: NSView, Context: AccountContextProtocol>: T
     }
 
     open func set(editable: Bool) {
-        editButton?.isHidden = !editable
+        if let editButton {
+            stackedBar?.set(hidden: !editable, for: editButton)
+        }
         stackedBar?.isEnabled = editable
     }
 

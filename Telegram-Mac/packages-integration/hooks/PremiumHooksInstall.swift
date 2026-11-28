@@ -7,6 +7,7 @@ import TelegramCore
 import SwiftSignalKit
 import PremiumUI
 import TelegramMediaPlayer
+import TelegramMedia
 
 func installPremiumUIHooks() {
     var hooks = PremiumHooks(openChat: { context, peerId, action in
@@ -50,7 +51,7 @@ func installPremiumUIHooks() {
         guard let context = context as? AccountContext else {
             return .complete()
         }
-        return preloadVideoResource(postbox: context.account.postbox, userLocation: .other, userContentType: .init(file: video), resourceReference: .standalone(resource: video.resource), duration: 3.0)
+        return preloadVideoPrefix(postbox: context.account.postbox, userLocation: .other, userContentType: .init(file: video), resourceReference: .standalone(resource: video.resource), duration: 3.0)
     }, openLink: { context, url, openInfo in
         guard let context = context as? AccountContext else {
             return

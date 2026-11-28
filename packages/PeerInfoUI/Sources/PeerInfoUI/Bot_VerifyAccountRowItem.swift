@@ -67,7 +67,7 @@ private final class Bot_VerifyAccountRowView : GeneralRowView {
             layer?.cornerRadius = 13
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -111,7 +111,7 @@ private final class Bot_VerifyAccountRowView : GeneralRowView {
         addSubview(peerView)
     }
     
-     required init?(coder: NSCoder) {
+     required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

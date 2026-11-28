@@ -3,8 +3,39 @@ import TelegramCore
 import WidgetSandbox
 import Postbox
 @testable import HTMLBubbles
+@testable import LockdownMode
 
-final class WidgetDataTests: XCTestCase {
+final class WidgetDataTests: NovaTestCase {
+    func testNeverStopsMessageProfilePreviewAndHTMLWidgetHosts() {
+        let suite = "WidgetDataTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        LockdownMode.defaults = defaults
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            LockdownMode.defaults = .standard
+        }
+        let message = HTMLBubbleState(html: "<p>Message</p>", outgoing: false)
+        message.isWidgetMessage = true
+        let profile = HTMLBubbleState(html: "<p>Profile</p>", outgoing: false)
+        profile.isProfilePage = true
+        profile.isWidgetMessage = true
+        let preview = HTMLBubbleState(html: "<p>Preview</p>", outgoing: true)
+        preview.widgetPreview = true
+        let html = HTMLBubbleState(html: "<div class='widget'>HTML</div>", outgoing: false)
+        let document = HTMLBubbleState(html: "<p>Document</p>", outgoing: false)
+        let widgets = [message, profile, preview, html]
+        XCTAssertTrue(widgets.allSatisfy { !$0.widgetStopped })
+        LockdownMode.isEnabled = true
+        LockdownMode.setRule(.never, for: .miniApps)
+        XCTAssertTrue(widgets.allSatisfy { $0.widgetStopped })
+        XCTAssertFalse(document.widgetStopped)
+        LockdownMode.setRule(.ask, for: .miniApps)
+        XCTAssertTrue(widgets.allSatisfy { !$0.widgetStopped })
+        LockdownMode.setRule(.never, for: .miniApps)
+        LockdownMode.isEnabled = false
+        XCTAssertTrue(widgets.allSatisfy { !$0.widgetStopped })
+    }
+
     func testForwardNeverReceivesChatData() {
         let widget = TelegramMediaWidget(width: 300, height: 120, payload: Data(), isCopy: true, chatData: Data("private".utf8), publicData: Data("public".utf8))
         XCTAssertEqual(HTMLWidgetStore.data(widget), WidgetData(chatData: nil, publicData: "public"))

@@ -148,6 +148,7 @@ private final class VoiceView : View, MediaView {
     private var progressValue: Double = 0
     
     func set(media: TelegramMediaFile, isIncoming: Bool, context: any AccountContextProtocol) {
+        guard lockdownFileRule(media, scope: .extended) != .never else { return }
         
         let activityColor = theme.chat.activityForeground(false, true)
         let activityBackground = theme.chat.activityBackground(false, true)
@@ -199,7 +200,7 @@ private final class VoiceView : View, MediaView {
 
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -317,6 +318,7 @@ private final class VideoView : View, MediaView {
     private var progressValue: Double = 0
     
     func set(media: TelegramMediaFile, message: Message, isIncoming: Bool, context: any AccountContextProtocol) {
+        guard lockdownFileRule(media, scope: .extended) != .never else { return }
         
         let activityColor = theme.chat.activityForeground(false, true)
         let activityBackground = theme.chat.activityBackground(false, true)
@@ -340,8 +342,9 @@ private final class VideoView : View, MediaView {
         playerView.set(arguments: arguments)
         
         let dataSignal = context.account.postbox.mediaBox.resourceData(media.resource) |> deliverOnResourceQueue |> map { resource -> AVGifData? in
+            guard lockdownFileRule(media, scope: .extended) != .never else { return nil }
             if resource.complete {
-                return AVGifData.dataFrom(resource.path)
+                return AVGifData.dataFrom(resource.storagePath)
             } else if let resource = media.resource as? LocalFileReferenceMediaResource {
                 return AVGifData.dataFrom(resource.localFilePath)
             } else {
@@ -350,7 +353,7 @@ private final class VideoView : View, MediaView {
         } |> deliverOnMainQueue
         
         self.statusDisposable.set(dataSignal.start(next: { [weak self] data in
-            self?.playerView.set(data: data)
+            self?.playerView.set(data: lockdownFileRule(media, scope: .extended) != .never ? data : nil)
         }))
         
         hood.backgroundColor = .clear
@@ -373,7 +376,7 @@ private final class VideoView : View, MediaView {
 
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -490,7 +493,9 @@ public final class SingleTimeMediaViewer : ModalViewController {
             self?.genericView.stopAndClose()
         }, for: .Click)
         
-        _ = context.engine.messages.markMessageContentAsConsumedInteractively(messageId: message.id).start()
+        if (message.anyMedia as? TelegramMediaFile).map({ lockdownFileRule($0, scope: .extended) != .never }) ?? true {
+            _ = context.engine.messages.markMessageContentAsConsumedInteractively(messageId: message.id).start()
+        }
 
         readyOnce()
     }
@@ -510,7 +515,15 @@ public final class SingleTimeMediaViewer : ModalViewController {
     }
     
     public static func show(context: any AccountContextProtocol, message: Message) {
-        showModal(with: SingleTimeMediaViewer(context: context, message: message), for: context.window, animationType: .animateBackground)
+        if let file = message.anyMedia as? TelegramMediaFile {
+            confirmLockdownFileAction(file, for: context.window, scope: .extended, title: "Open Risky File?", information: "This media may contain unsafe content. Open it only if you trust the sender.", action: "Open File") { confirmed in //TODOLANG
+                if confirmed {
+                    showModal(with: SingleTimeMediaViewer(context: context, message: message), for: context.window, animationType: .animateBackground)
+                }
+            }
+        } else {
+            showModal(with: SingleTimeMediaViewer(context: context, message: message), for: context.window, animationType: .animateBackground)
+        }
     }
 }
 

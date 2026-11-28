@@ -79,7 +79,7 @@ public final class ChatSwipeToReplyView : View {
         progressLayer.path = ringPath(progress: 0)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -195,7 +195,7 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
         public private(set) var id: UInt32
         public private(set) var shim: Bool
         public let view: View
-        fileprivate var messageId: MessageId?
+        fileprivate(set) var messageId: MessageId?
         fileprivate weak var context: (any AccountContextProtocol)?
         fileprivate var layout: FoldingTextLayout?
         var nativeView: FoldingTextView? { view as? FoldingTextView }
@@ -305,36 +305,17 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
     var debugHasLegacyAdminBadge: Bool { adminBadge != nil }
     #endif
 
-    private final class RightToolTip: NSObject, NSViewToolTipOwner {
-        weak var item: ChatRowItem?
-        private weak var view: NSView?
-        private var tag: NSView.ToolTipTag?
-        private var rect: NSRect = .zero
-
-        func update(_ view: NSView, rect: NSRect, force: Bool) {
-            if !force, self.view === view, self.rect == rect, tag != nil { return }
-            remove()
-            guard !rect.isEmpty else { return }
-            self.view = view
-            self.rect = rect
-            tag = view.addToolTip(rect, owner: self, userData: nil)
-        }
-
-        func remove() {
-            if let tag, let view { view.removeToolTip(tag) }
-            tag = nil
-            view = nil
-            rect = .zero
-        }
-
-        func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
-            guard let item else { return "" }
-            return item.tooltipCountdownText() ?? item.fullDate ?? ""
-        }
-    }
-    private var rightToolTip: RightToolTip?
-
     private var avatar:ChatAvatarView?
+
+    public override func accessibilityChildren() -> [Any]? {
+        guard let children = super.accessibilityChildren(), let avatar, let index = children.firstIndex(where: { ($0 as AnyObject) === avatar }), index > 0 else {
+            return super.accessibilityChildren()
+        }
+        var ordered = children
+        ordered.remove(at: index)
+        ordered.insert(avatar, at: 0)
+        return ordered
+    }
     public private(set) var contentView:View = View()
     private var replyView:ChatAccessoryView?
     private var replyNode: ChatLayerControlNode?
@@ -351,6 +332,7 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
     public private(set) var captionShimmerViews: [CaptionShimmerView] = []
     
     private var shareView:ImageButton?
+    private var sideActionView: ChatSideActionButton?
     private var shareVisibleForCurrentItem: Bool = false
     private var reactionsView:ChatReactionsView?
     private var spareReactionsView: ChatReactionsView?
@@ -362,6 +344,7 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
     
     
     private var adminBadge: TextView?
+    private var adminBadgeTextMotion: MemberTagTextMotion?
     private var adminBadgeBg: View?
     private var boostBadge: InteractiveTextView?
     private var ephemeralBadgeView: InteractiveTextView?
@@ -451,6 +434,10 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
         }
     }
     
+    public func rightViewFrame(in target: NSView) -> NSRect {
+        return target.convert(rightView.frame, from: rowView)
+    }
+
     private var shouldHostRight: Bool {
         return !ChatRowView.usesLegacyRowChrome && rightView.canHostContent
     }
@@ -463,17 +450,13 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
                 rightView.removeFromSuperview()
             }
             rightView.hostContent(in: rowLayer)
-            let toolTip = rightToolTip ?? RightToolTip()
-            rightToolTip = toolTip
-            toolTip.item = item
             if !wasHosted {
                 let frame = rightFrame(item)
                 rightView.updateHostedFrame(frame, transition: .immediate)
                 rightView.updateLayout(size: frame.size, transition: .immediate)
-                toolTip.update(rowView, rect: frame, force: false)
             }
+            rightView.updateTooltipRegions(in: rowView, frame: rightView.frame)
         } else if rightView.isContentHosted {
-            rightToolTip?.remove()
             rightView.restoreContent()
             rowView.addSubview(rightView, positioned: .above, relativeTo: contentView)
             rightView.frame = rightFrame(item)
@@ -577,6 +560,10 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
             if selectingMode {
                 if selectingView == nil {
                     selectingView = SelectingControl(unselectedImage: item.presentation.chat_toggle_unselected, selectedImage: item.presentation.chat_toggle_selected, selected: item.isSelectedMessage)
+                    selectingView?.setAccessibilityLabel(strings().voiceOverCommonSelect)
+                    selectingView?.accessibilityPress = { [weak self] in
+                        return (self?.item as? ChatRowItem)?.accessibilityPerformPress() ?? false
+                    }
                     selectingView?.setFrameOrigin(NSMakePoint(frame.width, selectingPoint(item).y))
                     super.addSubview(selectingView!)
                     
@@ -617,7 +604,7 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
         return false
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -905,7 +892,6 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
             let layer = SimpleLayer()
             layer.anchorPoint = .zero
             layer.masksToBounds = true
-            layer.isOpaque = true
             layer.edgeAntialiasingMask = []
             if #available(macOS 10.15, *) {
                 layer.cornerCurve = .continuous
@@ -1020,7 +1006,12 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
     
     public func rightFrame(_ item: ChatRowItem) -> NSRect {
         if let cached = _cachedRightFrame { return cached }
-        let result = ChatRowGeometry.timestampFrame(.init(item: item, rowWidth: frame.width, bubbleFrame: bubbleFrame(item), contentFrame: cachedContentFrame(item)))
+        var result = ChatRowGeometry.timestampFrame(.init(item: item, rowWidth: frame.width, bubbleFrame: bubbleFrame(item), contentFrame: cachedContentFrame(item)))
+        if !item.isBubbled, item.chatInteraction.assistantLayout, let author = item.authorText {
+            let name = namePoint(item)
+            result.origin.x = name.x + author.layoutSize.width + item.statusSize + 6
+            result.origin.y = name.y + floor((author.layoutSize.height - result.height) / 2)
+        }
         _cachedRightFrame = result
         return result
     }
@@ -1121,7 +1112,74 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
     }
     
     public func namePoint(_ item: ChatRowItem) -> NSPoint {
-        return ChatRowGeometry.authorPoint(.init(item: item, contentFrame: cachedContentFrame(item))).offsetBy(dx: item.authorVerificationInset, dy: 0)
+        var point = ChatRowGeometry.authorPoint(.init(item: item, contentFrame: cachedContentFrame(item))).offsetBy(dx: item.authorVerificationInset, dy: 0)
+        point.x += item.inlineAvatarsWidth
+        return point
+    }
+
+    private var inlineAvatars: [AvatarControl] = []
+
+    func thinkingAvatarFrames() -> [PeerId: NSRect] {
+        return [:]
+    }
+
+    private func revealAuthor(_ item: ChatRowItem, from frames: [PeerId: NSRect]) {
+        (rowView as? ChatLayerRowView)?.revealSenderName()
+        for (index, avatar) in inlineAvatars.enumerated() where index < item.inlineAvatarPeers.count {
+            guard let layer = avatar.layer else {
+                continue
+            }
+            if let from = frames[item.inlineAvatarPeers[index].id] {
+                let offset = NSMakePoint(from.minX - avatar.frame.minX, from.minY - avatar.frame.minY)
+                if offset != .zero {
+                    layer.animatePosition(from: offset, to: .zero, duration: 0.4, timingFunction: .spring, additive: true)
+                }
+            } else {
+                layer.animateAlpha(from: 0, to: 1, duration: 0.2)
+                layer.animateScaleSpring(from: 0.4, to: 1, duration: 0.45, bounce: true)
+            }
+        }
+    }
+
+    private func inlineAvatarFrames(_ item: ChatRowItem) -> [NSRect] {
+        let size = ChatRowItem.inlineAvatarSize
+        let name = namePoint(item)
+        let height = item.authorText?.layoutSize.height ?? size
+        let start = name.x - item.inlineAvatarsWidth
+        return item.inlineAvatarPeers.indices.map { index in
+            NSRect(x: start + CGFloat(index) * ChatRowItem.inlineAvatarStep, y: name.y + floor((height - size) / 2), width: size, height: size)
+        }
+    }
+
+    private func fillInlineAvatars(_ item: ChatRowItem) {
+        let peers = item.inlineAvatarPeers
+        while inlineAvatars.count > peers.count {
+            inlineAvatars.removeLast().removeFromSuperview()
+        }
+        while inlineAvatars.count < peers.count {
+            let avatar = AvatarControl(font: .avatar(8))
+            avatar.userInteractionEnabled = false
+            avatar.wantsLayer = true
+            let position = inlineAvatars.count
+            avatar.set(handler: { [weak self] _ in
+                guard let item = self?.item as? ChatRowItem, item.showsAuthor, position < item.inlineAvatarPeers.count else {
+                    return
+                }
+                item.openAuthor(item.inlineAvatarPeers[position].id)
+            }, for: .Click)
+            rowView.addSubview(avatar)
+            inlineAvatars.append(avatar)
+        }
+        let frames = inlineAvatarFrames(item)
+        for (index, avatar) in inlineAvatars.enumerated() {
+            avatar.userInteractionEnabled = item.showsAuthor
+            avatar.frame = frames[index]
+            avatar.layer?.zPosition = CGFloat(10 - index)
+            avatar.layer?.cornerRadius = ChatRowItem.inlineAvatarSize / 2
+            avatar.layer?.borderWidth = index == 0 ? 0 : 1.5
+            avatar.layer?.borderColor = item.presentation.chatBackground.cgColor
+            avatar.setPeer(account: item.context.account, peer: peers[index], message: nil)
+        }
     }
 
     public func ephemeralBadgePoint(_ item: ChatRowItem) -> NSPoint {
@@ -1173,11 +1231,8 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
             offset += boostBadge.layoutSize.width
         }
         
-        var point = NSMakePoint( item.isBubbled ? bubbleFrame.maxX - item.bubbleContentInset - offset : namePoint.x + 6 + authorText.layoutSize.width, item.defaultContentTopOffset + 1)
-        
-        if !item.isBubbled {
-            point.x += max(0, item.statusSize - 2)
-        }
+        var point = NSMakePoint(item.isBubbled ? bubbleFrame.maxX - item.bubbleContentInset - offset : namePoint.x + authorText.layoutSize.width + ChatRowGeometry.listAdminBadgeSpacing(statusWidth: item.statusSize), item.defaultContentTopOffset + 1)
+
         if !item.isBubbled, let boostBadge = item.boostBadge {
             point.x += boostBadge.layoutSize.width
         }
@@ -1194,7 +1249,7 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
     public func adminBadgeBgRect(_ item: ChatRowItem) -> NSRect {
         guard let badgeLayout = item.adminBadge else { return .zero }
         let badgeOrigin = adminBadgePoint(item)
-        let padding = NSEdgeInsets(top: 1, left: 1, bottom: 1, right: 4)
+        let padding = ChatRowGeometry.adminBadgePadding
         return NSMakeRect(badgeOrigin.x - padding.left, badgeOrigin.y - padding.top, badgeLayout.layoutSize.width + padding.left + padding.right, badgeLayout.layoutSize.height + padding.top + padding.bottom)
     }
     public func boostBadgePoint(_ item: ChatRowItem) -> NSPoint {
@@ -1610,7 +1665,7 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
                 statusControl = nil
             }
             let layer = item.statusLayer(scene.statusNode?.layer as? PremiumStatusLayer, animated: animated)
-            scene.updateStatus(layer, origin: statusPoint(item), animated: animated, action: { [weak item] in
+            scene.updateStatus(layer, label: item.peer.flatMap { PremiumStatusControl.accessibilityLabel($0, left: false) }, origin: statusPoint(item), animated: animated, action: { [weak item] in
                 item?.openInfo()
             })
             return
@@ -1933,6 +1988,39 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
 
     }
     
+    private func fillSideAction(_ item: ChatRowItem, animated: Bool) {
+        guard let action = item.sideAction else {
+            if let view = sideActionView {
+                sideActionView = nil
+                performSubviewRemoval(view, animated: animated, scale: true)
+            }
+            return
+        }
+        let view: ChatSideActionButton
+        if let current = sideActionView {
+            view = current
+        } else {
+            view = ChatSideActionButton(frame: CGRect(origin: sideActionPoint(item), size: ChatSideActionButton.size(action)))
+            rowView.addSubview(view)
+            sideActionView = view
+            if animated {
+                view.layer?.animateScaleSpring(from: 0.2, to: 1, duration: 0.3)
+            }
+        }
+        view.update(action)
+        view.setFrameOrigin(sideActionPoint(item))
+    }
+
+    private func sideActionPoint(_ item: ChatRowItem) -> NSPoint {
+        let size = item.sideAction.map(ChatSideActionButton.size) ?? .zero
+        let y = frame.height - size.height - 6
+        if item.isBubbled {
+            let bubbleFrame = self.bubbleFrame(item)
+            return NSMakePoint(item.isIncoming ? bubbleFrame.minX : bubbleFrame.maxX - size.width, y)
+        }
+        return NSMakePoint(self.contentFrame(item).minX, y)
+    }
+
     public func fillShareView(_ item:ChatRowItem, animated: Bool) -> Void {
         let shouldShow = item.shareVisible || item.hasSource
         shareVisibleForCurrentItem = shouldShow
@@ -2037,6 +2125,10 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
     
     
     public func fillName(_ item:ChatRowItem, animated: Bool) -> Void {
+        let animateTagText = animated && item.chatInteraction.isMemberTagPreview
+        if item.adminBadge == nil || usesAdminBadgeNode(item) {
+            adminBadgeTextMotion = nil
+        }
         if let author = item.authorText {
             if item.isBubbled && !item.hasBubble {
                 (rowView as? ChatLayerRowView)?.updateSenderName(nil, toolTip: nil, frame: .zero, animated: animated)
@@ -2083,6 +2175,7 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
                         item?.boost(morphSource: { [weak self] in self?.boostBadge })
                     }, for: .Click)
                     self.boostBadge?.set(text: boostBadge, context: item.context)
+                    self.boostBadge?.setAccessibilityLabel(item.message?.boostAttribute.map { strings().voiceOverMessageBoostCountOther(Int($0.count)) })
                 } else {
                     if let view = boostBadge {
                         performSubviewRemoval(view, animated: animated, scale: true)
@@ -2095,7 +2188,13 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
                         self.adminBadge?.isSelectable = false
                         rowView.addSubview(self.adminBadge!)
                     }
+                    let previousText = self.adminBadge?.textLayout?.attributedString.string
                     self.adminBadge?.update(adminBadge)
+                    if let badge = self.adminBadge, (animateTagText && previousText != adminBadge.attributedString.string) || adminBadgeTextMotion != nil {
+                        let motion = adminBadgeTextMotion ?? MemberTagTextMotion()
+                        adminBadgeTextMotion = motion
+                        motion.update(adminBadge, previousText: previousText, source: badge.drawingLayer, animated: animateTagText)
+                    }
                     self.adminBadge?.removeAllHandlers()
                     if item.adminBadgeAuthorId == nil { self.adminBadge?.controlState = .Normal }
                     self.adminBadge?.scaleOnClick = item.adminBadgeAuthorId != nil
@@ -2131,7 +2230,7 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
                     }
                 }
                 if usesAdminBadgeNode(item) {
-                    (rowView as? ChatLayerRowView)?.updateAdminBadge(item.adminBadge, origin: adminBadgePoint(item), background: item.adminBadgeIsRank ? item.adminBadgeColor : nil, backgroundFrame: adminBadgeBgRect(item), interactive: item.adminBadgeAuthorId != nil, animated: animated, action: { [weak item, weak self] in
+                    (rowView as? ChatLayerRowView)?.updateAdminBadge(item.adminBadge, origin: adminBadgePoint(item), background: item.adminBadgeIsRank ? item.adminBadgeColor : nil, backgroundFrame: adminBadgeBgRect(item), interactive: item.adminBadgeAuthorId != nil, animated: animated, animateText: animateTagText, action: { [weak item, weak self] in
                         guard let self else { return }
                         item?.adminBadgeInteraction(self.rowView)
                     })
@@ -2501,6 +2600,7 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
         }
         
         let animated = animated && item.presentation.bubbled == previousItem?.presentation.bubbled
+            && (!item.chatInteraction.isMemberTagPreview || (window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !item.context.isLite(.animations)))
         
         
         if previousItem?.message?.id != item.message?.id {
@@ -2513,11 +2613,22 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
         
         updateSelectingState(selectingMode:item.chatInteraction.presentation.selectionState != nil, item: item, needUpdateColors: false)
         
-        bindStep("right") { rightView.set(item:item, animated:animated) }
+        bindStep("right") {
+            rightView.set(item:item, animated:animated)
+            rightView.updateTextScale(rowView.backingScaleFactor)
+        }
         bindStep("rightHosting") { updateRightHosting(item) }
         bindStep("topicLink") { fillTopicLink(item, animated: animated) }
         bindStep("reply") { fillReply(item, animated: animated) }
-        bindStep("name") { fillName(item, animated: animated) }
+        bindStep("name") {
+            let revealsAuthor = item.showsAuthor && previousItem?.stableId == item.stableId && (previousItem as? ChatMessageItem)?.thinkingLine != nil && window != nil
+            let handoff = revealsAuthor ? thinkingAvatarFrames() : [:]
+            fillName(item, animated: animated)
+            fillInlineAvatars(item)
+            if revealsAuthor {
+                revealAuthor(item, from: handoff)
+            }
+        }
         bindStep("forward") { fillForward(item, animated: animated) }
         bindStep("forwardHeader") { fillForwardHeader(item, animated: animated) }
         bindStep("forwardLine") { fillForwardLine(item, animated: animated) }
@@ -2525,6 +2636,7 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
         bindStep("status") { fillStatus(item, animated: animated) }
         bindStep("psaButton") { fillPsaButton(item, animated: animated) }
         bindStep("shareView") { fillShareView(item, animated: animated) }
+        bindStep("sideAction") { fillSideAction(item, animated: animated) }
         bindStep("reactions") { fillReactions(item, animated: animated) }
         bindStep("replyMarkup") { fillReplyMarkup(item, animated: animated) }
         bindStep("caption") { fillCaption(item, animated: animated) }
@@ -2615,10 +2727,13 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
             let frame = rightFrame(item)
             rightView.updateHostedFrame(frame, transition: transition)
             rightView.updateLayout(size: frame.size, transition: transition)
-            rightToolTip?.update(rowView, rect: frame, force: false)
+            rightView.updateTooltipRegions(in: rowView, frame: frame)
         }
 
         (rowView as? ChatLayerRowView)?.layoutSenderName(origin: namePoint(item), transition: transition)
+        for (avatar, rect) in zip(inlineAvatars, inlineAvatarFrames(item)) {
+            transition.updateFrame(view: avatar, frame: rect)
+        }
         if let view = ephemeralBadgeView, let badge = item.guestChatBadge {
             transition.updateFrame(view: view, frame: CGRect(origin: ephemeralBadgePoint(item), size: badge.layoutSize))
         }
@@ -2730,6 +2845,9 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
         if let view = shareView {
             transition.updateFrame(view: view, frame: CGRect(origin: shareViewPoint(item), size: view.frame.size))
         }
+        if let view = sideActionView {
+            transition.updateFrame(view: view, frame: CGRect(origin: sideActionPoint(item), size: view.frame.size))
+        }
         
         if let view = reactionsView {
             transition.updateFrame(view: view, frame: reactionsRect(item))
@@ -2832,8 +2950,23 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
         return contentView.convert(point, from: nil)
     }
     
+    private func updateHostedChromeScale() {
+        guard let window else { return }
+        let scale = window.backingScaleFactor
+        if rightView.isContentHosted {
+            rightView.updateTextScale(scale)
+        }
+        replyHost?.layerHostScaleDidChange(scale)
+    }
+
+    public override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        updateHostedChromeScale()
+    }
+
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        updateHostedChromeScale()
         updateInteractionObserver(window == nil ? nil : (item as? ChatRowItem)?.chatInteraction)
         if window != nil {
             replyHost?.imageLayer?.hostDidMoveToWindow()

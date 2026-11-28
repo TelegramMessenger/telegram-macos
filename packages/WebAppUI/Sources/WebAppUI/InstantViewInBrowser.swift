@@ -1,4 +1,5 @@
 import Cocoa
+import WebKit
 import InstantPageUI
 import Foundation
 import TGUIKit
@@ -152,6 +153,7 @@ open class InstantViewInBrowser<Context: AccountContextProtocol> : TelegramGener
         }))
         
         update()
+        MiniAppAgentBridge.register(self)
     }
     
     
@@ -248,3 +250,62 @@ open class InstantViewInBrowser<Context: AccountContextProtocol> : TelegramGener
 
 }
 
+
+extension InstantViewInBrowser: MiniAppAgentPage {
+    var agentWebView: WKWebView? {
+        return nil
+    }
+
+    var agentView: NSView? {
+        return isLoaded() ? view : nil
+    }
+
+    private var agentPage: InstantPageViewController? {
+        return navigation.controller as? InstantPageViewController
+    }
+
+    private var articleTitle: String? {
+        let blocks = agentPage?.instantPage?.blocks ?? []
+        for block in blocks {
+            if case let .title(text) = block {
+                let value = text.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
+                return value.isEmpty ? nil : value
+            }
+        }
+        return nil
+    }
+
+    func agentInfo(id: Int) -> MiniAppAgentInfo {
+        let title = articleTitle ?? stateValue.with { $0.title }
+        return MiniAppAgentInfo(id: id, kind: "instant_view", title: title.isEmpty ? defaultBarTitle : title, url: agentPage?.url ?? "", bot: nil, botId: nil, mainButton: nil, secondaryButton: nil, hasBackButton: navigation.stackCount > 1, hasSettings: false, isFront: MiniAppAgentBridge.isFront(isLoaded() ? view : nil))
+    }
+
+    func agentPress(_ control: MiniAppAgentControl) -> Bool {
+        if control == .close {
+            browser.close(confirm: false)
+            return true
+        }
+        guard control == .back, navigation.stackCount > 1 else {
+            return false
+        }
+        backButtonPressed()
+        return true
+    }
+
+    func agentText(limit: Int) -> String? {
+        guard let controller = agentPage else {
+            return nil
+        }
+        let instantPage = controller.instantPage ?? {
+            if case let .Loaded(content) = controller.webPage.content {
+                return content.instantPage?._parse()
+            }
+            return nil
+        }()
+        guard let instantPage else {
+            return nil
+        }
+        let text = InstantPageAgentText.text(instantPage, title: controller.defaultBarTitle)
+        return text.count > limit ? String(text.prefix(limit)) : text
+    }
+}

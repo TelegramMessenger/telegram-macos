@@ -9,13 +9,13 @@ let package = Package(
         .library(name: "ComponentsUI", targets: ["ComponentsUI"]),
     ],
     dependencies: [
-        .package(name: "TGUIKit", path: "../TGUIKit"),
+        .package(name: "SharedCore", path: "../SharedCore"),
     ],
     targets: [
         .target(
             name: "ComponentsUI",
             dependencies: [
-                .product(name: "TGUIKit", package: "TGUIKit"),
+                .product(name: "SharedCore", package: "SharedCore"),
             ],
             path: "Sources/ComponentsUI"),
     ]

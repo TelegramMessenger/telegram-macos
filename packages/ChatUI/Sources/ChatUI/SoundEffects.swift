@@ -7,16 +7,10 @@ import TelegramTheme
 #endif
 
 public enum SoundEffect {
-    case quizCorrect
-    case quizIncorrect
     case confetti
     case sent
     public var name: String {
         switch self {
-        case .quizCorrect:
-            return "quiz-correct"
-        case .quizIncorrect:
-            return "quiz-incorrect"
         case .confetti:
             return "confetti"
         case .sent:
@@ -25,7 +19,7 @@ public enum SoundEffect {
     }
     public var ext: String {
         switch self {
-        case .quizCorrect, .quizIncorrect, .confetti, .sent:
+        case .confetti, .sent:
             return "mp3"
         }
     }

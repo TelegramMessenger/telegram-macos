@@ -90,12 +90,7 @@ public class ProgressIndicator : Control {
     }
     
 
-    override public func draw(_ layer: CALayer, in ctx: CGContext) {
-        super.draw(layer, in: ctx)
-
-    }
-
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

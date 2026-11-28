@@ -247,6 +247,23 @@ open class GeneralRowItem: TableRowItem {
 
     
     public struct Theme : Equatable {
+        public struct CardLayout: Equatable {
+            public let maxWidth: CGFloat
+            public let horizontalInset: CGFloat
+            public let cornerRadius: CGFloat
+
+            public init(maxWidth: CGFloat, horizontalInset: CGFloat, cornerRadius: CGFloat) {
+                self.maxWidth = maxWidth
+                self.horizontalInset = horizontalInset
+                self.cornerRadius = cornerRadius
+            }
+
+            public func width(for width: CGFloat) -> CGFloat {
+                return max(0, min(maxWidth, width - horizontalInset * 2))
+            }
+        }
+
+        public let cardLayout: CardLayout?
         public let backgroundColor: NSColor
         public let grayBackground: NSColor
         public let grayForeground: NSColor
@@ -303,7 +320,9 @@ open class GeneralRowItem: TableRowItem {
              appearance: NSAppearance = theme.colors.appearance,
              switchAppearance: SwitchViewAppearance? = nil,
              unselectedImage: CGImage = theme.icons.chatToggleUnselected,
-             selectedImage: CGImage = theme.icons.chatToggleSelected) {
+             selectedImage: CGImage = theme.icons.chatToggleSelected,
+             cardLayout: CardLayout? = nil) {
+            self.cardLayout = cardLayout
             
             
             self.backgroundColor = backgroundColor
@@ -369,6 +388,7 @@ open class GeneralRowItem: TableRowItem {
 
     
     public let customTheme: Theme?
+    public private(set) var cardLayout: Theme.CardLayout?
 
     open override var backdorColor: NSColor {
         return customTheme?.backgroundColor ?? super.backdorColor
@@ -391,6 +411,7 @@ open class GeneralRowItem: TableRowItem {
         self._inset = inset
         self.containable = containable
         self.customTheme = customTheme
+        self.cardLayout = customTheme?.cardLayout
         self._ignoreAtInitialization = ignoreAtInitialization
         if let backgroundColor = backgroundColor {
             self.backgroundColor = backgroundColor
@@ -433,11 +454,29 @@ open class GeneralRowItem: TableRowItem {
     }
     
     
+    public func setCardLayout(_ layout: Theme.CardLayout) {
+        let previousWidth = blockWidth
+        cardLayout = layout
+        if blockWidth != previousWidth {
+            _ = makeSize(width)
+        }
+    }
+
+    public var cardCorners: GeneralViewItemCorners {
+        if cardLayout != nil, case let .modern(position, _) = viewType {
+            return position.corners
+        }
+        return viewType.corners
+    }
+
     open var blockWidth: CGFloat {
         switch self.viewType {
         case .legacy:
             return self.width - self.inset.left - self.inset.right
         case .modern:
+            if let card = cardLayout {
+                return card.width(for: width)
+            }
             if fullSize {
                 return self.width - self.inset.left - self.inset.right
             } else {

@@ -145,7 +145,7 @@ private final class EventLogTitleBarView: TitledBarView {
     }
 
     required init(frame frameRect: NSRect) { fatalError("init(frame:) has not been implemented") }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }
 
 private final class EmptyView : View {
@@ -173,7 +173,7 @@ private final class EmptyView : View {
         setFrameSize(NSMakeSize(250, imageView.frame.height + textView.frame.height + 15))
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -265,7 +265,7 @@ public class ChannelEventLogView : View {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

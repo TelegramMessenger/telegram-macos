@@ -2,6 +2,8 @@ import Foundation
 import XCTest
 import SwiftSignalKit
 
+__LOCKDOWN__
+
 typealias PeerId = Int64
 struct MessageId: Equatable { let peerId: PeerId; let id: Int }
 class Peer {
@@ -94,11 +96,15 @@ final class Manager {
     }
 }
 __STATE__
-extension DeleteState: Equatable { static func == (lhs: DeleteState, rhs: DeleteState) -> Bool { false } }
+extension DeleteState: Equatable {
+    static func == (lhs: DeleteState, rhs: DeleteState) -> Bool { false }
+    var text: String { "Delete" }
+}
 struct JoinedChats { let creatorChatIds: [PeerId]; let joinedChatIds: [PeerId]; let peers: [PeerId: EnginePeer] }
 struct Strings {
     var deleteGroupMessagesWarningTitle: String { "Warning" }
     var deleteGroupMessagesBan: String { "Ban" }
+    var supergroupDeleteRestrictionProceed: String { "Proceed" }
     func deleteGroupMessagesCommunityBanWarningOther(_ count: Int, _ name: String) -> String { "Warning" }
 }
 func strings() -> Strings { Strings() }
@@ -135,6 +141,10 @@ struct CommunityBanWarningItem {
 func verifyAlert(for window: Int, header: String, information: String, ok: String, successHandler: @escaping (Int) -> Void, onDeinit: @escaping () -> Void, headerItem: ModalAlertData.Header) {
     Probe.check?(); Probe.confirm = successHandler; Probe.dismiss = onDeinit; Probe.header = headerItem
 }
+func confirmLockdownDestructiveAction(for window: Int, scope: LockdownMode.Scope = .extended, title: String, information: String, action: String, completion: @escaping (Bool) -> Void) {
+    completion(LockdownMode.effectiveRule(for: .destructiveActions, scope: scope) != .never)
+}
+func alert(for window: Int, info: String) {}
 func DeleteGroupMessagesController(context: any AccountContextProtocol, channel: TelegramChannel, messages: [Message], allPeers: Set<PeerId>, reactionAuthor: PeerId? = nil, analyticsContext: AnalyticsContext? = nil, onComplete: @escaping () -> Void) -> Modal {
 __ADMISSION__
     let state = DeleteState(channel: channel, messages: messages, allPeers: allPeers, reactionAuthor: reactionAuthor)
@@ -148,6 +158,7 @@ __CONTROLLER_CONTEXT__
     let messageIds = messages.map { $0.id }
     let peerId = channel.id
     let messagesPeerId = channel.isMonoForum ? channel.linkedMonoforumId ?? channel.id : channel.id
+    let controllerTitle = "Delete"
 __SUBMIT__
     let modalController = Modal(controller)
 __MODALCONTROLLER_CONTEXT__
@@ -228,7 +239,7 @@ enum Probe {
 final class DeleteActionsTests: XCTestCase {
     var context: Context!
     var hub: Analytics { Analytics.shared }
-    override func setUp() { Probe.reset(); Analytics.shared = Analytics(); context = Context(); hub.policy.setOwner(context.engine.account); hub.policy.isEnabled = true }
+    override func setUp() { LockdownMode.defaults = UserDefaults(suiteName: "DeleteActionsTests-\(UUID().uuidString)")!; Probe.reset(); Analytics.shared = Analytics(); context = Context(); hub.policy.setOwner(context.engine.account); hub.policy.isEnabled = true }
     override func tearDown() { Probe.reset(); context = nil }
     func origin(_ privacy: AnalyticsPrivacy = .ordinary) -> AnalyticsContext { hub.captureContext(owner: context.engine.account, privacy: privacy) }
     func message(_ peerId: PeerId = 2, secret: Bool = false) -> Message { Message(id: MessageId(peerId: peerId, id: 7), containsSecretMedia: secret, peers: [peerId: TelegramChannel(peerId)]) }
@@ -364,6 +375,26 @@ final class DeleteActionsTests: XCTestCase {
         XCTAssertEqual(Probe.completions, 0); XCTAssertTrue(hub.policy.hasExclusions)
         finish(); XCTAssertFalse(hub.policy.hasExclusions)
         XCTAssertEqual(Probe.calls.map(\.0), ["reaction", "reactions"])
+    }
+
+    func testCommunityWarningRechecksNeverImmediatelyBeforeCommit() {
+        LockdownMode.isEnabled = true
+        let modal = open(origin(), reactionAuthor: nil)
+        modal.update { value in
+            var value = value
+            value.banFromCommunity = true
+            value.communityId = 4
+            value.communityCreatorChatIds = [5]
+            return value
+        }
+        _ = modal.content.validateData(0)
+        XCTAssertNotNil(Probe.confirm)
+        XCTAssertTrue(Probe.sinks.isEmpty)
+        LockdownMode.setRule(.never, for: .destructiveActions)
+        Probe.confirm?(0)
+        XCTAssertTrue(Probe.sinks.isEmpty)
+        XCTAssertEqual(Probe.completions, 0)
+        XCTAssertFalse(Probe.calls.contains { $0.0 == "community" })
     }
 
 }

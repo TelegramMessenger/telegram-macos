@@ -1,6 +1,12 @@
 import Cocoa
 
 struct ChatRowGeometry {
+    static let adminBadgePadding = NSEdgeInsets(top: 1, left: 1, bottom: 1, right: 4)
+
+    static func listAdminBadgeSpacing(statusWidth: CGFloat) -> CGFloat {
+        return 6 + max(0, statusWidth - 2)
+    }
+
     struct Bubble {
         let rowWidth: CGFloat
         let layoutFrame: NSRect

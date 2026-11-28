@@ -1,0 +1,77 @@
+#!/bin/bash
+set -euo pipefail
+
+SOURCE_APP="$1"
+ARCH="$2"
+DEST_APP="$3"
+
+case "$ARCH" in
+    arm64|x86_64) ;;
+    *) echo "usage: thin-app.sh <universal app> arm64|x86_64 <output app>" >&2; exit 1 ;;
+esac
+if [ ! -d "$SOURCE_APP" ] || [ -z "$DEST_APP" ]; then
+    echo "usage: thin-app.sh <universal app> arm64|x86_64 <output app>" >&2
+    exit 1
+fi
+
+verify_loading() {
+    if [ "$ARCH" = "x86_64" ]; then
+        python3 -I "$(dirname "$0")/verify-x86_64-loading.py" "$1"
+    fi
+}
+
+if [ "${TELEGRAM_VERIFIED_SOURCE_APP:-}" != "$SOURCE_APP" ]; then
+    verify_loading "$SOURCE_APP"
+fi
+rm -rf "${DEST_APP:?}"
+ditto --arch "$ARCH" "$SOURCE_APP" "$DEST_APP"
+
+legacy_font="Contents/PlugIns/TelegramShare.appex/Contents/Resources/fonts/SFCompactRounded-Semibold.otf"
+if [ "$ARCH" = arm64 ]; then
+    rm -f "$DEST_APP/$legacy_font"
+    rmdir "$DEST_APP/$(dirname "$legacy_font")" 2>/dev/null || true
+fi
+
+source_files=$(mktemp)
+(cd "$SOURCE_APP" && find . -type f | sed 's#^\./##') > "$source_files"
+unexpected=""
+dropped=0
+while IFS= read -r file; do
+    [ -e "$DEST_APP/$file" ] && continue
+    case "$file" in
+        Contents/Frameworks/libswift*.dylib)
+            archs=$(lipo -archs "$SOURCE_APP/$file")
+            case " $archs " in
+                *" $ARCH "*) unexpected="$unexpected $file" ;;
+                *) dropped=$((dropped + 1)) ;;
+            esac
+            ;;
+        "$legacy_font")
+            [ "$ARCH" = arm64 ] || unexpected="$unexpected $file"
+            ;;
+        *) unexpected="$unexpected $file" ;;
+    esac
+done < "$source_files"
+rm -f "$source_files"
+if [ -n "$unexpected" ]; then
+    echo "thin-app: the $ARCH app lost files that only the x86_64 Swift runtime may lose:$unexpected" >&2
+    exit 1
+fi
+
+mismatched=$(find "$DEST_APP" -type f -print0 | xargs -0 -n 1 sh -c '
+    archs=$(lipo -archs "$1" 2>/dev/null) || exit 0
+    [ "$archs" = "'"$ARCH"'" ] || echo "$1 ($archs)"
+' sh)
+if [ -n "$mismatched" ]; then
+    echo "thin-app: these files are not $ARCH only:" >&2
+    echo "$mismatched" >&2
+    exit 1
+fi
+
+executable=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$DEST_APP/Contents/Info.plist")
+if [ "$(lipo -archs "$DEST_APP/Contents/MacOS/$executable")" != "$ARCH" ]; then
+    echo "thin-app: $DEST_APP/Contents/MacOS/$executable is not $ARCH" >&2
+    exit 1
+fi
+verify_loading "$DEST_APP"
+echo "thin-app: $ARCH $(du -sk "$DEST_APP" | cut -f1) KB from $(du -sk "$SOURCE_APP" | cut -f1) KB, $dropped x86_64-only Swift runtime libraries left out"

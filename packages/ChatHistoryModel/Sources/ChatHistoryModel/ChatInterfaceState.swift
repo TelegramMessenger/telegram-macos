@@ -213,7 +213,11 @@ public final class ChatEditState : Equatable {
             }
             var attributes:[ChatTextInputAttribute] = []
             if let attribute = attribute {
-                attributes = chatTextAttributes(from: attribute)
+                let textRange = 0 ..< message.text.length
+                attributes = chatTextAttributes(from: attribute).compactMap { value in
+                    let range = value.range.clamped(to: textRange)
+                    return range.isEmpty ? nil : value.updateRange(range)
+                }
             }
             
             let newText = ChatTextInputState(inputText:message.text, selectionRange: message.text.length ..< message.text.length, attributes: attributes).makeAttributeString(addPreAsBlock: true)
@@ -574,7 +578,7 @@ public struct ChatInterfaceState: Codable, Equatable {
     }
 
     public func withoutEditMessage() -> ChatInterfaceState {
-        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: nil, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost)
+        return ChatInterfaceState(timestamp: self.timestamp, inputState: self.inputState, replyMessageId: self.replyMessageId, replyMessage: self.replyMessage, forwardMessageIds: self.forwardMessageIds, messageActionsState:self.messageActionsState, dismissedPinnedMessageId: self.dismissedPinnedMessageId, composeDisableUrlPreview: self.composeDisableUrlPreview, historyScrollState: self.historyScrollState, dismissedForceReplyId: self.dismissedForceReplyId, editState: nil, forwardMessages: self.forwardMessages, hideSendersName: self.hideSendersName, themeEditing: self.themeEditing, hideCaptions: self.hideCaptions, revealedSpoilers: self.revealedSpoilers, tempSenderName: self.tempSenderName,  linkBelowMessage: self.linkBelowMessage, largeMedia: self.largeMedia, messageEffect: self.messageEffect, suggestPost: self.suggestPost.flatMap { $0.mode == .new ? $0 : nil })
     }
 
     public func withUpdatedReplyMessageId(_ replyMessageId: EngineMessageReplySubject?) -> ChatInterfaceState {

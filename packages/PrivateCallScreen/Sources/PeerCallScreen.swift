@@ -22,6 +22,7 @@ public final class PeerCallScreen : ViewController {
     
     private let actionsDisposable = DisposableSet()
     private let audioLevelDisposable = MetaDisposable()
+    private let captionDisposable = MetaDisposable()
     private let peerDisposable = MetaDisposable()
     private let stateDisposable = MetaDisposable()
     
@@ -98,6 +99,12 @@ public final class PeerCallScreen : ViewController {
         }))
     }
     
+    public func setCaptionText(_ signal: Signal<String, NoError>) {
+        captionDisposable.set((signal |> deliverOnMainQueue).start(next: { [weak self] text in
+            self?.genericView.setCaptionText(text)
+        }))
+    }
+
     public func setState(_ signal: Signal<ExternalPeerCallState, NoError>) {
         stateDisposable.set((signal |> deliverOnMainQueue).start(next: { [weak self] external in
             
@@ -403,6 +410,8 @@ public final class PeerCallScreen : ViewController {
         genericView.updateLayout(size: self.frame.size, transition: transition)
         
         if state.externalState.canBeRemoved, self.onCompletion != nil {
+            genericView.setCaptionText("")
+            genericView.layoutSubtreeIfNeeded()
             closeAllModals(window: screen)
             let isFullScreen = screen.isFullScreen
             if isFullScreen {
@@ -512,6 +521,7 @@ public final class PeerCallScreen : ViewController {
     }
     
     deinit {
+        captionDisposable.dispose()
         if let occlusionObserver = self.occlusionObserver {
             NotificationCenter.default.removeObserver(occlusionObserver)
         }

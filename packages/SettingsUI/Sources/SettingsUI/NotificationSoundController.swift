@@ -186,7 +186,7 @@ func playNotificationTone(context: any AccountContextProtocol, sound: PeerMessag
     }
     _ = fileNameForNotificationSound(postbox: context.account.postbox, sound: sound, defaultSound: nil, list: list).start(next: { resource in
         if let resource = resource {
-            SoundEffectPlay.play(postbox: context.account.postbox, path: resourcePath(context.account.postbox, resource))
+            SoundEffectPlay.play(postbox: context.account.postbox, resource: resource)
         }
     })
 }

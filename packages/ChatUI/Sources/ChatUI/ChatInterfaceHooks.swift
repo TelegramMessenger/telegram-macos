@@ -31,6 +31,7 @@ public protocol ChatInterfaceController: ViewController {
 public enum ChatInterfaceInAppLink {
     case external(link: String, Bool)
     case followResolvedName(link: String, username: String, postId: Int32?, forceProfile: Bool, context: any AccountContextProtocol, action: ChatInitialAction?, callback: (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)
+    case botInvite(link: String)
     case joinchat(link: String, String, context: any AccountContextProtocol, callback: (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)
     case wallpaper(link: String, context: any AccountContextProtocol, preview: WallpaperPreview)
     case theme(link: String, context: any AccountContextProtocol, name: String)
@@ -52,6 +53,7 @@ public struct ChatInterfaceHooks {
     public let makeTopicIconFile: (String, Int32, Bool) -> TelegramMediaFile
     public let peerIsForum: (Peer) -> Bool
     public let urlPreviewInAppLink: (String, any AccountContextProtocol) -> ChatInterfaceInAppLink
+    public let newsFeedEnabled: (any AccountContextProtocol) -> Bool
 
     public init(freezeAlert: @escaping (any AccountContextProtocol) -> Void,
                 resolveUsername: @escaping (String, any AccountContextProtocol) -> Signal<Peer?, NoError>,
@@ -65,7 +67,8 @@ public struct ChatInterfaceHooks {
                 makeNewPollController: @escaping (ChatInteraction, Bool?) -> InputDataModalController,
                 makeTopicIconFile: @escaping (String, Int32, Bool) -> TelegramMediaFile,
                 peerIsForum: @escaping (Peer) -> Bool,
-                urlPreviewInAppLink: @escaping (String, any AccountContextProtocol) -> ChatInterfaceInAppLink) {
+                urlPreviewInAppLink: @escaping (String, any AccountContextProtocol) -> ChatInterfaceInAppLink,
+                newsFeedEnabled: @escaping (any AccountContextProtocol) -> Bool) {
         self.freezeAlert = freezeAlert
         self.resolveUsername = resolveUsername
         self.makeGroupCallPanelData = makeGroupCallPanelData
@@ -79,6 +82,7 @@ public struct ChatInterfaceHooks {
         self.makeTopicIconFile = makeTopicIconFile
         self.peerIsForum = peerIsForum
         self.urlPreviewInAppLink = urlPreviewInAppLink
+        self.newsFeedEnabled = newsFeedEnabled
     }
 
     private static var _shared: ChatInterfaceHooks?

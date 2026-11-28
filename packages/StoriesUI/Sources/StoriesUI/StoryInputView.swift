@@ -302,7 +302,7 @@ final class StoryLikeActionButton: Control {
     }
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -340,7 +340,7 @@ final class StoryReplyActionButton : View {
         self.layer?.masksToBounds = false
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     private var state: State?
@@ -629,7 +629,7 @@ final class StoryReplyActionButton : View {
         let signal: Signal<LottieAnimation?, NoError> = fileSignal
         |> filter { $0.complete }
         |> map { value -> Data? in
-            return try? Data(contentsOf: URL(fileURLWithPath: value.path))
+            return value.read()
         }
         |> filter {
             $0 != nil
@@ -686,8 +686,25 @@ final class StoryReplyActionButton : View {
 }
 
 final class StoryInputView : Control, StoryInput {
+
+    override var accessibilityDefaultLabel: String? {
+        return strings().messageContextReply1
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled, let children = super.accessibilityChildren() else {
+            return super.accessibilityChildren()
+        }
+        let frameOf: (Any) -> NSRect = { ($0 as? NSAccessibilityProtocol)?.accessibilityFrame() ?? .zero }
+        return children.enumerated().sorted { lhs, rhs in
+            let left = frameOf(lhs.element).minX
+            let right = frameOf(rhs.element).minX
+            return left == right ? lhs.offset < rhs.offset : left < right
+        }.map(\.element)
+    }
     
     private let rtfAttachmentsDisposable = MetaDisposable()
+    private let richTextImportDisposable = ChatDocumentPasteCoordinator()
     private var recordingView: StoryRecordingView?
     private var story: StoryContentItem?
     
@@ -811,22 +828,24 @@ final class StoryInputView : Control, StoryInput {
                         chatInteraction.appendText(state.attributedString())
                         return true
                     }
-                } else if let data = pasteboard.data(forType: .rtf) {
-                    if let attributed = (try? NSAttributedString(data: data, options: [NSAttributedString.DocumentReadingOptionKey.documentType: NSAttributedString.DocumentType.rtfd], documentAttributes: nil)) ?? (try? NSAttributedString(data: data, options: [NSAttributedString.DocumentReadingOptionKey.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil))  {
-                        
+                }
+                if let imported = InputPasteboardParser.attributedText(pasteboard) {
+                    richTextImportDisposable.paste(imported, interaction: chatInteraction) { [weak self, weak chatInteraction] attributed, insert in
+                        guard let self, let chatInteraction else { return }
                         let (attributed, attachments) = attributed.applyRtf()
+                        let attachmentAction = chatInteraction.captureDeferredSendAction()
                         
                         if !attachments.isEmpty {
-                            rtfAttachmentsDisposable.set((prepareTextAttachments(attachments) |> deliverOnMainQueue).start(next: { [weak chatInteraction] urls in
-                                if !urls.isEmpty {
+                            self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments) |> deliverOnMainQueue).start(next: { [weak chatInteraction] urls in
+                                if !urls.isEmpty, attachmentAction.takeIfCurrent() {
                                     chatInteraction?.showPreviewSender(urls, true, attributed)
                                 }
                             }))
                         } else {
-                            chatInteraction.appendText(attributed)
+                            insert(attributed)
                         }
-                        return true
                     }
+                    return true
                 }
             }
             return !result
@@ -1073,7 +1092,7 @@ final class StoryInputView : Control, StoryInput {
         self.updateInputSize(size: size, animated: animated)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1132,6 +1151,7 @@ final class StoryInputView : Control, StoryInput {
     
     deinit {
         rtfAttachmentsDisposable.dispose()
+        richTextImportDisposable.dispose()
         stealthDisposable.dispose()
     }
     

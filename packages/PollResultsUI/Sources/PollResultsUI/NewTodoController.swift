@@ -16,6 +16,7 @@ import InAppSettings
 import FoundationUtils
 import Strings
 import AppAnalytics
+import LocationUI
 
 
 
@@ -120,6 +121,22 @@ private struct State : Equatable {
     
     public var title: String {
         return textState.inputText.string
+    }
+
+    var agentPayload: PollAgentPayload? {
+        guard textState.textInputState().messageTextEntities().isEmpty, options.allSatisfy({ $0.textState.textInputState().messageTextEntities().isEmpty }) else {
+            return nil
+        }
+        return PollAgentPayload(kind: "checklist", question: title.trimmed, options: options.map { $0.text.trimmed }, questionLimit: Int(maxTextLength), optionLimit: Int(maxOptionLength))
+    }
+
+    func withAgentPayload(_ payload: PollAgentPayload) -> State {
+        var state = self
+        state.textState = Updated_ChatTextInputState(inputText: NSAttributedString(string: payload.question))
+        state.options = zip(options, payload.options).map { option, text in
+            option.withUpdatedText(Updated_ChatTextInputState(inputText: NSAttributedString(string: text)))
+        }
+        return state
     }
     
     public var isEnabled: Bool {
@@ -390,6 +407,18 @@ public func NewTodoController(chatInteraction: any NewPollChatInteraction, sourc
     
     var getController:(()->ViewController?)? = nil
     var close:(()->Void)? = nil
+
+    var agentPending: (token: Int, disposable: MetaDisposable, finish: (() -> Void)?)? = nil
+    var agentToken = 0
+    var agentGlowTarget: (() -> (CALayer, NSRect, CGFloat)?)? = nil
+
+    let cancelAgentRewrite: () -> Void = {
+        if let pending = agentPending {
+            agentPending = nil
+            pending.disposable.dispose()
+            pending.finish?()
+        }
+    }
     
     var window:Window {
         get {
@@ -473,8 +502,44 @@ public func NewTodoController(chatInteraction: any NewPollChatInteraction, sourc
                 _ = context.engine.messages.appendTodoMessageItems(messageId: message.id, items: state.added).start()
                 close?()
             case .create:
-                chatInteraction.sendPollMedias([state.media], ChatTextInputState(), false, nil, false, nil, false, nil, false)
-                close?()
+                let sendChecklist: (State) -> Void = { state in
+                    LocationHooks.shared.confirmSend(chatInteraction) {
+                        chatInteraction.sendPollMedias([state.media], ChatTextInputState(), false, nil, false, nil, false, nil, false)
+                        close?()
+                    }
+                }
+                if agentPending != nil {
+                    cancelAgentRewrite()
+                    sendChecklist(state)
+                    return
+                }
+                guard let payload = state.agentPayload, let encoded = payload.encoded, let signal = PollResultsHooks.shared.agentRewrite?(chatInteraction.pollPeerId, encoded) else {
+                    sendChecklist(state)
+                    return
+                }
+                agentToken += 1
+                let token = agentToken
+                let disposable = MetaDisposable()
+                let finish = agentGlowTarget?().flatMap { target in
+                    PollResultsHooks.shared.agentGlow?(target.0, target.1, target.2)
+                }
+                agentPending = (token, disposable, finish)
+                disposable.set((signal |> take(1) |> deliverOnMainQueue).start(next: { text in
+                    guard let pending = agentPending, pending.token == token else {
+                        return
+                    }
+                    agentPending = nil
+                    pending.finish?()
+                    let current = stateValue.with { $0 }
+                    guard current.agentPayload == payload, current.isEnabled else {
+                        return
+                    }
+                    if text != encoded, let rewritten = payload.decode(text) {
+                        sendChecklist(current.withAgentPayload(rewritten))
+                    } else {
+                        sendChecklist(current)
+                    }
+                }))
             }
         }
     }
@@ -711,7 +776,7 @@ public func NewTodoController(chatInteraction: any NewPollChatInteraction, sourc
                 let option = options.first(where: { $0.identifier == id })
                 
                 if let option, let last = options.last, last == option {
-                    if option.textState.string.isEmpty {
+                    if option.textState.string.isEmpty, !texts.isEmpty {
                         updateState { current in
                             var current = current
                             current.options[current.options.count - 1] = .init(identifier: last.identifier, textState: .init(inputText: .initialize(string: texts[0])), selected: false, enabled: true, taskId: nil)
@@ -732,6 +797,16 @@ public func NewTodoController(chatInteraction: any NewPollChatInteraction, sourc
     }
 
     
+    agentGlowTarget = { [weak controller] in
+        guard let controller, let host = controller.view.layer, let row = controller.tableView.item(stableId: InputDataEntryId.custom(_id_input_title))?.view as? GeneralContainableRowView, row.visibleRect.height == row.frame.height, row.containerView.frame.width > 0 else {
+            return nil
+        }
+        return (host, controller.view.convert(row.containerView.bounds, from: row.containerView), 10)
+    }
+    controller.didDisappear = { _ in
+        cancelAgentRewrite()
+    }
+
     let modalController = InputDataModalController(controller, modalInteractions: interactions)
     
     controller.leftModalHeader = ModalHeaderData(image: theme.icons.modalClose, handler: { [weak modalController] in

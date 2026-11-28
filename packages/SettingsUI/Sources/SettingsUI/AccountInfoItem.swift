@@ -129,7 +129,7 @@ public class AccountInfoItem: GeneralRowItem {
     }
     
     public override var accessibilityValue: String? {
-        let text = textLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(textLayout.attributedString)
         return text.isEmpty ? nil : text
     }
     
@@ -276,7 +276,7 @@ private class AccountInfoView : GeneralContainableRowView {
     }
 
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

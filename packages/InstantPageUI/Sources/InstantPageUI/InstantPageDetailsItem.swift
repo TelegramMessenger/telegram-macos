@@ -270,7 +270,7 @@ public final class InstantPageDetailsView: Control, InstantPageView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -282,7 +282,7 @@ public final class InstantPageDetailsView: Control, InstantPageView {
     public func setExpanded(_ expanded: Bool, animated: Bool) {
         self.expanded = expanded
         self.arrowView.setOpen(expanded, animated: animated)
-        self.buttonView.setAccessibilityLabel(item.titleItems.compactMap { ($0 as? InstantPageTextItem)?.attributedString.string }.joined(separator: " "))
+        self.buttonView.setAccessibilityLabel(item.titleItems.compactMap { ($0 as? InstantPageTextItem)?.accessibilityText }.joined(separator: " "))
         self.buttonView.setAccessibilityExpanded(expanded)
     }
     
@@ -364,7 +364,7 @@ public final class InstantPageDetailsArrowView : View {
        
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

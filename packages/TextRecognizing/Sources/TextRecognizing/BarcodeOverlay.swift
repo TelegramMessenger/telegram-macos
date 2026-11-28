@@ -22,7 +22,7 @@ final class BarcodeOverlay {
             self.layer?.addSublayer(outline)
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -54,7 +54,7 @@ final class BarcodeOverlay {
             self.set(background: NSColor(white: 0.22, alpha: 0.9), for: .Highlight)
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 

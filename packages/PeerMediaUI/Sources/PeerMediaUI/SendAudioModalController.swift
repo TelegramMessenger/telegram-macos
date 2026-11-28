@@ -20,6 +20,7 @@ import AudioPlayerCore
 import FilePanels
 import InputView
 import AppAnalytics
+import HiddenChats
 
 private final class SendAudioMessageIds {
     private let lock = NSLock()
@@ -112,7 +113,7 @@ private final class AudioSearchRowView: TableRowView {
         super.init(frame: frameRect)
         addSubview(searchView)
     }
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     override var backdorColor: NSColor {
@@ -279,7 +280,7 @@ public func SendAudioModalController(context: any AccountContextProtocol, chatIn
                 _ = controller.playOrPause()
             } else {
                 let musicText = file.musicText
-                let wrapper = APSingleWrapper(resource: file.resource, name: musicText.0, performer: musicText.1, duration: file.duration, id: file.fileId)
+                let wrapper = APSingleWrapper(resource: file.resource, name: musicText.0, performer: musicText.1, duration: file.duration, id: file.fileId, file: file)
                 let player = APSingleResourceController(context: context, wrapper: wrapper, streamable: true)
                 PeerMediaUIHooks.shared.showInlineAudioPlayer(player, context, getController?()?.tableView, nil)
                 player.start()
@@ -287,8 +288,10 @@ public func SendAudioModalController(context: any AccountContextProtocol, chatIn
         }
     }, sendAudio: { message in
         if let file = message.media.first as? TelegramMediaFile {
-            chatInteraction.sendMedias([file], ChatTextInputState(), false, nil, false, nil, false, nil, false)
-            close?()
+            confirmChatPaidMessages(chatInteraction, count: 1, analyticsContext: chatInteraction.captureAnalyticsContext(), invoke: {
+                chatInteraction.sendMedias([file], ChatTextInputState(), false, nil, false, nil, false, nil, false)
+                close?()
+            })
         }
     }, selectFromFiles: {
         filePanel(with: ["mp3", "m4a", "aac", "flac", "ogg", "wav", "opus"], allowMultiple: true, for: context.window, completion: { paths in
@@ -343,11 +346,11 @@ public func SendAudioModalController(context: any AccountContextProtocol, chatIn
     let sharedAudioSignal = peerMediaSearchMessages(loadMore: sharedAudioLoadMore.signal(), request: { state in
         context.engine.messages.searchMessages(location: .general(scope: .everywhere, groupId: nil, tags: [.music], minDate: nil, maxDate: nil, folderId: nil, communityId: nil), query: "", state: state)
     })
-    actionsDisposable.add((sharedAudioSignal |> deliverOnMainQueue).start(next: { messages in
+    actionsDisposable.add((combineLatest(sharedAudioSignal, HiddenChatsContext.context(for: context.account).visibility) |> deliverOnMainQueue).start(next: { messages, visibility in
         updateState { current in
             var current = current
             if let messages {
-                current.sharedAudio = messages
+                current.sharedAudio = messages.filter { $0.media.first is TelegramMediaFile && visibility.isVisible($0) }
             }
             current.sharedAudioLoaded = messages != nil
             return current
@@ -361,9 +364,11 @@ public func SendAudioModalController(context: any AccountContextProtocol, chatIn
         if !query.isEmpty {
             let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
 
-            let sharedSearch: Signal<[Message], NoError> = peerMediaSearchMessages(loadMore: searchLoadMore.signal(), request: { state in
+            let sharedSearch: Signal<[Message], NoError> = combineLatest(peerMediaSearchMessages(loadMore: searchLoadMore.signal(), request: { state in
                 context.engine.messages.searchMessages(location: .general(scope: .everywhere, groupId: nil, tags: [.music], minDate: nil, maxDate: nil, folderId: nil, communityId: nil), query: trimmedQuery, state: state)
-            }) |> filter { $0 != nil } |> map { $0 ?? [] }
+            }) |> filter { $0 != nil } |> map { $0 ?? [] }, HiddenChatsContext.context(for: context.account).visibility) |> map { messages, visibility in
+                return messages.filter { visibility.isVisible($0) }
+            }
 
             let botSearch: Signal<[Message], NoError>
             if let data = context.appConfiguration.data, let searchBot = data["music_search_username"] as? String, !searchBot.isEmpty, trimmedQuery.count >= 3 {
@@ -420,7 +425,7 @@ public func SendAudioModalController(context: any AccountContextProtocol, chatIn
                             allMessages.append(msg)
                         }
                     }
-                    current.searchResults = allMessages
+                    current.searchResults = allMessages.filter { $0.media.first is TelegramMediaFile }
                     current.isSearching = false
                     return current
                 }
@@ -527,7 +532,7 @@ public func SendAudioModalController(context: any AccountContextProtocol, chatIn
                 }
             })
         }
-    })
+    }, accessibilityLabel: strings().voiceOverCommonSearch)
 
     close = { [weak modalController] in
         modalController?.modal?.close()

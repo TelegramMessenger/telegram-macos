@@ -21,6 +21,7 @@ import AudioPlayerCore
 
 public class ChatMediaLayoutParameters : Equatable {
     
+    weak var feedInteraction: ChatInteraction?
     public var showMedia:(Message)->Void = {_ in }
     public var showMessage:(Message)->Void = {_ in }
     

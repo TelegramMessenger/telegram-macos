@@ -61,7 +61,7 @@ final class RequestJoinChatRowItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
@@ -73,9 +73,9 @@ final class RequestJoinChatRowItem : GeneralRowItem {
         } else if flags.isVerified {
             parts.append(strings().voiceOverCommonVerified)
         }
-        parts.append(statusLayout.attributedString.string)
+        parts.append(TGUIKitAccessibility.spokenText(statusLayout.attributedString))
         if let about = aboutLayout {
-            parts.append(about.attributedString.string)
+            parts.append(TGUIKitAccessibility.spokenText(about.attributedString))
         }
         return parts.joined(separator: ", ")
     }
@@ -156,7 +156,7 @@ private final class RequestJoinChatRowView : GeneralContainableRowView {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

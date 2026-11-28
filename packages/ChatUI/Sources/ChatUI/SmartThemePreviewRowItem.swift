@@ -47,13 +47,16 @@ public final class SmartThemePreviewRowItem : GeneralRowItem {
             return strings().voiceOverCommonLoading
         }
         guard let chatTheme = theme?.chatTheme else {
-            return strings().chatChatThemeNoTheme
+            return strings().chatChatThemeNoTheme.replacingOccurrences(of: "\n", with: " ")
         }
         switch chatTheme {
         case let .emoticon(emoji):
             return emoji.strippedEmoji
-        case .gift:
-            return strings().voiceOverCommonGift
+        case let .gift(gift, _):
+            guard let unique = gift.unique else {
+                return strings().voiceOverCommonGift
+            }
+            return [strings().voiceOverCommonGift, "\(unique.title) #\(unique.number)"].joined(separator: ", ")
         }
     }
 
@@ -146,7 +149,7 @@ private final class ChatThemeRowView: HorizontalRowView {
     }
 
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

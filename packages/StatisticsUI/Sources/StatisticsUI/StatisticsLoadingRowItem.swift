@@ -49,7 +49,7 @@ public class StatisticsLoadingRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return text?.attributedString.string ?? strings().voiceOverCommonLoading
+        return text.map(\.attributedString).map(TGUIKitAccessibility.spokenText) ?? strings().voiceOverCommonLoading
     }
 
     public override var accessibilityIncludesChildren: Bool {
@@ -131,7 +131,7 @@ public class StatisticsLoadingRowView : TableRowView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

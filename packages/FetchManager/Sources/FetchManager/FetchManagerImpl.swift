@@ -182,20 +182,8 @@ private final class FetchManagerCategoryContext {
         
         let updatedPriorityKey = entry.priorityKey
         if previousPriorityKey != updatedPriorityKey {
-            if let updatedPriorityKey = updatedPriorityKey {
-                if let (topId, topPriority) = self.topEntryIdAndPriority {
-                    if updatedPriorityKey < topPriority {
-                        self.topEntryIdAndPriority = (entry.id, updatedPriorityKey)
-                    } else if updatedPriorityKey > topPriority && topId == id {
-                        self.topEntryIdAndPriority = nil
-                    }
-                } else {
-                    self.topEntryIdAndPriority = (entry.id, updatedPriorityKey)
-                }
-            } else {
-                if self.topEntryIdAndPriority?.0 == id {
-                    self.topEntryIdAndPriority = nil
-                }
+            self.topEntryIdAndPriority = fetchTopEntry(afterUpdating: entry.id, priority: updatedPriorityKey, isPaused: entry.isPaused, currentTop: self.topEntryIdAndPriority)
+            if updatedPriorityKey == nil {
                 self.entries.removeValue(forKey: id)
                 removedEntries = true
             }

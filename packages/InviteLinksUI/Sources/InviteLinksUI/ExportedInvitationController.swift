@@ -72,11 +72,11 @@ private final class SubscriptionFeeRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return textLayout.attributedString.string.replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespaces)
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString).replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespaces)
     }
 
     override var accessibilityValue: String? {
-        return infoLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(infoLayout.attributedString)
     }
 
     override var accessibilityIncludesChildren: Bool {
@@ -101,7 +101,7 @@ private final class SubscriptionFeeRowView: GeneralContainableRowView {
         self.infoView.isSelectable = false
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

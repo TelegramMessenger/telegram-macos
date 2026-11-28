@@ -859,6 +859,20 @@ public struct DefaultTheme : Equatable, Codable {
     public func updateCloud(_ f: (DefaultCloudTheme?)->DefaultCloudTheme?) -> DefaultTheme {
         return DefaultTheme(local: self.local, cloud: f(self.cloud))
     }
+    
+    var isMonochrome: Bool {
+        return self.cloud == nil && self.local.isMonochrome
+    }
+    
+    func paired(with updated: DefaultTheme, monochrome: TelegramBuiltinTheme, standard: TelegramBuiltinTheme) -> DefaultTheme {
+        if updated.isMonochrome {
+            return DefaultTheme(local: monochrome, cloud: nil)
+        }
+        if self.isMonochrome {
+            return DefaultTheme(local: standard, cloud: nil)
+        }
+        return self
+    }
 }
 
 public struct LocalWallapper : Equatable, Codable {
@@ -967,6 +981,8 @@ public struct ThemePaletteSettings: Codable, Equatable {
     public let wallpaper: ThemeWallpaper
     public let cloudTheme: TelegramTheme?
     public let legacyMenu: Bool
+    public let contentFilter: ContentFilter
+    public let fontFamily: ThemeFontFamily
     public init(palette: ColorPalette,
          bubbled: Bool,
          fontSize: CGFloat,
@@ -978,7 +994,9 @@ public struct ThemePaletteSettings: Codable, Equatable {
          accents: [LocalAccentColor],
          cloudTheme: TelegramTheme?,
          associated: [DefaultTheme],
-         legacyMenu: Bool) {
+         legacyMenu: Bool,
+         contentFilter: ContentFilter = .none,
+         fontFamily: ThemeFontFamily = .system) {
         
         self.palette = palette
         self.bubbled = bubbled
@@ -992,6 +1010,8 @@ public struct ThemePaletteSettings: Codable, Equatable {
         self.defaultIsDark = defaultIsDark
         self.associated = associated.filter({$0.cloud?.cloud.settings != nil})
         self.legacyMenu = legacyMenu
+        self.contentFilter = contentFilter
+        self.fontFamily = fontFamily
     }
     
     public init(from decoder: Decoder) throws {
@@ -1018,6 +1038,14 @@ public struct ThemePaletteSettings: Codable, Equatable {
         self.palette = try container.decodeIfPresent(ColorPaletteNativeCodable.self, forKey: "palette")?.value ?? defautlPalette
 
         self.legacyMenu = try container.decodeIfPresent(Bool.self, forKey: "legacyMenu") ?? false
+        if let filter = try? container.decodeIfPresent(ContentFilter.self, forKey: "contentFilter") {
+            self.contentFilter = filter
+        } else if (try? container.decodeIfPresent(Bool.self, forKey: "monochromeContent")) == true {
+            self.contentFilter = .monochrome
+        } else {
+            self.contentFilter = .none
+        }
+        self.fontFamily = (try? container.decodeIfPresent(String.self, forKey: "fontFamily")).flatMap { $0.flatMap(ThemeFontFamily.init(rawValue:)) } ?? .system
     }
     
     public func encode(to encoder: Encoder) throws {
@@ -1033,6 +1061,8 @@ public struct ThemePaletteSettings: Codable, Equatable {
         try container.encode(self.accents, forKey: "local_accents")
         try container.encode(self.associated, forKey: "associated")
         try container.encode(self.legacyMenu, forKey: "legacyMenu")
+        try container.encode(self.contentFilter, forKey: "contentFilter")
+        try container.encode(self.fontFamily.rawValue, forKey: "fontFamily")
 
         try container.encode(self.defaultIsDark, forKey: "defaultIsDark")
 
@@ -1044,22 +1074,28 @@ public struct ThemePaletteSettings: Codable, Equatable {
     }
     
     public func withUpdatedPalette(_ palette: ColorPalette) -> ThemePaletteSettings {
-        return ThemePaletteSettings(palette: palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu)
+        return ThemePaletteSettings(palette: palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu, contentFilter: self.contentFilter, fontFamily: self.fontFamily)
     }
     public func withUpdatedBubbled(_ bubbled: Bool) -> ThemePaletteSettings {
-        return ThemePaletteSettings(palette: self.palette, bubbled: bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu)
+        return ThemePaletteSettings(palette: self.palette, bubbled: bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu, contentFilter: self.contentFilter, fontFamily: self.fontFamily)
     }
     public func withUpdatedLegacyMenu(_ legacyMenu: Bool) -> ThemePaletteSettings {
-        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: legacyMenu)
+        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: legacyMenu, contentFilter: self.contentFilter, fontFamily: self.fontFamily)
+    }
+    public func withUpdatedContentFilter(_ contentFilter: ContentFilter) -> ThemePaletteSettings {
+        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu, contentFilter: contentFilter, fontFamily: self.fontFamily)
+    }
+    public func withUpdatedFontFamily(_ fontFamily: ThemeFontFamily) -> ThemePaletteSettings {
+        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu, contentFilter: self.contentFilter, fontFamily: fontFamily)
     }
     public func withUpdatedFontSize(_ fontSize: CGFloat) -> ThemePaletteSettings {
-        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu)
+        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu, contentFilter: self.contentFilter, fontFamily: self.fontFamily)
     }
     
     public func updateWallpaper(_ f:(ThemeWallpaper)->ThemeWallpaper) -> ThemePaletteSettings {
         let updated = f(self.wallpaper)
         
-        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: updated, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu)
+        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: updated, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu, contentFilter: self.contentFilter, fontFamily: self.fontFamily)
     }
     
     public func saveDefaultWallpaper() -> ThemePaletteSettings {
@@ -1079,7 +1115,7 @@ public struct ThemePaletteSettings: Codable, Equatable {
                 wallpapers.append(local)
             }
         }
-        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu)
+        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu, contentFilter: self.contentFilter, fontFamily: self.fontFamily)
     }
     
     public func installDefaultWallpaper() -> ThemePaletteSettings {
@@ -1093,7 +1129,7 @@ public struct ThemePaletteSettings: Codable, Equatable {
             wallpaper = ThemeWallpaper(wallpaper: first?.wallpaper.wallpaper ?? self.palette.wallpaper.wallpaper, associated: nil)
         }
         
-        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu)
+        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu, contentFilter: self.contentFilter, fontFamily: self.fontFamily)
     }
     
     public func saveDefaultAccent(color: PaletteAccentColor) -> ThemePaletteSettings {
@@ -1104,7 +1140,7 @@ public struct ThemePaletteSettings: Codable, Equatable {
         } else {
             accents.append(local)
         }
-        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu)
+        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu, contentFilter: self.contentFilter, fontFamily: self.fontFamily)
     }
     
     
@@ -1134,20 +1170,22 @@ public struct ThemePaletteSettings: Codable, Equatable {
         if let accent = accent, accent.color.accent != palette.basicAccent || accent.color.messages?.isEmpty == false {
              palette = palette.withAccentColor(accent.color)
         }
-        return ThemePaletteSettings(palette: palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu)
+        return ThemePaletteSettings(palette: palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu, contentFilter: self.contentFilter, fontFamily: self.fontFamily)
     }
     
     public func withUpdatedDefaultDay(_ defaultDay: DefaultTheme) -> ThemePaletteSettings {
-        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: wallpaper, defaultDark: self.defaultDark, defaultDay: defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu)
+        let defaultDark = self.defaultDark.paired(with: defaultDay, monochrome: .monochromeDark, standard: .nightAccent)
+        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: wallpaper, defaultDark: defaultDark, defaultDay: defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu, contentFilter: self.contentFilter, fontFamily: self.fontFamily)
     }
     public func withUpdatedDefaultDark(_ defaultDark: DefaultTheme) -> ThemePaletteSettings {
-        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: wallpaper, defaultDark: defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu)
+        let defaultDay = self.defaultDay.paired(with: defaultDark, monochrome: .monochrome, standard: .dayClassic)
+        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: wallpaper, defaultDark: defaultDark, defaultDay: defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu, contentFilter: self.contentFilter, fontFamily: self.fontFamily)
     }
     public func withUpdatedDefaultIsDark(_ defaultIsDark: Bool) -> ThemePaletteSettings {
-        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu)
+        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu, contentFilter: self.contentFilter, fontFamily: self.fontFamily)
     }
     public func withUpdatedCloudTheme(_ cloudTheme: TelegramTheme?) -> ThemePaletteSettings {
-        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: defaultDark, defaultDay: defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu)
+        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: defaultDark, defaultDay: defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: cloudTheme, associated: self.associated, legacyMenu: self.legacyMenu, contentFilter: self.contentFilter, fontFamily: self.fontFamily)
     }
     
     public func withSavedAssociatedTheme() -> ThemePaletteSettings {
@@ -1169,7 +1207,7 @@ public struct ThemePaletteSettings: Codable, Equatable {
                 associated.append(value)
             }
         }
-        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: associated, legacyMenu: self.legacyMenu)
+        return ThemePaletteSettings(palette: self.palette, bubbled: self.bubbled, fontSize: self.fontSize, wallpaper: self.wallpaper, defaultDark: self.defaultDark, defaultDay: self.defaultDay, defaultIsDark: self.defaultIsDark, wallpapers: self.wallpapers, accents: self.accents, cloudTheme: self.cloudTheme, associated: associated, legacyMenu: self.legacyMenu, contentFilter: self.contentFilter, fontFamily: self.fontFamily)
     }
     
     
@@ -1208,6 +1246,12 @@ public struct ThemePaletteSettings: Codable, Equatable {
 
 public func ==(lhs: ThemePaletteSettings, rhs: ThemePaletteSettings) -> Bool {
     if lhs.palette != rhs.palette {
+        return false
+    }
+    if lhs.contentFilter != rhs.contentFilter {
+        return false
+    }
+    if lhs.fontFamily != rhs.fontFamily {
         return false
     }
     if lhs.fontSize != rhs.fontSize {
@@ -1257,8 +1301,23 @@ public func themeUnmodifiedSettings(accountManager: AccountManager<TelegramAccou
 
 public func updateThemeInteractivetly(accountManager: AccountManager<TelegramAccountManagerTypes>, f:@escaping (ThemePaletteSettings)->ThemePaletteSettings)-> Signal<Void, NoError> {
     return accountManager.transaction { transaction -> Void in
+        var nightTheme: DefaultTheme?
         transaction.updateSharedData(ApplicationSharedPreferencesKeys.themeSettings, { entry in
-            return PreferencesEntry(f(entry?.get(ThemePaletteSettings.self) ?? ThemePaletteSettings.defaultTheme))
+            let current = entry?.get(ThemePaletteSettings.self) ?? ThemePaletteSettings.defaultTheme
+            let updated = f(current)
+            if current.defaultDark.isMonochrome != updated.defaultDark.isMonochrome {
+                nightTheme = DefaultTheme(local: updated.defaultDark.isMonochrome ? .monochromeDark : .nightAccent, cloud: nil)
+            }
+            return PreferencesEntry(updated)
         })
+        if let nightTheme = nightTheme {
+            transaction.updateSharedData(ApplicationSharedPreferencesKeys.autoNight, { entry in
+                let settings = entry?.get(AutoNightThemePreferences.self) ?? AutoNightThemePreferences.defaultSettings
+                if nightTheme.isMonochrome || settings.theme.isMonochrome {
+                    return PreferencesEntry(settings.withUpdatedTheme(nightTheme))
+                }
+                return entry
+            })
+        }
     }
 }

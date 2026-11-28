@@ -7,6 +7,7 @@ import AlertsUI
 import ChatHistoryModel
 import ChatModeTypes
 import ChatUI
+import GeneralRows
 import InputDataUI
 import Localization
 import TelegramContext
@@ -37,7 +38,7 @@ private class PollsLoadingView : TableRowView {
         addSubview(view)
         view.layer?.cornerRadius = view.frame.height / 2
     }
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     override func set(item: TableRowItem, animated: Bool = false) {
@@ -64,10 +65,22 @@ private final class PollsArguments {
     }
 }
 
+func sharedMediaAppearance(_ appearance: Appearance, isEmbeddedInProfile: Bool, profileTheme: GeneralRowItem.Theme?) -> Appearance {
+    guard isEmbeddedInProfile else { return appearance }
+    let current = appearance.presentation
+    let presentation = current.bubbled ? current : current.withUpdatedChatMode(true)
+    if let profileTheme {
+        let colors = current.colors.withMediaBubbleColors(fill: profileTheme.backgroundColor, text: profileTheme.textColor, accent: profileTheme.accentColor)
+        return .init(language: appearance.language, presentation: presentation.withUpdatedColors(colors))
+    }
+    return current.bubbled ? appearance : .init(language: appearance.language, presentation: presentation)
+}
+
 private struct PollsState : Equatable {
     var pollAnswers: [MessageId : ChatPollStateData] = [:]
     var mediaRevealed: Set<MessageId> = Set()
     var appearance: Appearance = appAppearance
+    var isProfileColored = false
 }
 
 private final class PollsHistoryView {
@@ -136,7 +149,7 @@ private func getPollsNextId() -> Int32 {
     return OSAtomicIncrement32(&pollsNextId)
 }
 
-public func PeerMediaPollsController<Context: AccountContextProtocol>(context: Context, peerId: PeerId, analyticsContext: AnalyticsContext? = nil) -> InputDataController {
+public func PeerMediaPollsController<Context: AccountContextProtocol>(context: Context, peerId: PeerId, isEmbeddedInProfile: Bool = false, profileTheme: Signal<GeneralRowItem.Theme?, NoError> = .single(nil), analyticsContext: AnalyticsContext? = nil) -> InputDataController {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
     let presentation = origin.beginPresentation()
     defer { presentation.end() }
@@ -211,7 +224,7 @@ public func PeerMediaPollsController<Context: AccountContextProtocol>(context: C
                                 if let item = item as? ChatRowItem, let message = item.message, message.id == messageId {
                                     let entry = item.entry.withUpdatedMessageMedia(poll)
                                     let size = controller.atomicSize.with { $0 }
-                                    let updatedItem = ChatRowItem.item(size, from: entry, interaction: chatInteraction, theme: theme)
+                                    let updatedItem = ChatRowItem.item(size, from: entry, interaction: chatInteraction, theme: stateValue.with { $0.appearance.presentation })
                                     _ = updatedItem.makeSize(size.width, oldWidth: 0)
                                     tableView.merge(with: .init(deleted: [], inserted: [], updated: [(item.index, updatedItem)], animated: true))
                                     let view = item.view as? ChatPollItemView
@@ -287,7 +300,7 @@ public func PeerMediaPollsController<Context: AccountContextProtocol>(context: C
             isLoading = false
         }
         if let view = view {
-            let messages: [ChatHistoryEntry] = messageEntries(view.entries, renderType: theme.bubbled ? .bubble : .list, pollAnswersLoading: state.pollAnswers, groupingPhotos: false, chatTheme: state.appearance.presentation, mediaRevealed: state.mediaRevealed, automaticDownload: initialData.autodownloadSettings, accountPeerId: context.peerId, contentConfig: context.contentConfig).reversed()
+            let messages: [ChatHistoryEntry] = messageEntries(view.entries, renderType: state.appearance.presentation.bubbled ? .bubble : .list, pollAnswersLoading: state.pollAnswers, groupingPhotos: false, chatTheme: state.appearance.presentation, mediaRevealed: state.mediaRevealed, automaticDownload: initialData.autodownloadSettings, accountPeerId: context.peerId, contentConfig: context.contentConfig).reversed()
             let entries = messages.map {
                 ChatWrappedEntry(appearance: AppearanceWrapperEntry(entry: $0, appearance: state.appearance), tag: nil)
             }
@@ -297,10 +310,12 @@ public func PeerMediaPollsController<Context: AccountContextProtocol>(context: C
         }
     }
 
-    actionsDisposable.add(appearance.start(next: { appearance in
+    actionsDisposable.add(combineLatest(appearance, profileTheme).start(next: { appearance, profileTheme in
+        let appearance = sharedMediaAppearance(appearance, isEmbeddedInProfile: isEmbeddedInProfile, profileTheme: profileTheme)
         updateState { current in
             var current = current
             current.appearance = appearance
+            current.isProfileColored = isEmbeddedInProfile
             return current
         }
     }))
@@ -398,11 +413,11 @@ public func PeerMediaPollsController<Context: AccountContextProtocol>(context: C
     }
 
     controller.afterTransaction = { controller in
-        let bubbled = stateValue.with { $0.appearance.presentation.bubbled }
-        if bubbled {
-            controller.genericView.backgroundMode = stateValue.with { $0.appearance.presentation.backgroundMode }
-        } else {
-            controller.genericView.backgroundMode = .plain
+        let state = stateValue.with { $0 }
+        let presentation = state.appearance.presentation
+        controller.genericView.backgroundMode = !state.isProfileColored && presentation.bubbled ? presentation.backgroundMode : .plain
+        if let emptyItem = controller.tableView.emptyItem as? ChatEmptyPeerItem, emptyItem.presentation != presentation {
+            controller.tableView.emptyItem = ChatEmptyPeerItem(controller.frame.size, chatInteraction: chatInteraction, theme: presentation)
         }
         if let afterNextTransaction = afterNextTransaction {
             delay(0.1, closure: afterNextTransaction)

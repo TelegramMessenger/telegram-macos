@@ -31,6 +31,7 @@ extension DocumentCanvasView {
         recomputeDocumentHasSpoilers()                   // model may have changed: refresh the fast-path gate
         scheduleSyntaxHighlightPass()                    // debounced; a burst of keystrokes fires one pass
         invalidateIntrinsicContentSize(); needsLayout = true; needsDisplay = true
+        postAccessibilityValueChanged()
         // Scroll-follow the caret only when this edit actually MOVED the selection (typing, structural
         // edits). A format-only edit on an untouched selection must not yank the viewport back to an
         // off-screen caret.

@@ -233,7 +233,7 @@ private final class PlayerListTrackView: View {
 
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -366,7 +366,7 @@ private final class PlayerListHandlingView: View {
         }
     }
         
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -497,7 +497,7 @@ private final class PlayerListControlsView : View {
         progress.set(progress: 0, animated: false, duration: 0)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -786,7 +786,7 @@ final class PlayerListView : View, APDelegate {
         self.updateLayout(size: self.frame.size, transition: .immediate)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -861,9 +861,11 @@ public class PlayerListController: ModalViewController {
     private let source: Source
     private let context: any AccountContextProtocol
     private let profileSavedMusic: ProfileSavedMusicContext?
+    private let messageFilter: ((Message) -> Bool)?
     
-    public init(audioPlayer: InlineAudioPlayerView, context: any AccountContextProtocol, currentContext: any AccountContextProtocol, source: Source) {
+    public init(audioPlayer: InlineAudioPlayerView, context: any AccountContextProtocol, currentContext: any AccountContextProtocol, source: Source, messageFilter: ((Message) -> Bool)? = nil) {
         self.chatInteraction = ChatInteraction(chatLocation: .peer(source.peerId), context: context)
+        self.messageFilter = messageFilter
         self.source = source
         self.audioPlayer = audioPlayer
         self.context = context
@@ -963,6 +965,7 @@ public class PlayerListController: ModalViewController {
             |> mapToSignal { [weak self] location -> Signal<(PeerMediaUpdate, TableScrollState?), NoError> in
                 
                 guard let `self` = self else {return .complete()}
+                let messageFilter = self.messageFilter
                 
                 return chatHistoryViewForLocation(location, context: self.chatInteraction.interactionContext, chatLocation: self.chatInteraction.chatLocation, fixedCombinedReadStates: nil, tag: .tag(.music), additionalData: [], chatLocationInput: chatLocationInput) |> mapToQueue { view -> Signal<(PeerMediaUpdate, TableScrollState?), NoError> in
                     switch view {
@@ -970,7 +973,7 @@ public class PlayerListController: ModalViewController {
                         return .single((PeerMediaUpdate(), nil))
                     case let .HistoryView(view: view, _, scroll, _):
                         var messages:[Message] = []
-                        for entry in view.entries {
+                        for entry in view.entries where messageFilter?(entry.message) ?? true {
                              messages.append(entry.message)
                         }
                         let laterId = view.laterId

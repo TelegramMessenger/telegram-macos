@@ -35,7 +35,7 @@ class ChatListFiltersHeaderItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        let text = textLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(textLayout.attributedString)
         return text.isEmpty ? nil : text
     }
 
@@ -89,7 +89,7 @@ private final class ChatListFiltersHeaderView : TableRowView {
         self.textView.centerX(y: (self.stickerView?.frame.maxY ?? 0) + item.inset.bottom)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

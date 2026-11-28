@@ -154,7 +154,7 @@ private final class HeaderItem : GeneralRowItem {
         let value = self.backdrops[self.backdropIndex].1
         switch value {
         case let .backdrop(_, _, _, _, patternColor, _, _):
-            return NSColor(UInt32(bitPattern: patternColor))
+            return theme.contentFilter.apply(NSColor(UInt32(bitPattern: patternColor)))
         default:
             fatalError()
         }
@@ -185,11 +185,11 @@ private final class HeaderItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
     
     override var accessibilityValue: String? {
-        let value = info.attributedString.string
+        let value = TGUIKitAccessibility.spokenText(info.attributedString)
         return value.isEmpty ? nil : value
     }
     
@@ -241,7 +241,7 @@ private final class HeaderView : GeneralRowView {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -352,7 +352,7 @@ private final class GiftsRowView: GeneralRowView {
         infoView.isSelectable = false
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

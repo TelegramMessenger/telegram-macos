@@ -616,9 +616,10 @@ open class ChannelMembersViewController<Context: AccountContextProtocol>: Editab
     
     open override func loadView() {
         super.loadView()
-        stackedBar.insertButton(at: 0, image: theme.icons.chatSearch, handler: { [weak self] in
+        let search = stackedBar.insertButton(at: 0, image: theme.icons.chatSearch, handler: { [weak self] in
             self?.searchChannelUsers()
         })
+        search.setAccessibilityLabel(strings().voiceOverCommonSearch)
     }
     
 }

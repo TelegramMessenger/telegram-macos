@@ -145,6 +145,29 @@ final class WalletAuthorizedOperationHandle {
     let operationDisposable = MetaDisposable()
     var finished: Bool = false
     var dismissPrompt: (() -> Void)?
+    private var activePrompt = 0
+    private var lastPrompt = 0
+
+    func beginPrompt() -> Int {
+        lastPrompt += 1
+        activePrompt = lastPrompt
+        return lastPrompt
+    }
+
+    func releasePrompt(_ prompt: Int) {
+        if activePrompt == prompt {
+            activePrompt = 0
+        }
+    }
+
+    func promptDisappeared(_ prompt: Int) -> Bool {
+        guard activePrompt == prompt, !finished else {
+            return false
+        }
+        activePrompt = 0
+        finished = true
+        return true
+    }
 
     func dispose(enqueue: (@escaping () -> Void) -> Void) {
         operationDisposable.dispose()
@@ -178,6 +201,7 @@ private func walletPasswordPromptController<Value>(
     }
 
     var dismiss: (() -> Void)?
+    let prompt = handle.beginPrompt()
 
     let controller = InputDataController(dataSignal: dataSignal, title: strings().walletAuthorizedOperationPasswordTitle, validateData: { data in
         return .fail(.doSomething { f in
@@ -211,6 +235,7 @@ private func walletPasswordPromptController<Value>(
                         $0.withUpdatedLoading(false)
                     }
                     handle.finished = true
+                    handle.releasePrompt(prompt)
                     dismiss?()
                     passwordRemoved()
                 default:
@@ -229,8 +254,7 @@ private func walletPasswordPromptController<Value>(
         }
         return .fail(.none)
     }, afterDisappear: {
-        if !handle.finished {
-            handle.finished = true
+        if handle.promptDisappeared(prompt) {
             failed(.authorizationCancelled)
         }
     }, hasDone: true)

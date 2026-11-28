@@ -1,8 +1,10 @@
 import Cocoa
 import ImageIO
+import ImageDecodeXPC
 import SwiftSignalKit
 import TGUIKit
 private let extensionImageCache = Atomic<[String: CGImage]>(value: [:])
+private let extensionImageCacheLimit = 64
 
 private let redColors: (UInt32, UInt32) = (0xf0625d, 0xde524e)
 private let greenColors: (UInt32, UInt32) = (0x72ce76, 0x54b658)
@@ -117,11 +119,14 @@ public func extensionImage(fileExtension: String) -> CGImage? {
     
     if let cachedImage = (extensionImageCache.with { dict in
         return dict[fileExtension]
-    }) {
+    }), cachedImage.width == Int(42.0 * System.backingScale) {
         return cachedImage
     } else if let image = generateExtensionImage(colors: colors, ext: fileExtension) {
         let _ = extensionImageCache.modify { dict in
             var dict = dict
+            if dict[fileExtension] == nil, dict.count >= extensionImageCacheLimit {
+                dict.removeAll()
+            }
             dict[fileExtension] = image
             return dict
         }
@@ -209,10 +214,10 @@ private func senderOptionsHeaderImageSize(_ url: URL) -> NSSize? {
     guard !url.lastPathComponent.contains("@"), senderOptionsHeaderImageExtensions.contains(url.pathExtension.lowercased()) else {
         return nil
     }
-    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) == 1, let type = CGImageSourceGetType(source) as String?, ["public.jpeg", "public.heic", "public.heif", "public.png"].contains(type) else {
+    guard let source = remoteImageSourceCreateWithURL(url as CFURL, nil), remoteImageSourceGetCount(source) == 1, let type = remoteImageSourceGetType(source) as String?, ["public.jpeg", "public.heic", "public.heif", "public.png"].contains(type) else {
         return nil
     }
-    guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any], let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue, let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue, width > 0, height > 0 else {
+    guard let properties = remoteImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any], let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue, let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue, width > 0, height > 0 else {
         return nil
     }
     let dpiWidth = (properties[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue
@@ -233,7 +238,7 @@ public func takeSenderOptions(for urls:[URL]) -> [PreviewOptions] {
         let mime = MIMEType(url.path)
         
         if mime.hasPrefix("image") {
-            if let size = senderOptionsHeaderImageSize(url) ?? NSImage(contentsOf: url)?.size {
+            if let size = senderOptionsHeaderImageSize(url) ?? NSImage(isolatedContentsOf: url)?.size {
                 if size.width / 10 > size.height || size.height < 40 {
                     continue
                 } else if size.height / 10 > size.width || size.width < 40 {

@@ -2,10 +2,31 @@ import Cocoa
 import TGUIKit
 import GraphCore
 
+final class ChartVisibilityCheckButton: TextButton {
+    var accessibilityTitle: String?
+    var isChecked: Bool = true
+
+    override func isAccessibilityElement() -> Bool {
+        return !bounds.isEmpty && super.isAccessibilityElement()
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return isAccessibilityElement() ? .checkBox : super.accessibilityRole()
+    }
+
+    override func accessibilityLabel() -> String? {
+        return accessibilityTitle ?? super.accessibilityLabel()
+    }
+
+    override func accessibilityValue() -> Any? {
+        return isAccessibilityElement() ? NSNumber(value: isChecked) : super.accessibilityValue()
+    }
+}
+
 class ChartVisibilityItemView: View {
-    static let textFont = NSFont.systemFont(ofSize: 14, weight: .medium)
+    static var textFont: NSFont { NSFont.medium(14) }
     
-    let checkButton: TextButton = TextButton()
+    let checkButton = ChartVisibilityCheckButton()
     private var pillLayer: CALayer?
     private var sheenLayer: CAGradientLayer?
     
@@ -179,13 +200,19 @@ class ChartVisibilityItemView: View {
     
     var item: ChartVisibilityItem? = nil {
         didSet {
+            checkButton.accessibilityTitle = item?.title
             updateStyle(animated: false)
         }
     }
     
     private(set) var isChecked: Bool = true
     func setChecked(isChecked: Bool, animated: Bool) {
+        let changed = self.isChecked != isChecked
         self.isChecked = isChecked
+        checkButton.isChecked = isChecked
         updateStyle(animated: true)
+        if changed {
+            NSAccessibility.post(element: checkButton, notification: .valueChanged)
+        }
     }
 }

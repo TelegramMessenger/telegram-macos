@@ -55,9 +55,11 @@ private final class HorizontalThemeItem : GeneralRowItem {
     fileprivate let context: any AccountContextProtocol
     fileprivate let togglePalette: (InstallThemeSource)->Void
     fileprivate let menuItems: (ThemeSource)->[ContextMenuItem]
-    public init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, theme: TelegramPresentationTheme, themeType: ThemeSource, selected: Bool, togglePalette: @escaping(InstallThemeSource)->Void, menuItems: @escaping(ThemeSource)->[ContextMenuItem]) {
+    fileprivate let isNew: Bool
+    public init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, theme: TelegramPresentationTheme, themeType: ThemeSource, selected: Bool, isNew: Bool = false, togglePalette: @escaping(InstallThemeSource)->Void, menuItems: @escaping(ThemeSource)->[ContextMenuItem]) {
         self.themeType = themeType
         self.selected = selected
+        self.isNew = isNew
         self.theme = theme
         self.menuItems = menuItems
         self.togglePalette = togglePalette
@@ -80,7 +82,7 @@ private final class HorizontalThemeItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
     
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -125,6 +127,7 @@ private final class HorizontalThemeView : HorizontalRowView {
     private let overlay: Control = Control()
     private let progressIndicator = ProgressIndicator(frame: NSMakeRect(0, 0, 20, 20))
     private let disposable = MetaDisposable()
+    private var newBadge: ImageView?
     
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -157,7 +160,7 @@ private final class HorizontalThemeView : HorizontalRowView {
         }
         
         overlay.removeAllHandlers()
-        overlay.setAccessibilityLabel(item.titleLayout.attributedString.string)
+        overlay.setAccessibilityLabel(TGUIKitAccessibility.spokenText(item.titleLayout.attributedString))
         let key = PhotoCacheKeyEntry.theme(item.themeType, item.theme.bubbled, .general)
         var cachedData: InstallThemeSource? = cache.object(forKey: .init(value: key.hashValue))?.source
         
@@ -210,7 +213,20 @@ private final class HorizontalThemeView : HorizontalRowView {
         
         selectionView.layer?.borderWidth = item.selected ? 2 : 1
 
-        
+        if item.isNew {
+            let badge = self.newBadge ?? ImageView()
+            if self.newBadge == nil {
+                badge.isEventLess = true
+                containerView.addSubview(badge, positioned: .below, relativeTo: overlay)
+                self.newBadge = badge
+            }
+            badge.image = generateTextIcon_NewBadge(bgColor: item.theme.colors.accent, textColor: item.theme.colors.underSelectedColor)
+            badge.sizeToFit()
+        } else if let badge = self.newBadge {
+            performSubviewRemoval(badge, animated: animated, scale: true)
+            self.newBadge = nil
+        }
+
         nameView.update(item.titleLayout)
         needsLayout = true
     }
@@ -244,6 +260,9 @@ private final class HorizontalThemeView : HorizontalRowView {
         selectionView.frame = NSMakeRect(10, 0, 80, 55)
         imageView.frame = NSMakeRect(11, 1, 78, 53)
         overlay.frame = NSMakeRect(10, 0, 80, 55)
+        if let badge = newBadge {
+            badge.setFrameOrigin(NSMakePoint(90 - badge.frame.width - 4, 4))
+        }
         nameView.centerX(y: containerView.frame.height - nameView.frame.height)
         progressIndicator.center()
     }
@@ -253,7 +272,7 @@ private final class HorizontalThemeView : HorizontalRowView {
         disposable.dispose()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -268,7 +287,9 @@ public class ThemeListRowItem: GeneralRowItem {
     fileprivate let togglePalette: (InstallThemeSource)->Void
     fileprivate let menuItems: (ThemeSource)->[ContextMenuItem]
     fileprivate let selected: ThemeSource
-    public init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, theme: TelegramPresentationTheme, selected: ThemeSource, local:[LocalPaletteWithReference], cloudThemes:[TelegramTheme], viewType: GeneralViewType, togglePalette: @escaping(InstallThemeSource)->Void, menuItems: @escaping(ThemeSource)->[ContextMenuItem]) {
+    fileprivate let newPaletteName: String?
+    public init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, theme: TelegramPresentationTheme, selected: ThemeSource, local:[LocalPaletteWithReference], cloudThemes:[TelegramTheme], viewType: GeneralViewType, newPaletteName: String? = nil, togglePalette: @escaping(InstallThemeSource)->Void, menuItems: @escaping(ThemeSource)->[ContextMenuItem]) {
+        self.newPaletteName = newPaletteName
         self.context = context
         self.theme = theme
         self.local = local
@@ -316,7 +337,7 @@ private final class ThemeListRowView : GeneralContainableRowView {
         self.tableView.frame = NSMakeRect(0, innerInset.top, self.containerView.frame.width, self.containerView.frame.height - innerInset.bottom - innerInset.top)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -335,7 +356,7 @@ private final class ThemeListRowView : GeneralContainableRowView {
                 
         self.layout()
         
-        if previous?.cloudThemes == item.cloudThemes && previous?.theme == item.theme && item.selected == previous?.selected {
+        if previous?.cloudThemes == item.cloudThemes && previous?.theme == item.theme && item.selected == previous?.selected && previous?.newPaletteName == item.newPaletteName {
             return
         }
         
@@ -355,7 +376,7 @@ private final class ThemeListRowView : GeneralContainableRowView {
             default:
                 selected = false
             }
-            let item = HorizontalThemeItem(tableView.frame.size, stableId: palette.palette.name, context: item.context, theme: item.theme, themeType: .local(palette.palette, palette.cloud), selected: selected, togglePalette: item.togglePalette, menuItems: item.menuItems)
+            let item = HorizontalThemeItem(tableView.frame.size, stableId: palette.palette.name, context: item.context, theme: item.theme, themeType: .local(palette.palette, palette.cloud), selected: selected, isNew: palette.palette.name == item.newPaletteName, togglePalette: item.togglePalette, menuItems: item.menuItems)
             _ = tableView.addItem(item: item)
             if item.selected && scrollItem == nil {
                 scrollItem = item

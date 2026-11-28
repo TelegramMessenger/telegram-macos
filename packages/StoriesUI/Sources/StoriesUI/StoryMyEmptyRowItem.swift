@@ -15,24 +15,24 @@ public final class StoryMyEmptyRowItem : GeneralRowItem {
     fileprivate let context: any AccountContextProtocol
     fileprivate let showArchive: ()->Void
     fileprivate let isArchive: Bool
-    public init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, viewType: GeneralViewType, isArchive: Bool, showArchive: @escaping()->Void) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, viewType: GeneralViewType, isArchive: Bool, customTheme: GeneralRowItem.Theme? = nil, showArchive: @escaping()->Void) {
         self.showArchive = showArchive
         self.isArchive = isArchive
         let string = NSMutableAttributedString()
         
         if isArchive {
-            _ = string.append(string: strings().storyMediaArchiveEmptyTitle, color: theme.colors.text, font: .medium(.header))
-            _ = string.append(string: "\n", color: theme.colors.text, font: .medium(.small))
-            _ = string.append(string: strings().storyMediaArchiveEmptyText, color: theme.colors.grayText, font: .normal(.text))
+            _ = string.append(string: strings().storyMediaArchiveEmptyTitle, color: customTheme?.textColor ?? theme.colors.text, font: .medium(.header))
+            _ = string.append(string: "\n", color: customTheme?.textColor ?? theme.colors.text, font: .medium(.small))
+            _ = string.append(string: strings().storyMediaArchiveEmptyText, color: customTheme?.grayTextColor ?? theme.colors.grayText, font: .normal(.text))
         } else {
-            _ = string.append(string: strings().storyMediaEmptyTitle, color: theme.colors.text, font: .medium(.header))
-            _ = string.append(string: "\n", color: theme.colors.text, font: .medium(.small))
-            _ = string.append(string: strings().storyMediaEmptyText, color: theme.colors.grayText, font: .normal(.text))
+            _ = string.append(string: strings().storyMediaEmptyTitle, color: customTheme?.textColor ?? theme.colors.text, font: .medium(.header))
+            _ = string.append(string: "\n", color: customTheme?.textColor ?? theme.colors.text, font: .medium(.small))
+            _ = string.append(string: strings().storyMediaEmptyText, color: customTheme?.grayTextColor ?? theme.colors.grayText, font: .normal(.text))
         }
 
         self.titleLayout = TextViewLayout(string, alignment: .center)
         self.context = context
-        super.init(initialSize, stableId: stableId, viewType: viewType)
+        super.init(initialSize, stableId: stableId, viewType: viewType, customTheme: customTheme)
         _ = makeSize(initialSize.width)
     }
     
@@ -62,7 +62,7 @@ public final class StoryMyEmptyRowItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 }
 
@@ -92,10 +92,13 @@ private final class StoryMyEmptyRowView: GeneralContainableRowView {
 
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
+    override var backdorColor: NSColor { (item as? StoryMyEmptyRowItem)?.customTheme?.backgroundColor ?? super.backdorColor }
+    override var borderColor: NSColor { (item as? StoryMyEmptyRowItem)?.customTheme?.borderColor ?? super.borderColor }
+
     override func set(item: TableRowItem, animated: Bool = false) {
         super.set(item: item, animated: animated)
         
@@ -106,8 +109,8 @@ private final class StoryMyEmptyRowView: GeneralContainableRowView {
         let params = item.sticker.parameters
         
         archive.set(font: .medium(.title), for: .Normal)
-        archive.set(color: theme.colors.underSelectedColor, for: .Normal)
-        archive.set(background: theme.colors.accent, for: .Normal)
+        archive.set(color: item.customTheme?.backgroundColor ?? theme.colors.underSelectedColor, for: .Normal)
+        archive.set(background: item.customTheme?.accentColor ?? theme.colors.accent, for: .Normal)
         archive.layer?.cornerRadius = 10
         archive.set(text: strings().storyMediaEmptyOpen, for: .Normal)
         archive.sizeToFit(NSMakeSize(10, 10), NSMakeSize(200, 30), thatFit: false)

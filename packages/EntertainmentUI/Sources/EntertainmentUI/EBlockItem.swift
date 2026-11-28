@@ -21,7 +21,7 @@ public class EBlockItem: TableRowItem {
     }
     
     public private(set) var lineAttr:[[NSAttributedString]]
-    private let symbols: [NSAttributedString]
+    let symbols: [NSAttributedString]
     
     public let account: Account
     public var selectHandler:(String, NSRect)->Void = { _, _ in}

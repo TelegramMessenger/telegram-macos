@@ -112,7 +112,7 @@ public final class PushToTalkRowView: GeneralContainableRowView {
         }
         
         button.background = buttonColor
-        button.setAccessibilityLabel(buttonText.attributedString.string)
+        button.setAccessibilityLabel(TGUIKitAccessibility.spokenText(buttonText.attributedString))
         
         if self.textView?.textLayout?.attributedString.string != buttonText.attributedString.string {
             let textView = TextView()
@@ -246,7 +246,7 @@ public final class PushToTalkRowView: GeneralContainableRowView {
         self.toggleMode(animated: animated, mode: .normal)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -32,4 +33,5 @@ let package=Package(name:"AvatarAcquisition",platforms:[.macOS(.v10_13)],depende
 ''')
     (directory/'Tests').mkdir()
     (directory/'Tests/AvatarAcquisitionTests.swift').write_text(fixture)
-    raise SystemExit(subprocess.run(['swift','test','--package-path',str(directory),'--disable-sandbox','--jobs','4']).returncode)
+    environment = dict(os.environ, CLANG_MODULE_CACHE_PATH=str(directory / 'module-cache'), SWIFTPM_MODULECACHE_OVERRIDE=str(directory / 'module-cache'))
+    raise SystemExit(subprocess.run(['swift','test','--package-path',str(directory),'--build-system','native','--disable-sandbox','--jobs','4','--cache-path',str(directory / 'cache')], env=environment).returncode)

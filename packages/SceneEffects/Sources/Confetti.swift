@@ -51,7 +51,7 @@ private final class ParticleLayer: SimpleLayer {
         self.position = position
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -77,7 +77,7 @@ public final class ConfettiView: View {
             0xCD89D0,
             0x1E9AFF,
             0xFF8724
-            ] as [UInt32]).map(NSColor.init(rgb:))
+            ] as [UInt32]).map(NSColor.init(rgb:)).map { presentation.contentFilter.apply($0) }
         let imageSize = CGSize(width: 8.0, height: 8.0)
         var images: [(CGImage, CGSize)] = []
         for imageType in 0 ..< 2 {
@@ -152,7 +152,7 @@ public final class ConfettiView: View {
         self.displayLink?.isPaused = false
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -262,7 +262,7 @@ private final class ParticleReactionLayer: SimpleLayer {
         self.position = position
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -314,7 +314,7 @@ public final class CustomReactionEffectView: View {
             if let item = item {
                 return context.account.postbox.mediaBox.resourceData(item.file._parse().resource) |> take(1) |> map { resource in
                     if resource.complete {
-                        return try? Data(contentsOf: URL(fileURLWithPath: resource.path))
+                        return resource.read()
                     } else {
                         return nil
                     }
@@ -340,7 +340,7 @@ public final class CustomReactionEffectView: View {
                             return context.account.postbox.mediaBox.resourceData(animation.resource)
                             |> take(1)
                             |> map { data in
-                                if data.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+                                if data.complete, let data = data.read() {
                                     return (file, LottieAnimation(compressed: data, key: .init(key: .bundle("_status_effect_\(animation.fileId.id)"), size: size, backingScale: Int(System.backingScale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd))
                                 } else {
                                     return (file, nil)
@@ -481,7 +481,7 @@ public final class CustomReactionEffectView: View {
         disposable.dispose()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

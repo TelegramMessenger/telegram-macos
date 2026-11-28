@@ -4,10 +4,8 @@ import PackageDescription
 
 let deps: [(String, String)] = [
     ("HotKey", "../HotKey"),
-    ("KeyboardKey", "../KeyboardKey"),
+    ("SharedCore", "../SharedCore"),
     ("TelegramContext", "../TelegramContext"),
-    ("TGUIKit", "../TGUIKit"),
-    ("InAppSettings", "../InAppSettings"),
 ]
 
 let package = Package(
@@ -17,18 +15,21 @@ let package = Package(
         .library(name: "PushToTalk", targets: ["PushToTalk"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
+        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "PushToTalk",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/PushToTalk"),
+        .testTarget(
+            name: "PushToTalkTests",
+            dependencies: [
+                "PushToTalk",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "rnoise", package: "rnoise"),
+            ],
+            path: "Tests/PushToTalkTests"),
     ]
 )

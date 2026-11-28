@@ -141,7 +141,7 @@ public final class AuthView : Control {
         needsLayout = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -262,6 +262,8 @@ public class AuthController : GenericViewController<AuthView> {
     private let proxyDisposable = MetaDisposable()
     private let delayDisposable = MetaDisposable()
     private let passkeyDisposable = MetaDisposable()
+    private let stepRequestDisposable = MetaDisposable()
+    private var passkeyAvailabilityRequested = false
     
     
     private let stateView: Promise<PostboxStateView> = Promise()
@@ -300,6 +302,41 @@ public class AuthController : GenericViewController<AuthView> {
         var lockAfterLogin: Bool = false
         var passkeyChallengeData: PasskeyChallengeData? = nil
         var passkeyWindowDismissed: Bool = false
+    }
+
+    static func stateAfterSendCodeTimeout(_ state: State) -> State {
+        var state = state
+        state.locked = false
+        return state
+    }
+
+    static func renderNeedsLoginToken(_ state: State) -> Bool {
+        return state.tokenAvailable && state.qrEnabled && state.tokenResult == nil
+    }
+
+    static func stateAfterSentCode(_ state: State) -> State {
+        var state = state
+        state.error = nil
+        state.codeError = nil
+        state.emailSetupError = nil
+        state.locked = false
+        return state
+    }
+
+    static func stateAfterCancellingLogin(_ state: State) -> State {
+        var state = state
+        state.state = .empty
+        state.locked = false
+        state.tokenAvailable = false
+        state.tokenResult = nil
+        state.qrEnabled = false
+        state.error = nil
+        state.codeError = nil
+        state.emailSetupError = nil
+        state.signError = nil
+        state.emailError = nil
+        state.passwordError = nil
+        return state
     }
         
     
@@ -362,6 +399,7 @@ public class AuthController : GenericViewController<AuthView> {
         proxyDisposable.dispose()
         delayDisposable.dispose()
         passkeyDisposable.dispose()
+        stepRequestDisposable.dispose()
     }
 
     public override func returnKeyAction() -> KeyHandlerResult {
@@ -370,6 +408,9 @@ public class AuthController : GenericViewController<AuthView> {
     
     public override func escapeKeyAction() -> KeyHandlerResult {
         if !self.otherAccountPhoneNumbers.1.isEmpty {
+            self.stepRequestDisposable.set(nil)
+            self.actionDisposable.set(nil)
+            self.tokenDisposable.set(nil)
             _ = sharedContext.accountManager.transaction({ transaction in
                 transaction.removeAuth()
             }).start()
@@ -399,20 +440,11 @@ public class AuthController : GenericViewController<AuthView> {
             guard let window = self?.window, let account = self?.account else {
                 return
             }
-            verifyAlert_button(for: window, header: appName, information: strings().loginNewCancelConfirm, ok: strings().alertYes, cancel: strings().alertNO, successHandler: { _ in
-                
-                updateState { current in
-                    var current = current
-                    current.state = .empty
-                    current.tokenAvailable = false
-                    current.tokenResult = nil
-                    current.qrEnabled = false
-                    current.error = nil
-                    current.signError = nil
-                    current.emailError = nil
-                    current.passwordError = nil
-                    return current
-                }
+            verifyAlert_button(for: window, header: appName, information: strings().loginNewCancelConfirm, ok: strings().alertYes, cancel: strings().alertNO, successHandler: { [weak self] _ in
+                self?.stepRequestDisposable.set(nil)
+                self?.actionDisposable.set(nil)
+                self?.tokenDisposable.set(nil)
+                updateState(AuthController.stateAfterCancellingLogin)
                 
                 _ = (account.postbox.transaction { transaction in
                     transaction.setState(UnauthorizedAccountState(isTestingEnvironment: account.testingEnvironment, masterDatacenterId: account.masterDatacenterId, contents: .empty))
@@ -424,6 +456,9 @@ public class AuthController : GenericViewController<AuthView> {
             discard()
         } else {
             if index <= 2 {
+                self.stepRequestDisposable.set(nil)
+                self.actionDisposable.set(nil)
+                self.tokenDisposable.set(nil)
                 _ = sharedContext.accountManager.transaction({ transaction in
                     transaction.removeAuth()
                 }).start()
@@ -459,7 +494,7 @@ public class AuthController : GenericViewController<AuthView> {
         }, for: .Click)
         
         let refreshToken:()->Void = { [weak self] in
-            let available = stateValue.with { $0.tokenAvailable }
+            let available = stateValue.with { $0.tokenAvailable && $0.qrEnabled && !$0.lockAfterLogin }
             if available {
                 let tokenSignal: Signal<ExportAuthTransferTokenResult, ExportAuthTransferTokenError> = sharedContext.activeAccounts |> castError(ExportAuthTransferTokenError.self) |> take(1) |> deliverOnMainQueue |> mapToSignal { [weak self] accounts in
                     guard let engine = self?.engine else {
@@ -468,7 +503,10 @@ public class AuthController : GenericViewController<AuthView> {
                     return engine.auth.exportAuthTransferToken(accountManager: sharedContext.accountManager, otherAccountUserIds: accounts.accounts.map { $0.1.peerId.id }, syncContacts: false)
                 }
                 
-                self?.tokenDisposable.set(tokenSignal.start(next: { result in
+                guard let self else { return }
+                let request = MetaDisposable()
+                self.tokenDisposable.set(request)
+                request.set((tokenSignal |> deliverOnMainQueue).start(next: { result in
                     updateState { current in
                         var current = current
                         current.tokenResult = result
@@ -619,7 +657,8 @@ public class AuthController : GenericViewController<AuthView> {
                     switch token {
                     case let .displayToken(token):
                         controller = token_c
-                        token_c.update(token, cancel: {
+                        token_c.update(token, cancel: { [weak self] in
+                            self?.tokenDisposable.set(nil)
                             updateState { current in
                                 var current = current
                                 current.tokenAvailable = false
@@ -681,10 +720,12 @@ public class AuthController : GenericViewController<AuthView> {
                     }
                 } else {
                     controller = token_c
-                    token_c.update(nil, cancel: {
+                    token_c.update(nil, cancel: { [weak self] in
+                        self?.tokenDisposable.set(nil)
                         updateState { current in
                             var current = current
                             current.tokenAvailable = false
+                            current.tokenResult = nil
                             return current
                         }
                     }, loginWithPasskey: { [weak self] in
@@ -702,7 +743,9 @@ public class AuthController : GenericViewController<AuthView> {
                     #endif
                 }
             }
-            refreshToken()
+            if AuthController.renderNeedsLoginToken(state) {
+                refreshToken()
+            }
         } else {
             switch currentState {
             case .phoneEntry, .empty:
@@ -717,6 +760,7 @@ public class AuthController : GenericViewController<AuthView> {
                     updateState { current in
                         var current = current
                         current.tokenAvailable = true
+                        current.tokenResult = nil
                         return current
                     }
                 }, takeNext: { [weak self] value in
@@ -803,7 +847,7 @@ public class AuthController : GenericViewController<AuthView> {
                         })
                         |> deliverOnMainQueue
                         
-                        _ = signal.start(next: { value in
+                        self?.stepRequestDisposable.set(signal.start(next: { value in
                             updateState { current in
                                 var current = current
                                 current.locked = false
@@ -841,7 +885,7 @@ public class AuthController : GenericViewController<AuthView> {
                             default:
                                 break
                             }
-                        })
+                        }))
                     }, takeError: {
                         updateState { current in
                             var current = current
@@ -874,6 +918,7 @@ public class AuthController : GenericViewController<AuthView> {
                     })
                 default:
                     code_entry_c.update(locked: state.locked, error: state.codeError, number: number, type: type, timeout: timeout, nextType: nextType, takeEdit: { [weak self] in
+                        self?.stepRequestDisposable.set(nil)
                         updateState { current in
                             var current = current
                             current.locked = false
@@ -896,7 +941,7 @@ public class AuthController : GenericViewController<AuthView> {
                         }
 
                         if case let .email(_, _, _, _, _, setup) = type, setup {
-                            _ = (verifyLoginEmailSetup(account: account, code: .emailCode(code))
+                            self?.stepRequestDisposable.set((verifyLoginEmailSetup(account: account, code: .emailCode(code))
                             |> deliverOnMainQueue).start(error: { error in
                                 updateState { current in
                                     var current = current
@@ -923,7 +968,7 @@ public class AuthController : GenericViewController<AuthView> {
                                     current.lockAfterLogin = false
                                     return current
                                 }
-                            })
+                            }))
                             return
                         }
 
@@ -939,7 +984,7 @@ public class AuthController : GenericViewController<AuthView> {
                         })
                         |> deliverOnMainQueue
 
-                        _ = signal.start(next: { value in
+                        self?.stepRequestDisposable.set(signal.start(next: { value in
                             updateState { current in
                                 var current = current
                                 current.locked = false
@@ -977,7 +1022,7 @@ public class AuthController : GenericViewController<AuthView> {
                             default:
                                 break
                             }
-                        })
+                        }))
                     }, takeResend: { [weak self] in
                         guard let window = self?.window else {
                             return
@@ -1023,7 +1068,7 @@ public class AuthController : GenericViewController<AuthView> {
                         |> deliverOnMainQueue
                     
                     
-                    _ = signal.start(next: { error in
+                    self?.stepRequestDisposable.set(signal.start(next: { error in
                         updateState { current in
                             var current = current
                             current.locked = false
@@ -1031,7 +1076,7 @@ public class AuthController : GenericViewController<AuthView> {
                             current.passwordError = error
                             return current
                         }
-                    })
+                    }))
 
                     
                 }, takeError: {
@@ -1187,7 +1232,7 @@ public class AuthController : GenericViewController<AuthView> {
                         return nil
                     }) |> deliverOnMainQueue
                     
-                    _ = signal.start(error: { error in
+                    self.stepRequestDisposable.set(signal.start(error: { error in
                         updateState { current in
                             var current = current
                             current.signError = error
@@ -1202,7 +1247,7 @@ public class AuthController : GenericViewController<AuthView> {
                             current.lockAfterLogin = true
                             return current
                         }
-                    })
+                    }))
 
                 }, takeTerms: {
                     
@@ -1259,6 +1304,7 @@ public class AuthController : GenericViewController<AuthView> {
             }
         }
         
+        self.stepRequestDisposable.set(nil)
         updateState { current in
             var current = current
             current.locked = true
@@ -1274,12 +1320,7 @@ public class AuthController : GenericViewController<AuthView> {
         
 
         self.actionDisposable.set(signal.start(next: { [weak self] result in
-            updateState { current in
-                var current = current
-                current.error = nil
-                current.locked = false
-                return current
-            }
+            updateState(AuthController.stateAfterSentCode)
             switch result {
             case let .sentCode(account):
                 self?.account = account
@@ -1295,12 +1336,13 @@ public class AuthController : GenericViewController<AuthView> {
                     return current
                 }
             } else {
+                updateState(AuthController.stateAfterSendCodeTimeout)
                 verifyAlert_button(for: window, header: strings().loginConnectionErrorHeader, information: strings().loginConnectionErrorInfo, ok: strings().loginConnectionErrorTryAgain, option: strings().loginConnectionErrorUseProxy, successHandler: { [weak self] result in
                     switch result {
                     case .basic:
                         self?.sendCode(phoneNumber, updateState: updateState)
                     case .thrid:
-                        break
+                        self?.openProxy()
                     }
                 })
             }
@@ -1434,6 +1476,10 @@ public class AuthController : GenericViewController<AuthView> {
     @available(macOS 12.0, *)
     func checkPasskeyAvailability(updateState: @escaping ((State) -> State) -> Void) {
         self.passkeyUpdateState = updateState
+        guard !self.passkeyAvailabilityRequested else {
+            return
+        }
+        self.passkeyAvailabilityRequested = true
         let engine = self.engine
 
         passkeyDisposable.set((engine.auth.requestPasskeyLoginData(apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash)

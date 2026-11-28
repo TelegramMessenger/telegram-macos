@@ -455,7 +455,8 @@ public func PaymentsCheckoutController(context: (any AccountContextProtocol), so
     defer { construction.end() }
 
     var completion = completion
-    
+    let submission = CheckoutPaymentSubmission()
+
     let invokeCompletion:(PaymentCheckoutCompletionStatus)->Void = { value in
         let delivery = analyticsContext.beginPresentation()
         defer { delivery.end() }
@@ -588,15 +589,23 @@ public func PaymentsCheckoutController(context: (any AccountContextProtocol), so
             }
                         
             let pay:()->Void = {
+                guard submission.begin() else {
+                    return
+                }
                 let presentation = analyticsContext.beginPresentation()
                 defer { presentation.end() }
                 let paySignal = context.engine.payments.sendBotPaymentForm(source: source, formId: form.id, validatedInfoId: state.validatedInfo?.id, shippingOptionId: state.shippingOptionId?.id, tipAmount: state.form?.invoice.tip != nil ? (state.currentTip ?? 0) : nil, credentials: credentials)
-                
-                _ = analyticsContext.preservingPresentation(showModalProgress(signal: paySignal, for: window())).start(next: { result in
-                    
+
+                let progress = showModalProgress(signal: Signal<Never, NoError>.never(), for: window()).start()
+                var receivedResult = false
+                _ = analyticsContext.preservingPresentation(paySignal |> take(1) |> deliverOnMainQueue).startStandalone(next: { result in
+                    receivedResult = true
+                    progress.dispose()
+
                     let success:(Bool)->Void = { value in
                         let delivery = analyticsContext.beginPresentation()
                         defer { delivery.end() }
+                        submission.finish()
                         if value {
                             invokeCompletion(.paid)
                             close?()
@@ -606,15 +615,37 @@ public func PaymentsCheckoutController(context: (any AccountContextProtocol), so
                             let total = formatCurrencyAmount(totalValue, currency: form.invoice.currency)
                             
                             showModalText(for: window(), text: strings().paymentsPaid(total, invoice.title))
+                        } else if submission.isClosed {
+                            invokeCompletion(.cancelled)
                         }
                     }
                     switch result {
                     case .done:
                         success(true)
                     case let .externalVerificationRequired(url: url):
-                        showPaymentChild(PaymentWebInteractionController(context: context, url: url, intent: .externalVerification(success)))
+                        if submission.isClosed {
+                            success(false)
+                        } else {
+                            var verified = false
+                            let verification = paymentChildController(analyticsContext: analyticsContext) {
+                                PaymentWebInteractionController(context: context, url: url, intent: .externalVerification { value in
+                                    verified = true
+                                    success(value)
+                                })
+                            }
+                            let onDeinit = verification.onDeinit
+                            verification.onDeinit = {
+                                onDeinit?()
+                                if !verified {
+                                    success(false)
+                                }
+                            }
+                            showModal(with: verification, for: window())
+                        }
                     }
                 }, error: { error in
+                    progress.dispose()
+                    submission.finish()
                     let text: String
                     switch error {
                     case .alreadyPaid:
@@ -637,6 +668,13 @@ public func PaymentsCheckoutController(context: (any AccountContextProtocol), so
                     showPaymentError(text)
                     invokeCompletion(.failed)
                     close?()
+                }, completed: {
+                    progress.dispose()
+                    if !receivedResult {
+                        submission.finish()
+                        invokeCompletion(.failed)
+                        close?()
+                    }
                 })
             }
             
@@ -808,9 +846,13 @@ public func PaymentsCheckoutController(context: (any AccountContextProtocol), so
     }
     
     
-    controller.onDeinit = {
+    let dismiss = {
         actionsDisposable.dispose()
+        if let status = submission.close() {
+            invokeCompletion(status)
+        }
     }
+    controller.onDeinit = dismiss
     
     controller.validateData = { _ in
                 
@@ -849,8 +891,8 @@ public func PaymentsCheckoutController(context: (any AccountContextProtocol), so
     }, singleButton: true)
     
     let modalController = InputDataModalController(controller, modalInteractions: modalInteractions, closeHandler: { f in
+        dismiss()
         f()
-        invokeCompletion(.cancelled)
     })
     
     controller.leftModalHeader = ModalHeaderData(image: theme.icons.modalClose, handler: { [weak modalController] in

@@ -1,10 +1,12 @@
 from pathlib import Path
 import json
+import os
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
 fixture = Path(__file__).with_name('DeleteActionsTests.swift').read_text()
+fixture = fixture.replace('__LOCKDOWN__', (root/'packages/LockdownMode/Sources/LockdownMode/LockdownMode.swift').read_text())
 analytics = root / 'packages/AppAnalytics/Sources/AppAnalytics'
 fixture = fixture.replace('__POLICY__', (analytics / 'AnalyticsScope.swift').read_text().replace('public ', ''))
 source = (analytics / 'AnalyticsContext.swift').read_text()
@@ -63,11 +65,14 @@ fixture = fixture.replace('__ADMIN_SIGNAL__', source[a:b].replace('context.accou
 assert '__' not in fixture
 with tempfile.TemporaryDirectory(prefix='delete-actions-context-') as directory:
     directory = Path(directory)
-    dependency = json.dumps(str(root / 'submodules/telegram-ios/submodules/SSignalKit'))
+    dependency = json.dumps(os.environ.get('SSIGNALKIT_PATH', str(root / 'submodules/telegram-ios/submodules/SSignalKit')))
     (directory / 'Package.swift').write_text('''// swift-tools-version:5.9
 import PackageDescription
 let package = Package(name: "DeleteActions", platforms: [.macOS(.v10_13)], dependencies: [.package(path: ''' + dependency + ''')], targets: [.testTarget(name: "DeleteActionsTests", dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit")], path: "Tests")])
 ''')
     (directory / 'Tests').mkdir()
     (directory / 'Tests/DeleteActionsTests.swift').write_text(fixture)
-    raise SystemExit(subprocess.run(['swift', 'test', '--package-path', str(directory), '--disable-sandbox', '--jobs', '4']).returncode)
+    env = dict(os.environ)
+    env['CLANG_MODULE_CACHE_PATH'] = str(directory / 'ModuleCache')
+    env['SWIFTPM_MODULECACHE_OVERRIDE'] = str(directory / 'ModuleCache')
+    raise SystemExit(subprocess.run(['swift', 'test', '--package-path', str(directory), '--disable-sandbox', '--jobs', '4'], env=env).returncode)

@@ -68,11 +68,11 @@ private final class HeaderItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return infoLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(infoLayout.attributedString)
     }
     
     public override func viewClass() -> AnyClass {
@@ -142,7 +142,7 @@ private final class HeaderItemView: GeneralRowView {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import AppAnalytics
 import TelegramContext
 import Cocoa
@@ -6,7 +7,6 @@ import TGUIKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import CodeSyntax
 import CallsUI
 import ChatUI
 import ChatListUI
@@ -14,6 +14,7 @@ import WebAppUI
 import ImageCanvasUI
 import PeerInfoUI
 import AvatarEditorUI
+import HiddenChats
 
 extension GlobalBadgeNode: @retroactive ChatUIBadgeNode {
 
@@ -103,10 +104,10 @@ func installChatUIHooks() {
         createVoiceChat(context: context.concrete, peerId: peerId)
     }, createVoiceChatCanBeScheduled: { context, peerId, canBeScheduled in
         createVoiceChat(context: context.concrete, peerId: peerId, canBeScheduled: canBeScheduled)
-    }, makeCodeSyntaxKey: { messageId, range, language, theme in
-        return CodeSyntaxKey(messageId: messageId, range: range, language: language, theme: theme as! SyntaxterTheme)
-    }, highlightCodeSyntax: { code, language, theme in
-        return CodeSyntax.syntax(code: code, language: language, theme: theme as! SyntaxterTheme)
+    }, makeCodeSyntaxKey: { messageId, range, language, code, theme in
+        return CodeSyntaxKey(messageId: messageId, range: range, language: language, code: code, theme: theme as! SyntaxterTheme)
+    }, highlightCodeSyntax: { code, language, theme, completion in
+        CodeSyntax.syntax(code: code, language: language, theme: theme as! SyntaxterTheme, completion: completion)
     }, makeDiceRollController: { context, chatInteraction in
         return DiceRollController(context: context.concrete, interactions: chatInteraction)
     }, editForumTopic: { peerId, data, threadId, context in
@@ -118,8 +119,8 @@ func installChatUIHooks() {
     }, getGroupCallPanelData: { context, peerId in
         return getGroupCallPanelData(context: context.concrete, peerId: peerId)
     }, savedMessagesChatListItems: { peerId, account in
-        return chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: peerId), location: .Initial(0, nil), filter: nil, account: account) |> map {
-            return $0.list.items.reversed()
+        return combineLatest(chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: peerId), location: .Initial(0, nil), filter: nil, account: account), HiddenChatsContext.context(for: account).visibility) |> map { view, visibility in
+            return view.list.items.filter { visibility.isVisible($0.renderedPeer.peerId) }.reversed()
         }
     }, forumChatListItems: { peerId, account in
         return chatListViewForLocation(chatListLocation: .forum(peerId: peerId), location: .Initial(0, nil), filter: nil, account: account) |> map {
@@ -152,6 +153,9 @@ func installChatUIHooks() {
     }, makeChannelAdminModal: { context, peerId, adminId, initialParticipant in
         return ChannelAdminModalController(context.concrete, peerId: peerId, adminId: adminId, initialParticipant: initialParticipant, updated: { _ in }, upgradedToSupergroup: { _, _ in })
     })
+    hooks.makeShareModal = { object in
+        return ShareModalController(object)
+    }
     hooks.makeForwardMessagesShareModalWithContext = { context, messages, getMessages, analyticsContext in
         let object = ForwardMessagesObject(context.concrete, messages: messages, getMessages: getMessages, analyticsContext: analyticsContext)
         return ShareModalController(object, analyticsContext: analyticsContext)
@@ -227,11 +231,15 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
         guard #available(macOS 10.15, *), let context = context as? AccountContext else { complete(.failure(.notAllowed)); return }
         openWidgetWallet(context: context, message: message, call: call, complete: complete)
     }
+    hooks.openProfileWidgetWallet = { context, bot, call, complete in
+        guard #available(macOS 10.15, *), let context = context as? AccountContext else { complete(.failure(.notAllowed)); return }
+        openProfileWidgetWallet(context: context, bot: bot, call: call, complete: complete)
+    }
     hooks.showAddTonBalance = { context, amount, window in
         showModal(with: AddTonBalanceController(context: context, tonAmount: amount), for: window)
     }
     hooks.makeCalendarModal = { context, peerId, threadId, current, select in
-        if threadId != nil || peerId.namespace == Namespaces.Peer.SecretChat {
+        if threadId != nil || peerId.namespace == Namespaces.Peer.SecretChat || HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId) {
             return PlainCalendarModalController(window: context.window, current: current, select: select)
         }
         return ChatCalendarController(context: context, peerId: peerId, current: current, select: select)
@@ -281,9 +289,6 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
     }
     hooks.pushMessageStatsWithContext = { context, messageId, analyticsContext in
         context.bindings.rootNavigation().push(MessageStatsController(context, subject: .messageId(messageId), analyticsContext: analyticsContext))
-    }
-    hooks.openHTMLPage = { context, url in
-        BrowserStateContext.get(context).open(tab: .tonsite(url: url.absoluteString))
     }
     hooks.showVerifyAgeAlert = { context, window in
         showModal(with: VerifyAgeAlertController(context: context), for: window)
@@ -573,27 +578,29 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
                 putToTemp(image: $0, compress: true)
             } |> deliverOnMainQueue
             _ = signal.start(next: { path in
-                guard let controller = EditImageModalController(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true), doneString: strings().modalSet) else { return }
-                showModal(with: controller, for: context.window, animationType: .scaleCenter)
+                EditImageModalController.load(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true), doneString: strings().modalSet) { controller in
+                    guard let controller else { return }
+                    showModal(with: controller, for: context.window, animationType: .scaleCenter)
                 
-                let updateSignal = controller.result |> map { path, _ -> TelegramMediaResource in
-                    return LocalFileReferenceMediaResource(localFilePath: path.path, randomId: arc4random64())
-                    } |> castError(UploadPeerPhotoError.self) |> mapToSignal { resource -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> in
-                        return context.engine.accountData.updateAccountPhoto(resource: EngineMediaResource(resource), videoResource: nil, videoStartTimestamp: nil, markup: nil, mapResourceToAvatarSizes: { resource, representations in
-                            return mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
-                        })
-                    } |> deliverOnMainQueue
+                    let updateSignal = controller.result |> map { path, _ -> TelegramMediaResource in
+                        return LocalFileReferenceMediaResource(localFilePath: path.path, randomId: arc4random64())
+                        } |> castError(UploadPeerPhotoError.self) |> mapToSignal { resource -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> in
+                            return context.engine.accountData.updateAccountPhoto(resource: EngineMediaResource(resource), videoResource: nil, videoStartTimestamp: nil, markup: nil, mapResourceToAvatarSizes: { resource, representations in
+                                return mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
+                            })
+                        } |> deliverOnMainQueue
                 
-                photoDisposable.set(updateSignal.start(next: { result in
-                    switch result {
-                    case .complete:
-                        showModalText(for: context.window, text: strings().chatServiceSuggestSuccess)
-                    default:
-                        break
-                    }
-                }, error: { error in
-                    showModalText(for: context.window, text: strings().unknownError)
-                }))
+                    photoDisposable.set(updateSignal.start(next: { result in
+                        switch result {
+                        case .complete:
+                            showModalText(for: context.window, text: strings().chatServiceSuggestSuccess)
+                        default:
+                            break
+                        }
+                    }, error: { error in
+                        showModalText(for: context.window, text: strings().unknownError)
+                    }))
+                }
             })
         }
         
@@ -647,18 +654,23 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
             } else {
                 ext = ".jpeg"
             }
-            let path = NSTemporaryDirectory() + data.path.nsstring.lastPathComponent + ext
-            
-            try? FileManager.default.copyItem(atPath: data.path, toPath: path)
+            guard let path = MediaBoxContent.temporaryCopy(path: data.storagePath, fileName: data.storagePath.nsstring.lastPathComponent + ext) else {
+                return
+            }
             
             if isVideo {
                 selectVideoAvatar(context: context, path: path, localize: "", signal: { signal in
                     updateVideo(signal)
                 })
             } else {
-                if let image = NSImage(contentsOf: .init(fileURLWithPath: path)) {
-                    updatePhoto(.single(image))
-                }
+                let decoded = Signal<NSImage, NoError> { subscriber in
+                    if let image = NSImage(isolatedContentsOfFile: path) {
+                        subscriber.putNext(image)
+                    }
+                    subscriber.putCompletion()
+                    return EmptyDisposable
+                } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
+                updatePhoto(decoded)
             }
         })
     }
@@ -679,17 +691,19 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
                 putToTemp(image: $0, compress: true)
             } |> deliverOnMainQueue
             _ = signal.start(next: { path in
-                guard let controller = EditImageModalController(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true), doneString: strings().modalSet) else { return }
-                showModal(with: controller, for: context.window, animationType: .scaleCenter)
+                EditImageModalController.load(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true), doneString: strings().modalSet) { controller in
+                    guard let controller else { return }
+                    showModal(with: controller, for: context.window, animationType: .scaleCenter)
 
-                let updateSignal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = controller.result |> take(1) |> map { path, _ -> TelegramMediaResource in
-                    return LocalFileReferenceMediaResource(localFilePath: path.path, randomId: arc4random64())
-                } |> castError(UploadPeerPhotoError.self) |> mapToSignal { resource -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> in
-                    return context.engine.peers.updatePeerPhoto(peerId: peerId, photo: context.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource(resource)), mapResourceToAvatarSizes: { resource, representations in
-                        return mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
-                    })
+                    let updateSignal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = controller.result |> take(1) |> map { path, _ -> TelegramMediaResource in
+                        return LocalFileReferenceMediaResource(localFilePath: path.path, randomId: arc4random64())
+                    } |> castError(UploadPeerPhotoError.self) |> mapToSignal { resource -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> in
+                        return context.engine.peers.updatePeerPhoto(peerId: peerId, photo: context.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource(resource)), mapResourceToAvatarSizes: { resource, representations in
+                            return mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
+                        })
+                    }
+                    applyUpdate(updateSignal)
                 }
-                applyUpdate(updateSignal)
             })
         }
 
@@ -723,37 +737,47 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
         }
 
         filePanel(with: photoExts + videoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { paths in
-            if let path = paths?.first, let image = NSImage(contentsOfFile: path) {
-                updatePhoto(.single(image))
-            } else if let path = paths?.first {
-                selectVideoAvatar(context: context, path: path, localize: "", signal: { signal in
-                    updateVideo(signal)
-                })
+            guard let path = paths?.first else { return }
+            isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
+                if let image {
+                    updatePhoto(.single(image))
+                } else {
+                    selectVideoAvatar(context: context, path: path, localize: "", signal: { signal in
+                        updateVideo(signal)
+                    })
+                }
             }
         })
     }
     let editImageWithEvents: (any AccountContextProtocol, URL, EditedImageData?, AnalyticsContext, @escaping () -> Void, @escaping () -> Void) -> Signal<(URL, EditedImageData?), NoError> = { context, url, defaultData, analyticsContext, cancelled, dismissed in
-        let presentation = analyticsContext.beginPresentation()
         let context = context as! AccountContext
-        guard let controller = EditImageModalController(url, context: context, defaultData: defaultData) else {
-            dismissed()
-            return .complete()
+        let decoded = Signal<CGImage?, NoError> { subscriber in
+            subscriber.putNext(NSImage(isolatedContentsOf: url)?._cgImage)
+            subscriber.putCompletion()
+            return EmptyDisposable
+        } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> deliverOnMainQueue
+        return decoded |> mapToSignal { image -> Signal<(URL, EditedImageData?), NoError> in
+            guard let image, let controller = EditImageModalController(url, context: context, defaultData: defaultData, decodedImage: image) else {
+                dismissed()
+                return .complete()
+            }
+            let presentation = analyticsContext.beginPresentation()
+            controller.analyticsContext = analyticsContext
+            controller.onCancelled = cancelled
+            let onClose = controller.onClose
+            controller.onClose = {
+                onClose()
+                dismissed()
+            }
+            let onDeinit = controller.onDeinit
+            controller.onDeinit = {
+                onDeinit?()
+                dismissed()
+                presentation.end()
+            }
+            showModal(with: controller, for: context.window, animationType: .scaleCenter)
+            return controller.result
         }
-        controller.analyticsContext = analyticsContext
-        controller.onCancelled = cancelled
-        let onClose = controller.onClose
-        controller.onClose = {
-            onClose()
-            dismissed()
-        }
-        let onDeinit = controller.onDeinit
-        controller.onDeinit = {
-            onDeinit?()
-            dismissed()
-            presentation.end()
-        }
-        showModal(with: controller, for: context.window, animationType: .scaleCenter)
-        return controller.result
     }
     hooks.editImageWithEvents = editImageWithEvents
     hooks.editImageWithContext = { context, url, defaultData, analyticsContext in

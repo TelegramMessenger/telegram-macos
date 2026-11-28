@@ -63,7 +63,7 @@ public final class SearchTopicRowItem: GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return nameLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(nameLayout.attributedString)
     }
     
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -105,7 +105,7 @@ private class SearchTopicRowView : TableRowView {
     }
     
     private func invokeIfNeededUp() {
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             super.mouseUp(with: event)
             if let item = item as? GeneralRowItem, let table = item.table, table.alwaysOpenRowsOnMouseUp, mouseInside() {
                 invokeAction(item, clickCount: event.clickCount)
@@ -120,9 +120,9 @@ private class SearchTopicRowView : TableRowView {
     }
     
     private func invokeIfNeededDown() {
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             super.mouseDown(with: event)
-            if let item = item as? GeneralRowItem, let table = item.table, !table.alwaysOpenRowsOnMouseUp, let event = NSApp.currentEvent, mouseInside() {
+            if let item = item as? GeneralRowItem, let table = item.table, !table.alwaysOpenRowsOnMouseUp, let event = Control.currentInteractionEvent, mouseInside() {
                 if item.enabled {
                     invokeAction(item, clickCount: event.clickCount)
                 }
@@ -130,7 +130,7 @@ private class SearchTopicRowView : TableRowView {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

@@ -184,6 +184,7 @@ public final class InputDataGeneralTextData : Equatable {
 public final class InputDataRowData : Equatable {
     public let viewType: GeneralViewType
     public let rightItem: InputDataRightItem?
+    public let trailingText: String?
     public let defaultText: String?
     public let pasteFilter:((String)->(Bool, String))?
     public let maxBlockWidth: CGFloat?
@@ -191,9 +192,10 @@ public final class InputDataRowData : Equatable {
     public let allowsReplacementText: ((String) -> Bool)?
     public let shouldShakeOnFilterCorrection: ((String) -> Bool)?
     public let customTheme: GeneralRowItem.Theme?
-    public init(viewType: GeneralViewType = .legacy, rightItem: InputDataRightItem? = nil, defaultText: String? = nil, maxBlockWidth: CGFloat? = nil, canMakeTransformations: Bool = false, pasteFilter:((String)->(Bool, String))? = nil, allowsReplacementText: ((String) -> Bool)? = nil, shouldShakeOnFilterCorrection: ((String) -> Bool)? = nil, customTheme: GeneralRowItem.Theme? = nil) {
+    public init(viewType: GeneralViewType = .legacy, rightItem: InputDataRightItem? = nil, trailingText: String? = nil, defaultText: String? = nil, maxBlockWidth: CGFloat? = nil, canMakeTransformations: Bool = false, pasteFilter:((String)->(Bool, String))? = nil, allowsReplacementText: ((String) -> Bool)? = nil, shouldShakeOnFilterCorrection: ((String) -> Bool)? = nil, customTheme: GeneralRowItem.Theme? = nil) {
         self.viewType = viewType
         self.rightItem = rightItem
+        self.trailingText = trailingText
         self.defaultText = defaultText
         self.pasteFilter = pasteFilter
         self.maxBlockWidth = maxBlockWidth
@@ -203,7 +205,7 @@ public final class InputDataRowData : Equatable {
         self.customTheme = customTheme
     }
     public static func ==(lhs: InputDataRowData, rhs: InputDataRowData) -> Bool {
-        return lhs.viewType == rhs.viewType && lhs.rightItem == rhs.rightItem && lhs.defaultText == rhs.defaultText && lhs.maxBlockWidth == rhs.maxBlockWidth && lhs.canMakeTransformations == rhs.canMakeTransformations && (lhs.allowsReplacementText == nil) == (rhs.allowsReplacementText == nil) && (lhs.shouldShakeOnFilterCorrection == nil) == (rhs.shouldShakeOnFilterCorrection == nil) && lhs.customTheme == rhs.customTheme
+        return lhs.viewType == rhs.viewType && lhs.rightItem == rhs.rightItem && lhs.trailingText == rhs.trailingText && lhs.defaultText == rhs.defaultText && lhs.maxBlockWidth == rhs.maxBlockWidth && lhs.canMakeTransformations == rhs.canMakeTransformations && (lhs.allowsReplacementText == nil) == (rhs.allowsReplacementText == nil) && (lhs.shouldShakeOnFilterCorrection == nil) == (rhs.shouldShakeOnFilterCorrection == nil) && lhs.customTheme == rhs.customTheme
     }
 }
 
@@ -357,7 +359,7 @@ public enum InputDataEntry : Identifiable, Comparable {
         case let .dateSelector(_, _, value, error, _, placeholder):
             return InputDataDateRowItem(initialSize, stableId: stableId, value: value, error: error, updated: arguments.dataUpdated, placeholder: placeholder)
         case let .input(_, _, value, error, _, mode, data, placeholder, inputPlaceholder, filter, limit: limit):
-            return InputDataRowItem(initialSize, stableId: stableId, mode: mode, error: error, viewType: data.viewType, currentText: value.stringValue ?? "", currentAttributedText: value.attributedString, placeholder: placeholder, inputPlaceholder: inputPlaceholder, defaultText: data.defaultText, rightItem: data.rightItem, canMakeTransformations: data.canMakeTransformations, maxBlockWidth: data.maxBlockWidth, filter: filter, updated: { _ in
+            return InputDataRowItem(initialSize, stableId: stableId, mode: mode, error: error, viewType: data.viewType, currentText: value.stringValue ?? "", currentAttributedText: value.attributedString, placeholder: placeholder, inputPlaceholder: inputPlaceholder, defaultText: data.defaultText, rightItem: data.rightItem, trailingText: data.trailingText, canMakeTransformations: data.canMakeTransformations, maxBlockWidth: data.maxBlockWidth, filter: filter, updated: { _ in
                 arguments.dataUpdated()
             }, pasteFilter: data.pasteFilter, limit: limit, allowsReplacementText: data.allowsReplacementText, shouldShakeOnFilterCorrection: data.shouldShakeOnFilterCorrection, customTheme: data.customTheme)
         case .loading:

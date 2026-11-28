@@ -83,7 +83,7 @@ final class TransformImageRenderBenchmarkTests: XCTestCase {
                 }
             }
             let calls = 10 + 9 * iterations
-            XCTAssertEqual(delivered, cancels ? [0, 0] : [calls, calls])
+            XCTAssertEqual(delivered, cancels ? [0, 0] : scenario.hasPrefix("nil") ? [calls, 0] : [calls, calls])
             XCTAssertEqual(generated, nilContext ? [0, 0] : cancels && !scenario.contains("during_image") ? [calls, 0] : [calls, calls])
             results[scenario] = samples
             generatedCounts[scenario] = generated

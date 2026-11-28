@@ -1,21 +1,24 @@
-#!/bin/sh
-set -e
+#!/bin/bash
+set -euo pipefail
 
 
-declare -a libs=("OpenH264" "OpenSSL" "libopus" "libvpx" "mozjpeg" "libwebp" "dav1d" "ffmpeg" "webrtc" "tde2e" "wallet-engine" "mtproto-engine")
-declare -a libname=("OpenH264" "OpenSSLEncryption" "libopus" "libvpx" "Mozjpeg" "libwebp" "dav1d" "ffmpeg" "webrtc" "tde2e" "WalletEngine" "MTProtoEngine")
+declare -a libs=("OpenH264" "OpenSSL" "libopus" "libvpx" "mozjpeg" "libwebp" "dav1d" "ffmpeg" "webrtc" "tde2e" "wallet-engine" "mtproto-engine" "nova-engine")
+declare -a libname=("OpenH264" "OpenSSLEncryption" "libopus" "libvpx" "Mozjpeg" "libwebp" "dav1d" "ffmpeg" "webrtc" "tde2e" "WalletEngine" "MTProtoEngine" "NovaEngine")
 
 arraylength=${#libs[@]}
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null && pwd )"
 ROOT_DIR="$( cd "$SCRIPT_DIR/.." >/dev/null && pwd )"
 
-sh "$SCRIPT_DIR/prepare-telegram-ios.sh"
+. "$ROOT_DIR/buildbox/cache-paths.sh"
+telegram_configure_caches "$ROOT_DIR"
+
 python3 "$SCRIPT_DIR/prepare-telegram-api.py"
 
 . "$SCRIPT_DIR/framework-inputs.sh"
 
 
 python3 "$SCRIPT_DIR/prepare-flat-serialization.py"
+python3 "$SCRIPT_DIR/prepare-lean-sync-core.py"
 
 
 RebuildFile="${SCRIPT_DIR}/rebuild"
@@ -53,7 +56,7 @@ do
     else
         echo "framework-stamp: $LIB outputs are missing or inconsistent, repairing"
         case "$LIB" in
-            wallet-engine|mtproto-engine) framework_reset_outputs "$ROOT_DIR" "$LIB" ;;
+            wallet-engine|mtproto-engine|nova-engine) framework_reset_outputs "$ROOT_DIR" "$LIB" ;;
             *) rm -rf "$BUILD_DIR" ;;
         esac
     fi
@@ -65,7 +68,7 @@ do
         -project "$PROJECT_DIR/$FWNAME.xcodeproj" \
         -configuration Release BUILD_LIBRARY_FOR_DISTRIBUTION=YES \
         -scheme "$FWNAME" \
-        -derivedDataPath "$STAMP_CACHE/DerivedData-$LIB" \
+        -derivedDataPath "$TELEGRAM_FRAMEWORK_DERIVED_DATA_PATH/$LIB" \
         -destination 'generic/platform=macOS'
 
     if ! framework_outputs_present "$ROOT_DIR" "$LIB" || ! framework_outputs_consistent "$ROOT_DIR" "$LIB"; then
@@ -101,3 +104,4 @@ sh "$SCRIPT_DIR/sync-headers.sh" \
     "$ROOT_DIR/submodules/telegram-ios/third-party/td/TdBinding/SharedHeaders/td"
 
 sh "$ROOT_DIR/scripts/time-step.sh" tlottie sh "$ROOT_DIR/core-xprojects/tlottie/build.sh"
+sh "$ROOT_DIR/scripts/time-step.sh" litehtml-parser sh "$ROOT_DIR/core-xprojects/litehtml-parser/build.sh"

@@ -12,6 +12,7 @@ import GeneralRows
 import InputDataUI
 import ShortPeerRow
 import AlertsUI
+import HiddenChats
 
 private let frequentContactsLimit = 15
 
@@ -51,11 +52,11 @@ private final class GiftTransferDestinationRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
-        return subtitleLayout?.attributedString.string
+        return subtitleLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)
     }
 
     override var accessibilityRole: NSAccessibility.Role? {
@@ -100,7 +101,7 @@ private final class GiftTransferDestinationRowView: GeneralContainableRowView {
         }, for: .Click)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -375,7 +376,7 @@ func showGiftTransfer(context: any AccountContextProtocol, window: Window, analy
 
     let accountPeerId = context.peerId
 
-    let blockchainOption = canExportDate != nil ? StarsHooks.shared.giftTransferBlockchainOptionObserved(context, window, gift, reference, giftsContext, analyticsContext: analyticsContext) : nil
+    let blockchainOption = canExportDate != nil && !StarsHooks.shared.restrictGiftResaleToStars ? StarsHooks.shared.giftTransferBlockchainOptionObserved(context, window, gift, reference, giftsContext, analyticsContext: analyticsContext) : nil
     let blockchain = blockchainOption.map { option in
         return BlockchainRow(title: option.title, subtitle: canExportDate.flatMap(giftTransferUnlockDays).map { strings().giftTransferSendUnlocks(strings().timerDaysOther(Int($0))) }, icon: option.icon)
     }
@@ -411,7 +412,8 @@ func showGiftTransfer(context: any AccountContextProtocol, window: Window, analy
             })
         searchDisposable.set((combineLatest(local, remote) |> deliverOnMainQueue).start(next: { localPeers, remoteResult in
             var seen = Set<PeerId>()
-            let peers = (localPeers + remoteResult.0).filter { giftTransferCanReceive($0, accountPeerId: accountPeerId) && seen.insert($0.id).inserted }
+            let visibility = HiddenChatsContext.context(for: context.account).current
+            let peers = (localPeers + remoteResult.0).filter { giftTransferCanReceive($0, accountPeerId: accountPeerId) && visibility.isVisible($0.id) && seen.insert($0.id).inserted }
             updateState { current in
                 var current = current
                 if current.query == query {
@@ -493,13 +495,13 @@ func showGiftTransfer(context: any AccountContextProtocol, window: Window, analy
 
     let contacts = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.List(includePresences: true))
 
-    actionsDisposable.add(combineLatest(queue: .mainQueue(), contacts, birthdays, frequent).start(next: { contacts, birthdays, frequent in
-        let sorted = giftTransferSortedContacts(contacts.peers.filter { giftTransferCanReceive($0, accountPeerId: accountPeerId) })
+    actionsDisposable.add(combineLatest(queue: .mainQueue(), contacts, birthdays, frequent, HiddenChatsContext.context(for: context.account).visibility).start(next: { contacts, birthdays, frequent, visibility in
+        let sorted = giftTransferSortedContacts(contacts.peers.filter { giftTransferCanReceive($0, accountPeerId: accountPeerId) && visibility.isVisible($0.id) })
         updateState { current in
             var current = current
             current.contacts = sorted
             current.birthdays = sorted.filter { birthdays.contains($0.id) }
-            current.frequent = frequent.0
+            current.frequent = frequent.0.filter { visibility.isVisible($0.id) }
             current.presences = contacts.presences.merging(frequent.1, uniquingKeysWith: { lhs, _ in lhs })
             current.isLoaded = true
             return current

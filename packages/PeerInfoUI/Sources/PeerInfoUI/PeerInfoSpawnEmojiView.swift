@@ -208,6 +208,26 @@ public struct PositionGenerator {
 
 
 extension PeerInfoSpawnEmojiView {
+    func placeProfilePattern(in host: NSView, transition: ContainedViewLayoutTransition) {
+        guard superview !== host else {
+            transition.updateFrame(view: self, frame: host.bounds)
+            return
+        }
+        removeFromSuperview()
+        layer?.removeAllAnimations()
+        frame = host.bounds
+        host.addSubview(self)
+        if transition.isAnimated {
+            layer?.animateAlpha(from: 0, to: 1, duration: transition.duration, timingFunction: transition.timingFunction)
+        }
+    }
+
+    func updateProfilePattern(around avatar: NSView, scrollOffset: CGFloat, headerHeight: CGFloat) {
+        patternCenter = convert(CGPoint(x: avatar.bounds.midX, y: avatar.bounds.midY), from: avatar)
+        let restingFraction: CGFloat = 0.341
+        fraction = min(1, restingFraction + max(0, scrollOffset) / headerHeight)
+    }
+
     public func set(fileId: Int64, color: NSColor, context: any AccountContextProtocol, animated: Bool) {
         set(fileId: fileId, color: color, context: context, inlinePacksContext: context.inlinePacksContext, animated: animated)
     }

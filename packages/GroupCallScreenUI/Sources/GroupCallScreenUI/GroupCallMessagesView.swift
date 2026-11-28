@@ -12,6 +12,7 @@ import SceneEffects
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
+import Localization
 import EmojiReplacements
 import Strings
 import InlineStickerLayer
@@ -102,7 +103,7 @@ private final class MessageItemRow : TableRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return nameLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(nameLayout.attributedString)
     }
 
     override func makeSize(_ width: CGFloat = CGFloat.greatestFiniteMagnitude, oldWidth: CGFloat = 0) -> Bool {
@@ -138,8 +139,8 @@ private final class MessageItemView: TableRowView {
         overlay.isEventLess = true
 
 
-        avatarView.set(handler: { [weak self] _ in
-            if let event = NSApp.currentEvent {
+        avatarView.set(handler: { [weak self] control in
+            if let event = control.interactionEvent {
                 self?.showContextMenu(event)
             }
         }, for: .Click)
@@ -177,7 +178,7 @@ private final class MessageItemView: TableRowView {
         return nameView.frame.width - 10
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -204,6 +205,7 @@ private final class MessageItemView: TableRowView {
         }
         textView.set(text: item.textLayout, context: item.arguments.context,insetEmoji: item.inset)
         avatarView.setPeer(account: item.arguments.context.account, peer: item.message.author?._asPeer())
+        avatarView.setAccessibilityLabel(item.message.author.map { strings().voiceOverCommonPhotoOf($0._asPeer().displayTitle) })
         nameView.update(item.nameLayout)
         
         containerView.layer?.cornerRadius = 15
@@ -260,6 +262,7 @@ public final class GroupCallMessagesView : View {
     private var arguments: GroupCallUIArguments?
     
     public var controlsRect: NSRect = .zero
+    var captionsTop: CGFloat?
     
     public init(frame frameRect: NSRect, controlsRect: CGRect) {
         self.controlsRect = controlsRect
@@ -281,7 +284,7 @@ public final class GroupCallMessagesView : View {
         self.updateLayout(size: self.frame.size, transition: .immediate)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -412,10 +415,13 @@ public final class GroupCallMessagesView : View {
     
     public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         
-        let tableSize = NSMakeSize(360, min(size.height - controlsRect.minY - 75, tableView.listHeight))
+        let bottom = min(controlsRect.minY + 110, captionsTop ?? .greatestFiniteMagnitude)
+        let maxHeight = size.height - controlsRect.minY - 75
+        let availableHeight = captionsTop == nil ? maxHeight : min(maxHeight, bottom - 54)
+        let tableSize = NSMakeSize(360, max(0, min(availableHeight, tableView.listHeight)))
         var tableRect = focus(tableSize)
         tableRect.origin.x = controlsRect.minX
-        tableRect.origin.y = (controlsRect.minY + 110) - tableRect.height
+        tableRect.origin.y = bottom - tableRect.height
         transition.updateFrame(view: tableView, frame: tableRect)
         
     }

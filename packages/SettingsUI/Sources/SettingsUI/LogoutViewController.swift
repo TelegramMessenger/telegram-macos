@@ -10,6 +10,7 @@ import GeneralRows
 import Localization
 import TelegramContext
 import TelegramUtils
+import TelegramMediaUtils
 import TelegramTheme
 import ColorPalette
 import FoundationUtils
@@ -20,11 +21,11 @@ import ShortPeerRow
 import LocalAnimations
 import AppAnalytics
 
-private struct LogoutControllerState : Equatable {
+struct LogoutControllerState : Equatable {
     
 }
 
-private final class LogoutControllerArguments  {
+final class LogoutControllerArguments  {
     public let addAccount: ()->Void
     public let setPasscode: ()->Void
     public let clearCache: ()->Void
@@ -50,7 +51,7 @@ private let _id_contact_support: InputDataIdentifier = InputDataIdentifier("_id_
 private let _id_log_out: InputDataIdentifier = InputDataIdentifier("_id_log_out")
 
 
-private func logoutEntries(state: LogoutControllerState, activeAccounts: [AccountWithInfo], arguments: LogoutControllerArguments) -> [InputDataEntry] {
+func logoutEntries(state: LogoutControllerState, activeAccounts: [AccountWithInfo], arguments: LogoutControllerArguments) -> [InputDataEntry] {
     var entries: [InputDataEntry] = []
     
     var sectionId: Int32 = 0
@@ -126,7 +127,9 @@ public func LogoutViewController<Context: AccountContextProtocol>(context: Conte
                 
                 _ = showModalProgress(signal: context.engine.peers.supportPeerId(), for: context.window).start(next: { peerId in
                     if let peerId = peerId {
-                        f(LogoutHooks.shared.makeChatController(context, peerId))
+                        confirmLockdownChatNavigation(context: context, peerId: peerId) {
+                            f(LogoutHooks.shared.makeChatController(context, peerId))
+                        }
                     }
                 })
             case .thrid:

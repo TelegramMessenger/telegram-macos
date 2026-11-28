@@ -9,6 +9,7 @@ import ChatHistoryModel
 import TelegramContext
 import TelegramTheme
 import AlertsUI
+import LockdownMode
 import HTMLBubbles
 import WidgetSandbox
 import InputTextView
@@ -51,10 +52,21 @@ public final class ChatHTMLRowItem: ChatRowItem, HTMLTwidgetRow {
         self.fontSize = theme.fontSize
         super.init(initialSize, chatInteraction, context, object, theme: theme)
         if let widget, !isWidgetPreview {
-            state.widgetRequestHandler = { [weak context] request, complete in
+            let customContents = chatInteraction.mode.customChatContents
+            state.widgetRequestHandler = { [weak context, weak customContents] request, complete in
+                guard LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never else { complete(.failure(.notAllowed)); return }
                 guard let context else { complete(.failure(.failed)); return }
+                let handled = customContents?.widgetRequest(messageId: message.id, data: request.data, completion: { result in
+                    switch result {
+                    case let .success(answer): complete(.success(WidgetRequestAnswer(result: answer)))
+                    case .failure(.timeout): complete(.failure(.timeout))
+                    case .failure(.notAllowed): complete(.failure(.notAllowed))
+                    case .failure(.failed): complete(.failure(.failed))
+                    }
+                }) ?? false
+                if handled { return }
                 guard !request.wallet || ChatNavigationHooks.shared.widgetWalletAvailable(context) else { complete(.failure(.notAllowed)); return }
-                _ = context.engine.messages.requestBotWidgetQueryAnswer(messageId: message.id, queryType: .data(withWallet: request.wallet), data: Data(request.data.utf8)).start(next: { data in
+                _ = context.engine.messages.requestBotWidgetQueryAnswer(messageId: message.id, data: Data(request.data.utf8), queryType: .data(withWallet: request.wallet)).start(next: { data in
                     complete(.success(WidgetRequestAnswer(result: data.flatMap { String(data: $0, encoding: .utf8) })))
                 }, error: { error in
                     switch error {
@@ -65,10 +77,14 @@ public final class ChatHTMLRowItem: ChatRowItem, HTMLTwidgetRow {
                 })
             }
             state.widgetWalletHandler = { [weak context] call, complete in
+                guard LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never else { complete(.failure(.notAllowed)); return }
                 guard let context else { complete(.failure(.failed)); return }
                 ChatNavigationHooks.shared.openWidgetWallet(context, message, call, complete)
             }
-            state.widgetCopyHandler = { [weak context] text in
+            state.widgetCopyHandler = { [weak context, weak chatInteraction] text in
+                guard !message.isCopyProtected(cachedData: chatInteraction?.presentation.cachedData) else {
+                    return
+                }
                 copyToClipboard(text)
                 if let context { showModalText(for: context.window, text: text) }
             }
@@ -102,7 +118,7 @@ public final class ChatHTMLRowItem: ChatRowItem, HTMLTwidgetRow {
         let spoilerColor = bubbled ? theme.chat.grayText(incoming, bubbled) : theme.chat.textColor(incoming, bubbled)
         let isSpoilerRevealed = chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id)
         let textLayout = FoldingTextLayout.make(caption, context: context, revealed: entry.additionalData.quoteRevealed, takeLayout: { [weak self] string in
-            let textLayout = TextViewLayout(string, alignment: .left, selectText: theme.chat.selectText(incoming, bubbled), strokeLinks: bubbled, alwaysStaticItems: true, disableTooltips: false, mayItems: !message.isCopyProtected(cachedData: self?.chatInteraction.presentation.cachedData), spoilerColor: spoilerColor, isSpoilerRevealed: isSpoilerRevealed, onSpoilerReveal: { [weak self] in
+            let textLayout = TextViewLayout(string, alignment: .left, selectText: theme.chat.selectText(incoming, bubbled), strokeLinks: theme.chat.strokeLinks(incoming, bubbled), alwaysStaticItems: true, disableTooltips: false, mayItems: !message.isCopyProtected(cachedData: self?.chatInteraction.presentation.cachedData), spoilerColor: spoilerColor, isSpoilerRevealed: isSpoilerRevealed, onSpoilerReveal: { [weak self] in
                 self?.chatInteraction.update({
                     $0.updatedInterfaceState({
                         $0.withRevealedSpoiler(message.id)
@@ -146,22 +162,15 @@ public final class ChatHTMLRowItem: ChatRowItem, HTMLTwidgetRow {
         return previewHeightDidChange != nil
     }
 
-    var hasFullScreen: Bool {
-        return !isWidgetPreview && state.scene3D != nil
-    }
-
-    fileprivate func openFullScreen() {
-        guard let url = HTMLBubblePage.write(source: state.source, appearance: appearance) else {
-            return
-        }
-        ChatNavigationHooks.shared.openHTMLPage(context, url)
-    }
-
     fileprivate var autoRefresh: (interval: TimeInterval, data: MemoryBuffer)? {
         guard isDocument, HTMLDocumentAutoRefresh.isEnabled, let message = message, let interval = HTMLDocumentAutoRefresh.interval(state.source), let data = HTMLDocumentAutoRefresh.refreshCallback(in: message) else {
             return nil
         }
         return (interval, data)
+    }
+
+    fileprivate var isCopyProtected: Bool {
+        return message?.isCopyProtected(cachedData: chatInteraction.presentation.cachedData) ?? false
     }
 
     fileprivate func handleDocumentLink(_ url: String) {
@@ -173,7 +182,7 @@ public final class ChatHTMLRowItem: ChatRowItem, HTMLTwidgetRow {
     }
 
     fileprivate func handleWidgetAction(_ action: HTMLWidgetAction) {
-        guard !HTMLWidgetLinkPrompt.isShown else {
+        guard LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never, !HTMLWidgetLinkPrompt.isShown else {
             return
         }
         switch action {
@@ -182,6 +191,15 @@ public final class ChatHTMLRowItem: ChatRowItem, HTMLTwidgetRow {
                 NSWorkspace.shared.open(url)
             }
         case let .openTelegramLink(url):
+            if url.host == "t.me", url.path.hasPrefix("/@id"), let rawId = Int64(url.path.dropFirst("/@id".count)), rawId > 0 {
+                let peerId = PeerId(rawId)
+                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: "Open Link?", information: url.absoluteString, action: "Open Link", blockedInformation: "Links are blocked by your Lockdown Mode settings.") { [weak self] confirmed in //TODOLANG
+                    if confirmed {
+                        self?.chatInteraction.openInfo(peerId, peerId.namespace != Namespaces.Peer.CloudUser, nil, nil)
+                    }
+                }
+                return
+            }
             let link = ChatHistoryLink.inApp(for: url.absoluteString as NSString, context: context, peerId: message?.id.peerId, messageId: message?.id, openInfo: chatInteraction.openInfo)
             ChatHistoryLink.execute(inapp: link)
         }
@@ -190,9 +208,18 @@ public final class ChatHTMLRowItem: ChatRowItem, HTMLTwidgetRow {
     private func confirmWidgetLink(_ url: URL, open: @escaping () -> Void) {
         HTMLWidgetLinkPrompt.isShown = true
         let done = { HTMLWidgetLinkPrompt.isShown = false }
+        if LockdownMode.effectiveRule(for: .links, scope: .extended) != .allow {
+            confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: strings().inAppLinksConfirmOpenExternalHeader, information: strings().inAppLinksConfirmOpenExternalNew(url.absoluteString), action: strings().inAppLinksConfirmOpenExternalOK, blockedInformation: "Links are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+                done()
+                if confirmed { open() }
+            }
+            return
+        }
         verifyAlert_button(for: context.window, header: strings().inAppLinksConfirmOpenExternalHeader, information: strings().inAppLinksConfirmOpenExternalNew(url.absoluteString), ok: strings().inAppLinksConfirmOpenExternalOK, cancel: strings().modalCancel, successHandler: { _ in
-            done()
-            open()
+            confirmLockdownCategory(for: self.context.window, category: .links, scope: .extended, title: strings().inAppLinksConfirmOpenExternalHeader, information: strings().inAppLinksConfirmOpenExternalNew(url.absoluteString), action: strings().inAppLinksConfirmOpenExternalOK, blockedInformation: "Links are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+                done()
+                if confirmed { open() }
+            }
         }, cancelHandler: done, onDeinit: done)
     }
 
@@ -267,7 +294,13 @@ public final class ChatHTMLRowItem: ChatRowItem, HTMLTwidgetRow {
     }
 
     var cardInsets: NSEdgeInsets {
-        return isCard ? NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 14) : NSEdgeInsets()
+        if isCard {
+            return NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
+        }
+        if isWidgetFill, hasBubble, chatInteraction.mode.customChatContents?.kind.isLocalConversation == true {
+            return NSEdgeInsets(top: 10, left: 12, bottom: 4, right: 12)
+        }
+        return NSEdgeInsets()
     }
 
     public override var additionalLineForDateInBubbleState: CGFloat? {
@@ -330,6 +363,26 @@ public final class ChatHTMLRowItem: ChatRowItem, HTMLTwidgetRow {
         return super.rightSize
     }
 
+    fileprivate var widgetTimeOnLeft: Bool {
+        return NSApp?.userInterfaceLayoutDirection == .rightToLeft
+    }
+
+    private func updateWidgetContentSafeArea() {
+        var size = rightSize
+        if widget?.canQuery == true {
+            size.width += 24
+        }
+        state.setWidgetContentSafeArea(timestampSize: size, overlays: widget != nil && isStateOverlayLayout && (captionLayouts.isEmpty || invertMedia), rightToLeft: widgetTimeOnLeft)
+    }
+
+    public override func makeSize(_ width: CGFloat, oldWidth: CGFloat) -> Bool {
+        let result = super.makeSize(width, oldWidth: oldWidth)
+        if state.engine.usesWidgetSandbox {
+            updateWidgetContentSafeArea()
+        }
+        return result
+    }
+
     public override func makeContentSize(_ width: CGFloat) -> NSSize {
         let insets = cardInsets
         renderWidth = floor(max(width - insets.left - insets.right, 40))
@@ -337,13 +390,14 @@ public final class ChatHTMLRowItem: ChatRowItem, HTMLTwidgetRow {
             renderWidth = min(renderWidth, max(CGFloat(widget.width), HTMLWidgetPayload.minimumWidth))
         }
         if state.engine.usesWidgetSandbox {
+            updateWidgetContentSafeArea()
             state.prepareTwidget(appearance: appearance, width: renderWidth, wait: 0.025)
             observeTwidgetHeight()
         }
         let size = state.layout(width: renderWidth, appearance: appearance)
         let scrollable = size.width > renderWidth + 0.5
         isSingleLine = !scrollable && size.height < fontSize * 2.4
-        if Thread.isMainThread || state.isScripted || state.engine.usesWidgetSandbox {
+        if Thread.isMainThread || state.engine.usesWidgetSandbox {
             eagerRendering = nil
         } else {
             eagerRendering = HTMLBubbleRenderer.renderEagerly(state: state, appearance: appearance, width: renderWidth, scale: System.backingScale)
@@ -353,7 +407,7 @@ public final class ChatHTMLRowItem: ChatRowItem, HTMLTwidgetRow {
             return NSMakeSize(renderWidth + insets.left + insets.right, max(height, 1) + insets.top + insets.bottom)
         }
         if isWidgetFill, hasBubble {
-            return NSMakeSize(renderWidth, max(height, 1))
+            return NSMakeSize(renderWidth + insets.left + insets.right, max(height, 1) + insets.top + insets.bottom)
         }
         if widget != nil, !captionLayouts.isEmpty {
             return NSMakeSize(renderWidth, max(height, 1))
@@ -424,7 +478,7 @@ public final class ChatHTMLRowItem: ChatRowItem, HTMLTwidgetRow {
             }, itemMode: .normal, itemImage: MenuAnimation.menu_copy.value)]
         }
         #endif
-        guard let text = (view as? ChatHTMLRowView)?.selectedText else {
+        guard !isCopyProtected, let text = (view as? ChatHTMLRowView)?.selectedText else {
             return items
         }
         let copy = ContextMenuItem(strings().chatCopySelectedText, handler: {
@@ -440,6 +494,9 @@ public final class ChatHTMLRowItem: ChatRowItem, HTMLTwidgetRow {
     }
 
     public override func resizeAnchor(previous: TableRowItem) -> TableRowResizeAnchor? {
+        guard previous.view?.window != nil else {
+            return super.resizeAnchor(previous: previous)
+        }
         guard state.engine.usesWidgetSandbox, let previous = previous as? ChatHTMLRowItem, let view = previous.view as? ChatHTMLRowView, view.window != nil, let table = previous.table else {
             return super.resizeAnchor(previous: previous)
         }
@@ -497,7 +554,7 @@ public final class ChatHTMLRowItem: ChatRowItem, HTMLTwidgetRow {
         let height = size.height + (scrollable ? HTMLBubbleView.scrollIndicatorInset : 0) + state.statsReservedHeight + insets.top + insets.bottom
         let width: CGFloat
         if isWidgetFill, hasBubble {
-            width = renderWidth
+            width = renderWidth + insets.left + insets.right
         } else {
             width = isCard ? renderWidth + insets.left + insets.right : min(size.width, renderWidth)
         }
@@ -560,7 +617,6 @@ private enum ScrollActivity {
 private final class ChatHTMLRowView: ChatRowView {
     private let htmlView = HTMLBubbleView(frame: .zero)
     private let widgetMask = ChatBubbleSliceLayer()
-    private var fullScreenButton: ImageButton?
     private var networkMarker: TextButton?
     private var card: View?
 
@@ -634,7 +690,7 @@ private final class ChatHTMLRowView: ChatRowView {
         }))
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -672,9 +728,9 @@ private final class ChatHTMLRowView: ChatRowView {
                 item?.handleWidgetAction(action)
             }
         }
+        htmlView.copyProtected = item.isCopyProtected
         htmlView.update(state: item.state, appearance: item.appearance, maxWidth: item.renderWidth, rendering: item.consumeEagerRendering())
         updateNetworkMarker(item)
-        updateFullScreenButton(item)
         updateAutoRefresh()
     }
 
@@ -703,6 +759,12 @@ private final class ChatHTMLRowView: ChatRowView {
 
     override func rightFrame(_ item: ChatRowItem) -> NSRect {
         var rect = super.rightFrame(item)
+        if let item = item as? ChatHTMLRowItem, item.widget != nil, item.isStateOverlayLayout {
+            let content = contentFrame(item)
+            let widget = item.htmlFrame.offsetBy(dx: content.minX, dy: content.minY)
+            rect.origin.x = item.widgetTimeOnLeft ? widget.minX + 6 : widget.maxX - rect.width - 6
+            rect.origin.y = widget.maxY - rect.height - 6
+        }
         if let item = item as? ChatHTMLRowItem, item.isCard, item.isBubbled {
             rect.origin.x -= item.cardInsets.right - 4
             rect.origin.y -= 2
@@ -711,7 +773,7 @@ private final class ChatHTMLRowView: ChatRowView {
     }
 
     private func updateNetworkMarker(_ item: ChatHTMLRowItem) {
-        guard !item.isWidgetPreview, item.widget?.canQuery == true else {
+        guard !item.isWidgetPreview, item.widget?.canQuery == true, item.chatInteraction.mode.customChatContents?.kind.isLocalConversation != true else {
             networkMarker?.removeFromSuperview()
             networkMarker = nil
             return
@@ -739,57 +801,13 @@ private final class ChatHTMLRowView: ChatRowView {
         if item.isStateOverlayLayout {
             let dateFrame = contentView.convert(rightFrame(item), from: rowView)
             if dateFrame.intersects(widgetFrame) {
+                if item.widgetTimeOnLeft {
+                    return NSMakeRect(dateFrame.maxX + 4, widgetFrame.maxY - 24, 20, 20)
+                }
                 right = min(right, dateFrame.minX - 4)
             }
         }
         return NSMakeRect(right - 20, widgetFrame.maxY - 24, 20, 20)
-    }
-
-    private func updateFullScreenButton(_ item: ChatHTMLRowItem) {
-        guard item.hasFullScreen else {
-            fullScreenButton?.removeFromSuperview()
-            fullScreenButton = nil
-            return
-        }
-        let button: ImageButton
-        if let current = fullScreenButton {
-            button = current
-        } else {
-            button = ImageButton()
-            button.autohighlight = false
-            button.scaleOnClick = true
-            button.disableActions()
-            rowView.addSubview(button)
-            fullScreenButton = button
-        }
-        let icon = item.presentation.icons.videoPlayerEnterFullScreen
-        let iconSize = NSMakeSize(floor(icon.backingSize.width * 0.62), floor(icon.backingSize.height * 0.62))
-        if let small = generateImage(iconSize, contextGenerator: { size, context in
-            context.clear(CGRect(origin: .zero, size: size))
-            context.draw(icon, in: CGRect(origin: .zero, size: size))
-        }) {
-            button.set(image: small, for: .Normal)
-        }
-        if item.presentation.backgroundMode.hasWallpaper {
-            button.blurBackground = item.presentation.blurServiceColor
-            button.backgroundColor = .clear
-        } else {
-            button.blurBackground = nil
-            button.backgroundColor = item.presentation.chatServiceItemColor
-        }
-        button.frame = NSMakeRect(0, 0, 30, 30)
-        button.set(cornerRadius: .half, for: .Normal)
-        button.removeAllHandlers()
-        button.set(handler: { [weak item] _ in
-            item?.openFullScreen()
-        }, for: .Click)
-        button.setFrameOrigin(fullScreenButtonPoint(item))
-    }
-
-    private func fullScreenButtonPoint(_ item: ChatHTMLRowItem) -> NSPoint {
-        let bubble = bubbleFrame(item)
-        let size: CGFloat = 30
-        return NSMakePoint(item.isIncoming ? bubble.maxX + 10 : bubble.minX - size - 10, bubble.minY)
     }
 
     var selectedText: String? {
@@ -859,9 +877,6 @@ private final class ChatHTMLRowView: ChatRowView {
             }
             if let marker = networkMarker {
                 transition.updateFrame(view: marker, frame: networkMarkerFrame(item))
-            }
-            if let button = fullScreenButton {
-                transition.updateFrame(view: button, frame: CGRect(origin: fullScreenButtonPoint(item), size: button.frame.size))
             }
         }
     }

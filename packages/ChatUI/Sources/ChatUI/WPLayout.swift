@@ -183,7 +183,7 @@ public class WPLayout: Equatable {
             }
 
             
-            textLayout = TextViewLayout(attributedText, maximumNumberOfLines:10, truncationType: .end, cutout: nil, selectText: presentation.selectText, strokeLinks: presentation.renderType == .bubble, alwaysStaticItems: true, mayItems: mayCopyText)
+            textLayout = TextViewLayout(attributedText, maximumNumberOfLines:10, truncationType: .end, cutout: nil, selectText: presentation.selectText, strokeLinks: presentation.renderType == .bubble || presentation.link == presentation.text, alwaysStaticItems: true, mayItems: mayCopyText)
             
             
             let interactions = LinkHooks.shared.globalLinkExecutor()
@@ -241,7 +241,11 @@ public class WPLayout: Equatable {
                     if let adAttribute = adAttribute {
                         chatInteraction.markAdAction(adAttribute.opaqueId, adAttribute.hasContentMedia)
                     }
-                    ChatHistoryLink.execute(inapp: link)
+                    if adAttribute == nil {
+                        chatInteraction.processMessageLink(link, messageId: parent.id)
+                    } else {
+                        ChatHistoryLink.execute(inapp: link)
+                    }
                 }
             }
             
@@ -435,6 +439,8 @@ public class WPLayout: Equatable {
                 return strings().chatMessageBoostChannel
             case .comments:
                 return strings().chatMessageActionShowMessage
+            case .botInvite where content.type == "telegram_botinvite":
+                return strings().wpLayoutViewBotInvitation
             case .joinchat:
                 return strings().chatMessageActionRequestToJoin
             default:
@@ -487,6 +493,7 @@ public class WPLayout: Equatable {
             return
         }
         if self.hasInstantPage {
+            self.chatInteraction.reportFeedEvent?(self.parent.id, .openInstantView)
             ChatNavigationHooks.shared.openBrowserTab(context, .instantView(url: self.content.url, webPage: parent.media[0] as! TelegramMediaWebpage, anchor: nil))
            // showInstantPage(InstantPageViewController(context, webPage: , message: parent.text))
         } else if let proxyConfig = self.proxyConfig {
@@ -497,7 +504,9 @@ public class WPLayout: Equatable {
             chatInteraction.markAdAction(adAttribute.opaqueId, adAttribute.hasContentMedia)
         } else {
             let link = ChatHistoryLink.inApp(for: self.content.url.nsstring, context: context, messageId: parent.id, openInfo: chatInteraction.openInfo)
-            ChatHistoryLink.execute(inapp: link, morphSource: morphSource)
+            ModalMorphContextSource.withSource(morphSource) {
+                self.chatInteraction.processMessageLink(link, messageId: self.parent.id)
+            }
         }
     }
     

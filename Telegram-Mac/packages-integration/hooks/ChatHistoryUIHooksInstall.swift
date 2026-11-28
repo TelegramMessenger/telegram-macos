@@ -4,7 +4,6 @@ import TGUIKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import CodeSyntax
 import RichTextEditorUI
 import RichTextEditorCore
 import ChatUI
@@ -64,6 +63,8 @@ private func mapChatHistoryInAppLink(_ link: inAppLink) -> ChatHistoryInAppLink 
         return .followResolvedName(link: link, username: username, postId: postId, forceProfile: forceProfile, context: context, action: action, callback: callback)
     case let .comments(link, username, context, threadId, commentId):
         return .comments(link: link, username: username, context: context, threadId: threadId, commentId: commentId)
+    case .botInvite:
+        return .botInvite
     case let .joinchat(link, hash, context, callback):
         return .joinchat(link: link, hash, context: context, callback: callback)
     case let .wallpaper(link, context, preview):
@@ -99,7 +100,9 @@ private func mapChatHistoryEmojiSelectedItem(_ item: ChatHistoryEmojiSelectedIte
 
 private func makeChatHistoryWalletHooks() -> Any? {
     if #available(macOS 10.15, *) {
-        return ChatHistoryWalletHooks(walletContext: { context in
+        return ChatHistoryWalletHooks(withWalletAvailability: { context, completion in
+            (context as! AccountContext).withWalletAvailability(completion)
+        }, walletContext: { context in
             return (context as! AccountContext).walletContext
         }, makeWalletTransactionController: { context, walletContext, data, timestamp, decryptComment in
             let walletContext = walletContext as! WalletContext
@@ -281,29 +284,35 @@ func installChatHistoryUIHooks() {
     }, inAppLink: { url, context, peerId, messageId, openInfo, hashtag, command, applyProxy, confirm in
         return inApp(for: url, context: context as? AccountContext, peerId: peerId, messageId: messageId, openInfo: openInfo, hashtag: hashtag, command: command, applyProxy: applyProxy, confirm: confirm)
     }, executeLink: { link in
+        if case let .external(url, _) = link as! inAppLink {
+            ChatAgentHooks.shared.observe?(nil, "", .linkOpened(url: url))
+        }
         execute(inapp: link as! inAppLink)
     }, detectLinks: { string, type, onlyInApp, context, color, openInfo, hashtag, command, applyProxy, dotInMention in
         string.detectLinks(type: type, onlyInApp: onlyInApp, context: context as? AccountContext, color: color, openInfo: openInfo, hashtag: hashtag, command: command, applyProxy: applyProxy, dotInMention: dotInMention)
     }, copyContextText: { type in
         return copyContextText(from: type)
     }, applyCodeSyntax: { string, range, language, message, isIncoming, bubbled, isDark, textColor, fontSize, codeSyntaxData, loadCodeSyntax in
-        if let language = language?.lowercased() {
+        if let language, let language = CodeSyntax.language(language),
+           range.location >= 0, range.length > 0, range.length <= 64 * 1024,
+           range.location <= string.length, range.length <= string.length - range.location {
 
             let themeKeys = generateSyntaxThemeParams(theme, bubbled: bubbled, isIncoming: isIncoming)
 
             let code = string.attributedSubstring(from: range).string
-            let theme = SyntaxterTheme(dark: isDark, textColor: textColor, textFont: .code(fontSize), italicFont: .italicMonospace(fontSize), mediumFont: .semiboldMonospace(fontSize), themeKeys: themeKeys)!
+            let theme = SyntaxterTheme(dark: isDark, textColor: textColor, textFont: .code(fontSize), italicFont: .italicMonospace(fontSize), mediumFont: .semiboldMonospace(fontSize), themeKeys: themeKeys)
             var cachedData: CodeSyntaxResult? = nil
 
             if let messageId = message?.id {
-                cachedData = codeSyntaxData[.init(messageId: messageId, range: range, language: language, theme: theme)]
+                cachedData = codeSyntaxData[.init(messageId: messageId, range: range, language: language, code: code, theme: theme)]
             } else {
-                cachedData = .init(resut: CodeSyntax.syntax(code: code, language: language, theme: theme))
+                cachedData = .init(resut: CodeSyntax.cachedSyntax(code: code, language: language, theme: theme))
             }
 
             if let resut = cachedData?.resut {
                 CodeSyntax.apply(resut, to: string, offset: range.location)
-            } else if let messageId = message?.id {
+            }
+            if let messageId = message?.id {
                 DispatchQueue.main.async {
                     loadCodeSyntax(messageId, range, code, language, theme)
                 }
@@ -430,7 +439,13 @@ func installChatHistoryUIHooks() {
         }
     }
     hooks.executeLinkWithContext = { link, analyticsContext in
+        if case let .external(url, _) = link as! inAppLink {
+            ChatAgentHooks.shared.observe?(nil, "", .linkOpened(url: url))
+        }
         execute(inapp: link as! inAppLink, analyticsContext: analyticsContext)
+    }
+    hooks.executeTrackedMessageLink = { value, report in
+        executeTrackedFeedMessageLink(value, report: report)
     }
     ChatHistoryUIHooks.install(hooks)
 }

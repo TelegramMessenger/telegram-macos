@@ -41,18 +41,21 @@ public struct CodeSyntaxKey: Hashable {
     public let range: NSRange
     public let language: String
     public let theme: CodeSyntaxThemeKey
+    public let code: String
 
-    public init(messageId: MessageId, range: NSRange, language: String, theme: CodeSyntaxThemeKey) {
+    public init(messageId: MessageId, range: NSRange, language: String, code: String = "", theme: CodeSyntaxThemeKey) {
         self.messageId = messageId
         self.range = range
         self.language = language
         self.theme = theme
+        self.code = code
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(messageId)
         hasher.combine(range)
         hasher.combine(language)
+        hasher.combine(code)
         hasher.combine(theme.textColor.hexString)
     }
 
@@ -61,6 +64,9 @@ public struct CodeSyntaxKey: Hashable {
             return false
         }
         if lhs.range != rhs.range {
+            return false
+        }
+        if lhs.code != rhs.code {
             return false
         }
         if lhs.language != rhs.language {
@@ -87,9 +93,15 @@ public struct CodeSyntaxKey: Hashable {
 
 public struct CodeSyntaxResult : Equatable {
     public let resut: NSAttributedString?
+    public let estimatedBytes: Int
 
     public init(resut: NSAttributedString?) {
         self.resut = resut
+        var attributeRuns = 0
+        resut?.enumerateAttributes(in: NSRange(location: 0, length: resut?.length ?? 0)) { _, _, _ in
+            attributeRuns += 1
+        }
+        self.estimatedBytes = (resut?.length ?? 0) * 2 + attributeRuns * 128 + 256
     }
 
     /// `NSAttributedString` is a class produced once by the syntax loader
@@ -102,5 +114,63 @@ public struct CodeSyntaxResult : Equatable {
     /// dictionary on `MessageEntryAdditionalData`.
     public static func ==(lhs: CodeSyntaxResult, rhs: CodeSyntaxResult) -> Bool {
         return lhs.resut === rhs.resut
+    }
+}
+
+public struct CodeSyntaxCache: Equatable {
+    public private(set) var values: [CodeSyntaxKey: CodeSyntaxResult] = [:]
+    public private(set) var byteCount = 0
+    private var costs: [CodeSyntaxKey: Int] = [:]
+    private var access: [CodeSyntaxKey: UInt64] = [:]
+    private var sequence: UInt64 = 0
+    private let maximumCount: Int
+    private let maximumBytes: Int
+
+    public init(maximumCount: Int = 256, maximumBytes: Int = 8 * 1024 * 1024) {
+        self.maximumCount = max(1, maximumCount)
+        self.maximumBytes = max(1, maximumBytes)
+    }
+
+    public mutating func touch(_ key: CodeSyntaxKey) -> Bool {
+        guard values[key] != nil else {
+            return false
+        }
+        sequence &+= 1
+        access[key] = sequence
+        return true
+    }
+
+    public mutating func remove(_ key: CodeSyntaxKey) {
+        values.removeValue(forKey: key)
+        access.removeValue(forKey: key)
+        byteCount -= costs.removeValue(forKey: key) ?? 0
+    }
+
+    public mutating func insert(_ result: CodeSyntaxResult, for key: CodeSyntaxKey) {
+        guard result.resut != nil else {
+            remove(key)
+            return
+        }
+        for obsolete in values.keys.filter({ $0.messageId == key.messageId && $0.range == key.range }) {
+            remove(obsolete)
+        }
+        let cost = result.estimatedBytes + key.code.utf8.count + key.language.utf8.count + 256
+        guard cost <= maximumBytes else {
+            return
+        }
+        while values.count >= maximumCount || byteCount > maximumBytes - cost {
+            guard let oldest = access.min(by: { $0.value < $1.value })?.key else {
+                break
+            }
+            remove(oldest)
+        }
+        values[key] = result
+        costs[key] = cost
+        byteCount += cost
+        _ = touch(key)
+    }
+
+    public static func == (lhs: CodeSyntaxCache, rhs: CodeSyntaxCache) -> Bool {
+        lhs.values == rhs.values
     }
 }

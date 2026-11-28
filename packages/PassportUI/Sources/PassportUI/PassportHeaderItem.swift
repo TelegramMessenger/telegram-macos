@@ -67,7 +67,7 @@ class PassportHeaderItem: TableRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     override var accessibilityIncludesChildren: Bool {
@@ -113,7 +113,7 @@ private final class PassportHeaderRowView : TableRowView {
         needsLayout = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

@@ -51,6 +51,15 @@ public func generateSettingsIcon(_ icon: CGImage) -> CGImage {
     }, scale: System.backingScale)!
 }
 
+public func monochromeIcon(_ icon: CGImage) -> CGImage {
+    let bounds = CGRect(x: 0, y: 0, width: icon.width, height: icon.height)
+    guard let context = CGContext(data: nil, width: icon.width, height: icon.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+        return icon
+    }
+    context.draw(icon, in: bounds)
+    return context.makeImage() ?? icon
+}
+
 public var blueActionButton: ControlStyle {
     return ControlStyle(font: NSFont.normal(.title), foregroundColor: theme.colors.accent)
 }

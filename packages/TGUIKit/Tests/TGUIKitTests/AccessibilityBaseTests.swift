@@ -55,8 +55,99 @@ private final class CollapsedRowView: TableRowView {
         info.set(handler: { [weak self] _ in self?.events.append("info") }, for: .Click)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError()
+    }
+}
+
+private final class ToggleCollapsedRowItem: TableRowItem {
+    override var accessibilityLabel: String? {
+        return "Program"
+    }
+
+    override var accessibilityRole: NSAccessibility.Role? {
+        return .checkBox
+    }
+
+    override var accessibilityToggleState: Bool? {
+        return true
+    }
+
+    override var accessibilityIncludesChildren: Bool {
+        return false
+    }
+
+    override func viewClass() -> AnyClass {
+        return CollapsedRowView.self
+    }
+}
+
+private final class SameNameRowItem: TableRowItem {
+    let buttonWidth: CGFloat
+
+    init(_ initialSize: NSSize, stableId: AnyHashable, buttonWidth: CGFloat) {
+        self.buttonWidth = buttonWidth
+        super.init(initialSize, stableId: stableId)
+    }
+
+    override var accessibilityLabel: String? {
+        return "Clear Cache"
+    }
+
+    override var accessibilityIncludesChildren: Bool {
+        return false
+    }
+
+    override func viewClass() -> AnyClass {
+        return SameNameRowView.self
+    }
+}
+
+private final class SameNameRowView: TableRowView {
+    let button = TextButton()
+
+    required init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        addSubview(button)
+        button.setAccessibilityLabel("Clear Cache")
+        button.set(handler: { _ in }, for: .Click)
+    }
+
+    required convenience init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    override func set(item: TableRowItem, animated: Bool = false) {
+        super.set(item: item, animated: animated)
+        if let item = item as? SameNameRowItem {
+            button.frame = NSMakeRect(0, 0, item.buttonWidth, 60)
+        }
+    }
+}
+
+private final class AdjustableRowItem: TableRowItem {
+    var level = 0
+
+    override var accessibilityLabel: String? {
+        return "Level"
+    }
+
+    override var accessibilityValue: String? {
+        return "\(level)"
+    }
+
+    override var accessibilityRole: NSAccessibility.Role? {
+        return .slider
+    }
+
+    override func accessibilityPerformIncrement() -> Bool {
+        level += 1
+        return true
+    }
+
+    override func accessibilityPerformDecrement() -> Bool {
+        level -= 1
+        return true
     }
 }
 
@@ -163,6 +254,18 @@ final class AccessibilityBaseTests: XCTestCase {
         XCTAssertEqual(text.accessibilityRole(), .staticText)
         XCTAssertEqual(text.accessibilityValue() as? String, "Hello world")
         XCTAssertEqual(AccessibilityAudit.audit(window), [])
+    }
+
+    func testStaticTextOffersPressOnlyWhenInteractive() {
+        let text = TextView()
+        let layout = TextViewLayout(.initialize(string: "1 Media", color: .black, font: .systemFont(ofSize: 13)))
+        layout.measure(width: 200)
+        text.update(layout)
+        host(text)
+        text.userInteractionEnabled = false
+        XCTAssertFalse(text.isAccessibilitySelectorAllowed(#selector(NSView.accessibilityPerformPress)))
+        text.userInteractionEnabled = true
+        XCTAssertTrue(text.isAccessibilitySelectorAllowed(#selector(NSView.accessibilityPerformPress)))
     }
 
     func testSensitiveTextIsHiddenWithoutVoiceOver() {
@@ -282,6 +385,19 @@ final class AccessibilityBaseTests: XCTestCase {
         XCTAssertFalse(rows[3].accessibilityPerformPress())
         XCTAssertEqual(invoked, ["Copy"])
         XCTAssertEqual(submenus, ["More"])
+    }
+    func testContextMenuRowWithDrawnCheckMarkReadsAsChecked() {
+        let interaction = AppMenuBasicItem.Interaction(action: { _ in }, presentSubmenu: { _ in }, cancelSubmenu: { _ in }, hover: { _ in }, close: {})
+        let presentation = AppMenu.Presentation.current(PresentationTheme.current.colors)
+        let checked = ContextMenuItem("View as Messages", handler: {}, itemImage: { _, _ in CheckMarkDrawable(checked: true) })
+        let plain = ContextMenuItem("View as Chats", handler: {}, itemImage: { _, _ in CheckMarkDrawable(checked: false) })
+        let rows = [checked, plain].map { AppMenuRowItem(NSMakeSize(200, 30), item: $0, interaction: interaction, presentation: presentation) }
+        for row in rows {
+            let view = AppMenuRowView(frame: NSMakeRect(0, 0, 200, 30))
+            view.set(item: row, animated: false)
+        }
+        XCTAssertEqual(rows[0].accessibilityValue, localizedString("VoiceOver.Common.Checked"))
+        XCTAssertNil(rows[1].accessibilityValue)
     }
     func testContextMenuSubmenuRowIsSelectedWhenPressed() {
         var invoked: [String] = []
@@ -403,6 +519,121 @@ final class AccessibilityBaseTests: XCTestCase {
         XCTAssertTrue(row.accessibilityPerformPress())
         XCTAssertEqual(row.events, ["info", "open"])
     }
+
+    func testCheckboxRowDoesNotRepeatItsSwitchAsAnAction() {
+        let table = TableView(frame: NSMakeRect(0, 0, 400, 400))
+        host(table)
+        _ = table.addItem(item: ToggleCollapsedRowItem(NSMakeSize(400, 60), stableId: 0))
+        table.layoutSubtreeIfNeeded()
+        guard let row = table.tableView.accessibilityRowViews().first as? CollapsedRowView else {
+            return XCTFail("no row view")
+        }
+        XCTAssertEqual((row.accessibilityCustomActions() ?? []).map { $0.name }, ["Info"])
+    }
+
+    func testOnlyAdjustableRowsOfferIncrementAndDecrement() {
+        let table = TableView(frame: NSMakeRect(0, 0, 400, 400))
+        host(table)
+        let slider = AdjustableRowItem(NSMakeSize(400, 60), stableId: 0)
+        let plain = LabeledRowItem(NSMakeSize(400, 60), title: "Plain", stableId: 1)
+        _ = table.addItem(item: slider)
+        _ = table.addItem(item: plain)
+        table.layoutSubtreeIfNeeded()
+        let rows = table.tableView.accessibilityRowViews()
+        XCTAssertEqual(rows.count, 2)
+        let increment = #selector(NSAccessibilityProtocol.accessibilityPerformIncrement)
+        let decrement = #selector(NSAccessibilityProtocol.accessibilityPerformDecrement)
+        XCTAssertTrue(rows[0].isAccessibilitySelectorAllowed(increment))
+        XCTAssertTrue(rows[0].isAccessibilitySelectorAllowed(decrement))
+        XCTAssertFalse(rows[1].isAccessibilitySelectorAllowed(increment))
+        XCTAssertTrue(rows[0].accessibilityPerformIncrement())
+        XCTAssertTrue(rows[0].accessibilityPerformIncrement())
+        XCTAssertTrue(rows[0].accessibilityPerformDecrement())
+        XCTAssertEqual(slider.level, 1)
+        XCTAssertEqual(rows[0].accessibilityValue() as? String, "1")
+        let standIn = TableRowViewAccessibilityElement(view: rows[0] as! TableRowView)
+        XCTAssertTrue(standIn.isAccessibilitySelectorAllowed(increment))
+        XCTAssertTrue(standIn.accessibilityPerformIncrement())
+        XCTAssertEqual(slider.level, 2)
+        let virtual = TableRowAccessibilityElement(table: table.tableView, item: slider)
+        XCTAssertTrue(virtual.accessibilityActionNames().contains(.increment))
+        virtual.accessibilityPerformAction(.decrement)
+        XCTAssertEqual(slider.level, 1)
+        XCTAssertTrue(virtual.isAccessibilitySelectorAllowed(increment))
+        let plainVirtual = TableRowAccessibilityElement(table: table.tableView, item: plain)
+        XCTAssertFalse(plainVirtual.accessibilityActionNames().contains(.increment))
+        XCTAssertFalse(plainVirtual.isAccessibilitySelectorAllowed(increment))
+        XCTAssertFalse(plainVirtual.isAccessibilitySelectorAllowed(decrement))
+    }
+
+    func testRowDoesNotRepeatItsPrimaryControlAsAnAction() {
+        let table = TableView(frame: NSMakeRect(0, 0, 400, 400))
+        host(table)
+        _ = table.addItem(item: SameNameRowItem(NSMakeSize(400, 60), stableId: 0, buttonWidth: 280))
+        _ = table.addItem(item: SameNameRowItem(NSMakeSize(400, 60), stableId: 1, buttonWidth: 60))
+        table.layoutSubtreeIfNeeded()
+        let rows = table.tableView.accessibilityRowViews()
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertNil(rows[0].accessibilityCustomActions())
+        XCTAssertNil(rows[1].accessibilityCustomActions())
+    }
+
+    func testResortableRowsCanBeMovedWithoutDragging() {
+        let table = TableView(frame: NSMakeRect(0, 0, 400, 400))
+        host(table)
+        let items = (0 ..< 4).map { LabeledRowItem(NSMakeSize(400, 60), title: "Row \($0)", stableId: $0) }
+        for item in items {
+            _ = table.addItem(item: item)
+        }
+        var moves: [[Int]] = []
+        table.resortController = TableResortController(resortRange: NSMakeRange(1, 3), start: { _ in }, resort: { _ in }, complete: { from, to in
+            moves.append([from, to])
+        })
+        table.layoutSubtreeIfNeeded()
+        let names: (Int) -> [String] = { index in
+            (table.tableView.accessibilityRowViews()[index].accessibilityCustomActions() ?? []).map { $0.name }
+        }
+        XCTAssertEqual(names(0), [])
+        XCTAssertEqual(names(1), ["Move Down"])
+        XCTAssertEqual(names(2), ["Move Up", "Move Down"])
+        XCTAssertEqual(names(3), ["Move Up"])
+        XCTAssertTrue(table.accessibilityMoveItem(items[1], by: 1))
+        XCTAssertEqual(moves, [[1, 2]])
+        XCTAssertEqual(table.index(of: items[1]), 2)
+        XCTAssertEqual(table.index(of: items[2]), 1)
+        XCTAssertFalse(table.accessibilityMoveItem(items[0], by: 1))
+        XCTAssertFalse(table.accessibilityMoveItem(items[3], by: 1))
+        let virtual = TableRowAccessibilityElement(table: table.tableView, item: items[3])
+        XCTAssertEqual((virtual.accessibilityCustomActions() ?? []).map { $0.name }, ["Move Up"])
+        XCTAssertEqual(moves.count, 1)
+    }
+
+    func testAccessibilityPressIsRememberedForPopovers() {
+        let button = iconButton()
+        button.setAccessibilityLabel("Emoji")
+        button.set(handler: { _ in }, for: .Click)
+        host(button)
+        XCTAssertFalse(button.wasRecentlyPressedByAccessibility)
+        XCTAssertTrue(button.accessibilityPerformPress())
+        XCTAssertTrue(button.wasRecentlyPressedByAccessibility)
+    }
+
+    func testSegmentStripBecomesANamedTabGroupWhenLabeled() {
+        let segment = ScrollableSegmentView(frame: NSMakeRect(0, 0, 300, 40))
+        host(segment)
+        segment.updateItems([ScrollableSegmentItem(title: "Chats", index: 0, uniqueId: 0, selected: true, insets: NSEdgeInsets(), icon: nil, theme: segment.theme, equatable: nil), ScrollableSegmentItem(title: "Files", index: 1, uniqueId: 1, selected: false, insets: NSEdgeInsets(), icon: nil, theme: segment.theme, equatable: nil)], animated: false)
+        XCTAssertFalse(segment.isAccessibilityElement())
+        segment.accessibilityGroupLabel = "Search Filters"
+        XCTAssertTrue(segment.isAccessibilityElement())
+        XCTAssertEqual(segment.accessibilityRole(), .tabGroup)
+        XCTAssertEqual(segment.accessibilityLabel(), "Search Filters")
+        XCTAssertFalse(segment.accessibilityIsIgnored())
+        let radios = (segment.accessibilityChildren() ?? []).compactMap { $0 as? NSView }.filter { $0.accessibilityRole() == .radioButton }
+        XCTAssertEqual(radios.count, 2)
+        XCTAssertTrue(radios.allSatisfy { ($0.accessibilityParent() as AnyObject?) === segment })
+        XCTAssertEqual(AccessibilityAudit.audit(window), [])
+    }
+
     func testUnlabeledTextFieldIsReported() {
         let field = NSTextField(frame: NSMakeRect(0, 0, 200, 24))
         host(field)
@@ -420,5 +651,36 @@ final class AccessibilityBaseTests: XCTestCase {
             }
         }
         XCTAssertEqual(AccessibilityAudit.audit(window).filter { $0.kind == .unlabeledControl }, [])
+    }
+}
+
+private final class CheckMarkDrawable: View, AppMenuItemImageDrawable {
+    private let checked: Bool
+
+    init(checked: Bool) {
+        self.checked = checked
+        super.init(frame: NSMakeRect(0, 0, 18, 18))
+    }
+
+    required convenience init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    required init(frame frameRect: NSRect) {
+        fatalError("init(frame:) has not been implemented")
+    }
+
+    var indicatesChecked: Bool {
+        return checked
+    }
+
+    func updateState(_ controlState: ControlState) {
+    }
+
+    func setColor(_ color: NSColor) {
+    }
+
+    func isEqual(to other: ContextMenuItem) -> Bool {
+        return false
     }
 }

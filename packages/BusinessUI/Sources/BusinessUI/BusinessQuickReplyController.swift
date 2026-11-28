@@ -147,13 +147,21 @@ public final class QuickReplyRowItem : GeneralRowItem {
         return "/\(reply.shortcut)"
     }
 
+    public override var accessibilityRole: NSAccessibility.Role? {
+        return .button
+    }
+
+    public override var accessibilityIncludesChildren: Bool {
+        return false
+    }
+
     public override var accessibilityValue: String? {
-        var text = _textLayout.attributedString.string
+        var text = TGUIKitAccessibility.spokenText(_textLayout.attributedString)
         if text.hasPrefix("/\(reply.shortcut)") {
             text = String(text.dropFirst(reply.shortcut.count + 1)).trimmingCharacters(in: .whitespaces)
         }
         if let badge = _badge {
-            return text + ", " + badge.attributedString.string
+            return text + ", " + TGUIKitAccessibility.spokenText(badge.attributedString)
         }
         return text
     }
@@ -258,7 +266,7 @@ private final class QuickReplyRowItemView: GeneralContainableRowView {
         return super.borderColor
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -345,25 +353,25 @@ private final class QuickReplyRowItemView: GeneralContainableRowView {
                     current = ImageButton()
                     current.scaleOnClick = true
                     current.autohighlight = false
-                    current.setAccessibilityLabel(strings().voiceOverCommonReorder)
+                    current.isAccessibilityDecorative = true
                     addSubview(current)
                     self.sort = current
                     
                     
                     current.set(handler: { [weak self] _ in
-                        if let event = NSApp.currentEvent {
+                        if let event = Control.currentInteractionEvent {
                             self?.mouseDown(with: event)
                         }
                     }, for: .Down)
                     
                     current.set(handler: { [weak self] _ in
-                        if let event = NSApp.currentEvent {
+                        if let event = Control.currentInteractionEvent {
                             self?.mouseDragged(with: event)
                         }
                     }, for: .MouseDragging)
                     
                     current.set(handler: { [weak self] _ in
-                        if let event = NSApp.currentEvent {
+                        if let event = Control.currentInteractionEvent {
                             self?.mouseUp(with: event)
                         }
                     }, for: .Up)

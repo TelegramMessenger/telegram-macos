@@ -28,6 +28,7 @@ import SystemPermissions
 import Svg
 import LocalAuthentication
 import AppAnalytics
+import LockdownMode
 
 public protocol BrowserPage {
     func contextMenu() -> ContextMenu
@@ -59,7 +60,7 @@ private func makeWebViewController(context: (any AccountContextProtocol), data: 
         let themeParams = generateWebAppThemeParams(theme)
         switch data {
         case let .mainapp(_, source):
-            signal = context.engine.messages.requestMainWebView(peerId: context.peerId, botId: bot.id, source: source, themeParams: themeParams) |> map {
+            signal = context.engine.messages.requestMainWebView(peerId: context.peerId, botId: bot.id, source: source, themeParams: themeParams, compact: false, fullscreen: false) |> map {
                 return ($0.url, .simple(url: $0.url, botdata: .init(queryId: $0.queryId, bot: bot, peerId: nil, buttonText: "", keepAliveSignal: $0.keepAliveSignal, sameOrigin: $0.flags.contains(.sameOrigin)), source: source))
             }
         case .webapp(_, let peerId, let buttonText, let url, let payload, let threadId, let replyTo, let fromMenu):
@@ -337,7 +338,7 @@ private final class ErrorLoadingView : View {
         self.textView.isSelectable = false
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -661,7 +662,7 @@ private final class TabView: Control {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -717,7 +718,7 @@ private final class TabsView: View {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -866,7 +867,7 @@ private final class ContentController: View {
         super.updateLocalizationAndTheme(theme: theme)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1193,7 +1194,7 @@ private final class BackOrClose : Control {
     
     private let animationView: LottiePlayerView = .init(frame: NSMakeRect(0, 0, 30, 30))
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1281,7 +1282,7 @@ private final class MoreControl : Control {
         self.lottieAnimation = lottieAnimation
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1304,7 +1305,7 @@ private final class FullscreenControls : View {
             self.layer?.cornerRadius = frameRect.height / 2
         }
         
-         public required init?(coder: NSCoder) {
+         public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -1326,7 +1327,7 @@ private final class FullscreenControls : View {
             self.layer?.cornerRadius = frameRect.height / 2
         }
         
-         public required init?(coder: NSCoder) {
+         public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -1356,7 +1357,7 @@ private final class FullscreenControls : View {
         more.scaleOnClick = true
     }
     
-     public required init?(coder: NSCoder) {
+     public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1422,7 +1423,7 @@ private final class BrowserView : View {
         self.updateLayout(size: self.frame.size, transition: .immediate)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1606,7 +1607,7 @@ private final class WebpageContainerView : View {
         super.init(frame: frameRect)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1846,7 +1847,11 @@ public final class BrowserLinkManager {
         arguments?.closeTab(unique, confirm)
     }
     public func open(_ tab: BrowserTabData.Data) {
-        arguments?.insertTab(tab, analyticsOrigin, nil)
+        if LockdownMode.effectiveRule(for: tab.lockdownCategory, scope: .extended) == .allow {
+            arguments?.insertTab(tab, analyticsOrigin, nil)
+        } else {
+            BrowserStateContext.get(context).open(tab: tab, analyticsContext: analyticsOrigin?.context, scope: .extended)
+        }
     }
     
     public func getExternal() -> WebpageModalState? {
@@ -1899,6 +1904,19 @@ public final class WebappBrowserController : ViewController {
     }
 
     public func add(_ tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique? = nil, analyticsContext: AnalyticsContext?) {
+        if LockdownMode.effectiveRule(for: tab.lockdownCategory, scope: .extended) == .allow {
+            addConfirmed(tab, uniqueId: uniqueId, analyticsContext: analyticsContext)
+        } else {
+            BrowserStateContext.get(context).open(tab: tab, uniqueId: uniqueId, analyticsContext: analyticsContext, scope: .extended)
+        }
+    }
+
+    func addConfirmed(_ tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique? = nil, analyticsContext: AnalyticsContext?) {
+        guard LockdownMode.effectiveRule(for: tab.lockdownCategory, scope: tab.lockdownScope) != .never else {
+            let information = tab.lockdownCategory == .miniApps ? "Mini apps and games are blocked by your Lockdown Mode settings." : "Links are blocked by your Lockdown Mode settings." //TODOLANG
+            showModalText(for: window ?? context.window, text: information)
+            return
+        }
         let origin = BrowserAnalyticsOrigin(account: context, data: tab, inherited: analyticsContext)
         origin.perform {
             if let uniqueId, let webpage = webpages[uniqueId] {
@@ -2087,11 +2105,21 @@ public final class WebappBrowserController : ViewController {
         var getArguments:(()->Arguments?)? = nil
         
         let insertTab:(BrowserTabData.Data, BrowserAnalyticsOrigin?, BrowserTabData.Unique?)->Void = { [weak self] data, inheritedOrigin, uniqueId in
+            guard LockdownMode.effectiveRule(for: data.lockdownCategory, scope: data.lockdownScope) != .never else {
+                let information = data.lockdownCategory == .miniApps ? "Mini apps and games are blocked by your Lockdown Mode settings." : "Links are blocked by your Lockdown Mode settings." //TODOLANG
+                showModalText(for: self?.window ?? context.window, text: information)
+                return
+            }
             let origin = BrowserAnalyticsOrigin(account: context, data: data, inherited: (inheritedOrigin ?? self?.current?.analyticsOrigin)?.context)
             
             let unique = uniqueId ?? data.newUniqueId
             
             let invoke:()->Void = {
+                guard LockdownMode.effectiveRule(for: data.lockdownCategory, scope: data.lockdownScope) != .never else {
+                    let information = data.lockdownCategory == .miniApps ? "Mini apps and games are blocked by your Lockdown Mode settings." : "Links are blocked by your Lockdown Mode settings." //TODOLANG
+                    showModalText(for: self?.window ?? context.window, text: information)
+                    return
+                }
                 
                 var state = stateValue.with { $0 }
                 
@@ -2128,7 +2156,7 @@ public final class WebappBrowserController : ViewController {
         }
         
         let arguments = Arguments(context: context, add: { control in
-            guard let event = NSApp.currentEvent else {
+            guard let event = Control.currentInteractionEvent else {
                 return
             }
             let state = BrowserStateContext.get(context).fullState()
@@ -2362,6 +2390,7 @@ public final class WebappBrowserController : ViewController {
             self.tabs.merge(tabs, arguments: arguments, transition: transition)
             if let tab = state.tabs.first(where: { $0.selected }) {
                 self.genericView.update(tab: tab, animated: transition.isAnimated)
+                (self._window as? WebappBrowser)?.setAccessibilityTitle(tab.titleText)
             }
             self.genericView.updateLayout(size: self.frame.size, transition: transition)
             self.updateLocalizationAndTheme(theme: appearance.presentation)

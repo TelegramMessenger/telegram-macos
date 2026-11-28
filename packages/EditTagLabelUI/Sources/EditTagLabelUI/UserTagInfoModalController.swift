@@ -73,7 +73,7 @@ private final class UserTagHeaderView: GeneralRowView {
         dismiss.setAccessibilityLabel(strings().voiceOverCommonClose)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -174,8 +174,8 @@ private final class UserTagPreviewItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        let left = leftLabel.attributedString.string.trimmingCharacters(in: .whitespaces)
-        let right = rightLabel.attributedString.string.trimmingCharacters(in: .whitespaces)
+        let left = TGUIKitAccessibility.spokenText(leftLabel.attributedString).trimmingCharacters(in: .whitespaces)
+        let right = TGUIKitAccessibility.spokenText(rightLabel.attributedString).trimmingCharacters(in: .whitespaces)
         return left + ", " + right
     }
 
@@ -219,7 +219,7 @@ private final class UserTagPreviewView: GeneralRowView {
         rightTime.isSelectable = false
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -318,7 +318,7 @@ private final class UserTagDescriptionItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     public override var accessibilityIncludesChildren: Bool {
@@ -337,7 +337,7 @@ private final class UserTagDescriptionView: GeneralRowView {
         textView.isSelectable = false
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

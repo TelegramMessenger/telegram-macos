@@ -27,7 +27,13 @@ public func clearHistory(context: any AccountContextProtocol, peer: Peer, mainPe
     let information = mainPeer is TelegramUser || mainPeer is TelegramSecretChat ? peer.id == context.peerId ? strings().peerInfoConfirmClearHistorySavedMesssages : canRemoveGlobally || peer.id.namespace == Namespaces.Peer.SecretChat ? strings().peerInfoConfirmClearHistoryUserBothSides : strings().peerInfoConfirmClearHistoryUser : strings().peerInfoConfirmClearHistoryGroup
 
     verifyAlert(for: context.window, information:information , ok: strings().peerInfoConfirmClear, option: thridTitle, optionIsSelected: false, successHandler: { result in
-        _ = context.engine.messages.clearHistoryInteractively(peerId: peer.id, threadId: nil, type: result == .thrid ? .forEveryone : .forLocalPeer).start()
+        let scope = result == .thrid ? strings().peerHistoryAlertsClearHistoryForEveryone : strings().peerHistoryAlertsClearHistoryForMe
+        let details = mainPeer.compactDisplayTitle + "\n\n" + scope
+        confirmLockdownDestructiveAction(for: context.window, scope: .baseline, title: strings().peerInfoConfirmClear, information: details, action: strings().peerInfoConfirmClear) { confirmed in
+            if confirmed {
+                _ = context.engine.messages.clearHistoryInteractively(peerId: peer.id, threadId: nil, type: result == .thrid ? .forEveryone : .forLocalPeer).start()
+            }
+        }
     })
 }
 

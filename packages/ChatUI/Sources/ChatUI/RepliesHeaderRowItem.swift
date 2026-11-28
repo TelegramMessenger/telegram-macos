@@ -27,7 +27,7 @@ public class RepliesHeaderRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -50,7 +50,7 @@ private final class RepliesHeaderRowView : GeneralContainableRowView {
         textView.userInteractionEnabled = false
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

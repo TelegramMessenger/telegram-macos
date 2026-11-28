@@ -32,7 +32,7 @@ public final class LocationPinAnnotationView : MKAnnotationView {
         addSubview(locationPin)
     }
     
-    public required init?(coder aDecoder: NSCoder) {
+    public required convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

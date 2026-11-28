@@ -922,7 +922,9 @@ public struct TelegramThemeHooks {
                 liteMode: @escaping () -> LiteMode,
                 darkAppearance: @escaping () -> TelegramPresentationTheme,
                 liveStreamBadgeColor: @escaping () -> NSColor) {
-        self.image = image
+        self.image = { name in
+            return TelegramThemeContentImages.resolve(name, image)
+        }
         self.icons = icons
         self.sendingFrame = sendingFrame
         self.clockMinImage = clockMinImage
@@ -936,6 +938,8 @@ public struct TelegramThemeHooks {
 
     private static var _shared: TelegramThemeHooks?
 
+    public static var themeTransition: ((Window, CGImage, Bool) -> Bool)?
+
     public static var shared: TelegramThemeHooks {
         guard let value = _shared else {
             fatalError("TelegramThemeHooks.install must be called before the theme is used")
@@ -945,5 +949,71 @@ public struct TelegramThemeHooks {
 
     public static func install(_ hooks: TelegramThemeHooks) {
         _shared = hooks
+    }
+}
+
+enum TelegramThemeContentImages {
+    static let names: Set<TelegramThemeImage> = [
+        .iconStarCurrency,
+        .iconStarCurrencyBigSize,
+        .iconTonCurrency,
+        .iconTonBalanceFilled,
+        .iconPeerInfoStarsBalance,
+        .iconPeerInfoTonBalance,
+        .iconStarTransactionRowStars,
+        .iconGiveawayStars,
+        .iconAffiliateEarnStars,
+        .iconMenuStar
+    ]
+
+    private struct Key: Hashable {
+        let name: TelegramThemeImage
+        let filter: ContentFilter
+        let scale: CGFloat
+    }
+
+    private static let lock = NSLock()
+    private static var cache: [Key: NSImage] = [:]
+
+    static func resolve(_ name: TelegramThemeImage, _ load: (TelegramThemeImage) -> NSImage) -> NSImage {
+        let filter = presentation.contentFilter
+        guard !filter.isIdentity, names.contains(name) else {
+            return load(name)
+        }
+        let key = Key(name: name, filter: filter, scale: System.backingScale)
+        lock.lock()
+        if let image = cache[key] {
+            lock.unlock()
+            return image
+        }
+        lock.unlock()
+        let source = load(name)
+        let filtered = apply(filter, to: source, scale: key.scale) ?? source
+        lock.lock()
+        if cache.count >= 64 {
+            cache.removeAll()
+        }
+        cache[key] = filtered
+        lock.unlock()
+        return filtered
+    }
+
+    private static func apply(_ filter: ContentFilter, to image: NSImage, scale: CGFloat) -> NSImage? {
+        let size = image.size
+        let width = Int(ceil(size.width * scale))
+        let height = Int(ceil(size.height * scale))
+        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), let data = context.data else {
+            return nil
+        }
+        var rect = CGRect(x: 0, y: 0, width: width, height: height)
+        guard let source = image.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale)]) else {
+            return nil
+        }
+        context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+        filter.applyBGRA(data, width: width, height: height, bytesPerRow: context.bytesPerRow)
+        guard let result = context.makeImage() else {
+            return nil
+        }
+        return NSImage(cgImage: result, size: size)
     }
 }

@@ -35,7 +35,7 @@ public final class SingleTimeVoiceBadgeView: ImageView {
         super.init(frame: frame)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
         
@@ -137,7 +137,7 @@ public class ChatAudioContentView: ChatMediaContentView, APDelegate {
     public let fetchDisposable = MetaDisposable()
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -198,10 +198,11 @@ public class ChatAudioContentView: ChatMediaContentView, APDelegate {
                 let controller:APController
 
                 if parameters.isWebpage {
-                    controller = APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: parameters.resource, mimeType: parameters.file.mimeType, name: parameters.title, performer: parameters.performer, duration: parameters.file.duration, id: parent.chatStableId), streamable: true, volume: FastSettings.volumeRate)
+                    controller = APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: parameters.resource, mimeType: parameters.file.mimeType, name: parameters.title, performer: parameters.performer, duration: parameters.file.duration, id: parent.chatStableId, file: parameters.file), streamable: true, volume: FastSettings.volumeRate)
                 } else {
                     controller = APChatMusicController(context: context, chatLocationInput: parameters.chatLocationInput(parent), mode: parameters.chatMode, index: MessageIndex(parent), volume: FastSettings.volumeRate)
                 }
+                self.reportMediaOpen()
                 parameters.showPlayer(controller)
                 controller.start()
             }
@@ -255,7 +256,9 @@ public class ChatAudioContentView: ChatMediaContentView, APDelegate {
         }
         let icon = isPlaying ? presentation.pauseThumb : presentation.playThumb
         progressView.theme = RadialProgressTheme(backgroundColor: presentation.activityBackground, foregroundColor: presentation.activityForeground, icon: icon, iconInset: NSEdgeInsets(left: isPlaying ? 0 : 1), blendMode: presentation.blendingMode)
-        if fetchStatus == nil || fetchStatus == .Local {
+        let isLocal = fetchStatus == nil || fetchStatus == .Local
+        progressView.setAccessibilityLabel(isLocal ? (isPlaying ? strings().voiceOverCommonPause : strings().voiceOverCommonPlay) : nil)
+        if isLocal {
             if case let .Icon(current) = progressView.state, current === icon {
                 return
             }

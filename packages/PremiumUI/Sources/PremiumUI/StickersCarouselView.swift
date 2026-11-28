@@ -102,7 +102,7 @@ public class StickersCarouselView: View, PremiumSlideView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -292,7 +292,7 @@ public class StickersCarouselView: View, PremiumSlideView {
             let animationSize = NSMakeSize(itemSize.width * 1.3, itemSize.height * 1.3)
             
             let signal: Signal<LottieAnimation?, NoError> =  context.account.postbox.mediaBox.resourceData(effect.resource) |> filter { $0.complete } |> take(1) |> map { data in
-                if data.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+                if data.complete, let data = data.read() {
                     return LottieAnimation(compressed: data, key: .init(key: .bundle("_prem_effect_\(file.fileId.id)"), size: animationSize, backingScale: Int(System.backingScale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd)
                 } else {
                     return nil

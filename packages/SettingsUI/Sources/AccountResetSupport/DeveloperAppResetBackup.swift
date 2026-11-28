@@ -33,7 +33,7 @@ public struct DeveloperAppResetBackupStore {
         self.path = accountBasePath + "/developer-reset-backup"
         self.accountBasePath = accountBasePath
         self.accountId = accountId
-        self.encryptionParameters = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: encryptionParameters.key, salt: encryptionParameters.salt)
+        self.encryptionParameters = encryptionParameters.withForceEncryptionIfNoSet(true)
     }
 
     private var key: ValueBoxKey {

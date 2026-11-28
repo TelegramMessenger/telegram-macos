@@ -209,6 +209,18 @@ public class GalleryModernControlsView: View {
         return element
     }()
     
+    private lazy var closeAccessibilityElement: GalleryAccessibilityElement = {
+        let element = GalleryAccessibilityElement()
+        element.view = self
+        element.setAccessibilityParent(self)
+        element.setAccessibilityRole(.button)
+        element.setAccessibilityLabel(strings().voiceOverCommonClose)
+        element.press = { [weak self] in
+            self?.interactions?.close()
+        }
+        return element
+    }()
+
     private lazy var dateAccessibilityElement: GalleryAccessibilityElement = {
         let element = GalleryAccessibilityElement()
         element.view = self
@@ -228,6 +240,8 @@ public class GalleryModernControlsView: View {
         authorAccessibilityElement.setAccessibilityLabel(currentState.peer?.displayTitle ?? strings().peerDeletedUser)
         authorAccessibilityElement.frameInView = photoView.frame.union(nameRect)
         children.append(authorAccessibilityElement)
+        closeAccessibilityElement.frameInView = NSMakeRect(0, max(0, frame.height / 2 - 12), 24, 24)
+        children.insert(closeAccessibilityElement, at: 0)
         if currentState.timestamp != 0 {
             dateAccessibilityElement.setAccessibilityLabel(GalleryModernControlsView.dateFormatter.string(from: Date(timeIntervalSince1970: currentState.timestamp)))
             dateAccessibilityElement.frameInView = dateRect
@@ -418,7 +432,7 @@ public class GalleryModernControlsView: View {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

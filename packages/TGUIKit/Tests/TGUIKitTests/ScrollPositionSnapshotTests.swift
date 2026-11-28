@@ -9,6 +9,15 @@ private final class PositionDocument: NSView {
 
 private final class PositionClip: TGClipView {
     var documentReads = 0
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
     override var documentRect: NSRect {
         documentReads += 1
         return super.documentRect

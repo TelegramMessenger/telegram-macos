@@ -2,6 +2,7 @@ import XCTest
 import AppKit
 import TGUIKit
 import TelegramTheme
+import Localization
 @testable import GeneralRows
 
 final class GeneralRowAccessibilityTests: XCTestCase {
@@ -50,6 +51,44 @@ final class GeneralRowAccessibilityTests: XCTestCase {
         let (_, row) = makeRow(.context("Everybody"), description: "Who can see your phone number")
         XCTAssertEqual(row.accessibilityValue() as? String, "Everybody")
         XCTAssertEqual(row.accessibilityHelp(), "Who can see your phone number")
+    }
+
+    func testRowWithSeparateSwitchReadsItsStatusInTheValue() {
+        let (item, row) = makeRow(.switchable(false), description: "Closed", switchAction: {})
+        XCTAssertEqual(row.accessibilityRole(), .button)
+        XCTAssertEqual(item.accessibilityValue, "\(strings().voiceOverCommonUnchecked), Closed")
+        XCTAssertNil(item.accessibilityHelp)
+        let (open, _) = makeRow(.switchable(true), switchAction: {})
+        XCTAssertEqual(open.accessibilityValue, strings().voiceOverCommonChecked)
+    }
+
+    func testInteractiveTextLabelSkipsEmbeddedIconPlaceholders() {
+        let text = NSMutableAttributedString(string: "🤡 Gift Stars to Friends")
+        text.addAttribute(TextInputAttributes.embedded, value: NSNull(), range: NSMakeRange(0, ("🤡" as NSString).length))
+        let view = InteractiveTextView()
+        view.set(text: TextViewLayout(text), context: nil)
+        XCTAssertEqual(view.accessibilityDefaultLabel, "Gift Stars to Friends")
+    }
+
+    func testTextRowThatIsOneLinkIsThatLink() {
+        var opened: [String] = []
+        let executor = TextViewInteractions(processURL: { link in
+            opened.append(link as? String ?? "")
+        })
+        let linkOnly = NSMutableAttributedString(string: "example.com")
+        linkOnly.addAttribute(.link, value: "https://example.com", range: NSMakeRange(0, linkOnly.length))
+        let item = GeneralTextRowItem(NSMakeSize(300, 40), text: linkOnly, linkExecutor: executor)
+        XCTAssertEqual(item.accessibilityRole, .link)
+        XCTAssertEqual(item.accessibilityLabel, "example.com")
+        XCTAssertFalse(item.accessibilityIncludesChildren)
+        XCTAssertTrue(item.accessibilityPerformPress())
+        XCTAssertEqual(opened, ["https://example.com"])
+
+        let sentence = NSMutableAttributedString(string: "Read more on example.com")
+        sentence.addAttribute(.link, value: "https://example.com", range: NSMakeRange(13, 11))
+        let mixed = GeneralTextRowItem(NSMakeSize(300, 40), text: sentence, linkExecutor: executor)
+        XCTAssertNotEqual(mixed.accessibilityRole, .link)
+        XCTAssertTrue(mixed.accessibilityIncludesChildren)
     }
 
     func testSwitchRowIsACheckboxThatToggles() {
@@ -132,4 +171,53 @@ final class GeneralRowAccessibilityTests: XCTestCase {
         XCTAssertEqual(row.switchView?.isOn, false)
     }
 
+    func testSizeSliderIsNamedByItsHeaderAndSteps() {
+        let table = TableView(frame: NSMakeRect(0, 0, width, 300))
+        let window = SnapshotWindow(contentRect: table.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = table
+        windows.append(window)
+        var selected: [Int] = []
+        let header = GeneralTextRowItem(NSMakeSize(width, 30), stableId: 0, text: "LIMIT BY TIME PERIOD", viewType: .textTopItem)
+        let slider = SelectSizeRowItem(NSMakeSize(width, 70), stableId: 1, current: 2, sizes: [1, 2, 3], hasMarkers: false, titles: ["1h", "1d", "∞"], viewType: .singleItem, selectAction: { selected.append($0) })
+        let unnamed = SelectSizeRowItem(NSMakeSize(width, 70), stableId: 2, current: 1, sizes: [1, 2], hasMarkers: false, titles: ["Small", "Large"], viewType: .singleItem, selectAction: { _ in })
+        _ = table.addItem(item: header)
+        _ = table.addItem(item: slider)
+        _ = table.addItem(item: unnamed)
+        table.layoutSubtreeIfNeeded()
+        XCTAssertEqual(slider.accessibilityRole, .slider)
+        XCTAssertEqual(slider.accessibilityLabel, "LIMIT BY TIME PERIOD")
+        XCTAssertEqual(slider.accessibilityValue, "1d")
+        XCTAssertEqual(unnamed.accessibilityLabel, "Small – Large")
+        unnamed.accessibilityName = "Text Size"
+        XCTAssertEqual(unnamed.accessibilityLabel, "Text Size")
+        XCTAssertTrue(slider.accessibilityPerformIncrement())
+        XCTAssertEqual(slider.accessibilityValue, "∞")
+        XCTAssertFalse(slider.accessibilityPerformIncrement())
+        XCTAssertTrue(slider.accessibilityPerformDecrement())
+        XCTAssertTrue(slider.accessibilityPerformDecrement())
+        XCTAssertEqual(slider.accessibilityValue, "1h")
+        XCTAssertEqual(selected, [2, 1, 0])
+        XCTAssertNil(slider.accessibilityCustomActions)
+    }
+
+    func testSameNamedRowsAreToldApartByTheirSectionHeaders() {
+        let table = TableView(frame: NSMakeRect(0, 0, width, 400))
+        let window = SnapshotWindow(contentRect: table.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = table
+        windows.append(window)
+        let firstHeader = GeneralTextRowItem(NSMakeSize(width, 30), stableId: 0, text: "UNMUTED CHATS", viewType: .textTopItem)
+        let first = GeneralInteractedRowItem(NSMakeSize(width, 50), stableId: 1, name: "Always Keep Archived", type: .switchable(true), viewType: .singleItem)
+        let secondHeader = GeneralTextRowItem(NSMakeSize(width, 30), stableId: 2, text: "CHATS FROM FOLDERS", viewType: .textTopItem)
+        let second = GeneralInteractedRowItem(NSMakeSize(width, 50), stableId: 3, name: "Always Keep Archived", type: .switchable(false), viewType: .singleItem)
+        let unique = GeneralInteractedRowItem(NSMakeSize(width, 50), stableId: 4, name: "Archive New Chats", type: .switchable(false), viewType: .singleItem)
+        for item in [firstHeader, first, secondHeader, second, unique] {
+            _ = table.addItem(item: item)
+        }
+        table.layoutSubtreeIfNeeded()
+        XCTAssertEqual(first.accessibilityLabel, "Unmuted Chats, Always Keep Archived")
+        XCTAssertEqual(second.accessibilityLabel, "Chats From Folders, Always Keep Archived")
+        XCTAssertEqual(unique.accessibilityLabel, "Archive New Chats")
+    }
 }

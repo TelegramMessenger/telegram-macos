@@ -9,6 +9,7 @@ import TelegramTheme
 import ThemeSettings
 import TelegramMediaUtils
 import ColorPalette
+import ImageDecodeXPC
 
 final class QrStudioThemeBackgroundView: View, QrStudioBackgroundContent {
     private let backgroundView: BackgroundView
@@ -36,11 +37,13 @@ final class QrStudioThemeBackgroundView: View, QrStudioBackgroundContent {
         case .image, .file, .custom:
             self.setMode(QrStudioThemeBackgroundView.fallbackMode(colors: theme.colors), animated: false)
             self.wallpaperDisposable.set((moveWallpaperToCache(postbox: context.account.postbox, wallpaper: wallpaper)
-            |> deliverOnMainQueue).start(next: { [weak self] wallpaper in
+            |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
+            |> map { wallpaper in generateBackgroundMode(wallpaper, palette: dayClassicPalette, emoticonThemes: emoticonThemes) }
+            |> deliverOnMainQueue).start(next: { [weak self] mode in
                 guard let self = self else {
                     return
                 }
-                self.setMode(generateBackgroundMode(wallpaper, palette: dayClassicPalette, emoticonThemes: emoticonThemes), animated: true)
+                self.setMode(mode, animated: true)
             }))
         default:
             self.setMode(generateBackgroundMode(wallpaper, palette: dayClassicPalette, emoticonThemes: emoticonThemes), animated: false)
@@ -51,7 +54,7 @@ final class QrStudioThemeBackgroundView: View, QrStudioBackgroundContent {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

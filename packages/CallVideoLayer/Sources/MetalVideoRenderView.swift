@@ -131,6 +131,7 @@ private final class AdaptedCallVideoSource: VideoSource {
     private var pixelBufferPoolState: QueueLocalObject<PixelBufferPoolState>
     
     private var videoFrameDisposable: Disposable?
+    private let listenerCount = Atomic<Int>(value: 0)
     
     init(videoStreamSignal: Signal<OngoingGroupCallContext.VideoFrameData, NoError>) {
         let queue = Queue(name: "AdaptedCallVideoSource")
@@ -144,6 +145,9 @@ private final class AdaptedCallVideoSource: VideoSource {
         
         self.videoFrameDisposable = (CallVideoTuning.isOptimized ? videoStreamSignal : videoStreamSignal |> deliverOnMainQueue).start(next: { [weak self] videoFrameData in
             guard let self, let textureCache = self.textureCache else {
+                return
+            }
+            if CallVideoTuning.isOptimized && self.listenerCount.with({ $0 }) == 0 {
                 return
             }
             
@@ -203,6 +207,9 @@ private final class AdaptedCallVideoSource: VideoSource {
             }
             
             queue.async { [weak self] in
+                if CallVideoTuning.isOptimized, let self, self.listenerCount.with({ $0 }) == 0 {
+                    return
+                }
                 let output: Output
                 switch videoFrameData.buffer {
                 case let .argb(nativeBuffer):
@@ -344,6 +351,9 @@ private final class AdaptedCallVideoSource: VideoSource {
                     guard let self else {
                         return
                     }
+                    if CallVideoTuning.isOptimized && self.onUpdatedListeners.isEmpty {
+                        return
+                    }
                     self.currentOutput = output
                     for onUpdated in self.onUpdatedListeners.copyItems() {
                         onUpdated()
@@ -355,6 +365,7 @@ private final class AdaptedCallVideoSource: VideoSource {
     
     func addOnUpdated(_ f: @escaping () -> Void) -> Disposable {
         let index = self.onUpdatedListeners.add(f)
+        let _ = self.listenerCount.modify { $0 + 1 }
         
         return ActionDisposable { [weak self] in
             DispatchQueue.main.async {
@@ -362,6 +373,22 @@ private final class AdaptedCallVideoSource: VideoSource {
                     return
                 }
                 self.onUpdatedListeners.remove(index)
+                let count = self.listenerCount.modify { max(0, $0 - 1) }
+                if count == 0 && CallVideoTuning.isOptimized {
+                    self.releaseOutputs()
+                }
+            }
+        }
+    }
+    
+    private func releaseOutputs() {
+        self.currentOutput = nil
+        let pixelBufferPoolState = self.pixelBufferPoolState
+        let textureCache = self.textureCache
+        self.queue.async {
+            pixelBufferPoolState.unsafeGet()?.pool = nil
+            if let textureCache {
+                CVMetalTextureCacheFlush(textureCache, 0)
             }
         }
     }

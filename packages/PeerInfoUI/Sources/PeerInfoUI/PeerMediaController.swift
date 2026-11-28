@@ -1,4 +1,5 @@
  import Cocoa
+ import HiddenChats
  import AppAnalytics
  import TGUIKit
  import TelegramCore
@@ -13,6 +14,7 @@
  import ChatModeTypes
  import ChatUI
  import GeneralRows
+ import InlineStickerLayer
   import InputDataUI
  import LocalAnimations
  import Localization
@@ -32,21 +34,36 @@
  private final class SearchContainerView : View {
     fileprivate let searchView: SearchView = SearchView(frame: NSMakeRect(0, 0, 200, 30))
     fileprivate let close: ImageButton = ImageButton()
+    var profileAppearance: PeerInfoCardAppearance? {
+        didSet {
+            guard profileAppearance != oldValue else { return }
+            updateLocalizationAndTheme(theme: theme)
+        }
+    }
+
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         addSubview(searchView)
         addSubview(close)
         close.setAccessibilityLabel(strings().voiceOverCommonClose)
-        layer?.cornerRadius = PeerMediaTabsView.height / 2
+        layer?.cornerRadius = GlassTabsView.height / 2
         updateLocalizationAndTheme(theme: theme)
     }
     
     override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
         let theme = theme as! TelegramPresentationTheme
-        borderColor = theme.colors.border
-        backgroundColor = theme.colors.background
-        close.set(image: theme.icons.dismissPinned, for: .Normal)
+        borderColor = profileAppearance?.separator ?? theme.colors.border
+        backgroundColor = profileAppearance?.fill ?? theme.colors.background
+        if let profileAppearance {
+            let search = theme.search
+            let ink = profileAppearance.mediaInk
+            searchView.searchTheme = .init(profileAppearance.fill, search.searchImage.highlight(color: ink.accent), search.clearImage.highlight(color: ink.accent), search.placeholder, ink.text, ink.accent)
+            close.set(image: theme.icons.dismissPinned.highlight(color: ink.accent), for: .Normal)
+        } else {
+            searchView.searchTheme = nil
+            close.set(image: theme.icons.dismissPinned, for: .Normal)
+        }
         _ = close.sizeToFit()
     }
     
@@ -57,7 +74,7 @@
         close.centerY(x: searchView.frame.maxX + 10)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
  }
@@ -78,10 +95,26 @@
     private let actionsPanelView:MessageActionsPanelView = MessageActionsPanelView(frame: NSMakeRect(0,0,0, 52))
     
     fileprivate let view: PeerMediaControllerView
+    private let isProfile: Bool
     fileprivate var emptyView: PeerMediaEmptyRowView?
     fileprivate var emptyItem: PeerMediaEmptyRowItem?
-    init(frame frameRect: NSRect, isSegmentHidden: Bool) {
-        view = PeerMediaControllerView(frame: NSMakeRect(0, 0, PeerMediaContainerView.blockWidth(frameRect.width), frameRect.height - sectionOffset), isSegmentHidden: isSegmentHidden)
+    weak var accessibilityHost: AnyObject?
+
+    public override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled && accessibilityHost != nil
+    }
+
+    public override func accessibilityRole() -> NSAccessibility.Role? {
+        return accessibilityHost != nil ? .group : super.accessibilityRole()
+    }
+
+    public override func accessibilityParent() -> Any? {
+        return accessibilityHost ?? super.accessibilityParent()
+    }
+
+    init(frame frameRect: NSRect, isSegmentHidden: Bool, isProfile: Bool) {
+        self.isProfile = isProfile
+        view = PeerMediaControllerView(frame: NSMakeRect(0, 0, Self.blockWidth(frameRect.width, isProfile: isProfile), frameRect.height - sectionOffset), isSegmentHidden: isSegmentHidden, isProfile: isProfile)
         super.init(frame: frameRect)
         addSubview(view)
         addSubview(actionsPanelView)
@@ -97,7 +130,7 @@
         view.scrollWheel(with: event)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -118,14 +151,29 @@
          super.setFrameOrigin(newOrigin)
      }
 
-    private static func blockWidth(_ width: CGFloat) -> CGFloat {
-        return min(600, width - 40)
+    private static func blockWidth(_ width: CGFloat, isProfile: Bool) -> CGFloat {
+        return isProfile ? PeerInfoCardAppearance.cardWidth(for: width) : max(0, min(600, width - 40))
+    }
+
+    var profileAppearance: PeerInfoCardAppearance? {
+        get { view.profileAppearance }
+        set {
+            guard view.profileAppearance != newValue else { return }
+            view.profileAppearance = newValue
+            let colors = newValue?.mediaRowTheme
+            actionsPanelView.setSurfaceColors(colors.map { ($0.backgroundColor, $0.textColor, $0.grayTextColor) })
+            if let emptyView {
+                let item = PeerMediaEmptyRowItem(bounds.size, tags: nil, customTheme: colors)
+                emptyItem = item
+                emptyView.set(item: item, animated: false)
+            }
+        }
     }
 
     public override func layout() {
         super.layout()
 
-        let blockWidth = PeerMediaContainerView.blockWidth(frame.width)
+        let blockWidth = Self.blockWidth(frame.width, isProfile: isProfile)
         
         
         view.frame = NSMakeRect(floorToScreenPixels(backingScaleFactor, (frame.width - blockWidth) / 2), sectionOffset, blockWidth, frame.height - sectionOffset)
@@ -197,7 +245,7 @@
                  }
              }
              
-             let item = self.emptyItem ?? PeerMediaEmptyRowItem(bounds.size, tags: nil)
+             let item = self.emptyItem ?? PeerMediaEmptyRowItem(bounds.size, tags: nil, customTheme: profileAppearance?.mediaRowTheme)
              self.emptyItem = item
              current.set(item: item, animated: animated)
          } else if let view = emptyView {
@@ -219,7 +267,7 @@
     }
     
     
-    fileprivate var tabsView: PeerMediaTabsView {
+    fileprivate var tabsView: GlassTabsView {
         return self.view.tabsView
     }
      fileprivate var topPanelView: NSView {
@@ -229,26 +277,36 @@
         return self.view.searchPanelView
     }
     
-    fileprivate func updateTabs(_ tabs: [PeerMediaTabsView.Tab], selected: Int64?, account: Account, animated: Bool) {
+    fileprivate func updateTabs(_ tabs: [GlassTabsView.Tab], selected: Int64?, account: Account, animated: Bool) {
         view.updateTabs(tabs, selected: selected, account: account, animated: animated)
     }
  }
  
+ private final class PeerMediaPagesView : View {
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        return NSAccessibility.unignoredChildren(from: subviews.filter { !$0.isHidden && $0.alphaValue > 0 })
+    }
+ }
+
  class PeerMediaControllerView : View {
     
     private static let tabsTopInset: CGFloat = 12
     private static let tabsBottomInset: CGFloat = 12
     private static var topPanelHeight: CGFloat {
-        return tabsTopInset + PeerMediaTabsView.height + tabsBottomInset
+        return tabsTopInset + GlassTabsView.height + tabsBottomInset
     }
     private static let contentCornerRadius: CGFloat = 20
     private static let headerEdgeExtension: CGFloat = 68
     private static let headerEdgeFadeHeight: CGFloat = 60
     
     fileprivate let topPanelView = View()
-    fileprivate let tabsView = PeerMediaTabsView(frame: .zero)
+    fileprivate let tabsView = GlassTabsView(frame: .zero)
     fileprivate var searchPanelView: SearchContainerView?
-    private let contentView = View()
+    private let contentView = PeerMediaPagesView()
+    private let isProfile: Bool
     private let headerUnderlayView = View()
     private let headerEdgeView = EdgeEffectView(frame: .zero)
     private var pageScrollObservers: [ObjectIdentifier: NSObjectProtocol] = [:]
@@ -287,7 +345,16 @@
     fileprivate var isSelectionState:Bool = false
     private var chatInteraction:ChatInteraction?
     private var searchState: SearchState?
-    init(frame frameRect:NSRect, isSegmentHidden: Bool) {
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let leading: [NSView] = [topPanelView, headerUnderlayView, headerEdgeView, contentView]
+        return NSAccessibility.unignoredChildren(from: leading + subviews.filter { view in !leading.contains(where: { $0 === view }) })
+    }
+
+    init(frame frameRect:NSRect, isSegmentHidden: Bool, isProfile: Bool = false) {
+        self.isProfile = isProfile
         super.init(frame: frameRect)
         layer?.masksToBounds = false
         contentView.layer?.masksToBounds = true
@@ -308,9 +375,30 @@
         layout()
     }
     
+    var profileAppearance: PeerInfoCardAppearance? {
+        didSet {
+            guard profileAppearance != oldValue else { return }
+            backgroundColor = isProfile || profileAppearance != nil ? .clear : theme.colors.listBackground
+            tabsView.tintColor = profileAppearance?.fill.withAlphaComponent(0.88)
+            searchPanelView?.profileAppearance = profileAppearance
+            for page in contentView.subviews {
+                updatePageBackground(page)
+            }
+        }
+    }
+
+    private func updatePageBackground(_ page: NSView) {
+        guard let table = pageTable(page) else { return }
+        let color = (isProfile || profileAppearance != nil ? .clear : table.getBackgroundColor()).cgColor
+        if table.layer?.backgroundColor != color {
+            table.layer?.backgroundColor = color
+        }
+    }
+
     override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        backgroundColor = theme.colors.listBackground
-        headerUnderlayView.backgroundColor = theme.colors.listBackground
+        backgroundColor = isProfile || profileAppearance != nil ? .clear : theme.colors.listBackground
+        headerUnderlayView.backgroundColor = isProfile ? .clear : theme.colors.listBackground
+        tabsView.groupAccessibilityLabel = strings().peerMediaSharedMedia
         tabsView.updateLocalizationAndTheme(theme: theme)
         searchPanelView?.updateLocalizationAndTheme(theme: theme)
         updateHeaderEdge()
@@ -325,7 +413,7 @@
         let blur: EdgeEffectView.Blur? = System.blurEnabled ? EdgeEffectView.Blur(rect: edgeFrame, edgeSize: PeerMediaControllerView.headerEdgeFadeHeight) : nil
         headerEdgeView.isHidden = false
         headerEdgeView.frame = edgeFrame
-        headerEdgeView.update(color: theme.colors.listBackground, blur: blur, edge: .bottom, edgeSize: PeerMediaControllerView.headerEdgeFadeHeight, rect: edgeFrame, transition: .immediate)
+        headerEdgeView.update(color: theme.colors.listBackground, blur: blur, alpha: isProfile ? 0 : 0.75, edge: .bottom, edgeSize: PeerMediaControllerView.headerEdgeFadeHeight, rect: edgeFrame, transition: .immediate)
     }
     
     deinit {
@@ -392,7 +480,7 @@
         return NSMakeRect(floorToScreenPixels(backingScaleFactor, (frame.width - size.width) / 2), PeerMediaControllerView.tabsTopInset, size.width, size.height)
     }
     
-    fileprivate func updateTabs(_ tabs: [PeerMediaTabsView.Tab], selected: Int64?, account: Account, animated: Bool) {
+    fileprivate func updateTabs(_ tabs: [GlassTabsView.Tab], selected: Int64?, account: Account, animated: Bool) {
         let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.4, curve: .spring) : .immediate
         tabsView.update(tabs: tabs, selected: selected, account: account, animated: animated)
         tabsView.apply(frame: tabsFrame, transition: transition)
@@ -479,6 +567,9 @@
     }
     
     private func preparePage(_ view: NSView) {
+        if isProfile || profileAppearance != nil {
+            updatePageBackground(view)
+        }
         guard headerOverflow != nil else {
             return
         }
@@ -489,6 +580,9 @@
                 var insets = table.contentInsets
                 insets.top = topInset
                 table.contentInsets = insets
+                if let item = table.lastItem as? SearchEmptyRowItem, item.centersContent {
+                    item.noteHeightOfRow()
+                }
                 table.clipView.scroll(to: NSMakePoint(0, progress - topInset))
                 table.reflectScrolledClipView(table.clipView)
                 table.updateStickInset(topInset, animated: false)
@@ -522,7 +616,8 @@
         var top: CGFloat = 0
         if let table = pageTable(view) {
             let tableTop = table === view ? 0 : table.frame.minY
-            top = max(-PeerMediaControllerView.contentCornerRadius, tableTop - table.liveDocumentOffset.y)
+            let minimumTop = isProfile && !System.blurEnabled ? pageTopInset : -PeerMediaControllerView.contentCornerRadius
+            top = max(minimumTop, tableTop - table.liveDocumentOffset.y)
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -609,6 +704,7 @@
         case .Focus:
             if searchPanelView == nil {
                 let searchPanelView = SearchContainerView(frame: searchPanelFrame)
+                searchPanelView.profileAppearance = profileAppearance
                 self.searchPanelView = searchPanelView
                 topPanelView.addSubview(searchPanelView)
                 searchPanelView.searchView.change(state: .Focus, false)
@@ -658,7 +754,7 @@
     }
     
     private var searchPanelFrame: NSRect {
-        return NSMakeRect(0, PeerMediaControllerView.tabsTopInset, frame.width, PeerMediaTabsView.height)
+        return NSMakeRect(0, PeerMediaControllerView.tabsTopInset, frame.width, GlassTabsView.height)
     }
     
     override func layout() {
@@ -671,7 +767,7 @@
         layoutPages()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -829,20 +925,37 @@
                         let result = stringStatus(for: peerView, context: context, theme: PeerStatusStringTheme(titleFont: .medium(.title)), onlineMemberCount: count?.recent, memberCount: count?.total)
                         self.centerBarView.text = result.title
                         if self.mode == .members {
-                            self.centerBarView.status = result.status
+                            self.updateMediaSubtitle(result.status, mode: .members)
                         }
                     }))
                 } else {
                     let result = stringStatus(for: peerView, context: context, theme: PeerStatusStringTheme(titleFont: .medium(.title)), onlineMemberCount: 0)
                     self.centerBarView.text = result.title
                     if self.mode == .members {
-                        self.centerBarView.status = result.status
+                        self.updateMediaSubtitle(result.status, mode: .members)
                     }
                 }
             }
         }
     }
     
+    var embeddedSubtitleChanged: (() -> Void)?
+    private var subtitleMode: PeerMediaCollectionMode?
+    var profileSubtitle: ProfileMediaSubtitle {
+        ProfileMediaSubtitle(text: centerBarView.status ?? NSAttributedString(string: ""),
+                             tabId: subtitleMode?.rawValue,
+                             tabIndex: subtitleMode.flatMap { currentTabs?.tabs.firstIndex(of: $0) })
+    }
+
+    private func updateMediaSubtitle(_ status: NSAttributedString?, mode: PeerMediaCollectionMode) {
+        let previous = profileSubtitle
+        centerBarView.status = status
+        subtitleMode = mode
+        if isProfileBlockVisible && previous != profileSubtitle {
+            embeddedSubtitleChanged?()
+        }
+    }
+
     private let modeValue: ValuePromise<PeerMediaCollectionMode?> = ValuePromise(nil, ignoreRepeated: true)
     private let tabsSignal:Promise<(tabs: [PeerMediaCollectionMode], selected: PeerMediaCollectionMode?, hasLoaded: Bool)> = Promise()
     
@@ -891,12 +1004,34 @@
     private let listControllers:[PeerMediaListController<Context>]
     private var pollsController: InputDataController?
     private let members: ViewController
+    private let profileRowTheme = ValuePromise<GeneralRowItem.Theme?>(nil, ignoreRepeated: true)
+    private var profileAppearance: PeerInfoCardAppearance?
     private let commonGroups: ViewController
     private let similarChannels: ViewController
     private let similarBots: ViewController
 
      private let statusDisposable = MetaDisposable()
     
+     func setProfileAppearance(_ appearance: PeerInfoCardAppearance?) {
+         guard profileAppearance != appearance else { return }
+         profileAppearance = appearance
+         let rowTheme = appearance?.mediaRowTheme
+         profileRowTheme.set(rowTheme)
+         for controller in listControllers {
+             controller.setProfileTheme(rowTheme)
+         }
+         mediaGrid.setProfileTheme(rowTheme)
+         gifs.setProfileTheme(rowTheme)
+         if isLoaded() {
+             genericView.profileAppearance = appearance
+             requestUpdateRightBar()
+         }
+         let arguments = (gifts as? InputDataController)?.contextObject_second as? PeerMediaGiftsExternalArguments
+         stories.setProfileTheme(rowTheme)
+         archiveStories?.setProfileTheme(rowTheme)
+         arguments?.setProfileColors(rowTheme?.backgroundColor, rowTheme?.grayTextColor)
+     }
+
      private let tagsList:[PeerMediaCollectionMode] = [.members, .stories, .archiveStories, .photoOrVideo, .saved, .file, .webpage, .music, .voice, .gifs, .commonGroups, .similarChannels, .similarBots, .gifts]
      private let tabsOrder:[PeerMediaCollectionMode] = [.savedMessages, .members, .stories, .archiveStories, .photoOrVideo, .saved, .file, .webpage, .music, .voice, .gifs, .polls, .commonGroups, .similarChannels, .similarBots, .gifts]
     
@@ -935,13 +1070,19 @@
     }
     
     private let isProfileIntended: Bool
+    private let myStoriesOnly: Bool
+    private var myStoriesCount = 0
      private var initialMode: PeerMediaCollectionMode?
+     private var pendingInitialMode: (mode: PeerMediaCollectionMode, until: CFTimeInterval)?
     
     private let editing: ValuePromise<Bool> = ValuePromise(false, ignoreRepeated: true)
     public override var state:ViewControllerState {
         didSet {
             let newValue = state
             
+            guard !myStoriesOnly else {
+                return
+            }
             if newValue != oldValue {
                 stories.toggleSelection()
                 archiveStories?.toggleSelection()
@@ -953,7 +1094,15 @@
         }
     }
     
-     public init(context: Context, peerId:PeerId, threadInfo: ThreadInfo? = nil, isProfileIntended:Bool = false, externalSearchData: PeerMediaExternalSearchData? = nil, isBot: Bool, mode: PeerMediaCollectionMode? = nil, starGiftsProfile: ProfileGiftsContext? = nil, analyticsContext: AnalyticsContext? = nil) {
+    public static func pushMyStories(context: Context) {
+        let navigation = context.bindings.rootNavigation()
+        if let controller = navigation.controller as? PeerMediaController, controller.myStoriesOnly {
+            return
+        }
+        navigation.push(PeerMediaController(context: context, peerId: context.peerId, isBot: false, mode: .stories, myStoriesOnly: true))
+    }
+
+     public init(context: Context, peerId:PeerId, threadInfo: ThreadInfo? = nil, isProfileIntended:Bool = false, externalSearchData: PeerMediaExternalSearchData? = nil, isBot: Bool, mode: PeerMediaCollectionMode? = nil, starGiftsProfile: ProfileGiftsContext? = nil, analyticsContext: AnalyticsContext? = nil, myStoriesOnly: Bool = false) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
@@ -962,21 +1111,23 @@
         self.mode = mode
         self.threadInfo = threadInfo
         self.isProfileIntended = isProfileIntended
+        self.myStoriesOnly = myStoriesOnly
         self.initialMode = mode
+        self.pendingInitialMode = mode.map { ($0, CACurrentMediaTime() + 3) }
         self.starGiftsProfile = starGiftsProfile
-        if peerId == context.peerId, !isProfileIntended {
+        if peerId == context.peerId, !isProfileIntended, !myStoriesOnly {
             self.savedMessages = SavedPeersController(context: context)
         } else {
             self.savedMessages = nil
         }
-         if peerId.namespace == Namespaces.Peer.CloudUser || peerId.namespace == Namespaces.Peer.CloudChannel, !isBot {
-             self.gifts = PeerMediaGiftsController(context: context, peerId: peerId, starGiftsProfile: starGiftsProfile)
+         if !myStoriesOnly, peerId.namespace == Namespaces.Peer.CloudUser || peerId.namespace == Namespaces.Peer.CloudChannel, !isBot {
+             self.gifts = PeerMediaGiftsController(context: context, peerId: peerId, starGiftsProfile: starGiftsProfile, isEmbeddedInProfile: isProfileIntended)
         } else {
             self.gifts = nil
         }
         self.interactions = ChatInteraction(chatLocation: .peer(peerId), context: context)
         self.interactions.inheritedAnalyticsContext = origin
-        self.mediaGrid = PeerMediaPhotosController(context, chatInteraction: interactions, threadInfo: threadInfo, peerId: peerId, tags: .photoOrVideo)
+        self.mediaGrid = PeerMediaPhotosController(context, chatInteraction: interactions, threadInfo: threadInfo, peerId: peerId, tags: .photoOrVideo, isEmbeddedInProfile: isProfileIntended)
          if isBot {
              self.storyListContext = BotPreviewStoryListContext(account: context.account, engine: context.engine, peerId: peerId, language: nil, assumeEmpty: false)
          } else {
@@ -986,12 +1137,13 @@
         if peerId == context.peerId, threadInfo == nil, isProfileIntended {
             let archiveStoryListContext = PeerStoryListContext(account: context.account, peerId: peerId, isArchived: true, folderId: nil)
             self.archiveStoryListContext = archiveStoryListContext
-            self.archiveStories = StoryMediaController(context: context, peerId: peerId, listContext: archiveStoryListContext, isArchived: true)
+            self.archiveStories = StoryMediaController(context: context, peerId: peerId, listContext: archiveStoryListContext, isArchived: true, isEmbeddedInProfile: isProfileIntended)
         } else {
             self.archiveStoryListContext = nil
             self.archiveStories = nil
         }
-        self.saved = PeerMediaSavedMessagesController(context: context, peerId: peerId, analyticsContext: origin)
+        let profileTheme = profileRowTheme.get()
+        self.saved = PeerMediaSavedMessagesController(context: context, peerId: peerId, isEmbeddedInProfile: isProfileIntended, profileTheme: profileTheme, analyticsContext: origin)
          
         var updateTitle:((ExternalSearchMessages)->Void)? = nil
         
@@ -1011,12 +1163,12 @@
         }
         self.listControllers = listControllers
         
-        self.members = PeerMediaGroupMembersController(context: context, peerId: peerId, editing: editing.get(), analyticsContext: origin)
-        self.commonGroups = PeerInfoNavigationHooks.shared.makeGroupsInCommonControllerObserved(context, peerId, analyticsContext: origin)
-        self.gifs = PeerMediaPhotosController(context, chatInteraction: interactions, threadInfo: threadInfo, peerId: peerId, tags: .gif)
-        self.stories = StoryMediaController(context: context, peerId: peerId, listContext: storyListContext)
-        self.similarChannels = SimilarChannelsController(context: context, peerId: peerId, recommendedChannels: nil, analyticsContext: origin)
-        self.similarBots = SimilarBotsController(context: context, peerId: peerId, recommendedBots: nil, analyticsContext: origin)
+        self.members = PeerMediaGroupMembersController(context: context, peerId: peerId, editing: editing.get(), profileTheme: profileTheme, analyticsContext: origin)
+        self.commonGroups = PeerInfoNavigationHooks.shared.makeGroupsInCommonControllerObserved(context, peerId, profileTheme: profileTheme, analyticsContext: origin)
+        self.gifs = PeerMediaPhotosController(context, chatInteraction: interactions, threadInfo: threadInfo, peerId: peerId, tags: .gif, isEmbeddedInProfile: isProfileIntended)
+        self.stories = StoryMediaController(context: context, peerId: peerId, listContext: storyListContext, isEmbeddedInProfile: isProfileIntended)
+        self.similarChannels = SimilarChannelsController(context: context, peerId: peerId, recommendedChannels: nil, profileTheme: profileTheme, analyticsContext: origin)
+        self.similarBots = SimilarBotsController(context: context, peerId: peerId, recommendedBots: nil, profileTheme: profileTheme, analyticsContext: origin)
 
          
         super.init(context)
@@ -1024,9 +1176,19 @@
          
          
          
-         self.stories.parentToggleSelection = { [weak self] in
-             self?.changeState()
-         }
+        if myStoriesOnly {
+            self.stories.onSelectionChanged = { [weak self] selecting in
+                guard let self else { return }
+                let state: ViewControllerState = selecting ? .Edit : .Normal
+                if self.state != state {
+                    self.state = state
+                }
+            }
+        } else {
+            self.stories.parentToggleSelection = { [weak self] in
+                self?.changeState()
+            }
+        }
          
          self.archiveStories?.parentToggleSelection = { [weak self] in
              self?.changeState()
@@ -1079,7 +1241,7 @@
             return
         }
         isProfileBlockVisible = visible
-        genericView.setHeaderPinned(visible, animated: true)
+        genericView.setHeaderPinned(visible, animated: false)
         if visible {
             viewWillAppear(false)
             viewDidAppear(false)
@@ -1140,7 +1302,7 @@
             return
         }
         if let controller = navigationController.controller as? PeerInfoController<Context> {
-            controller.swapNavigationBar(leftView: self.leftBarView, centerView: self.centerBarView, rightView: self.rightBarView, animation: .crossfade)
+            controller.swapNavigationBar(leftView: self.leftBarView, centerView: self.centerBarView, rightView: self.rightBarView, animation: animated ? .crossfade : .none)
             
         }
 
@@ -1152,7 +1314,12 @@
      
      public override func requestUpdateRightBar() {
          super.requestUpdateRightBar()
-         editButton?.set(color: theme.colors.text, for: .Normal)
+         let glyph: NSColor? = isProfileIntended && profileAppearance != nil ? .white : nil
+         editButton?.set(color: glyph ?? theme.colors.text, for: .Normal)
+         if state == .Normal {
+             editButton?.set(image: glyph.map { theme.icons.chatActions.highlight(color: $0) } ?? theme.icons.chatActions, for: .Normal)
+         }
+         searchBarButton?.set(image: glyph.map { theme.icons.chatSearch.highlight(color: $0) } ?? theme.icons.chatSearch, for: .Normal)
          rightBarView?.needsLayout = true
      }
 
@@ -1163,14 +1330,17 @@
          case .Normal:
              editButton.set(image: theme.icons.chatActions, for: .Normal)
              editButton.set(text: "", for: .Normal)
+             editButton.setAccessibilityLabel(strings().voiceOverCommonMore)
              _ = editButton.sizeToFit(.zero, NSMakeSize(pillHeight, pillHeight), thatFit: true)
          case .Edit:
              editButton.removeImage(for: .Normal)
              editButton.set(text: doneString, for: .Normal)
+             editButton.setAccessibilityLabel(nil)
              _ = editButton.sizeToFit(NSMakeSize(20, 0), NSMakeSize(.greatestFiniteMagnitude, pillHeight), thatFit: false)
          case .Some:
              editButton.removeImage(for: .Normal)
              editButton.set(text: someString, for: .Normal)
+             editButton.setAccessibilityLabel(nil)
              _ = editButton.sizeToFit(NSMakeSize(20, 0), NSMakeSize(.greatestFiniteMagnitude, pillHeight), thatFit: false)
          }
      }
@@ -1178,6 +1348,8 @@
      public override func changeState() {
          if state == .Normal {
              editButton?.showContextMenu()
+         } else if myStoriesOnly {
+             stories.toggleSelection()
          } else {
              super.changeState()
          }
@@ -1191,6 +1363,25 @@
      public override func loadView() {
          super.loadView()
 
+         if myStoriesOnly {
+             editButton?.contextMenu = { [weak self] in
+                 let menu = ContextMenu(betterInside: true)
+                 guard let self else { return menu }
+                 for item in self.stories.profileMenuItems(select: { [weak self] in
+                     self?.stories.toggleSelection()
+                 }) {
+                     menu.addItem(item)
+                 }
+                 menu.addItem(ContextSeparatorItem())
+                 menu.addItem(ContextMenuItem(strings().storyMediaContextArchive, handler: { [weak self] in
+                     self?.stories.openArchive()
+                 }, itemImage: MenuAnimation.menu_archive.value))
+                 return menu
+             }
+             requestUpdateRightBar()
+             return
+         }
+
          let searchBtn = stackedBar.insertButton(at: 0, image: theme.icons.chatSearch) { [weak self] in
              guard let self = self else { return }
              if let mode = self.mode, self.hasSearch {
@@ -1202,6 +1393,7 @@
                  }
              }
          }
+         searchBtn.setAccessibilityLabel(strings().voiceOverCommonSearch)
          self.searchBarButton = searchBtn
 
          editButton?.contextMenu = { [weak self] in
@@ -1238,7 +1430,7 @@
         }
         
         if let navigationController = navigationController, isProfileIntended {
-            navigationController.controller.swapNavigationBar(leftView: navigationController.controller.leftBarView, centerView: navigationController.controller.centerBarView, rightView: navigationController.controller.rightBarView, animation: .crossfade)
+            navigationController.controller.swapNavigationBar(leftView: navigationController.controller.leftBarView, centerView: navigationController.controller.centerBarView, rightView: navigationController.controller.rightBarView, animation: animated ? .crossfade : .none)
         }
     }
     
@@ -1361,10 +1553,20 @@
     
     public override func viewDidLoad() {
         super.viewDidLoad()
-        
-        
+        genericView.profileAppearance = profileAppearance
 
-        
+        if myStoriesOnly {
+            stories.navigationController = navigationController
+            stories.loadViewIfNeeded(genericView.view.contentBounds)
+            toggle(with: .stories)
+            ready.set(stories.ready.get())
+            statusDisposable.set((storyListContext.state |> deliverOnMainQueue).start(next: { [weak self] state in
+                self?.myStoriesCount = state.totalCount
+                self?.requestUpdateCenterBar()
+            }))
+            return
+        }
+
         genericView.updateInteraction(interactions)
 
         genericView.didMoveToWindow = { [weak self] in
@@ -1442,7 +1644,7 @@
             return (tag: .members, exists: data.exist, hasLoaded: data.loaded)
         }
         
-        commonGroupsTab = context.account.postbox.peerView(id: peerId) |> map { view -> (exist: Bool, loaded: Bool) in
+        commonGroupsTab = combineLatest(context.account.postbox.peerView(id: peerId), visibleCommonGroupsCount(context: context, peerId: peerId)) |> map { view, visibleCount -> (exist: Bool, loaded: Bool) in
             if threadInfo != nil {
                 return (exist: false, loaded: true)
             }
@@ -1450,7 +1652,7 @@
                 return (exist: false, loaded: false)
             }
             if let cachedData = view.cachedData as? CachedUserData {
-                return (exist: cachedData.commonGroupCount > 0, loaded: true)
+                return (exist: (visibleCount ?? cachedData.commonGroupCount) > 0, loaded: true)
             } else {
                 return (exist: false, loaded: true)
             }
@@ -1553,6 +1755,7 @@
         
         let mainTab = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.ProfileMainTab(id: peerId))
         
+        let opensWithoutHistory = HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
         let mergedTabs = combineLatest(membersTab, combineLatest(tabItems), commonGroupsTab, storiesTab, archiveStoriesTab, similarChannels, similarBots, savedMessagesTab, savedTab, giftsTab, pollsTab, mainTab) |> map { members, general, commonGroups, stories, archiveStories, similarChannels, similarBots, savedMessagesTab, savedTab, giftsTab, pollsTab, mainTab -> [(tag: PeerMediaCollectionMode, exists: Bool, hasLoaded: Bool)] in
             var general = general
             var bestIndex: Int = 0
@@ -1576,6 +1779,16 @@
             if let mainTab {
                 if let firstIndex = general.firstIndex(where: { $0.tag.profileTab == mainTab }) {
                     general.move(at: firstIndex, to: 0)
+                }
+            }
+            if opensWithoutHistory {
+                general = general.map { tab in
+                    switch tab.tag {
+                    case .photoOrVideo, .saved, .savedMessages, .file, .webpage, .music, .voice, .gifs, .commonGroups, .polls:
+                        return (tag: tab.tag, exists: false, hasLoaded: tab.hasLoaded)
+                    default:
+                        return tab
+                    }
                 }
             }
             
@@ -1615,6 +1828,7 @@
             guard let `self` = self else {
                 return .complete()
             }
+            self.cancelSupersededTabSwipe(for: data.selected)
             if let selected = data.selected, let controller = self.prepareController(for: selected) {
                 return controller.ready.get() |> map { _ in
                     return data
@@ -1648,6 +1862,7 @@
             if let index = self.genericView.tabsView.index(of: id) {
                 self.genericView.tabsView.setSelection(position: CGFloat(index), animated: true)
             }
+            self.pendingInitialMode = nil
             self.modeValue.set(newMode)
         }
         
@@ -1781,24 +1996,25 @@
                                                                 ModalOptionSet(title: strings().supergroupDeleteRestrictionReportSpam, selected: false, editable: true),
                                                                 ModalOptionSet(title: strings().supergroupDeleteRestrictionDeleteAllMessages, selected: false, editable: true)]
                                 showModal(with: ModalOptionSetController(context: context, options: options, actionText: (strings().modalOK, theme.colors.accent), title: strings().supergroupDeleteRestrictionTitle, result: { [weak strongSelf] result in
+                                    confirmLockdownDestructiveAction(for: context.window, scope: .extended, title: strings().supergroupDeleteRestrictionTitle, information: peer.compactDisplayTitle + "\n\n" + strings().chatConfirmDeleteMessages1Other(messages.count), action: strings().confirmDelete) { [weak strongSelf] confirmed in
+                                        guard confirmed else { return }
+                                        var signals:[Signal<Void, NoError>] = []
+                                        if result[0] == .selected {
+                                            signals.append(context.engine.messages.deleteMessagesInteractively(messageIds: messages.map {$0.id}, type: .forEveryone))
+                                        }
+                                        if result[1] == .selected {
+                                            signals.append(context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peer.id, memberId: memberId, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max)))
+                                        }
+                                        if result[2] == .selected {
+                                            signals.append(context.engine.peers.reportPeerMessages(messageIds: messageIds, reason: .spam, message: ""))
+                                        }
+                                        if result[3] == .selected {
+                                            signals.append(context.engine.messages.clearAuthorHistory(peerId: peer.id, memberId: memberId))
+                                        }
                                     
-                                    var signals:[Signal<Void, NoError>] = []
-                                    if result[0] == .selected {
-                                        signals.append(context.engine.messages.deleteMessagesInteractively(messageIds: messages.map {$0.id}, type: .forEveryone))
+                                        _ = showModalProgress(signal: combineLatest(signals), for: context.window).start()
+                                        strongSelf?.interactions.update({$0.withoutSelectionState()})
                                     }
-                                    if result[1] == .selected {
-                                        signals.append(context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peer.id, memberId: memberId, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max)))
-                                    }
-                                    if result[2] == .selected {
-                                        signals.append(context.engine.peers.reportPeerMessages(messageIds: messageIds, reason: .spam, message: ""))
-                                    }
-                                    if result[3] == .selected {
-                                        signals.append(context.engine.messages.clearAuthorHistory(peerId: peer.id, memberId: memberId))
-                                    }
-                                    
-                                    _ = showModalProgress(signal: combineLatest(signals), for: context.window).start()
-                                    strongSelf?.interactions.update({$0.withoutSelectionState()})
-                                    
                                 }), for: context.window)
                             } else {
                                 let thrid:String? = (canDeleteForEveryone ? peer.isUser ? strings().chatMessageDeleteForMeAndPerson(peer.compactDisplayTitle) : strings().chatConfirmDeleteMessagesForEveryone : nil)
@@ -1815,8 +2031,13 @@
                                     case .thrid:
                                         type = .forEveryone
                                     }
-                                    _ = context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: type).start()
-                                    strongSelf.interactions.update({$0.withoutSelectionState()})
+                                    let scope = type == .forEveryone ? "This removes the selected messages for everyone." : "This removes your copy of the selected messages." //TODOLANG
+                                    confirmLockdownDestructiveAction(for: context.window, scope: .extended, title: strings().chatConfirmDeleteMessages1Other(messages.count), information: peer.compactDisplayTitle + "\n\n" + scope, action: strings().confirmDelete) { [weak strongSelf] confirmed in
+                                        if confirmed {
+                                            _ = context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: type).start()
+                                            strongSelf?.interactions.update({$0.withoutSelectionState()})
+                                        }
+                                    }
                                 })
                             }
                         }
@@ -1869,11 +2090,23 @@
                 if let selected = selected {
                     self.toggle(with: selected, animated: !firstTabAppear)
                 }
+                if let pending = self.pendingInitialMode {
+                    if selected == pending.mode || CACurrentMediaTime() > pending.until {
+                        self.pendingInitialMode = nil
+                    } else if let index = tabs.firstIndex(of: pending.mode) {
+                        self.pendingInitialMode = nil
+                        self.genericView.tabsView.setSelection(position: CGFloat(index), animated: true)
+                        self.modeValue.set(pending.mode)
+                    }
+                }
                 
                 firstTabAppear = false
                 
                 if tabs.isEmpty, self.isProfileIntended {
-                    if self.genericView.superview != nil {
+                    if self.isProfileBlockVisible {
+                        self.setProfileBlockVisible(false)
+                        self.genericView.removeFromSuperview()
+                    } else if self.genericView.superview != nil {
                         self.viewWillDisappear(true)
                         self.genericView.removeFromSuperview()
                         self.viewDidDisappear(true)
@@ -1884,7 +2117,9 @@
         
     
         let storiesCount = self.storyListContext.state |> map { Int32($0.totalCount) }
-        let commonGroupsCount = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.CommonGroupCount(id: peerId)) |> map { Int32($0 ?? 0) }
+        let commonGroupsCount = combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.CommonGroupCount(id: peerId)), visibleCommonGroupsCount(context: context, peerId: peerId)) |> map { serverCount, visibleCount in
+            return visibleCount ?? Int32(serverCount ?? 0)
+        }
         let similarChannelsCount = context.engine.peers.recommendedChannels(peerId: peerId) |> map { $0?.count ?? 0 }
         let similarBotsCount = context.engine.peers.recommendedBots(peerId: peerId) |> map { Int32($0?.bots.count ?? 0) }
 
@@ -1997,7 +2232,7 @@
                     string = strings().sharedMediaStarGiftsOther(count)
                 }
                 if let string {
-                    self?.centerBarView.status = .initialize(string: string, color: theme.colors.grayText, font: .normal(.text))
+                    self?.updateMediaSubtitle(.initialize(string: string, color: theme.colors.grayText, font: .normal(.text)), mode: mode)
                 }
             } else {
                 let peerView = self?.peerView
@@ -2087,25 +2322,33 @@
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
         let bounds = self.genericView.view.bounds
+
+        func loadPalettePage(_ controller: ViewController) {
+            if isProfileIntended, let input = controller as? InputDataController {
+                input.prepareTransitionsOnMainQueue = true
+            }
+            controller.loadViewIfNeeded(bounds)
+        }
+
         switch mode {
         case .members:
             if !self.members.isLoaded() {
-                self.members.loadViewIfNeeded(bounds)
+                loadPalettePage(self.members)
             }
             return self.members
         case .commonGroups:
             if !self.commonGroups.isLoaded() {
-                self.commonGroups.loadViewIfNeeded(bounds)
+                loadPalettePage(self.commonGroups)
             }
             return self.commonGroups
         case .similarChannels:
             if !self.similarChannels.isLoaded() {
-                self.similarChannels.loadViewIfNeeded(bounds)
+                loadPalettePage(self.similarChannels)
             }
             return self.similarChannels
         case .similarBots:
             if !self.similarBots.isLoaded() {
-                self.similarBots.loadViewIfNeeded(bounds)
+                loadPalettePage(self.similarBots)
             }
             return self.similarBots
         case .photoOrVideo:
@@ -2153,14 +2396,14 @@
         case .gifts:
             if let gifts = self.gifts {
                 if !gifts.isLoaded() {
-                    gifts.loadViewIfNeeded(bounds)
+                    loadPalettePage(gifts)
                 }
                 return gifts
             }
             return nil
         case .polls:
             if self.pollsController == nil {
-                self.pollsController = PeerMediaPollsController(context: self.context, peerId: self.peerId, analyticsContext: origin)
+                self.pollsController = PeerMediaPollsController(context: self.context, peerId: self.peerId, isEmbeddedInProfile: isProfileIntended, profileTheme: profileRowTheme.get(), analyticsContext: origin)
             }
             if let controller = self.pollsController {
                 if !controller.isLoaded() {
@@ -2279,7 +2522,11 @@
             if isEnd {
                 self.tabSwipe = nil
                 self.swallowsTabSwipeMomentum = true
-                self.releaseTabSwipe(at: event.timestamp, samples: current.samples)
+                if phase.contains(.cancelled) {
+                    self.resetTabSwipe()
+                } else {
+                    self.releaseTabSwipe(at: event.timestamp, samples: current.samples)
+                }
                 return current.beganPassedThrough ? .rejected : .invoked
             }
             self.trackTabSwipe(event, gesture: &current)
@@ -2323,20 +2570,32 @@
                 target = neighbor
             }
         }
-        self.tabSwipeOffset = 0
-        
         if let target = target, let index = self.currentTabs?.tabs.firstIndex(of: target) {
+            self.tabSwipeOffset = 0
             self.interactiveSwitchMode = target
             self.genericView.tabsView.setSelection(position: CGFloat(index), animated: true)
+            self.pendingInitialMode = nil
             self.modeValue.set(target)
         } else {
-            self.genericView.view.cancelSwipe(animated: true)
-            if let mode = self.mode, let index = self.currentTabs?.tabs.firstIndex(of: mode) {
-                self.genericView.tabsView.setSelection(position: CGFloat(index), animated: true)
-            }
+            self.resetTabSwipe()
         }
     }
-    
+
+    private func resetTabSwipe() {
+        self.interactiveSwitchMode = nil
+        self.tabSwipeOffset = 0
+        self.genericView.view.cancelSwipe(animated: true)
+        if let mode = self.mode, let index = self.currentTabs?.tabs.firstIndex(of: mode) {
+            self.genericView.tabsView.setSelection(position: CGFloat(index), animated: true)
+        }
+    }
+
+    private func cancelSupersededTabSwipe(for selection: PeerMediaCollectionMode?) {
+        if let interactiveSwitchMode, interactiveSwitchMode != selection {
+            self.resetTabSwipe()
+        }
+    }
+
     private func prepareNeighborTabs() {
         var previous: NSView?
         var next: NSView?
@@ -2351,12 +2610,33 @@
         self.genericView.view.setNeighborPages(previous: previous, next: next)
     }
     
+    private static func iconFile(_ gift: ProfileGiftsContext.State.StarGift) -> TelegramMediaFile? {
+        switch gift.gift {
+        case let .generic(gift):
+            return gift.file
+        case let .unique(gift):
+            for attribute in gift.attributes {
+                if case let .model(_, file, _, _) = attribute {
+                    return file
+                }
+            }
+            return nil
+        }
+    }
+
     private func updateTabsView(animated: Bool) {
         guard let currentTabs = self.currentTabs else {
             return
         }
+        let icons: [GlassTabsView.Icon] = giftIcons.enumerated().compactMap { index, gift in
+            guard let file = Self.iconFile(gift) else {
+                return nil
+            }
+            let id = gift.reference.map { AnyHashable($0) } ?? AnyHashable(index)
+            return GlassTabsView.Icon(id: id, file: file)
+        }
         let tabs = currentTabs.tabs.map { tab in
-            PeerMediaTabsView.Tab(id: Int64(tab.rawValue), title: tab.title(self.peer), gifts: tab == .gifts ? self.giftIcons : [])
+            GlassTabsView.Tab(id: Int64(tab.rawValue), title: tab.title(self.peer), icons: tab == .gifts ? icons : [])
         }
         genericView.updateTabs(tabs, selected: currentTabs.selected.flatMap { Int64($0.rawValue) }, account: context.account, animated: animated)
     }
@@ -2409,7 +2689,8 @@
     }
     
     private func toggle(with mode:PeerMediaCollectionMode, animated:Bool = false) {
-        let isUpdated = self.mode != mode
+        self.cancelSupersededTabSwipe(for: mode)
+        let isUpdated = self.mode != mode || self.currentController == nil
         if isUpdated {
             let controller: ViewController = self.controller(for: mode)
 
@@ -2441,6 +2722,9 @@
     
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
+        if myStoriesOnly {
+            genericView.backgroundColor = theme.colors.listBackground
+        }
         
         for controller in self.listControllers {
             if controller.isLoaded() {
@@ -2455,6 +2739,9 @@
     }
     
     public override func escapeKeyAction() -> KeyHandlerResult {
+        if myStoriesOnly {
+            return stories.escapeKeyAction()
+        }
         if genericView.searchPanelView != nil {
             if let mode = self.mode {
                 (self.controller(for: mode) as? PeerMediaSearchable)?.toggleSearch()
@@ -2512,6 +2799,9 @@
     }
     
     public override var defaultBarTitle: String {
+        if myStoriesOnly {
+            return strings().storyMediaTitleMyStories
+        }
         if peerId == context.peerId, !isProfileIntended {
             return strings().peerSavedMessages
         } else {
@@ -2520,15 +2810,20 @@
     }
      
      public override func setCenterTitle(_ text: String) {
-         
-     }
-     public override func setCenterStatus(_ text: String?) {
-         
-     }
-     
-     public override var defaultBarStatus: String? {
-         return nil
-     }
+        if myStoriesOnly {
+            super.setCenterTitle(text)
+        }
+    }
+
+    public override func setCenterStatus(_ text: String?) {
+        if myStoriesOnly {
+            super.setCenterStatus(text)
+        }
+    }
+
+    public override var defaultBarStatus: String? {
+        return myStoriesOnly && myStoriesCount > 0 ? strings().chatListArchiveStoryCountOther(myStoriesCount).lowercased() : nil
+    }
     
     
     public override func didRemovedFromStack() {
@@ -2538,7 +2833,7 @@
     
     
     public override func initializer() -> PeerMediaContainerView {
-        return PeerMediaContainerView(frame: initializationRect, isSegmentHidden: self.externalSearchData != nil)
+        return PeerMediaContainerView(frame: initializationRect, isSegmentHidden: myStoriesOnly || externalSearchData != nil, isProfile: isProfileIntended && !myStoriesOnly && externalSearchData == nil)
     }
     
  }

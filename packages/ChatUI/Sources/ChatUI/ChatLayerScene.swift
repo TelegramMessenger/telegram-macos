@@ -234,6 +234,16 @@ class ChatLayerNode {
         return accessibilityElement
     }
 
+    func accessibilityLinkChildren() -> [Any] {
+        return []
+    }
+
+    func accessibilityContainer() -> Any? {
+        guard accessibilityRole != nil else { return nil }
+        if accessibilityElement == nil { accessibilityElement = ChatLayerAccessibilityElement(node: self) }
+        return accessibilityElement
+    }
+
     fileprivate func accessibleChildren() -> [ChatLayerAccessibilityElement] {
         guard isVisible else { return [] }
         return orderedChildren.flatMap { node -> [ChatLayerAccessibilityElement] in
@@ -375,7 +385,7 @@ class ChatLayerSceneView: View {
         treeDidChange()
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     @discardableResult
     func releaseEmptyLayerContent() -> Bool {
@@ -864,7 +874,7 @@ class ChatLayerSceneView: View {
     override func accessibilityChildren() -> [Any]? {
         guard hasLayerContent else { return super.accessibilityChildren() }
         guard TGUIKitAccessibility.isEnabled, !isHiddenOrHasHiddenAncestor else { return nil }
-        return root.accessibleChildren() + (super.accessibilityChildren() ?? [])
+        return TGUIKitAccessibility.inReadingOrder(root.accessibleChildren() + (super.accessibilityChildren() ?? []))
     }
     override func accessibilityHitTest(_ point: NSPoint) -> Any? {
         guard let window else { return super.accessibilityHitTest(point) }
@@ -885,7 +895,10 @@ fileprivate final class ChatLayerAccessibilityElement: NSAccessibilityElement {
     override func accessibilityLabel() -> String? { node?.accessibilityLabel }
     override func accessibilityValue() -> Any? { node?.accessibilityValue }
     override func isAccessibilityEnabled() -> Bool { node?.isEffectivelyEnabled ?? false }
-    override func accessibilityChildren() -> [Any]? { node?.accessibleChildren() }
+    override func accessibilityChildren() -> [Any]? {
+        guard let node else { return nil }
+        return TGUIKitAccessibility.inReadingOrder(node.accessibleChildren()) + node.accessibilityLinkChildren()
+    }
     override func accessibilityParent() -> Any? {
         guard let node, let scene = node.scene else { return nil }
         var parent = node.parent

@@ -395,7 +395,7 @@ open class InstalledStickerPacksController<Context: AccountContextProtocol>: Tab
     private func openSuggestionOptions() {
         let postbox: Postbox = context.account.postbox
         if let view = (genericView.item(stableId: InstalledStickerPacksEntryId.index(0))?.view as? GeneralInteractedRowView)?.textView {
-            if let event = NSApp.currentEvent {
+            if let event = Control.currentInteractionEvent {
                 
                 let menu = ContextMenu()
                 

@@ -39,7 +39,7 @@ private final class GiftView: View {
         }
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -88,10 +88,6 @@ public class WPMediaContentView: WPContentView {
         return true
     }
     
-    public override func draw(_ dirtyRect: NSRect) {
-        
-        // Drawing code here.
-    }
     
     
     public override func viewWillMove(toSuperview newSuperview: NSView?) {

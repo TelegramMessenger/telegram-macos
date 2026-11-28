@@ -19,7 +19,7 @@ final class DefaultSpoilerEffectView: NSView, SpoilerEffect {
     private var rects: [CGRect] = []
     var nsView: NSView { self }
     override init(frame frameRect: NSRect) { super.init(frame: frameRect); wantsLayer = true }
-    required init?(coder: NSCoder) { fatalError() }
+    required convenience init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     func update(size: CGSize, color: NSColor, lineRects: [CGRect], wordRects: [CGRect]) {

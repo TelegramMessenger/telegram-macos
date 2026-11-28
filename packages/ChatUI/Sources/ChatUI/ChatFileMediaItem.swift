@@ -15,6 +15,7 @@ public class ChatFileMediaItem: ChatMediaItem {
         super.init(initialSize, chatInteraction, context, object, theme: theme)
         self.parameters = ChatMediaLayoutParameters.layout(for: (self.media as! TelegramMediaFile), isWebpage: false, chatInteraction: chatInteraction, presentation: .make(for: object.message!, account: context.account, renderType: object.renderType, theme: theme), automaticDownload: object.additionalData.automaticDownload.isDownloable(object.message!), isIncoming: object.message!.isIncoming(context.account, object.renderType == .bubble), isFile: true, autoplayMedia: object.autoplayMedia, isChatRelated: true, isCopyProtected: object.message!.isCopyProtected(cachedData: chatInteraction.presentation.cachedData))
         
+        self.parameters?.feedInteraction = chatInteraction
         (self.parameters as? ChatFileLayoutParameters)?.showMedia = { [weak self] message in
             guard let `self` = self else {return}
             
@@ -31,11 +32,14 @@ public class ChatFileMediaItem: ChatMediaItem {
         (self.parameters as? ChatFileLayoutParameters)?.showMessage = { [weak self] message in
             self?.chatInteraction.focusMessageId(nil, .init(messageId: message.id, string: nil), .CenterEmpty)
         }
+
+        (self.parameters as? ChatFileLayoutParameters)?.hasModelPreview = ChatModelPreviewHooks.canPreview(self.media as! TelegramMediaFile)
         
     }
     
     public override func makeContentSize(_ width: CGFloat) -> NSSize {
         
+        let availableWidth = width
         var width = width
         
         let parameters = self.parameters as! ChatFileLayoutParameters
@@ -43,7 +47,12 @@ public class ChatFileMediaItem: ChatMediaItem {
                 
         width = min(width, optionalWidth)
         
-        return NSMakeSize(width, parameters.hasThumb ? 70 : 40)
+        let rowHeight: CGFloat = parameters.hasThumb ? 70 : 40
+        if parameters.hasModelPreview {
+            width = max(width, min(availableWidth, 320))
+            return NSMakeSize(width, rowHeight + ChatFileLayoutParameters.modelPreviewHeight(width) + ChatFileLayoutParameters.modelPreviewSpacing)
+        }
+        return NSMakeSize(width, rowHeight)
     }
     
 

@@ -4,22 +4,18 @@ import PackageDescription
 
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
-    ("TGUIKit", "../TGUIKit"),
+    ("SharedCore", "../SharedCore"),
+    ("HiddenChats", "../HiddenChats"),
     ("InputDataUI", "../InputDataUI"),
     ("GeneralRows", "../GeneralRows"),
-    ("Localization", "../Localization"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
-    ("ColorPalette", "../ColorPalette"),
-    ("FoundationUtils", "../FoundationUtils"),
     ("AlertsUI", "../AlertsUI"),
-    ("InAppSettings", "../InAppSettings"),
     ("LocalAnimations", "../LocalAnimations"),
     ("AvatarUI", "../AvatarUI"),
     ("ProxyUtils", "../ProxyUtils"),
     ("FilePanels", "../FilePanels"),
-    ("TelegramIconsTheme", "../TelegramIconsTheme"),
     ("ShortPeerRow", "../ShortPeerRow"),
     ("SystemPermissions", "../SystemPermissions"),
     ("ChatModeTypes", "../ChatModeTypes"),
@@ -27,6 +23,7 @@ let deps: [(String, String)] = [
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("TelegramMedia", "../TelegramMedia"),
     ("InlineMediaGrid", "../InlineMediaGrid"),
+    ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("GraphCore", "../../submodules/telegram-ios/submodules/GraphCore"),
 ]
 
@@ -37,17 +34,11 @@ let package = Package(
         .library(name: "DataUsageUI", targets: ["DataUsageUI"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "DataUsageUI",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/DataUsageUI",
             resources: [.process("Resources/StorageUsageAssets.xcassets")]),

@@ -44,7 +44,7 @@ public class InstantVideoPIPView : GIFPlayerView {
         super.setFrameSize(newSize)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -56,6 +56,7 @@ public class InstantVideoPIP: GenericViewController<InstantVideoPIPView>, APDele
     private weak var tableView:TableView?
     private var listener:TableScrollListener!
     private var navigationListener: WeakReference<ViewController>!
+    private weak var listenerNavigation: MajorNavigationController?
     
     private let dataDisposable = MetaDisposable()
     private let fetchDisposable = MetaDisposable()
@@ -87,7 +88,9 @@ public class InstantVideoPIP: GenericViewController<InstantVideoPIPView>, APDele
         })
         controller.add(listener: self)
         navigationListener = WeakReference(value: self)
-        context.bindings.rootNavigation().add(listener: navigationListener)
+        let navigation = context.bindings.rootNavigation()
+        listenerNavigation = navigation
+        navigation.add(listener: navigationListener)
     }
     
     public override var window:Window? {
@@ -102,7 +105,7 @@ public class InstantVideoPIP: GenericViewController<InstantVideoPIPView>, APDele
     }
     
     public override func navigationWillChangeController() {
-        if let controller = context.bindings.rootNavigation().controller as? ChatControllerKind {
+        if let controller = listenerNavigation?.controller as? ChatControllerKind {
             updateTableView(controller.genericView.tableView, context: context, controller: self.controller)
         } else {
             updateTableView(nil, context: context, controller: self.controller)
@@ -153,7 +156,7 @@ public class InstantVideoPIP: GenericViewController<InstantVideoPIPView>, APDele
     deinit {
         tableView?.removeScroll(listener: listener)
         controller.remove(listener: self)
-        context.bindings.rootNavigation().remove(listener: navigationListener)
+        listenerNavigation?.remove(listener: navigationListener)
         window?.removeAllHandlers(for: self)
         if isLoaded() {
             genericView.set(data: nil)
@@ -184,7 +187,7 @@ public class InstantVideoPIP: GenericViewController<InstantVideoPIPView>, APDele
             
             let data: Signal<AVGifData?, NoError> = context.account.postbox.mediaBox.resourceData(resource.media.resource) |> map { resource in
                 if resource.complete {
-                    return AVGifData.dataFrom(resource.path)
+                    return AVGifData.dataFrom(resource.storagePath)
                 } else if let resource = media.resource as? LocalFileReferenceMediaResource {
                     return AVGifData.dataFrom(resource.localFilePath)
                 } else {
@@ -362,16 +365,16 @@ public class InstantVideoPIP: GenericViewController<InstantVideoPIPView>, APDele
     }
     
     public func updateTableView(_ tableView:TableView?, context: any AccountContextProtocol, controller: APController) {
-        let previousNavigation = self.context.bindings.rootNavigation()
-        let navigation = context.bindings.rootNavigation()
+        let navigation = self.context === context ? listenerNavigation : context.bindings.rootNavigation()
         if controller !== self.controller || context.window !== __window {
             hide(false)
             self.currentMessage = nil
             self.timebase = nil
         }
-        if previousNavigation !== navigation {
-            previousNavigation.remove(listener: navigationListener)
-            navigation.add(listener: navigationListener)
+        if listenerNavigation !== navigation {
+            listenerNavigation?.remove(listener: navigationListener)
+            listenerNavigation = navigation
+            navigation?.add(listener: navigationListener)
         }
         self.tableView?.removeScroll(listener: listener)
         self.tableView = tableView

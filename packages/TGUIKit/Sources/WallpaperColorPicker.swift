@@ -83,7 +83,7 @@ private final class WallpaperColorHueSaturationView: View {
         super.init()        
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -123,7 +123,7 @@ private final class WallpaperColorBrightnessView: View {
         super.init()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -184,7 +184,7 @@ private final class WallpaperColorKnobView: View {
         super.init()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -304,7 +304,7 @@ public final class WallpaperColorPickerView: View {
         self.update()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

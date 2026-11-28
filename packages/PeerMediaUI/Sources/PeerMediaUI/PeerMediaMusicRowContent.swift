@@ -23,7 +23,7 @@ public class PeerMediaMusicRowItem: PeerMediaRowItem {
     fileprivate let send: ((Message) -> Void)?
     fileprivate let inModal: Bool
     fileprivate let contextMenuItems: (Message)->[ContextMenuItem]
-    public init(_ initialSize:NSSize, _ interface:ChatInteraction, _ object: PeerMediaSharedEntry, isCompactPlayer: Bool = false, galleryType: GalleryAppearType = .history, gallery: @escaping(Message, GalleryAppearType)->Void = { _, _ in }, music: @escaping(Message, GalleryAppearType)->Void, send: ((Message) -> Void)? = nil, viewType: GeneralViewType = .legacy, inset: NSEdgeInsets = NSEdgeInsetsZero, contextMenuItems:@escaping(Message)->[ContextMenuItem] = { _ in return [] }, inModal: Bool = false) {
+    public init(_ initialSize:NSSize, _ interface:ChatInteraction, _ object: PeerMediaSharedEntry, isCompactPlayer: Bool = false, galleryType: GalleryAppearType = .history, gallery: @escaping(Message, GalleryAppearType)->Void = { _, _ in }, music: @escaping(Message, GalleryAppearType)->Void, send: ((Message) -> Void)? = nil, viewType: GeneralViewType = .legacy, inset: NSEdgeInsets = NSEdgeInsetsZero, contextMenuItems:@escaping(Message)->[ContextMenuItem] = { _ in return [] }, inModal: Bool = false, customTheme: GeneralRowItem.Theme? = nil) {
         self.isCompactPlayer = isCompactPlayer
         self.contextMenuItems = contextMenuItems
         self.music = music
@@ -32,7 +32,7 @@ public class PeerMediaMusicRowItem: PeerMediaRowItem {
         file = object.message!.media[0] as! TelegramMediaFile
         
         let music = file.musicText
-        self.textLayout = TextViewLayout(.initialize(string: music.0, color: theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1, truncationType: .end)
+        self.textLayout = TextViewLayout(.initialize(string: music.0, color: customTheme?.textColor ?? theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1, truncationType: .end)
 
         if !music.1.isEmpty {
             let text: String
@@ -41,9 +41,9 @@ public class PeerMediaMusicRowItem: PeerMediaRowItem {
             } else {
                 text = music.1
             }
-            self.descLayout = TextViewLayout(.initialize(string: text, color: theme.colors.grayText, font: .normal(.short)), maximumNumberOfLines: 1)
+            self.descLayout = TextViewLayout(.initialize(string: text, color: customTheme?.grayTextColor ?? theme.colors.grayText, font: .normal(.short)), maximumNumberOfLines: 1)
         } else if let size = file.size {
-            self.descLayout = TextViewLayout(.initialize(string: String.prettySized(with: size), color: theme.colors.grayText, font: .normal(.short)), maximumNumberOfLines: 1)
+            self.descLayout = TextViewLayout(.initialize(string: String.prettySized(with: size), color: customTheme?.grayTextColor ?? theme.colors.grayText, font: .normal(.short)), maximumNumberOfLines: 1)
         } else {
             descLayout = nil
         }
@@ -60,7 +60,7 @@ public class PeerMediaMusicRowItem: PeerMediaRowItem {
         self.thumbResource = resource
         
         
-        super.init(initialSize, interface, object, galleryType: galleryType, gallery: gallery, viewType: viewType, inset: inset)
+        super.init(initialSize, interface, object, galleryType: galleryType, gallery: gallery, viewType: viewType, inset: inset, customTheme: customTheme)
         
     }
     
@@ -86,15 +86,19 @@ public class PeerMediaMusicRowItem: PeerMediaRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return descLayout?.attributedString.string
+        return descLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)
     }
 
     public override var accessibilityIncludesChildren: Bool {
         return false
+    }
+
+    public override var accessibilityRole: NSAccessibility.Role? {
+        return .button
     }
 
     public override func accessibilityPerformPress() -> Bool {
@@ -154,6 +158,7 @@ public class PeerMediaMusicRowView : PeerMediaRowView, APDelegate {
         addSubview(thumbView)
         addSubview(playIcon)
         thumbPlaceholder.image = theme.icons.playerMusicPlaceholder
+        thumbPlaceholder.contentGravity = .center
         thumbPlaceholder.layer?.masksToBounds = true
         thumbPlaceholder.isEventLess = true
         thumbView.layer?.masksToBounds = true
@@ -169,10 +174,6 @@ public class PeerMediaMusicRowView : PeerMediaRowView, APDelegate {
 //        })
        
       //  thumbView.fetchControls = fetchControls
-    }
-    
-    public override var backdorColor: NSColor {
-        return theme.colors.background
     }
     
     public override func mouseUp(with event: NSEvent) {
@@ -292,6 +293,7 @@ public class PeerMediaMusicRowView : PeerMediaRowView, APDelegate {
     }
 
     public override func set(item: TableRowItem, animated: Bool) {
+        let previous = self.item as? PeerMediaMusicRowItem
         super.set(item: item, animated: animated)
         
         if let item = item as? PeerMediaMusicRowItem {
@@ -306,8 +308,18 @@ public class PeerMediaMusicRowView : PeerMediaRowView, APDelegate {
             let imageCorners = ImageCorners(topLeft: .Corner(cornerRadius), topRight: .Corner(cornerRadius), bottomLeft: .Corner(cornerRadius), bottomRight: .Corner(cornerRadius))
             let arguments = TransformImageArguments(corners: imageCorners, imageSize: PeerMediaIconSize, boundingSize: PeerMediaIconSize, intrinsicInsets: NSEdgeInsets())
             
-            thumbPlaceholder.image = theme.icons.playerMusicPlaceholder
+            if let rowTheme = item.customTheme {
+                thumbPlaceholder.image = TelegramThemeHooks.shared.image(.iconMusicPlayerSmallAlbumArtPlaceholder).precomposed(rowTheme.grayTextColor)
+                thumbPlaceholder.layer?.backgroundColor = rowTheme.grayForeground.cgColor
+            } else {
+                thumbPlaceholder.image = theme.icons.playerMusicPlaceholder
+                thumbPlaceholder.layer?.backgroundColor = nil
+            }
             thumbPlaceholder.layer?.cornerRadius = cornerRadius
+            if previous?.message === item.message, previous?.customTheme != item.customTheme {
+                needsLayout = true
+                return
+            }
             thumbView.layer?.cornerRadius = cornerRadius
             playIcon.isHidden = !item.inModal
                     playOverlay.isHidden = !item.inModal || item.thumbResource == nil
@@ -382,7 +394,7 @@ public class PeerMediaMusicRowView : PeerMediaRowView, APDelegate {
     }
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

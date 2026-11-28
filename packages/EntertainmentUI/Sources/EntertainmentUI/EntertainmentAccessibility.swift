@@ -6,13 +6,15 @@ struct EntertainmentAccessibilityCell {
     let label: String
     let frame: NSRect
     let isSelected: Bool
+    let role: NSAccessibility.Role
     let press: () -> Void
 
-    init(id: AnyHashable, label: String, frame: NSRect, isSelected: Bool = false, press: @escaping () -> Void) {
+    init(id: AnyHashable, label: String, frame: NSRect, isSelected: Bool = false, role: NSAccessibility.Role = .button, press: @escaping () -> Void) {
         self.id = id
         self.label = label
         self.frame = frame
         self.isSelected = isSelected
+        self.role = role
         self.press = press
     }
 }
@@ -47,6 +49,22 @@ final class EntertainmentAccessibilityCellElement: NSAccessibilityElement {
     }
 }
 
+final class EntertainmentAccessibilityGroupElement: NSAccessibilityElement {
+    weak var view: NSView?
+    var frameInView: NSRect = .zero
+
+    override func isAccessibilityElement() -> Bool {
+        return true
+    }
+
+    override func accessibilityFrame() -> NSRect {
+        guard let view = view else {
+            return .zero
+        }
+        return NSAccessibility.screenRect(fromView: view, rect: frameInView)
+    }
+}
+
 final class EntertainmentAccessibilityCells {
     private var elements: [AnyHashable: EntertainmentAccessibilityCellElement] = [:]
 
@@ -57,10 +75,11 @@ final class EntertainmentAccessibilityCells {
             let element = elements[cell.id] ?? EntertainmentAccessibilityCellElement()
             element.view = view
             element.setAccessibilityParent(view)
-            element.setAccessibilityRole(.button)
+            element.setAccessibilityRole(cell.role)
             element.setAccessibilityLabel(cell.label)
             element.frameInView = cell.frame
             element.selected = cell.isSelected
+            element.setAccessibilityValue(cell.role == .radioButton ? NSNumber(value: cell.isSelected) : nil)
             element.press = cell.press
             alive[cell.id] = element
             result.append(element)

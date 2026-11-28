@@ -190,7 +190,7 @@ private final class BoosterRowItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return name.attributedString.string
+        return TGUIKitAccessibility.spokenText(name.attributedString)
     }
 
     override var accessibilityValue: String? {
@@ -200,7 +200,7 @@ private final class BoosterRowItem : GeneralRowItem {
         } else if boost.flags.contains(.isGift) {
             parts.append(strings().giveawayBoosterReasonGift)
         }
-        parts.append(status.attributedString.string)
+        parts.append(TGUIKitAccessibility.spokenText(status.attributedString))
         return parts.joined(separator: ", ")
     }
 
@@ -252,7 +252,7 @@ private final class BoosterRowItemView : GeneralContainableRowView {
         }, for: .Click)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -358,6 +358,17 @@ private final class BoostRowItem : TableRowItem {
         return strings().boostBadgeLevel(state.currentLevel)
     }
 
+    override var accessibilityValue: String? {
+        guard let status = state.boostStatus, let nextLevelBoosts = status.nextLevelBoosts else {
+            return nil
+        }
+        return strings().voiceOverBoostProgress("\(status.boosts)", "\(nextLevelBoosts)", strings().boostBadgeLevel(state.currentLevel + 1))
+    }
+
+    override var accessibilityRole: NSAccessibility.Role? {
+        return .levelIndicator
+    }
+
     override func viewClass() -> AnyClass {
         return BoostRowItemView.self
     }
@@ -445,7 +456,7 @@ private final class BoostRowItemView : TableRowView {
             self.updateLayout(size: self.frame.size, transition: .immediate)
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -506,7 +517,7 @@ private final class BoostRowItemView : TableRowView {
         return .clear
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

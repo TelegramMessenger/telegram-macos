@@ -28,5 +28,9 @@ let package = Package(
                            .product(name: "NumberPluralization", package: "NumberPluralization", condition: nil),
                            .product(name: "Strings", package: "Strings", condition: nil),
                           ]),
+        .testTarget(
+            name: "LocalizationTests",
+            dependencies: ["Localization"],
+            path: "Tests/LocalizationTests"),
     ]
 )

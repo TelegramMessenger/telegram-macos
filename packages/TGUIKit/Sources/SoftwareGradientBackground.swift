@@ -216,7 +216,7 @@ public final class AnimatedGradientBackgroundView: ImageView {
             self.image = parentView.dimmedImage
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -292,7 +292,7 @@ public final class AnimatedGradientBackgroundView: ImageView {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

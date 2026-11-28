@@ -40,6 +40,7 @@ private func generate(_ color: NSColor) -> CGImage {
 }
 
 private let linkIcon: CGImage = NSImage(named: "Icon_ExportedInvitation_Link")!.precomposed(.white)
+private let linkIconOnLightAccent: CGImage = NSImage(named: "Icon_ExportedInvitation_Link")!.precomposed(NSColor(0x000000))
 private let paidLinkIcon: CGImage = NSImage(named: "Icon_InviteLink_Subscription")!.precomposed()
 
 
@@ -129,12 +130,13 @@ private final class ProgressView : View {
         imageView.center()
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     func update(link: _ExportedInvitation) {
-        self.imageView.image = linkIcon
+        let isOnAccent = !link.isRevoked && link.expireDate == nil
+        self.imageView.image = isOnAccent && theme.colors.underSelectedColor.lightness < 0.5 ? linkIconOnLightAccent : linkIcon
         self.imageView.sizeToFit()
 
         let color:(NSColor, NSColor, CGFloat) -> NSColor = { from, to, progress in
@@ -403,7 +405,7 @@ private final class InviteLinkTokenView : Control {
         
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -415,7 +417,7 @@ private final class InviteLinkRowView : GeneralContainableRowView {
         addSubview(contentView)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -454,7 +456,7 @@ private final class InviteLinkRowView : GeneralContainableRowView {
         layout()
 
         contentView.update(with: item.link, frame: containerView.bounds, animated: animated, showContextMenu: { [weak self] in
-            if let event = NSApp.currentEvent {
+            if let event = Control.currentInteractionEvent {
                 self?.showContextMenu(event)
             }
         }, action: { [weak item] in

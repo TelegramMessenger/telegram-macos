@@ -632,6 +632,12 @@ public final class OngoingCallContext {
     }
 
     
+    func setCaptionAudioSink(_ sink: CallCaptions.AudioSink?) {
+        self.withContext { context in
+            (context as? OngoingCallThreadLocalContextWebrtc)?.setCaptionAudioSink(sink)
+        }
+    }
+
     public func stop(callId: CallId? = nil, sendDebugLogs: Bool = false, debugLogValue: Promise<String?>) {
         let account = self.account
         let logPath = self.logPath

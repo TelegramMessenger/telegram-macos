@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import CoreVideo
 import ImageIO
@@ -82,12 +83,7 @@ public extension CGImage {
     
     static func loadFromFile(_ path:String) -> CGImage? {
         
-        if let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
-            if let dataProvider = CGDataProvider(data: data as CFData) {
-                return CGImage(jpegDataProviderSource: dataProvider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-            }
-        }
-
-        return nil
+        guard let data = isolatedImageData(contentsOf: URL(fileURLWithPath: path)) else { return nil }
+        return isolatedCGImage(data: data)
     }
 }

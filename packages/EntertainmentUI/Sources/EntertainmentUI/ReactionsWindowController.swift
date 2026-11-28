@@ -22,16 +22,14 @@ public final class ReactionsWindowController : NSObject {
         private let contentView: NSView
         private let backgroundView = View()
         private let container = View()
-        private let theme: TelegramPresentationTheme
-        private var tintGlass: NSView?
         private var morphTimer: Foundation.Timer?
         private var isMorphing = false
         init(_ content: NSView, theme: TelegramPresentationTheme) {
             
-            self.theme = theme
+            let usesBlur = System.blurEnabled
             self.contentView = content
             self.visualView = NSVisualEffectView(frame: content.bounds)
-            if #available(macOS 26.0, *), System.liquidGlass, System.liquidGlassAvailable, !TelegramUtilsHooks.shared.isLite(.blur) {
+            if #available(macOS 26.0, *), System.liquidGlass, System.liquidGlassAvailable {
                 let glass = NSGlassEffectView(frame: .zero)
                 glass.style = .regular
                 glass.cornerRadius = 20
@@ -43,14 +41,13 @@ public final class ReactionsWindowController : NSObject {
                 self.glassView = nil
             }
             super.init(frame: content.bounds)
+            backgroundView.layer?.isOpaque = false
+            backgroundView.backgroundColor = AppMenu.Presentation(colors: theme.colors)
+                .backdropColor(nativeGlass: glassView != nil, blur: usesBlur)
             if let glassView {
                 container.addSubview(glassView)
-                backgroundView.backgroundColor = .clear
-            } else if #available(macOS 11.0, *), !TelegramUtilsHooks.shared.isLite(.blur) {
+            } else if usesBlur {
                 container.addSubview(visualView)
-                backgroundView.backgroundColor = .menuFallbackVeil(isDark: theme.colors.isDark)
-            } else {
-                backgroundView.backgroundColor = theme.colors.background
             }
             container.addSubview(backgroundView)
             container.addSubview(contentView)
@@ -59,7 +56,7 @@ public final class ReactionsWindowController : NSObject {
             addSubview(container)
             
 
-            if !TelegramUtilsHooks.shared.isLite(.blur) {
+            if usesBlur {
                 self.visualView.wantsLayer = true
                 self.visualView.state = .active
                 self.visualView.blendingMode = .behindWindow
@@ -85,7 +82,6 @@ public final class ReactionsWindowController : NSObject {
         
         func appearAnimated(from bar: NSRect) {
             contentView.layer?.opacity = 1
-            tintGlass?.alphaValue = 1
             let target = bounds
             let swell = bar.insetBy(dx: -2, dy: -1.5)
             let start = CACurrentMediaTime()
@@ -106,10 +102,6 @@ public final class ReactionsWindowController : NSObject {
                 let progress = CGFloat(1 - pow(1 - eased, 3))
                 let rect = NSMakeRect(from.minX + (target.minX - from.minX) * progress, from.minY + (target.minY - from.minY) * progress, from.width + (target.width - from.width) * progress, from.height + (target.height - from.height) * progress)
                 self.applyMorph(rect)
-                let linear = min(1, seconds / 0.3)
-                let material = linear * linear * (3 - 2 * linear)
-                self.glassView?.alphaValue = min(1, material / 0.4)
-                self.tintGlass?.alphaValue = 1 - max(0, (material - 0.25) / 0.75)
             }
             RunLoop.main.add(timer, forMode: .common)
             morphTimer = timer
@@ -123,9 +115,6 @@ public final class ReactionsWindowController : NSObject {
             morphTimer?.invalidate()
             morphTimer = nil
             isMorphing = false
-            tintGlass?.removeFromSuperview()
-            tintGlass = nil
-            glassView?.alphaValue = 1
             applyMorph(bounds)
             if glassView == nil {
                 let shadow = NSShadow()
@@ -144,17 +133,6 @@ public final class ReactionsWindowController : NSObject {
 
         func initFake(_ bar: NSRect) {
             isMorphing = true
-            if #available(macOS 26.0, *), let glassView {
-                let tint = NSGlassEffectView(frame: .zero)
-                tint.style = .regular
-                tint.cornerRadius = 20
-                tint.tintColor = theme.colors.background.withAlphaComponent(0.3)
-                tint.appearance = NSAppearance.themed(isDark: theme.colors.isDark)
-                container.addSubview(tint, positioned: .above, relativeTo: glassView)
-                tintGlass = tint
-                tint.alphaValue = 0
-                glassView.alphaValue = 0
-            }
             applyMorph(bar)
         }
 
@@ -164,7 +142,6 @@ public final class ReactionsWindowController : NSObject {
             container.frame = rect
             let inner = rect.size.bounds
             glassView?.frame = inner
-            tintGlass?.frame = inner
             visualView.frame = inner
             backgroundView.frame = inner
             contentView.frame = NSRect(origin: NSMakePoint(-rect.minX, -rect.minY), size: bounds.size)
@@ -183,7 +160,7 @@ public final class ReactionsWindowController : NSObject {
             self.backgroundView.frame = bounds
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         

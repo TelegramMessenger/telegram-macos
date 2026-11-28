@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import TGUIKit
 import SwiftSignalKit
@@ -906,15 +907,15 @@ open class SelectivePrivacySettingsController<Context: AccountContextProtocol>: 
                 }
             }
             
-            let updateSignal = Signal<String, NoError>.single(path) |> map { path -> TelegramMediaResource in
-                return LocalFileReferenceMediaResource(localFilePath: path, randomId: arc4random64())
-                } |> beforeNext { resource in
+            let updateSignal = isolatedImageSignal(URL(fileURLWithPath: path)) |> beforeNext { image in
                     updateState { current in
                         var current = current
-                        current.updatePhotoState = PeerInfoUpdatingPhotoState(progress: 0, image: NSImage(contentsOfFile: path)?.cgImage(forProposedRect: nil, context: nil, hints: nil), cancel: cancel)
+                        current.updatePhotoState = PeerInfoUpdatingPhotoState(progress: 0, image: image?._cgImage, cancel: cancel)
                         return current
                     }
-                } |> castError(UploadPeerPhotoError.self) |> mapToSignal { resource -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> in
+                } |> map { _ -> TelegramMediaResource in
+                return LocalFileReferenceMediaResource(localFilePath: path, randomId: arc4random64())
+            } |> castError(UploadPeerPhotoError.self) |> mapToSignal { resource -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> in
                     return context.engine.accountData.updateFallbackPhoto(resource: EngineMediaResource(resource), videoResource: nil, videoStartTimestamp: nil, markup: nil, mapResourceToAvatarSizes: { resource, representations in
                         return mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
                     })
@@ -958,16 +959,16 @@ open class SelectivePrivacySettingsController<Context: AccountContextProtocol>: 
             }
             
             
-            let updateSignal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = signal
+            let updateSignal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = prepareAvatarVideoImages(signal, includeCompleted: true)
                 |> castError(UploadPeerPhotoError.self)
-                |> mapToSignal { state in
+                |> mapToSignal { state, image in
                     switch state {
                     case .error:
                         return .fail(.generic)
-                    case let .start(path):
+                    case .start:
                         updateState { current in
                             var current = current
-                            current.updatePhotoState = PeerInfoUpdatingPhotoState(progress: 0, image: NSImage(contentsOfFile: path)?._cgImage, cancel: cancel)
+                            current.updatePhotoState = PeerInfoUpdatingPhotoState(progress: 0, image: image?._cgImage, cancel: cancel)
                             return current
                         }
                         return .next(.progress(0))
@@ -977,7 +978,7 @@ open class SelectivePrivacySettingsController<Context: AccountContextProtocol>: 
                         
                         updateState { current in
                             var current = current
-                            current.updatePhotoState = PeerInfoUpdatingPhotoState(progress: 0.2, image: NSImage(contentsOfFile: thumb)?._cgImage, cancel: cancel)
+                            current.updatePhotoState = PeerInfoUpdatingPhotoState(progress: 0.2, image: image?._cgImage, cancel: cancel)
                             return current
                         }
                         
@@ -1035,13 +1036,15 @@ open class SelectivePrivacySettingsController<Context: AccountContextProtocol>: 
                     return putToTemp(image: image, compress: true)
                 } |> deliverOnMainQueue
                 _ = signal.start(next: { path in
-                    guard let controller = EditImageModalController(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true)) else { return }
-                    showModal(with: controller, for: context.window, animationType: .scaleCenter)
-                    _ = (controller.result |> take(1)).startStandalone(next: { url, _ in
-                        DispatchQueue.main.async {
-                            _updatePhoto(url.path)
-                        }
-                    })
+                    EditImageModalController.load(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true)) { controller in
+                        guard let controller else { return }
+                        showModal(with: controller, for: context.window, animationType: .scaleCenter)
+                        _ = (controller.result |> take(1)).startStandalone(next: { url, _ in
+                            DispatchQueue.main.async {
+                                _updatePhoto(url.path)
+                            }
+                        })
+                    }
                 })
             }
             
@@ -1054,12 +1057,16 @@ open class SelectivePrivacySettingsController<Context: AccountContextProtocol>: 
             
             items.append(.init(strings().editAvatarPhotoOrVideo, handler: {
                 filePanel(with: photoExts + videoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { paths in
-                    if let path = paths?.first, let image = NSImage(contentsOfFile: path) {
-                        updatePhoto(.single(image))
-                    } else if let path = paths?.first {
-                        selectVideoAvatar(context: context, path: path, localize: "", signal: { signal in
-                            _updateVideo(signal)
-                        })
+                    if let path = paths?.first {
+                        isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
+                            if let image {
+                                updatePhoto(.single(image))
+                            } else {
+                                selectVideoAvatar(context: context, path: path, localize: "", signal: { signal in
+                                    _updateVideo(signal)
+                                })
+                            }
+                        }
                     }
                 })
             }, itemImage: MenuAnimation.menu_shared_media.value))

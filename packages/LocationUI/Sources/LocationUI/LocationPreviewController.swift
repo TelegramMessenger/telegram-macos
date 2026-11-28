@@ -148,7 +148,7 @@ private final class AnnotationView : MKAnnotationView {
     }
     
     
-    required init?(coder aDecoder: NSCoder) {
+    required convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -197,7 +197,7 @@ private final class MapRowItemView : TableRowView, MKMapViewDelegate {
         mapView.showsBuildings = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -410,7 +410,7 @@ private final class MapDataRowItemView: TableRowView {
         }, for: .Normal)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -569,7 +569,7 @@ public func LocationModalPreview(_ context: (any AccountContextProtocol), venue:
     
     controller.rightModalHeader = ModalHeaderData(image: presentation.icons.locationMapLocated, handler: {
         focusSelf?()
-    })
+    }, accessibilityLabel: strings().voiceOverCommonLocation)
     
     controller.getBackgroundColor = {
         presentation.colors.background

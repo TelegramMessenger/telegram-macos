@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import Foundation
 import TGUIKit
@@ -26,13 +27,15 @@ public class APSingleWrapper {
     public let performer:String?
     public let id:AnyHashable
     public let duration: Double?
-    public init(resource:TelegramMediaResource, mimeType: String = "mp3", name:String?, performer:String?, duration: Double?, id: AnyHashable) {
+    public let file: TelegramMediaFile?
+    public init(resource:TelegramMediaResource, mimeType: String = "mp3", name:String?, performer:String?, duration: Double?, id: AnyHashable, file: TelegramMediaFile? = nil) {
         self.resource = resource
         self.name = name
         self.mimeType = mimeType
         self.performer = performer
         self.id = id
         self.duration = duration
+        self.file = file
     }
 }
 
@@ -294,6 +297,17 @@ public class APSongItem : APItem {
             return MediaResourceReference.standalone(resource: resource)
         }
     }
+
+    public var mediaFile: TelegramMediaFile? {
+        switch entry {
+        case let .song(message):
+            return message.anyMedia as? TelegramMediaFile
+        case let .savedMusic(reference, _):
+            return reference.media
+        case let .single(wrapper):
+            return wrapper.file
+        }
+    }
     
     public var coverFileMediaReference: FileMediaReference? {
         if let coverResource = coverResource {
@@ -376,7 +390,7 @@ public class APSongItem : APItem {
                     return mediaBox.resourceData(resource)
                     |> filter { $0.complete }
                     |> map { data -> APResource in
-                        return APResource(complete: data.complete, progress: 1, path: link(path: data.path, ext: ext)!)
+                        return APResource(complete: data.complete, progress: 1, path: data.storagePath)
                     }
                 case .Remote:
                     return .complete()
@@ -644,10 +658,12 @@ public final class MediaPlaybackControlCenter {
             disposable.set((account.postbox.mediaBox.resourceData(resource)
             |> filter { $0.complete }
             |> take(1)
-            |> deliverOnMainQueue).start(next: { [weak self] data in
+            |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
+            |> map { data in data.read().flatMap { NSImage(isolatedData: $0) } }
+            |> deliverOnMainQueue).start(next: { [weak self] image in
                 guard let self, Self.activeOwnerId == self.ownerId, self.artworkGeneration == generation,
                       self.artworkResourceId == resource.id,
-                      let image = NSImage(contentsOfFile: data.path),
+                      let image,
                       var info = self.nowPlayingInfo else {
                     return
                 }
@@ -784,6 +800,16 @@ public final class MediaPlaybackControlCenter {
         return action(self) ? .success : .commandFailed
     }
 
+    func scheduleCommand(generation: UInt64, action: @escaping (MediaPlaybackControlCenter) -> Bool) -> MPRemoteCommandHandlerStatus {
+        if Thread.isMainThread, Self.activeOwnerId != self.ownerId || self.commandGeneration != generation {
+            return .commandFailed
+        }
+        DispatchQueue.main.async { [weak self] in
+            _ = self?.performCommand(generation: generation, action: action)
+        }
+        return .success
+    }
+
     public func setupRemoteTransportControls() {
         guard Self.activeOwnerId == self.ownerId, self.playCommand == nil else { return }
         let commandCenter = MPRemoteCommandCenter.shared()
@@ -791,32 +817,32 @@ public final class MediaPlaybackControlCenter {
 
         playCommand = commandCenter.playCommand.addTarget { [weak self] _ in
             guard let self else { return .commandFailed }
-            return self.performCommand(generation: generation) { $0.play() }
+            return self.scheduleCommand(generation: generation) { $0.play() }
         }
 
         pauseCommand = commandCenter.pauseCommand.addTarget { [weak self] _ in
             guard let self else { return .commandFailed }
-            return self.performCommand(generation: generation) { $0.pause() }
+            return self.scheduleCommand(generation: generation) { $0.pause() }
         }
 
         nextCommand = commandCenter.nextTrackCommand.addTarget { [weak self] _ in
             guard let self else { return .commandFailed }
-            return self.performCommand(generation: generation) { $0.nextTrack() }
+            return self.scheduleCommand(generation: generation) { $0.nextTrack() }
         }
 
         prevCommand = commandCenter.previousTrackCommand.addTarget { [weak self] _ in
             guard let self else { return .commandFailed }
-            return self.performCommand(generation: generation) { $0.prevTrack() }
+            return self.scheduleCommand(generation: generation) { $0.prevTrack() }
         }
 
         togglePlayPauseCommand = commandCenter.togglePlayPauseCommand.addTarget { [weak self] _ in
             guard let self else { return .commandFailed }
-            return self.performCommand(generation: generation) { $0.togglePlayPause() }
+            return self.scheduleCommand(generation: generation) { $0.togglePlayPause() }
         }
 
         playbackPositionCommand = commandCenter.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let self, let event = event as? MPChangePlaybackPositionCommandEvent, event.positionTime.isFinite else { return .commandFailed }
-            return self.performCommand(generation: generation) { $0.seek(event.positionTime) }
+            return self.scheduleCommand(generation: generation) { $0.seek(event.positionTime) }
         }
     }
 }
@@ -854,7 +880,14 @@ public class APController : NSResponder {
 
     }
     
-    private var mediaPlayer: MediaPlayer?
+    private let playbackPlayerValue = Promise<MediaPlayer?>(nil)
+    public var playbackPlayer: Signal<MediaPlayer?, NoError> {
+        playbackPlayerValue.get()
+    }
+
+    private var mediaPlayer: MediaPlayer? {
+        didSet { playbackPlayerValue.set(.single(mediaPlayer)) }
+    }
     fileprivate var playbackGeneration: UInt64 = 0
     private var playlistGeneration: UInt64 = 0
     private var completingPlaylistGeneration: UInt64?
@@ -1107,7 +1140,7 @@ public class APController : NSResponder {
        
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1247,9 +1280,7 @@ public class APController : NSResponder {
                 mediaPlayer?.pause()
                 state.status = .paused
             } else if case .paused = state.status {
-                self.controlCenter.activate()
-                mediaPlayer?.play()
-                state.status = .playing
+                _ = play()
             } else if state.status == .stopped {
                 dequeueCurrent()
             }
@@ -1280,22 +1311,23 @@ public class APController : NSResponder {
     }
     
     public func pause() -> Bool {
-        if let song = song {
-            if case  .playing = song.state {
-                mediaPlayer?.pause()
-                state.status = .paused
-                return true
-            }
+        if song != nil, case .playing = state.status {
+            mediaPlayer?.pause()
+            state.status = .paused
+            return true
         }
         return false
     }
 
     public func play() -> Bool {
-        if let _ = song {
+        if let song {
             if case .paused = state.status {
-                self.controlCenter.activate()
-                mediaPlayer?.play()
-                state.status = .playing
+                authorizePlayback(song) { [weak self] in
+                    guard let self, case .paused = self.state.status else { return }
+                    self.controlCenter.activate()
+                    self.mediaPlayer?.play()
+                    self.state.status = .playing
+                }
                 return true
             }
         }
@@ -1405,9 +1437,29 @@ public class APController : NSResponder {
             let playbackGeneration = self.playbackGeneration &+ 1
             self.song = current
             guard self.playlistGeneration == generation, self.playbackGeneration == playbackGeneration, self.song === current else { return }
-            play(with: current)
-            guard self.playlistGeneration == generation, self.playbackGeneration == (playbackGeneration &+ 1), self.song === current else { return }
-            notifySongChanged(item: current, animated: true)
+            authorizePlayback(current) { [weak self, weak current] in
+                guard let self, let current, self.playlistGeneration == generation, self.playbackGeneration == playbackGeneration, self.song === current else { return }
+                self.play(with: current)
+                guard self.playlistGeneration == generation, self.playbackGeneration == (playbackGeneration &+ 1), self.song === current else { return }
+                self.notifySongChanged(item: current, animated: true)
+            }
+        }
+    }
+
+    private func authorizePlayback(_ item: APSongItem, completion: @escaping () -> Void) {
+        guard let file = item.mediaFile else {
+            completion()
+            return
+        }
+        let generation = self.playlistGeneration
+        let playbackGeneration = self.playbackGeneration
+        confirmLockdownFileAction(file, for: context.window, scope: .extended, title: "Play Risky File?", information: "This audio file may contain unsafe content. Play it only if you trust the sender.", action: "Play File") { [weak self, weak item] confirmed in //TODOLANG
+            guard let self, let item, self.playlistGeneration == generation, self.playbackGeneration == playbackGeneration, self.song === item, self.currentSong === item else { return }
+            if confirmed {
+                completion()
+            } else {
+                self.state.status = .stopped
+            }
         }
     }
 
@@ -1416,7 +1468,7 @@ public class APController : NSResponder {
         self.playbackGeneration &+= 1
         let generation = self.playbackGeneration
 
-        let player = MediaPlayer(postbox: account.postbox, userLocation: item.userLocation, userContentType: .audio, reference: item.reference, streamable: streamable, video: false, preferSoftwareDecoding: false, enableSound: true, baseRate: baseRate, volume: self.volume, fetchAutomatically: false)
+        let player = MediaPlayer(postbox: account.postbox, userLocation: item.userLocation, userContentType: .audio, reference: item.reference, streamable: streamable, video: false, preferSoftwareDecoding: false, enableSound: true, baseRate: baseRate, volume: self.volume, fetchAutomatically: false, extractsAudioFeatures: self is APProfileSavedController)
         
         self.mediaPlayer = player
         self.controlCenter.activate()
@@ -1476,10 +1528,10 @@ public class APController : NSResponder {
                         if let index = items.firstIndex(of: item) {
                             let previous = index - 1
                             let next = index + 1
-                            if previous >= 0 {
+                            if previous >= 0, !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended), items[previous].mediaFile.map({ lockdownFileRule($0, scope: .extended) == .allow }) ?? true {
                                 strongSelf.prevNextDisposable.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: items[previous].userLocation, userContentType: .audio, reference: items[previous].reference, statsCategory: .audio).start())
                             }
-                            if next < items.count {
+                            if next < items.count, !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended), items[next].mediaFile.map({ lockdownFileRule($0, scope: .extended) == .allow }) ?? true {
                                 strongSelf.prevNextDisposable.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: items[next].userLocation, userContentType: .audio, reference: items[next].reference, statsCategory: .audio).start())
                             }
                         }
@@ -1675,6 +1727,7 @@ public class APChatController : APController {
     fileprivate let mode: ChatMode
     private let index:MessageIndex?
     public let messages: [Message]
+    public var messageFilter: ((Message) -> Bool)?
     public init(context: (any AccountContextProtocol), chatLocationInput: ChatLocationInput, mode: ChatMode, index: MessageIndex?, streamable: Bool, baseRate: Double = 1.0, volume: Float = 1.0, messages: [Message] = []) {
         self.chatLocationInput = chatLocationInput
         self.mode = mode
@@ -1685,7 +1738,7 @@ public class APChatController : APController {
     
     
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1699,6 +1752,7 @@ public class APChatController : APController {
         let chatLocationInput = self.chatLocationInput
         let index = self.index
         let mode = self.mode
+        let messageFilter = self.messageFilter
         let apply: Signal<APTransition, NoError>
         if messages.isEmpty {
             apply = history.get() |> distinctUntilChanged |> mapToSignal { location -> Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError> in
@@ -1717,7 +1771,7 @@ public class APChatController : APController {
                 
                 } |> map { view -> (APHistory?,APHistory) in
                     var entries:[APEntry] = []
-                    for viewEntry in view.0.entries {
+                    for viewEntry in view.0.entries where messageFilter?(viewEntry.message) ?? true {
                         let messages = tags.contains(.music) ? expandSharedMediaMessages([viewEntry.message], where: sharedMediaPredicate(for: tags)) : [viewEntry.message]
                         for message in messages {
                             if let media = message.anyMedia as? TelegramMediaFile, media.isMusicFile || media.isInstantVideo || media.isVoice {
@@ -1780,7 +1834,7 @@ public class APChatMusicController : APChatController {
         super.init(context: context, chatLocationInput: chatLocationInput, mode: mode, index: index, streamable: true, baseRate: baseRate, volume: volume, messages: messages)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1802,7 +1856,7 @@ public class APChatVoiceController : APChatController {
         super.init(context: context, chatLocationInput: chatLocationInput, mode: mode, index:index, streamable: false, baseRate: baseRate, volume: volume)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1843,7 +1897,7 @@ public class APSingleResourceController : APController {
         merge(with: APTransition(inserted: [(0,APSongItem(.single(wrapper), account))], removed: [], updated: []))
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1871,7 +1925,7 @@ public class APProfileSavedController : APController {
         super.init(context: context, streamable: true, baseRate: baseRate, volume: volume)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1899,8 +1953,8 @@ public class APProfileSavedController : APController {
             }
             self.merge(with: transition)
            
-            if first.swap(false) {
-                if self.currentState == nil, !self.pullItems.isEmpty {
+            if !self.pullItems.isEmpty, first.swap(false) {
+                if self.song == nil {
                     self.current = self.pullItems.count - 1
                 }
                 self.dequeueCurrent()

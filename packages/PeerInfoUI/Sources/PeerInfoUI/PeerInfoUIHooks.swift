@@ -8,6 +8,7 @@ import TelegramContext
 import TelegramUtils
 import ChatModeTypes
 import AudioPlayerCore
+import TelegramMedia
 
 public protocol PeerInfoPremiumConfiguration {
     var minChannelAutotranslationLevel: Int32 { get }
@@ -60,6 +61,7 @@ public struct PeerInfoUIHooks {
     public let showDisableSharingModal: (any AccountContextProtocol, PeerId, @escaping (Bool) -> Void) -> Void
     public let showInlineAudioPlayer: (APController, any AccountContextProtocol, TableView?, TableView?) -> Void
     public let showProfileMusicPlayerList: (any AccountContextProtocol, EnginePeer, TelegramMediaFile, ProfileSavedMusicContext.State, ProfileSavedMusicContext) -> Void
+    public var profileMusicPlayback: (any AccountContextProtocol, PeerId) -> Signal<MediaPlayer?, NoError> = { _, _ in .single(nil) }
     public let activeProfileMusic: (any AccountContextProtocol, PeerId) -> (state: ProfileSavedMusicContext.State, context: ProfileSavedMusicContext, playing: TelegramMediaFile?)?
     public let executeNftLink: (String, String, any AccountContextProtocol) -> Void
     public let navigateToChat: (NavigationViewController?, any AccountContextProtocol, ChatLocation, ChatMode, ChatFocusTarget?, Atomic<ChatLocationContextHolder?>?) -> Void

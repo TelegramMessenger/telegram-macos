@@ -54,25 +54,28 @@ public final class PeerInfoBalanceView: View {
         control.scaleOnClick = true
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    public func update(balance: Int64, textColor: NSColor, iconColor: NSColor, backgroundColor: NSColor, colorfull: Bool, useGlass: Bool) {
+    public func update(balance: Int64, textColor: NSColor, iconColor: NSColor, backgroundColor: NSColor, colorfull: Bool, useGlass: Bool, overPhoto: Bool = false) {
         if useGlass {
-            let glass: LiquidGlassView
+            let appearance: LiquidGlassAppearance = colorfull || overPhoto ? .forceDark : theme.appearance.glassAppearance
+            let tint = overPhoto ? NSColor.black.withAlphaComponent(0.1) : (colorfull ? backgroundColor : nil)
             if let glassView {
-                glass = glassView
+                if glassView.forceAppearance != appearance {
+                    glassView.forceAppearance = appearance
+                }
+                glassView.customTint = tint
             } else {
-                glass = LiquidGlassView(frame: bounds, cornerRadius: PeerInfoBalanceView.height / 2, hasShadow: true, hasBorder: true, forceAppearance: .forceLight)
+                let glass = LiquidGlassView(frame: bounds, cornerRadius: PeerInfoBalanceView.height / 2, hasShadow: false, hasBorder: true, tintAlpha: 0.2, forceAppearance: appearance, customTint: tint)
                 glass.isEventLess = true
                 glassView = glass
                 addSubview(glass, positioned: .below, relativeTo: control)
+                control.stretchTransformView = self
+                control.stretchReferenceView = glass
             }
-            glass.customTint = backgroundColor
             control.backgroundColor = .clear
-            control.stretchTransformView = self
-            control.stretchReferenceView = glass
         } else {
             control.stretchReferenceView = nil
             control.stretchTransformView = nil

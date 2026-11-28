@@ -22,6 +22,7 @@ import MapKit
 import FoundationUtils
 import MessageTextUtils
 import AppAnalytics
+import HiddenChats
 
 private final class MessageRowItem : GeneralRowItem {
     
@@ -85,11 +86,11 @@ private final class MessageRowItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     override var accessibilityRole: NSAccessibility.Role? {
@@ -148,7 +149,7 @@ private final class MessageRowItemView: GeneralContainableRowView {
 
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -671,7 +672,8 @@ public func BusinessMessageController(context: (any AccountContextProtocol), typ
     
     let includePeers: Signal<[EnginePeer], NoError> = statePromise.get() |> map { $0.includeIds } |> distinctUntilChanged |> mapToSignal { peerIds in
         return context.account.postbox.transaction { transaction -> [EnginePeer] in
-            return peerIds.compactMap {
+            let visibility = HiddenChatsContext.context(for: context.account).current
+            return peerIds.filter { visibility.allowsActivity(from: $0) }.compactMap {
                 transaction.getPeer($0)
             }.map {
                 .init($0)
@@ -689,7 +691,8 @@ public func BusinessMessageController(context: (any AccountContextProtocol), typ
     
     let excludedPeers: Signal<[EnginePeer], NoError> = statePromise.get() |> map { $0.excludeIds } |> distinctUntilChanged |> mapToSignal { peerIds in
         return context.account.postbox.transaction { transaction -> [EnginePeer] in
-            return peerIds.compactMap {
+            let visibility = HiddenChatsContext.context(for: context.account).current
+            return peerIds.filter { visibility.allowsActivity(from: $0) }.compactMap {
                 transaction.getPeer($0)
             }.map {
                 .init($0)
@@ -911,9 +914,9 @@ public func BusinessMessageController(context: (any AccountContextProtocol), typ
         let selected: Set<PeerId>
         switch type {
         case .exclude:
-            selected = stateValue.with { Set($0.excludeIds) }
+            selected = stateValue.with { Set($0.excludeIds.filter { HiddenChatsContext.context(for: context.account).current.allowsActivity(from: $0) }) }
         case .include:
-            selected = stateValue.with { Set($0.includeIds) }
+            selected = stateValue.with { Set($0.includeIds.filter { HiddenChatsContext.context(for: context.account).current.allowsActivity(from: $0) }) }
         }
         
         BusinessHooks.shared.selectChats(context, .init(categories: categories, categoriesTopSeparator: strings().businessMessageSelectPeersChatTypes, categoriesBottomSeparator: strings().businessMessageSelectPeersChats, selected: selected, contacts: stateValue.with { $0.contacts }, limit: 100, limitReachedText: strings().businessSelectPeersLimit, excludePeerIds: Set([context.peerId]), callback: { peerIds in
@@ -921,9 +924,9 @@ public func BusinessMessageController(context: (any AccountContextProtocol), typ
                 var current = current
                 switch type {
                 case .exclude:
-                    current.excludeIds = Array(peerIds)
+                    current.excludeIds = Array(peerIds) + current.excludeIds.filter { !HiddenChatsContext.context(for: context.account).current.allowsActivity(from: $0) && !peerIds.contains($0) }
                 case .include:
-                    current.includeIds = Array(peerIds)
+                    current.includeIds = Array(peerIds) + current.includeIds.filter { !HiddenChatsContext.context(for: context.account).current.allowsActivity(from: $0) && !peerIds.contains($0) }
                 }
                 return current
             }

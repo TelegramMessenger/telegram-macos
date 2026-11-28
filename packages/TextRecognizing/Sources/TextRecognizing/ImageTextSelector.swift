@@ -23,7 +23,7 @@ public extension TextRecognizing {
                     textView.drawingLayer.transform = CATransform3DMakeRotation(.pi, 1, 0, 0)
                 }
                 
-                required init?(coder: NSCoder) {
+                required convenience init?(coder: NSCoder) {
                     fatalError("init(coder:) has not been implemented")
                 }
                 func set(translated: TextRecognizing.TranslateResult.Value, rect: NSRect, maxWidth: CGFloat) -> NSRect {
@@ -55,7 +55,7 @@ public extension TextRecognizing {
                 return false
             }
             
-            required init?(coder: NSCoder) {
+            required convenience init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
             }
             
@@ -312,7 +312,7 @@ public extension TextRecognizing {
             return false
         }
                 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         

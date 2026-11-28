@@ -1,0 +1,108 @@
+#include "MediaDecodeTiming.h"
+#include <libavformat/avformat.h>
+#include <errno.h>
+#include <math.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+typedef struct {
+    int fd;
+    int64_t size;
+    int64_t offset;
+} MDTimingInput;
+
+static int timing_read(void *opaque, uint8_t *buffer, int count) {
+    MDTimingInput *input = opaque;
+    if (input->offset >= input->size) return AVERROR_EOF;
+    if (count > input->size - input->offset) count = (int)(input->size - input->offset);
+    ssize_t result;
+    do { result = pread(input->fd, buffer, count, input->offset); } while (result < 0 && errno == EINTR);
+    if (result <= 0) return result == 0 ? AVERROR_EOF : AVERROR(errno);
+    input->offset += result;
+    return (int)result;
+}
+
+static int64_t timing_seek(void *opaque, int64_t offset, int whence) {
+    MDTimingInput *input = opaque;
+    if (whence == AVSEEK_SIZE) return input->size;
+    whence &= ~AVSEEK_FORCE;
+    int64_t base;
+    if (whence == SEEK_SET) base = 0;
+    else if (whence == SEEK_CUR) base = input->offset;
+    else if (whence == SEEK_END) base = input->size;
+    else return AVERROR(EINVAL);
+    int64_t next;
+    if (__builtin_add_overflow(base, offset, &next) || next < 0 || next > input->size) return AVERROR(EINVAL);
+    input->offset = next;
+    return next;
+}
+
+static int timing_refuse_io(AVFormatContext *format, AVIOContext **io, const char *url, int flags, AVDictionary **options) {
+    (void)format; (void)io; (void)url; (void)flags; (void)options;
+    return AVERROR(EPERM);
+}
+
+static int32_t timing_codec(enum AVCodecID codec) {
+    switch (codec) {
+        case AV_CODEC_ID_MPEG4: return 1;
+        case AV_CODEC_ID_H264: return 2;
+        case AV_CODEC_ID_HEVC: return 3;
+        case AV_CODEC_ID_AV1: return 4;
+        case AV_CODEC_ID_VP9: return 5;
+        case AV_CODEC_ID_VP8: return 6;
+        default: return 0;
+    }
+}
+
+bool MDProbeTiming(int fd, MDMediaTiming *result) {
+    struct stat info;
+    if (!result || fd < 0 || fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size <= 0 || info.st_size > 68719476736LL) return false;
+    memset(result, 0, sizeof(*result));
+    MDTimingInput input = {fd, info.st_size, 0};
+    AVFormatContext *format = avformat_alloc_context();
+    AVIOContext *io = NULL;
+    AVDictionary *options = NULL;
+    AVDictionary *probe[32] = {0};
+    bool success = false;
+    uint8_t *buffer = av_malloc(65536);
+    if (!format || !buffer) { av_free(buffer); goto done; }
+    io = avio_alloc_context(buffer, 65536, 0, &input, timing_read, NULL, timing_seek);
+    if (!io) { av_free(buffer); goto done; }
+    format->pb = io;
+    format->flags |= AVFMT_FLAG_CUSTOM_IO;
+    format->io_open = timing_refuse_io;
+    format->max_streams = 32;
+    av_dict_set(&options, "protocol_whitelist", "", 0);
+    if (avformat_open_input(&format, NULL, NULL, &options) < 0) goto done;
+    for (int i = 0; i < 32; i++) {
+        av_dict_set(&probe[i], "threads", "1", 0);
+        av_dict_set(&probe[i], "thread_type", "0", 0);
+    }
+    if (avformat_find_stream_info(format, probe) < 0) goto done;
+    for (unsigned int i = 0; i < format->nb_streams; i++) {
+        AVStream *stream = format->streams[i];
+        if ((stream->disposition & AV_DISPOSITION_ATTACHED_PIC) || stream->time_base.num <= 0 || stream->time_base.den <= 0) continue;
+        double start = stream->start_time == AV_NOPTS_VALUE ? 0 : stream->start_time * av_q2d(stream->time_base);
+        double duration = stream->duration == AV_NOPTS_VALUE ? 0 : fmax(0, stream->duration * av_q2d(stream->time_base) - start);
+        if (!isfinite(start) || !isfinite(duration)) continue;
+        if (stream->codecpar->codec_type == AVMEDIA_TYPE_AUDIO && !result->hasAudio) {
+            result->hasAudio = true;
+            result->audioStart = start;
+            result->audioDuration = duration;
+        } else if (stream->codecpar->codec_type == AVMEDIA_TYPE_VIDEO && !result->hasVideo) {
+            result->hasVideo = true;
+            result->videoStart = start;
+            result->videoDuration = duration;
+            result->videoCodec = timing_codec(stream->codecpar->codec_id);
+        }
+    }
+    success = result->hasAudio || result->hasVideo;
+done:
+    for (int i = 0; i < 32; i++) av_dict_free(&probe[i]);
+    av_dict_free(&options);
+    avformat_close_input(&format);
+    if (io) av_freep(&io->buffer);
+    avio_context_free(&io);
+    return success;
+}

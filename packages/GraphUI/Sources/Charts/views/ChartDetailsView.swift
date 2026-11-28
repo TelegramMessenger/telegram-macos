@@ -12,11 +12,11 @@ private let textFieldInset: CGFloat = 2
 private let glassCornerRadius: CGFloat = 14
 private let glassHorizontalMargin: CGFloat = 14
 private let glassVerticalMargins: CGFloat = 10
-private let titleFont = NSFont.systemFont(ofSize: 12, weight: .bold)
-private let labelFont = NSFont.systemFont(ofSize: 12, weight: .regular)
-private let valueFont = NSFont.systemFont(ofSize: 12, weight: .bold)
-private let glassTitleFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .bold)
-private let glassValueFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .bold)
+private var titleFont: NSFont { NSFont.themed(12, weight: .bold) }
+private var labelFont: NSFont { NSFont.normal(12) }
+private var valueFont: NSFont { NSFont.themed(12, weight: .bold) }
+private var glassTitleFont: NSFont { NSFont.digits(12, weight: .bold) }
+private var glassValueFont: NSFont { NSFont.digits(12, weight: .bold) }
 private let totalRowKey = -1
 
 private final class DetailsTextCache {
@@ -123,7 +123,7 @@ class ChartDetailsView: Control {
         }, for: .Click)
     }
     
-    required init?(coder aDecoder: NSCoder) {
+    required convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

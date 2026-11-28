@@ -187,7 +187,7 @@ public class ChannelOverviewStatsRowItem: GeneralRowItem {
         if isSkeleton {
             return nil
         }
-        return layoutItems.map { "\($0.name.attributedString.string): \($0.title.attributedString.string)" }.joined(separator: ", ")
+        return layoutItems.map { "\(TGUIKitAccessibility.spokenText($0.name.attributedString)): \(TGUIKitAccessibility.spokenText($0.title.attributedString))" }.joined(separator: ", ")
     }
 
     public override var accessibilityIncludesChildren: Bool {
@@ -232,7 +232,7 @@ private final class ChannelOverviewLayoutView : View {
         self.nameView.backgroundColor = backgroundColor
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder :) has not been implemented")
     }
 }
@@ -377,7 +377,7 @@ private final class ChannelOverviewStatsRowView : TableRowView {
         needsLayout = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

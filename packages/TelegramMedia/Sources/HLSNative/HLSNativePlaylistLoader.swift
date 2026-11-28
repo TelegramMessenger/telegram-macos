@@ -62,7 +62,7 @@ final class HLSNativePlaylistLoader {
                 }
                 if data.isComplete {
                     self.fetchDisposables.removeValue(forKey: level)?.dispose()
-                    self.parse(level: level, file: file, path: data.path)
+                    self.parse(level: level, file: file, path: data.storagePath)
                 } else {
                     self.reportUnavailable(level: level)
                     self.fetch(file: file)
@@ -144,7 +144,7 @@ final class HLSNativePlaylistLoader {
         if self.delivered.contains(level) || self.rejected.contains(level) {
             return
         }
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), let text = String(data: data, encoding: .utf8) else {
+        guard let data = MediaBoxContent.read(path: path), let text = String(data: data, encoding: .utf8) else {
             self.onLog?("playlist unreadable level=\(level)")
             self.reject(level: level)
             return

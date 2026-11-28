@@ -11,6 +11,7 @@ import TelegramContext
 import TelegramUtils
 import AvatarUI
 import QuickSwitcher
+import HiddenChats
 
 public final class WidgetRecentPeersContainer<Context: AccountContextProtocol>: View {
     
@@ -45,7 +46,7 @@ public final class WidgetRecentPeersContainer<Context: AccountContextProtocol>: 
             needsLayout = true
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -111,7 +112,7 @@ public final class WidgetRecentPeersContainer<Context: AccountContextProtocol>: 
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -172,12 +173,12 @@ public final class WidgetRecentPeersController<Context: AccountContextProtocol> 
                 return Array(peers.map { PeerEquatable($0) }.prefix(8))
             }
         }
-        let favorite: Signal<[PeerEquatable], NoError> = context.engine.peers.recentPeers() |> map { recent in
+        let favorite: Signal<[PeerEquatable], NoError> = combineLatest(context.engine.peers.recentPeers(), HiddenChatsContext.context(for: context.account).visibility) |> map { recent, visibility in
             switch recent {
             case .disabled:
                 return []
             case let .peers(peers):
-                return Array(peers.map { PeerEquatable($0) }.prefix(8))
+                return Array(peers.filter { visibility.isVisible($0.id) }.map { PeerEquatable($0) }.prefix(8))
             }
         }
         

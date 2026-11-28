@@ -26,7 +26,7 @@ enum WalletTransactionIntro {
 
 @available(macOS 10.15, *)
 private func walletAmountRoundedFont(_ size: CGFloat) -> NSFont {
-    let base = NSFont.systemFont(ofSize: size, weight: .bold)
+    let base = NSFont.themed(size, weight: .bold)
     if let descriptor = base.fontDescriptor.withDesign(.rounded), let font = NSFont(descriptor: descriptor, size: size) {
         return font
     }
@@ -74,16 +74,24 @@ private func walletTransactionHeroImage(_ name: String) -> CGImage? {
 
 public final class WalletTransactionAmountRowItem: GeneralRowItem {
     fileprivate enum Hero {
+        case none
         case animation
         case image(CGImage?)
     }
 
+    private let standardAmountLayout: TextViewLayout
     fileprivate private(set) var amountLayout: TextViewLayout
     fileprivate let fiatLayout: TextViewLayout?
     fileprivate let processingDotLayout: TextViewLayout?
     fileprivate let processingLayout: TextViewLayout?
     fileprivate let hero: Hero
     fileprivate let isPending: Bool
+    fileprivate var amountTopInset: CGFloat {
+        if case .none = hero {
+            return 16
+        }
+        return walletTransactionHeroSize.height - walletTransactionHeroTopTrim - walletTransactionHeroAmountOverlap
+    }
     var intro: WalletOpenIntro?
 
     private let amountText: String
@@ -92,7 +100,7 @@ public final class WalletTransactionAmountRowItem: GeneralRowItem {
     private let currencyColor: NSColor
 
     @available(macOS 10.15, *)
-    public init(_ initialSize: NSSize, stableId: AnyHashable, amount: Int64, direction: WalletContext.Transaction.Direction, currency: WalletContext.Transaction.Currency, fiatText: String?, isPending: Bool, isFailed: Bool = false, viewType: GeneralViewType) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable, amount: Int64, direction: WalletContext.Transaction.Direction, currency: WalletContext.Transaction.Currency, fiatText: String?, isPending: Bool, isFailed: Bool = false, viewType: GeneralViewType, showsHero: Bool = true) {
         self.isPending = isPending
         let formattedAmount: String
         let absoluteAmount = abs(amount)
@@ -100,11 +108,11 @@ public final class WalletTransactionAmountRowItem: GeneralRowItem {
         case .ton:
             formattedAmount = formatTonAmountText(absoluteAmount, maxDecimalPositions: nil)
             self.currencyText = strings().walletTransactionAmountRowItemGram
-            self.hero = .animation
+            self.hero = showsHero ? .animation : .none
         case .usdt:
             formattedAmount = formatWalletTokenAmountText(absoluteAmount, decimalDigits: 6)
             self.currencyText = strings().walletTransactionAmountRowItemUsdt
-            self.hero = .image(walletTransactionHeroImage("Wallet_TransactionUsdtLarge"))
+            self.hero = showsHero ? .image(walletTransactionHeroImage("Wallet_TransactionUsdtLarge")) : .none
         }
 
         let amountText: String
@@ -136,7 +144,9 @@ public final class WalletTransactionAmountRowItem: GeneralRowItem {
             regularCurrencyColor = walletClassicAccent
         }
         self.currencyColor = isPending ? regularCurrencyColor.withAlphaComponent(0.5) : regularCurrencyColor
-        self.amountLayout = TextViewLayout(walletTransactionAmountAttributedString(amountText: amountText, amountColor: self.amountColor, currencyText: self.currencyText, currencyColor: self.currencyColor, integralFontSize: walletTransactionIntegralFontSize, fractionalFontSize: walletTransactionFractionalFontSize), maximumNumberOfLines: 1)
+        let standardLayout = TextViewLayout(walletTransactionAmountAttributedString(amountText: amountText, amountColor: self.amountColor, currencyText: self.currencyText, currencyColor: self.currencyColor, integralFontSize: walletTransactionIntegralFontSize, fractionalFontSize: walletTransactionFractionalFontSize), maximumNumberOfLines: 1)
+        self.standardAmountLayout = standardLayout
+        self.amountLayout = standardLayout
 
         if let fiatText = fiatText ?? (isPending ? "—" : nil) {
             self.fiatLayout = TextViewLayout(.initialize(string: fiatText, color: theme.colors.grayText, font: .normal(15)), maximumNumberOfLines: 1)
@@ -162,12 +172,15 @@ public final class WalletTransactionAmountRowItem: GeneralRowItem {
         _ = super.makeSize(width, oldWidth: oldWidth)
         let availableWidth = max(80, width - 60)
         if #available(macOS 10.15, *) {
-            amountLayout.measure(width: .greatestFiniteMagnitude)
-            if amountLayout.layoutSize.width > availableWidth {
-                let scale = availableWidth / amountLayout.layoutSize.width
+            standardAmountLayout.measure(width: .greatestFiniteMagnitude)
+            let standardWidth = standardAmountLayout.layoutSize.width
+            if standardWidth > availableWidth {
+                let scale = availableWidth / standardWidth
                 let integralFontSize = max(22, floor(walletTransactionIntegralFontSize * scale))
                 let fractionalFontSize = max(15, floor(walletTransactionFractionalFontSize * scale))
                 amountLayout = TextViewLayout(walletTransactionAmountAttributedString(amountText: amountText, amountColor: amountColor, currencyText: currencyText, currencyColor: currencyColor, integralFontSize: integralFontSize, fractionalFontSize: fractionalFontSize), maximumNumberOfLines: 1)
+            } else {
+                amountLayout = standardAmountLayout
             }
         }
         amountLayout.measure(width: availableWidth)
@@ -178,7 +191,7 @@ public final class WalletTransactionAmountRowItem: GeneralRowItem {
     }
 
     public override var height: CGFloat {
-        var height: CGFloat = walletTransactionHeroSize.height - walletTransactionHeroTopTrim - walletTransactionHeroAmountOverlap + amountLayout.layoutSize.height
+        var height = amountTopInset + amountLayout.layoutSize.height
         if let fiatLayout = fiatLayout {
             height += walletTransactionAmountFiatSpacing + fiatLayout.layoutSize.height
         }
@@ -190,12 +203,12 @@ public final class WalletTransactionAmountRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        let text = amountLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(amountLayout.attributedString)
         return text.isEmpty ? nil : text
     }
 
     public override var accessibilityValue: String? {
-        let parts = [fiatLayout?.attributedString.string, processingLayout?.attributedString.string].compactMap { $0 }.filter { !$0.isEmpty }
+        let parts = [fiatLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), processingLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
@@ -233,7 +246,7 @@ private final class WalletPendingAmountShimmerView: View {
         fatalError("init(frame:) has not been implemented")
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -327,7 +340,7 @@ final class WalletTransactionAmountRowView: GeneralRowView, WalletIntroParticipa
         addSubview(processingView)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -352,6 +365,11 @@ final class WalletTransactionAmountRowView: GeneralRowView, WalletIntroParticipa
         amountView.update(item.amountLayout)
 
         switch item.hero {
+        case .none:
+            heroDiamondView.isActive = false
+            heroDiamondView.isHidden = true
+            heroImageView.isHidden = true
+            heroImageView.image = nil
         case .animation:
             heroImageView.isHidden = true
             heroDiamondView.isHidden = false
@@ -482,7 +500,7 @@ final class WalletTransactionAmountRowView: GeneralRowView, WalletIntroParticipa
         heroImageView.frame = heroFrame
         heroDiamondView.frame = heroFrame
 
-        let amountFrame = NSMakeRect(floorToScreenPixels(backingScaleFactor, (frame.width - item.amountLayout.layoutSize.width) / 2), heroFrame.maxY - walletTransactionHeroAmountOverlap, amountView.frame.width, amountView.frame.height)
+        let amountFrame = NSMakeRect(floorToScreenPixels(backingScaleFactor, (frame.width - item.amountLayout.layoutSize.width) / 2), item.amountTopInset, amountView.frame.width, amountView.frame.height)
         if item.isPending {
             pendingShimmerView.frame = amountFrame
             amountView.frame = amountFrame.offsetBy(dx: -amountFrame.minX, dy: -amountFrame.minY)

@@ -162,7 +162,7 @@ public final class InstantPageMediaView: View, InstantPageView, SlideViewProtoco
             switch arguments {
             case let .video(_, autoplay):
                 if autoplay {
-                    videoDataDisposable.set((context.account.postbox.mediaBox.resourceData(file.resource) |> deliverOnResourceQueue |> map { data in return data.complete ?  AVGifData.dataFrom(data.path) : nil} |> deliverOnMainQueue).start(next: { [weak self] data in
+                    videoDataDisposable.set((context.account.postbox.mediaBox.resourceData(file.resource) |> deliverOnResourceQueue |> map { data in return data.complete ?  AVGifData.dataFrom(data.storagePath) : nil} |> deliverOnMainQueue).start(next: { [weak self] data in
                         self?.videoData = data
                     }))
                 }
@@ -210,7 +210,7 @@ public final class InstantPageMediaView: View, InstantPageView, SlideViewProtoco
         fatalError("init(frame:) has not been implemented")
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

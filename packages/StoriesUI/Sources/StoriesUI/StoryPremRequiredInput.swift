@@ -26,7 +26,7 @@ final class StoryPremRequiredInput : Control, StoryInput {
         addSubview(textView)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     private var arguments: StoryArguments?
@@ -36,19 +36,20 @@ final class StoryPremRequiredInput : Control, StoryInput {
     }
     
     func update(_ story: StoryContentItem, animated: Bool) {
-        let text = strings().storyInputPremiumRequiredState(story.peer?._asPeer().compactDisplayTitle ?? "")
+        let values = MarkdownTemplateValues()
+        let text = strings().storyInputPremiumRequiredState(values.insert(story.peer?._asPeer().compactDisplayTitle ?? ""))
         
         guard let context = self.arguments?.context else {
             return
         }
         
-        let parsed = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes.init(body: MarkdownAttributeSet(font: .normal(.text), textColor: darkAppearance.colors.text), bold: MarkdownAttributeSet(font: .medium(.text), textColor: darkAppearance.colors.text), link: MarkdownAttributeSet(font: .medium(.text), textColor: darkAppearance.colors.link), linkAttribute: { link in
+        let parsed = values.render(text, attributes: MarkdownAttributes.init(body: MarkdownAttributeSet(font: .normal(.text), textColor: darkAppearance.colors.text), bold: MarkdownAttributeSet(font: .medium(.text), textColor: darkAppearance.colors.text), link: MarkdownAttributeSet(font: .medium(.text), textColor: darkAppearance.colors.link), linkAttribute: { link in
             return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink(link, { value in
                 if value == "premium" {
                     FeatureNavigationHooks.shared.showPremiumBoarding(context, context.window, nil, false, darkAppearance)
                 }
             }))
-        })).detectBold(with: .medium(.text))
+        }), transform: { $0.detectBold(with: .medium(.text)) })
         
         let layout = TextViewLayout(parsed)
         layout.measure(width: frame.width)

@@ -79,12 +79,12 @@ private final class TitleRowItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
     
     override var accessibilityValue: String? {
-        let balance = balanceLayout.attributedString.string.replacingOccurrences(of: clown, with: "")
-        return [infoLayout.attributedString.string, balance].joined(separator: ", ")
+        let balance = TGUIKitAccessibility.spokenText(balanceLayout.attributedString).replacingOccurrences(of: clown, with: "")
+        return [TGUIKitAccessibility.spokenText(infoLayout.attributedString), balance].joined(separator: ", ")
     }
     
     public override func viewClass() -> AnyClass {
@@ -132,7 +132,7 @@ private class TitleRowView: GeneralRowView {
         //addSubview(separatorView)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -273,8 +273,8 @@ private final class HeaderItem : GeneralRowItem {
             return strings().starAuctionPlaceBid
         }
         return actions.map { action in
-            let title = action.title.attributedString.string.replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespaces)
-            return title + " " + action.info.attributedString.string
+            let title = TGUIKitAccessibility.spokenText(action.title.attributedString).replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespaces)
+            return title + " " + TGUIKitAccessibility.spokenText(action.info.attributedString)
         }.joined(separator: ", ")
     }
     
@@ -305,7 +305,7 @@ private final class HeaderView: GeneralRowView {
                 
             }
             
-            public required init?(coder: NSCoder) {
+            public required convenience init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
             }
             
@@ -327,7 +327,7 @@ private final class HeaderView: GeneralRowView {
             super.init(frame: frameRect)
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -386,7 +386,7 @@ private final class HeaderView: GeneralRowView {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -505,7 +505,7 @@ private final class AuctionPeerRowItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return nameLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(nameLayout.attributedString)
     }
     
     override var accessibilityValue: String? {
@@ -543,7 +543,7 @@ private final class AuctionPeerRowView: GeneralRowView {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -938,7 +938,7 @@ public func Star_AuctionBidController(context: (any AccountContextProtocol), pee
         
         if myBid + state.myBalance < value {
             showModal(with: Star_ListScreen(context: context, source: .buy(suffix: nil, amount: value)), for: window)
-            return .never()
+            return .complete()
         }
         
         let source: BotPaymentInvoiceSource
@@ -1093,8 +1093,8 @@ public func Star_AuctionBidController(context: (any AccountContextProtocol), pee
     )
     controller.analyticsScreen = .giftsAuctionBid
 
-   
-    
+    let bidSession = StarPurchaseSession()
+
     controller.validateData = { _ in
         
         let state = stateValue.with { $0 }
@@ -1104,9 +1104,12 @@ public func Star_AuctionBidController(context: (any AccountContextProtocol), pee
         guard let dropSize = state.perks?.dropSize else {
             return .none
         }
-        
 
-        _ = placeBid(value).startStandalone(next: { result in
+        guard let bid = starGiftPurchaseSignal(count: 1, session: bidSession, closesSessionOnCompletion: false, make: { placeBid(value) }) else {
+            return .none
+        }
+
+        _ = bid.startStandalone(next: { result in
             showModalText(
                 for: window,
                 text: strings().starAuctionBidBelowTop(Int(dropSize)),

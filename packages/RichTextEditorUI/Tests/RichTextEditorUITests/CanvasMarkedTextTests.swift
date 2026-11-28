@@ -78,6 +78,24 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         XCTAssertEqual(view.head, start + 2)
     }
 
+    func testEscapeRestoresTheOriginalSelectionAfterMultipleMarkedUpdates() {
+        let view = canvas("hello world")
+        let start = view.firstRenderableGlobal()
+        view.selectedGlobalRange = (start + 4, start + 1)
+        let originalBlocks = view.currentModelBlocks()
+
+        mark("n", in: view)
+        mark("ni", in: view)
+        XCTAssertEqual(text(view), "hnio world")
+        view.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+
+        XCTAssertEqual(view.currentModelBlocks(), originalBlocks)
+        XCTAssertEqual(text(view), "hello world")
+        XCTAssertEqual(view.anchor, start + 4)
+        XCTAssertEqual(view.head, start + 1)
+        XCTAssertFalse(view.hasMarkedText())
+    }
+
     func testExplicitReplacementRangeTakesPriority() {
         let view = canvas("teh word")
         let start = view.firstRenderableGlobal()
@@ -101,6 +119,20 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         XCTAssertFalse(view.hasMarkedText())
         view.insertText("x", replacementRange: unspecifiedRange)
         XCTAssertEqual(text(view), "axb")
+    }
+
+    func testInputMethodCancellationRestoresReplacedText() {
+        let view = canvas("hello world")
+        let start = view.firstRenderableGlobal()
+        view.selectedGlobalRange = (start + 1, start + 4)
+
+        mark("ni", in: view)
+        XCTAssertEqual(text(view), "hnio world")
+        mark("", in: view)
+
+        XCTAssertEqual(text(view), "hello world")
+        XCTAssertEqual(view.selectedRange(), NSRange(location: start + 1, length: 3))
+        XCTAssertFalse(view.hasMarkedText())
     }
 
     func testEmptyCommitRemovesMarkedText() {

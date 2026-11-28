@@ -95,11 +95,11 @@ class PassportDocumentRowItem: GeneralRowItem, InputDataRowDataValue {
     }
 
     override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
 
     override var accessibilityValue: String? {
-        return status.attributedString.string
+        return TGUIKitAccessibility.spokenText(status.attributedString)
     }
     
 }
@@ -230,7 +230,7 @@ final class PassportDocumentRowView : TableRowView {
         needsLayout = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

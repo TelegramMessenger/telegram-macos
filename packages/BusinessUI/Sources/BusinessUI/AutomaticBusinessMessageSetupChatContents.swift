@@ -242,7 +242,7 @@ final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtoco
             fatalError()
         case .searchHashtag:
             fatalError()
-        case .htmlDemo:
+        case .htmlDemo, .aiAssistant:
             fatalError()
         }
         

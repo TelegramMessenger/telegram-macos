@@ -3,7 +3,7 @@
 Final results, 2026-10-02: telegram-ios master (bc97579868), beta 283249. The one-million-request rows were
 measured on that code, back to back with MtProtoKit. The other suites ran on the same engine before the live
 kill-switch layer was added; an A/B shows the layer costs nothing measurable. The real-server rows are from beta
-build 283245. A visual version with charts is generated from the same tables (`mtproto-rust-vs-mtprotokit.html`).
+build 283245.
 
 **Short answer:** Rust is faster, lighter and much harder to break:
 - it downloads big files 2–3.3× faster;

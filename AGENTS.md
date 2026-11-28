@@ -17,6 +17,8 @@ Read the matching document before starting the task.
 |---|---|
 | Creating a new screen or controller | [docs/swift/TemplateController/README.md](docs/swift/TemplateController/README.md), template in [TemplateController.swift](docs/swift/TemplateController/TemplateController.swift) |
 | HLS (adaptive) video playback | [packages/HLSPlayback/README.md](packages/HLSPlayback/README.md) |
+| Subscriptions, polls, caches, observers, timers, finding leaks | [docs/swift/MemoryAndLifetimes.md](docs/swift/MemoryAndLifetimes.md) |
+| Changing a lifecycle: start/stop, request/response, retry, timers, call/recording/playback/payment flows | [docs/STATE_MACHINES.md](docs/STATE_MACHINES.md) |
 
 
 ## Architecture Overview
@@ -58,6 +60,7 @@ Only the modules you will touch most. Find anything else with `grep -rn "func Na
 - Build screens by following [docs/swift/TemplateController](docs/swift/TemplateController/README.md)
 - App-only code (`AccountContext`, app singletons) is reached through a `<Name>Hooks` struct in the package, installed from `Telegram-Mac/packages-integration/hooks/` and `app/main.swift`
 - Other features' screens are opened through `FeatureNavigationHooks`, never imported
+- Release builds compile Swift packages with `-Osize`; a package that runs on chat, chat list, media, call or other hot paths is listed in `buildbox/swift-optimization.xcconfig` to stay at `-O`
 
 ### Dependencies
 - Declare only modules whose symbols you actually use; never add dependencies "just in case"
@@ -72,8 +75,20 @@ Only the modules you will touch most. Find anything else with `grep -rn "func Na
 
 
 ## Shipping a Beta
-A beta build starts when `beta` is pushed to `origin`.
+A beta build starts when `beta` is pushed to `origin`. CI builds and publishes Telegram and Dictator separately, each only when something it is built from changed since its last successful publish (`buildbox/ship-gate.py`; the build machine records each publish in `~/telegram-ship-state`). Dictator is built from `tools/agent-harness`, the packages its `Package.swift` pulls in (TGUIKit and its dependencies), `third-party/agent-desktop`, the widget-sandbox docs and `buildbox/harness*`; Telegram from everything else except docs, root Markdown files, package `Tests/` and the labs in `tools/`. `python3 -I buildbox/ship-gate.py plan` shows what a push would build compared with `origin/beta`.
 1. Commit all pending work on `beta`, including any submodule bumps (`submodules/telegram-ios` carries the Rust engine)
 2. Merge the feature branches being shipped into `beta`, e.g. `git merge origin/sam/new-wallet`
-3. Bump the build number: increment `CFBundleVersion` in `Telegram-Mac/Info.plist` and `TelegramShare/Info.plist`, commit as `Bump the build number to <N>`
-4. `git push origin beta`
+3. When the push changes Telegram, bump the build number: increment `CFBundleVersion` in `Telegram-Mac/Info.plist` and `TelegramShare/Info.plist`, commit as `Bump the build number to <N>`, and give that commit a `Changelog:` section listing what testers will notice (the beta's "what's new" in the update window). A push that changes only Dictator needs no bump, and a bump alone doesn't make Telegram build; CI stops a Telegram build within seconds when its number is already published. Any commit since the last published Telegram build may carry a `Changelog:`; the deploy (`buildbox/beta-notes.py`) joins them, groups items under optional headings (`New:`, `Improved:`, `Fixed:`) and falls back to the generic text when there is none:
+   ```
+   Bump the build number to 283505
+
+   Changelog:
+   New:
+   - Widgets draw in their own sandboxed process
+   Fixed:
+   - Dictator updates when macOS ran it from a temporary copy
+   ```
+4. Before pushing, show the user the notes testers will see, exactly as the deploy builds them: `python3 -I buildbox/beta-notes.py .`, with `--since <commit>` when an earlier push skipped Telegram (the commit of the last Telegram build testers got; the beta job prints it as `ship-gate: telegram state`) (or say that there are none and the generic text will be used). Let the user add, remove or reword items, amend the bump commit's `Changelog:` to match, show the result again, and push only after the user confirms it.
+5. `git push origin beta`
+
+To build an app although nothing it is built from changed (a deploy-repo fix, a new toolchain on the build machine), put a `Deploy: telegram`, `Deploy: dictator` or `Deploy: all` line in any commit of the push; it holds until that app publishes. `Skip-Deploy: <apps>` on the pushed commit skips them for that push. For a single pipeline use `git push -o ci.variable=DEPLOY_APPS=dictator origin beta` (or `SKIP_APPS=telegram`), or the same variables in Run pipeline; they override the commit lines.

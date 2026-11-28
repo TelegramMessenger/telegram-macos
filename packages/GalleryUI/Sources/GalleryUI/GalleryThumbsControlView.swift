@@ -148,7 +148,7 @@ public class GalleryThumbContainer : Control {
         imageView.center()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -223,7 +223,7 @@ public class GalleryThumbsControlView: View {
         scrollView.frame = bounds
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError()
     }
     

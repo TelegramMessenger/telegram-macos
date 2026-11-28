@@ -7,6 +7,11 @@ import ImageIO
 @available(macOS 14.0, *)
 final class SubjectLiftingTests: XCTestCase {
 
+    override func setUp() {
+        super.setUp()
+        _ = RecognitionServiceBootstrap.installed
+    }
+
     private func drawEmoji(_ emoji: String, size: CGFloat, center: CGPoint, in context: CGContext) {
         let font = NSFont(name: "Apple Color Emoji", size: size) ?? NSFont.systemFont(ofSize: size)
         let string = NSAttributedString(string: emoji, attributes: [.font: font])

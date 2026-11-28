@@ -57,6 +57,14 @@ public final class ReplyMarkupInteractions {
 
 
 public final class ChatInteraction : InterfaceObserver  {
+
+    public var hidesCustomHeaderActions = false
+    public var assistantLayout = false
+    public var hiddenChatsFloor: Int32?
+
+    public var recordingMode: RecordingStateSettings {
+        return assistantLayout ? .voice : FastSettings.recordingState
+    }
     
     public var chatLocation: ChatLocation {
         return self.presentation.chatLocation
@@ -102,15 +110,31 @@ public final class ChatInteraction : InterfaceObserver  {
     }
     public let isLogInteraction:Bool
     public let disableSelectAbility: Bool
+    public var isMemberTagPreview = false
     public let isGlobalSearchMessage: Bool
     public let isPeerSavedMessages: Bool
     public let bottomInset: Atomic<CGFloat> = Atomic(value: ChatHistoryBottomRowItem.bottomInset(showsInput: true, inputOverlayHeight: 0))
+    public let readingSpace: Atomic<CGFloat> = Atomic(value: 0)
     public var inheritedAnalyticsContext: AnalyticsContext?
+    public var reportFeedEvent: ((MessageId, EngineFeedAction) -> Void)?
+    var feedEventDestination: ((MessageId) -> ((EngineFeedAction) -> Void)?)?
+
+    func processMessageLink(_ link: Any, messageId: MessageId) {
+        let destination = self.feedEventDestination?(messageId) ?? self.reportFeedEvent.map { report in
+            { action in report(messageId, action) }
+        }
+        if let destination, let execute = ChatHistoryUIHooks.shared.executeTrackedMessageLink {
+            execute(link, destination)
+        } else {
+            LinkHooks.shared.globalLinkExecutor().processURL(link)
+        }
+    }
     private var mediaEditJourney: AnalyticsMediaEditJourney?
     private var mediaReplacementId: UUID?
     private var mediaEditSessionId = UUID()
     private var mediaEditSubmissionId: UUID?
     private var deferredSendRevision = UUID()
+    private var documentPasteRevision = UUID()
     private let composerAnalyticsScopes = Atomic(value: ComposerAnalyticsScopeState())
     private let forwardSelection = ChatForwardSelection()
     private let composerForwardPreparation = ChatForwardSendPreparation()
@@ -122,9 +146,19 @@ public final class ChatInteraction : InterfaceObserver  {
         })
     }
 
-    func invalidateDeferredSendActions() {
+    func invalidateDeferredSendActions(includingDocumentPastes: Bool = true) {
+        if includingDocumentPastes { documentPasteRevision = UUID() }
         deferredSendRevision = UUID()
         composerForwardPreparation.reset()
+    }
+
+    public func captureDocumentPasteAction() -> ChatDeferredSendAction {
+        let revision = documentPasteRevision
+        return ChatDeferredSendAction { [weak self] in self?.documentPasteRevision == revision }
+    }
+
+    public func invalidateDocumentPastes() {
+        documentPasteRevision = UUID()
     }
 
     public func captureDeferredSendAction() -> ChatDeferredSendAction {
@@ -381,7 +415,8 @@ public final class ChatInteraction : InterfaceObserver  {
         _ = _presentation.swap(newValue)
         revokePrivateComposerAnalytics()
         if !chatHasSameDeferredSendState(oldValue, presentation) {
-            invalidateDeferredSendActions()
+            let unchangedInput = presentation.withUpdatedEffectiveInputState(oldValue.effectiveInput)
+            invalidateDeferredSendActions(includingDocumentPastes: !chatHasSameDeferredSendState(oldValue, unchangedInput))
         }
         if oldValue.selectionState?.selectedIds != presentation.selectionState?.selectedIds || oldValue.chatLocation != presentation.chatLocation || oldValue.chatMode != presentation.chatMode || (oldValue.reportMode != nil) != (presentation.reportMode != nil) {
             forwardSelection.reset()
@@ -618,6 +653,7 @@ public final class ChatInteraction : InterfaceObserver  {
     public var shareContact:(TelegramUser)->Void = {_ in}
     public var unblock:()->Void = {}
     public var updatePinned:(MessageId, Bool, Bool, Bool)->Void = {_,_,_,_ in}
+    public var reportBotInvitationSpam: () -> Void = {}
     public var reportSpamAndClose:()->Void = {}
     public var dismissPeerStatusOptions:()->Void = {}
     public var dismissRequestChat: ()->Void = {}
@@ -847,7 +883,7 @@ public final class ChatInteraction : InterfaceObserver  {
         } else {
             isWelcome = false
         }
-        return ChatRichTextDraftKey(accountId: context.account.id.int64, peerId: peerId.toInt64(), threadId: threadId, isWelcome: isWelcome, isCustomEditor: mode.customChatContents != nil || mode.customChatLink != nil)
+        return ChatRichTextDraftKey(accountId: context.account.id.int64, peerId: peerId.toInt64(), threadId: threadId, isWelcome: isWelcome, isCustomEditor: mode.customChatContents != nil || mode.customChatLink != nil, isWithoutHistory: self.hiddenChatsFloor != nil)
     }
     private let richTextDraftPromise = ValuePromise<InstantPage?>(nil, ignoreRepeated: false)
     private var persistentRichTextDraftId: EngineDataBuffer? {
@@ -908,7 +944,7 @@ public final class ChatInteraction : InterfaceObserver  {
         richTextDraftPromise.set(richTextDraft)
     }
     public func loadPersistentRichTextDraft() {
-        guard richTextDraft == nil, let id = persistentRichTextDraftId else {
+        guard self.hiddenChatsFloor == nil, richTextDraft == nil, let id = persistentRichTextDraftId else {
             return
         }
         let key = richTextDraftKey
@@ -932,6 +968,9 @@ public final class ChatInteraction : InterfaceObserver  {
         })
     }
     private func storePersistentRichTextDraft(_ page: InstantPage?, threadId: Int64?) {
+        guard self.hiddenChatsFloor == nil else {
+            return
+        }
         guard let id = persistentRichTextDraftId(threadId: threadId) else {
             return
         }
@@ -1095,6 +1134,7 @@ public final class ChatInteraction : InterfaceObserver  {
         
         var selectedRange = selectedRange ?? presentation.effectiveInput.selectionRange
         let inputText = presentation.effectiveInput.attributedString().mutableCopy() as! NSMutableAttributedString
+        selectedRange = min(selectedRange.lowerBound, inputText.length) ..< min(max(selectedRange.upperBound, selectedRange.lowerBound), inputText.length)
         
         if self.presentation.state != .normal && presentation.state != .editing {
             return selectedRange.lowerBound ..< selectedRange.lowerBound
@@ -1196,14 +1236,7 @@ public final class ChatInteraction : InterfaceObserver  {
             case let .start(parameter: parameter, behavior: behavior):
                 var invoke:Bool = !includeAuto
                 if includeAuto {
-                    switch behavior {
-                    case .automatic:
-                        invoke = true
-                    default:
-                        if let count = presentation.historyCount, count > 1 {
-                            invoke = true
-                        }
-                    }
+                    invoke = ChatBotForumControls.startsBotAutomatically(behavior: behavior, historyCount: presentation.historyCount)
                 }
                 if invoke {
                     startBot(parameter)
@@ -1417,9 +1450,15 @@ public final class ChatInteraction : InterfaceObserver  {
                         ChatInterfaceHooks.shared.executeConfirmedUrl(strongSelf, url)
                        
                     case .text:
-                        let replyId = strongSelf.presentation.interfaceState.messageActionsState.processedSetupReplyMessageId
-                        _ = (enqueueMessages(account: strongSelf.context.account, peerId: strongSelf.peerId, messages: [EnqueueMessage.message(text: button.title, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])]) |> deliverOnMainQueue).start(next: { [weak strongSelf] _ in
-                            strongSelf?.scrollToLatest(true)
+                        confirmChatPaidMessages(strongSelf, count: 1, analyticsContext: strongSelf.captureAnalyticsContext(), invoke: { [weak strongSelf] in
+                            guard let strongSelf else {
+                                return
+                            }
+                            let replyId = strongSelf.presentation.interfaceState.messageActionsState.processedSetupReplyMessageId
+                            let attributes: [MessageAttribute] = strongSelf.presentation.sendPaidMessageStars.map { [PaidStarsMessageAttribute(stars: $0, postponeSending: false)] } ?? []
+                            _ = (enqueueMessages(account: strongSelf.context.account, peerId: strongSelf.peerId, messages: [EnqueueMessage.message(text: button.title, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])]) |> deliverOnMainQueue).start(next: { [weak strongSelf] _ in
+                                strongSelf?.scrollToLatest(true)
+                            })
                         })
                     case .requestPhone:
                         FastSettings.requstPermission(with: .contact, for: keyboardMessage.id.peerId, success: { [weak strongSelf] in
@@ -1617,7 +1656,10 @@ public final class ChatInteraction : InterfaceObserver  {
     
     
     
-    public func saveState(_ force:Bool = true, scrollState: ChatInterfaceHistoryScrollState? = nil, sync: Bool = false) {
+    public func saveState(_ force:Bool = true, scrollState: ChatInterfaceHistoryScrollState? = nil, sync: Bool = false, detached: Bool = false) {
+        if self.hiddenChatsFloor != nil {
+            return
+        }
         if sync {
             storePendingRichTextDraft?()
             storePendingRichTextEditorDraft?()
@@ -1650,7 +1692,7 @@ public final class ChatInteraction : InterfaceObserver  {
                 semaphore.signal()
             }
         })
-        modifyDisposable.set(disposable)
+        modifyDisposable.set(detached ? nil : disposable)
 
         if sync {
             semaphore.wait()
@@ -1739,6 +1781,7 @@ public final class ChatInteraction : InterfaceObserver  {
         self.shareContact = { _ in }
         self.unblock = { }
         self.updatePinned = { _, _, _, _ in }
+        self.reportBotInvitationSpam = {}
         self.reportSpamAndClose = { }
         self.dismissPeerStatusOptions = { }
         self.dismissRequestChat = { }

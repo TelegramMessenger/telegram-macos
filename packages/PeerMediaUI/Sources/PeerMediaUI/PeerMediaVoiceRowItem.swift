@@ -19,7 +19,7 @@ public class PeerMediaVoiceRowItem: PeerMediaRowItem {
     fileprivate let titleLayout: TextViewLayout
     fileprivate let nameLayout: TextViewLayout
     fileprivate let music: (Message, GalleryAppearType)->Void
-    public init(_ initialSize:NSSize, _ interface:ChatInteraction, _ object: PeerMediaSharedEntry, galleryType: GalleryAppearType = .history, gallery: @escaping(Message, GalleryAppearType)->Void, music: @escaping(Message, GalleryAppearType)->Void, viewType: GeneralViewType = .legacy, inset: NSEdgeInsets = NSEdgeInsetsZero) {
+    public init(_ initialSize:NSSize, _ interface:ChatInteraction, _ object: PeerMediaSharedEntry, galleryType: GalleryAppearType = .history, gallery: @escaping(Message, GalleryAppearType)->Void, music: @escaping(Message, GalleryAppearType)->Void, viewType: GeneralViewType = .legacy, inset: NSEdgeInsets = NSEdgeInsetsZero, customTheme: GeneralRowItem.Theme? = nil) {
         let message = object.message!
         self.file = message.media[0] as! TelegramMediaFile
         self.music = music
@@ -28,7 +28,7 @@ public class PeerMediaVoiceRowItem: PeerMediaRowItem {
         let date = Date(timeIntervalSince1970: TimeInterval(object.message!.timestamp) - interface.interactionContext.timeDifference)
         
         
-        titleLayout = TextViewLayout(.initialize(string: formatter.string(from: date), color: theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1)
+        titleLayout = TextViewLayout(.initialize(string: formatter.string(from: date), color: customTheme?.textColor ?? theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1)
         
         var peer:Peer? = message.chatPeer(interface.interactionContext.peerId)
         
@@ -38,9 +38,9 @@ public class PeerMediaVoiceRowItem: PeerMediaRowItem {
             peer = _peer
         }
         
-        nameLayout = TextViewLayout(.initialize(string: title, color: theme.colors.grayText, font: .normal(.short)), maximumNumberOfLines: 1)
+        nameLayout = TextViewLayout(.initialize(string: title, color: customTheme?.grayTextColor ?? theme.colors.grayText, font: .normal(.short)), maximumNumberOfLines: 1)
 
-        super.init(initialSize, interface, object, galleryType: galleryType, gallery: gallery, viewType: viewType, inset: inset)
+        super.init(initialSize, interface, object, galleryType: galleryType, gallery: gallery, viewType: viewType, inset: inset, customTheme: customTheme)
         
     }
     
@@ -60,11 +60,15 @@ public class PeerMediaVoiceRowItem: PeerMediaRowItem {
     }
 
     public override var accessibilityValue: String? {
-        return [nameLayout.attributedString.string, titleLayout.attributedString.string].filter { !$0.isEmpty }.joined(separator: ", ")
+        return [TGUIKitAccessibility.spokenText(nameLayout.attributedString), TGUIKitAccessibility.spokenText(titleLayout.attributedString)].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     public override var accessibilityIncludesChildren: Bool {
         return false
+    }
+
+    public override var accessibilityRole: NSAccessibility.Role? {
+        return .button
     }
 
     public override func accessibilityPerformPress() -> Bool {
@@ -238,7 +242,7 @@ public final class PeerMediaVoiceRowView : PeerMediaRowView, APDelegate {
     }
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -246,7 +250,7 @@ public final class PeerMediaVoiceRowView : PeerMediaRowView, APDelegate {
         super.updateColors()
         titleView.backgroundColor = backdorColor
         nameView.backgroundColor = backdorColor
-        unreadDot.backgroundColor = theme.colors.accent
+        unreadDot.backgroundColor = (item as? PeerMediaVoiceRowItem)?.customTheme?.accentColor ?? theme.colors.accent
     }
     
     public override func layout() {
@@ -289,6 +293,7 @@ public final class PeerMediaVoiceRowView : PeerMediaRowView, APDelegate {
         unreadDot.isHidden = isIncomingConsumed
         
         updateListeners()
+        PeerMediaUIHooks.shared.getAudioPlayer(item.context)?.add(listener: self)
         
         if item.file.isInstantVideo {
             let size = player.frame.size
@@ -300,7 +305,7 @@ public final class PeerMediaVoiceRowView : PeerMediaRowView, APDelegate {
             player.set(arguments: arguments)
             
             
-            resourceDataDisposable.set((item.interface.interactionContext.account.postbox.mediaBox.resourceData(item.file.resource) |> deliverOnResourceQueue |> map { data in return data.complete ?  AVGifData.dataFrom(data.path) : nil} |> deliverOnMainQueue).start(next: { [weak self] data in
+            resourceDataDisposable.set((item.interface.interactionContext.account.postbox.mediaBox.resourceData(item.file.resource) |> deliverOnResourceQueue |> map { data in return data.complete ?  AVGifData.dataFrom(data.storagePath) : nil} |> deliverOnMainQueue).start(next: { [weak self] data in
                 self?.instantVideoData = data
             }))
             
@@ -343,7 +348,7 @@ public final class PeerMediaVoiceRowView : PeerMediaRowView, APDelegate {
                 case .Remote, .Paused:
                     strongSelf.progressView.setState(.Remote, animated: animated)
                 case .Local:
-                    strongSelf.progressView.setState(.Play, animated: animated)
+                    strongSelf.updatePlayback(animated: animated)
                 }
             }
         }))
@@ -358,29 +363,35 @@ public final class PeerMediaVoiceRowView : PeerMediaRowView, APDelegate {
         
     }
     
+    static func playbackTheme(isInstantVideo: Bool, isPlaying: Bool, profileTheme: GeneralRowItem.Theme?) -> RadialProgressTheme {
+        let background = isInstantVideo ? .blackTransparent : profileTheme?.accentColor ?? theme.colors.fileActivityBackground
+        let foreground = isInstantVideo ? .white : profileTheme?.backgroundColor ?? theme.colors.fileActivityForeground
+        let icon = isPlaying ? theme.icons.chatMusicPause : theme.icons.chatMusicPlay
+        return RadialProgressTheme(backgroundColor: background, foregroundColor: foreground,
+                                   icon: profileTheme == nil ? icon : icon.highlight(color: foreground),
+                                   iconInset: NSEdgeInsets(left: isPlaying ? 0 : 1))
+    }
+
     public func checkState() {
-        guard let item = item as? PeerMediaVoiceRowItem else {return}
-        let backgroundColor: NSColor
-        let foregroundColor: NSColor
-        if let media = item.message.anyMedia as? TelegramMediaFile, media.isInstantVideo {
-            backgroundColor = .blackTransparent
-            foregroundColor = .white
+        updatePlayback(animated: false)
+    }
+
+    private func updatePlayback(animated: Bool) {
+        guard let item = item as? PeerMediaVoiceRowItem else { return }
+        let song = PeerMediaUIHooks.shared.getAudioPlayer(item.context)?.currentSong
+        let isPlaying: Bool
+        if let song, song.entry.isEqual(to: item.message), case .playing = song.state {
+            isPlaying = true
         } else {
-            backgroundColor = theme.colors.fileActivityBackground
-            foregroundColor = theme.colors.fileActivityForeground
+            isPlaying = false
         }
-        if let controller = PeerMediaUIHooks.shared.getAudioPlayer(item.context), let song = controller.currentSong {
-           
-            
-            if song.entry.isEqual(to: item.message), case .playing = song.state {
-                progressView.theme = RadialProgressTheme(backgroundColor: backgroundColor, foregroundColor: foregroundColor, icon: theme.icons.chatMusicPause, iconInset:NSEdgeInsets(left:0))
-                progressView.state = .Icon(image: theme.icons.chatMusicPause)
-            } else {
-                progressView.theme = RadialProgressTheme(backgroundColor: backgroundColor, foregroundColor: foregroundColor, icon: theme.icons.chatMusicPlay, iconInset:NSEdgeInsets(left:1))
-                progressView.state = .Play
-            }
-        } else {
-            progressView.theme = RadialProgressTheme(backgroundColor: backgroundColor, foregroundColor: foregroundColor, icon: theme.icons.chatMusicPlay, iconInset:NSEdgeInsets(left:1))
+        let playback = Self.playbackTheme(isInstantVideo: item.file.isInstantVideo, isPlaying: isPlaying, profileTheme: item.profileControlTheme)
+        progressView.theme = playback
+        if fetchStatusOwner != item.message.id {
+            progressView.setState(.None, animated: false)
+        } else if case .Local? = fetchStatus {
+            let state = isPlaying ? playback.icon.map(RadialProgressState.Icon) ?? .Play : .Play
+            progressView.setState(state, animated: animated)
         }
     }
     

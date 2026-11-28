@@ -9,6 +9,7 @@ import GeneralRows
 import SwiftSignalKit
 import WalletContext
 import UniqueGiftRenderer
+import UniqueGiftBackground
 
 @available(macOS 10.15, *)
 final class WalletCollectablesRowItem: GeneralRowItem {
@@ -62,7 +63,7 @@ private final class WalletCollectablesRowView: TableRowView {
         addSubview(gridView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -101,7 +102,7 @@ private final class WalletCollectablesGridView: View, WalletCollectablesGrid {
         layer?.masksToBounds = false
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -125,6 +126,19 @@ private final class WalletCollectablesGridView: View, WalletCollectablesGrid {
         }
         for tile in updated where tile.superview !== self {
             addSubview(tile)
+        }
+        for tile in updated {
+            tile.accessibilityOpen = { [weak self, weak tile] in
+                if let tile {
+                    self?.openTile(tile)
+                }
+            }
+            tile.accessibilityMenuItems = { [weak self, weak tile] in
+                guard let tile else {
+                    return nil
+                }
+                return self?.stage?.menuItems(for: tile.id)
+            }
         }
         tiles = updated
 
@@ -225,6 +239,21 @@ private final class WalletCollectablesGridView: View, WalletCollectablesGrid {
         return super.hitTest(point) == nil ? nil : self
     }
 
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        return tiles
+    }
+
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        guard TGUIKitAccessibility.isEnabled, let window else {
+            return super.accessibilityHitTest(point)
+        }
+        let local = convert(window.convertPoint(fromScreen: point), from: nil)
+        return tiles.first(where: { $0.frame.contains(local) }) ?? super.accessibilityHitTest(point)
+    }
+
     override var mouseDownCanMoveWindow: Bool {
         return false
     }
@@ -314,17 +343,15 @@ private func walletCollectibleRibbonColor(_ rgb: Int32, hue: CGFloat, saturation
     return NSColor(hue: min(1, max(0, h * hue)), saturation: min(1, max(0, s * saturation)), brightness: min(1, max(0, b * brightness)), alpha: a)
 }
 
-private let walletCollectibleRibbonSide: CGFloat = 48
-
 @available(macOS 10.15, *)
-private func walletCollectibleCellImage(_ artwork: WalletCollectibleArtwork, side: CGFloat, silhouette: Bool, drawModel: Bool = true) -> CGImage? {
+func walletCollectibleCellImage(_ artwork: WalletCollectibleArtwork, side: CGFloat, silhouette: Bool, drawModel: Bool = true, patternOnly: Bool = false) -> CGImage? {
     guard side > 0, let source = artwork.styleSource, let art = artwork.art else {
         return nil
     }
     let scale = System.backingScale
-    let colors = UniqueGiftColors(center: source.inner, edge: source.outer, pattern: source.pattern)
+    let colors = UniqueGiftColors(center: source.inner, edge: source.outer, pattern: source.pattern).mapped { theme.contentFilter.apply(rgb: $0) }
     let glyph = artwork.pattern.flatMap { UniqueGiftGlyph(image: $0) }?.mask
-    guard let background = UniqueGiftBackgroundRenderer.makeImage(geometry: .item(size: NSMakeSize(side, side), giftCenterY: side / 2, cornerRadius: 0), colors: colors, glyph: glyph, scale: scale) else {
+    guard let background = UniqueGiftBackgroundRenderer.makeImage(geometry: .item(size: NSMakeSize(side, side), giftCenterY: side / 2, cornerRadius: 0, patternOnly: patternOnly), colors: colors, glyph: glyph, scale: scale) else {
         return nil
     }
     let pixels = Int(ceil(side * scale))
@@ -346,39 +373,6 @@ private func walletCollectibleCellImage(_ artwork: WalletCollectibleArtwork, sid
     return ctx.makeImage()
 }
 
-private func walletCollectibleRibbonShape() -> CGImage? {
-    return generateImage(NSMakeSize(walletCollectibleRibbonSide, walletCollectibleRibbonSide), rotatedContext: { size, ctx in
-        ctx.clear(CGRect(origin: .zero, size: size))
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: 46.83, y: 24.5))
-        path.addLine(to: CGPoint(x: 23.5, y: 1.17))
-        path.addCurve(to: CGPoint(x: 20.68, y: 0), control1: CGPoint(x: 22.75, y: 0.42), control2: CGPoint(x: 21.73, y: 0))
-        path.addCurve(to: CGPoint(x: 1.55, y: 0.05), control1: CGPoint(x: 19.62, y: 0), control2: CGPoint(x: 2.73, y: 0.05))
-        path.addCurve(to: CGPoint(x: 0.6, y: 2.32), control1: CGPoint(x: 0.36, y: 0.05), control2: CGPoint(x: -0.23, y: 1.4885))
-        path.addLine(to: CGPoint(x: 45.72, y: 47.44))
-        path.addCurve(to: CGPoint(x: 48, y: 46.5), control1: CGPoint(x: 46.56, y: 48.28), control2: CGPoint(x: 48, y: 47.68))
-        path.addCurve(to: CGPoint(x: 48, y: 27.32), control1: CGPoint(x: 48, y: 45.31), control2: CGPoint(x: 48, y: 28.38))
-        path.addCurve(to: CGPoint(x: 46.82, y: 24.5), control1: CGPoint(x: 48, y: 26.26), control2: CGPoint(x: 47.5, y: 25.24))
-        path.closeSubpath()
-        ctx.setFillColor(NSColor.white.cgColor)
-        ctx.addPath(path)
-        ctx.fillPath()
-    })
-}
-
-@available(macOS 10.15, *)
-private func walletCollectibleRibbonText(_ text: String) -> CGImage? {
-    let textNode = TextNode.layoutText(.initialize(string: text, color: .white, font: NSFont.monospacedSystemFont(ofSize: 10, weight: .semibold)), nil, 1, .end, NSMakeSize(.greatestFiniteMagnitude, 20), nil, false, .center)
-    return generateImage(NSMakeSize(walletCollectibleRibbonSide, walletCollectibleRibbonSide), rotatedContext: { size, ctx in
-        ctx.clear(CGRect(origin: .zero, size: size))
-        ctx.translateBy(x: 29, y: 19)
-        ctx.rotate(by: CGFloat.pi / 4)
-        let fit = min(1, 40 / max(textNode.0.size.width, 1))
-        ctx.scaleBy(x: fit, y: fit)
-        textNode.1.draw(NSRect(x: -textNode.0.size.width / 2, y: -textNode.0.size.height / 2, width: textNode.0.size.width, height: textNode.0.size.height), in: ctx, backingScaleFactor: System.backingScale, backgroundColor: .clear)
-    })
-}
-
 @available(macOS 10.15, *)
 private final class WalletCollectibleTileView: View {
     static func cornerRadius(_ side: CGFloat) -> CGFloat {
@@ -389,14 +383,11 @@ private final class WalletCollectibleTileView: View {
     private(set) var collectible: WalletContext.Collectible
     private let mediaView = View()
     private let cellView = ImageView()
+    private var glassView: LiquidGlassView?
     private let modelView = ImageView()
     private let peeledView = ImageView()
     private var peeledKey: String?
-    private let ribbonView = ImageView()
-    private let ribbonTextView = View()
-    private let ribbonTextMask = SimpleLayer()
-    private let ribbonNumberView = ImageView()
-    private var ribbonKey: String?
+    private let ribbonView = GiftRibbonView(frame: GiftRibbonView.cardSize.bounds)
     private let imageView = TransformImageView(frame: .zero)
     private let lottieView = Control(frame: .zero)
     private let imageFetchDisposable = MetaDisposable()
@@ -419,6 +410,43 @@ private final class WalletCollectibleTileView: View {
         }
     }
 
+    var accessibilityOpen: (() -> Void)?
+    var accessibilityMenuItems: (() -> [ContextMenuItem]?)?
+
+    override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return .button
+    }
+
+    override func accessibilityLabel() -> String? {
+        return collectible.name
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        return []
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let accessibilityOpen else {
+            return false
+        }
+        accessibilityOpen()
+        return true
+    }
+
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        let items = accessibilityMenuItems?() ?? []
+        return items.map { item in
+            NSAccessibilityCustomAction(name: item.title, handler: {
+                item.handler?()
+                return true
+            })
+        }
+    }
+
     init(_ collectible: WalletContext.Collectible) {
         self.id = collectible.address
         self.collectible = collectible
@@ -437,6 +465,7 @@ private final class WalletCollectibleTileView: View {
         addSubview(mediaView)
 
         cellView.isEventLess = true
+        cellView.isAccessibilityDecorative = true
         cellView.isHidden = true
         cellView.isAccessibilityDecorative = true
         cellView.layer?.masksToBounds = true
@@ -453,16 +482,7 @@ private final class WalletCollectibleTileView: View {
         peeledView.layer?.opacity = 0
         addSubview(peeledView)
 
-        ribbonView.isEventLess = true
-        ribbonTextView.isEventLess = true
-        ribbonNumberView.isEventLess = true
-        ribbonView.isAccessibilityDecorative = true
-        ribbonNumberView.isAccessibilityDecorative = true
         ribbonView.isHidden = true
-        ribbonTextMask.contentsGravity = .resize
-        ribbonTextView.layer?.mask = ribbonTextMask
-        ribbonTextView.addSubview(ribbonNumberView)
-        ribbonView.addSubview(ribbonTextView)
         addSubview(ribbonView)
 
         setAccessibilityElement(true)
@@ -475,7 +495,7 @@ private final class WalletCollectibleTileView: View {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -525,7 +545,7 @@ private final class WalletCollectibleTileView: View {
                 |> deliverOnMainQueue).start(next: { [weak self] data in
                     guard let self, self.lottieFile?.resource.id == lottieFile.resource.id,
                           data.size <= Int64(5 * 1024 * 1024),
-                          let fileData = try? Data(contentsOf: URL(fileURLWithPath: data.path), options: .mappedIfSafe),
+                          let fileData = data.read(),
                           let contents = walletCollectibleLottieData(fileData) else {
                         return
                     }
@@ -559,17 +579,36 @@ private final class WalletCollectibleTileView: View {
     private func updatePeeled() {
         let side = bounds.width
         let artwork = WalletCollectibleArtworks.shared.current(id)
-        let key = "\(side)|\(artwork.styleSource != nil)|\(artwork.art != nil)|\(artwork.pattern != nil)"
+        let usesGlass = System.liquidGlass && collectible.kind == .gift
+        let key = "\(side)|\(artwork.styleSource != nil)|\(artwork.art != nil)|\(artwork.pattern != nil)|\(usesGlass)"
         guard side > 0, key != peeledKey else {
             return
         }
         peeledKey = key
         let cell = walletCollectibleCellImage(artwork, side: side, silhouette: false, drawModel: false)
+        if usesGlass, cell != nil, let source = artwork.styleSource {
+            let filter = theme.contentFilter
+            let tint = UniqueGiftColors(center: source.inner, edge: source.outer, pattern: source.pattern).mapped { filter.apply(rgb: $0) }.cardGlassTint
+            if let glassView {
+                glassView.customTint = tint
+            } else {
+                let glass = LiquidGlassView(frame: bounds, cornerRadius: WalletCollectibleTileView.cornerRadius(side), hasShadow: false, customTint: tint, retintsInPlace: true)
+                glass.isEventLess = true
+                glass.parksWhenHidden = true
+                glass.isHidden = !isAnimationVisible
+                addSubview(glass, positioned: .below, relativeTo: cellView)
+                glassView = glass
+            }
+        } else {
+            glassView?.removeFromSuperview()
+            glassView = nil
+        }
+        mediaView.isHidden = glassView != nil
         cellView.image = cell
         modelView.image = artwork.art
         modelView.isHidden = cell == nil
         cellView.isHidden = cell == nil
-        peeledView.image = cell == nil ? nil : walletCollectibleCellImage(artwork, side: side, silhouette: true)
+        peeledView.image = cell == nil ? nil : walletCollectibleCellImage(artwork, side: side, silhouette: true, patternOnly: usesGlass)
         applyTakenState()
     }
 
@@ -588,33 +627,17 @@ private final class WalletCollectibleTileView: View {
     private func updateRibbon() {
         let artwork = WalletCollectibleArtworks.shared.current(id)
         guard collectible.kind == .gift, let number = walletCollectibleNumberText(collectible, gift: artwork.gift ?? collectible.nft?.gift) else {
-            ribbonKey = nil
             ribbonView.isHidden = true
             return
         }
         let colors: [NSColor]
         if let source = artwork.styleSource {
-            colors = [walletCollectibleRibbonColor(source.outer, hue: 0.97, saturation: 1.45, brightness: 0.89), walletCollectibleRibbonColor(source.outer, hue: 1.01, saturation: 1.22, brightness: 1.04)]
+            colors = GiftRibbonPalette.collectible(outer: theme.contentFilter.apply(NSColor(rgb: UInt32(bitPattern: source.outer))))
         } else {
-            colors = [NSColor(rgb: 0x34a4fc), NSColor(rgb: 0x6fd3ff)]
-        }
-        let key = number + "|" + colors.map { $0.description }.joined(separator: "|")
-        guard key != ribbonKey else {
-            return
-        }
-        ribbonKey = key
-        guard let background = generateGradientTintedImage(image: walletCollectibleRibbonShape(), colors: colors, direction: .mirroredDiagonal) else {
-            ribbonView.isHidden = true
-            return
+            colors = GiftRibbonPalette.blue(isDark: theme.colors.isDark)
         }
         ribbonView.isHidden = false
-        ribbonView.image = background
-        ribbonView.setFrameSize(NSMakeSize(walletCollectibleRibbonSide, walletCollectibleRibbonSide))
-        ribbonTextView.frame = ribbonView.bounds
-        ribbonTextMask.frame = ribbonTextView.bounds
-        ribbonTextMask.contents = background
-        ribbonNumberView.image = walletCollectibleRibbonText(number)
-        ribbonNumberView.frame = ribbonTextView.bounds
+        ribbonView.update(text: number, colors: colors, direction: .mirroredDiagonal)
         needsLayout = true
     }
 
@@ -632,6 +655,7 @@ private final class WalletCollectibleTileView: View {
             return
         }
         isAnimationVisible = visible
+        glassView?.isHidden = !visible
         if visible {
             playAnimation()
         }
@@ -661,7 +685,9 @@ private final class WalletCollectibleTileView: View {
         CATransaction.setDisableActions(true)
         mediaView.frame = bounds
         mediaView.layer?.cornerRadius = WalletCollectibleTileView.cornerRadius(side)
-        cellView.frame = bounds
+        cellView.frame = bounds.insetBy(dx: 1, dy: 1)
+        glassView?.frame = bounds
+        glassView?.cornerRadius = WalletCollectibleTileView.cornerRadius(side)
         let modelSide = side * WalletCollectablesStage.artShare
         modelView.frame = NSMakeRect((side - modelSide) / 2, (side - modelSide) / 2, modelSide, modelSide)
         cellView.layer?.cornerRadius = WalletCollectibleTileView.cornerRadius(side)
@@ -669,7 +695,7 @@ private final class WalletCollectibleTileView: View {
         peeledView.layer?.cornerRadius = WalletCollectibleTileView.cornerRadius(side)
         imageView.frame = bounds
         lottieView.frame = bounds
-        ribbonView.setFrameOrigin(NSMakePoint(side - walletCollectibleRibbonSide, 0))
+        ribbonView.frame = GiftRibbonView.cardFrame(in: bounds.size)
         CATransaction.commit()
         updatePeeled()
         if sizeChanged {

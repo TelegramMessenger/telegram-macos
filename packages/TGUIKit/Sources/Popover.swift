@@ -53,7 +53,9 @@ open class Popover: NSObject {
     
     var readyDisposable:MetaDisposable = MetaDisposable()
     private let `static`: Bool
-    private let glassShadow = MenuShadowLayer()
+    fileprivate var closeOnMouseExit = true
+
+    private let glassShadow = MenuShadowLayer(radius: 4, opacity: 0.3)
     required public init(controller:ViewController, static: Bool, animationMode: AnimationMode) {
         self.controller = controller
         self.animationMode = animationMode
@@ -211,7 +213,7 @@ open class Popover: NSObject {
                     }
                 }
                 
-                if let strongSelf = self, let controller = controller, let parentView = parentView, (strongSelf.inside() || (control.controlState == .Hover || control.controlState == .Highlight || strongSelf.static) || !control.userInteractionEnabled), control.window != nil, control.visibleRect != NSZeroRect {
+                if let strongSelf = self, let controller = controller, let parentView = parentView, (strongSelf.inside() || (control.controlState == .Hover || control.controlState == .Highlight || strongSelf.static) || !control.userInteractionEnabled || control.wasRecentlyPressedByAccessibility), control.window != nil, control.visibleRect != NSZeroRect {
                     
                     control.isSelected = true
                     
@@ -325,7 +327,7 @@ open class Popover: NSObject {
                         }
                         
                         let nHandler:(Control) -> Void = { [weak strongSelf] control in
-                            if let strongSelf = strongSelf {
+                            if let strongSelf = strongSelf, strongSelf.closeOnMouseExit {
                                 let s = Signal<Void,NoError>.single(Void()) |> delay(0.2, queue: Queue.mainQueue()) |> then(Signal<Void,NoError>.single(Void()) |> delay(0.2, queue: Queue.mainQueue()) |> restart)
                                 
                                 strongSelf.disposable.set(s.start(next: { [weak strongSelf] () in
@@ -527,7 +529,7 @@ public func closeAllPopovers(for window: Window) {
    
 }
 
-public func showPopover(for control:Control, with controller:ViewController, edge:NSRectEdge? = nil, inset:NSPoint = NSZeroPoint, delayBeforeShown: Double = 0.015, static: Bool = false, animationMode: Popover.AnimationMode = .classic) -> Void {
+public func showPopover(for control:Control, with controller:ViewController, edge:NSRectEdge? = nil, inset:NSPoint = NSZeroPoint, delayBeforeShown: Double = 0.015, static: Bool = false, animationMode: Popover.AnimationMode = .classic, closeOnMouseExit: Bool = true) -> Void {
     if let window = control.window as? Window {
         if window.inLiveSwiping {
             return
@@ -538,7 +540,7 @@ public func showPopover(for control:Control, with controller:ViewController, edg
             }
         }
         
-      //  if let event = NSApp.currentEvent, event.type == .gesture {
+      //  if let event = Control.currentInteractionEvent, event.type == .gesture {
         
       //  }
         
@@ -549,6 +551,7 @@ public func showPopover(for control:Control, with controller:ViewController, edg
         controller.popover = (controller.popoverClass as! Popover.Type).init(controller: controller, static: `static`, animationMode: animationMode)
         
         if let popover = controller.popover {
+            popover.closeOnMouseExit = closeOnMouseExit
             popover.show(for: control, edge: edge, inset: inset, delayBeforeShown: delayBeforeShown)
         }
     }

@@ -20,6 +20,10 @@ options="$options -DOPENSSL_FOUND=1"
 options="$options -DOPENSSL_INCLUDE_DIR=${OPENSSL_DIR}/include"
 options="$options -DCMAKE_BUILD_TYPE=Release"
 
+REPOSITORY_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+REPOSITORY_ROOT_PHYSICAL="$(cd "$REPOSITORY_ROOT" && pwd -P)"
+PATH_PREFIX_MAP="-fmacro-prefix-map=$REPOSITORY_ROOT=telegrammacos -fmacro-prefix-map=$REPOSITORY_ROOT_PHYSICAL=telegrammacos -fmacro-prefix-map=$HOME=~"
+
 # Step 1: Generate TDLib source files once
 GEN_DIR="$BUILD_DIR/native-gen"
 mkdir -p "$GEN_DIR"
@@ -36,6 +40,8 @@ pushd "$ARM64_DIR"
 
 cmake "$SOURCE_DIR" \
     -DCMAKE_OSX_ARCHITECTURES=arm64 \
+    -DCMAKE_C_FLAGS="$PATH_PREFIX_MAP" \
+    -DCMAKE_CXX_FLAGS="$PATH_PREFIX_MAP" \
     $options
 
 cmake --build . --target tde2e -j$(sysctl -n hw.ncpu)
@@ -49,6 +55,8 @@ pushd "$X86_64_DIR"
 
 cmake "$SOURCE_DIR" \
     -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+    -DCMAKE_C_FLAGS="$PATH_PREFIX_MAP" \
+    -DCMAKE_CXX_FLAGS="$PATH_PREFIX_MAP" \
     $options
 
 cmake --build . --target tde2e -j$(sysctl -n hw.ncpu)

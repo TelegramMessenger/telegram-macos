@@ -31,11 +31,13 @@ public final class GoldenStarSceneView: View, SCNSceneRendererDelegate, PremiumS
     }
     
     private let tapDelay = MetaDisposable()
+    private let sceneDisposable = MetaDisposable()
     private let appearanceDelay = MetaDisposable()
     
     deinit {
         appearanceDelay.dispose()
         tapDelay.dispose()
+        sceneDisposable.dispose()
     }
 
     public required init(frame: CGRect) {
@@ -59,7 +61,7 @@ public final class GoldenStarSceneView: View, SCNSceneRendererDelegate, PremiumS
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -169,13 +171,12 @@ public final class GoldenStarSceneView: View, SCNSceneRendererDelegate, PremiumS
     }
     
     private func setup() {
-        guard let url = Bundle.main.url(forResource: "star2", withExtension: "scn") else {
-            return
-        }
-        
-        guard let scene = try? SCNScene(url: url, options: nil) else {
-            return
-        }
+        self.sceneDisposable.set(BundledScene.load("star2", apply: { [weak self] scene in
+            self?.apply(scene)
+        }))
+    }
+
+    private func apply(_ scene: SCNScene) {
         
         let colors = [
             NSColor(rgb: 0xe57d02),

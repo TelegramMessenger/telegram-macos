@@ -91,7 +91,7 @@ private final class Auth_AwaitingResetHeaderView : View {
         return self.desc.frame.maxY
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -199,7 +199,7 @@ public final class Auth_AwaitingResetView: View {
         self.takeReset?()
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     public func update(locked: Bool, protectedUntil: Int32?, number: String?, takeReset:@escaping()->Void) {

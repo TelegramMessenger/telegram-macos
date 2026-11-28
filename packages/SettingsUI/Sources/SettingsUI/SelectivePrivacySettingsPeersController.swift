@@ -16,6 +16,7 @@ import LocalAnimations
 import AvatarUI
 import ShortPeerRow
 import AppAnalytics
+import HiddenChats
 
 
 private final class SelectivePrivacyPeersControllerArguments {
@@ -226,7 +227,9 @@ open class SelectivePrivacySettingsPeersController<Context: AccountContextProtoc
         let context = self.context
         let title = self.title
         self.setCenterTitle(title)
-        var initialPeers = Array(self.initialPeers.values)
+        let hiddenVisibility = HiddenChatsContext.context(for: context.account).current
+        let hiddenExceptions = self.initialPeers.filter { !hiddenVisibility.allowsActivity(from: $0.key) }
+        var initialPeers = Array(self.initialPeers.values).filter { hiddenVisibility.allowsActivity(from: $0.peer.id) }
         
         if let premiumUsers, premiumUsers {
             let premium = TelegramFilterCategory(category: .premiumUsers)
@@ -279,7 +282,7 @@ open class SelectivePrivacySettingsPeersController<Context: AccountContextProtoc
                     for peer in updatedPeers {
                         updatedPeerDict[peer.peer.id] = peer
                     }
-                    updated(updatedPeerDict)
+                    updated(updatedPeerDict.merging(hiddenExceptions, uniquingKeysWith: { current, _ in current }))
 
                     return .complete()
             }
@@ -325,7 +328,7 @@ open class SelectivePrivacySettingsPeersController<Context: AccountContextProtoc
                         for peer in updatedPeers {
                             updatedPeerDict[peer.peer.id] = peer
                         }
-                        updated(updatedPeerDict)
+                        updated(updatedPeerDict.merging(hiddenExceptions, uniquingKeysWith: { current, _ in current }))
                         return .complete()
                 }
 

@@ -192,7 +192,7 @@ private enum ChannelAdminEntry: TableItemListNodeEntry {
                 case let .sub(type, _):
                     arguments.toggleIsOptionExpanded(type)
                 }
-            }, enabled: enabled, switchAppearance: SwitchViewAppearance(backgroundColor: theme.colors.background, stateOnColor: enabled ? theme.colors.accent : theme.colors.accent.withAlphaComponent(0.6), stateOffColor: enabled ? theme.colors.redUI : theme.colors.redUI.withAlphaComponent(0.6), disabledColor: .grayBackground, borderColor: .clear), disabledAction: {
+            }, enabled: enabled, switchAppearance: SwitchViewAppearance(backgroundColor: theme.colors.background, stateOnColor: enabled ? theme.colors.accent : theme.colors.accent.withAlphaComponent(0.6), stateOffColor: enabled ? theme.colors.redUI : theme.colors.redUI.withAlphaComponent(0.6), disabledColor: theme.colors.grayText.withMultipliedAlpha(0.6), borderColor: .clear), disabledAction: {
                 arguments.cantEditError()
             }, switchAction: {
                 arguments.toggleRight(right, flags, !value)
@@ -217,12 +217,14 @@ private enum ChannelAdminEntry: TableItemListNodeEntry {
         case let .roleHeader(_, viewType):
             return GeneralTextRowItem(initialSize, stableId: stableId, text: strings().channelAdminRoleHeader, viewType: viewType)
         case let .role(_, text, placeholder, viewType):
-            return InputDataRowItem(initialSize, stableId: stableId, mode: .plain, error: nil, viewType: viewType, currentText: text, placeholder: nil, inputPlaceholder: placeholder, filter: { text in
+            let item = InputDataRowItem(initialSize, stableId: stableId, mode: .plain, error: nil, viewType: viewType, currentText: text, placeholder: nil, inputPlaceholder: placeholder, filter: { text in
                 let filtered = text.filter { character -> Bool in
                     return !String(character).containsOnlyEmoji
                 }
                 return filtered
             }, updated: arguments.updateRank, limit: 16)
+            item.accessibilityName = strings().channelAdminRoleHeader
+            return item
         case let .roleDesc(_, viewType):
             return GeneralTextRowItem(initialSize, stableId: stableId, text: "", viewType: viewType)
         case let .description(_, _, name, viewType):

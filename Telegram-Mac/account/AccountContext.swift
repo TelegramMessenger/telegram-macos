@@ -10,12 +10,16 @@ import ThemeSettings
 import Reactions
 import FetchManager
 #if !SHARE
+import TelegramMediaUtils
 import InAppPurchaseManager
 import CurrencyFormat
 import WalletContext
 import HTMLBubbles
 #endif
 import ApiCredentials
+#if !SHARE
+import HiddenChats
+#endif
 
 
 #if !SHARE
@@ -233,10 +237,33 @@ final class AccountContext {
     let starsContext: StarsContext
     let tonContext: StarsContext
     private let walletContextStorage: Any?
+    private let walletAvailabilityRefresh = MetaDisposable()
+    private var isRefreshingWalletAvailability = false
     @available(macOS 10.15, *)
     var walletContext: WalletContext? {
         return walletContextStorage as? WalletContext
     }
+    @available(macOS 10.15, *)
+    func withWalletAvailability(_ completion: @escaping (Bool) -> Void) {
+        guard !self.isRefreshingWalletAvailability else {
+            return
+        }
+        if WalletConfiguration.with(appConfiguration: self.appConfiguration).isAvailable {
+            completion(true)
+            return
+        }
+        self.isRefreshingWalletAvailability = true
+        let refresh = self.engine.accountData.refreshedAppConfiguration()
+        |> map(Optional.init)
+        |> timeout(5.0, queue: .mainQueue(), alternate: .single(nil))
+        |> deliverOnMainQueue
+        self.walletAvailabilityRefresh.set(refresh.start(next: { [weak self] configuration in
+            guard let self else { return }
+            self.isRefreshingWalletAvailability = false
+            completion(WalletConfiguration.with(appConfiguration: configuration ?? self.appConfiguration).isAvailable)
+        }))
+    }
+
     lazy var giftAuctionsManager: GiftAuctionsManager = GiftAuctionsManager(account: self.account)
     let starsSubscriptionsContext: StarsSubscriptionsContext
     let captureExclusionManager = CaptureExclusionManager()
@@ -372,7 +399,22 @@ final class AccountContext {
     private var _recentlyPeerUsed:[PeerId] = []
     private let _recentlyUserPeerIds = ValuePromise<[PeerId]>([])
     var recentlyUserPeerIds:Signal<[PeerId], NoError> {
+        #if !SHARE
+        return combineLatest(_recentlyUserPeerIds.get(), HiddenChatsContext.context(for: self.account).visibility) |> map { peerIds, visibility in
+            return peerIds.filter { visibility.isVisible($0) }
+        }
+        #else
         return _recentlyUserPeerIds.get()
+        #endif
+    }
+
+    var visibleRecentlyPeerUsed: [PeerId] {
+        #if !SHARE
+        let visibility = HiddenChatsContext.context(for: self.account).current
+        return self.recentlyPeerUsed.filter { visibility.isVisible($0) }
+        #else
+        return self.recentlyPeerUsed
+        #endif
     }
     
     private(set) var recentlyPeerUsed:[PeerId] {
@@ -539,6 +581,7 @@ final class AccountContext {
         self.account = account
         self.window = window
         self.engine = TelegramEngine(account: account)
+        self.engine.feed.resumeEventReporting()
         self.isSupport = isSupport
         self.isExternal = isExternal
         #if !SHARE
@@ -1084,6 +1127,7 @@ final class AccountContext {
         NotificationCenter.default.removeObserver(self)
         #if !SHARE
       //  self.walletPasscodeTimeoutContext.clear()
+        self.walletAvailabilityRefresh.dispose()
         self.networkStatusManager.cleanup()
         self.diceCache.cleanup()
         _chatThemes.set(.single([]))
@@ -1269,13 +1313,22 @@ final class AccountContext {
             }
             let select = selectModalPeers(window: window, context: self, title: strings().composeSelectSecretChat, limit: 1, confirmation: confirmationImpl)
             
-            let create = select |> map { $0.first! } |> castError(CreateSecretChatError.self) |> mapToSignal { peerId in
+            let authorized = select |> mapToSignal { peerIds -> Signal<PeerId, NoError> in
+                guard let peerId = peerIds.first else { return .complete() }
+                return confirmLockdownChatSignal(context: self, peerId: peerId, scope: .extended) |> mapToSignal { confirmed in
+                    confirmed ? .single(peerId) : .complete()
+                }
+            }
+            let create = authorized |> castError(CreateSecretChatError.self) |> mapToSignal { peerId in
                 return engine.peers.createSecretChat(peerId: peerId)
             } |> deliverOnMainQueue
             
             _ = create.start(next: { [weak self] peerId in
                 guard let `self` = self else {return}
-                self.bindings.rootNavigation().push(ChatController(context: self, chatLocation: .peer(peerId)))
+                confirmLockdownChat(context: self, peerId: peerId, scope: .extended) { [weak self] in
+                    guard let self else { return }
+                    self.bindings.rootNavigation().push(ChatController(context: self, chatLocation: .peer(peerId)))
+                }
             }, error: { [weak self] error in
                 guard let context = self else {
                     return
@@ -1383,7 +1436,7 @@ func downloadAndApplyCloudTheme(context: AccountContext, theme cloudTheme: Teleg
 
             let dataDisposable = resourceData.start(next: { data in
                 
-                if let palette = importPalette(data.path) {
+                if let palette = data.read().flatMap({ String(data: $0, encoding: .utf8) }).flatMap({ importPalette(contents: $0) }) {
                     var wallpaper: Signal<TelegramWallpaper?, GetWallpaperError>? = nil
                     var newSettings: WallpaperSettings = WallpaperSettings()
                     #if !SHARE
@@ -1423,6 +1476,12 @@ func downloadAndApplyCloudTheme(context: AccountContext, theme cloudTheme: Teleg
                                     }
                                 }
                                 newSettings = settings
+                            case let .gradient(_, colors, settings):
+                                if theme.wallpaper.wallpaper == theme.wallpaper.associated?.wallpaper || install {
+                                    let values = colors.map { $0.rgb }
+                                    wallpaper = .single(.gradient(TelegramWallpaper.Gradient(id: nil, colors: values, settings: WallpaperSettings(colors: values, rotation: settings.rotation))))
+                                    newSettings = WallpaperSettings(colors: values, rotation: settings.rotation)
+                                }
                             default:
                                 break
                             }

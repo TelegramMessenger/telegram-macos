@@ -31,6 +31,8 @@ public struct PollResultsHooks {
     public let openPeerInfo: (any AccountContextProtocol, PeerId) -> Void
     public let makeStickersPicker: (any AccountContextProtocol, PeerId, any NewPollChatInteraction, @escaping (TelegramMediaFile) -> Void) -> ViewController
     public let generateMedia: (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>
+    public var agentRewrite: ((PeerId, String) -> Signal<String, NoError>?)? = nil
+    public var agentGlow: ((CALayer, NSRect, CGFloat) -> () -> Void)? = nil
 
     public init(openPeerInfo: @escaping (any AccountContextProtocol, PeerId) -> Void,
                 makeStickersPicker: @escaping (any AccountContextProtocol, PeerId, any NewPollChatInteraction, @escaping (TelegramMediaFile) -> Void) -> ViewController,

@@ -128,7 +128,7 @@ final class BoostFeatureRowItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     override var accessibilityIncludesChildren: Bool {
@@ -152,7 +152,7 @@ private final class BoostFeatureRowView: GeneralRowView {
         textView.isSelectable = false
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     override var backdorColor: NSColor {
@@ -194,7 +194,7 @@ final class BoostPerkLevelHeaderItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     override var accessibilityIncludesChildren: Bool {
@@ -224,7 +224,7 @@ private final class BoostPerkLevelHeaderView: GeneralRowView {
         textView.isSelectable = false
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

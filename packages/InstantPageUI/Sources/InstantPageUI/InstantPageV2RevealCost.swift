@@ -3,6 +3,56 @@ import Cocoa
 public struct InstantPageV2RevealCostMap {
     public let total: Int
     fileprivate let topLevelEntries: [Entry]
+    public let draftSegments: [DraftSegment]
+    private let itemSegments: [Int]
+
+    public enum DraftSegmentKey: Hashable {
+        case group(id: String, occurrence: Int)
+        case anonymousGroup(Int)
+        case ungrouped(Int)
+    }
+
+    public struct DraftSegment {
+        public let key: DraftSegmentKey
+        public let cost: Int
+        public let noAnimate: Bool
+        fileprivate let start: Int
+    }
+
+    fileprivate init(total: Int, topLevelEntries: [Entry], draftSegments: [DraftSegment] = [], itemSegments: [Int] = []) {
+        self.total = total
+        self.topLevelEntries = topLevelEntries
+        self.draftSegments = draftSegments
+        self.itemSegments = itemSegments
+    }
+
+    public func isImmediateDraftItem(at index: Int) -> Bool {
+        return self.itemSegments.indices.contains(index) && self.draftSegments[self.itemSegments[index]].noAnimate
+    }
+
+    public func immediateDraftVisibilityChanged(from previous: [DraftSegmentKey: Int], to current: [DraftSegmentKey: Int]) -> Bool {
+        let before = self.firstUnfinishedDraftSegment(previous)
+        let after = self.firstUnfinishedDraftSegment(current)
+        return self.draftSegments[min(before, after) ..< max(before, after)].contains(where: \.noAnimate)
+    }
+
+    private func firstUnfinishedDraftSegment(_ draftCursors: [DraftSegmentKey: Int]) -> Int {
+        return self.draftSegments.firstIndex {
+            !$0.noAnimate && draftCursors[$0.key, default: 0] < $0.cost
+        } ?? self.draftSegments.count
+    }
+
+    private func itemCursor(at index: Int, revealedCount: Int, draftCursors: [DraftSegmentKey: Int], firstUnfinishedSegment: Int) -> Int? {
+        guard index < self.itemSegments.count else {
+            return revealedCount
+        }
+        let segmentIndex = self.itemSegments[index]
+        let segment = self.draftSegments[segmentIndex]
+        if segment.noAnimate {
+            return segmentIndex < firstUnfinishedSegment ? Int.max : nil
+        }
+        return segment.start + min(segment.cost, draftCursors[segment.key, default: 0])
+    }
 }
 
 extension InstantPageV2RevealCostMap {
@@ -12,6 +62,14 @@ extension InstantPageV2RevealCostMap {
         case details(start: Int, end: Int, body: InstantPageV2RevealCostMap?)
         case codeBlock(start: Int, end: Int)
         case table(start: Int, end: Int, rows: [TableRow], title: InstantPageV2RevealCostMap?)
+
+        var start: Int {
+            switch self {
+            case let .text(start, _), let .nonText(start, _), let .details(start, _, _),
+                 let .codeBlock(start, _), let .table(start, _, _, _):
+                return start
+            }
+        }
     }
 
     fileprivate struct TableRow {
@@ -83,13 +141,49 @@ extension InstantPageV2Layout {
     public func computeRevealCostMap() -> InstantPageV2RevealCostMap {
         var cursor = 0
         let entries = computeEntries(items: self.items, cursor: &cursor)
-        return InstantPageV2RevealCostMap(total: cursor, topLevelEntries: entries)
+        guard !self.draftGroupItems.isEmpty else {
+            return InstantPageV2RevealCostMap(total: cursor, topLevelEntries: entries)
+        }
+
+        var segments: [InstantPageV2RevealCostMap.DraftSegment] = []
+        var itemSegments: [Int] = []
+        var idOccurrences: [String: Int] = [:]
+        var anonymousCount = 0
+        var ungroupedCount = 0
+
+        func append(_ range: Range<Int>, key: InstantPageV2RevealCostMap.DraftSegmentKey, noAnimate: Bool = false) {
+            let start = entries[range.lowerBound].start
+            let end = range.upperBound < entries.count ? entries[range.upperBound].start : cursor
+            itemSegments.append(contentsOf: repeatElement(segments.count, count: range.count))
+            segments.append(.init(key: key, cost: end - start, noAnimate: noAnimate, start: start))
+        }
+
+        for (group, range) in self.draftGroupItems {
+            if range.lowerBound > itemSegments.count {
+                append(itemSegments.count ..< range.lowerBound, key: .ungrouped(ungroupedCount))
+                ungroupedCount += 1
+            }
+            let key: InstantPageV2RevealCostMap.DraftSegmentKey
+            if let id = group.id {
+                let occurrence = idOccurrences[id, default: 0]
+                key = .group(id: id, occurrence: occurrence)
+                idOccurrences[id] = occurrence + 1
+            } else {
+                key = .anonymousGroup(anonymousCount)
+                anonymousCount += 1
+            }
+            append(range, key: key, noAnimate: group.noAnimate)
+        }
+        if itemSegments.count < entries.count {
+            append(itemSegments.count ..< entries.count, key: .ungrouped(ungroupedCount))
+        }
+        return InstantPageV2RevealCostMap(total: cursor, topLevelEntries: entries, draftSegments: segments, itemSegments: itemSegments)
     }
 }
 
 extension InstantPageV2RevealCostMap {
-    public func revealedContentSize(revealedCount: Int, layout: InstantPageV2Layout) -> CGSize {
-        let bounds = computeRevealedBounds(items: layout.items, entries: self.topLevelEntries, revealedCount: revealedCount)
+    public func revealedContentSize(revealedCount: Int, layout: InstantPageV2Layout, draftCursors: [DraftSegmentKey: Int] = [:]) -> CGSize {
+        let bounds = self.revealedBounds(revealedCount: revealedCount, layout: layout, draftCursors: draftCursors)
         if bounds.maxY <= 0.0 {
             return CGSize(width: 0.0, height: 0.0)
         }
@@ -99,18 +193,36 @@ extension InstantPageV2RevealCostMap {
         return CGSize(width: width, height: bounds.maxY + closingPad)
     }
 
-    public func revealedItemsMaxY(revealedCount: Int, layout: InstantPageV2Layout) -> CGFloat {
-        let bounds = computeRevealedBounds(items: layout.items, entries: self.topLevelEntries, revealedCount: revealedCount)
+    public func revealedItemsMaxY(revealedCount: Int, layout: InstantPageV2Layout, draftCursors: [DraftSegmentKey: Int] = [:]) -> CGFloat {
+        let bounds = self.revealedBounds(revealedCount: revealedCount, layout: layout, draftCursors: draftCursors)
         return max(0.0, bounds.maxY)
+    }
+
+    public func isRevealed(itemIndex: Int, revealedCount: Int, draftCursors: [DraftSegmentKey: Int]) -> Bool {
+        guard itemIndex < self.topLevelEntries.count, case let .nonText(_, end) = self.topLevelEntries[itemIndex] else {
+            return false
+        }
+        let firstUnfinished = self.firstUnfinishedDraftSegment(draftCursors)
+        guard let cursor = self.itemCursor(at: itemIndex, revealedCount: revealedCount, draftCursors: draftCursors, firstUnfinishedSegment: firstUnfinished) else {
+            return false
+        }
+        return cursor >= end
+    }
+
+    private func revealedBounds(revealedCount: Int, layout: InstantPageV2Layout, draftCursors: [DraftSegmentKey: Int]) -> CGRect {
+        let firstUnfinished = self.firstUnfinishedDraftSegment(draftCursors)
+        return computeRevealedBounds(items: layout.items, entries: self.topLevelEntries) { index in
+            self.itemCursor(at: index, revealedCount: revealedCount, draftCursors: draftCursors, firstUnfinishedSegment: firstUnfinished)
+        }
     }
 }
 
-private func computeRevealedBounds(items: [InstantPageV2LaidOutItem], entries: [InstantPageV2RevealCostMap.Entry], revealedCount: Int) -> CGRect {
+private func computeRevealedBounds(items: [InstantPageV2LaidOutItem], entries: [InstantPageV2RevealCostMap.Entry], cursor: (Int) -> Int?) -> CGRect {
     var bounds: CGRect = .zero
     var initialized = false
     let n = min(items.count, entries.count)
     for i in 0 ..< n {
-        guard let extent = revealedExtent(entry: entries[i], item: items[i], revealedCount: revealedCount) else {
+        guard let count = cursor(i), let extent = revealedExtent(entry: entries[i], item: items[i], revealedCount: count) else {
             continue
         }
         if initialized {
@@ -124,6 +236,7 @@ private func computeRevealedBounds(items: [InstantPageV2LaidOutItem], entries: [
 }
 
 private func revealedExtent(entry: InstantPageV2RevealCostMap.Entry, item: InstantPageV2LaidOutItem, revealedCount: Int) -> CGRect? {
+    if revealedCount == Int.max { return item.frame }
     if case let .text(textItem) = item, textItem.isThinking {
         if case let .text(start, _) = entry {
             return revealedCount >= start ? item.frame : nil
@@ -156,9 +269,8 @@ private func revealedExtent(entry: InstantPageV2RevealCostMap.Entry, item: Insta
             if let body, let innerLayout = detailsItem.innerLayout, detailsItem.isExpanded {
                 let bodyBounds = computeRevealedBounds(
                     items: innerLayout.items,
-                    entries: body.topLevelEntries,
-                    revealedCount: revealedCount
-                )
+                    entries: body.topLevelEntries
+                ) { _ in revealedCount }
                 if !bodyBounds.isEmpty {
                     bounds = bounds.union(bodyBounds.offsetBy(
                         dx: detailsItem.frame.minX,
@@ -311,7 +423,7 @@ public enum InstantPageV2ItemReveal {
     case full
     case hidden
     case clipText(charCount: Int)
-    case details(titleCharacterCount: Int, body: InstantPageV2RevealCostMap?, isVisible: Bool)
+    case details(titleCharacterCount: Int, body: InstantPageV2RevealCostMap?, cursor: Int, isVisible: Bool)
     case table(InstantPageV2TableReveal)
 }
 
@@ -327,13 +439,18 @@ public struct InstantPageV2CellFrameKey: Hashable {
 }
 
 extension InstantPageV2RevealCostMap {
-    public func resolvedReveal(revealedCount: Int, layout: InstantPageV2Layout) -> [InstantPageV2ItemReveal] {
+    public func resolvedReveal(revealedCount: Int, layout: InstantPageV2Layout, draftCursors: [DraftSegmentKey: Int] = [:]) -> [InstantPageV2ItemReveal] {
         let entries = self.topLevelEntries
         let n = min(entries.count, layout.items.count)
         var result: [InstantPageV2ItemReveal] = []
         result.reserveCapacity(layout.items.count)
+        let firstUnfinished = self.firstUnfinishedDraftSegment(draftCursors)
         for i in 0 ..< n {
-            result.append(resolveEntry(entries[i], item: layout.items[i], revealedCount: revealedCount))
+            if let cursor = self.itemCursor(at: i, revealedCount: revealedCount, draftCursors: draftCursors, firstUnfinishedSegment: firstUnfinished) {
+                result.append(resolveEntry(entries[i], item: layout.items[i], revealedCount: cursor))
+            } else {
+                result.append(.hidden)
+            }
         }
         if layout.items.count > n {
             for _ in n ..< layout.items.count {
@@ -345,6 +462,7 @@ extension InstantPageV2RevealCostMap {
 }
 
 private func resolveEntry(_ entry: InstantPageV2RevealCostMap.Entry, item: InstantPageV2LaidOutItem, revealedCount: Int) -> InstantPageV2ItemReveal {
+    if revealedCount == Int.max { return .full }
     if case let .text(textItem) = item, textItem.isThinking {
         if case let .text(start, _) = entry {
             return revealedCount >= start ? .full : .hidden
@@ -379,6 +497,7 @@ private func resolveEntry(_ entry: InstantPageV2RevealCostMap.Entry, item: Insta
         return .details(
             titleCharacterCount: charCount,
             body: body,
+            cursor: revealedCount,
             isVisible: revealedCount > start
         )
     case let .table(start, end, rows, title):

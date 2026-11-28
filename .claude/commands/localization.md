@@ -104,9 +104,7 @@ text = strings().starGiftOfferViewAcceptedOffer(amount.fullyFormatted, authorNam
 After updating Localizable.strings, execute:
 
 ```bash
-swiftgen strings -p ./tools/strings.stencil \
-  --output ./packages/Localization/Sources/Localization/Localizable.swift \
-  ./Telegram-Mac/en.lproj/Localizable.strings
+bash tools/swiftgen.sh
 ```
 
 Report the command output.

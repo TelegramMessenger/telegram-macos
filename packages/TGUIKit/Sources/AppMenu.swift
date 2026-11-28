@@ -2,6 +2,16 @@ import SwiftSignalKit
 import AppKit
 import ColorPalette
 public final class AppMenu {
+    @available(macOS 26.0, *)
+    public static func makeGlassBackdrop(cornerRadius: CGFloat = 12) -> NSGlassEffectView {
+        let glass = NSGlassEffectView(frame: .zero)
+        glass.style = .regular
+        glass.cornerRadius = cornerRadius
+        glass.tintColor = nil
+        glass.wantsLayer = true
+        return glass
+    }
+
     
     public enum ItemMode {
         case normal
@@ -36,6 +46,12 @@ public final class AppMenu {
         }
         public var backgroundColor: NSColor {
             return colors.background.withAlphaComponent(0.7)
+        }
+        public func backdropColor(nativeGlass: Bool, blur: Bool) -> NSColor {
+            if nativeGlass || (blur && colors.isDark) {
+                return colors.background.withAlphaComponent(0.35)
+            }
+            return blur ? .menuFallbackVeil(isDark: false) : colors.background
         }
         public var destructColor: NSColor {
             return colors.redUI

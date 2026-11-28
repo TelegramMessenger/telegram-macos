@@ -288,6 +288,31 @@ func walletSendFeeDisplay(_ state: WalletSendState) -> WalletSendFeeDisplay? {
 }
 
 @available(macOS 10.15, *)
+enum WalletSendDismissAction: Equatable {
+    case close
+    case confirm
+    case cancelSendingAndClose
+}
+
+@available(macOS 10.15, *)
+func walletSendDismissAction(_ state: WalletSendState, closesWithoutConfirmation: Bool, hasInput: Bool) -> WalletSendDismissAction {
+    if closesWithoutConfirmation {
+        return .close
+    }
+    if state.isSending {
+        return .cancelSendingAndClose
+    }
+    return hasInput ? .confirm : .close
+}
+
+@available(macOS 10.15, *)
+func walletSendStateForRestoreRetry(_ state: WalletSendState) -> WalletSendState {
+    var state = state
+    state.isResolvingSigningAccess = false
+    return state
+}
+
+@available(macOS 10.15, *)
 func walletCanSend(_ state: WalletSendState) -> Bool {
     guard state.amount > 0, !state.isResolvingSigningAccess, !state.isSending else {
         return false
@@ -329,7 +354,7 @@ private final class WalletSendFundsStatusRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        let warning = warningLayout.attributedString.string
+        let warning = TGUIKitAccessibility.spokenText(warningLayout.attributedString)
         if !warning.isEmpty {
             return warning
         }
@@ -359,7 +384,7 @@ private final class WalletSendFundsStatusRowView: GeneralRowView {
         }, for: .Click)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -429,12 +454,12 @@ private final class WalletSendFeesRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return display == nil ? nil : titleLayout.attributedString.string
+        return display == nil ? nil : TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
         if let valueLayout {
-            return valueLayout.attributedString.string
+            return TGUIKitAccessibility.spokenText(valueLayout.attributedString)
         }
         return display == .loading ? strings().voiceOverCommonLoading : nil
     }
@@ -466,7 +491,7 @@ private final class WalletSendFeesRowView: GeneralRowView {
         }
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -543,7 +568,7 @@ private final class WalletSendCommentRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        let text = textLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(textLayout.attributedString)
         return text.isEmpty ? nil : text
     }
 
@@ -580,7 +605,7 @@ private final class WalletSendCommentRowView: GeneralRowView {
         addSubview(control)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -594,7 +619,7 @@ private final class WalletSendCommentRowView: GeneralRowView {
             return
         }
         textView.update(item.textLayout)
-        control.setAccessibilityLabel(item.textLayout.attributedString.string)
+        control.setAccessibilityLabel(TGUIKitAccessibility.spokenText(item.textLayout.attributedString))
         needsLayout = true
     }
 
@@ -858,16 +883,16 @@ func walletTransferSuccessText(isCollectible: Bool, recipient: String) -> String
 private var walletDetachedSubmissions: [String: Disposable] = [:]
 
 @available(macOS 10.15, *)
-public func submitWalletTransferDetached(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: Window, recipientName: String?, recipientPeerId: PeerId? = nil, session: PasscodeSession? = nil, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}) {
-    submitWalletTransferDetached(context: context, environment: environment, walletContext: walletContext, prepared: prepared, window: window, recipientName: recipientName, recipientPeerId: recipientPeerId, session: session, submitted: submitted, failed: failed, analyticsContext: Analytics.shared.unresolvedContext())
+public func submitWalletTransferDetached(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: Window, recipientName: String?, recipientPeerId: PeerId? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}) {
+    submitWalletTransferDetached(context: context, environment: environment, walletContext: walletContext, prepared: prepared, window: window, recipientName: recipientName, recipientPeerId: recipientPeerId, session: session, showTransferSuccess: showTransferSuccess, submitted: submitted, failed: failed, analyticsContext: Analytics.shared.unresolvedContext())
 }
 
 @available(macOS 10.15, *)
-public func submitWalletTransferDetached(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: Window, recipientName: String?, recipientPeerId: PeerId? = nil, session: PasscodeSession? = nil, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}, analyticsContext: AnalyticsContext) {
+public func submitWalletTransferDetached(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: Window, recipientName: String?, recipientPeerId: PeerId? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}, analyticsContext: AnalyticsContext) {
     let analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: recipientPeerId ?? context.peerId, inherited: analyticsContext)
     let presentation = analyticsContext.beginPresentation()
     defer { withExtendedLifetime(presentation) {} }
-    runWalletTransferDetached(environment: environment, analyticsContext: analyticsContext, walletContext: walletContext, transferId: prepared.id, recipientAddress: prepared.recipient, isCollectible: prepared.collectible != nil, window: window, recipientName: recipientName, recipientPeerId: recipientPeerId, hasObservedTransfer: false, submission: walletContext.submitTransfer(prepared, recipientPeerId: recipientPeerId, session: session), submitted: submitted, failed: { error in
+    runWalletTransferDetached(environment: environment, analyticsContext: analyticsContext, walletContext: walletContext, transferId: prepared.id, recipientAddress: prepared.recipient, isCollectible: prepared.collectible != nil, window: window, recipientName: recipientName, recipientPeerId: recipientPeerId, hasObservedTransfer: false, showTransferSuccess: showTransferSuccess, submission: walletContext.submitTransfer(prepared, recipientPeerId: recipientPeerId, session: session), submitted: submitted, failed: { error in
         session?.invalidate()
         presentWalletAuthorizationError(environment: environment, error, window: window, fallbackTitle: strings().walletSendControllerTransferFailedTitle, fallbackText: strings().walletSendControllerSendFailedInfo)
         failed()
@@ -930,7 +955,7 @@ func submitWalletPeerTransferDetached(environment: WalletUIEnvironment, walletCo
 }
 
 @available(macOS 10.15, *)
-private func runWalletTransferDetached(environment: WalletUIEnvironment, analyticsContext: AnalyticsContext, walletContext: WalletContext, transferId: String, recipientAddress: String, isCollectible: Bool, window: Window, recipientName: String?, recipientPeerId: PeerId?, hasObservedTransfer: Bool, submission submissionSignal: Signal<WalletContext.PendingTransfer, WalletContext.WalletError>, submitted: @escaping () -> Void, failed: @escaping (WalletContext.WalletError) -> Void, completed: @escaping () -> Void) {
+private func runWalletTransferDetached(environment: WalletUIEnvironment, analyticsContext: AnalyticsContext, walletContext: WalletContext, transferId: String, recipientAddress: String, isCollectible: Bool, window: Window, recipientName: String?, recipientPeerId: PeerId?, hasObservedTransfer: Bool, showTransferSuccess: Bool = true, submission submissionSignal: Signal<WalletContext.PendingTransfer, WalletContext.WalletError>, submitted: @escaping () -> Void, failed: @escaping (WalletContext.WalletError) -> Void, completed: @escaping () -> Void) {
     let presentation = analyticsContext.beginPresentation()
     defer { withExtendedLifetime(presentation) {} }
     let key = transferId
@@ -969,7 +994,7 @@ private func runWalletTransferDetached(environment: WalletUIEnvironment, analyti
             return
         }
         dismissSubmissionUnknown()
-        guard let text = walletTransferSuccessText(isCollectible: isCollectible, recipient: recipient) else {
+        guard showTransferSuccess, let text = walletTransferSuccessText(isCollectible: isCollectible, recipient: recipient) else {
             return
         }
         if let recipientPeerId {
@@ -1602,7 +1627,10 @@ func makeWalletSendController(context: any AccountContextProtocol, environment: 
             let restorationPresentation = analyticsContext.beginPresentation()
             let restoration = walletRestoreSigningAccess(context: context, environment: environment, window: targetWindow, walletContext: walletContext, authorization: restoreAuthorization, retry: {
                 let delivery = analyticsContext.beginPresentation()
-                withExtendedLifetime(delivery) { submitImpl?() }
+                withExtendedLifetime(delivery) {
+                    updateState { walletSendStateForRestoreRetry($0) }
+                    submitImpl?()
+                }
             }, next: {
                 let delivery = analyticsContext.beginPresentation()
                 withExtendedLifetime(delivery) {
@@ -1780,9 +1808,22 @@ func makeWalletSendController(context: any AccountContextProtocol, environment: 
 
     let requestDismiss: (@escaping () -> Void) -> Void = { completion in
         let state = stateValue.with { $0 }
-        guard !closesWithoutConfirmation, state.amount > 0 || amountRowView()?.hasInputText == true || state.comment?.isEmpty == false else {
+        let hasInput = state.amount > 0 || amountRowView()?.hasInputText == true || state.comment?.isEmpty == false
+        switch walletSendDismissAction(state, closesWithoutConfirmation: closesWithoutConfirmation, hasInput: hasInput) {
+        case .close:
             completion()
             return
+        case .cancelSendingAndClose:
+            sendDisposable.set(nil)
+            updateState { current in
+                var current = current
+                current.isSending = false
+                return current
+            }
+            completion()
+            return
+        case .confirm:
+            break
         }
         let targetWindow = window
         let restoresFocus = amountRowView().map { targetWindow.firstResponder === $0.firstResponder } ?? false

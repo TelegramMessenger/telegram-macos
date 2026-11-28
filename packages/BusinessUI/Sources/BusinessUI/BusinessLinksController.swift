@@ -37,7 +37,7 @@ private var linkIcon: CGImage {
         ctx.clear(size.bounds)
         ctx.setFillColor(theme.colors.accent.cgColor)
         ctx.fillEllipse(in: size.bounds)
-        let image = TelegramThemeHooks.shared.image(.iconExportedInvitationLink).precomposed(.white)
+        let image = TelegramThemeHooks.shared.image(.iconExportedInvitationLink).precomposed(theme.colors.underSelectedColor)
         ctx.draw(image, in: size.bounds.focus(image.backingSize))
     })!
 }
@@ -101,11 +101,11 @@ private final class LinkRowItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return nameLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(nameLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
-        return textLayout.attributedString.string + ", " + clicksLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString) + ", " + TGUIKitAccessibility.spokenText(clicksLayout.attributedString)
     }
 
     override var accessibilityRole: NSAccessibility.Role? {
@@ -170,7 +170,7 @@ private final class LinkRowView: GeneralContainableRowView {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

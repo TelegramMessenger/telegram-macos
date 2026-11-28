@@ -24,6 +24,7 @@ import LocalAnimations
 import MessageTextUtils
 import PremiumUI
 import StarsUI
+import HiddenChats
 
 @available(macOS 10.15, *)
 func showWalletSendMoney(chatInteraction: ChatInteraction, user: TelegramUser, flyIntoChat: Bool, morphSource: (() -> NSView?)? = nil) {
@@ -66,6 +67,10 @@ func showWalletSendMoney(chatInteraction: ChatInteraction, recipient: ChatWallet
 }
 
 public final class ChatInputAttachButton: View, MorphHoldObserving {
+    private var chatTheme: TelegramPresentationTheme?
+    private var theme: TelegramPresentationTheme {
+        return chatInputResolvedTheme(chatTheme)
+    }
 
     /// Stacked-button heights. Collapsed = just the attach (paperclip) button; expanded adds the AI
     /// button ABOVE it (the shared glass ghost grows into a vertical pill to match — see ChatInputView).
@@ -102,7 +107,7 @@ public final class ChatInputAttachButton: View, MorphHoldObserving {
         updateLocalizationAndTheme(theme: theme)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -157,6 +162,7 @@ public final class ChatInputAttachButton: View, MorphHoldObserving {
     }
 
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
+        self.chatTheme = theme as? TelegramPresentationTheme
         super.updateLocalizationAndTheme(theme: theme)
         let theme = (theme as! TelegramPresentationTheme)
         button.set(image: theme.icons.chat_input_attach, for: .Normal)
@@ -300,8 +306,9 @@ public final class ChatInputAttachButton: View, MorphHoldObserving {
 
                 let acceptMode = chatMode == .history || (chatMode.isThreadMode || chatMode.isTopicMode)
 
+                let isAssistant = chatInteraction.mode.customChatContents?.kind.isAIAssistant == true
 
-                if let peer = chatInteraction.presentation.mainPeer {
+                if !isAssistant, let peer = chatInteraction.presentation.mainPeer {
                     if context.premiumLimits.show_premium_gift_in_attach_menu, !peer.isPremium, peer.isUser {
                         items.append(ContextMenuItem(strings().inputAttachPopoverGift, handler: { [weak self] in
                             showModal(with: GiftingController(context: context, peerId: peerId, isBirthday: false), for: context.window, morphSource: { [weak self] in self?.button })
@@ -309,15 +316,16 @@ public final class ChatInputAttachButton: View, MorphHoldObserving {
                     }
                 }
 
-                if #available(macOS 10.15, *), context.appConfiguration.getBoolValue("wallet_available", orElse: false), chatMode != .scheduled, let user = peer as? TelegramUser,
+                if #available(macOS 10.15, *), !isAssistant, context.appConfiguration.getBoolValue("wallet_available", orElse: false), chatMode != .scheduled, let user = peer as? TelegramUser,
                    user.canBeDirectRecipient(accountPeerId: context.peerId) {
                     items.append(ContextMenuItem(strings().chatInputAttachViewMoney, handler: { [weak self] in
                         showWalletSendMoney(chatInteraction: chatInteraction, user: user, flyIntoChat: true, morphSource: { [weak self] in self?.button })
                     }, itemImage: MenuAnimation.menu_gram.value))
                 }
 
-                if acceptMode, let peer = chatInteraction.presentation.peer {
-                    for attach in chatInteraction.presentation.attachItems {
+                if acceptMode, !isAssistant, let peer = chatInteraction.presentation.peer {
+                    let hiddenChats = HiddenChatsContext.context(for: context.account).current
+                    for attach in chatInteraction.presentation.attachItems where hiddenChats.allowsActivity(from: attach.peer.id) {
 
                         var value: (NSColor, ContextMenuItem)-> AppMenuItemImageDrawable
                         if let file = attach.icons[.macOSAnimated] {
@@ -376,7 +384,7 @@ public final class ChatInputAttachButton: View, MorphHoldObserving {
                 }
 
 
-                let canAttachPoll = Self.canAttachPoll(peer: peer, mainPeer: chatInteraction.presentation.mainPeer, accountPeerId: context.peerId)
+                let canAttachPoll = !isAssistant && Self.canAttachPoll(peer: peer, mainPeer: chatInteraction.presentation.mainPeer, accountPeerId: context.peerId)
                 var canAttachLocation: Bool = true
                 var canAttachTodo: Bool = true
 

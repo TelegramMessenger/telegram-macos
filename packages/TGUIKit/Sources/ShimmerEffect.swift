@@ -29,7 +29,7 @@ public final class ShimmerEffectForegroundView: View {
         self.addSubview(self.imageViewContainer)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -170,7 +170,7 @@ public final class ShimmerEffectView: View {
         self.addSubview(self.foregroundView)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -202,7 +202,7 @@ public final class ShimmerEffectView: View {
         
         self.effectView.update(backgroundColor: foregroundColor, foregroundColor: shimmeringColor, horizontal: horizontal)
         
-        self.foregroundView.image = generateImage(size, rotatedContext: { size, context in
+        self.foregroundView.image = generateDisplayImage(size, rotatedContext: { size, context in
             context.setFillColor(backgroundColor.cgColor)
             context.setBlendMode(.copy)
             context.fill(CGRect(origin: CGPoint(), size: size))

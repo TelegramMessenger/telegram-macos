@@ -130,7 +130,7 @@ private final class MapRowItemView : GeneralContainableRowView, MKMapViewDelegat
             self.textView.update(info)
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -159,7 +159,7 @@ private final class MapRowItemView : GeneralContainableRowView, MKMapViewDelegat
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -469,7 +469,7 @@ public func StoryFoundListController(context: any AccountContextProtocol, source
                 verifyAlert(for: context.window, information: strings().locationPreviewOpenInMaps, ok: strings().inAppLinksConfirmOpenExternalOK, successHandler: { _ in
                     StoriesHooks.shared.executeInApp(.external(link: "https://maps.google.com/maps?q=\(String(format:"%f", venue.latitude)),\(String(format:"%f", venue.longitude))", false))
                 }, presentation: presentation)
-            })
+            }, accessibilityLabel: strings().voiceOverCommonShare)
         default:
             break
         }

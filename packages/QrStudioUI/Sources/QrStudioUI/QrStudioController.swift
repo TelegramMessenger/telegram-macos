@@ -270,6 +270,8 @@ final class QrStudioView: View {
             self?.applySheetProgress()
         }
 
+        self.closeButton.setAccessibilityLabel(strings().voiceOverCommonClose)
+        self.shareButton.setAccessibilityLabel(strings().voiceOverCommonShare)
         self.closeButton.action = { [weak self] _ in
             self?.dismiss?()
         }
@@ -278,7 +280,7 @@ final class QrStudioView: View {
         }
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1071,7 +1073,7 @@ final class QrStudioView: View {
     }
 
     private func openCodeMenu(sourceView: NSView) {
-        guard let event = NSApp.currentEvent else {
+        guard let event = Control.currentInteractionEvent else {
             return
         }
         let menu = ContextMenu(presentation: self.menuPresentation, betterInside: true)
@@ -1121,7 +1123,7 @@ final class QrStudioView: View {
     }
 
     private func openShareMenu(sourceView: NSView) {
-        guard let event = NSApp.currentEvent else {
+        guard let event = Control.currentInteractionEvent else {
             return
         }
         let menu = ContextMenu(presentation: self.menuPresentation, betterInside: true)
@@ -1189,8 +1191,8 @@ final class QrStudioView: View {
         self.showToast("link", strings().qrStudioControllerLinkCopied)
     }
 
-    private func exportCardImage(scale: CGFloat) -> (image: CGImage, screenCard: CGRect)? {
-        guard let image = self.cardView.exportImage(scale: scale) else {
+    private func exportCardImage(scale: CGFloat, plane: CGImage?) -> (image: CGImage, screenCard: CGRect)? {
+        guard let image = self.cardView.exportImage(scale: scale, plane: plane) else {
             return nil
         }
         let size = self.cardSize
@@ -1199,7 +1201,26 @@ final class QrStudioView: View {
     }
 
     private func makeExportScene(canvas: QrStudioExportCanvas, completion: @escaping (QrStudioExportScene?) -> Void) -> Disposable {
-        guard let context = self.context, let (cardImage, screenCard) = self.exportCardImage(scale: canvas.scale * 1.5) else {
+        let scale = canvas.scale * 1.5
+        guard let pixelSide = self.cardView.exportPlanePixelSide(scale: scale) else {
+            return self.makeExportScene(canvas: canvas, plane: nil, completion: completion)
+        }
+        let scene = MetaDisposable()
+        let plane = (qrStudioDecodeExportPlaneSignal(pixelSide: pixelSide) |> deliverOnMainQueue).start(next: { [weak self] plane in
+            guard let self else {
+                completion(nil)
+                return
+            }
+            scene.set(self.makeExportScene(canvas: canvas, plane: plane, completion: completion))
+        })
+        return ActionDisposable {
+            plane.dispose()
+            scene.dispose()
+        }
+    }
+
+    private func makeExportScene(canvas: QrStudioExportCanvas, plane: CGImage?, completion: @escaping (QrStudioExportScene?) -> Void) -> Disposable {
+        guard let context = self.context, let (cardImage, screenCard) = self.exportCardImage(scale: canvas.scale * 1.5, plane: plane) else {
             completion(nil)
             return EmptyDisposable
         }

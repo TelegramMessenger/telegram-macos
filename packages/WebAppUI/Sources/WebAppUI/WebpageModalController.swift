@@ -1,6 +1,8 @@
+import ImageDecodeXPC
 import Cocoa
 import Foundation
 import WebKit
+import LockdownMode
 import TGUIKit
 import TelegramCore
 import Postbox
@@ -13,6 +15,7 @@ import ObjcUtils
 import KeyboardKey
 import TelegramIconsTheme
 import TelegramMedia
+import TelegramMediaUtils
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -22,6 +25,7 @@ import AvatarUI
 import AlertsUI
 import LocalAnimations
 import FilePanels
+import SelectPeersUI
 import TelegramLinks
 import PremiumStatusUI
 import SystemPermissions
@@ -29,38 +33,19 @@ import Svg
 import LocalAuthentication
 import InlineStickerLayer
 import AppAnalytics
+import HiddenChats
 
 
 private func webAppOrigin(url: URL) -> String? {
-    return webAppOrigin(scheme: url.scheme, host: url.host, port: url.port)
-}
-
-private func webAppOrigin(scheme: String?, host: String?, port: Int?) -> String? {
-    guard let scheme = scheme?.lowercased(), !scheme.isEmpty, let host = host?.lowercased(), !host.isEmpty else {
-        return nil
-    }
-    let includePort: Bool
-    if let port {
-        includePort = !(scheme == "http" && port == 80) && !(scheme == "https" && port == 443)
-    } else {
-        includePort = false
-    }
-    if includePort, let port {
-        return "\(scheme)://\(host):\(port)"
-    } else {
-        return "\(scheme)://\(host)"
-    }
+    return WebAppBridgeSecurity.origin(url: url)
 }
 
 private func webAppOrigin(securityOrigin: WKSecurityOrigin) -> String? {
-    return webAppOrigin(scheme: securityOrigin.protocol, host: securityOrigin.host, port: securityOrigin.port == 0 ? nil : securityOrigin.port)
+    return WebAppBridgeSecurity.origin(scheme: securityOrigin.protocol, host: securityOrigin.host, port: securityOrigin.port == 0 ? nil : securityOrigin.port)
 }
 
 private func webAppJsStringLiteral(_ value: String) -> String {
-    if let data = try? JSONSerialization.data(withJSONObject: [value], options: []), let string = String(data: data, encoding: .utf8), string.hasPrefix("["), string.hasSuffix("]") {
-        return String(string.dropFirst().dropLast())
-    }
-    return "\"\""
+    return WebAppBridgeSecurity.javaScriptString(value)
 }
 
 private func webAppSecuredEventProxySource(trustedOrigin: String) -> String {
@@ -114,7 +99,7 @@ private final class BotEmojiStatusPermissionRowView : GeneralRowView {
             layer?.cornerRadius = 13
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -156,7 +141,7 @@ private final class BotEmojiStatusPermissionRowView : GeneralRowView {
         addSubview(peerView)
     }
     
-     public required init?(coder: NSCoder) {
+     public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -433,7 +418,7 @@ public final class WebpageHeaderView : Control {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -558,7 +543,7 @@ private final class WebpageView : View {
             }
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -575,7 +560,7 @@ private final class WebpageView : View {
             border = [.Top]
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -751,11 +736,14 @@ private final class WebpageView : View {
         }
     }
     
-    public func load(url: String, preload: (TelegramMediaFile, (any AccountContextProtocol))?, animated: Bool) {
+    @discardableResult
+    public func load(url: String, preload: (TelegramMediaFile, (any AccountContextProtocol))?, animated: Bool) -> WKNavigation? {
+        var navigation: WKNavigation?
         if let url = URL(string: url) {
-            _holder.load(URLRequest(url: url))
+            navigation = _holder.load(URLRequest(url: url))
         }
         self.update(inProgress: true, preload: preload, animated: animated)
+        return navigation
     }
     
     public func update(inProgress: Bool, preload: (TelegramMediaFile, (any AccountContextProtocol))?, animated: Bool) {
@@ -894,7 +882,7 @@ private final class WebpageView : View {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1104,7 +1092,10 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
     private var effectiveSize: NSSize?
     private var data: BotData?
     private var requestData: RequestData?
-    private var trustedOrigin: String?
+    private var trustedOriginState: WebAppTrustedOrigin?
+    private var trustedOrigins: [String] {
+        return trustedOriginState?.origins ?? []
+    }
     private var counter: Int = 0
     private let title: String
     private let thumbFile: TelegramMediaFile?
@@ -1202,14 +1193,10 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
         return self.requestData?.bot ?? botPeer ?? data?.bot
     }
     
-    private var biometryState: TelegramBotBiometricsState? = TelegramBotBiometricsState.create() {
-        didSet {
-            if let biometryState, let bot = requestData?.bot {
-                context.engine.peers.updateBotBiometricsState(peerId: bot.id, update: { _ in
-                    return biometryState
-                })
-            }
-        }
+    private var biometryState: TelegramBotBiometricsState? = TelegramBotBiometricsState.create()
+    private let biometryOperation = WebAppBiometricOperation()
+    private var biometryTokenStore: WebAppBiometricTokenStore {
+        return WebAppBiometricTokenStore(testingEnvironment: context.account.testingEnvironment)
     }
     private var biometryDisposable: Disposable?
     private let stateDisposable = MetaDisposable()
@@ -1264,6 +1251,31 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
     
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         genericView.update(inProgress: false, preload: self.preloadData, animated: true)
+        self.updatePageLoadError(nil)
+    }
+
+    public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        self.pageLoadFailed(error)
+    }
+
+    public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        self.pageLoadFailed(error)
+    }
+
+    private func pageLoadFailed(_ error: Error) {
+        guard let loadError = webAppPageLoadError(error as NSError) else {
+            return
+        }
+        genericView.update(inProgress: false, preload: self.preloadData, animated: true)
+        self.updatePageLoadError(loadError)
+    }
+
+    private func updatePageLoadError(_ error: RequestWebViewError?) {
+        updateState { current in
+            var current = current
+            current.error = error
+            return current
+        }
     }
     
     public override var dynamicSize:Bool {
@@ -1303,16 +1315,19 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
                 }
             }
         }
-       
-        
+        let hiddenChats = HiddenChatsContext.context(for: context.account).current
+        if hiddenChats.isPrivate || self.bot.map({ hiddenChats.hiddenPeerIds.contains($0.id) }) == true {
+            configuration.websiteDataStore = .nonPersistent()
+        }
+        LockdownMode.applyWebLockdown(to: configuration)
 
         if FastSettings.debugWebApp {
             configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
         }
         
+        self.trustedOriginState = self.requestData.map { WebAppTrustedOrigin(launchUrl: URL(string: $0.url), followsRedirects: !$0.sameOrigin) }
         if let requestData, requestData.sameOrigin {
-            self.trustedOrigin = URL(string: requestData.url).flatMap { webAppOrigin(url: $0) }
-            if let trustedOrigin = self.trustedOrigin {
+            if let trustedOrigin = self.trustedOriginState?.launchOrigin {
                 let userScript = WKUserScript(source: webAppSecuredEventProxySource(trustedOrigin: trustedOrigin), injectionTime: .atDocumentStart, forMainFrameOnly: true)
                 userController.addUserScript(userScript)
             }
@@ -1335,6 +1350,19 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
         configuration.userContentController = userController
         
         return WebpageView(frame: self._frameRect, configuration: configuration)
+    }
+
+    private func loadInitialPage(url: String) {
+        let navigation = self.genericView.load(url: url, preload: self.preloadData, animated: true)
+        self.trustedOriginState?.beginInitialNavigation(navigation)
+    }
+
+    public func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        self.trustedOriginState?.redirect(navigation, to: webView.url)
+    }
+
+    public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        self.trustedOriginState?.commit(navigation, url: webView.url)
     }
     
     private var genericView: WebpageView {
@@ -1379,6 +1407,7 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
     }
 
     public override func viewWillDisappear(_ animated: Bool) {
+        biometryOperation.cancel()
         acceptsLocationRequests = false
         lastTouchTimestamp = nil
         locationAction.reset()
@@ -1405,6 +1434,7 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
     
     public override func viewDidLoad() {
         super.viewDidLoad()
+        MiniAppAgentBridge.register(self)
         
         self.window?.onToggleFullScreen = { [weak self] fullscreen in
             let paramsString = "{is_fullscreen: \( fullscreen ? "true" : "false" )}"
@@ -1444,7 +1474,7 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
             switch requestData {
             case let .simple(url, result, _), let .normal(url, result):
                 self.url = url
-                self.genericView.load(url: url, preload: self.preloadData, animated: true)
+                self.loadInitialPage(url: url)
                 if let keepAliveSignal = result.keepAliveSignal {
                     self.keepAliveDisposable = (keepAliveSignal |> deliverOnMainQueue).start(error: { [weak self] _ in
                         self?.close()
@@ -1467,7 +1497,12 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
         }
         let biometrySignal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.BotBiometricsState(id: botPeer.id)) |> deliverOnMainQueue
         biometryDisposable = biometrySignal.start(next: { [weak self] result in
-            self?.biometryState = result
+            if let self {
+                if result?.accessGranted != true, self.biometryState?.accessGranted == true {
+                    self.biometryOperation.cancel()
+                }
+                self.biometryState = result ?? TelegramBotBiometricsState.create()
+            }
         })
         
         let signal = statePromise.get() |> deliverOnMainQueue
@@ -1512,13 +1547,13 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
             completion = nil
             handler?(value)
         }
-        verifyAlert_button(for: window, header: requestData?.bot.displayTitle ?? appName, information: message, successHandler: { _ in
+        verifyAlert_button(for: window, header: requestData?.bot.displayTitle ?? appName, information: nil, successHandler: { _ in
             complete(true)
         }, cancelHandler: {
             complete(false)
         }, onDeinit: {
             complete(false)
-        })
+        }, attributedInfo: NSAttributedString(string: String(decoding: message.utf16.prefix(16_384), as: UTF16.self), attributes: [.font: NSFont.normal(.text), .foregroundColor: theme.colors.darkGrayText]))
     }
     
     public func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
@@ -1528,7 +1563,7 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
             return
         }
         
-        alert(for: window, header: requestData?.bot.displayTitle ?? appName, info: message, onDeinit: completionHandler)
+        alert(for: window, header: requestData?.bot.displayTitle ?? appName, info: nil, onDeinit: completionHandler, attributedInfo: NSAttributedString(string: String(decoding: message.utf16.prefix(16_384), as: UTF16.self), attributes: [.font: NSFont.normal(.text), .foregroundColor: theme.colors.darkGrayText]))
     }
 
 
@@ -1549,26 +1584,27 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
                 complete(.grant)
             } else {
                 let runConfirm:()->Void = {
-                    let info: String
-                    switch type {
-                    case .camera:
-                        info = strings().webAppAccessVideo(peer.displayTitle)
-                    case .microphone:
-                        info = strings().webAppAccessAudio(peer.displayTitle)
-                    case .cameraAndMicrophone:
-                        info = strings().webAppAccessAudioVideo(peer.displayTitle)
-                    @unknown default:
-                        info = "unknown"
+                    let info = webAppAlertInformation { values in
+                        switch type {
+                        case .camera:
+                            return strings().webAppAccessVideo(values.insert(peer.displayTitle))
+                        case .microphone:
+                            return strings().webAppAccessAudio(values.insert(peer.displayTitle))
+                        case .cameraAndMicrophone:
+                            return strings().webAppAccessAudioVideo(values.insert(peer.displayTitle))
+                        @unknown default:
+                            return "unknown"
+                        }
                     }
                     if let window = self?.window {
-                        verifyAlert_button(for: window, information: info, ok: strings().webAppAccessAllow, successHandler: { _ in
+                        verifyAlert_button(for: window, information: nil, ok: strings().webAppAccessAllow, successHandler: { _ in
                             complete(.grant)
                             FastSettings.allowBotAccessTo(type, peerId: peer.id)
                         }, cancelHandler: {
                             complete(.deny)
                         }, onDeinit: {
                             complete(.deny)
-                        })
+                        }, attributedInfo: info)
                     } else {
                         complete(.deny)
                     }
@@ -1631,6 +1667,13 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
 
     
     public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if LockdownMode.effectiveRule(for: .miniApps, scope: .extended) == .never {
+            decisionHandler(.cancel)
+            if navigationAction.targetFrame?.isMainFrame != false, let window = self.window {
+                showModalText(for: window, text: "Mini apps and games are blocked by your Lockdown Mode settings.") //TODOLANG
+            }
+            return
+        }
         if navigationAction.sourceFrame.isMainFrame, navigationAction.targetFrame?.isMainFrame == true,
            let url = navigationAction.request.url {
             if self.bot != nil, url.absoluteString == "tg://resolve" {
@@ -1646,8 +1689,19 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
         if navigationAction.navigationType == .linkActivated {
             if let url = navigationAction.request.url {
                 if let currentUrl = URL(string: self.url) {
-                    if webAppOrigin(url: currentUrl) == webAppOrigin(url: url) || url.scheme == "tg" {
-                        decisionHandler(.allow)
+                    let linksRule = LockdownMode.effectiveRule(for: .links)
+                    if webAppOrigin(url: currentUrl) == webAppOrigin(url: url) || (linksRule == .allow && url.scheme == "tg") {
+                        if linksRule != .allow, navigationAction.targetFrame != nil {
+                            guard let window = self.window else {
+                                decisionHandler(.cancel)
+                                return
+                            }
+                            confirmLockdownCategory(for: window, category: .links, title: strings().webpageModalControllerOpenLinkTitle, information: url.absoluteString, action: strings().webpageModalControllerOpenLink, blockedInformation: "Links are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+                                decisionHandler(confirmed && LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never ? .allow : .cancel)
+                            }
+                        } else {
+                            decisionHandler(.allow)
+                        }
                         return
                     }
                 }
@@ -1731,23 +1785,8 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
     }
 
     
-    private func isTrustedMainFrameMessage(_ message: WKScriptMessage) -> Bool {
-        guard message.frameInfo.isMainFrame else {
-            return false
-        }
-        guard self.requestData?.sameOrigin == true else {
-            return true
-        }
-        guard let trustedOrigin = self.trustedOrigin else {
-            return false
-        }
-        guard webAppOrigin(securityOrigin: message.frameInfo.securityOrigin) == trustedOrigin else {
-            return false
-        }
-        if let currentUrl = self.genericView._holder.url, let currentOrigin = webAppOrigin(url: currentUrl), currentOrigin != trustedOrigin {
-            return false
-        }
-        return true
+    private func isTrustedMainFrameMessage(_ message: WKScriptMessage, event: String) -> Bool {
+        return WebAppBridgeSecurity.accepts(event: event, sameOrigin: requestData?.sameOrigin == true, mainFrame: message.frameInfo.isMainFrame, trustedOrigins: trustedOrigins, messageOrigin: webAppOrigin(securityOrigin: message.frameInfo.securityOrigin), currentOrigin: genericView._holder.url.flatMap { webAppOrigin(url: $0) })
     }
 
     private func handleScriptMessage(_ message: WKScriptMessage) {
@@ -1757,7 +1796,8 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
         guard let window = self.window else {
             return
         }
-        guard isTrustedMainFrameMessage(message) else {
+
+        guard LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never else {
             return
         }
 
@@ -1771,6 +1811,13 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
         
         let eventData = (body["eventData"] as? String)?.data(using: .utf8)
         let json = try? JSONSerialization.jsonObject(with: eventData ?? Foundation.Data(), options: []) as? [String: Any]
+
+        guard isTrustedMainFrameMessage(message, event: eventName) else {
+            if let script = WebAppBridgeSecurity.rejectionScript(event: eventName, eventData: json, sameOrigin: requestData?.sameOrigin == true, mainFrame: message.frameInfo.isMainFrame, senderOrigin: webAppOrigin(securityOrigin: message.frameInfo.securityOrigin)) {
+                self.genericView._holder.evaluateJavaScript(script, completionHandler: { _, _ in })
+            }
+            return
+        }
 
 
         
@@ -1939,7 +1986,7 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
                     if let url = json["url"] as? String {
                         
                         let tryInstantView = json["try_instant_view"] as? Bool ?? false
-                        if tryInstantView {
+                        if tryInstantView && LockdownMode.effectiveRule(for: .links) == .allow {
                             let signal = showModalProgress(signal: BrowserHooks.shared.resolveInstantView(context, url), for: window)
                             
                             let _ = signal.start(next: { [weak self] webPage in
@@ -2043,111 +2090,50 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
             
             let accountId = context.peerId
             
-            if biometryState.accessGranted {
+            guard !biometryState.accessGranted, let operation = biometryOperation.begin() else {
                 self.sendBiometricInfo(biometryState: biometryState)
                 return
             }
-            
             verifyAlert(for: window, information: string, ok: strings().webAppAccessAllow, cancel: strings().webAppAccessDeny, successHandler: { [weak self] _ in
+                guard let self, self.biometryOperation.finish(operation), self.canSendSensitiveResponse else { return }
                 FastSettings.allowBotAccessToBiometric(peerId: botPeer.id, accountId: accountId)
                 biometryState.accessGranted = true
                 biometryState.accessRequested = true
-                self?.sendBiometricInfo(biometryState: biometryState)
+                self.sendBiometricInfo(biometryState: biometryState)
             }, cancelHandler: { [weak self] in
+                guard let self, self.biometryOperation.finish(operation), self.canSendSensitiveResponse else { return }
                 biometryState.accessGranted = false
                 biometryState.accessRequested = true
-                self?.sendBiometricInfo(biometryState: biometryState)
+                self.sendBiometricInfo(biometryState: biometryState)
             })
         case "web_app_biometry_update_token":
-            
-            guard let botPeer = requestData?.bot, var biometryState = self.biometryState else {
+            guard let botPeer = requestData?.bot, let token = json?["token"] as? String else { return }
+            guard biometryState?.accessGranted == true, let operation = biometryOperation.begin() else {
+                sendEvent(name: "biometry_token_updated", data: "{status: \"failed\"}")
                 return
             }
-            
-            _ = context.peerId
-            
-            if let json = json, let token = json["token"] as? String {
-                
-                let sacObject =
-                        SecAccessControlCreateWithFlags(kCFAllocatorDefault,
-                                            kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
-                                            .userPresence,
-                                            nil);
-
-                let secQuery: NSMutableDictionary = [
-                    kSecClass: kSecClassGenericPassword,
-                    kSecAttrAccessControl: sacObject!,
-                    kSecAttrService: "TelegramMiniApp",
-                    kSecAttrAccount: "bot_id_\(botPeer.id.toInt64())"
-                ];
-                
-                
-
-                if token.isEmpty {
-                    let resultCode = SecItemDelete(secQuery)
-                    let status = resultCode == errSecSuccess ? "removed" : "failed"
-                    sendEvent(name: "biometry_token_updated", data: "{status: \"\(status)\"}")
-                    biometryState.opaqueToken = nil
-                } else {
-                    let tokenData = token.data(using: .utf8)!
-                    secQuery[kSecValueData] = tokenData
-                    let resultCode = SecItemAdd(secQuery as CFDictionary, nil);
-                    let status = resultCode == errSecSuccess || resultCode == errSecDuplicateItem ? "updated" : "failed"
-                    biometryState.opaqueToken = .init(publicKey: Data(), data: Data())
-                    sendEvent(name: "biometry_token_updated", data: "{status: \"\(status)\"}")
+            let accountId = context.peerId.toInt64()
+            let botId = botPeer.id.toInt64()
+            let store = biometryTokenStore
+            let biometryOperation = self.biometryOperation
+            DispatchQueue.global().async { [weak self] in
+                let result = Result { try store.set(token.isEmpty ? nil : Data(token.utf8), accountId: accountId, botId: botId, accessGranted: true, isCurrent: { biometryOperation.isCurrent(operation) }) }
+                DispatchQueue.main.async {
+                    guard let self, self.biometryOperation.finish(operation), self.canSendSensitiveResponse, var state = self.biometryState, state.accessGranted else { return }
+                    let succeeded: Bool
+                    if case .success = result { succeeded = true } else { succeeded = false }
+                    if succeeded { state.opaqueToken = token.isEmpty ? nil : .init(publicKey: Data(), data: Data()) }
+                    let status = succeeded ? (token.isEmpty ? "removed" : "updated") : "failed"
+                    self.sendEvent(name: "biometry_token_updated", data: "{status: \"\(status)\"}")
+                    self.sendBiometricInfo(biometryState: state)
                 }
-                self.sendBiometricInfo(biometryState: biometryState)
             }
         case "web_app_biometry_request_auth":
-            
-            guard let botPeer = requestData?.bot, var biometryState = self.biometryState else {
+            guard let botPeer = requestData?.bot, biometryState?.accessGranted == true, let operation = biometryOperation.begin() else {
+                sendEvent(name: "biometry_auth_requested", data: "{status: \"failed\"}")
                 return
             }
-            
-            let sacObject =
-                    SecAccessControlCreateWithFlags(kCFAllocatorDefault,
-                                        kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
-                                        .userPresence,
-                                        nil);
-
-            let secQuery: NSMutableDictionary = [
-                kSecClass: kSecClassGenericPassword,
-                kSecAttrAccessControl: sacObject!,
-                kSecReturnData: true,
-                kSecMatchLimit: kSecMatchLimitOne,
-                kSecAttrService: "TelegramMiniApp",
-                kSecAttrAccount: "bot_id_\(botPeer.id.toInt64())"
-            ];
-            
-            weak let controller = self
-            
-            
-            DispatchQueue.global().async {
-                
-                var itemCopy: CFTypeRef?
-                let resultCode = SecItemCopyMatching(secQuery, &itemCopy)
-                
-                let data = (itemCopy as? Data).flatMap { String(data: $0, encoding: .utf8) }
-                
-                let status = resultCode == errSecSuccess && data != nil ? "authorized" : "failed"
-                
-    
-                DispatchQueue.main.async {
-                    if resultCode == errSecItemNotFound {
-                        biometryState.opaqueToken = nil
-                    }
-                    if status == "failed" {
-                        let eventData: JSON = ["status": status]
-                        controller?.sendEvent(name: "biometry_auth_requested", data: eventData.string)
-                    } else {
-                        let eventData: JSON = ["status": status, "token": data!]
-                        controller?.sendEvent(name: "biometry_auth_requested", data: eventData.string)
-                    }
-                    controller?.sendBiometricInfo(biometryState: biometryState)
-                }
-                
-                
-            }
+            authenticateBiometricToken(bot: botPeer, operation: operation)
         case "web_app_share_to_story":
             
             if let json = json, let mediaUrl = json["media_url"] as? String {
@@ -2155,7 +2141,7 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
                 
                 
                 enum FetchResult {
-                    case result(Data)
+                    case result(Data, Bool)
                     case progress(Float)
                 }
                 
@@ -2166,7 +2152,10 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
                 }
                 |> mapToSignal { value -> Signal<FetchResult, NoError> in
                     if case let .dataPart(_, data, _, complete) = value, complete {
-                        return .single(.result(data))
+                        return .single(data) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { data in
+                            let encoded = isolatedCGImage(data: data).flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+                            return .result(encoded ?? data, encoded != nil)
+                        }
                     } else if case let .progressUpdated(progress) = value {
                         return .single(.progress(progress))
                     } else {
@@ -2179,10 +2168,10 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
                     }
                     
                     switch next {
-                    case let .result(data):
+                    case let .result(data, isImage):
                         var source: String?
-                        if let _ = NSImage(data: data) {
-                            let tempFile = TempBox.shared.tempFile(fileName: "image.jpeg")
+                        if isImage {
+                            let tempFile = TempBox.shared.tempFile(fileName: "image.png")
                             if let _ = try? data.write(to: URL(fileURLWithPath: tempFile.path), options: .atomic) {
                                 source = tempFile.path
                             }
@@ -2211,7 +2200,9 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
             if let json = json, let url = (json["url"] as? String), let fileName = json["file_name"] as? String {
                 if let bot = bot {
                     
-                    if #available(macOS 10.15, *) {
+                    if LockdownMode.effectiveRule(for: .riskyFiles) != .allow {
+                        downloadFile(url: url, fileName: fileName, fileSize: "", bot: bot, window: window)
+                    } else if #available(macOS 10.15, *) {
                         let _ = (FileDownload.getFileSize(url: url)
                                  |> deliverOnMainQueue).start(next: { [weak self] fileSize in
                             guard let self else {
@@ -2350,6 +2341,10 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
                         var errorValue = "UNKNOWN_ERROR"
                         if case .quotaExceeded = error {
                             errorValue = "QUOTA_EXCEEDED"
+                        } else if case .keyInvalid = error {
+                            errorValue = "KEY_INVALID"
+                        } else if case .valueInvalid = error {
+                            errorValue = "VALUE_INVALID"
                         }
                         let data: JSON = [
                             "req_id": requestId,
@@ -2391,9 +2386,9 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
                         } else {
                             let data: JSON = [
                                 "req_id": requestId,
-                                "value": NSNull()
+                                "error": "UNKNOWN_ERROR"
                             ]
-                            self?.sendEvent(name: "secure_storage_key_received", data: data.string)
+                            self?.sendEvent(name: "secure_storage_failed", data: data.string)
                         }
                     })
                 } else {
@@ -2439,7 +2434,10 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
         case "web_app_secure_storage_clear":
             if let json, let requestId = json["req_id"] as? String, let botId = bot?.id {
                 let _ = (WebAppSecureStorage.clearStorage(context: self.context, botId: botId)
-                |> deliverOnMainQueue).start(completed: { [weak self] in
+                |> deliverOnMainQueue).start(error: { [weak self] _ in
+                    let data: JSON = ["req_id": requestId, "error": "UNKNOWN_ERROR"]
+                    self?.sendEvent(name: "secure_storage_failed", data: data.string)
+                }, completed: { [weak self] in
                     let data: JSON = [
                         "req_id": requestId
                     ]
@@ -2511,7 +2509,7 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
         let botId = bot.id
         
         showModal(with: WebappTransferDataController(context: context, peer: .init(bot), storedKeys: storedKeys, completion: { [weak self] uuid in
-            guard let self else {
+            guard let self, self.canSendSensitiveResponse else {
                 return
             }
             guard let uuid else {
@@ -2524,7 +2522,10 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
             }
             
             let _ = (WebAppSecureStorage.transferAllValues(context: self.context, fromUuid: uuid, botId: botId)
-            |> deliverOnMainQueue).start(completed: { [weak self] in
+            |> deliverOnMainQueue).start(error: { [weak self] _ in
+                let data: JSON = ["req_id": requestId, "error": "UNKNOWN_ERROR"]
+                self?.sendEvent(name: "secure_storage_failed", data: data.string)
+            }, completed: { [weak self] in
                 guard let self else {
                     return
                 }
@@ -2536,6 +2537,9 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
                     ]
                     self?.sendEvent(name: "secure_storage_key_restored", data: data.string)
                     showModalText(for: window, text: strings().webAppTransferDataTransfered)
+                }, error: { [weak self] _ in
+                    let data: JSON = ["req_id": requestId, "error": "UNKNOWN_ERROR"]
+                    self?.sendEvent(name: "secure_storage_failed", data: data.string)
                 })
             })
         }), for: window)
@@ -2699,9 +2703,15 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
         }
         let context = self.context
         
-        verifyAlert(for: window, header: title!, information: strings().webappDocumentDownloadInfo(bot.displayTitle, "**\(fileName)**\(fileSize)"), ok: strings().webappDocumentDownloadOK, successHandler: { [weak self, window] _ in
+        let performDownload = { [weak self, window] in
+            guard let self else { return }
+            guard LockdownMode.effectiveRule(for: .riskyFiles) != .never, LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never else {
+                self.sendEvent(name: "file_download_requested", data: "{status: \"cancelled\"}")
+                showModalText(for: window, text: "File downloads are blocked by your Lockdown Mode settings.") //TODOLANG
+                return
+            }
             
-            self?.sendEvent(name: "file_download_requested", data: "{status: \"downloading\"}")
+            self.sendEvent(name: "file_download_requested", data: "{status: \"downloading\"}")
 
             
             enum FetchResult {
@@ -2731,8 +2741,29 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
                 switch result {
                 case let .result(data):
                     let tempFile = TempBox.shared.tempFile(fileName: fileName)
-                    try? data.write(to: URL(fileURLWithPath: tempFile.path), options: .atomic)
-                    
+                    let url = URL(fileURLWithPath: tempFile.path)
+                    let rule = LockdownMode.effectiveRule(for: .riskyFiles)
+                    if rule == .never || LockdownMode.effectiveRule(for: .miniApps, scope: .extended) == .never {
+                        TempBox.shared.dispose(tempFile)
+                        self?.sendEvent(name: "file_download_requested", data: "{status: \"cancelled\"}")
+                        showModalText(for: window, text: "File downloads are blocked by your Lockdown Mode settings.") //TODOLANG
+                        return
+                    }
+                    if rule == .ask {
+                        do {
+                            try data.write(to: url, options: .atomic)
+                            FileQuarantine.mark(tempFile.path)
+                            showModalText(for: window, text: strings().webpageModalControllerDownloadedToTemporaryFolder, button: strings().webpageModalControllerShowInFinder) { _ in
+                                NSWorkspace.shared.activateFileViewerSelecting([url])
+                            }
+                        } catch {
+                            TempBox.shared.dispose(tempFile)
+                            showModalText(for: window, text: strings().unknownError)
+                        }
+                        return
+                    }
+                    try? data.write(to: url, options: .atomic)
+
     
                     savePanel(file: tempFile.path, named: fileName, for: window, completion: { [weak window] path  in
                         if let window {
@@ -2754,12 +2785,33 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
                 }
             })
             
-        }, cancelHandler: { [weak self] in
+        }
+        let cancelDownload: () -> Void = { [weak self] in
             self?.sendEvent(name: "file_download_requested", data: "{status: \"cancelled\"}")
-
-        })
+        }
+        switch LockdownMode.effectiveRule(for: .riskyFiles) {
+        case .never:
+            cancelDownload()
+            showModalText(for: window, text: "File downloads are blocked by your Lockdown Mode settings.") //TODOLANG
+        case .ask:
+            let information = strings().webpageModalControllerDownloadFileInfo(bot.displayTitle, fileName)
+            confirmLockdownAction(for: window, title: strings().webpageModalControllerDownloadFileFromMiniAppTitle, information: information, action: strings().webpageModalControllerDownload) { confirmed in
+                if confirmed {
+                    performDownload()
+                } else {
+                    cancelDownload()
+                }
+            }
+        case .allow:
+            let information = webAppAlertInformation { values in
+                strings().webappDocumentDownloadInfo(values.insert(bot.displayTitle), "**" + values.insert(fileName) + "**" + values.insert(fileSize))
+            }
+            verifyAlert(for: window, header: title!, information: nil, ok: strings().webappDocumentDownloadOK, successHandler: { _ in
+                performDownload()
+            }, cancelHandler: cancelDownload, attributedInfo: information)
+        }
     }
-    
+
     fileprivate func requestWriteAccess() {
         guard let data = self.requestData, let window = self.window else {
             return
@@ -2780,13 +2832,16 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
             if result {
                 sendEvent(true)
             } else if let window = self?.window {
-                verifyAlert_button(for: window, header: strings().webappAllowMessagesTitle, information: strings().webappAllowMessagesText(data.bot.displayTitle), ok: strings().webappAllowMessagesOK, successHandler: { _ in
+                let information = webAppAlertInformation { values in
+                    strings().webappAllowMessagesText(values.insert(data.bot.displayTitle))
+                }
+                verifyAlert_button(for: window, header: strings().webappAllowMessagesTitle, information: nil, ok: strings().webappAllowMessagesOK, successHandler: { _ in
                     let _ = showModalProgress(signal: context.engine.messages.allowBotSendMessages(botId: data.bot.id), for: window).start(completed: {
                         sendEvent(true)
                     })
                 }, cancelHandler: {
                     sendEvent(false)
-                })
+                }, attributedInfo: information)
             }
         })
 
@@ -2815,14 +2870,15 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
         |> take(1)
         
         _ = isBlocked.start(next: { [weak self] isBlocked in
-            let text: String
-            if isBlocked {
-                text = strings().conversationShareBotContactConfirmationUnblock(botPeer.displayTitle)
-            } else {
-                text = strings().conversationShareBotContactConfirmation(botPeer.displayTitle)
+            let text = webAppAlertInformation { values in
+                if isBlocked {
+                    return strings().conversationShareBotContactConfirmationUnblock(values.insert(botPeer.displayTitle))
+                } else {
+                    return strings().conversationShareBotContactConfirmation(values.insert(botPeer.displayTitle))
+                }
             }
             if let window = self?.window {
-                verifyAlert_button(for: window, header: strings().conversationShareBotContactConfirmationTitle, information: text, ok: strings().conversationShareBotContactConfirmationOK, successHandler: { _ in
+                verifyAlert_button(for: window, header: strings().conversationShareBotContactConfirmationTitle, information: nil, ok: strings().conversationShareBotContactConfirmationOK, successHandler: { _ in
                     
                     
                     let _ = (context.account.postbox.loadedPeerWithId(context.peerId) |> deliverOnMainQueue).start(next: { peer in
@@ -2860,7 +2916,7 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
                     })
                 }, cancelHandler: {
                     sendEvent(false)
-                })
+                }, attributedInfo: text)
             }
             
         })
@@ -2868,6 +2924,64 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
        
     }
     
+    private var canSendSensitiveResponse: Bool {
+        return window != nil && WebAppBridgeSecurity.permitsResponse(event: "biometry_auth_requested", sameOrigin: true, trustedOrigins: trustedOrigins, currentOrigin: genericView._holder.url.flatMap { webAppOrigin(url: $0) })
+    }
+
+    private func authenticateBiometricToken(bot: Peer, operation: UInt64, importLegacy: Bool = false) {
+        let store = biometryTokenStore
+        let accountId = context.peerId.toInt64()
+        let botId = bot.id.toInt64()
+        let biometryOperation = self.biometryOperation
+        let reason = strings().webpageModalControllerAccessMiniAppToken(bot.displayTitle)
+        DispatchQueue.global().async { [weak self] in
+            let result: Result<Data?, Swift.Error> = Result {
+                let authentication = LAContext()
+                authentication.localizedReason = reason
+                if importLegacy {
+                    return try store.importLegacy(accountId: accountId, botId: botId, reason: reason, accessGranted: true, userConfirmed: true, isCurrent: { biometryOperation.isCurrent(operation) })
+                }
+                return try store.read(accountId: accountId, botId: botId, accessGranted: true, authentication: authentication)
+            }
+            DispatchQueue.main.async {
+                guard let self, self.biometryOperation.isCurrent(operation) else { return }
+                guard self.canSendSensitiveResponse, var state = self.biometryState, state.accessGranted else {
+                    _ = self.biometryOperation.finish(operation)
+                    return
+                }
+                if case .success(nil) = result, !importLegacy, store.saved(accountId: accountId, botId: botId).legacyPending, let window = self.window {
+                    var accountName = self.context.myPeer?.displayTitle ?? String(accountId)
+                    if let phone = (self.context.myPeer as? TelegramUser)?.phone, !phone.isEmpty {
+                        accountName += " (+\(phone))"
+                    }
+                    let information = strings().webpageModalControllerImportTokenInformation(bot.displayTitle, accountName)
+                    verifyAlert(for: window, header: strings().webpageModalControllerImportExistingMiniAppToken, information: information, ok: strings().webpageModalControllerImportToken, successHandler: { [weak self] _ in
+                        guard let self else { return }
+                        guard self.biometryOperation.isCurrent(operation), self.canSendSensitiveResponse, self.biometryState?.accessGranted == true else {
+                            _ = self.biometryOperation.finish(operation)
+                            return
+                        }
+                        self.authenticateBiometricToken(bot: bot, operation: operation, importLegacy: true)
+                    }, cancelHandler: { [weak self] in
+                        guard let self, self.biometryOperation.finish(operation) else { return }
+                        self.sendEvent(name: "biometry_auth_requested", data: "{status: \"failed\"}")
+                    })
+                    return
+                }
+                guard self.biometryOperation.finish(operation) else { return }
+                let data: JSON
+                if case let .success(value?) = result, let token = String(data: value, encoding: .utf8) {
+                    data = ["status": "authorized", "token": token]
+                    state.opaqueToken = .init(publicKey: Data(), data: Data())
+                } else {
+                    data = ["status": "failed"]
+                }
+                self.sendEvent(name: "biometry_auth_requested", data: data.string)
+                self.sendBiometricInfo(biometryState: state)
+            }
+        }
+    }
+
     fileprivate func sendBiometricInfo(biometryState: TelegramBotBiometricsState) {
         
         let type: String = laContext.biometricTypeString
@@ -2878,8 +2992,13 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
         
         let access_requested = biometryState.accessRequested
         let access_granted = biometryState.accessGranted
-        let token_saved = biometryState.opaqueToken != nil
+        let token_saved = requestData.map { request in
+            biometryTokenStore.tokenSaved(accountId: context.peerId.toInt64(), botId: request.bot.id.toInt64(), legacyOwner: biometryState.opaqueToken != nil)
+        } ?? false
         
+        if self.biometryState != biometryState, let bot = requestData?.bot {
+            context.engine.peers.updateBotBiometricsState(peerId: bot.id, update: { _ in biometryState })
+        }
         self.biometryState = biometryState
         
         if let uuid = FastSettings.defaultUUID()?.uuidString {
@@ -2944,12 +3063,9 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
             }
             return
         }
-        if self.requestData?.sameOrigin == true {
-            guard let trustedOrigin = self.trustedOrigin, let currentUrl = self.genericView._holder.url, webAppOrigin(url: currentUrl) == trustedOrigin else {
-                return
-            }
-        }
-        let script = "window.TelegramGameProxy.receiveEvent(\"\(name)\", \(data ?? "null"))"
+        let currentOrigin = genericView._holder.url.flatMap { webAppOrigin(url: $0) }
+        guard WebAppBridgeSecurity.permitsResponse(event: name, sameOrigin: requestData?.sameOrigin == true, trustedOrigins: trustedOrigins, currentOrigin: currentOrigin),
+              let script = WebAppBridgeSecurity.responseScript(event: name, data: data, sameOrigin: requestData?.sameOrigin == true, origin: currentOrigin) else { return }
         self.genericView._holder.evaluateJavaScript(script, completionHandler: { _, _ in
 
         })
@@ -3015,6 +3131,15 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
                 }, itemImage: MenuAnimation.menu_gear.value))
             }
             
+            if let bot = self.bot as? TelegramUser, canInviteUsersToBot(bot) {
+                items.append(.init(strings().webpageModalControllerInviteToBot, handler: { [weak self] in
+                    guard let self, let window = self.window else {
+                        return
+                    }
+                    presentBotInvitePicker(context: self.context, window: window, bot: bot)
+                }, itemImage: MenuAnimation.menu_plus.value))
+            }
+
             if let data = self.data, let bot = data.bot as? TelegramUser, let botInfo = bot.botInfo {
                 if botInfo.flags.contains(.canBeAddedToAttachMenu) {
                     if installedBots.contains(where: { $0 == bot.id }) {
@@ -3107,6 +3232,7 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
     }
 
     public func cancelPendingPageActions() {
+        biometryOperation.cancel()
         lastTouchTimestamp = nil
         locationAction.reset()
         emojiPermissionAction.reset()
@@ -3121,7 +3247,12 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
 
     public func reloadPage() {
         cancelPendingPageActions()
-        self.genericView._holder.reload()
+        if stateValue.with({ $0.error != nil }) {
+            self.updatePageLoadError(nil)
+            self.loadInitialPage(url: self.url)
+        } else {
+            self.genericView._holder.reload()
+        }
         self.updateLocalizationAndTheme(theme: theme)
     }
     
@@ -3186,3 +3317,51 @@ public class WebpageModalController: ModalViewController, WKNavigationDelegate, 
 }
 
 
+
+extension WebpageModalController: MiniAppAgentPage {
+    var agentWebView: WKWebView? {
+        return isLoaded() ? genericView._holder : nil
+    }
+
+    func agentInfo(id: Int) -> MiniAppAgentInfo {
+        let state = stateValue.with { $0 }
+        let visibleText: (WebpageModalState.ButtonState?) -> String? = { button in
+            guard let button, button.isVisible, let text = button.text, !text.isEmpty else {
+                return nil
+            }
+            return text
+        }
+        return MiniAppAgentInfo(id: id, kind: "mini_app", title: state.title ?? defaultBarTitle, url: agentWebView?.url?.absoluteString ?? url, bot: bot?.addressName ?? bot.map { $0.displayTitle }, botId: bot?.id, mainButton: visibleText(state.main), secondaryButton: visibleText(state.secondary), hasBackButton: state.isBackButton, hasSettings: state.hasSettings, isFront: MiniAppAgentBridge.isFront(isLoaded() ? view : nil))
+    }
+
+    func agentPress(_ control: MiniAppAgentControl) -> Bool {
+        let state = stateValue.with { $0 }
+        switch control {
+        case .main:
+            guard state.main?.isVisible == true else {
+                return false
+            }
+            pressMainButton()
+        case .secondary:
+            guard state.secondary?.isVisible == true else {
+                return false
+            }
+            pressSecondaryButton()
+        case .back:
+            guard state.isBackButton else {
+                return false
+            }
+            backButtonPressed()
+        case .settings:
+            guard state.hasSettings else {
+                return false
+            }
+            settingsPressed()
+        case .reload:
+            reloadPage()
+        case .close:
+            close()
+        }
+        return true
+    }
+}

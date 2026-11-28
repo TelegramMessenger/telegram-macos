@@ -45,11 +45,13 @@ public func installInstantPageHooks(_ hooks: InstantPageHooks) {
 }
 
 public func applyHighlightedCode(_ code: NSAttributedString, to: NSMutableAttributedString, offset: Int) {
-    code.enumerateAttributes(in: code.range, using: { value, innerRange, _ in
-        if let color = value[.foregroundColor] as? NSColor {
-            to.addAttribute(.foregroundColor, value: color, range: NSMakeRange(offset + innerRange.location, innerRange.length))
-        } else if let font = value[.font] as? NSFont {
-            to.addAttribute(.font, value: font, range: NSMakeRange(offset + innerRange.location, innerRange.length))
+    guard offset >= 0, offset <= to.length, code.length <= to.length - offset,
+          (to.string as NSString).substring(with: NSRange(location: offset, length: code.length)) == code.string else {
+        return
+    }
+    code.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: code.length)) { value, range, _ in
+        if let color = value as? NSColor {
+            to.addAttribute(.foregroundColor, value: color, range: NSRange(location: offset + range.location, length: range.length))
         }
-    })
+    }
 }

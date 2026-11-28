@@ -48,7 +48,7 @@ private final class StoryRepostView : Control {
         
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -454,7 +454,7 @@ private final class Reaction_InteractiveMedia : Control, InteractiveMedia {
         self.updateLayout(size: self.frame.size, transition: .immediate)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -497,18 +497,18 @@ private final class Reaction_InteractiveMedia : Control, InteractiveMedia {
     
     func apply(area: MediaArea, count: Int32?, arguments: StoryArguments, animated: Bool) {
         self.arguments = arguments
-        self._mediaArea = mediaArea
-        
-        let isDark: Bool = area.isDark
-
-        if self.reaction != area.reaction, let reaction = area.reaction {
+        let isDark = area.isDark
+        let styleChanged = mediaArea.isDark != isDark
+        self._mediaArea = area
+        if self.reaction != area.reaction || styleChanged {
             self.reactionLayer?.removeFromSuperlayer()
             self.reactionLayer = nil
-            
-            self.reactionLayer = makeView(reaction, state: arguments.interaction.presentation, context: arguments.context)
-            
+        }
+        if self.reaction == nil || styleChanged {
             self.bg_view.image = Reaction_InteractiveMedia.coverImage.tint(color: isDark ? NSColor(rgb: 0x000000, alpha: 0.5) : NSColor.white)
-            
+        }
+        if reactionLayer == nil, let reaction = area.reaction {
+            reactionLayer = makeView(reaction, state: arguments.interaction.presentation, context: arguments.context)
         }
         self.reaction = area.reaction
 
@@ -552,13 +552,11 @@ private final class Reaction_InteractiveMedia : Control, InteractiveMedia {
         
         switch reaction {
         case let .custom(fileId):
+            let tint: NSColor = mediaArea.isDark ? .white : .black
             layer = .init(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: .loop, getColors: { file in
                 var colors: [LottieColor] = []
-                if isDefaultStatusesPackId(file.emojiReference) {
-                    colors.append(.init(keyPath: "", color: NSColor(0x000000)))
-                }
-                if file.paintToText {
-                    colors.append(.init(keyPath: "", color: NSColor(0x000000)))
+                if isDefaultStatusesPackId(file.emojiReference) || file.paintToText {
+                    colors.append(.init(keyPath: "", color: tint))
                 }
                 return colors
             })
@@ -659,174 +657,123 @@ private final class Reaction_InteractiveMedia : Control, InteractiveMedia {
 }
 
 private final class Weather_InteractiveMedia: EventLessView, InteractiveMedia {
-    
-    var _mediaArea: MediaArea
-    
-    var mediaArea: MediaArea {
-        return _mediaArea
-    }
-    
-    
-    private var emojiView: InlineStickerItemLayer?
-    private var arguments: StoryArguments?
-    
-    private let textView: TextView = TextView()
-    private let temperature: String
-    let color: NSColor
-    let emoji: String
-    let file: Signal<TelegramMediaFile?, NoError>
-    private let disposable = MetaDisposable()
+    private(set) var mediaArea: MediaArea
     private let context: any AccountContextProtocol
-    
+    private let disposable = MetaDisposable()
+    private let textView = TextView()
+    private let fallback = NSTextField(labelWithString: "")
+    private var emojiView: InlineStickerItemLayer?
+    private var emojiFile: TelegramMediaFile?
     private var emojiSize: NSSize = .zero
-    private var emojiFile: TelegramMediaFile? = nil
-    
+    private var emoji: String?
+    private var temperature = ""
+    private var color = NSColor.clear
+
     required init(frame frameRect: NSRect, mediaArea: MediaArea, context: any AccountContextProtocol) {
-        _mediaArea = mediaArea
+        self.mediaArea = mediaArea
         self.context = context
-        switch mediaArea {
-        case .weather(_, let emoji, let temperature, let color):
-            self.emoji = emoji
-            self.temperature = stringForTemperature(temperature).uppercased()
-            self.file = context.diceCache.animatedEmojies |> map {
-                return $0[emoji]?.file._parse()
-            } |> deliverOnMainQueue
-            self.color = NSColor(argb: UInt32(bitPattern: color))
-        default:
-            fatalError("no way to be here")
-        }
         super.init(frame: frameRect)
-        
         textView.userInteractionEnabled = false
         textView.isSelectable = false
         textView.isEventLess = true
-        
+        fallback.alignment = .center
+        fallback.setAccessibilityElement(false)
         addSubview(textView)
-                
-        self.wantsLayer = true
-        self.layer?.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-        self.layer?.allowsEdgeAntialiasing = true
-        self.layer?.rasterizationScale = backingScaleFactor
-        self.layer?.shouldRasterize = true
-        self.layer?.edgeAntialiasingMask = [.layerLeftEdge, .layerRightEdge, .layerBottomEdge, .layerTopEdge]
-
-        self.layer?.backgroundColor = color.cgColor
-
-        self.layer?.cornerRadius = 10
-        
-        
-        
+        addSubview(fallback)
+        wantsLayer = true
+        layer?.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        layer?.allowsEdgeAntialiasing = true
         if #available(macOS 10.15, *) {
-            self.layer?.cornerCurve = .continuous
+            layer?.cornerCurve = .continuous
         }
-        
-        self.rotateView(to: mediaArea.coordinates.rotation)
-        
-        self.updateLayout(size: self.frame.size, transition: .immediate)
-        
-        disposable.set(file.start(next: { [weak self] file in
-            self?.emojiFile = file
-            if let size = self?.frame.size {
-                self?.updateLayout(size: size, transition: .immediate)
-            }
-        }))
+        updateWeather(mediaArea)
     }
-    
-    func playReaction(_ reaction: StoryReactionAction, context: any AccountContextProtocol) -> Void {
-        playStoryReaction(reaction, context: context, in: self)
-    }
-    
-    private func drawSticker(_ file: TelegramMediaFile, context: any AccountContextProtocol) {
-        
-        
-        self.emojiView?.removeFromSuperlayer()
-        
-        let layer = InlineStickerItemLayer(account: context.account, file: file, size: emojiSize)
-        layer.superview = self
-        layer.isPlayable = true
-        
-        self.layer?.addSublayer(layer)
-        
-        self.emojiView = layer
-    }
-    
-    deinit {
-        disposable.dispose()
-    }
-    
-    
-    override func viewDidMoveToSuperview() {
-        super.viewDidMoveToSuperview()
-        self.rotateView(to: _mediaArea.coordinates.rotation)
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    required override init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-    
-    override func updateLayer() {
-        super.updateLayer()
-        self.rotateView(to: _mediaArea.coordinates.rotation)
-    }
-    
-    private func action() {
-        // Define your action here
-    }
-    
-    func apply(area: MediaArea, count: Int32?, arguments: StoryArguments, animated: Bool) {
-        self.arguments = arguments
-        self._mediaArea = area
-        
-        self.rotateView(to: area.coordinates.rotation)
-        
-        self.updateLayout(size: frame.size, transition: .immediate)
-    }
-    
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        
-        let string = NSMutableAttributedString(
-            string: temperature,
-            font: .medium(size.height * 0.69),
-            textColor: color.lightness > 0.8 ? NSColor(0x000000) : NSColor(0xffffff)
-        )
-        string.addAttribute(.kern, value: -(size.height / 38.0) as NSNumber, range: NSMakeRange(0, string.length))
 
+    required convenience init?(coder: NSCoder) { fatalError() }
+    required override init(frame frameRect: NSRect) { fatalError() }
+
+    deinit { disposable.dispose() }
+
+    func apply(area: MediaArea, count: Int32?, arguments: StoryArguments, animated: Bool) {
+        updateWeather(area)
+    }
+
+    private func updateWeather(_ area: MediaArea) {
+        guard case let .weather(_, emoji, value, color) = area else { return }
+        mediaArea = area
+        self.temperature = value.isFinite ? stringForTemperature(value).localizedUppercase : ""
+        self.color = NSColor(argb: UInt32(bitPattern: color))
+        layer?.backgroundColor = self.color.cgColor
+        rotateView()
+        if self.emoji != emoji {
+            self.emoji = emoji
+            emojiView?.removeFromSuperlayer()
+            emojiView = nil
+            emojiFile = nil
+            fallback.stringValue = emoji
+            let stripped = emoji.replacingOccurrences(of: "\u{fe0f}", with: "")
+            let lookup = context.diceCache.animatedEmojies(for: [emoji]) |> map { items in
+                (items[emoji] ?? items[stripped] ?? items[stripped + "\u{fe0f}"])?.file._parse()
+            } |> deliverOnMainQueue
+            disposable.set(lookup.start(next: { [weak self] file in
+                guard let self, self.emoji == emoji, self.emojiFile?.fileId != file?.fileId else { return }
+                self.emojiView?.removeFromSuperlayer()
+                self.emojiView = nil
+                self.emojiFile = file
+                self.updateLayout(size: self.bounds.size, transition: .immediate)
+            }))
+        }
+        updateLayout(size: bounds.size, transition: .immediate)
+    }
+
+    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+        guard size.width > 0, size.height > 0 else { return }
+        let height = size.height
+        let radius = mediaArea.coordinates.cornerRadius.map { $0 * size.width / 100 } ?? height * 0.17
+        layer?.cornerRadius = min(height / 2, max(0, radius))
+        let string = NSMutableAttributedString(string: temperature,
+            font: .monospacedDigitSystemFont(ofSize: height * 0.69, weight: .semibold),
+            textColor: color.lightness > 0.705 ? .black : .white)
+        string.addAttribute(.kern, value: -height / 38, range: NSRange(location: 0, length: string.length))
         let layout = TextViewLayout(string)
         layout.measure(width: .greatestFiniteMagnitude)
-        self.textView.update(layout)
-        
-        transition.updateFrame(view: self.textView, frame: self.textView.centerFrameY(x: size.width - textView.frame.width - size.height * 0.2, addition: -floorToScreenPixels(size.height * 0.1)))
-        
-        
-        let prevEmojiSize = self.emojiSize
-        let emojiSize = CGSize(width: floor(size.height * 0.5), height: floor(size.height * 0.5))
-        if prevEmojiSize != emojiSize, let file = emojiFile {
+        textView.update(layout)
+        transition.updateFrame(view: textView, frame: textView.centerFrameY(x: size.width - textView.frame.width - height * 0.2))
+
+        let side = floor(height * 0.71)
+        let emojiSize = CGSize(width: side, height: side)
+        let emojiFrame = CGRect(x: height * 0.558 - side / 2, y: floor((height - side) / 2), width: side, height: side)
+        if let emojiFile, emojiView == nil || self.emojiSize != emojiSize {
+            emojiView?.removeFromSuperlayer()
+            let sticker = InlineStickerItemLayer(account: context.account, file: emojiFile, size: emojiSize)
+            sticker.superview = self
+            sticker.isPlayable = true
+            layer?.addSublayer(sticker)
+            emojiView = sticker
             self.emojiSize = emojiSize
-            self.drawSticker(file, context: context)
         }
-        if let layer = self.emojiView {
-            var rect = layer.frame
-            rect.origin.x = size.height * 0.1
-            rect.origin.y = floorToScreenPixels((size.height - rect.size.height) / 2)
-            transition.updateFrame(layer: layer, frame: rect)
+        if let emojiView {
+            transition.updateFrame(layer: emojiView, frame: emojiFrame)
         }
+        fallback.isHidden = emojiView != nil
+        fallback.font = NSFont(name: "AppleColorEmoji", size: side * 0.9)
+        fallback.frame = emojiFrame
     }
-    
+
     override func layout() {
         super.layout()
-        self.updateLayout(size: self.frame.size, transition: .immediate)
+        updateLayout(size: bounds.size, transition: .immediate)
     }
-    
-    private func rotateView(to angle: Double) {
-        let radians = angle * Double.pi / 180.0
-        self.layer?.transform = CATransform3DMakeRotation(CGFloat(radians), 0, 0, 1.0)
+
+    override func updateLayer() {
+        super.updateLayer()
+        rotateView()
+    }
+
+    private func rotateView() {
+        layer?.transform = CATransform3DMakeRotation(mediaArea.coordinates.rotation * .pi / 180, 0, 0, 1)
     }
 }
-
 
 private final class StoryMusicBadgeView: Control {
     private let iconView = ImageView()
@@ -861,7 +808,7 @@ private final class StoryMusicBadgeView: Control {
         }, for: .Click)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -925,7 +872,8 @@ private final class StoryMusicBadgeView: Control {
             showModalText(for: context.window, text: strings().audioPlaylistAlertAddedToProfile)
         }, itemImage: MenuAnimation.menu_music_add.value))
 
-        AppMenu.show(menu: menu, event: NSApp.currentEvent!, for: control)
+        guard let event = Control.currentInteractionEvent else { return }
+        AppMenu.show(menu: menu, event: event, for: control)
     }
 }
 
@@ -1326,7 +1274,7 @@ public final class StoryListView : Control, Notifable {
         
         
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -1439,7 +1387,7 @@ public final class StoryListView : Control, Notifable {
             seekPaused = false
         }
         controls.set(handler: { [weak self] control in
-            guard let arguments = self?.arguments, let story = self?.story, let peer = story.peer, let event = NSApp.currentEvent else {
+            guard let arguments = self?.arguments, let story = self?.story, let peer = story.peer, let event = control.interactionEvent else {
                 return
             }
             let peerId = peer.id
@@ -1497,7 +1445,7 @@ public final class StoryListView : Control, Notifable {
         }, for: .Up)
         
         controls.set(handler: { [weak self] control in
-            if let event = NSApp.currentEvent {
+            if let event = Control.currentInteractionEvent {
                 let point = control.convert(event.locationInWindow, from: nil)
                 if let value = self?.findMediaArea(point) {
                     self?.arguments?.activateMediaArea(value)
@@ -1527,7 +1475,7 @@ public final class StoryListView : Control, Notifable {
     }
     
     func showMediaAreaViewer(_ mediaArea: MediaArea) {
-        guard let event = NSApp.currentEvent else {
+        guard let event = Control.currentInteractionEvent else {
             return
         }
         if let viewer = self.mediaAreaViewer {
@@ -1623,7 +1571,7 @@ public final class StoryListView : Control, Notifable {
     private func updateSides(animated: Bool = true) {
         if let args = self.arguments {
             let isPrev: Bool?
-            if !args.interaction.presentation.longDown, let event = NSApp.currentEvent, event.type == .leftMouseDown {
+            if !args.interaction.presentation.longDown, let event = Control.currentInteractionEvent, event.type == .leftMouseDown {
                 let point = controls.convert(event.locationInWindow, from: nil)
                 if point.x < controls.frame.width / 2 {
                     isPrev = true
@@ -1644,7 +1592,7 @@ public final class StoryListView : Control, Notifable {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

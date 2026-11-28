@@ -82,13 +82,13 @@ final class WalletTonConnectPreviewRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        let title = titleLayout.attributedString.string
+        let title = TGUIKitAccessibility.spokenText(titleLayout.attributedString)
         return title.isEmpty ? nil : title
     }
 
     override var accessibilityValue: String? {
-        let amount = amountLayout.map { walletTonAccessibilityText($0.attributedString.string) }
-        let parts = [subtitleLayout?.attributedString.string, amount, commentLayout?.attributedString.string].compactMap { $0 }.filter { !$0.isEmpty }
+        let amount = amountLayout.map { walletTonAccessibilityText(TGUIKitAccessibility.spokenText($0.attributedString)) }
+        let parts = [subtitleLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), amount, commentLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
@@ -131,7 +131,7 @@ private final class WalletTonConnectPreviewRowView: GeneralContainableRowView {
         addSubview(commentView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

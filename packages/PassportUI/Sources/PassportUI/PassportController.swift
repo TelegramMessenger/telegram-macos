@@ -19,6 +19,7 @@ import PhoneNumberUtils
 import KeyboardKey
 import TGPassportMRZ
 import OCR
+import TelegramMediaResources
 import FilePanels
 import ObjcUtils
 import AppAnalytics
@@ -91,9 +92,63 @@ private struct EditSettingsValues {
     }
 }
 
-private func updateFrontMrz(file: String, relative: SecureIdRequestedFormFieldValue, updateState: @escaping ((PassportState)->PassportState)->Void) {
-    if let image = NSImage(contentsOfFile: file) {
-        let string = recognizeMRZ(image.precomposed(), nil)
+private func passportMRZ(_ image: NSImage) -> String? {
+    guard let path = LocalBundleResources.path(name: "ocr_nn", ext: "bin"), let model = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+        _ = LocalBundleResources.url(name: "ocr_nn", ext: "bin").start()
+        return nil
+    }
+    return recognizeMRZ(image.precomposed(), nil, model)
+}
+
+private final class PassportImageImports {
+    enum Kind: Hashable { case front, back, selfie }
+
+    private struct Key: Hashable {
+        let field: SecureIdValueKey
+        let kind: Kind
+    }
+
+    private let disposables = DisposableDict<Key>()
+    private var isDisposed = false
+
+    func load(file: String, field: SecureIdValueKey, kind: Kind, completion: @escaping (NSImage) -> Void) {
+        start(isolatedImageSignal(URL(fileURLWithPath: file)), field: field, kind: kind) { image in
+            if let image { completion(image) }
+        }
+    }
+
+    func loadTemporary(file: String, field: SecureIdValueKey, kind: Kind, completion: @escaping (String) -> Void) {
+        let signal = isolatedImageSignal(URL(fileURLWithPath: file)) |> mapToSignal { image -> Signal<String, NoError> in
+            guard let image else { return .complete() }
+            return putToTemp(image: image)
+        }
+        start(signal, field: field, kind: kind, completion: completion)
+    }
+
+    private func start<Value>(_ signal: Signal<Value, NoError>, field: SecureIdValueKey, kind: Kind, completion: @escaping (Value) -> Void) {
+        guard !isDisposed else { return }
+        let disposable = MetaDisposable()
+        disposables.set(disposable, forKey: Key(field: field, kind: kind))
+        disposable.set((signal |> deliverOnMainQueue).start(next: completion))
+    }
+
+    func cancel(field: SecureIdValueKey, kind: Kind) {
+        disposables.set(nil, forKey: Key(field: field, kind: kind))
+    }
+
+    func dispose() {
+        isDisposed = true
+        disposables.dispose()
+    }
+
+    deinit {
+        disposables.dispose()
+    }
+}
+
+private func updateFrontMrz(file: String, relative: SecureIdRequestedFormFieldValue, imageImports: PassportImageImports, updateState: @escaping ((PassportState)->PassportState)->Void) {
+    imageImports.load(file: file, field: relative.valueKey, kind: .front) { image in
+        let string = passportMRZ(image)
         let mrz = TGPassportMRZ.parseLines(string?.components(separatedBy: "\n"))
         let localFile:SecureIdVerificationDocument = .local(SecureIdVerificationLocalDocument(id: arc4random64(), resource: LocalFileReferenceMediaResource(localFilePath: file, randomId: arc4random64()), state: .uploading(0)))
         
@@ -2100,7 +2155,7 @@ private func addressEntries( _ state: PassportState, context: (any AccountContex
     return updated
  }
 
-private func identityEntries( _ state: PassportState, context: (any AccountContextProtocol), primary: SecureIdRequestedFormFieldValue?, relative: SecureIdRequestedFormFieldValue?, updateState: @escaping ((PassportState)->PassportState)->Void)->[InputDataEntry] {
+private func identityEntries( _ state: PassportState, context: (any AccountContextProtocol), primary: SecureIdRequestedFormFieldValue?, relative: SecureIdRequestedFormFieldValue?, imageImports: PassportImageImports, updateState: @escaping ((PassportState)->PassportState)->Void)->[InputDataEntry] {
     var entries:[InputDataEntry] = []
     var sectionId:Int32 = 0
     var index: Int32 = 0
@@ -2280,6 +2335,7 @@ private func identityEntries( _ state: PassportState, context: (any AccountConte
                 entries.append(InputDataEntry.custom(sectionId: sectionId, index: index, value: .secureIdDocument(file), identifier: _id_frontside, equatable: InputDataEquatable(file), comparable: nil, item: { initialSize, stableId -> TableRowItem in
                     return PassportDocumentRowItem(initialSize, context: state.context, document: SecureIdDocumentValue(document: file, context: accessContext, stableId: stableId), error: rErrors?[_id_frontside], header: isMainNotFront ? strings().secureIdUploadTitleMainPage : strings().secureIdUploadTitleFrontSide, removeAction: { value in
                         verifyAlert(for: context.window, information: strings().secureIdConfirmDeleteDocument, successHandler: { _ in
+                            imageImports.cancel(field: relative.valueKey, kind: .front)
                             updateState { current in
                                 return current.withUpdatedFrontSide(nil, for: relative.valueKey)
                             }
@@ -2291,7 +2347,7 @@ private func identityEntries( _ state: PassportState, context: (any AccountConte
                 entries.append(InputDataEntry.dataSelector(sectionId: sectionId, index: index, value: .string(""), error: nil, identifier: _id_frontside, placeholder: isMainNotFront ? strings().secureIdUploadTitleMainPage : strings().secureIdUploadTitleFrontSide, description: relative.uploadFrontTitleText, icon: isMainNotFront ? theme.icons.passportPassport : (relative.valueKey == .driversLicense ? theme.icons.passportDriverLicense : theme.icons.passportIdCard), action: {
                     filePanel(with: photoExts, allowMultiple: false, for: context.window, completion: { files in
                         if let file = files?.first {
-                            updateFrontMrz(file: file, relative: relative, updateState: updateState)
+                            updateFrontMrz(file: file, relative: relative, imageImports: imageImports, updateState: updateState)
                         }
                     })
                 }))
@@ -2302,6 +2358,7 @@ private func identityEntries( _ state: PassportState, context: (any AccountConte
                 if let file = state.backSideFile[relative.valueKey] {
                     entries.append(InputDataEntry.custom(sectionId: sectionId, index: index, value: .secureIdDocument(file), identifier: _id_backside, equatable: InputDataEquatable(file), comparable: nil, item: { initialSize, stableId -> TableRowItem in
                         return PassportDocumentRowItem(initialSize, context: state.context, document: SecureIdDocumentValue(document: file, context: accessContext, stableId: stableId), error: rErrors?[_id_backside], header: strings().secureIdUploadTitleReverseSide, removeAction: { value in
+                            imageImports.cancel(field: relative.valueKey, kind: .back)
                             updateState { current in
                                 return current.withUpdatedBackSide(nil, for: relative.valueKey)
                             }
@@ -2312,8 +2369,8 @@ private func identityEntries( _ state: PassportState, context: (any AccountConte
                     entries.append(InputDataEntry.dataSelector(sectionId: sectionId, index: index, value: .string(""), error: nil, identifier: _id_backside, placeholder: isMainNotFront ? strings().secureIdUploadTitleMainPage : strings().secureIdUploadTitleReverseSide, description: relative.uploadBackTitleText, icon: theme.icons.passportIdCardReverse, action: {
                         filePanel(with: photoExts, allowMultiple: false, for: context.window, completion: { files in
                             if let file = files?.first {
-                                if let image = NSImage(contentsOfFile: file) {
-                                    let string = recognizeMRZ(image.precomposed(), nil)
+                                imageImports.load(file: file, field: relative.valueKey, kind: .back) { image in
+                                    let string = passportMRZ(image)
                                     let mrz = TGPassportMRZ.parseLines(string?.components(separatedBy: "\n"))
                                     let localFile:SecureIdVerificationDocument = .local(SecureIdVerificationLocalDocument(id: arc4random64(), resource: LocalFileReferenceMediaResource(localFilePath: file, randomId: arc4random64()), state: .uploading(0)))
                                     
@@ -2344,6 +2401,7 @@ private func identityEntries( _ state: PassportState, context: (any AccountConte
             if let selfie = state.selfies[relative.valueKey] {
                 entries.append(InputDataEntry.custom(sectionId: sectionId, index: index, value: .secureIdDocument(selfie), identifier: _id_selfie, equatable: InputDataEquatable(selfie), comparable: nil, item: { initialSize, stableId -> TableRowItem in
                     return PassportDocumentRowItem(initialSize, context: state.context, document: SecureIdDocumentValue(document: selfie, context: accessContext, stableId: stableId), error: rErrors?[_id_selfie], header: strings().secureIdIdentitySelfie, removeAction: { value in
+                        imageImports.cancel(field: relative.valueKey, kind: .selfie)
                         updateState { current in
                             return current.withUpdatedSelfie(nil, for: relative.valueKey)
                         }
@@ -2354,14 +2412,13 @@ private func identityEntries( _ state: PassportState, context: (any AccountConte
             } else {
                 entries.append(InputDataEntry.dataSelector(sectionId: sectionId, index: index, value: .string(""), error: nil, identifier: _id_selfie_scan, placeholder: strings().secureIdIdentitySelfie, description: strings().secureIdUploadSelfie, icon: theme.icons.passportSelfie, action: {
                     filePanel(with: photoExts, allowMultiple: false, for: context.window, completion: { paths in
-                        if let path = paths?.first, let image = NSImage(contentsOfFile: path) {
-                            _ = putToTemp(image: image).start(next: { path in
+                        if let path = paths?.first {
+                            imageImports.loadTemporary(file: path, field: relative.valueKey, kind: .selfie) { path in
                                 let localFile:SecureIdVerificationDocument = .local(SecureIdVerificationLocalDocument(id: arc4random64(), resource: LocalFileReferenceMediaResource(localFilePath: path, randomId: arc4random64()), state: .uploading(0)))
-                                
                                 updateState { current in
                                     return current.withUpdatedSelfie(localFile, for: relative.valueKey)
                                 }
-                            })
+                            }
                         }
                     })
                 }))
@@ -2513,7 +2570,7 @@ public final class PassportControllerView : View {
         authorize.isHidden = !isVisible
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -3255,10 +3312,11 @@ public class PassportController: GenericViewController<PassportControllerView> {
 
 
             case .personalDetails:
+                let imageImports = PassportImageImports()
                 var loadedData:DetailsIntermediateState?
                 let push:(SecureIdRequestedFormFieldValue, SecureIdRequestedFormFieldValue?, SecureIdRequestedFormFieldValue?) ->Void = { field, relative, primary in
                     presentController(InputDataController(dataSignal: combineLatest(state.get() |> deliverOnPrepareQueue, appearanceSignal |> deliverOnPrepareQueue) |> map { state, _ in
-                        return identityEntries(state, context: context, primary: primary, relative: relative, updateState: updateState)
+                        return identityEntries(state, context: context, primary: primary, relative: relative, imageImports: imageImports, updateState: updateState)
                     } |> map { InputDataSignalValue(entries: $0) }, title: relative?.rawValue ?? field.rawValue, validateData: { data in
 
 
@@ -3539,6 +3597,7 @@ public class PassportController: GenericViewController<PassportControllerView> {
                         }
                         return .fail(.none)
                     }, afterDisappear: {
+                        imageImports.dispose()
                         updateState { current in
                             return current.withUpdatedDetailsState(nil).withUpdatedValues(current.values).withRemovedInputErrors()
                         }
@@ -3573,7 +3632,7 @@ public class PassportController: GenericViewController<PassportControllerView> {
                             filePanel(with: photoExts, allowMultiple: false, for: context.window, completion: { files in
                                 if let file = files?.first {
                                     push(request.primary, selected.value, request.fillPrimary ? request.primary : nil)
-                                    updateFrontMrz(file: file, relative: selected.value, updateState: updateState)
+                                    updateFrontMrz(file: file, relative: selected.value, imageImports: imageImports, updateState: updateState)
                                 }
                             })
                         }
@@ -3585,7 +3644,7 @@ public class PassportController: GenericViewController<PassportControllerView> {
                         filePanel(with: photoExts, allowMultiple: false, for: context.window, completion: { files in
                             if let file = files?.first {
                                 push(request.primary, relative[0], request.fillPrimary ? request.primary : nil)
-                                updateFrontMrz(file: file, relative: relative[0], updateState: updateState)
+                                updateFrontMrz(file: file, relative: relative[0], imageImports: imageImports, updateState: updateState)
                             }
                         })
                     }

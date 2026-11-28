@@ -29,5 +29,9 @@ let package = Package(
             cSettings: [
                 .headerSearchPath("include")
             ]),
+        .testTarget(
+            name: "BuildConfigTests",
+            dependencies: ["BuildConfig", .product(name: "CryptoUtils", package: "CryptoUtils"), .product(name: "MurMurHash32", package: "MurMurHash32")],
+            path: "Tests"),
     ]
 )

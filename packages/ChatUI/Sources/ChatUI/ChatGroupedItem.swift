@@ -126,7 +126,7 @@ public class ChatGroupedItem: ChatRowItem {
                 
                 
                 let textLayout = FoldingTextLayout.make(caption, context: context, revealed: entry.additionalData.quoteRevealed, takeLayout: { [chatInteraction] string in
-                    let textLayout = TextViewLayout(string, alignment: .left, selectText: theme.chat.selectText(isIncoming, entry.renderType == .bubble), strokeLinks: entry.renderType == .bubble, alwaysStaticItems: true, mayItems: !message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData), spoilerColor: spoilerColor, isSpoilerRevealed: isSpoilerRevealed, onSpoilerReveal: { [weak chatInteraction] in
+                    let textLayout = TextViewLayout(string, alignment: .left, selectText: theme.chat.selectText(isIncoming, entry.renderType == .bubble), strokeLinks: theme.chat.strokeLinks(isIncoming, entry.renderType == .bubble), alwaysStaticItems: true, mayItems: !message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData), spoilerColor: spoilerColor, isSpoilerRevealed: isSpoilerRevealed, onSpoilerReveal: { [weak chatInteraction] in
                         chatInteraction?.update({
                             $0.updatedInterfaceState({
                                 $0.withRevealedSpoiler(message.id)
@@ -154,6 +154,11 @@ public class ChatGroupedItem: ChatRowItem {
         for layout in captionLayouts {
             
             let interactions = LinkHooks.shared.globalLinkExecutor()
+            interactions.processURL = { [weak chatInteraction, weak layout] link in
+                if let layout {
+                    chatInteraction?.processMessageLink(link, messageId: layout.message.id)
+                }
+            }
 
             interactions.topWindow = { [weak self] in
                 if let strongSelf = self {
@@ -217,6 +222,7 @@ public class ChatGroupedItem: ChatRowItem {
                         self?.chatInteraction.focusMessageId(nil, .init(messageId: message.id, string: nil), .CenterEmpty)
                     }, isWebpage: chatInteraction.isLogInteraction, presentation: .make(for: message, account: context.account, renderType: entry.renderType, theme: theme), media: message.anyMedia!, automaticDownload: downloadSettings.isDownloable(message), autoplayMedia: entry.autoplayMedia, isRevealed: entry.isRevealed))
             }
+            self.parameters[i].feedInteraction = chatInteraction
             self.parameters[i].automaticDownloadFunc = { message in
                 return entry.additionalData.automaticDownload.isDownloable(message)
             }
@@ -313,6 +319,25 @@ public class ChatGroupedItem: ChatRowItem {
 
     }
     
+    public override var accessibilityKind: ChatMessageAccessibility.Kind {
+        let files = layout.messages.map { ChatMessageAccessibility.kind(for: $0) }
+        guard files.count > 1 else {
+            return super.accessibilityKind
+        }
+        var names: [String] = []
+        var size: Int64 = 0
+        for file in files {
+            guard case let .file(name, fileSize) = file else {
+                return super.accessibilityKind
+            }
+            if let name, !name.isEmpty {
+                names.append(name)
+            }
+            size += fileSize ?? 0
+        }
+        return .file(name: names.joined(separator: ", "), size: size)
+    }
+
     public override var lastLineContentWidth: ChatRowItem.LastLineData? {
         if let lastLineContentWidth = super.lastLineContentWidth {
             return lastLineContentWidth
@@ -492,7 +517,7 @@ public class ChatGroupedView : ChatRowView , ModalPreviewRowViewProtocol {
         super.init(frame: frameRect)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -504,6 +529,28 @@ public class ChatGroupedView : ChatRowView , ModalPreviewRowViewProtocol {
         }
     }
     
+    func readMetrics(viewportHeight: CGFloat) -> [MessageReadMetricsManager.VisibleMessageInfo] {
+        var result: [MessageReadMetricsManager.VisibleMessageInfo] = []
+        for content in contents {
+            guard let id = content.parent?.id, id.namespace == Namespaces.Message.Cloud else { continue }
+            let parts: [NSView] = [content] + captionViews.filter { !$0.shim && $0.messageId == id }.map { $0.view }
+            var height: CGFloat = 0
+            var visibleRanges: [Range<CGFloat>] = []
+            for part in parts {
+                let visible = part.visibleRect.intersection(part.bounds)
+                if !visible.isEmpty {
+                    let top = height + visible.minY - part.bounds.minY
+                    visibleRanges.append(top..<(top + visible.height))
+                }
+                height += part.bounds.height
+            }
+            if !visibleRanges.isEmpty {
+                result.append(.init(messageId: id, itemHeight: height, visibleRect: .zero, viewportHeight: viewportHeight, visibleRanges: visibleRanges))
+            }
+        }
+        return result
+    }
+
     public func fileAtPoint(_ point: NSPoint) -> (QuickPreviewMedia, NSView?)? {
         guard let item = item as? ChatGroupedItem, let window = window as? Window else { return nil }
         
@@ -864,11 +911,11 @@ public class ChatGroupedView : ChatRowView , ModalPreviewRowViewProtocol {
             case .message(let message):
                 for content in contents {
                     if content.parent?.id == message.id {
-                        let rect = rightView.convert(rightView.bounds, to: content.superview)
+                        let rect = content.superview.map { rightViewFrame(in: $0) } ?? .zero
                         if NSIntersectsRect(rect, content.frame), item.isStateOverlayLayout {
                             let rightView = ChatRightView(frame: NSZeroRect)
                             rightView.set(item: item, animated: false)
-                            var rect = self.rightView.convert(self.rightView.bounds, to: content)
+                            var rect = rightViewFrame(in: content)
                             
                             if content.visibleRect.minY < rect.midY && content.visibleRect.minY + content.visibleRect.height > rect.midY {
                                 rect.origin.y = content.frame.height - rect.maxY

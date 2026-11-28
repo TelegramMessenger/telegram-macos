@@ -480,12 +480,16 @@ public final class ChatRecordingAudioState : ChatRecordingState {
         return recorder.compressedSnapshot()
     }
 
-    public func beginPCMTap(_ tap: @escaping (Data) -> Void) -> Signal<Data?, NoError> {
-        return recorder.beginPCMTap(tap)
+    public func beginPCMTap(id: UUID, _ tap: @escaping (Data) -> Void) -> Signal<Data?, NoError> {
+        return recorder.beginPCMTap(id: id, tap)
     }
 
-    public func endPCMTap() {
-        recorder.endPCMTap()
+    public func finishPCMTap(id: UUID) -> Signal<Data, NoError> {
+        return recorder.finishPCMTap(id: id)
+    }
+
+    public func endPCMTap(id: UUID) {
+        recorder.endPCMTap(id: id)
     }
     
     public override func dispose() {

@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Foundation
 import ImageIO
 import Accelerate
@@ -20,53 +21,20 @@ public func addAvatarBubblePath(context: CGContext, rect: CGRect) {
 }
     
 
-public func downsampledImage(contentsOfFile path: String, maxPixelSize: CGFloat) -> NSImage? {
-    return autoreleasepool {
-        guard maxPixelSize >= 1, let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else {
-            return nil
-        }
-        var thumbnailMaxPixelSize = maxPixelSize
-        var pointSize: NSSize?
-        if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-           let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
-           let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
-           max(width, height) <= Double(maxPixelSize) {
-            guard let image = NSImage(contentsOfFile: path) else {
-                return nil
-            }
-            thumbnailMaxPixelSize = CGFloat(max(width, height))
-            pointSize = image.size
-        }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: thumbnailMaxPixelSize,
-            kCGImageSourceShouldCache: false
-        ]
-        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return NSImage(contentsOfFile: path)
-        }
-        let image = decodedBitmapImage(thumbnail) ?? thumbnail
-        return NSImage(cgImage: image, size: pointSize ?? NSMakeSize(CGFloat(image.width), CGFloat(image.height)))
-    }
+public func downsampledImage(contentsOfFile path: String, maxPixelSize: CGFloat, client: ImageDecodeClient = .shared) -> NSImage? {
+    guard let data = isolatedImageData(contentsOf: URL(fileURLWithPath: path)) else { return nil }
+    return downsampledImage(data: data, maxPixelSize: maxPixelSize, client: client)
 }
 
-private func decodedBitmapImage(_ image: CGImage) -> CGImage? {
-    let bitmapInfo = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-    let makeContext: (CGColorSpace) -> CGContext? = { space in
-        return CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: bitmapInfo)
-    }
-    let sourceSpace = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
-    guard let context = sourceSpace.flatMap(makeContext) ?? makeContext(CGColorSpace(name: CGColorSpace.sRGB)!) else {
-        return nil
-    }
-    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-    return context.makeImage()
+public func downsampledImage(data: Data, maxPixelSize: CGFloat, client: ImageDecodeClient = .shared) -> NSImage? {
+    guard maxPixelSize.isFinite, maxPixelSize >= 1, maxPixelSize <= CGFloat(ImageDecodeLimits.maximumSide),
+          let image = isolatedCGImage(data: data, maxPixelSize: Int(maxPixelSize), client: client, preservingSourceColorSpace: true, preservingSourceBitDepth: true) else { return nil }
+    return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
 }
 
 public func roundImage(_ data:Data, _ s:NSSize, cornerRadius:CGFloat = -1, reversed:Bool = false, scale:CGFloat = 1.0, bubble: Bool = false) -> CGImage? {
     return autoreleasepool {
-        let image:CGImageSource? = CGImageSourceCreateWithData(data as CFData, nil)
+        let image:RemoteImageSource? = remoteImageSourceCreateWithData(data as CFData, nil)
         
         let size = NSMakeSize(s.width * scale, s.height * scale)
         
@@ -76,17 +44,12 @@ public func roundImage(_ data:Data, _ s:NSSize, cornerRadius:CGFloat = -1, rever
         context.withContext { ctx in
             ctx.clear(size.bounds)
             if let img = image {
-                // Decode straight to the target pixel size via ImageIO's
-                // thumbnail path instead of decoding full size and letting
-                // CGContextDrawImage downscale. For a 4000×3000 avatar
-                // source rendered at 60pt @2x (120 px), this turns ~10ms of
-                // decode+downscale into ~1ms of decode at target.
                 let thumbOptions: [CFString: Any] = [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                     kCGImageSourceThumbnailMaxPixelSize: max(size.width, size.height),
                     kCGImageSourceShouldCache: false
                 ]
-                let cimage = CGImageSourceCreateThumbnailAtIndex(img, 0, thumbOptions as CFDictionary)
+                let cimage = remoteImageSourceCreateThumbnailAtIndex(img, 0, thumbOptions as CFDictionary)
                 if let c = cimage {
                     
                     if bubble {
@@ -138,9 +101,6 @@ public func roundImage(_ data:Data, _ s:NSSize, cornerRadius:CGFloat = -1, rever
                         ctx.translateBy(x: -(size.width/2.0), y: -(size.height/2.0))
 
                     }
-                    // The thumbnail above was decoded at ~target size, so this
-                    // draw is near 1:1 — `.low` is visually identical to
-                    // `.default` (CoreGraphics' medium-ish) but ~3× cheaper.
                     ctx.interpolationQuality = .low
                     if s.width != s.height {
                         ctx.draw(c, in: size.bounds.focus(size.aspectFilled(c.systemSize.aspectFitted(size))))

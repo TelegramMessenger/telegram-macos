@@ -272,7 +272,9 @@ func StorageUsage_Block_MediaList<Context: AccountContextProtocol>(context: Cont
                 if TelegramUtilsHooks.shared.peerIsForum(peer), let threadId = message.threadId {
                     DataUsageHooks.shared.openForum(message.id.peerId, true, context, threadId)
                 } else {
-                    context.bindings.rootNavigation().push(DataUsageHooks.shared.makeChatAdditionController(context, .peer(message.id.peerId), message.id))
+                    confirmLockdownChatNavigation(context: context, peerId: message.id.peerId) {
+                        context.bindings.rootNavigation().push(DataUsageHooks.shared.makeChatAdditionController(context, .peer(message.id.peerId), message.id))
+                    }
                 }
             }
         }, itemImage: MenuAnimation.menu_show_message.value))

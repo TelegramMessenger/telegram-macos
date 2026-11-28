@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Foundation
 import TelegramCore
 import SwiftSignalKit
@@ -53,7 +54,7 @@ final class UserInfoSuggestPhotoItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        let text = textLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(textLayout.attributedString)
         return text.isEmpty ? nil : text
     }
 }
@@ -64,6 +65,7 @@ private final class UserInfoSuggestPhotoView: GeneralContainableRowView {
     private let imageContainer = View()
     private let imageView = ImageView()
     private let newPhoto = ImageView()
+    private var photoURL: URL?
     private let currentPhoto = AvatarControl(font: .avatar(20))
     
     private var photoVideoView: MediaPlayerView?
@@ -93,7 +95,7 @@ private final class UserInfoSuggestPhotoView: GeneralContainableRowView {
         textView.userInteractionEnabled = false
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -128,7 +130,16 @@ private final class UserInfoSuggestPhotoView: GeneralContainableRowView {
         
         currentPhoto.setPeer(account: item.context.account, peer: item.user)
         
-        newPhoto.image = NSImage(contentsOf: item.thumb)?._cgImage
+        if photoURL != item.thumb {
+            let url = item.thumb
+            photoURL = url
+            newPhoto.image = nil
+            isolatedImage(contentsOf: url) { [weak self] image in
+                guard let self, self.photoURL == url else { return }
+                self.newPhoto.image = image?._cgImage
+                if image == nil { self.photoURL = nil }
+            }
+        }
         
         textView.update(item.textLayout)
     }

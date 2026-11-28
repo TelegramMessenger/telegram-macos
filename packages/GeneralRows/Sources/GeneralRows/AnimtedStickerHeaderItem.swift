@@ -63,12 +63,12 @@ public class AnimatedStickerHeaderItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        let text = textLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(textLayout.attributedString)
         return text.isEmpty ? nil : text
     }
 
     public override var accessibilityValue: String? {
-        guard let text = infoLayout?.attributedString.string, !text.isEmpty else {
+        guard let text = infoLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), !text.isEmpty else {
             return nil
         }
         return text
@@ -322,7 +322,7 @@ private final class AnimtedStickerHeaderView : GeneralContainableRowView {
         self.dismissButton?.setFrameOrigin(NSMakePoint(0, 10))
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

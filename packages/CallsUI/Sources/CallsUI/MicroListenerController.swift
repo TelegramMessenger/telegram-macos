@@ -62,14 +62,12 @@ private final class MicroListenerContextObject : RecoderContextRenderer {
     deinit {
         removeAudioRecorderContext(self.id)
         removeAudioUnitHolder(self.id)
-        stop()
+        tearDownAudioUnit()
         devicesDisposable.dispose()
     }
     
     public func pause() {
         if !paused {
-            paused = true
-            devicesDisposable.set(nil)
             self.stop()
         }
     }
@@ -86,7 +84,7 @@ private final class MicroListenerContextObject : RecoderContextRenderer {
                 if let device = device, permission {
                     self?.start(device)
                 } else {
-                    self?.stop()
+                    self?.tearDownAudioUnit()
                 }
             }))
         }
@@ -203,32 +201,27 @@ private final class MicroListenerContextObject : RecoderContextRenderer {
             
             _ = self.audioUnit.swap(audioUnit)
 
-            
-            self.audioUnit.with { audioUnit -> Void in
-                if let audioUnit = audioUnit {
-                    guard AudioOutputUnitStart(audioUnit) == noErr else {
-                        self.stop()
-                        return
-                    }
-                }
+            guard AudioOutputUnitStart(audioUnit) == noErr else {
+                self.tearDownAudioUnit()
+                return
             }
         }
     }
     
     public func stop() {
-        device = nil
         assert(queue.isCurrent())
-        
-        
         self.paused = true
-        
+        devicesDisposable.set(nil)
+        tearDownAudioUnit()
+    }
+
+    private func tearDownAudioUnit() {
+        device = nil
         if let audioUnit = self.audioUnit.swap(nil) {
             _ = AudioOutputUnitStop(audioUnit)
             _ = AudioUnitUninitialize(audioUnit)
             _ = AudioComponentInstanceDispose(audioUnit)
         }
-        removeAudioUnitHolder(self.id)
-
     }
     
     public func processAndDisposeAudioBuffer(_ buffer: AudioBuffer) {

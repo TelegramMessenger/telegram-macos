@@ -308,14 +308,16 @@ extension InAppPurchaseManager: SKPaymentTransactionObserver {
                 let transactionState: TransactionState?
                 switch transaction.transactionState {
                     case .purchased:
-                        transactionState = .purchased(transactionId: transaction.transactionIdentifier)
                         switch self.assignments.status(of: transaction.transactionIdentifier) {
                         case .new:
+                            transactionState = .purchased(transactionId: transaction.transactionIdentifier)
                             Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? ""), original transaction \(transaction.original?.transactionIdentifier ?? "none") purchased")
                             transactionsToAssign.append(transaction)
                         case .inProgress:
+                            transactionState = nil
                             Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? "") is already being assigned")
                         case .finished:
+                            transactionState = nil
                             Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? "") was already assigned, finishing")
                             queue.finishTransaction(transaction)
                         }

@@ -3,23 +3,17 @@
 import PackageDescription
 
 let deps: [(String, String)] = [
-    ("TGUIKit", "../TGUIKit"),
+    ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
     ("GeneralRows", "../GeneralRows"),
-    ("Localization", "../Localization"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
-    ("ColorPalette", "../ColorPalette"),
-    ("FoundationUtils", "../FoundationUtils"),
     ("AlertsUI", "../AlertsUI"),
-    ("InAppSettings", "../InAppSettings"),
     ("ShortPeerRow", "../ShortPeerRow"),
     ("StatisticsUI", "../StatisticsUI"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
-    ("InputView", "../InputView"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("Strings", "../Strings"),
     ("FilePanels", "../FilePanels"),
     ("LocalAnimations", "../LocalAnimations"),
     ("LocationUI", "../LocationUI"),
@@ -35,25 +29,21 @@ let package = Package(
         .library(name: "PollResultsUI", targets: ["PollResultsUI"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
+        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
+        .package(name: "InputView", path: "../InputView"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "PollResultsUI",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/PollResultsUI"),
         .testTarget(
             name: "PollResultsUITests",
             dependencies: [
                 "PollResultsUI",
-                .product(name: "TelegramCore", package: "TelegramCore"),
-                .product(name: "Postbox", package: "Postbox"),
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "rnoise", package: "rnoise"),
                 .product(name: "InputView", package: "InputView"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
             ],

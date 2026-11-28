@@ -31,14 +31,14 @@ public final class CommunityInfoRowItem: GeneralRowItem {
 
     private let disposable = MetaDisposable()
 
-    public init(_ initialSize: NSSize, stableId: AnyHashable, context: (any AccountContextProtocol), communityId: PeerId, viewType: GeneralViewType, action: @escaping () -> Void) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable, context: (any AccountContextProtocol), communityId: PeerId, viewType: GeneralViewType, action: @escaping () -> Void, customTheme: GeneralRowItem.Theme? = nil) {
         self.context = context
         self.communityId = communityId
 
         titleLayout = TextViewLayout(.initialize(string: strings().communityInfoCommunity, color: theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1)
         subtitleLayout = TextViewLayout(.initialize(string: strings().communityInfoCommunity, color: theme.colors.grayText, font: .normal(.text)), maximumNumberOfLines: 1)
 
-        super.init(initialSize, stableId: stableId, viewType: viewType, action: action)
+        super.init(initialSize, stableId: stableId, viewType: viewType, action: action, customTheme: customTheme)
 
         context.account.viewTracker.forceUpdateCachedPeerData(peerId: communityId)
 
@@ -94,11 +94,11 @@ public final class CommunityInfoRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return subtitleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(subtitleLayout.attributedString)
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -153,7 +153,7 @@ public final class CommunityInfoRowView: GeneralContainableRowView {
         }, for: .Click)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

@@ -293,6 +293,7 @@ private final class AvatarLeftView: View {
             slider.onUserChanged = { value in
                 arguments.zoom(CGFloat(value))
             }
+            slider.setAccessibilityLabel(strings().voiceOverCommonZoom)
             needsLayout = true
         }
         
@@ -545,7 +546,7 @@ private final class AvatarLeftView: View {
             slider.centerX(y: imageView.frame.maxY + 10)
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -612,6 +613,14 @@ private final class AvatarLeftView: View {
             needsLayout = true
         }
         
+        override func accessibilityRole() -> NSAccessibility.Role? {
+            return isAccessibilityElement() ? .radioButton : super.accessibilityRole()
+        }
+
+        override func accessibilityValue() -> Any? {
+            return isAccessibilityElement() ? NSNumber(value: item?.selected == true) : super.accessibilityValue()
+        }
+
         override func stateDidUpdate(_ state: ControlState) {
             super.stateDidUpdate(state)
             
@@ -627,7 +636,7 @@ private final class AvatarLeftView: View {
             }
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -692,7 +701,7 @@ private final class AvatarLeftView: View {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -706,6 +715,7 @@ private final class AvatarRightView: View {
         required init(frame frameRect: NSRect) {
             segment = CatalinaStyledSegmentController(frame: NSMakeRect(0, 0, frameRect.width, 30))
             super.init(frame: frameRect)
+            segment.accessibilityName = strings().voiceOverSegmentAvatarOptions
             addSubview(segment.view)
             addSubview(dismiss)
             dismiss.setAccessibilityLabel(strings().voiceOverCommonClose)
@@ -754,7 +764,7 @@ private final class AvatarRightView: View {
             dismiss.centerY(x: frame.width - dismiss.frame.width - 10)
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -771,7 +781,7 @@ private final class AvatarRightView: View {
         content.backgroundColor = theme.colors.listBackground
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     override func layout() {
@@ -949,7 +959,7 @@ private final class AvatarConstructorView : View {
         self.rightView.updateState(state, arguments: arguments, animated: animated)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

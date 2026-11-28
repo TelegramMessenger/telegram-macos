@@ -71,15 +71,37 @@ public class StickerSetTableRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return nameLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(nameLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        var parts: [String] = [countLayout.attributedString.string]
-        if control == .selected {
-            parts.append(strings().voiceOverCommonSelected)
+        return TGUIKitAccessibility.spokenText(countLayout.attributedString)
+    }
+
+    public override var accessibilityRole: NSAccessibility.Role? {
+        switch control {
+        case .empty, .selected:
+            return .radioButton
+        default:
+            return .button
         }
-        return parts.joined(separator: ", ")
+    }
+
+    public override var accessibilityToggleState: Bool? {
+        switch control {
+        case .empty, .selected:
+            return control == .selected
+        default:
+            return nil
+        }
+    }
+
+    public override func accessibilityPerformPress() -> Bool {
+        guard enabled else {
+            return false
+        }
+        action()
+        return true
     }
 
     public override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
@@ -127,25 +149,25 @@ public class StickerSetTableRowView : TableRowView, ViewDisplayDelegate {
         containerView.displayDelegate = self
         
         containerView.set(handler: { control in
-            if let event = NSApp.currentEvent {
+            if let event = Control.currentInteractionEvent {
                 control.superview?.mouseDown(with: event)
             }
         }, for: .Down)
         
         containerView.set(handler: { control in
-            if let event = NSApp.currentEvent {
+            if let event = Control.currentInteractionEvent {
                 control.superview?.mouseDragged(with: event)
             }
         }, for: .MouseDragging)
         
         containerView.set(handler: { control in
-            if let event = NSApp.currentEvent {
+            if let event = Control.currentInteractionEvent {
                 control.superview?.mouseUp(with: event)
             }
         }, for: .Up)
         
         containerView.set(handler: { [weak self] _ in
-            if let `self` = self, let item = self.item as? StickerSetTableRowItem, let event = NSApp.currentEvent {
+            if let `self` = self, let item = self.item as? StickerSetTableRowItem, let event = Control.currentInteractionEvent {
                 let point = self.containerView.convert(event.locationInWindow, from: nil)
                 if NSPointInRect(point, self.installationControl.frame) {
                     switch item.control {
@@ -177,7 +199,7 @@ public class StickerSetTableRowView : TableRowView, ViewDisplayDelegate {
     
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -246,6 +268,7 @@ public class StickerSetTableRowView : TableRowView, ViewDisplayDelegate {
             
             removeControl.set(image: theme.icons.stickerPackDelete, for: .Normal)
             _ = removeControl.sizeToFit()
+            removeControl.setAccessibilityLabel([strings().voiceOverCommonRemove, item.accessibilityLabel].compactMap { $0 }.joined(separator: ", "))
             
             var file: TelegramMediaFile?
             if let thumbnail = item.info.thumbnail {

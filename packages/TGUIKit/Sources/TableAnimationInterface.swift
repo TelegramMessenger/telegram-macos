@@ -19,6 +19,13 @@ open class TableAnimationInterface: NSObject {
         self.animate = animate
     }
 
+    public static func animateRow(_ layer: CALayer, from: NSPoint, to: NSPoint, additive: Bool = false, fadeIn: Bool) {
+        layer.animatePosition(from: from, to: to, duration: 0.2, timingFunction: .easeOut, additive: additive)
+        if fadeIn {
+            layer.animateAlpha(from: 0, to: 1, duration: 0.2)
+        }
+    }
+
     @discardableResult public func animate(table:TableView, documentOffset: NSPoint, added:[TableRowItem], removed:[TableRowItem], previousRange: NSRange = NSMakeRange(NSNotFound, 0)) -> [AnimateItem] {
         
         var height:CGFloat = 0
@@ -93,32 +100,25 @@ open class TableAnimationInterface: NSObject {
                     if let view = table.viewNecessary(at: idx), let layer = view.layer {
                         
                         var inset = (layer.frame.minY - height);
+                        let restarts: Bool
                         if let presentLayer = layer.presentation(), presentLayer.animation(forKey: "position") != nil {
                             inset = presentLayer.position.y
+                            restarts = true
+                         } else {
+                            restarts = false
                          }
                         
                         let from: CGPoint = NSMakePoint(0, inset)
                         let to: CGPoint = NSMakePoint(0, layer.position.y)
                         
                         
-                      //  if layer.presentation()?.animation(forKey: "position") == nil {
-                            layer.animatePosition(from: from, to: to, duration: 0.2, timingFunction: .easeOut)
-                      //  }
-                        
-                        animatedItems.append(AnimateItem(index: added[0].index, from: from, to: to))
-                        
-                        /*
-                         if layer.presentation()?.animation(forKey: "position") == nil {
-                         layer.animatePosition(from: NSMakePoint(0, -height), to: NSZeroPoint, duration: 0.2, timingFunction: .easeOut, additive: true)
-                         }
- */
-                        
-                        for item in added {
-                            if item.index == idx {
-                                layer.animateAlpha(from: 0, to: 1, duration: 0.2)
-                            }
+                        Self.animateRow(layer, from: from, to: to, fadeIn: added.contains { $0.index == idx })
+                        if !restarts {
+                            layer.reapplyTableRowShifts()
+                        } else if from != to {
+                            layer.removeTableRowShifts()
                         }
-                        
+                        animatedItems.append(AnimateItem(index: added[0].index, from: from, to: to))
                     }
                 }
             }

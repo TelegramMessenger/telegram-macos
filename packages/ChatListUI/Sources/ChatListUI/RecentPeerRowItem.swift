@@ -39,7 +39,7 @@ public class RecentPeerRowItem: ShortPeerRowItem {
         }
         switch unreadBadge {
         case let .muted(count):
-            badge = BadgeNode(.initialize(string: "\(count)", color: theme.chatList.badgeTextColor, font: .medium(.small)), theme.chatList.badgeMutedBackgroundColor)
+            badge = BadgeNode(.initialize(string: "\(count)", color: theme.chatList.badgeMutedTextColor, font: .medium(.small)), theme.chatList.badgeMutedBackgroundColor)
         case let .unmuted(count):
             badge = BadgeNode(.initialize(string: "\(count)", color: theme.chatList.badgeTextColor, font: .medium(.small)), theme.chatList.badgeBackgroundColor)
         case .none:
@@ -118,7 +118,7 @@ public class RecentPeerRowView : ShortPeerRowView {
             scaleOnClick = true
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -368,7 +368,7 @@ public class RecentPeerRowView : ShortPeerRowView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

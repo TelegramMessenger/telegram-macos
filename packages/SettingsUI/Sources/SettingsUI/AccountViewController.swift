@@ -1,6 +1,8 @@
+import ImageDecodeXPC
 import Cocoa
 import AppAnalytics
 import TGUIKit
+import LockdownMode
 import TelegramCore
 import Localization
 import Postbox
@@ -18,6 +20,7 @@ import LocalAnimations
 import ProxyUtils
 import ChatModeTypes
 import CurrencyFormat
+import HiddenChats
 
 
 
@@ -39,7 +42,7 @@ private final class AccountSearchBarView: View {
     fileprivate let searchView = SearchView(frame: NSMakeRect(0, 0, 100, 30))
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -112,6 +115,37 @@ fileprivate final class AccountInfoArguments<Context: AccountContextProtocol> {
 }
 
 
+private func lockdownShieldImage() -> CGImage? {
+    if #available(macOS 11.0, *), let image = NSImage(systemSymbolName: "lock.shield.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 15, weight: .semibold)) {
+        return image.precomposed(theme.colors.accent)
+    }
+    return nil
+}
+
+private struct AccountAttachBot: Equatable {
+    let bot: AttachMenuBot
+    let icon: CGImage?
+}
+
+private func attachBotIcon(path: String) -> Signal<CGImage?, NoError> {
+    return Signal { subscriber in
+        guard let data = MediaBoxContent.read(path: path) else {
+            subscriber.putNext(nil)
+            subscriber.putCompletion()
+            return EmptyDisposable
+        }
+        var options = ImageDecodeOptions()
+        options.maxPixelSize = 4096
+        let task = ImageDecodeClient.shared.decodeWithRetry(data, options: options) { result in
+            subscriber.putNext(result?.image)
+            subscriber.putCompletion()
+        }
+        return ActionDisposable {
+            task.cancel()
+        }
+    } |> runOn(.concurrentDefaultQueue())
+}
+
 private enum AccountInfoEntryId : Hashable {
     case index(Int)
     case account(AccountWithInfo)
@@ -147,13 +181,13 @@ private enum AccountInfoEntry<Context: AccountContextProtocol> : TableItemListNo
     case addAccount(index: Int, [AccountWithInfo], viewType: GeneralViewType)
     case proxy(index: Int, viewType: GeneralViewType, status: String?)
     case stories(index: Int, viewType: GeneralViewType)
-    case attach(index: Int, AttachMenuBot, viewType: GeneralViewType)
+    case attach(index: Int, AccountAttachBot, viewType: GeneralViewType)
     case general(index: Int, viewType: GeneralViewType)
     case stickers(index: Int, viewType: GeneralViewType)
     case notifications(index: Int, viewType: GeneralViewType, status: NotificationAuthorizationStatus)
     case language(index: Int, viewType: GeneralViewType, current: String)
     case appearance(index: Int, viewType: GeneralViewType)
-    case privacy(index: Int, viewType: GeneralViewType, AccountPrivacySettings?, TwoStepVeriticationAccessConfiguration?, WebSessionsContextState)
+    case privacy(index: Int, viewType: GeneralViewType, AccountPrivacySettings?, TwoStepVeriticationAccessConfiguration?, WebSessionsContextState, lockdown: Bool)
     case dataAndStorage(index: Int, viewType: GeneralViewType)
     case activeSessions(index: Int, viewType: GeneralViewType, activeSessions: Int)
     case passport(index: Int, viewType: GeneralViewType, peer: PeerEquatable)
@@ -165,6 +199,7 @@ private enum AccountInfoEntry<Context: AccountContextProtocol> : TableItemListNo
     case stars(index: Int, count: StarsAmount, viewType: GeneralViewType)
     case ton(index: Int, count: StarsAmount, viewType: GeneralViewType)
     case wallet(index: Int, balance: Int64?, viewType: GeneralViewType)
+    case dictator(index: Int, status: String, viewType: GeneralViewType)
     case about(index: Int, viewType: GeneralViewType)
     case faq(index: Int, viewType: GeneralViewType)
     case ask(index: Int, viewType: GeneralViewType)
@@ -229,6 +264,8 @@ private enum AccountInfoEntry<Context: AccountContextProtocol> : TableItemListNo
             return .index(25)
         case .wallet:
             return .index(999)
+        case .dictator:
+            return .index(998)
         case .about:
             return .index(26)
         case let .attach(index, _, _):
@@ -270,7 +307,7 @@ private enum AccountInfoEntry<Context: AccountContextProtocol> : TableItemListNo
             return index
         case let .appearance(index, _):
             return index
-        case let .privacy(index, _, _, _, _):
+        case let .privacy(index, _, _, _, _, _):
             return index
         case let .dataAndStorage(index, _):
             return index
@@ -293,6 +330,8 @@ private enum AccountInfoEntry<Context: AccountContextProtocol> : TableItemListNo
         case let .ton(index, _, _):
             return index
         case let .wallet(index, _, _):
+            return index
+        case let .dictator(index, _, _):
             return index
         case let .faq(index, _):
             return index
@@ -338,10 +377,18 @@ private enum AccountInfoEntry<Context: AccountContextProtocol> : TableItemListNo
             }, thumb: GeneralThumbAdditional(thumb: icon, textInset: 35, thumbInset: 0), inset:NSEdgeInsets(left: 12, right: 12), customTheme: .initialize(theme, background: .clear))
         case let .accountRecord(_, viewType, info):
             return ShortPeerRowItem(initialSize, peer: info.peer, account: info.account, context: nil, height: 42, photoSize: NSMakeSize(28, 28), titleStyle: ControlStyle(font: .normal(.title), foregroundColor: theme.colors.text, highlightColor: theme.colors.underSelectedColor), inset: NSEdgeInsets(left: 12, right: 12), viewType: viewType, action: {
-                arguments.context.sharedContext.switchToAccount(id: info.account.id, action: nil)
+                if info.account.id == arguments.context.account.id {
+                    HiddenChatsSettingsHook.leave?(arguments.context)
+                } else {
+                    arguments.context.sharedContext.switchToAccount(id: info.account.id, action: nil)
+                }
             }, contextMenuItems: {
                 
                 var items:[ContextMenuItem] = []
+                
+                if info.account.id == arguments.context.account.id {
+                    return .single(items)
+                }
                 
                 items.append(ContextMenuItem(strings().accountOpenInWindow, handler: {
                     SettingsHooks.shared.openAccount(arguments.context, info.account.id)
@@ -370,16 +417,13 @@ private enum AccountInfoEntry<Context: AccountContextProtocol> : TableItemListNo
                 SettingsHooks.shared.pushPeerInfo(arguments.context.bindings.rootNavigation(), arguments.context, arguments.context.peerId, false)
 //                arguments.presentController(StoryMediaController(context: arguments.context, peerId: arguments.context.peerId, listContext: arguments.storyList, standalone: true), true)
             }, inset:NSEdgeInsets(left: 12, right: 12), customTheme: .initialize(theme, background: .clear))
-        case let .attach(_, bot, viewType):
+        case let .attach(_, attach, viewType):
+            let bot = attach.bot
             var icon: CGImage?
             
-            if let file = bot.icons[.macOSSettingsStatic] {
-                let iconPath = arguments.context.account.postbox.mediaBox.resourcePath(file.resource)
-                let linked = link(path: iconPath, ext: "png")!
-                
-                if let image = NSImage(contentsOf: .init(fileURLWithPath: linked)) {
-                    icon = generateSettingsIcon(image.precomposed(flipVertical: true, scale: System.backingScale))
-                }
+            if let decoded = attach.icon {
+                let image = NSImage(cgImage: decoded, size: CGSize(width: decoded.width, height: decoded.height))
+                icon = generateSettingsIcon(image.precomposed(flipVertical: true, scale: System.backingScale))
             }
             
             if icon == nil {
@@ -416,7 +460,9 @@ private enum AccountInfoEntry<Context: AccountContextProtocol> : TableItemListNo
                 arguments.presentController(SettingsNavigationHooks.shared.makeInstalledStickerPacksController(arguments.context, nil), true)
             }, inset:NSEdgeInsets(left: 12, right: 12), customTheme: .initialize(theme, background: .clear))
         case let .notifications(_, viewType, status):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId, name: strings().accountSettingsNotifications, icon: theme.icons.settingsNotifications, activeIcon: theme.icons.settingsNotificationsActive, type: status == .denied ? .image(TelegramThemeHooks.shared.image(.iconMessageSentFailed).precomposed()) : .next, viewType: viewType, action: {
+            let warningIcon = TelegramThemeHooks.shared.image(.iconMessageSentFailed).precomposed()
+            let badge = theme.colors.parent.isMonochrome ? monochromeIcon(warningIcon) : warningIcon
+            return GeneralInteractedRowItem(initialSize, stableId: stableId, name: strings().accountSettingsNotifications, icon: theme.icons.settingsNotifications, activeIcon: theme.icons.settingsNotificationsActive, type: status == .denied ? .image(badge) : .next, viewType: viewType, action: {
                 arguments.presentController(NotificationPreferencesController(arguments.context), true)
             }, inset:NSEdgeInsets(left: 12, right: 12), customTheme: .initialize(theme, background: .clear))
         case let .language(_, viewType, current):
@@ -427,9 +473,9 @@ private enum AccountInfoEntry<Context: AccountContextProtocol> : TableItemListNo
             return GeneralInteractedRowItem(initialSize, stableId: stableId, name: strings().accountSettingsTheme, icon: theme.icons.settingsAppearance, activeIcon: theme.icons.settingsAppearanceActive, type: .next, viewType: viewType, action: {
                 arguments.presentController(AppAppearanceViewController(context: arguments.context), true)
             }, inset:NSEdgeInsets(left: 12, right: 12), customTheme: .initialize(theme, background: .clear))
-        case let .privacy(_, viewType, privacySettings, twoStep, _):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId, name: strings().accountSettingsPrivacyAndSecurity, icon: theme.icons.settingsSecurity, activeIcon: theme.icons.settingsSecurityActive, type: .next, viewType: viewType, action: {
-                arguments.presentController(PrivacyAndSecurityViewController(arguments.context, initialSettings: privacySettings, twoStepVerificationConfiguration: twoStep), true)
+        case let .privacy(_, viewType, privacySettings, twoStep, _, lockdown):
+            return GeneralInteractedRowItem(initialSize, stableId: stableId, name: strings().accountSettingsPrivacyAndSecurity, icon: theme.icons.settingsSecurity, activeIcon: theme.icons.settingsSecurityActive, type: lockdown ? (lockdownShieldImage().map { .nextImage($0) } ?? .nextContext(strings().accountViewControllerOn)) : .next, viewType: viewType, action: {
+                arguments.presentController(PrivacyAndSecurityViewController(arguments.context, initialSettings: privacySettings, focusOnItemTag: LockdownMode.isEnabled ? .lockdown : nil, twoStepVerificationConfiguration: twoStep), true)
             }, inset:NSEdgeInsets(left: 12, right: 12), customTheme: .initialize(theme, background: .clear))
         case let .dataAndStorage(_, viewType):
             return GeneralInteractedRowItem(initialSize, stableId: stableId, name: strings().accountSettingsDataAndStorage, icon: theme.icons.settingsStorage, activeIcon: theme.icons.settingsStorageActive, type: .next, viewType: viewType, action: {
@@ -463,7 +509,7 @@ private enum AccountInfoEntry<Context: AccountContextProtocol> : TableItemListNo
         case let .ton(_, ton, viewType):
             return GeneralInteractedRowItem(initialSize, stableId: stableId, name: strings().accountViewControllerGramEarnings, icon: theme.icons.settingsWallet, activeIcon: theme.icons.settingsWalletActive, type: .nextContext(ton.value > 0 ? "\(ton.string(.ton))" : ""), viewType: viewType, action: arguments.ton, inset:NSEdgeInsets(left: 12, right: 12), customTheme: .initialize(theme, background: .clear))
         case let .wallet(_, balance, viewType):
-            let icon = settingsMoneyIcon()
+            let icon = settingsMoneyIcon().map { theme.colors.parent.isMonochrome ? monochromeIcon($0) : $0 }
             var balanceText: String
             if let balance, balance > 10_000_000 {
                 balanceText = formatTonAmountText(balance)
@@ -477,6 +523,12 @@ private enum AccountInfoEntry<Context: AccountContextProtocol> : TableItemListNo
                 balanceText = ""
             }
             return GeneralInteractedRowItem(initialSize, stableId: stableId, name: strings().accountViewControllerMoney, icon: icon, activeIcon: icon, type: .nextContext(balanceText), viewType: viewType, action: arguments.openWallet, inset:NSEdgeInsets(left: 12, right: 12), customTheme: .initialize(theme, background: .clear), afterNameImage: SettingsNavigationHooks.shared.newBadgeFlippedIcon(theme.colors.accent, theme.colors.underSelectedColor))
+        case let .dictator(_, status, viewType):
+            let icon = SettingsDictatorHooks.shared.icon().map { theme.colors.parent.isMonochrome ? monochromeIcon($0) : $0 } ?? theme.icons.settingsAskQuestion
+            let context = arguments.context
+            return GeneralInteractedRowItem(initialSize, stableId: stableId, name: strings().accountViewControllerDictator, icon: icon, activeIcon: icon, type: .nextContext(status), viewType: viewType, action: {
+                SettingsDictatorHooks.shared.open(context)
+            }, inset:NSEdgeInsets(left: 12, right: 12), customTheme: .initialize(theme, background: .clear))
         case let .faq(_, viewType):
             return GeneralInteractedRowItem(initialSize, stableId: stableId, name: strings().accountSettingsFAQ, icon: theme.icons.settingsFaq, activeIcon: theme.icons.settingsFaqActive, type: .next, viewType: viewType, action: arguments.openFaq, inset:NSEdgeInsets(left: 12, right: 12), customTheme: .initialize(theme, background: .clear))
         case let .ask(_, viewType):
@@ -486,7 +538,9 @@ private enum AccountInfoEntry<Context: AccountContextProtocol> : TableItemListNo
                     case .basic:
                         _ = showModalProgress(signal: arguments.context.engine.peers.supportPeerId(), for: arguments.context.window).start(next: {  peerId in
                             if let peerId = peerId {
-                                arguments.presentController(SettingsHooks.shared.makeChatController(arguments.context, .peer(peerId)), true)
+                                confirmLockdownChatNavigation(context: arguments.context, peerId: peerId) {
+                                    arguments.presentController(SettingsHooks.shared.makeChatController(arguments.context, .peer(peerId)), true)
+                                }
                             }
                         })
                     case .thrid:
@@ -522,7 +576,7 @@ private func settingsMoneyIcon() -> CGImage? {
     return image.precomposed(flipVertical: true)
 }
 
-private func accountInfoEntries<Context: AccountContextProtocol>(peerView:PeerView, context: Context, accounts: [AccountWithInfo], language: TelegramLocalization, privacySettings: AccountPrivacySettings?, webSessions: WebSessionsContextState, proxySettings: (ProxySettings, ConnectionStatus), passportVisible: Bool, appUpdateState: Any?, hasFilters: Bool, sessionsCount: Int, unAuthStatus: NotificationAuthorizationStatus, has2fa: Bool, twoStepConfiguration: TwoStepVeriticationAccessConfiguration?, storyStats: EngineStorySubscriptions?, attachMenuBots: [AttachMenuBot], stars: StarsContext.State?, ton: StarsContext.State?, walletBalance: Int64?) -> [AccountInfoEntry<Context>] {
+private func accountInfoEntries<Context: AccountContextProtocol>(peerView:PeerView, context: Context, accounts: [AccountWithInfo], language: TelegramLocalization, privacySettings: AccountPrivacySettings?, webSessions: WebSessionsContextState, proxySettings: (ProxySettings, ConnectionStatus), passportVisible: Bool, appUpdateState: Any?, hasFilters: Bool, sessionsCount: Int, unAuthStatus: NotificationAuthorizationStatus, has2fa: Bool, twoStepConfiguration: TwoStepVeriticationAccessConfiguration?, storyStats: EngineStorySubscriptions?, attachMenuBots: [AccountAttachBot], stars: StarsContext.State?, ton: StarsContext.State?, walletBalance: Int64?, dictatorStatus: String?, hiddenChatsPrivate: Bool = false) -> [AccountInfoEntry<Context>] {
     var entries:[AccountInfoEntry<Context>] = []
     
     var index:Int = 0
@@ -582,6 +636,10 @@ private func accountInfoEntries<Context: AccountContextProtocol>(peerView:PeerVi
 //
     
     if !context.isSupport {
+        if hiddenChatsPrivate, let current = accounts.first(where: { $0.account.id == context.account.id }) {
+            entries.append(.accountRecord(index: index, viewType: .singleItem, info: current))
+            index += 1
+        }
         for account in accounts {
             if account.account.id != context.account.id {
                 entries.append(.accountRecord(index: index, viewType: .singleItem, info: account))
@@ -621,12 +679,13 @@ private func accountInfoEntries<Context: AccountContextProtocol>(peerView:PeerVi
     entries.append(.whiteSpace(index: index, height: 10))
     index += 1
 
-    for bot in attachMenuBots {
+    for attach in attachMenuBots {
+        let bot = attach.bot
         if #available(macOS 10.15, *), SettingsHooks.shared.walletHooks.hasWallet(context), context.account.testingEnvironment, bot.peer.addressName?.lowercased() == "wallet" {
             continue
         }
         if bot.flags.contains(.showInSettings) {
-            entries.append(.attach(index: index, bot, viewType: .singleItem))
+            entries.append(.attach(index: index, attach, viewType: .singleItem))
             index += 1
         }
     }
@@ -655,7 +714,7 @@ private func accountInfoEntries<Context: AccountContextProtocol>(peerView:PeerVi
     index += 1
     entries.append(.notifications(index: index, viewType: .singleItem, status: unAuthStatus))
     index += 1
-    entries.append(.privacy(index: index, viewType: .singleItem, privacySettings, twoStepConfiguration, webSessions))
+    entries.append(.privacy(index: index, viewType: .singleItem, privacySettings, twoStepConfiguration, webSessions, lockdown: LockdownMode.isEnabled))
     index += 1
     entries.append(.dataAndStorage(index: index, viewType: .singleItem))
     index += 1
@@ -726,6 +785,13 @@ private func accountInfoEntries<Context: AccountContextProtocol>(peerView:PeerVi
     entries.append(.whiteSpace(index: index, height: 20))
     index += 1
     
+    if let dictatorStatus {
+        entries.append(.dictator(index: index, status: dictatorStatus, viewType: .singleItem))
+        index += 1
+        entries.append(.whiteSpace(index: index, height: 20))
+        index += 1
+    }
+
     entries.append(.about(index: index, viewType: .singleItem))
     index += 1
     
@@ -778,11 +844,28 @@ public final class AccountControllerView : Control {
         qrCode.setAccessibilityLabel(strings().voiceOverCommonQRCode)
     }
 
+    public override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let header: [NSView] = [textView, edit, qrCode, searchView].sorted { lhs, rhs in
+            let left = lhs.convert(lhs.bounds, to: self)
+            let right = rhs.convert(rhs.bounds, to: self)
+            if abs(left.midY - right.midY) > min(left.height, right.height) / 2 {
+                return left.midY < right.midY
+            }
+            return left.minX < right.minX
+        }
+        let rest = subviews.filter { view in view !== statusContainer && !header.contains(where: { $0 === view }) }
+        return NSAccessibility.unignoredChildren(from: header) + NSAccessibility.unignoredChildren(from: rest)
+    }
+
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
         borderColor = theme.colors.border
         edit.set(font: .medium(.title), for: .Normal)
         edit.set(text: strings().navigationEdit, for: .Normal)
+        edit.setAccessibilityLabel(strings().editAccountTitle)
         edit.set(color: theme.colors.accent, for: .Normal)
         edit.scaleOnClick = true
         qrCode.set(image: (theme as! TelegramPresentationTheme).icons.wallet_qr, for: .Normal)
@@ -813,7 +896,7 @@ public final class AccountControllerView : Control {
         tableView.frame = NSMakeRect(0, searchView.frame.maxY, frame.width, frame.height - searchView.frame.maxY)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -827,6 +910,8 @@ open class AccountViewController<Context: AccountContextProtocol> : TelegramGene
     
     private var searchController: InputDataController?
     private let searchState: ValuePromise<SearchState> = ValuePromise(ignoreRepeated: true)
+    private let lockdownState = ValuePromise(LockdownMode.isEnabled, ignoreRepeated: true)
+    private var lockdownObserver: NSObjectProtocol?
     var navigation:NavigationViewController? {
         return context.bindings.rootNavigation()
     }
@@ -1111,16 +1196,19 @@ open class AccountViewController<Context: AccountContextProtocol> : TelegramGene
             SettingsNavigationHooks.shared.showStarsList(context, .ton, { [weak self] in (self?.tableView.item(stableId: AccountInfoEntryId.index(23))?.view as? GeneralContainableRowView)?.containerView })
         }, openWallet: { [weak self] in
             if #available(macOS 10.15, *) {
-                guard context.appConfiguration.getBoolValue("wallet_available", orElse: false) else {
-                    showModalText(for: context.window, text: strings().accountViewControllerWalletUnavailable)
-                    return
+                SettingsHooks.shared.walletHooks.withWalletAvailability(context) { [weak self, weak context] available in
+                    guard let self, let context else { return }
+                    guard available else {
+                        showModalText(for: context.window, text: strings().accountViewControllerWalletUnavailable)
+                        return
+                    }
+                    // Re-resolve the current wallet row view at morph time: the settings table reloads
+                    // (balance updates etc.), replacing the row view, so look it up live by its stableId.
+                    // Morph from the rounded inset container (the visible pill), not the full-width row.
+                    SettingsHooks.shared.walletHooks.showWallet(context, context.window, { [weak self] in
+                        (self?.tableView.item(stableId: AccountInfoEntryId.index(999))?.view as? GeneralContainableRowView)?.containerView
+                    })
                 }
-                // Re-resolve the current wallet row view at morph time: the settings table reloads
-                // (balance updates etc.), replacing the row view, so look it up live by its stableId.
-                // Morph from the rounded inset container (the visible pill), not the full-width row.
-                SettingsHooks.shared.walletHooks.showWallet(context, context.window, { [weak self] in
-                    (self?.tableView.item(stableId: AccountInfoEntryId.index(999))?.view as? GeneralContainableRowView)?.containerView
-                })
             }
         }, setProfileColor: { [weak self] peer in
             self?.navigation?.push(SettingsHooks.shared.makeSelectColorParentController(context, peer))
@@ -1152,7 +1240,9 @@ open class AccountViewController<Context: AccountContextProtocol> : TelegramGene
 
         let storyStats: Signal<EngineStorySubscriptions, NoError> = .single(EngineStorySubscriptions.init(accountItem: nil, items: [], hasMoreToken: nil)) |> then(context.engine.messages.storySubscriptions(isHidden: false))
         
-        let bots = context.engine.messages.attachMenuBotsUpdates() |> mapToSignal { bots -> Signal<[AttachMenuBot], NoError> in
+        let bots = combineLatest(context.engine.messages.attachMenuBotsUpdates(), HiddenChatsContext.context(for: context.account).visibility) |> map { bots, visibility -> [AttachMenuBot] in
+            return bots.filter { visibility.allowsActivity(from: $0.peer.id) }
+        } |> mapToSignal { bots -> Signal<[AttachMenuBot], NoError> in
             let iconStatuses: [Signal<Bool, NoError>] = bots.compactMap { $0.icons[.macOSSettingsStatic] }.map { file in
                 return .single(false) |> then(context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> map { _ in true })
             }
@@ -1162,11 +1252,12 @@ open class AccountViewController<Context: AccountContextProtocol> : TelegramGene
             return combineLatest(iconStatuses) |> distinctUntilChanged |> map { _ in bots }
         } |> deliverOn(prepareQueue)
         
-        let acceptBots:ValuePromise<[AttachMenuBot]> = ValuePromise([], ignoreRepeated: true)
+        let acceptBots:ValuePromise<[AccountAttachBot]> = ValuePromise([], ignoreRepeated: true)
+        let mediaBox = context.account.postbox.mediaBox
         
         var loading:Set<PeerId> = Set()
-        actionsDisposable.add(bots.start(next: { value in
-            var ready: [AttachMenuBot] = []
+        actionsDisposable.add((bots |> mapToSignal { value -> Signal<[AccountAttachBot], NoError> in
+            var decoded: [Signal<AccountAttachBot?, NoError>] = []
             for value in value {
                 if !loading.contains(value.peer.id) {
                     if let file = value.icons[.macOSSettingsStatic] {
@@ -1177,20 +1268,27 @@ open class AccountViewController<Context: AccountContextProtocol> : TelegramGene
                     }
                 }
                 if let file = value.icons[.macOSSettingsStatic] {
-                    let iconPath = arguments.context.account.postbox.mediaBox.resourcePath(file.resource)
-                    let linked = link(path: iconPath, ext: "png")!
-                    
-                    if let _ = NSImage(contentsOf: .init(fileURLWithPath: linked)) {
-                        ready.append(value)
-                    }
+                    let iconPath = mediaBox.resourceStoragePath(file.resource)
+                    decoded.append(attachBotIcon(path: iconPath) |> map { icon in
+                        return icon.map { AccountAttachBot(bot: value, icon: $0) }
+                    })
                 } else {
-                    ready.append(value)
+                    decoded.append(.single(AccountAttachBot(bot: value, icon: nil)))
                 }
             }
+            if decoded.isEmpty {
+                return .single([])
+            }
+            return combineLatest(decoded) |> map { $0.compactMap { $0 } }
+        }).start(next: { ready in
             acceptBots.set(ready)
         }))
         
         
+        let lockdownState = self.lockdownState
+        lockdownObserver = LockdownMode.observe { enabled in
+            lockdownState.set(enabled)
+        }
         let walletBalance: Signal<Int64?, NoError>
         if #available(macOS 10.15, *) {
             walletBalance = SettingsHooks.shared.walletHooks.balance(context)
@@ -1198,8 +1296,9 @@ open class AccountViewController<Context: AccountContextProtocol> : TelegramGene
             walletBalance = .single(nil)
         }
 
-        let apply = combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(context.account.peerId), context.sharedContext.activeAccountsWithInfo, appearanceSignal, settings.get(), appUpdateState, hasFilters.get(), sessionsCount, SettingsHooks.shared.authorizationStatus(context), twoStep, storyStats, acceptBots.get(), context.starsContext.state, context.tonContext.state, walletBalance) |> map { peerView, accounts, appearance, settings, appUpdateState, hasFilters, sessionsCount, unAuthStatus, twoStepConfiguration, storyStats, attachMenuBots, stars, ton, walletBalance -> TableUpdateTransition in
-            let entries = accountInfoEntries(peerView: peerView, context: context, accounts: accounts.accounts, language: appearance.language, privacySettings: settings.0, webSessions: settings.1, proxySettings: settings.2, passportVisible: settings.3.0, appUpdateState: appUpdateState, hasFilters: hasFilters, sessionsCount: sessionsCount, unAuthStatus: unAuthStatus, has2fa: settings.3.1, twoStepConfiguration: twoStepConfiguration, storyStats: storyStats, attachMenuBots: attachMenuBots, stars: stars, ton: ton, walletBalance: walletBalance).map {AppearanceWrapperEntry(entry: $0, appearance: appearance)}
+        let apply = combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(context.account.peerId), context.sharedContext.activeAccountsWithInfo, appearanceSignal, settings.get(), appUpdateState, hasFilters.get(), sessionsCount, SettingsHooks.shared.authorizationStatus(context), twoStep, storyStats, acceptBots.get(), context.starsContext.state, context.tonContext.state, combineLatest(walletBalance, SettingsDictatorHooks.shared.status(context), lockdownState.get(), HiddenChatsSettingsHook.isPrivate?(context) ?? .single(false))) |> map { peerView, accounts, appearance, settings, appUpdateState, hasFilters, sessionsCount, unAuthStatus, twoStepConfiguration, storyStats, attachMenuBots, stars, ton, walletAndAssistant -> TableUpdateTransition in
+            let (walletBalance, dictatorStatus, _, hiddenChatsPrivate) = walletAndAssistant
+            let entries = accountInfoEntries(peerView: peerView, context: context, accounts: accounts.accounts, language: appearance.language, privacySettings: settings.0, webSessions: settings.1, proxySettings: settings.2, passportVisible: settings.3.0, appUpdateState: appUpdateState, hasFilters: hasFilters, sessionsCount: sessionsCount, unAuthStatus: unAuthStatus, has2fa: settings.3.1, twoStepConfiguration: twoStepConfiguration, storyStats: storyStats, attachMenuBots: attachMenuBots, stars: stars, ton: ton, walletBalance: walletBalance, dictatorStatus: dictatorStatus, hiddenChatsPrivate: hiddenChatsPrivate).map {AppearanceWrapperEntry(entry: $0, appearance: appearance)}
             var size = atomicSize.modify {$0}
             size.width = max(size.width, 280)
             return prepareEntries(left: previous.swap(entries), right: entries, arguments: arguments, initialSize: size)
@@ -1417,6 +1516,9 @@ open class AccountViewController<Context: AccountContextProtocol> : TelegramGene
         syncLocalizations.dispose()
         disposable.dispose()
         actionsDisposable.dispose()
+        if let lockdownObserver {
+            NotificationCenter.default.removeObserver(lockdownObserver)
+        }
     }
 
 }

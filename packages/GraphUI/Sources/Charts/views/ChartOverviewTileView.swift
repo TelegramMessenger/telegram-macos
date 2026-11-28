@@ -7,9 +7,9 @@ private let titleSpacing: CGFloat = 3
 private let pillHeight: CGFloat = 18
 private let pillPadding: CGFloat = 7
 private let pillSpacing: CGFloat = 8
-private let titleFont = NSFont.systemFont(ofSize: 12, weight: .regular)
-private let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 20, weight: .semibold)
-private let detailFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+private var titleFont: NSFont { NSFont.normal(12) }
+private var valueFont: NSFont { NSFont.digits(20, weight: .semibold) }
+private var detailFont: NSFont { NSFont.digits(11, weight: .semibold) }
 
 public final class ChartOverviewTileView: View {
     public struct Content: Equatable {
@@ -71,7 +71,7 @@ public final class ChartOverviewTileView: View {
         self.pillView.addSubview(self.detailView)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

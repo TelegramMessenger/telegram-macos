@@ -59,7 +59,7 @@ private final class LockControl : View {
         arrow.change(opacity: percent, animated: true)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -145,7 +145,7 @@ private class StoryRecorderOverlayView : Control {
 
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -500,7 +500,7 @@ class StoryRecordingView: View {
         disposable.dispose()
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

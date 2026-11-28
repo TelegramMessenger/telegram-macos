@@ -1,10 +1,23 @@
 import Foundation
 import SwiftSignalKit
+import BuildConfig
 
 public enum PasscodeCredentialSyncError: Error, Equatable {
     case invalidCode
     case cooldown(Int)
     case failed
+    case recoveryRequired
+    case walletPasscodeWithoutDatabasePasscode
+    case walletPasscodeMismatch
+
+    public var requiresWalletProtectionReset: Bool {
+        switch self {
+        case .walletPasscodeWithoutDatabasePasscode, .walletPasscodeMismatch:
+            return true
+        default:
+            return false
+        }
+    }
 }
 
 public struct PasscodeWalletProtection: Equatable {
@@ -18,17 +31,49 @@ public struct PasscodeWalletProtection: Equatable {
 }
 
 public typealias PasscodeCredentialSyncCompletion = (Result<Void, PasscodeCredentialSyncError>) -> Void
+public typealias PasscodeWalletResetConfirmation = (PasscodeCredentialSyncError, @escaping (Bool) -> Void) -> Void
 
 public struct PasscodeCredentialHooks {
-    public var passcodeInstalled: (String, @escaping PasscodeCredentialSyncCompletion) -> Void = { _, completion in completion(.success(())) }
-    public var passcodeChanged: (String, String, @escaping PasscodeCredentialSyncCompletion) -> Void = { _, _, completion in completion(.success(())) }
-    public var passcodeDisabled: (String, @escaping PasscodeCredentialSyncCompletion) -> Void = { _, completion in completion(.success(())) }
-    public var passcodeUnlocked: (String) -> Void = { _ in }
+    public var passcodeInstalled: (String, @escaping PasscodeCredentialSyncCompletion) -> Void = { _, completion in completion(.failure(.failed)) }
+    public var passcodeChanged: (String, String, @escaping PasscodeCredentialSyncCompletion) -> Void = { _, _, completion in completion(.failure(.failed)) }
+    public var passcodeDisabled: (String, @escaping PasscodeCredentialSyncCompletion) -> Void = { _, completion in completion(.failure(.failed)) }
+    public var passcodeUnlocked: (String, AppEncryptionParameters) -> Void = { _, _ in }
+    public var passcodeMigrated: (String, AppEncryptionParameters) -> Void = { _, _ in }
+    public var resetWalletProtection: (String?, @escaping PasscodeCredentialSyncCompletion) -> Void = { _, completion in completion(.failure(.failed)) }
     public var walletProtection: () -> Signal<PasscodeWalletProtection?, NoError> = { .single(nil) }
     public var setWalletProtection: (Bool, String, @escaping PasscodeCredentialSyncCompletion) -> Void = { _, _, completion in completion(.failure(.failed)) }
     public var setWalletBiometrics: (Bool, String, @escaping PasscodeCredentialSyncCompletion) -> Void = { _, _, completion in completion(.failure(.failed)) }
 
     public init() {
+    }
+
+    public func recoveringWalletProtection(current: String?, confirm: @escaping PasscodeWalletResetConfirmation, operation: @escaping (@escaping PasscodeCredentialSyncCompletion) -> Void, completion: @escaping PasscodeCredentialSyncCompletion) {
+        let resetWalletProtection = self.resetWalletProtection
+        operation { result in
+            guard case let .failure(error) = result, error.requiresWalletProtectionReset else {
+                completion(result)
+                return
+            }
+            confirm(error) { confirmed in
+                guard confirmed else {
+                    completion(result)
+                    return
+                }
+                resetWalletProtection(current) { reset in
+                    guard case .success = reset else {
+                        completion(reset)
+                        return
+                    }
+                    operation { retried in
+                        if case let .failure(error) = retried, error.requiresWalletProtectionReset {
+                            completion(.failure(.failed))
+                        } else {
+                            completion(retried)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     public private(set) static var shared = PasscodeCredentialHooks()

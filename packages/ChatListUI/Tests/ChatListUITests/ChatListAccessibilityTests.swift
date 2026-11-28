@@ -15,6 +15,8 @@ final class ChatListAccessibilityTests: XCTestCase {
         XCTAssertEqual(ChatListRowItem.accessibilityLabel(title: "Alice", unreadCount: 3), "Alice\n3 unread messages")
         XCTAssertEqual(ChatListRowItem.accessibilityLabel(title: "Alice", unreadCount: 1), "Alice\n1 unread message")
         XCTAssertNil(ChatListRowItem.accessibilityLabel(title: "", unreadCount: 2))
+        XCTAssertEqual(ChatListRowItem.accessibilityLabel(title: "Alice", trust: "Verified", unreadCount: 2), "Alice, Verified\n2 unread messages")
+        XCTAssertNil(ChatListRowItem.accessibilityLabel(title: "", trust: "Verified", unreadCount: 0))
     }
 
     func testIncomingGroupMessageNamesTheSender() {

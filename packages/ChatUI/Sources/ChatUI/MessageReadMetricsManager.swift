@@ -29,11 +29,17 @@ public final class MessageReadMetricsManager {
         public let itemHeight: CGFloat
         public let visibleRect: NSRect
         public let viewportHeight: CGFloat
+        let visibleRanges: [Range<CGFloat>]?
         public init(messageId: MessageId, itemHeight: CGFloat, visibleRect: NSRect, viewportHeight: CGFloat) {
+            self.init(messageId: messageId, itemHeight: itemHeight, visibleRect: visibleRect, viewportHeight: viewportHeight, visibleRanges: nil)
+        }
+
+        init(messageId: MessageId, itemHeight: CGFloat, visibleRect: NSRect, viewportHeight: CGFloat, visibleRanges: [Range<CGFloat>]?) {
             self.messageId = messageId
             self.itemHeight = itemHeight
             self.visibleRect = visibleRect
             self.viewportHeight = viewportHeight
+            self.visibleRanges = visibleRanges
         }
     }
 
@@ -48,6 +54,8 @@ public final class MessageReadMetricsManager {
         public var viewportHeight: CGFloat
         public var seenTop: CGFloat
         public var seenBottom: CGFloat
+        var seenRanges: [Range<CGFloat>]?
+        let attribution: EngineFeedAttribution?
         public var confirmed: Bool
         public var startGraceTimer: SwiftSignalKit.Timer?
         public var endGraceTimer: SwiftSignalKit.Timer?
@@ -58,11 +66,12 @@ public final class MessageReadMetricsManager {
 
     private var trackingStates: [MessageId: MessageTrackingState] = [:]
     private var pendingMetrics: [TelegramMessageReadMetric] = []
+    var attribution: (MessageId) -> EngineFeedAttribution? = { _ in nil }
+    var surface: EngineFeedSurface?
 
     private var batchTimer: SwiftSignalKit.Timer?
     private var finalizeTimer: SwiftSignalKit.Timer?
     private let trackingLimit: CFAbsoluteTime = 300
-    private let reportDisposable = MetaDisposable()
 
     private var lastUserActivityTime: CFAbsoluteTime = CFAbsoluteTimeGetCurrent()
     private let userActivityTimeout: CFAbsoluteTime = 15.0
@@ -76,7 +85,6 @@ public final class MessageReadMetricsManager {
     deinit {
         finalizeTimer?.invalidate()
         batchTimer?.invalidate()
-        reportDisposable.dispose()
         for (_, state) in trackingStates {
             state.startGraceTimer?.invalidate()
             state.endGraceTimer?.invalidate()
@@ -84,9 +92,14 @@ public final class MessageReadMetricsManager {
     }
 
     public func updateVisibleMessages(_ messages: [VisibleMessageInfo]) {
+        guard !isGloballyPaused else { return }
         let currentIds = Set(messages.map { $0.messageId })
 
         for info in messages {
+            let attribution = self.attribution(info.messageId)
+            if let existing = trackingStates[info.messageId], existing.attribution != attribution {
+                finalizeTracking(messageId: info.messageId)
+            }
             if var state = trackingStates[info.messageId] {
                 if state.endGraceTimer != nil {
                     state.endGraceTimer?.invalidate()
@@ -94,9 +107,20 @@ public final class MessageReadMetricsManager {
                 }
                 state.seenTop = min(state.seenTop, info.visibleRect.minY)
                 state.seenBottom = max(state.seenBottom, info.visibleRect.maxY)
+                if let visibleRanges = info.visibleRanges {
+                    var merged: [Range<CGFloat>] = []
+                    for range in ((state.seenRanges ?? []) + visibleRanges).sorted(by: { $0.lowerBound < $1.lowerBound }) {
+                        if let last = merged.last, last.upperBound >= range.lowerBound {
+                            merged[merged.count - 1] = last.lowerBound..<max(last.upperBound, range.upperBound)
+                        } else {
+                            merged.append(range)
+                        }
+                    }
+                    state.seenRanges = merged
+                }
                 trackingStates[info.messageId] = state
             } else {
-                beginTracking(info)
+                beginTracking(info, attribution: attribution)
             }
         }
 
@@ -158,7 +182,7 @@ public final class MessageReadMetricsManager {
         flushBatch()
     }
 
-    private func beginTracking(_ info: VisibleMessageInfo) {
+    private func beginTracking(_ info: VisibleMessageInfo, attribution: EngineFeedAttribution?) {
         let messageId = info.messageId
         var state = MessageTrackingState(
             viewId: Int64.random(in: Int64.min...Int64.max),
@@ -171,6 +195,8 @@ public final class MessageReadMetricsManager {
             viewportHeight: info.viewportHeight,
             seenTop: info.visibleRect.minY,
             seenBottom: info.visibleRect.maxY,
+            seenRanges: info.visibleRanges,
+            attribution: attribution,
             confirmed: false,
             startGraceTimer: nil,
             endGraceTimer: nil
@@ -225,7 +251,8 @@ public final class MessageReadMetricsManager {
                 let heightToViewportRatio = state.viewportHeight > 0 ? Double(state.postHeight) / Double(state.viewportHeight) : 0
                 let seenRangeRatio: Double
                 if state.postHeight > 0 {
-                    seenRangeRatio = min(max(Double(state.seenBottom - state.seenTop) / Double(state.postHeight), 0), 1)
+                    let seenHeight = state.seenRanges?.reduce(CGFloat.zero) { $0 + ($1.upperBound - $1.lowerBound) } ?? (state.seenBottom - state.seenTop)
+                    seenRangeRatio = min(max(Double(seenHeight / state.postHeight), 0), 1)
                 } else {
                     seenRangeRatio = 0
                 }
@@ -236,7 +263,9 @@ public final class MessageReadMetricsManager {
                     timeInViewMs: state.accumulatedTimeMs,
                     activeTimeInViewMs: state.accumulatedActiveTimeMs,
                     heightToViewportRatio: heightToViewportRatio,
-                    seenRangeRatio: seenRangeRatio
+                    seenRangeRatio: seenRangeRatio,
+                    attribution: state.attribution,
+                    surface: self.surface
                 )
                 pendingMetrics.append(metric)
                 scheduleBatch()
@@ -287,11 +316,6 @@ public final class MessageReadMetricsManager {
         let metrics = pendingMetrics
         pendingMetrics.removeAll()
 
-        reportDisposable.set(
-            context.engine.messages.reportPeerReadMetrics(
-                peerId: peerId,
-                metrics: metrics
-            ).start()
-        )
+        _ = context.engine.messages.reportPeerReadMetrics(peerId: peerId, metrics: metrics).startStandalone()
     }
 }

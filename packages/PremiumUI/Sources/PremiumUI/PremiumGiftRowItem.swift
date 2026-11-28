@@ -176,7 +176,7 @@ private final class PremiumGiftRowView: GeneralContainableRowView {
             needsLayout = true
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -191,7 +191,7 @@ private final class PremiumGiftRowView: GeneralContainableRowView {
         return .clear
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

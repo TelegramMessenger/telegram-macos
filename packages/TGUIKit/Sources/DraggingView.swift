@@ -66,7 +66,7 @@ class DragView : OverlayControl {
         super.setFrameSize(newSize)
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -205,7 +205,7 @@ public class DraggingView: View {
     }
     
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

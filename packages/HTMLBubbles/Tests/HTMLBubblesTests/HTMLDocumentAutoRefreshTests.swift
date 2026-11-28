@@ -3,7 +3,7 @@ import Postbox
 import TelegramCore
 @testable import HTMLBubbles
 
-final class HTMLDocumentAutoRefreshTests: XCTestCase {
+final class HTMLDocumentAutoRefreshTests: NovaTestCase {
     private let id = MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(8736535756)), namespace: Namespaces.Message.Cloud, id: 7)
     private let on = HTMLDocumentAutoRefresh.Conditions(visible: true, windowActive: true, appActive: true)
 

@@ -112,23 +112,19 @@ final class MenuView: Control, TableViewDelegate {
     private let visualView: NSVisualEffectView
     private let glassView: NSView?
     static let cornerRadius: CGFloat = 12
-    private let shadowLayer = MenuShadowLayer()
+    private let shadowLayer = MenuShadowLayer(radius: 8, opacity: 0.2)
     private let rimLayer = CALayer()
     private let hairlineLayer = CALayer()
     required init(frame frameRect: NSRect) {
         self.backgroundView = View(frame: frameRect.size.bounds)
         self.visualView = NSVisualEffectView(frame: frameRect.size.bounds)
         if #available(macOS 26.0, *), System.liquidGlass, System.liquidGlassAvailable {
-            let glass = NSGlassEffectView(frame: .zero)
-            glass.style = .regular
-            glass.cornerRadius = MenuView.cornerRadius
-            glass.tintColor = nil
-            glass.wantsLayer = true
-            self.glassView = glass
+            self.glassView = AppMenu.makeGlassBackdrop(cornerRadius: MenuView.cornerRadius)
         } else {
             self.glassView = nil
         }
         super.init(frame: frameRect)
+        self.backgroundView.layer?.isOpaque = false
         if let glassView {
             addSubview(glassView)
         } else if System.blurEnabled {
@@ -151,13 +147,17 @@ final class MenuView: Control, TableViewDelegate {
         self.visualView.blendingMode = .behindWindow
         self.visualView.material = .menu
         self.tableView.delegate = self
+        self.tableView.accessibilityListRole = .menu
+        self.tableView.accessibilityCancel = { [weak self] in
+            guard let controller = self?.controller else {
+                return false
+            }
+            controller.closeAll()
+            return true
+        }
         self.visualView.autoresizingMask = []
         self.autoresizesSubviews = false
         
-        self.layer?.masksToBounds = false
-        if #available(macOS 14.0, *) {
-            self.clipsToBounds = false
-        }
         self.layer?.insertSublayer(shadowLayer, at: 0)
         rimLayer.borderWidth = 1
         hairlineLayer.borderWidth = 0.5
@@ -182,6 +182,10 @@ final class MenuView: Control, TableViewDelegate {
                 layer?.cornerCurve = .continuous
             }
         }
+        self.layer?.masksToBounds = false
+        if #available(macOS 14.0, *) {
+            self.clipsToBounds = false
+        }
         self.visualView.layer?.masksToBounds = true
         self.backgroundColor = NSColor.black.withAlphaComponent(0.001)
     }
@@ -190,7 +194,7 @@ final class MenuView: Control, TableViewDelegate {
         return true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -308,15 +312,9 @@ final class MenuView: Control, TableViewDelegate {
         let appearance = NSAppearance.themed(isDark: presentation.colors.isDark)
         rimLayer.borderColor = NSColor.white.withAlphaComponent(presentation.colors.isDark ? 0.1 : 0.5).cgColor
         hairlineLayer.borderColor = NSColor.black.withAlphaComponent(presentation.colors.isDark ? 0.85 : 0.2).cgColor
-        if let glassView {
-            glassView.appearance = appearance
-            backgroundView.backgroundColor = .clear
-        } else if System.blurEnabled {
-            visualView.appearance = appearance
-            backgroundView.backgroundColor = .menuFallbackVeil(isDark: presentation.colors.isDark)
-        } else {
-            backgroundView.backgroundColor = presentation.colors.background
-        }
+        glassView?.appearance = appearance
+        visualView.appearance = appearance
+        backgroundView.backgroundColor = presentation.backdropColor(nativeGlass: glassView != nil, blur: System.blurEnabled)
     }
     
     func insertItems(_ items:[ContextMenuItem], presentation: AppMenu.Presentation, interaction: AppMenuBasicItem.Interaction) {
@@ -786,6 +784,16 @@ final class AppMenuController : NSObject  {
             self.strongHolder = nil
             self.overlay.removeFromSuperview()
             self.parent?.copyhandler = self.previousCopyHandler
+
+            if let window = self.menu.sideWindow, let view = window.contentView {
+                view.layer?.animateAlpha(from: 1, to: 0, duration: duration, removeOnCompletion: false, completion: { [weak view, weak window] completed in
+                    if completed {
+                        view?.removeFromSuperview()
+                    }
+                    window?.orderOut(nil)
+                })
+            }
+            
         }
         self.menu.isShown = false
         self.isClosed = true
@@ -1145,7 +1153,8 @@ final class AppMenuController : NSObject  {
         if let window = menu.topWindow, let host = self.host, let view = window.contentView?.subviews.first {
             
             let width = window.frame.width
-            let cursorAppearance = (view as? AppMenuCursorAppearance).flatMap { $0.canAppearFromCursor ? $0 : nil }
+            let accessory = view as? AppMenuCursorAppearance
+            let cursorAppearance = accessory.flatMap { $0.canAppearFromCursor ? $0 : nil }
             let extra: CGFloat = cursorAppearance != nil ? AppMenuCursorAppearanceExtraHeight : 0
             let viewSize = view.frame.size
             let rect = NSMakeRect(rect.maxX - width + 40, rect.maxY - 25 - extra, width, window.frame.height + extra)
@@ -1162,6 +1171,7 @@ final class AppMenuController : NSObject  {
             
             view.frame = NSMakeRect(rect.focus(viewSize).minX, extra, viewSize.width, viewSize.height)
             
+            accessory?.setMenuBackdropHeight(rootSurface.view.bounds.height)
             if let cursorAppearance {
                 let cursor = view.convert(host.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
                 cursorAppearance.appearFromCursor(cursor)
@@ -1186,8 +1196,26 @@ final class AppMenuController : NSObject  {
             
             updatePassThrough()
         }
+
+        if let side = menu.sideWindow, let screen = window.screen {
+            let size = side.frame.size
+            let visible = screen.visibleFrame
+            var origin = NSMakePoint(rect.maxX - AppMenuController.sideOverlap, rect.maxY - AppMenuController.sideTopInset - size.height)
+            if origin.x + size.width > visible.maxX {
+                origin.x = rect.minX + AppMenuController.sideOverlap - size.width
+            }
+            origin.y = max(visible.minY, min(origin.y, visible.maxY - size.height))
+            side.setFrame(NSRect(origin: origin, size: size), display: true)
+            side.makeKeyAndOrderFront(nil)
+            let leading = origin.x < rect.minX
+            side.contentView?.layer?.animateAlpha(from: 0.1, to: 1, duration: 0.2)
+            side.contentView?.layer?.animateScaleSpringFrom(anchor: NSMakePoint(leading ? size.width : 0, size.height), from: 0.3, to: 1, duration: 0.28, bounce: true)
+        }
     }
-    
+
+    private static let sideOverlap: CGFloat = 14
+    private static let sideTopInset: CGFloat = 12
+
     private func adjust(_ rect: NSRect, parent: MenuSurface? = nil) -> NSRect {
         guard let owner = self.parent, let screen = owner.screen else {
             return rect
@@ -1245,7 +1273,7 @@ final class AppMenuController : NSObject  {
         }
     }
     
-    private func closeAll() {
+    fileprivate func closeAll() {
         for window in NSApp.windows {
             if let window = window as? Window, let view = window.weakView {
                 view.controller?.close()
@@ -1306,6 +1334,7 @@ public let AppMenuCursorAppearanceExtraHeight: CGFloat = 40
 public protocol AppMenuCursorAppearance: AnyObject {
     var canAppearFromCursor: Bool { get }
     func appearFromCursor(_ point: NSPoint)
+    func setMenuBackdropHeight(_ height: CGFloat)
 }
 
 public extension NSColor {

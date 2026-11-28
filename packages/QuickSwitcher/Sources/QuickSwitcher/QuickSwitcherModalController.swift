@@ -2,6 +2,7 @@ import Cocoa
 import TGUIKit
 import Postbox
 import TelegramCore
+import HiddenChats
 import KeyboardKey
 import SwiftSignalKit
 import TelegramContext
@@ -265,7 +266,7 @@ private class QuickSwitcherView : View {
         needsLayout = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -336,7 +337,7 @@ public class QuickSwitcherModalController: ModalViewController, TableViewDelegat
     private var forumPeerId: PeerId?
     fileprivate func start(context: any AccountContextProtocol, recentlyUsed:[PeerId], search:Signal<SearchState, NoError>) -> Signal<([QuickSwitcherEntry], Bool), NoError> {
         
-        return search |> mapToSignal { search -> Signal<([QuickSwitcherEntry], Bool), NoError> in
+        return combineLatest(search, HiddenChatsContext.context(for: context.account).visibility) |> mapToSignal { search, hiddenChats -> Signal<([QuickSwitcherEntry], Bool), NoError> in
             
             if search.request.isEmpty {
                 return combineLatest(context.engine.peers.recentPeers() |> take(1), context.account.postbox.multiplePeersView(recentlyUsed) |> take(1))
@@ -347,10 +348,11 @@ public class QuickSwitcherModalController: ModalViewController, TableViewDelegat
                         
                         switch recentPeers {
                         case let .peers(list):
-                            peers = list
+                            peers = list.filter { hiddenChats.allowsActivity(from: $0.id) }
                         default:
                             break
                         }
+                        let recentlyUsed = recentlyUsed.filter { hiddenChats.allowsActivity(from: $0) }
                         
                         var recentl:[(AccountWithInfo, SecretChatWrapper?)] = []
                         for peerId in recentlyUsed {
@@ -400,8 +402,9 @@ public class QuickSwitcherModalController: ModalViewController, TableViewDelegat
                                 
                 let foundRemotePeers = Signal<[Peer], NoError>.single([]) |> then(context.engine.contacts.searchRemotePeers(query: search.request.lowercased()) |> map { $0.0.map({ $0.peer._asPeer() }) + $0.1.map { $0.peer._asPeer() } } )
                 
-                return combineLatest(combineLatest(foundLocalPeers, foundRemotePeers) |> map {$0 + $1}, context.account.postbox.loadedPeerWithId(context.peerId)) |> map { values -> ([Peer], Bool) in
-                    var peers = values.0
+                return combineLatest(combineLatest(foundLocalPeers, foundRemotePeers), context.account.postbox.loadedPeerWithId(context.peerId)) |> map { values -> ([Peer], Bool) in
+                    let (local, remote) = values.0
+                    var peers = (local + remote).filter { hiddenChats.allowsActivity(from: $0.id) } + remote.filter { hiddenChats.showsAsStranger($0, query: search.request) }
                     if strings().peerSavedMessages.lowercased().hasPrefix(search.request.lowercased()) || NSLocalizedString("Peer.SavedMessages", comment: "nil").lowercased().hasPrefix(search.request.lowercased()) {
                         peers.insert(values.1, at: 0)
                     }

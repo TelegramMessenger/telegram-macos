@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import AppAnalytics
 import TelegramCore
@@ -8,8 +9,8 @@ import TGUIKit
 import InputView
 import AffiliateUI
 import AlertsUI
+import LockdownMode
 import AvatarEditorUI
-import BusinessUI
 import CalendarUI
 import CallsUI
 import ChannelAdminUI
@@ -69,13 +70,17 @@ final class UserInfoState : PeerInfoState {
     let suggestingPhotoState:PeerInfoUpdatingPhotoState?
     let businessHoursRevealed: Bool
     let businessHoursDisplayMyTimezone: Bool
-    init(editingState: UserInfoEditingState?, savingData: Bool, updatingPhotoState:PeerInfoUpdatingPhotoState?, suggestingPhotoState:PeerInfoUpdatingPhotoState?, businessHoursRevealed: Bool, businessHoursDisplayMyTimezone: Bool) {
+    let agentState: AgentConnectionsState?
+    let showsBotInfo: Bool
+    init(editingState: UserInfoEditingState?, savingData: Bool, updatingPhotoState:PeerInfoUpdatingPhotoState?, suggestingPhotoState:PeerInfoUpdatingPhotoState?, businessHoursRevealed: Bool, businessHoursDisplayMyTimezone: Bool, agentState: AgentConnectionsState? = nil, showsBotInfo: Bool = LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .allow) {
         self.editingState = editingState
         self.savingData = savingData
         self.updatingPhotoState = updatingPhotoState
         self.suggestingPhotoState = suggestingPhotoState
         self.businessHoursRevealed = businessHoursRevealed
         self.businessHoursDisplayMyTimezone = businessHoursDisplayMyTimezone
+        self.agentState = agentState
+        self.showsBotInfo = showsBotInfo
     }
     
     override init() {
@@ -85,6 +90,8 @@ final class UserInfoState : PeerInfoState {
         self.suggestingPhotoState = nil
         self.businessHoursRevealed = false
         self.businessHoursDisplayMyTimezone = true
+        self.agentState = nil
+        self.showsBotInfo = LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .allow
     }
     
     func isEqual(to: PeerInfoState) -> Bool {
@@ -95,6 +102,9 @@ final class UserInfoState : PeerInfoState {
     }
     
     static func ==(lhs: UserInfoState, rhs: UserInfoState) -> Bool {
+        if lhs.agentState != rhs.agentState {
+            return false
+        }
         if lhs.editingState != rhs.editingState {
             return false
         }
@@ -113,35 +123,46 @@ final class UserInfoState : PeerInfoState {
         if lhs.businessHoursDisplayMyTimezone != rhs.businessHoursDisplayMyTimezone {
             return false
         }
+        if lhs.showsBotInfo != rhs.showsBotInfo {
+            return false
+        }
         return true
     }
     
     func withUpdatedSavingData(_ savingData: Bool) -> UserInfoState {
-        return UserInfoState(editingState: self.editingState, savingData: savingData, updatingPhotoState: self.updatingPhotoState, suggestingPhotoState: self.suggestingPhotoState, businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone)
+        return UserInfoState(editingState: self.editingState, savingData: savingData, updatingPhotoState: self.updatingPhotoState, suggestingPhotoState: self.suggestingPhotoState, businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone, agentState: self.agentState, showsBotInfo: self.showsBotInfo)
+    }
+
+    func withUpdatedAgentState(_ agentState: AgentConnectionsState) -> UserInfoState {
+        return UserInfoState(editingState: self.editingState, savingData: self.savingData, updatingPhotoState: self.updatingPhotoState, suggestingPhotoState: self.suggestingPhotoState, businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone, agentState: agentState == .unavailable ? nil : agentState, showsBotInfo: self.showsBotInfo)
     }
     
     func withUpdatedEditingState(_ editingState: UserInfoEditingState?) -> UserInfoState {
-        return UserInfoState(editingState: editingState, savingData: self.savingData, updatingPhotoState: self.updatingPhotoState, suggestingPhotoState: self.suggestingPhotoState, businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone)
+        return UserInfoState(editingState: editingState, savingData: self.savingData, updatingPhotoState: self.updatingPhotoState, suggestingPhotoState: self.suggestingPhotoState, businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone, agentState: self.agentState, showsBotInfo: self.showsBotInfo)
     }
     
     func withUpdatedUpdatingPhotoState(_ f: (PeerInfoUpdatingPhotoState?) -> PeerInfoUpdatingPhotoState?) -> UserInfoState {
-        return UserInfoState(editingState: self.editingState, savingData: self.savingData, updatingPhotoState: f(self.updatingPhotoState), suggestingPhotoState: self.suggestingPhotoState, businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone)
+        return UserInfoState(editingState: self.editingState, savingData: self.savingData, updatingPhotoState: f(self.updatingPhotoState), suggestingPhotoState: self.suggestingPhotoState, businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone, agentState: self.agentState, showsBotInfo: self.showsBotInfo)
     }
     func withoutUpdatingPhotoState() -> UserInfoState {
-        return UserInfoState(editingState: self.editingState, savingData: self.savingData, updatingPhotoState: nil, suggestingPhotoState: self.suggestingPhotoState, businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone)
+        return UserInfoState(editingState: self.editingState, savingData: self.savingData, updatingPhotoState: nil, suggestingPhotoState: self.suggestingPhotoState, businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone, agentState: self.agentState, showsBotInfo: self.showsBotInfo)
     }
     
     func withUpdatedSuggestingPhotoState(_ f: (PeerInfoUpdatingPhotoState?) -> PeerInfoUpdatingPhotoState?) -> UserInfoState {
-        return UserInfoState(editingState: self.editingState, savingData: self.savingData, updatingPhotoState: self.updatingPhotoState, suggestingPhotoState: f(self.updatingPhotoState), businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone)
+        return UserInfoState(editingState: self.editingState, savingData: self.savingData, updatingPhotoState: self.updatingPhotoState, suggestingPhotoState: f(self.updatingPhotoState), businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone, agentState: self.agentState, showsBotInfo: self.showsBotInfo)
     }
     func withoutSuggestingPhotoState() -> UserInfoState {
-        return UserInfoState(editingState: self.editingState, savingData: self.savingData, updatingPhotoState: self.updatingPhotoState, suggestingPhotoState: nil, businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone)
+        return UserInfoState(editingState: self.editingState, savingData: self.savingData, updatingPhotoState: self.updatingPhotoState, suggestingPhotoState: nil, businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone, agentState: self.agentState, showsBotInfo: self.showsBotInfo)
     }
     func withBusinessHoursRevealed(_ revealed: Bool) -> UserInfoState {
-        return UserInfoState(editingState: self.editingState, savingData: self.savingData, updatingPhotoState: self.updatingPhotoState, suggestingPhotoState: self.suggestingPhotoState, businessHoursRevealed: revealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone)
+        return UserInfoState(editingState: self.editingState, savingData: self.savingData, updatingPhotoState: self.updatingPhotoState, suggestingPhotoState: self.suggestingPhotoState, businessHoursRevealed: revealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone, agentState: self.agentState, showsBotInfo: self.showsBotInfo)
     }
     func withBusinessHoursTimeZoneUpdated(_ businessHoursDisplayMyTimezone: Bool) -> UserInfoState {
-        return UserInfoState(editingState: self.editingState, savingData: self.savingData, updatingPhotoState: self.updatingPhotoState, suggestingPhotoState: self.suggestingPhotoState, businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: businessHoursDisplayMyTimezone)
+        return UserInfoState(editingState: self.editingState, savingData: self.savingData, updatingPhotoState: self.updatingPhotoState, suggestingPhotoState: self.suggestingPhotoState, businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: businessHoursDisplayMyTimezone, agentState: self.agentState, showsBotInfo: self.showsBotInfo)
+    }
+
+    func withUpdatedShowsBotInfo(_ showsBotInfo: Bool) -> UserInfoState {
+        return UserInfoState(editingState: self.editingState, savingData: self.savingData, updatingPhotoState: self.updatingPhotoState, suggestingPhotoState: self.suggestingPhotoState, businessHoursRevealed: self.businessHoursRevealed, businessHoursDisplayMyTimezone: self.businessHoursDisplayMyTimezone, agentState: self.agentState, showsBotInfo: showsBotInfo)
     }
 }
 
@@ -172,6 +193,11 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     private var acceptsEmojiPermissionRequests = true
     private let callDisposable = MetaDisposable()
     private let updatePhotoDisposable = MetaDisposable()
+    private let agentStateDisposable = MetaDisposable()
+    private let agentOperationDisposable = MetaDisposable()
+    private var agentService: (any AgentService)?
+    private var configuredAgent = false
+    private var agentOperationInProgress = false
 
     var getController: (() -> PeerInfoController<Context>?)? = nil
 
@@ -179,6 +205,61 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         return { [weak self] in
             return (self?.getController?()?.genericView.tableView.item(stableId: IntPeerInfoEntryStableId(value: stableIndex).hashValue)?.view as? GeneralContainableRowView)?.containerView
         }
+    }
+
+    func configureAgent(peer: Peer) {
+        guard !configuredAgent else { return }
+        configuredAgent = true
+        guard let service = AgentServiceHooks.makeService(context, peer) else { return }
+        agentService = service
+        agentStateDisposable.set((service.state |> deliverOnMainQueue).start(next: { [weak self] state in
+            self?.updateInfoState { current in
+                return (current as! UserInfoState).withUpdatedAgentState(state)
+            }
+        }))
+    }
+
+    func addAgentProvider() {
+        guard let service = agentService, let peer else { return }
+        showModal(with: AgentProviderController(context: context, service: service, botName: peer.addressName.map { "@\($0)" } ?? peer.displayTitle, start: { [weak self] in
+            self?.sendMessage()
+        }), for: context.window)
+    }
+
+    func openAgentPicker(_ mode: AgentPickerSession.Mode) {
+        guard let service = agentService, !agentOperationInProgress,
+              case let .loaded(connections) = (state as? UserInfoState)?.agentState,
+              let configuration = connections.configuration,
+              mode != .effort || configuration.effortSupported else { return }
+        showModal(with: AgentPickerController(context: context, service: service, mode: mode, configuration: configuration), for: context.window)
+    }
+
+    func reloadAgentConnections() {
+        agentService?.reload()
+    }
+
+    func selectAgentConnection(_ connection: AgentConnection) {
+        guard let service = agentService else { return }
+        guard case let .loaded(connections) = (state as? UserInfoState)?.agentState,
+              connections.canSelectProvider, connections.selectedId != connection.id else { return }
+        performAgentOperation(service.select(connectionId: connection.id))
+    }
+
+    func removeAgentConnection(_ connection: AgentConnection) {
+        guard let service = agentService else { return }
+        performAgentOperation(service.remove(connectionId: connection.id))
+    }
+
+    private func performAgentOperation(_ signal: Signal<Never, AgentServiceError>) {
+        guard !agentOperationInProgress else { return }
+        agentOperationInProgress = true
+        agentOperationDisposable.set(showModalProgress(signal: signal |> deliverOnMainQueue, for: context.window).start(error: { [weak self] error in
+            guard let self else { return }
+            self.agentOperationInProgress = false
+            alert(for: self.context.window, info: error.agentMessage(fallback: strings().userInfoEntriesProviderUpdateFailed))
+        }, completed: { [weak self] in
+            self?.agentOperationInProgress = false
+        }))
     }
 
     func giftPremium(_ isBirthday: Bool) {
@@ -560,7 +641,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             showModal(with: LocationModalPreview(context, map: .init(latitude: coordinates.latitude, longitude: coordinates.longitude, heading: nil, accuracyRadius: nil, venue: nil, liveBroadcastingTimeout: nil, liveProximityNotificationRadius: nil), peer: peer, messageId: nil), for: context.window, morphSource: rowMorphSource(129))
         }
     }
-    func openHours(_ peer: Peer, _ businessHours: TelegramBusinessHours) {
+    func openHours() {
         let updateState:((UserInfoState)->UserInfoState)->Void = { [weak self] f in
             self?.updateState(f)
         }
@@ -709,6 +790,31 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         
     }
     
+    func botSearch() {
+        confirmLockdownChatNavigation(context: context, peerId: peerId) { [weak self] in
+            guard let self else { return }
+            let controller = ChatAdditionController(context: self.context, chatLocation: .peer(self.peerId))
+            self.pushViewController(controller)
+            controller.chatInteraction.update({ $0.updatedSearchMode(.init(inSearch: true)) })
+        }
+    }
+
+    func showBotInfo() {
+        updateInfoState { current in
+            return (current as! UserInfoState).withUpdatedShowsBotInfo(true)
+        }
+    }
+
+    func showBotWidget() {
+        confirmLockdownCategory(for: context.window, category: .miniApps, scope: .extended, title: "Load Widget?", information: "Loading this widget runs content supplied by this bot.", action: "Load Widget", blockedInformation: "Widgets are blocked by your Lockdown Mode settings for mini apps and games.") { [weak self] confirmed in //TODOLANG
+            if confirmed {
+                self?.updateInfoState { current in
+                    return (current as! UserInfoState).withUpdatedShowsBotInfo(false)
+                }
+            }
+        }
+    }
+
     func botPrivacy() {
         _ = Sender.enqueue(input: ChatTextInputState(inputText: "/privacy"), context: context, peerId: peerId, replyId: nil, threadId: nil).start()
         pullNavigation()?.back()
@@ -726,7 +832,9 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                 return .single(nil)
             }
             let confirm = verifyAlertSignal(for: context.window, header: strings().peerInfoConfirmSecretChatHeader, information: strings().peerInfoConfirmStartSecretChat(peer.displayTitle), ok: strings().peerInfoConfirmSecretChatOK) |> castError(CreateSecretChatError.self)
-            return confirm |> filter { $0 == .basic } |> mapToSignal { _ -> Signal<PeerId?, CreateSecretChatError> in
+            return confirm |> filter { $0 == .basic } |> mapToSignal { _ in
+                return confirmLockdownChatSignal(context: context, peerId: peer.id, scope: .extended) |> castError(CreateSecretChatError.self)
+            } |> filter { $0 } |> mapToSignal { _ -> Signal<PeerId?, CreateSecretChatError> in
                 return showModalProgress(signal: context.engine.peers.createSecretChat(peerId: peer.id), for: context.window) |> map(Optional.init)
             }
         } |> deliverOnMainQueue
@@ -736,7 +844,10 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         startSecretChatDisposable.set(signal.start(next: { [weak self] peerId in
             if let strongSelf = self {
                 if let peerId = peerId {
-                    strongSelf.pushViewController(ChatController(context: strongSelf.context, chatLocation: .peer(peerId)))
+                    confirmLockdownChat(context: strongSelf.context, peerId: strongSelf.peerId, scope: .extended) { [weak strongSelf] in
+                        guard let strongSelf else { return }
+                        strongSelf.pushViewController(ChatController(context: strongSelf.context, chatLocation: .peer(peerId)))
+                    }
                 }
             }
         }, error: { error in
@@ -867,19 +978,21 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                 return putToTemp(image: image, compress: true)
             } |> deliverOnMainQueue
             _ = signal.start(next: { [weak self] path in
-                guard let controller = EditImageModalController(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true), confirm: { url, f in
+                EditImageModalController.load(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true), confirm: { url, f in
                     if isEditableBot {
                         f()
                     } else {
                         showModal(with: UserInfoPhotoConfirmController(context: context, peerId: peerId, thumb: url, type: type, confirm: f), for: context.window)
                     }
-                }) else { return }
-                showModal(with: controller, for: context.window, animationType: .scaleCenter)
-                _ = (controller.result |> take(1)).start(next: { [weak self] url, _ in
-                    DispatchQueue.main.async {
-                        self?.updatePhoto(url.path, type: type)
-                    }
-                })
+                }) { [weak self] controller in
+                    guard let self, let controller else { return }
+                    showModal(with: controller, for: context.window, animationType: .scaleCenter)
+                    _ = (controller.result |> take(1)).start(next: { [weak self] url, _ in
+                        DispatchQueue.main.async {
+                            self?.updatePhoto(url.path, type: type)
+                        }
+                    })
+                }
             })
         }
         if let image = custom {
@@ -898,18 +1011,22 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             
             items.append(.init(strings().editAvatarPhotoOrVideo, handler: {
                 filePanel(with: photoExts + videoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { paths in
-                    if let path = paths?.first, let image = NSImage(contentsOfFile: path) {
-                        updatePhoto(.single(image))
-                    } else if let path = paths?.first {
-                        selectVideoAvatar(context: context, path: path, localize: info, signal: { signal in
-                            updateVideo(signal, type)
-                        }, confirm: { url, f in
-                            if isEditableBot {
-                                f()
+                    if let path = paths?.first {
+                        isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
+                            if let image {
+                                updatePhoto(.single(image))
                             } else {
-                                showModal(with: UserInfoPhotoConfirmController(context: context, peerId: peerId, thumb: url, type: type, confirm: f), for: context.window)
+                                selectVideoAvatar(context: context, path: path, localize: info, signal: { signal in
+                                    updateVideo(signal, type)
+                                }, confirm: { url, f in
+                                    if isEditableBot {
+                                        f()
+                                    } else {
+                                        showModal(with: UserInfoPhotoConfirmController(context: context, peerId: peerId, thumb: url, type: type, confirm: f), for: context.window)
+                                    }
+                                })
                             }
-                        })
+                        }
                     }
                 })
             }, itemImage: MenuAnimation.menu_shared_media.value))
@@ -935,20 +1052,22 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                 return putToTemp(image: image, compress: true)
             } |> deliverOnMainQueue
             _ = signal.start(next: { [weak self] path in
-                guard let controller = EditImageModalController(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true), confirm: { url, f in
+                EditImageModalController.load(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true), confirm: { url, f in
                     showModal(with: UserInfoPhotoConfirmController(context: context, peerId: peerId, thumb: url, type: type, confirm: f), for: context.window)
-                }) else { return }
-                showModal(with: controller, for: context.window, animationType: .scaleCenter)
-                _ = (controller.result |> take(1)).start(next: { [weak self] url, _ in
-                    DispatchQueue.main.async {
-                        self?.updatePhoto(url.path, type: type)
-                    }
-                })
+                }) { [weak self] controller in
+                    guard let self, let controller else { return }
+                    showModal(with: controller, for: context.window, animationType: .scaleCenter)
+                    _ = (controller.result |> take(1)).start(next: { [weak self] url, _ in
+                        DispatchQueue.main.async {
+                            self?.updatePhoto(url.path, type: type)
+                        }
+                    })
+                }
             })
         }
         let items = self.makeUpdatePhotoItems(custom, type: type)
         
-        if let control = control, let event = NSApp.currentEvent, !items.isEmpty {
+        if let control = control, let event = Control.currentInteractionEvent, !items.isEmpty {
             let menu = ContextMenu()
             for item in items {
                 menu.addItem(item)
@@ -957,14 +1076,18 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             value.show(event: event, view: control)
         } else {
             filePanel(with: photoExts + videoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { paths in
-                if let path = paths?.first, let image = NSImage(contentsOfFile: path) {
-                    updatePhoto(.single(image))
-                } else if let path = paths?.first {
-                    selectVideoAvatar(context: context, path: path, localize: info, signal: { signal in
-                        updateVideo(signal, type)
-                    }, confirm: { url, f in
-                        showModal(with: UserInfoPhotoConfirmController(context: context, peerId: peerId, thumb: url, type: type, confirm: f), for: context.window)
-                    })
+                if let path = paths?.first {
+                    isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
+                        if let image {
+                            updatePhoto(.single(image))
+                        } else {
+                            selectVideoAvatar(context: context, path: path, localize: info, signal: { signal in
+                                updateVideo(signal, type)
+                            }, confirm: { url, f in
+                                showModal(with: UserInfoPhotoConfirmController(context: context, peerId: peerId, thumb: url, type: type, confirm: f), for: context.window)
+                            })
+                        }
+                    }
                 }
             })
         }
@@ -999,15 +1122,15 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                 })
         }
         
-        let updateSignal = Signal<String, NoError>.single(path) |> map { path -> TelegramMediaResource in
-            return LocalFileReferenceMediaResource(localFilePath: path, randomId: arc4random64())
-            } |> beforeNext { resource in
+        let updateSignal = isolatedImageSignal(URL(fileURLWithPath: path)) |> beforeNext { image in
                 updateState { state in
                     return state.withUpdatedUpdatingPhotoState { previous -> PeerInfoUpdatingPhotoState? in
-                        return PeerInfoUpdatingPhotoState(progress: 0, image: NSImage(contentsOfFile: path)?.cgImage(forProposedRect: nil, context: nil, hints: nil), cancel: cancel)
+                        return PeerInfoUpdatingPhotoState(progress: 0, image: image?._cgImage, cancel: cancel)
                     }
                 }
-            } |> castError(UploadPeerPhotoError.self) |> mapToSignal { resource -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> in
+            } |> map { _ -> TelegramMediaResource in
+            return LocalFileReferenceMediaResource(localFilePath: path, randomId: arc4random64())
+        } |> castError(UploadPeerPhotoError.self) |> mapToSignal { resource -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> in
                 return context.engine.contacts.updateContactPhoto(peerId: peerId, resource: EngineMediaResource(resource), videoResource: nil, videoStartTimestamp: nil, markup: nil, mode: .custom, mapResourceToAvatarSizes: { resource, representations in
                     return mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
                 })
@@ -1109,16 +1232,16 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         }
         
         
-        let updateSignal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = signal
+        let updateSignal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = prepareAvatarVideoImages(signal, includeCompleted: true)
             |> castError(UploadPeerPhotoError.self)
-            |> mapToSignal { state in
+            |> mapToSignal { state, image in
                 switch state {
                 case .error:
                     return .fail(.generic)
-                case let .start(path):
+                case .start:
                     updateState { state in
                         return state.withUpdatedUpdatingPhotoState { previous -> PeerInfoUpdatingPhotoState? in
-                            return PeerInfoUpdatingPhotoState(progress: 0, image: NSImage(contentsOfFile: path)?._cgImage, cancel: cancel)
+                            return PeerInfoUpdatingPhotoState(progress: 0, image: image?._cgImage, cancel: cancel)
                         }
                     }
                     return .next(.progress(0))
@@ -1128,7 +1251,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                     
                     updateState { state in
                         return state.withUpdatedUpdatingPhotoState { previous -> PeerInfoUpdatingPhotoState? in
-                            return PeerInfoUpdatingPhotoState(progress: 0.2, image: NSImage(contentsOfFile: thumb)?._cgImage, cancel: cancel)
+                            return PeerInfoUpdatingPhotoState(progress: 0.2, image: image?._cgImage, cancel: cancel)
                         }
                     }
                     
@@ -1211,6 +1334,8 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     }
     
     deinit {
+        agentStateDisposable.dispose()
+        agentOperationDisposable.dispose()
         shareDisposable.dispose()
         blockDisposable.dispose()
         startSecretChatDisposable.dispose()
@@ -1231,18 +1356,24 @@ struct UserInfoAddress : Equatable {
 
 private final class UnofficialWarningItem: GeneralRowItem {
     fileprivate let textLayout: TextViewLayout
+    fileprivate let profileTextLayout: TextViewLayout
     fileprivate let context: any AccountContextProtocol
-    init(_ initialSize: NSSize, stableId: AnyHashable, text: String, context: any AccountContextProtocol, viewType: GeneralViewType) {
+    init(_ initialSize: NSSize, stableId: AnyHashable, text: String, context: any AccountContextProtocol, viewType: GeneralViewType, customTheme: GeneralRowItem.Theme?) {
         self.context = context
-        let attr = NSMutableAttributedString()
-        attr.append(.embedded(name: "Icon_DialogSendingError", color: theme.colors.redUI, resize: false))
-        attr.append(string: " " + text, color: theme.colors.text, font: .normal(.text))
-        self.textLayout = TextViewLayout(attr)
-        super.init(initialSize, stableId: stableId, viewType: viewType)
+        func warning(_ color: NSColor) -> TextViewLayout {
+            let attr = NSMutableAttributedString()
+            attr.append(.embedded(name: "Icon_DialogSendingError", color: theme.colors.redUI, resize: false))
+            attr.append(string: " " + text, color: color, font: .normal(.text))
+            return TextViewLayout(attr)
+        }
+        self.textLayout = warning(theme.colors.text)
+        self.profileTextLayout = warning(.white)
+        super.init(initialSize, stableId: stableId, viewType: viewType, customTheme: customTheme)
     }
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
         _ = super.makeSize(width, oldWidth: oldWidth)
         textLayout.measure(width: blockWidth - viewType.innerInset.left - viewType.innerInset.right)
+        profileTextLayout.measure(width: blockWidth - viewType.innerInset.left - viewType.innerInset.right)
         return true
     }
     override var height: CGFloat {
@@ -1252,7 +1383,7 @@ private final class UnofficialWarningItem: GeneralRowItem {
         return UnofficialWarningView.self
     }
     override var accessibilityLabel: String? {
-        let text = textLayout.attributedString.string.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FFFC}")))
+        let text = TGUIKitAccessibility.spokenText(textLayout.attributedString).trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FFFC}")))
         return text.isEmpty ? nil : text
     }
     override var accessibilityRole: NSAccessibility.Role? {
@@ -1263,20 +1394,37 @@ private final class UnofficialWarningItem: GeneralRowItem {
     }
 }
 
-private final class UnofficialWarningView: GeneralContainableRowView {
+private final class UnofficialWarningView: GeneralContainableRowView, PeerInfoColoredRow {
     private let textView = InteractiveTextView(frame: .zero)
+    private var profileAppearance: PeerInfoCardAppearance?
+
+    var profileCardContainer: GeneralRowContainerView? { containerView }
+    override var backdorColor: NSColor { profileAppearance == nil ? super.backdorColor : .clear }
+    override var borderColor: NSColor { profileAppearance?.separator ?? super.borderColor }
+
+    func setProfileAppearance(_ appearance: PeerInfoCardAppearance?) {
+        guard profileAppearance != appearance else { return }
+        profileAppearance = appearance
+        if appearance == nil {
+            containerView.setBackgroundGradient(nil)
+        }
+        if let item {
+            set(item: item, animated: false)
+        }
+    }
+
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         textView.userInteractionEnabled = false
         addSubview(textView)
     }
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     override func set(item: TableRowItem, animated: Bool) {
         super.set(item: item, animated: animated)
         guard let item = item as? UnofficialWarningItem else { return }
-        textView.set(text: item.textLayout, context: item.context)
+        textView.set(text: profileAppearance == nil ? item.textLayout : item.profileTextLayout, context: item.context)
     }
     override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         super.updateLayout(size: size, transition: transition)
@@ -1286,16 +1434,17 @@ private final class UnofficialWarningView: GeneralContainableRowView {
 }
 
 enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
-    case info(sectionId:Int, peerView: PeerView, editable:Bool, updatingPhotoState:PeerInfoUpdatingPhotoState?, stories: PeerExpiringStoryListContext.State?, savedMuicProfileState: ProfileSavedMusicContext.State?, mutedByDefault: Bool, viewType: GeneralViewType)
-    case personalChannelInfo(sectionId:Int, left: String, right: String, viewType: GeneralViewType)
+    case info(sectionId:Int, peerView: PeerView, editable:Bool, updatingPhotoState:PeerInfoUpdatingPhotoState?, stories: PeerExpiringStoryListContext.State?, savedMuicProfileState: ProfileSavedMusicContext.State?, isAgent: Bool, mutedByDefault: Bool, viewType: GeneralViewType)
     case personalChannel(sectionId:Int, item: UserInfoPersonalChannel, viewType: GeneralViewType)
     case setFirstName(sectionId:Int, text: String, viewType: GeneralViewType)
     case setLastName(sectionId:Int, text: String, placeholder: String, viewType: GeneralViewType)
     case setNotes(sectionId:Int, note: CachedUserData.Note, placeholder: String, viewType: GeneralViewType)
     case setNotesInfo(sectionId:Int, text: String, viewType: GeneralViewType)
-    case about(sectionId:Int, text: String, launchApp: Bool, viewType: GeneralViewType)
+    case agent(sectionId: Int, index: Int, row: AgentProfileRow, viewType: GeneralViewType)
+    case about(sectionId:Int, text: String, launchApp: Bool, agentSetup: Bool = false, viewType: GeneralViewType)
     case aboutInfo(sectionId:Int, text: String, viewType: GeneralViewType)
     case botManager(sectionId:Int, peer: EnginePeer, viewType: GeneralViewType)
+    case botInviteAttribution(sectionId: Int, isOwner: Bool, peer: EnginePeer?, viewType: GeneralViewType)
     case botStarsBalance(sectionId:Int, text: String, viewType: GeneralViewType)
     case botTonBalance(sectionId:Int, text: String, viewType: GeneralViewType)
     case botPermissionsHeader(sectionId:Int, text: String, viewType: GeneralViewType)
@@ -1321,9 +1470,11 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
     case businessHours(sectionId:Int, peer: EnginePeer, businessHours: TelegramBusinessHours, revealed: Bool, displayMyZone: Bool, viewType: GeneralViewType)
     case reportReaction(sectionId: Int, value: MessageId, viewType: GeneralViewType)
     case sendMessage(sectionId:Int, viewType: GeneralViewType)
+    case botProfileWidget(sectionId: Int, widget: BotProfileWidget, viewType: GeneralViewType)
     case shareContact(sectionId:Int, viewType: GeneralViewType)
     case shareMyInfo(sectionId:Int, viewType: GeneralViewType)
     case addContact(sectionId:Int, viewType: GeneralViewType)
+    case botInvite(sectionId: Int, viewType: GeneralViewType)
     case botAddToGroup(sectionId: Int, viewType: GeneralViewType)
     case botAddToGroupInfo(sectionId: Int, viewType: GeneralViewType)
     case botAddToCommunity(sectionId: Int, viewType: GeneralViewType)
@@ -1348,14 +1499,12 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
     case deleteChat(sectionId: Int, viewType: GeneralViewType)
     case deleteContact(sectionId: Int, viewType: GeneralViewType)
     case encryptionKey(sectionId: Int, viewType: GeneralViewType)
-    case media(sectionId: Int, controller: PeerMediaController<Context>, isVisible: Bool, viewType: GeneralViewType)
+    case media(sectionId: Int, controller: PeerMediaControllerHandle<Context>, isVisible: Bool, viewType: GeneralViewType)
     case section(sectionId:Int)
     
     var viewType: GeneralViewType {
         switch self {
-        case .info(_, _, _, _, _, _, _, let viewType):
-            return viewType
-        case .personalChannelInfo(_, _, _, let viewType):
+        case .info(_, _, _, _, _, _, _, _, let viewType):
             return viewType
         case .personalChannel(_, _, let viewType):
             return viewType
@@ -1367,11 +1516,13 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             return viewType
         case .setNotesInfo(_, _, let viewType):
             return viewType
-        case .about(_, _, _, let viewType):
+        case let .agent(_, _, _, viewType):
+            return viewType
+        case .about(_, _, _, _, let viewType):
             return viewType
         case .aboutInfo(_, _, let viewType):
             return viewType
-        case .botManager(_, _, let viewType):
+        case .botInviteAttribution(_, _, _, let viewType), .botManager(_, _, let viewType):
             return viewType
         case .botStarsBalance(_, _, let viewType):
             return viewType
@@ -1428,6 +1579,10 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         case .shareMyInfo(_, let viewType):
             return viewType
         case .addContact(_, let viewType):
+            return viewType
+        case .botProfileWidget(_, _, let viewType):
+            return viewType
+        case .botInvite(_, let viewType):
             return viewType
         case .botAddToGroup(_, let viewType):
             return viewType
@@ -1486,8 +1641,7 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
     
     func withUpdatedViewType(_ viewType: GeneralViewType) -> UserInfoEntry {
         switch self {
-        case let .info(sectionId, peerView, editable, updatingPhotoState, stories, savedMusic, mutedByDefault, _): return .info(sectionId: sectionId, peerView: peerView, editable: editable, updatingPhotoState: updatingPhotoState, stories: stories, savedMuicProfileState: savedMusic, mutedByDefault: mutedByDefault, viewType: viewType)
-        case let .personalChannelInfo(sectionId, left, right, _): return .personalChannelInfo(sectionId: sectionId, left: left, right: right, viewType: viewType)
+        case let .info(sectionId, peerView, editable, updatingPhotoState, stories, savedMusic, isAgent, mutedByDefault, _): return .info(sectionId: sectionId, peerView: peerView, editable: editable, updatingPhotoState: updatingPhotoState, stories: stories, savedMuicProfileState: savedMusic, isAgent: isAgent, mutedByDefault: mutedByDefault, viewType: viewType)
         case let .personalChannel(sectionId, item, _): return .personalChannel(sectionId: sectionId, item: item, viewType: viewType)
         case let .setFirstName(sectionId, text, _): return .setFirstName(sectionId: sectionId, text: text, viewType: viewType)
         case let .setLastName(sectionId, text, placeholder, _): return .setLastName(sectionId: sectionId, text: text, placeholder: placeholder, viewType: viewType)
@@ -1505,8 +1659,10 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         case let .botEditCommands(sectionId, _): return .botEditCommands(sectionId: sectionId, viewType: viewType)
         case let .botEditSettings(sectionId, _): return .botEditSettings(sectionId: sectionId, viewType: viewType)
         case let .botEditInfo(sectionId, _): return .botEditInfo(sectionId: sectionId, viewType: viewType)
-        case let .about(sectionId, text, launchApp, _): return .about(sectionId: sectionId, text: text, launchApp: launchApp, viewType: viewType)
+        case let .agent(sectionId, index, row, _): return .agent(sectionId: sectionId, index: index, row: row, viewType: viewType)
+        case let .about(sectionId, text, launchApp, agentSetup, _): return .about(sectionId: sectionId, text: text, launchApp: launchApp, agentSetup: agentSetup, viewType: viewType)
         case let .aboutInfo(sectionId, text, _): return .aboutInfo(sectionId: sectionId, text: text, viewType: viewType)
+        case let .botInviteAttribution(sectionId, isOwner, peer, _): return .botInviteAttribution(sectionId: sectionId, isOwner: isOwner, peer: peer, viewType: viewType)
         case let .botManager(sectionId, peer, _): return .botManager(sectionId: sectionId, peer: peer, viewType: viewType)
         case let .bio(sectionId, text, peer, _): return .bio(sectionId: sectionId, text: text, peer, viewType: viewType)
         case let .birthday(sectionId, text, peer, _): return .birthday(sectionId: sectionId, text: text, peer, viewType: viewType)
@@ -1524,6 +1680,8 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         case let .shareContact(sectionId, _): return .shareContact(sectionId: sectionId, viewType: viewType)
         case let .shareMyInfo(sectionId, _): return .shareMyInfo(sectionId: sectionId, viewType: viewType)
         case let .addContact(sectionId, _): return .addContact(sectionId: sectionId, viewType: viewType)
+        case let .botProfileWidget(sectionId, widget, _): return .botProfileWidget(sectionId: sectionId, widget: widget, viewType: viewType)
+        case let .botInvite(sectionId, _): return .botInvite(sectionId: sectionId, viewType: viewType)
         case let .botAddToGroup(sectionId, _): return .botAddToGroup(sectionId: sectionId, viewType: viewType)
         case let .botAddToGroupInfo(sectionId, _): return .botAddToGroupInfo(sectionId: sectionId, viewType: viewType)
         case let .botAddToCommunity(sectionId, _): return .botAddToCommunity(sectionId: sectionId, viewType: viewType)
@@ -1554,6 +1712,9 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
     }
     
     var stableId: PeerInfoEntryStableId {
+        if case let .agent(_, _, row, _) = self {
+            return AgentProfileEntryStableId(value: row.id)
+        }
         return IntPeerInfoEntryStableId(value: self.stableIndex)
     }
     
@@ -1563,10 +1724,13 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         }
         
         switch self {
-        case let .info(lhsSectionId, lhsPeerView, lhsEditable, lhsUpdatingPhotoState, lhsStories, lhsSavedMusic, lhsMutedByDefault, lhsViewType):
+        case let .info(lhsSectionId, lhsPeerView, lhsEditable, lhsUpdatingPhotoState, lhsStories, lhsSavedMusic, lhsIsAgent, lhsMutedByDefault, lhsViewType):
             switch entry {
-            case let .info(rhsSectionId, rhsPeerView, rhsEditable, rhsUpdatingPhotoState, rhsStories, rhsSavedMusic, rhsMutedByDefault, rhsViewType):
+            case let .info(rhsSectionId, rhsPeerView, rhsEditable, rhsUpdatingPhotoState, rhsStories, rhsSavedMusic, rhsIsAgent, rhsMutedByDefault, rhsViewType):
                 
+                if lhsIsAgent != rhsIsAgent {
+                    return false
+                }
                 if lhsSectionId != rhsSectionId {
                     return false
                 }
@@ -1620,12 +1784,6 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
                 }
                 return true
             default:
-                return false
-            }
-        case let .personalChannelInfo(sectionId, left, right, viewType):
-            if case .personalChannelInfo(sectionId, left, right, viewType) = entry {
-                return true
-            } else {
                 return false
             }
         case let .personalChannel(sectionId, item, viewType):
@@ -1746,9 +1904,12 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             default:
                 return false
             }
-        case let .about(sectionId, text, launchLink, viewType):
+        case let .agent(sectionId, index, row, viewType):
+            if case .agent(sectionId, index, row, viewType) = entry { return true }
+            return false
+        case let .about(sectionId, text, launchLink, agentSetup, viewType):
             switch entry {
-            case .about(sectionId, text, launchLink, viewType):
+            case .about(sectionId, text, launchLink, agentSetup, viewType):
                 return true
             default:
                 return false
@@ -1760,6 +1921,11 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             default:
                 return false
             }
+        case let .botInviteAttribution(sectionId, isOwner, peer, viewType):
+            if case .botInviteAttribution(sectionId, isOwner, peer, viewType) = entry {
+                return true
+            }
+            return false
         case let .botManager(sectionId, peer, viewType):
             switch entry {
             case .botManager(sectionId, peer, viewType):
@@ -1858,6 +2024,16 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             default:
                 return false
             }
+        case let .botProfileWidget(sectionId, widget, viewType):
+            if case .botProfileWidget(sectionId, widget, viewType) = entry {
+                return true
+            }
+            return false
+        case let .botInvite(sectionId, viewType):
+            if case .botInvite(sectionId, viewType) = entry {
+                return true
+            }
+            return false
         case let .botAddToGroup(sectionId, viewType):
             switch entry {
             case .botAddToGroup(sectionId, viewType):
@@ -2073,8 +2249,6 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         switch self {
         case .info:
             return 100
-        case .personalChannelInfo:
-            return 101
         case .personalChannel:
             return 102
         case .setFirstName:
@@ -2115,10 +2289,14 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             return 99
         case .scam:
             return 120
+        case let .agent(_, index, _, _):
+            return 200 + index
         case .about:
             return 121
         case .aboutInfo:
             return 122
+        case let .botInviteAttribution(_, isOwner, _, _):
+            return isOwner ? 167 : 166
         case .botManager:
             return 160
         case .bio:
@@ -2137,6 +2315,10 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             return 129
         case .sendMessage:
             return 130
+        case .botProfileWidget:
+            return 101
+        case .botInvite:
+            return 165
         case .botAddToGroup:
             return 131
         case .botAddToGroupInfo:
@@ -2204,9 +2386,7 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
     
     private var sortIndex:Int {
         switch self {
-        case let .info(sectionId, _, _, _, _, _, _, _):
-            return (sectionId * 1000) + stableIndex
-        case let .personalChannelInfo(sectionId, _, _, _):
+        case let .info(sectionId, _, _, _, _, _, _, _, _):
             return (sectionId * 1000) + stableIndex
         case let .personalChannel(sectionId, _, _):
             return (sectionId * 1000) + stableIndex
@@ -2242,26 +2422,28 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             return (sectionId * 1000) + stableIndex
         case let .botEditInfo(sectionId, _):
             return (sectionId * 1000) + stableIndex
-        case let .about(sectionId, _, _, _):
+        case let .agent(sectionId, _, _, _):
             return (sectionId * 1000) + stableIndex
+        case let .about(sectionId, _, _, _, _):
+            return (sectionId * 1000) + 123
         case let .aboutInfo(sectionId, _, _):
-            return (sectionId * 1000) + stableIndex
-        case let .botManager(sectionId, _, _):
+            return (sectionId * 1000) + 127
+        case let .botInviteAttribution(sectionId, _, _, _), let .botManager(sectionId, _, _):
             return (sectionId * 1000) + stableIndex
         case let .bio(sectionId, _, _, _):
-            return (sectionId * 1000) + stableIndex
+            return (sectionId * 1000) + 124
         case let .birthday(sectionId, _, _, _):
-            return (sectionId * 1000) + stableIndex
+            return (sectionId * 1000) + 121
         case let .phoneNumber(sectionId, _, _, _, _):
-            return (sectionId * 1000) + stableIndex
+            return (sectionId * 1000) + 119
         case let .notes(sectionId, _, _, _):
-            return (sectionId * 1000) + stableIndex
+            return (sectionId * 1000) + 125
         case let .userName(sectionId, _, _):
-            return (sectionId * 1000) + stableIndex
+            return (sectionId * 1000) + 120
         case let .verifiedInfo(sectionId, _, _):
             return (sectionId * 1000) + stableIndex
         case let .peerId(sectionId, _, _):
-            return (sectionId * 1000) + stableIndex
+            return (sectionId * 1000) + 126
         case let .businessHours(sectionId, _, _, _, _, _):
             return (sectionId * 1000) + stableIndex
         case let .businessLocation(sectionId, _, _, _):
@@ -2269,10 +2451,14 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         case let .reportReaction(sectionId, _, _):
             return (sectionId * 1000) + stableIndex
         case let .scam(sectionId, _, _, _):
-            return (sectionId * 1000) + stableIndex
+            return (sectionId * 1000) + 122
         case let .unofficialWarning(sectionId, _, _):
             return (sectionId * 1000) + stableIndex
         case let .sendMessage(sectionId, _):
+            return (sectionId * 1000) + stableIndex
+        case let .botProfileWidget(sectionId, _, _):
+            return (sectionId * 1000) + stableIndex
+        case let .botInvite(sectionId, _):
             return (sectionId * 1000) + stableIndex
         case let .botAddToGroup(sectionId, _):
             return (sectionId * 1000) + stableIndex
@@ -2346,20 +2532,25 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
     
     
     
-    func item<C: AccountContextProtocol>( initialSize:NSSize, arguments:PeerInfoArguments<C>) -> TableRowItem {
-        
+    func item<C: AccountContextProtocol>(initialSize: NSSize, arguments: PeerInfoArguments<C>) -> TableRowItem {
+        return item(initialSize: initialSize, arguments: arguments, contactEditTheme: nil)
+    }
+
+    func item<C: AccountContextProtocol>(initialSize: NSSize, arguments: PeerInfoArguments<C>, contactEditTheme: GeneralRowItem.Theme?) -> TableRowItem {
+        let actionStyle = contactEditTheme.map { ControlStyle(font: blueActionButton.font, foregroundColor: $0.accentColor) } ?? blueActionButton
+        var actionCardTheme: GeneralRowItem.Theme {
+            return .init(cardLayout: PeerInfoCardAppearance.cardLayout)
+        }
         let arguments = arguments as! UserInfoArguments<Context>
         var state:UserInfoState {
             return arguments.state as! UserInfoState
         }
         
         switch self {
-        case let .info(_, peerView, editable, updatingPhotoState, stories, savedMusic, mutedByDefault, viewType):
+        case let .info(_, peerView, editable, updatingPhotoState, stories, savedMusic, isAgent, mutedByDefault, viewType):
             return PeerInfoHeadItem(initialSize, stableId:stableId.hashValue, context: arguments.context, arguments: arguments, peerView: peerView, threadData: nil, threadId: nil, stories: stories, viewType: viewType, editing: editable, updatingPhotoState: updatingPhotoState, updatePhoto: { image, control in
                 arguments.updateContactPhoto(image, control: control, type: .set)
-            }, giftsContext: arguments.getStarGiftsContext?(), savedMusic: savedMusic, profileSavedMusic: arguments.getSavedMusicContext?(), mutedByDefault: mutedByDefault)
-        case let .personalChannelInfo(_, left, right, viewType):
-            return GeneralTextRowItem(initialSize, text: left, viewType: viewType, rightItem: .init(isLoading: false, text: .initialize(string: right, color: theme.colors.listGrayText, font: .normal(.small))))
+            }, giftsContext: arguments.getStarGiftsContext?(), savedMusic: savedMusic, profileSavedMusic: arguments.getSavedMusicContext?(), isAgent: isAgent, mutedByDefault: mutedByDefault)
         case let .personalChannel(_, item, viewType):
             return PersonalChannelRowItem(initialSize, stableId: stableId.hashValue, context: arguments.context, item: item, viewType: viewType, action: {
                 arguments.openPersonalChannel(item)
@@ -2367,11 +2558,11 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         case let .setFirstName(_, text, viewType):
             return InputDataRowItem(initialSize, stableId: stableId.hashValue, mode: .plain, error: nil, viewType: viewType, currentText: text, placeholder: nil, inputPlaceholder: strings().peerInfoFirstNamePlaceholder, filter: { $0 }, updated: {
                 arguments.updateEditingNames(firstName: $0, lastName: state.editingState?.editingLastName, notes: state.editingState?.editingNotes)
-            }, limit: 255)
+            }, limit: 255, customTheme: contactEditTheme)
         case let .setLastName(_, text, placeholder, viewType):
             return InputDataRowItem(initialSize, stableId: stableId.hashValue, mode: .plain, error: nil, viewType: viewType, currentText: text, placeholder: nil, inputPlaceholder: placeholder, filter: { $0 }, updated: {
                 arguments.updateEditingNames(firstName: state.editingState?.editingFirstName, lastName: $0, notes: state.editingState?.editingNotes)
-            }, limit: 255)
+            }, limit: 255, customTheme: contactEditTheme)
         case let .setNotes(_, note, placeholder, viewType):
             
             let attrs = chatTextAttributes(from: TextEntitiesMessageAttribute(entities: note.entities), associatedMedia: [:])
@@ -2382,37 +2573,37 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
                 let text = textState.inputText
                 let entities = textState.messageTextEntities()
                 arguments.updateEditingNames(firstName: state.editingState?.editingFirstName, lastName: state.editingState?.editingLastName, notes: .init(text: text, entities: entities))
-            }, limit: 128, hasEmoji: true)
+            }, limit: 128, hasEmoji: true, customTheme: contactEditTheme)
         case let .setNotesInfo(_, text, viewType):
-            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: .markdown(text, linkHandler: { _ in
-               
-            }), viewType: viewType, context: arguments.context)
+            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: .markdown(text, linkHandler: { _ in }),
+                                      textColor: contactEditTheme?.grayTextColor ?? theme.colors.listGrayText, viewType: viewType,
+                                      context: arguments.context, customTheme: contactEditTheme)
         case let .botEditUsername(_, text, viewType):
             return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotEditUsername, icon: theme.icons.peerInfoBotUsername, type: .nextContext("@\(text)"), viewType: viewType, action: arguments.openEditBotUsername)
         case let .botAffiliate(_, text, starRefProgram, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotAffiliate, icon: TelegramThemeHooks.shared.image(.iconBotAffiliate).precomposed(flipVertical: true), type: .nextContext(text), viewType: viewType, action: {
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotAffiliate, icon: TelegramThemeHooks.shared.image(.iconBotAffiliate).precomposed(flipVertical: true), type: .nextContext(text), viewType: viewType, action: {
                 arguments.openAffiliate(starRefProgram: starRefProgram)
-            })
+            }, customTheme: state.editingState == nil ? actionCardTheme : nil)
         case let .verifyAccounts(_, verification, viewType):
             return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoVerifyAccounts, icon: TelegramThemeHooks.shared.image(.iconPeerInfoVerifyAccounts).precomposed(theme.colors.accent, flipVertical: true), type: .nextContext(""), viewType: viewType, action: {
                 arguments.openVerifyAccounts(verification)
             })
         case let .botStarsBalance(_, text, viewType):
             let icon = generateStarBalanceIcon(text)
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotEditStarsBalanceNew, icon: theme.icons.peerInfoStarsBalance, type: .nextImage(icon), viewType: viewType, action: arguments.openStarsBalance)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotEditStarsBalanceNew, icon: theme.icons.peerInfoStarsBalance, type: .nextImage(icon), viewType: viewType, action: arguments.openStarsBalance, customTheme: actionCardTheme)
         case let .botTonBalance(_, text, viewType):
             let icon = generateTonBalanceIcon(text)
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotEditTonBalance, icon: theme.icons.peerInfoTonBalance, type: .nextImage(icon), viewType: viewType, action: arguments.openTonBalance)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotEditTonBalance, icon: theme.icons.peerInfoTonBalance, type: .nextImage(icon), viewType: viewType, action: arguments.openTonBalance, customTheme: actionCardTheme)
         case let .botPermissionsHeader(_, text, viewType):
-            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: .plain(text), viewType: viewType)
+            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: .plain(text), viewType: viewType, customTheme: state.editingState == nil ? actionCardTheme : nil)
         case let .botPermissionsStatus(_, value, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotPermissionsStatus, icon: TelegramThemeHooks.shared.image(.iconPeerInfoBotStatus).precomposed(flipVertical: true), type: .switchable(value), viewType: viewType, action: {
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotPermissionsStatus, icon: TelegramThemeHooks.shared.image(.iconPeerInfoBotStatus).precomposed(flipVertical: true), type: .switchable(value), viewType: viewType, action: {
                 arguments.togglePermissionsStatus()
-            }, autoswitch: false)
+            }, autoswitch: false, customTheme: state.editingState == nil ? actionCardTheme : nil)
         case let .botPermissionsGeo(_, value, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotPermissionsGeo, icon: TelegramThemeHooks.shared.image(.iconPeerInfoBotLocation).precomposed(flipVertical: true), type: .switchable(value), viewType: viewType, action: {
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotPermissionsGeo, icon: TelegramThemeHooks.shared.image(.iconPeerInfoBotLocation).precomposed(flipVertical: true), type: .switchable(value), viewType: viewType, action: {
                 arguments.togglePermissionsGeo()
-            })
+            }, customTheme: state.editingState == nil ? actionCardTheme : nil)
         case let .botEditIntro(_, viewType):
             return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotEditIntro, icon: TelegramThemeHooks.shared.image(.iconPeerInfoBotIntro).precomposed(theme.colors.accent, flipVertical: true), nameStyle: blueActionButton, viewType: viewType, action: {
                 arguments.editBot("intro")
@@ -2429,11 +2620,13 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: .markdown(strings().peerInfoBotEditInfo, linkHandler: { _ in
                 arguments.openBotfather()
             }), viewType: viewType)
-        case let .about(_, text, launchApp, viewType):
+        case let .agent(_, _, row, viewType):
+            return row.item(size: initialSize, stableId: stableId.hashValue, viewType: viewType, arguments: arguments, customTheme: actionCardTheme)
+        case let .about(_, text, launchApp, agentSetup, viewType):
             if text.isEmpty {
-                return GeneralActionButtonRowItem.init(initialSize, stableId: stableId.hashValue, text: strings().botInfoOpenApp, viewType: viewType, action: arguments.openApp)
+                return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: "", copyMenuText: "", text: "", context: arguments.context, viewType: viewType, profileStyle: true, canCopy: false, launchApp: agentSetup ? arguments.addAgentProvider : arguments.openApp, launchAppTitle: agentSetup ? strings().userInfoEntriesAddAPIKey : nil)
             } else {
-                return  TextAndLabelItem(initialSize, stableId:stableId.hashValue, label: strings().peerInfoAbout, copyMenuText: strings().textCopyLabelAbout, text:text, context: arguments.context, viewType: viewType, detectLinks: true, openInfo: { peerId, toChat, postId, _ in
+                return  TextAndLabelItem(initialSize, stableId:stableId.hashValue, label: strings().peerInfoAbout, copyMenuText: strings().textCopyLabelAbout, text:text, context: arguments.context, viewType: viewType, profileStyle: true, detectLinks: true, openInfo: { peerId, toChat, postId, _ in
                     if toChat {
                         arguments.peerChat(peerId, postId: postId)
                     } else {
@@ -2441,12 +2634,25 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
                     }
                 }, hashtag: { hashtag in
                     arguments.context.bindings.globalSearch(hashtag, arguments.peerId, nil)
-                }, launchApp: launchApp ? arguments.openApp : nil, canTranslate: true)
+                }, launchApp: agentSetup ? arguments.addAgentProvider : (launchApp ? arguments.openApp : nil), launchAppTitle: agentSetup ? strings().userInfoEntriesAddAPIKey : nil, canTranslate: true)
             }
         case let .aboutInfo(_, text, viewType):
             return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: .markdown(text, linkHandler: { link in
                 LinkHooks.shared.openExternalLink(link, false)
-            }), viewType: viewType)
+            }), viewType: viewType, customTheme: actionCardTheme)
+        case let .botInviteAttribution(_, isOwner, peer, viewType):
+            let text = isOwner ? strings().userInfoEntriesCurrentBotOwner : strings().userInfoEntriesInvitedBy
+            let attr = NSMutableAttributedString()
+            _ = attr.append(string: text, color: theme.colors.grayText, font: .normal(.text))
+            if let peer {
+                let range = attr.append(string: peer._asPeer().displayTitle, color: theme.colors.accent, font: .normal(.text))
+                attr.add(link: ChatHistoryLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: false, postId: nil, callback: { peerId, _, _, _ in
+                    arguments.peerInfo(peerId)
+                }), for: range)
+            } else {
+                _ = attr.append(string: strings().userInfoEntriesUnavailable, color: theme.colors.grayText, font: .normal(.text))
+            }
+            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: .attributed(attr), viewType: viewType, customTheme: actionCardTheme)
         case let .botManager(_, peer, viewType):
             let managerName = "@\(peer.addressName ?? peer._asPeer().displayTitle)"
             let attr = NSMutableAttributedString()
@@ -2456,9 +2662,9 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             attr.add(link: ChatHistoryLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: false, postId: nil, callback: { peerId, toChat, postId, action in
                 arguments.peerInfo(peerId)
             }), for: linkRange)
-            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: .attributed(attr), viewType: viewType)
+            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: .attributed(attr), viewType: viewType, customTheme: actionCardTheme)
         case let .bio(_, text, peer, viewType):
-            return TextAndLabelItem(initialSize, stableId:stableId.hashValue, label: strings().peerInfoBio, copyMenuText: strings().textCopyLabelBio, text:text, context: arguments.context, viewType: viewType, detectLinks: true, onlyInApp: !peer.peer.isPremium, openInfo: { peerId, toChat, postId, _ in
+            return TextAndLabelItem(initialSize, stableId:stableId.hashValue, label: strings().peerInfoBio, copyMenuText: strings().textCopyLabelBio, text:text, context: arguments.context, viewType: viewType, profileStyle: true, detectLinks: true, onlyInApp: !peer.peer.isPremium, openInfo: { peerId, toChat, postId, _ in
                 if toChat {
                     arguments.peerChat(peerId, postId: postId)
                 } else {
@@ -2492,9 +2698,9 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             }, textColor: theme.colors.listGrayText, linkColor: theme.colors.listGrayText, underlineLinks: true, isDark: theme.colors.isDark, bubbled: false).mutableCopy() as! NSMutableAttributedString
             InlineStickerItem.apply(to: attr, associatedMedia: [:], entities: entities, isPremium: true)
 
-            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: .attributed(attr), viewType: viewType, context: arguments.context)
+            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: .attributed(attr), viewType: viewType, context: arguments.context, customTheme: actionCardTheme)
         case let .birthday(_, text, canBirth, viewType):
-            return  TextAndLabelItem(initialSize, stableId:stableId.hashValue, label: strings().peerInfoBirthday, copyMenuText: strings().contextCopy, text:text, context: arguments.context, viewType: viewType, gift: canBirth ? arguments.giftBirthday : nil)
+            return  TextAndLabelItem(initialSize, stableId:stableId.hashValue, label: strings().peerInfoBirthday, copyMenuText: strings().contextCopy, text:text, context: arguments.context, viewType: viewType, profileStyle: true, gift: canBirth ? arguments.giftBirthday : nil)
         case let .phoneNumber(_, _, value, canCopy, viewType):
             var items:[ContextMenuItem] = []
             if value.number.hasPrefix("888") {
@@ -2505,7 +2711,7 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
                     LinkHooks.shared.openExternalLink("https://fragment.com", false)
                 }, itemImage: MenuAnimation.menu_show_info.value, removeTail: false, overrideWidth: 200))
             }
-            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label:value.label, copyMenuText: strings().textCopyLabelPhoneNumber, text: PeerInfoUIHooks.shared.formatPhoneNumber(arguments.context, value.number), context: arguments.context, viewType: viewType, canCopy: canCopy, _copyToClipboard: {
+            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label:value.label, copyMenuText: strings().textCopyLabelPhoneNumber, text: PeerInfoUIHooks.shared.formatPhoneNumber(arguments.context, value.number), context: arguments.context, viewType: viewType, profileStyle: true, canCopy: canCopy, _copyToClipboard: {
                 
                 if value.number.hasPrefix("888") {
                     arguments.openFragment(.phoneNumber(value.number))
@@ -2521,7 +2727,7 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
                 copyMenuText: strings().peerInfoNotesCopy,
                 text: value.text,
                 context: arguments.context,
-                viewType: viewType,
+                viewType: viewType, profileStyle: true,
                 openInfo: { peerId, toChat, postId, _ in
                     if toChat {
                         arguments.peerChat(peerId, postId: postId)
@@ -2556,41 +2762,64 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             }
             interactions.localizeLinkCopy = LinkHooks.shared.globalLinkExecutor().localizeLinkCopy
             
-            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: strings().peerInfoUsername, copyMenuText: strings().textCopyLabelUsername, labelColor: theme.colors.text, text: text, context: arguments.context, viewType: viewType, detectLinks: true, isTextSelectable: true, _copyToClipboard: {
+            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: strings().peerInfoUsername, copyMenuText: strings().textCopyLabelUsername, labelColor: theme.colors.text, text: text, context: arguments.context, viewType: viewType, profileStyle: true, profileShowsCopyButton: false, detectLinks: true, isTextSelectable: true, _copyToClipboard: {
                 arguments.copy(link)
             }, linkInteractions: interactions, qrCode: { control in
                 arguments.openQrStudio(from: control)
             })
         case let .peerId(_, value, viewType):
-            return  TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: "PEER ID", copyMenuText: strings().textCopyText, text: value, context: arguments.context, viewType: viewType, canCopy: true, _copyToClipboard: {
+            return  TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: "PEER ID", copyMenuText: strings().textCopyText, text: value, context: arguments.context, viewType: viewType, profileStyle: true, canCopy: true, _copyToClipboard: {
                 arguments.copy(value)
             })
         case let .businessLocation(_, peer, location, viewType):
-            return PeerInfoLocationRowItem(initialSize, stableId: stableId.hashValue, context: arguments.context, peer: peer._asPeer(), location: location, viewType: viewType, open: {
+            if location.coordinates == nil {
+                return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: strings().peerInfoBusinessLocation, copyMenuText: strings().textCopy, text: location.address, context: arguments.context, viewType: viewType, profileStyle: true)
+            }
+            return PeerInfoLocationRowItem(initialSize, stableId: stableId.hashValue, context: arguments.context, location: location, viewType: viewType, open: {
                 arguments.openLocation(peer._asPeer(), location)
             })
-        case let .businessHours(_, peer, businessHours, revealed, displayMyZone, viewType):
-            return PeerInfoHoursRowItem(initialSize, stableId: stableId.hashValue, context: arguments.context, revealed: revealed, peer: peer._asPeer(), businessHours: businessHours, displayLocalTimezone: displayMyZone, viewType: viewType, open: {
-                arguments.openHours(peer._asPeer(), businessHours)
+        case let .businessHours(_, _, businessHours, revealed, displayMyZone, viewType):
+            return PeerInfoHoursRowItem(initialSize, stableId: stableId.hashValue, revealed: revealed, businessHours: businessHours, displayLocalTimezone: displayMyZone, viewType: viewType, open: {
+                arguments.openHours()
             }, toggleDisplayZoneTime: arguments.toggleDisplayZoneTime)
         case let .reportReaction(_, value, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoReportReaction, nameStyle: redActionButton, type: .none, viewType: viewType, action: {
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoReportReaction, nameStyle: redActionButton, type: .none, viewType: viewType, action: {
                 arguments.reportReaction(value)
-            })
+            }, customTheme: actionCardTheme)
         case let .scam(_, title, text, viewType):
-            return  TextAndLabelItem(initialSize, stableId:stableId.hashValue, label: title, copyMenuText: strings().textCopy, labelColor: theme.colors.redUI, text: text, context: arguments.context, viewType: viewType, detectLinks:false)
+            return  TextAndLabelItem(initialSize, stableId:stableId.hashValue, label: title, copyMenuText: strings().textCopy, labelColor: theme.colors.redUI, text: text, context: arguments.context, viewType: viewType, profileStyle: true, detectLinks:false)
         case let .unofficialWarning(_, text, viewType):
-            return UnofficialWarningItem(initialSize, stableId: stableId.hashValue, text: text, context: arguments.context, viewType: viewType)
+            return UnofficialWarningItem(initialSize, stableId: stableId.hashValue, text: text, context: arguments.context, viewType: viewType, customTheme: actionCardTheme)
         case let .sendMessage(_, viewType):
             return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoSendMessage, nameStyle: blueActionButton, type: .none, viewType: viewType, action: {
                 arguments.peerChat(arguments.peerId)
             })
-        case let .botAddToGroup(_, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotAddTo, nameStyle: blueActionButton, type: .none, viewType: viewType, action: {
-                arguments.botAddToGroup()
+        case let .botProfileWidget(_, widget, viewType):
+            guard let peer = arguments.peer as? TelegramUser else {
+                return GeneralRowItem(initialSize, height: 0, stableId: stableId.hashValue, viewType: .separator, backgroundColor: .clear)
+            }
+            return BotProfileWidgetRowItem(initialSize, stableId: stableId.hashValue, context: arguments.context, peer: peer, widget: widget, viewType: viewType, openPeer: { peerId, toChat, postId, action in
+                if toChat {
+                    confirmLockdownChatNavigation(context: arguments.context, peerId: peerId) {
+                        arguments.pushViewController(ChatAdditionController(context: arguments.context, chatLocation: .peer(peerId), focusTarget: .init(messageId: postId), initialAction: action))
+                    }
+                } else {
+                    arguments.peerInfo(peerId)
+                }
             })
+        case let .botInvite(_, viewType):
+            let iconColor = state.editingState == nil && PeerInfoHeadItem<Context>.nameColor(arguments.peer) != nil ? NSColor.white : theme.colors.accent
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().userInfoEntriesInviteToBot, icon: NSImage(named: "Icon_Community_AddTo")?.precomposed(iconColor, flipVertical: true), nameStyle: blueActionButton, type: .none, viewType: viewType, action: {
+                if let bot = arguments.peer as? TelegramUser {
+                    presentBotInvitePicker(context: arguments.context, window: arguments.context.window, bot: bot)
+                }
+            }, customTheme: actionCardTheme)
+        case let .botAddToGroup(_, viewType):
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotAddTo, nameStyle: blueActionButton, type: .none, viewType: viewType, action: {
+                arguments.botAddToGroup()
+            }, customTheme: actionCardTheme)
         case let .botAddToGroupInfo(_, viewType):
-            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: strings().peerInfoBotAddToInfo, viewType: viewType)
+            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: strings().peerInfoBotAddToInfo, viewType: viewType, customTheme: actionCardTheme)
         case let .botAddToCommunity(_, viewType):
             return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().userInfoAddBotToCommunity, icon: NSImage(named: "Icon_Community_AddTo")?.precomposed(theme.colors.accent, flipVertical: true), nameStyle: blueActionButton, type: .none, viewType: viewType, action: {
                 arguments.addBotToCommunity()
@@ -2630,9 +2859,9 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
                 arguments.shareMyInfo()
             })
         case let .addContact(_, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoAddContact, nameStyle: blueActionButton, type: .none, viewType: viewType, action: {
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoAddContact, nameStyle: blueActionButton, type: .none, viewType: viewType, action: {
                 arguments.addContact()
-            })
+            }, customTheme: actionCardTheme)
         case let .startSecretChat(_, viewType):
             return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoStartSecretChat, nameStyle: blueActionButton, type: .none, viewType: viewType, action: {
                 arguments.startSecretChat()
@@ -2652,21 +2881,29 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             
             return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoNotifications, type: .switchable(enabled), viewType: viewType, action: {}, enabled: settings != nil)
         case let .encryptionKey(_, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoEncryptionKey, type: .next, viewType: viewType, action: {
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoEncryptionKey, type: .next, viewType: viewType, action: {
                 arguments.encryptionKey()
-            })
+            }, customTheme: actionCardTheme)
         case let .suggestBirthday(_, string, nextType, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: string, icon: TelegramThemeHooks.shared.image(.iconBirthdaySuggest).precomposed(blueActionButton.foregroundColor, flipVertical: true), nameStyle: blueActionButton, type: nextType, viewType: viewType, action: {
+            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: string, icon: TelegramThemeHooks.shared.image(.iconBirthdaySuggest).precomposed(actionStyle.foregroundColor, flipVertical: true), nameStyle: actionStyle, type: nextType, viewType: viewType, action: {
                 arguments.suggestBirthday()
-            })
+            }, customTheme: contactEditTheme)
         case let .setPhoto(_, string, type, nextType, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: string, icon: type == .set ? theme.icons.contact_set_photo : theme.icons.contact_suggest_photo, nameStyle: blueActionButton, type: nextType, viewType: viewType, action: {
+            let icon: CGImage
+            if let contactEditTheme {
+                icon = TelegramThemeHooks.shared.image(type == .set ? .iconPhotoCameraPlus : .iconPhotoCameraSuggest).precomposed(contactEditTheme.accentColor, flipVertical: true)
+            } else {
+                icon = type == .set ? theme.icons.contact_set_photo : theme.icons.contact_suggest_photo
+            }
+            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: string, icon: icon, nameStyle: actionStyle, type: nextType, viewType: viewType, action: {
                 arguments.updateContactPhoto(nil, control: nil, type: type)
-            })
+            }, customTheme: contactEditTheme)
         case let .resetPhoto(_, string, image, user, viewType):
-            return UserInfoResetPhotoItem(initialSize, stableId: stableId.hashValue, context: arguments.context, string: string, user: user, image: image, viewType: viewType, action: arguments.resetPhoto)
+            return UserInfoResetPhotoItem(initialSize, stableId: stableId.hashValue, context: arguments.context, string: string, style: actionStyle, user: user, image: image, viewType: viewType, customTheme: contactEditTheme, action: arguments.resetPhoto)
         case let .setPhotoInfo(_, string, viewType):
-            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: string, viewType: viewType)
+            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: string,
+                                      textColor: contactEditTheme?.grayTextColor ?? theme.colors.listGrayText,
+                                      viewType: viewType, customTheme: contactEditTheme)
         case let .copyProtection(_, selected, viewType):
             return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoCopyProtectionRestrict, type: .switchable(selected), viewType: viewType, action: {
                 arguments.toggleCopyProtection(!selected)
@@ -2674,21 +2911,22 @@ enum UserInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         case let .copyProtectionInfo(_, text, viewType):
             return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: text, viewType: viewType)
         case let .block(_, peer, isBlocked, isBot, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: isBot ? (!isBlocked ? strings().peerInfoStopBot : strings().peerInfoRestartBot) : (!isBlocked ? strings().peerInfoBlockUser : strings().peerInfoUnblockUser), nameStyle:redActionButton, type: .none, viewType: viewType, action: {
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: isBot ? (!isBlocked ? strings().peerInfoStopBot : strings().peerInfoRestartBot) : (!isBlocked ? strings().peerInfoBlockUser : strings().peerInfoUnblockUser), nameStyle:redActionButton, type: .none, viewType: viewType, action: {
                 arguments.updateBlocked(peer: peer, !isBlocked, isBot)
-            })
+            }, customTheme: actionCardTheme)
         case let .deleteChat(_, viewType):
             return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoDeleteSecretChat, nameStyle: redActionButton, type: .none, viewType: viewType, action: {
                 arguments.delete()
             })
         case let .deleteContact(_, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoDeleteContact, nameStyle: redActionButton, type: .none, viewType: viewType, action: {
+            let style = contactEditTheme.map { ControlStyle(font: redActionButton.font, foregroundColor: $0.redColor) } ?? redActionButton
+            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoDeleteContact, nameStyle: style, type: .none, viewType: viewType, action: {
                 arguments.deleteContact()
-            })
+            }, customTheme: contactEditTheme)
         case let .media(_, controller, isVisible, viewType):
-            return PeerMediaBlockRowItem(initialSize, stableId: stableId.hashValue, controller: controller, isVisible: isVisible, viewType: viewType)
+            return PeerMediaBlockRowItem(initialSize, stableId: stableId.hashValue, controller: controller.controller, isVisible: isVisible, viewType: viewType)
         case .section(_):
-            return GeneralRowItem(initialSize, height: 20, stableId: stableId.hashValue, viewType: .separator, backgroundColor: .clear)
+            return GeneralRowItem(initialSize, height: PeerInfoView<Context>.profileSectionSpacing, stableId: stableId.hashValue, viewType: .separator, backgroundColor: .clear)
         }
         
     }
@@ -2713,22 +2951,18 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
     
     let editing = state.editingState != nil
 
-    entries.append(UserInfoEntry<Context>.info(sectionId: sectionId, peerView: view, editable: editing, updatingPhotoState: state.updatingPhotoState, stories: stories, savedMuicProfileState: savedMuicProfileState, mutedByDefault: mutedByDefault, viewType: .singleItem))
+    if botProfileWidgetApiIsAvailable, !editing, !state.showsBotInfo, LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never, let botPeer = peerViewMainPeer(view) as? TelegramUser, botPeer.isBot, let widget = (view.cachedData as? CachedUserData)?.botProfileWidget {
+        return [UserInfoEntry<Context>.botProfileWidget(sectionId: sectionId, widget: widget, viewType: .singleItem)]
+    }
+
+    entries.append(UserInfoEntry<Context>.info(sectionId: sectionId, peerView: view, editable: editing, updatingPhotoState: state.updatingPhotoState, stories: stories, savedMuicProfileState: savedMuicProfileState, isAgent: state.agentState != nil, mutedByDefault: mutedByDefault, viewType: .singleItem))
+
 
     
     if let personalChannel, !editing {
         entries.append(UserInfoEntry<Context>.section(sectionId: sectionId))
         sectionId += 1
         
-        let right: String
-        if let subscribers = personalChannel.subscribers {
-            let membersLocalized: String = strings().peerStatusSubscribersOther(Int(subscribers))
-            right = membersLocalized.replacingOccurrences(of: "\(subscribers)", with: subscribers.formattedWithSeparator).uppercased()
-        } else {
-            right = ""
-        }
-        
-        entries.append(UserInfoEntry<Context>.personalChannelInfo(sectionId: sectionId, left: strings().peerInfoPersonalChannelTitle, right: right, viewType: .textTopItem))
         entries.append(UserInfoEntry<Context>.personalChannel(sectionId: sectionId, item: personalChannel, viewType: .singleItem))
     }
     
@@ -2828,32 +3062,52 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
 
                 
                 
+                if let agentState = state.agentState {
+                    let cachedAbout = (view.cachedData as? CachedUserData)?.about
+                    let about = cachedAbout.flatMap { $0.isEmpty ? nil : $0 } ?? strings().userInfoEntriesChatbotSetup
+                    infoBlock.append(.about(sectionId: sectionId, text: about, launchApp: false, agentSetup: agentState.needsSetup, viewType: .singleItem))
+                    if agentState.needsSetup {
+                        infoBlock.append(.agent(sectionId: sectionId, index: 0, row: .info(hasConnections: false), viewType: .textBottomItem))
+                    }
+                }
+
                 if let cachedUserData = view.cachedData as? CachedUserData {
                     
                     if let note = cachedUserData.note {
                         infoBlock.append(.notes(sectionId: sectionId, index: 0, value: note, viewType: .singleItem))
                     }
                     
-                    if let about = cachedUserData.about, !about.isEmpty, !user.isScam && !user.isFake {
-                        if let botInfo = peer.botInfo {
-                            infoBlock.append(UserInfoEntry<Context>.about(sectionId: sectionId, text: about, launchApp: botInfo.flags.contains(.hasWebApp), viewType: .singleItem))
+                    if state.agentState == nil {
+                        if let about = cachedUserData.about, !about.isEmpty, !user.isScam && !user.isFake {
+                            if let botInfo = peer.botInfo {
+                                infoBlock.append(UserInfoEntry<Context>.about(sectionId: sectionId, text: about, launchApp: botInfo.flags.contains(.hasWebApp), viewType: .singleItem))
+                                if botInfo.flags.contains(.canEdit) {
+                                    infoBlock.append(UserInfoEntry<Context>.aboutInfo(sectionId: sectionId, text: strings().botInfoLaunchInfo, viewType: .textBottomItem))
+                                } else if botInfo.flags.contains(.hasWebApp) {
+                                    let privacyPolicyUrl = cachedUserData.botInfo?.privacyPolicyUrl ?? strings().botInfoLaunchInfoPrivacyUrl
+                                    infoBlock.append(UserInfoEntry<Context>.aboutInfo(sectionId: sectionId, text: strings().botInfoLaunchInfoUser(privacyPolicyUrl), viewType: .textBottomItem))
+                                }
+                            } else {
+                                infoBlock.append(UserInfoEntry<Context>.bio(sectionId: sectionId, text: about, PeerEquatable(peer), viewType: .singleItem))
+                            }
+                        } else if cachedUserData.about == nil, let botInfo = peer.botInfo, botInfo.flags.contains(.hasWebApp) {
+                            infoBlock.append(UserInfoEntry<Context>.about(sectionId: sectionId, text: "", launchApp: botInfo.flags.contains(.hasWebApp), viewType: .singleItem))
                             if botInfo.flags.contains(.canEdit) {
                                 infoBlock.append(UserInfoEntry<Context>.aboutInfo(sectionId: sectionId, text: strings().botInfoLaunchInfo, viewType: .textBottomItem))
-                            } else if botInfo.flags.contains(.hasWebApp) {
+                            } else {
                                 let privacyPolicyUrl = cachedUserData.botInfo?.privacyPolicyUrl ?? strings().botInfoLaunchInfoPrivacyUrl
                                 infoBlock.append(UserInfoEntry<Context>.aboutInfo(sectionId: sectionId, text: strings().botInfoLaunchInfoUser(privacyPolicyUrl), viewType: .textBottomItem))
-                            }
-                        } else {
-                            infoBlock.append(UserInfoEntry<Context>.bio(sectionId: sectionId, text: about, PeerEquatable(peer), viewType: .singleItem))
-                        }
-                    } else if cachedUserData.about == nil, let botInfo = peer.botInfo, botInfo.flags.contains(.hasWebApp) {
-                        infoBlock.append(UserInfoEntry<Context>.about(sectionId: sectionId, text: "", launchApp: botInfo.flags.contains(.hasWebApp), viewType: .singleItem))
-                        if botInfo.flags.contains(.canEdit) {
-                            infoBlock.append(UserInfoEntry<Context>.aboutInfo(sectionId: sectionId, text: strings().botInfoLaunchInfo, viewType: .textBottomItem))
-                        } else {
-                            let privacyPolicyUrl = cachedUserData.botInfo?.privacyPolicyUrl ?? strings().botInfoLaunchInfoPrivacyUrl
-                            infoBlock.append(UserInfoEntry<Context>.aboutInfo(sectionId: sectionId, text: strings().botInfoLaunchInfoUser(privacyPolicyUrl), viewType: .textBottomItem))
 
+                            }
+                        }
+                    }
+
+                    if user.botInfo != nil, let settings = cachedUserData.peerStatusSettings {
+                        if let inviterId = settings.botInviterId {
+                            infoBlock.append(.botInviteAttribution(sectionId: sectionId, isOwner: false, peer: view.peers[inviterId].map(EnginePeer.init), viewType: .textBottomItem))
+                        }
+                        if let ownerId = settings.botOwnerId {
+                            infoBlock.append(.botInviteAttribution(sectionId: sectionId, isOwner: true, peer: view.peers[ownerId].map(EnginePeer.init), viewType: .textBottomItem))
                         }
                     }
 
@@ -2891,13 +3145,16 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
                     }
                 }
                 
+                applyBlock(infoBlock)
+                let actionSectionId = sectionId + (infoBlock.isEmpty ? 0 : 1)
+                var actionBlock: [UserInfoEntry<Context>] = []
                 if !user.isBot {
                     if !view.peerIsContact, user.id != arguments.context.peerId {
-                        infoBlock.append(.addContact(sectionId: sectionId, viewType: .singleItem))
+                        actionBlock.append(.addContact(sectionId: actionSectionId, viewType: .singleItem))
                     }
                 }
                 if (peer is TelegramSecretChat) {
-                    infoBlock.append(.encryptionKey(sectionId: sectionId, viewType: .singleItem))
+                    actionBlock.append(.encryptionKey(sectionId: actionSectionId, viewType: .singleItem))
                 }
                 if !user.isBot {
                     if !view.peerIsContact, user.id != arguments.context.peerId {
@@ -2906,14 +3163,14 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
                             switch source {
                             case let .reaction(messageId):
                                 if !cachedData.isBlocked {
-                                    infoBlock.append(.reportReaction(sectionId: sectionId, value: messageId, viewType: .singleItem))
+                                    actionBlock.append(.reportReaction(sectionId: actionSectionId, value: messageId, viewType: .singleItem))
                                     addBlock = false
                                 }
                             default:
                                 break
                             }
                             if addBlock {
-                                infoBlock.append(.block(sectionId: sectionId, peer: peer, blocked: cachedData.isBlocked, isBot: peer.isBot, viewType: .singleItem))
+                                actionBlock.append(.block(sectionId: actionSectionId, peer: peer, blocked: cachedData.isBlocked, isBot: peer.isBot, viewType: .singleItem))
                             }
                         }
                     }
@@ -2921,10 +3178,36 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
                
                 let verification = (view.cachedData as? CachedUserData)?.verification
                 if case .none = source, user.id != arguments.context.peerId, let verification {
-                    infoBlock.append(UserInfoEntry<Context>.verifiedInfo(sectionId: sectionId, value: verification, viewType: .textBottomItem))
+                    actionBlock.append(UserInfoEntry<Context>.verifiedInfo(sectionId: actionSectionId, value: verification, viewType: .textBottomItem))
                 }
 
-                applyBlock(infoBlock)
+                if !actionBlock.isEmpty, !infoBlock.isEmpty {
+                    entries.append(UserInfoEntry<Context>.section(sectionId: sectionId))
+                    sectionId = actionSectionId
+                }
+                applyBlock(actionBlock)
+
+                if canInviteUsersToBot(user) {
+                    entries.append(UserInfoEntry<Context>.section(sectionId: sectionId))
+                    sectionId += 1
+                    entries.append(UserInfoEntry<Context>.botInvite(sectionId: sectionId, viewType: .singleItem))
+                }
+
+                if let agentState = state.agentState, !AgentProfileRow.rows(agentState).isEmpty {
+                    entries.append(UserInfoEntry<Context>.section(sectionId: sectionId))
+                    sectionId += 1
+                    let rows = AgentProfileRow.rows(agentState)
+                    let contentRows = rows.filter { if case .info = $0 { return false }; return true }
+                    for (index, row) in rows.enumerated() {
+                        let viewType: GeneralViewType
+                        if case .info = row {
+                            viewType = .textBottomItem
+                        } else {
+                            viewType = bestGeneralViewType(contentRows, for: index)
+                        }
+                        entries.append(UserInfoEntry<Context>.agent(sectionId: sectionId, index: index, row: row, viewType: viewType))
+                    }
+                }
 
                 let cachedUserData = view.cachedData as? CachedUserData
                 let affiliateEnabled = arguments.context.appConfiguration.getBoolValue("starref_connect_allowed", orElse: false)
@@ -3113,11 +3396,14 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
             }
             
             if mediaTabsData.loaded && !mediaTabsData.collections.isEmpty, let controller = arguments.mediaController() {
-                if state.editingState != nil {
+                switch entries.last as? UserInfoEntry<Context> {
+                case .section?:
+                    break
+                default:
                     entries.append(UserInfoEntry<Context>.section(sectionId: sectionId))
                 }
                 sectionId += 1
-                entries.append(UserInfoEntry<Context>.media(sectionId: sectionId, controller: controller, isVisible: state.editingState == nil, viewType: .singleItem))
+                entries.append(UserInfoEntry<Context>.media(sectionId: sectionId, controller: PeerMediaControllerHandle(controller), isVisible: state.editingState == nil, viewType: .singleItem))
             } else {
                 entries.append(UserInfoEntry<Context>.section(sectionId: sectionId))
                 sectionId += 1

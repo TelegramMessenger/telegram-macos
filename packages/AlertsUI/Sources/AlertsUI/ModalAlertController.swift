@@ -14,6 +14,30 @@ import Localization
 import AvatarUI
 import AppAnalytics
 
+func configureModalAlertButton(_ button: TextButton, title: String, presentation: TelegramPresentationTheme, isPrimary: Bool, isDestructive: Bool = false) {
+    button.scaleOnClick = true
+    button.disableActions()
+    button.set(font: .medium(.text), for: .Normal)
+    button.set(text: title, for: .Normal)
+    button._thatFit = true
+    let tint: NSColor?
+    let foreground: NSColor
+    if isPrimary && isDestructive && presentation.colors.parent.isMonochrome {
+        let red = presentation.colors.redUI
+        tint = red.blended(withFraction: 0.25, of: .black) ?? red
+        foreground = .white
+    } else {
+        tint = isPrimary ? presentation.colors.accent : nil
+        foreground = isPrimary ? presentation.colors.underSelectedColor : presentation.colors.darkGrayText
+    }
+    button.set(color: foreground, for: .Normal)
+    button.set(background: .clear, for: .Normal)
+    button.setGlassEffect(tintColor: tint, forceAppearance: presentation.appearance.glassAppearance)
+    button.glassTintColor = tint
+    button.layer?.masksToBounds = false
+    button.layer?.borderWidth = 0
+}
+
 private final class ButtonsItem : GeneralRowItem {
     fileprivate let state: State
     fileprivate let secondAction:()->Void
@@ -30,7 +54,7 @@ private final class ButtonsItem : GeneralRowItem {
     }
     
     public override var height: CGFloat {
-        return 60
+        return state.data.stacksButtons ? 110 : 60
     }
     
     
@@ -38,18 +62,24 @@ private final class ButtonsItem : GeneralRowItem {
         return state.actionEnabled
     }
 
-    public override var accessibilityLabel: String? {
-        if let title = state.data.title, !title.isEmpty {
-            return title
-        }
-        return state.data.ok
-    }
 }
 
 private final class ButtonsItemView : GeneralRowView {
     private let button = TextButton(frame: .zero)
     
     private var secondButton: TextButton? = nil
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled, let children = super.accessibilityChildren() else {
+            return super.accessibilityChildren()
+        }
+        let frameOf: (Any) -> NSRect = { ($0 as? NSAccessibilityProtocol)?.accessibilityFrame() ?? .zero }
+        return children.enumerated().sorted { lhs, rhs in
+            let left = frameOf(lhs.element).minX
+            let right = frameOf(rhs.element).minX
+            return left == right ? lhs.offset < rhs.offset : left < right
+        }.map(\.element)
+    }
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -69,7 +99,7 @@ private final class ButtonsItemView : GeneralRowView {
         button.layer?.masksToBounds = false
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -92,10 +122,6 @@ private final class ButtonsItemView : GeneralRowView {
                 current = view
             } else {
                 current = TextButton()
-                current.scaleOnClick = true
-                current.disableActions()
-                current.set(font: .medium(.text), for: .Normal)
-                current.layer?.masksToBounds = false
                 self.secondButton = current
                 addSubview(current)
                 
@@ -106,12 +132,7 @@ private final class ButtonsItemView : GeneralRowView {
                 }, for: .Click)
             }
             
-            current.set(text: string, for: .Normal)
-            current._thatFit = true
-            current.set(color: item.presentation.colors.darkGrayText, for: .Normal)
-            current.set(background: .clear, for: .Normal)
-            current.setGlassEffect(forceAppearance: item.presentation.appearance.glassAppearance)
-            current.layer?.borderWidth = 0
+            configureModalAlertButton(current, title: string, presentation: item.presentation, isPrimary: false)
         } else if let view = self.secondButton {
             performSubviewRemoval(view, animated: animated)
             self.secondButton = nil
@@ -120,12 +141,7 @@ private final class ButtonsItemView : GeneralRowView {
 
 
 
-        button.set(font: .medium(.text), for: .Normal)
-        button.set(text: item.state.data.ok, for: .Normal)
-        button.set(color: item.presentation.colors.underSelectedColor, for: .Normal)
-
-        button.set(background: .clear, for: .Normal)
-        button.setGlassEffect(tintColor: item.presentation.colors.accent, forceAppearance: item.presentation.appearance.glassAppearance)
+        configureModalAlertButton(button, title: item.state.data.ok, presentation: item.presentation, isPrimary: true, isDestructive: item.state.data.isDestructive)
         
         needsLayout = true
                 
@@ -138,7 +154,11 @@ private final class ButtonsItemView : GeneralRowView {
     public override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         
         
-        if let second = self.secondButton {
+        if let second = self.secondButton, (item as? ButtonsItem)?.state.data.stacksButtons == true {
+            let width = size.width - 40
+            transition.updateFrame(view: button, frame: NSMakeRect(20, 0, width, 40))
+            transition.updateFrame(view: second, frame: NSMakeRect(20, 50, width, 40))
+        } else if let second = self.secondButton {
             let btnwidth = floor((size.width - 40 - 10) / 2)
             
             button.sizeToFit(NSMakeSize(20, 0))
@@ -244,7 +264,7 @@ public final class AlertHeaderItem : TableRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
 }
 
@@ -268,7 +288,7 @@ private final class AlertHeaderView : TableRowView {
         addSubview(infoView)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -355,12 +375,15 @@ private final class RowItem : TableRowItem {
         self.state = state
         self.presentation = presentation
         self.toggle = toggle
-        if !state.data.info.isEmpty {
+        if let attributedInfo = state.data.attributedInfo {
+            self.info = .init(attributedInfo, alignment: state.data.alignment, alwaysStaticItems: true)
+            self.info?.interactions.processURL = LinkHooks.shared.globalLinkExecutor().processURL
+        } else if !state.data.info.isEmpty {
             let info = parseMarkdownIntoAttributedString(state.data.info, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.text), textColor: presentation.colors.darkGrayText), bold: MarkdownAttributeSet(font: .bold(.text), textColor: presentation.colors.darkGrayText), link: MarkdownAttributeSet(font: .medium(.text), textColor: presentation.colors.accent), linkAttribute: { contents in
                 return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.markdownLink(contents))
             })).mutableCopy() as! NSMutableAttributedString
             
-            info.detectBoldColorInString(with: .medium(.text))
+            info.detectBoldColorInString(with: state.data.infoEmphasisFont)
             self.info = .init(info, alignment: state.data.alignment, alwaysStaticItems: true)
             self.info?.interactions.processURL = { url in
                 LinkHooks.shared.globalLinkExecutor().processURL(url)
@@ -482,11 +505,11 @@ private final class RowItem : TableRowItem {
     }
 
     public override var accessibilityLabel: String? {
+        if let text = info.map(\.attributedString).map(TGUIKitAccessibility.spokenText), !text.isEmpty {
+            return text
+        }
         if let title = state.data.title, !title.isEmpty {
             return title
-        }
-        if let text = info?.attributedString.string, !text.isEmpty {
-            return text
         }
         return state.data.ok
     }
@@ -520,7 +543,7 @@ private final class RowView : TableRowView {
             self.layer?.masksToBounds = false
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -550,7 +573,7 @@ private final class RowView : TableRowView {
             addSubview(textView)
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -588,7 +611,7 @@ private final class RowView : TableRowView {
         return .clear
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -751,7 +774,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         }
         
         entries.append(.custom(sectionId: 0, index: 0, value: .none, identifier: .init("footer_end"), equatable: .init(footer), comparable: nil, item: { initialSize, stableId in
-            return GeneralRowItem(initialSize, height: 20, stableId: stableId, backgroundColor: .clear)
+            return GeneralRowItem(initialSize, height: state.data.footerBottomInset, stableId: stableId, backgroundColor: .clear)
         }))
     }
     
@@ -821,6 +844,8 @@ public struct ModalAlertData : Equatable {
     }
     public var title: String?
     public var info: String
+    public var attributedInfo: NSAttributedString?
+    public var infoEmphasisFont: NSFont = .medium(.text)
     public var description: Description? = nil
     public var ok: String = strings().modalOK
     public var options:[Option] = []
@@ -835,6 +860,10 @@ public struct ModalAlertData : Equatable {
     public var alignment: NSTextAlignment = .center
     public var width: CGFloat? = nil
     public var showCloseButton: Bool = false
+    public var backgroundColor: NSColor?
+    public var stacksButtons: Bool = false
+    public var isDestructive: Bool = false
+    public var footerBottomInset: CGFloat = 20
 
     public var hasClose: Bool {
         if showCloseButton {
@@ -890,7 +919,8 @@ private func minimumSize(_ data: ModalAlertData) -> NSSize {
     
     var size: NSSize = NSMakeSize(260, 300)
     
-    size.width = max(cancel + ok + 10 + 40, size.width)
+    let buttonWidth = data.stacksButtons ? max(cancel, ok) : cancel + ok + 10
+    size.width = max(buttonWidth + 40, size.width)
     size.width = round(min(max(size.width, 350), max(option_w + 40 + 40, size.width)))
     
     if let width = data.width {
@@ -999,8 +1029,14 @@ private func ModalAlertController(data: ModalAlertData, completion: @escaping(Mo
         return .none
     }
     
+    let colors = presentation.colors
+    let monochrome = colors.parent.isMonochrome && data.backgroundColor == nil
+    modalController._hasBorder = monochrome
     controller.getBackgroundColor = {
-        presentation.colors.listBackground
+        if monochrome {
+            return colors.isDark ? colors.grayBackground : colors.background
+        }
+        return data.backgroundColor ?? colors.listBackground
     }
     
     if data.hasClose {

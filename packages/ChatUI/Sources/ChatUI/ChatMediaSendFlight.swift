@@ -312,36 +312,59 @@ public final class ChatMediaSendFlight {
             layer.add(animation, forKey: "mediaFlightY")
         }
 
-        for (index, (rowItemView, rowRect)) in rows.enumerated() {
+        var lifts: [(container: View, rowView: NSView)] = []
+        for (rowItemView, rowRect) in rows {
             let rowView = rowItemView.rowView
             let container = View(frame: rowRect)
             container.isEventLess = true
             container.backgroundColor = .clear
             container.layer?.masksToBounds = false
+            container.layer?.opacity = 0
             host.addSubview(container)
 
             let rowViewFrame = rowView.frame
             container.addSubview(rowView)
             rowView.frame = rowViewFrame
             rowView.layer?.removeAllAnimations()
-            if source.snapshot != nil {
-                rowView.layer?.add(flightAnimation(keyPath: "opacity", from: 0.0 as NSNumber, to: 1.0 as NSNumber, duration: 0.1, timingFunction: ease, additive: false), forKey: "mediaFlightAlpha")
-            }
 
             flight.lifts.append(Lift(container: container, rowItemView: rowItemView))
-            move(container, completion: index == 0 ? { [weak self, weak flight] in
+            lifts.append((container, rowView))
+        }
+
+        var snapshotView: View?
+        if source.snapshot != nil {
+            let view = View(frame: target)
+            view.isEventLess = true
+            view.backgroundColor = .clear
+            view.layer?.masksToBounds = false
+            view.layer?.opacity = 0
+            host.addSubview(view)
+            snapshotView = view
+            flight.snapshotView = view
+        }
+
+        CATransaction.commit()
+        let detached = host.layer?.superlayer == nil || snapshotView.map { $0.layer?.superlayer !== host.layer } == true || lifts.contains(where: { $0.container.layer?.superlayer !== host.layer || $0.rowView.layer?.superlayer !== $0.container.layer })
+        if detached {
+            CATransaction.flush()
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+
+        for (index, lift) in lifts.enumerated() {
+            lift.container.layer?.opacity = 1
+            if source.snapshot != nil {
+                lift.rowView.layer?.add(flightAnimation(keyPath: "opacity", from: 0.0 as NSNumber, to: 1.0 as NSNumber, duration: 0.1, timingFunction: ease, additive: false), forKey: "mediaFlightAlpha")
+            }
+            move(lift.container, completion: index == 0 ? { [weak self, weak flight] in
                 if let flight {
                     self?.finish(flight)
                 }
             } : nil)
         }
 
-        if let snapshot = source.snapshot {
-            let snapshotView = View(frame: target)
-            snapshotView.isEventLess = true
-            snapshotView.backgroundColor = .clear
-            snapshotView.layer?.masksToBounds = false
-            host.addSubview(snapshotView)
+        if let snapshot = source.snapshot, let snapshotView {
+            snapshotView.layer?.opacity = 1
             let layer = CALayer()
             layer.contents = snapshot
             layer.contentsGravity = .resize
@@ -354,7 +377,6 @@ public final class ChatMediaSendFlight {
             layer.add(flightAnimation(keyPath: "opacity", from: 1.0 as NSNumber, to: 0.0 as NSNumber, duration: 0.1, timingFunction: ease, additive: false), forKey: "mediaFlightAlpha")
             snapshotView.layer?.addSublayer(layer)
             move(snapshotView, completion: nil)
-            flight.snapshotView = snapshotView
         }
 
         CATransaction.commit()

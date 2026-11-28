@@ -139,6 +139,10 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
     open var menuAdditionView: Signal<Window?, NoError> {
         return .single(nil)
     }
+
+    open var menuSideView: Signal<Window?, NoError> {
+        return .single(nil)
+    }
     
     open func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
         return .single([])
@@ -218,12 +222,28 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
         return nil
     }
 
+    open var accessibilityIsSelected: Bool {
+        return isSelected
+    }
+
     open var accessibilityIsSpacer: Bool {
         return false
     }
 
     open var accessibilityHasContent: Bool {
         return accessibilityLabel != nil
+    }
+
+    open var accessibilityIsAdjustable: Bool {
+        return accessibilityRole == .slider || accessibilityRole == .incrementor
+    }
+
+    open func accessibilityPerformIncrement() -> Bool {
+        return false
+    }
+
+    open func accessibilityPerformDecrement() -> Bool {
+        return false
     }
 
     open func accessibilityPerformPress() -> Bool {
@@ -294,5 +314,45 @@ open class TableRowItem: NSObject, Comparable, Identifiable {
 
     open func inset(for text: String, range: NSRange?) -> CGFloat {
         return inset(for: text)
+    }
+}
+
+extension TableRowItem {
+    private var accessibilityStateReplacesValue: Bool {
+        guard accessibilityToggleState != nil else {
+            return false
+        }
+        switch accessibilityRole {
+        case .checkBox?, .radioButton?:
+            return true
+        default:
+            return false
+        }
+    }
+
+    var accessibilitySpokenLabel: String? {
+        guard accessibilityStateReplacesValue, let value = accessibilityValue, !value.isEmpty else {
+            return accessibilityLabel.map(TGUIKitAccessibility.trimmingTrailingChevron)
+        }
+        guard let label = accessibilityLabel, !label.isEmpty else {
+            return TGUIKitAccessibility.trimmingTrailingChevron(value)
+        }
+        return TGUIKitAccessibility.trimmingTrailingChevron("\(label), \(value)")
+    }
+
+    var accessibilitySpokenValue: Any? {
+        if accessibilityStateReplacesValue, let toggle = accessibilityToggleState {
+            return NSNumber(value: toggle ? 1 : 0)
+        }
+        if let value = accessibilityValue {
+            return TGUIKitAccessibility.trimmingTrailingChevron(value)
+        }
+        if accessibilityRole == .staticText {
+            return accessibilityLabel.map(TGUIKitAccessibility.trimmingTrailingChevron)
+        }
+        if let toggle = accessibilityToggleState {
+            return NSNumber(value: toggle ? 1 : 0)
+        }
+        return nil
     }
 }

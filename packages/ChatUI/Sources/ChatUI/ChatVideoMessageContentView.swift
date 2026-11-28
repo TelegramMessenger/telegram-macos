@@ -132,7 +132,7 @@ public class ChatVideoMessageContentView: ChatMediaContentView, APDelegate {
         addSubview(durationView)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -164,7 +164,7 @@ public class ChatVideoMessageContentView: ChatMediaContentView, APDelegate {
     
     private var singleWrapper:APSingleWrapper? {
         if let media = media as? TelegramMediaFile {
-            return APSingleWrapper(resource: media.resource, mimeType: media.mimeType, name: strings().audioControllerVideoMessage, performer: parent?.author?.displayTitle, duration: media.duration, id: media.fileId)
+            return APSingleWrapper(resource: media.resource, mimeType: media.mimeType, name: strings().audioControllerVideoMessage, performer: parent?.author?.displayTitle, duration: media.duration, id: media.fileId, file: media)
         }
         return nil
     }
@@ -173,6 +173,7 @@ public class ChatVideoMessageContentView: ChatMediaContentView, APDelegate {
         if let parent = parent, let context = context {
             if let parameters = parameters as? ChatMediaVideoMessageLayoutParameters {
                 if parent.autoclearTimeout != nil, parent.id.peerId.namespace != Namespaces.Peer.SecretChat {
+                    self.reportMediaOpen()
                     SingleTimeMediaViewer.show(context: context, message: parent)
                 } else if let controller = ChatMediaUIHooks.shared.getAudioPlayer(context), controller.playOrPause(parent.id) {
                 } else {
@@ -183,6 +184,7 @@ public class ChatVideoMessageContentView: ChatMediaContentView, APDelegate {
                         controller = APChatVoiceController(context: context, chatLocationInput: parameters.chatLocationInput(parent), mode: parameters.chatMode, index: MessageIndex(parent), volume: FastSettings.volumeRate)
                     }
                     
+                    self.reportMediaOpen()
                     parameters.showPlayer(controller)
                     controller.start()
                 }
@@ -427,7 +429,7 @@ public class ChatVideoMessageContentView: ChatMediaContentView, APDelegate {
                     
                     self.statusDisposable.set((combineLatest(updatedStatusSignal, context.account.postbox.mediaBox.resourceData(media.resource)) |> deliverOnResourceQueue |> map {  status, resource -> (MediaResourceStatus, AVGifData?) in
                         if resource.complete {
-                            return (status, AVGifData.dataFrom(resource.path))
+                            return (status, AVGifData.dataFrom(resource.storagePath))
                         } else if status == .Local, let resource = media.resource as? LocalFileReferenceMediaResource {
                             return (status, AVGifData.dataFrom(resource.localFilePath))
                         } else {

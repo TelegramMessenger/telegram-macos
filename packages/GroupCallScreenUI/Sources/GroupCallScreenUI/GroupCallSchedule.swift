@@ -46,7 +46,7 @@ private final class GroupCallScheduleTimerView : View {
         isEventLess = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -138,7 +138,7 @@ public final class GroupCallScheduleView : View {
         isEventLess = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

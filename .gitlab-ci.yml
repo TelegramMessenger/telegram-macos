@@ -12,12 +12,19 @@ default:
 
 stages:
     - deploy
+    - auxiliary
 
 variables:
     LANG: "en_US.UTF-8"
     LC_ALL: "en_US.UTF-8"
     GIT_SUBMODULE_STRATEGY: recursive
     GIT_STRATEGY: fetch
+    DEPLOY_APPS:
+        value: ""
+        description: "Beta: build and publish these apps even if nothing they are built from changed (telegram, dictator or all)"
+    SKIP_APPS:
+        value: ""
+        description: "Beta: don't build or publish these apps in this pipeline (telegram, dictator or all)"
 
 
 beta:
@@ -29,10 +36,40 @@ beta:
         - beta
     except:
         - tags
+    variables:
+        SHIP_GATE: telegram
     script:
-        - bash ./buildbox/ci-log.sh sh ./buildbox/internal.sh Beta
+        - bash ./buildbox/ci-log.sh bash ./buildbox/internal.sh Beta
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
     environment:
         name: beta
+
+sparkle2-test:
+    resource_group: telegram-mac-build
+    tags:
+        - beta
+    stage: deploy
+    only:
+        - sparkle2-test
+    except:
+        - tags
+    variables:
+        TELEGRAM_FEED_CHANNEL: beta-sparkle2-test
+        TELEGRAM_DEPLOY_BRANCH: sparkle2-port
+        TELEGRAM_DEPLOY_DIR: "$CI_PROJECT_DIR/../deploy-sparkle2-test"
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/internal.sh Beta
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
+    environment:
+        name: sparkle2-test
 
 more-glass:
     resource_group: telegram-mac-build
@@ -44,9 +81,56 @@ more-glass:
     except:
         - tags
     script:
-        - bash ./buildbox/ci-log.sh sh ./buildbox/internal.sh Beta
+        - bash ./buildbox/ci-log.sh bash ./buildbox/internal.sh Beta
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
     environment:
         name: beta
+
+dictator:
+    when: always
+    resource_group: telegram-mac-build
+    tags:
+        - beta
+    stage: auxiliary
+    dependencies: []
+    allow_failure: true
+    only:
+        - beta
+    except:
+        - tags
+    variables:
+        HARNESS_DICTATOR_ONLY: "1"
+        SHIP_GATE: dictator
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/harness.sh
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
+            - harness-artifacts/
+
+harness:
+    resource_group: telegram-mac-build
+    tags:
+        - beta
+    stage: deploy
+    only:
+        - harness
+    except:
+        - tags
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/harness.sh
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
+            - harness-artifacts/
 
 alpha:
     resource_group: telegram-mac-build
@@ -58,7 +142,7 @@ alpha:
     except:
         - tags
     script:
-        - bash ./buildbox/ci-log.sh sh ./buildbox/internal.sh Alpha
+        - bash ./buildbox/ci-log.sh bash ./buildbox/internal.sh Alpha
     environment:
         name: alpha
 
@@ -72,7 +156,7 @@ appstore:
     except:
         - tags
     script:
-        - bash ./buildbox/ci-log.sh sh ./buildbox/internal.sh Appstore
+        - bash ./buildbox/ci-log.sh bash ./buildbox/internal.sh Appstore
     environment:
         name: appstore
 
@@ -86,6 +170,53 @@ release:
     except:
         - tags
     script:
-        - bash ./buildbox/ci-log.sh sh ./buildbox/internal.sh Stable
+        - bash ./buildbox/ci-log.sh bash ./buildbox/internal.sh Stable
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
     environment:
         name: release
+
+.symbols:
+    when: always
+    timeout: 30m
+    dependencies: []
+    resource_group: telegram-mac-build
+    stage: auxiliary
+    allow_failure: true
+    retry: 2
+    variables:
+        GIT_SUBMODULE_STRATEGY: none
+    except:
+        - tags
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/symbols.sh "$TELEGRAM_SYMBOLS_CHANNEL"
+
+beta-symbols:
+    extends: .symbols
+    tags:
+        - beta
+    only:
+        - beta
+    variables:
+        TELEGRAM_SYMBOLS_CHANNEL: beta
+
+more-glass-symbols:
+    extends: .symbols
+    tags:
+        - beta
+    only:
+        - more-glass
+    variables:
+        TELEGRAM_SYMBOLS_CHANNEL: beta
+
+release-symbols:
+    extends: .symbols
+    tags:
+        - release
+    only:
+        - release
+    variables:
+        TELEGRAM_SYMBOLS_CHANNEL: stable

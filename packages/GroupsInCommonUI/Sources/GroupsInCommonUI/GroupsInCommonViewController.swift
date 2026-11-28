@@ -13,6 +13,7 @@ import ColorPalette
 import ShortPeerRow
 import InputDataUI
 import AppAnalytics
+import HiddenChats
 
 public final class GroupsInCommonArguments {
     public let context: any AccountContextProtocol
@@ -28,7 +29,7 @@ private func _id_peer_id(_ id: PeerId) -> InputDataIdentifier {
     return InputDataIdentifier("_id_peer_id_\(id)")
 }
 
-private func commonGroupsEntries(state: GroupsInCommonState, arguments: GroupsInCommonArguments, standalone: Bool) -> [InputDataEntry] {
+private func commonGroupsEntries(state: GroupsInCommonState, visibility: HiddenChatsVisibility, arguments: GroupsInCommonArguments, standalone: Bool, profileTheme: GeneralRowItem.Theme?) -> [InputDataEntry] {
     
     
     var entries:[InputDataEntry] = []
@@ -42,11 +43,12 @@ private func commonGroupsEntries(state: GroupsInCommonState, arguments: GroupsIn
     }
     
     
-    let peers = state.peers.compactMap { $0.chatMainPeer }
+    let peers = state.peers.filter { visibility.isVisible($0.peerId) }.compactMap { $0.chatMainPeer }
     
     struct Tuple : Equatable {
         let peer: PeerEquatable
         let viewType: GeneralViewType
+        let profileTheme: GeneralRowItem.Theme?
     }
     for (i, peer) in peers.enumerated() {
         var viewType: GeneralViewType = bestGeneralViewType(peers, for: i)
@@ -59,11 +61,13 @@ private func commonGroupsEntries(state: GroupsInCommonState, arguments: GroupsIn
                 }
             }
         }
-        let tuple = Tuple(peer: .init(peer), viewType: viewType)
+        let tuple = Tuple(peer: .init(peer), viewType: viewType, profileTheme: profileTheme)
         entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_peer_id(peer.id), equatable: InputDataEquatable(tuple), comparable: nil, item: { initialSize, stableId in
-            return ShortPeerRowItem(initialSize, peer: tuple.peer.peer, account: arguments.context.account, context: arguments.context, stableId: stableId, height: 46, photoSize: NSMakeSize(32, 32), inset: standalone ? NSEdgeInsets(left: 20, right: 20) : NSEdgeInsetsZero, viewType: tuple.viewType, action: {
+            let rowTheme = tuple.profileTheme ?? .initialize(theme)
+            let titleStyle = ControlStyle(font: .medium(.title), foregroundColor: rowTheme.textColor, highlightColor: .white)
+            return ShortPeerRowItem(initialSize, peer: tuple.peer.peer, account: arguments.context.account, context: arguments.context, stableId: stableId, height: 46, photoSize: NSMakeSize(32, 32), titleStyle: titleStyle, inset: standalone ? NSEdgeInsets(left: 20, right: 20) : NSEdgeInsetsZero, viewType: tuple.viewType, action: {
                 arguments.open(tuple.peer.peer.id)
-            }, customTheme: .initialize(theme), fullSize: true)
+            }, customTheme: rowTheme, fullSize: true)
         }))
         index += 1
     }
@@ -76,7 +80,7 @@ private func commonGroupsEntries(state: GroupsInCommonState, arguments: GroupsIn
     
 }
 
-public func GroupsInCommonViewController(context: any AccountContextProtocol, peerId: PeerId, standalone: Bool = false, analyticsContext: AnalyticsContext? = nil) -> ViewController {
+public func GroupsInCommonViewController(context: any AccountContextProtocol, peerId: PeerId, standalone: Bool = false, profileTheme: Signal<GeneralRowItem.Theme?, NoError> = .single(nil), analyticsContext: AnalyticsContext? = nil) -> ViewController {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
     let presentation = origin.beginPresentation()
     defer { presentation.end() }
@@ -100,8 +104,8 @@ public func GroupsInCommonViewController(context: any AccountContextProtocol, pe
     let state = origin.preservingPresentation(contextValue.get()) |> mapToSignal {
         origin.preservingPresentation($0.state)
     }
-    let dataSignal = state |> map {
-        return InputDataSignalValue(entries: commonGroupsEntries(state: $0, arguments: arguments, standalone: standalone))
+    let dataSignal = origin.preservingPresentation(combineLatest(state, standalone ? .single(nil) : profileTheme, HiddenChatsContext.context(for: context.account).visibility)) |> map { state, rowTheme, visibility in
+        return InputDataSignalValue(entries: commonGroupsEntries(state: state, visibility: visibility, arguments: arguments, standalone: standalone, profileTheme: rowTheme))
     }
     
     let controller = InputDataController(dataSignal: dataSignal, title: !standalone ? "" : strings().peerInfoGroupsInCommon, hasDone: false)

@@ -1,4 +1,6 @@
+import TelegramMediaUtils
 import Cocoa
+import Localization
 import TGUIKit
 import Postbox
 import TelegramCore
@@ -21,6 +23,9 @@ extension ChatController: @retroactive ChatListChatController {
 
 private let crashReportStore = CrashReportStore(handledKey: "crashReports.handledUntil." + ApiEnvironment.prefix)
 
+private let harnessBundleIdentifier = "org.telegram.agent-harness"
+private let harnessCrashReportStore = CrashReportStore(handledKey: "crashReports.teleharness.handledUntil." + ApiEnvironment.prefix, processName: "Dictator", formerNames: ["Teleharness"], bundleIdentifier: harnessBundleIdentifier)
+
 private var crashReportSource: String {
     #if APP_STORE
     return "appstore"
@@ -37,21 +42,20 @@ private var crashReportSource: String {
     #endif
 }
 
-private func crashReportIcon() -> CGImage? {
+private func crashReportIcon(bundleIdentifier: String? = nil) -> CGImage? {
     var rect = NSMakeRect(0, 0, 60, 60)
-    return NSApp.applicationIconImage?.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+    let image = bundleIdentifier.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSApp.applicationIconImage
+    return image?.cgImage(forProposedRect: &rect, context: nil, hints: nil)
 }
 
-private func sendCrashReports(_ reports: [CrashReport], context: AccountContext) {
+private func sendCrashReports(_ reports: [CrashReport], caption: String, context: AccountContext) {
     _ = (context.engine.peers.resolvePeerByName(name: crashReportsBotUsername, referrer: nil) |> filter { $0 != .progress } |> take(1) |> deliverOnMainQueue).start(next: { result in
         guard let peer = result.result else {
             showModalText(for: context.window, text: strings().crashReportCouldNotOpenBot(crashReportsBotUsername))
             return
         }
         navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(peer.id), callback: { controller in
-            let newest = reports.first
-            let caption = NSAttributedString(string: strings().crashReportCaption(newest?.appVersion ?? "", newest?.buildVersion ?? "", crashReportSource))
-            let preview = PreviewSenderController(urls: reports.map { $0.url }, chatInteraction: controller.chatInteraction, asMedia: false, attributedString: caption)
+            let preview = PreviewSenderController(urls: reports.map { $0.url }, chatInteraction: controller.chatInteraction, asMedia: false, attributedString: NSAttributedString(string: caption))
             showModal(with: preview, for: context.window)
         })
     })
@@ -125,7 +129,9 @@ func installChatListUIHooks() {
         context.concrete.bindings.mainViewController.chatList.hidePromoItem(peerId)
     }, openPeerInNewWindow: { context, peerId in
         let context = context.concrete
-        context.sharedContext.openPeerInNewWindow(peerId: peerId, parent: context)
+        confirmLockdownChat(context: context, peerId: peerId) {
+            context.sharedContext.openPeerInNewWindow(peerId: peerId, parent: context)
+        }
     }, chatListFilterId: { filter in
         return filter.id
     }, makeStickerHeaderItem: { initialSize, stableId, context, sticker, text, bgColor, isFullView in
@@ -155,17 +161,27 @@ func installChatListUIHooks() {
     }, formatPhoneNumber: { context, number in
         return formatPhoneNumber(context: context.concrete, number: number)
     }, crashReportCard: { context in
-        return crashReportStore.reports |> deliverOnMainQueue |> map { reports -> ChatListCrashReportCard? in
-            guard let newest = reports.first else {
+        return combineLatest(crashReportStore.reports, harnessCrashReportStore.reports) |> deliverOnMainQueue |> map { reports, harnessReports -> ChatListCrashReportCard? in
+            if let newest = reports.first {
+                let title = reports.count == 1 ? strings().crashReportCardTitle : strings().crashReportCardTitleTimesOther(reports.count)
+                let caption = strings().crashReportCaption(newest.appVersion, newest.buildVersion, crashReportSource)
+                return ChatListCrashReportCard(id: newest.incidentId, title: title, info: strings().crashReportCardInfo, icon: crashReportIcon(), action: {
+                    crashReportStore.markHandled(reports)
+                    sendCrashReports(reports, caption: caption, context: context.concrete)
+                }, dismiss: {
+                    crashReportStore.markHandled(reports)
+                })
+            }
+            guard let newest = harnessReports.first else {
                 return nil
             }
-            let title = reports.count == 1 ? strings().crashReportCardTitle : strings().crashReportCardTitleTimesOther(reports.count)
-            let info = strings().crashReportCardInfo
-            return ChatListCrashReportCard(id: newest.incidentId, title: title, info: info, icon: crashReportIcon(), action: {
-                crashReportStore.markHandled(reports)
-                sendCrashReports(reports, context: context.concrete)
+            let title = strings().chatListUIHooksInstallDictatorQuitUnexpectedlyOther(harnessReports.count)
+            let caption = strings().chatListUIHooksInstallDictatorCrashReport(newest.appVersion, newest.buildVersion)
+            return ChatListCrashReportCard(id: newest.incidentId, title: title, info: strings().crashReportCardInfo, icon: crashReportIcon(bundleIdentifier: harnessBundleIdentifier), action: {
+                harnessCrashReportStore.markHandled(harnessReports)
+                sendCrashReports(harnessReports, caption: caption, context: context.concrete)
             }, dismiss: {
-                crashReportStore.markHandled(reports)
+                harnessCrashReportStore.markHandled(harnessReports)
             })
         }
     }, openDemoAccount: { context, id in

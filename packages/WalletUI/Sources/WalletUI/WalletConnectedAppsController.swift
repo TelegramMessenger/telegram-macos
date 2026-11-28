@@ -18,7 +18,7 @@ func walletConnectedAppSessions(_ sessions: [WalletContext.TonConnectSession]) -
 @available(macOS 10.15, *)
 private struct WalletConnectedAppsState: Equatable {
     var sessions: [WalletContext.TonConnectSession] = []
-    var icons: [String: Data] = [:]
+    var icons: [String: WalletDecodedAppIcon] = [:]
     var isDisconnecting = false
 
     var apps: [WalletContext.TonConnectSession] {
@@ -70,7 +70,7 @@ private func walletConnectedAppsEntries(_ state: WalletConnectedAppsState, argum
         let id: Int64
         let name: String
         let domain: String
-        let icon: Data?
+        let icon: WalletDecodedAppIcon?
         let viewType: GeneralViewType
     }
     for (position, session) in apps.enumerated() {
@@ -151,6 +151,7 @@ public func WalletConnectedAppsController(context: any AccountContextProtocol, e
                 }
                 updateState { current in
                     var current = current
+                    guard current.apps.contains(where: { $0.manifest?.icon?.url == icon.url }) else { return current }
                     current.icons[icon.url] = data
                     return current
                 }
@@ -262,6 +263,8 @@ public func WalletConnectedAppsController(context: any AccountContextProtocol, e
             updateState { current in
                 var current = current
                 current.sessions = tonConnectState.sessions
+                let activeIconURLs = Set(current.apps.compactMap { $0.manifest?.icon?.url })
+                current.icons = current.icons.filter { activeIconURLs.contains($0.key) }
                 return current
             }
             guard stateValue.with({ $0.isDisconnecting }) else {
@@ -332,6 +335,8 @@ public func WalletConnectedAppsController(context: any AccountContextProtocol, e
         updateState { current in
             var current = current
             current.sessions = tonConnectState.sessions
+            let activeIconURLs = Set(current.apps.compactMap { $0.manifest?.icon?.url })
+            current.icons = current.icons.filter { activeIconURLs.contains($0.key) }
             return current
         }
         requestIcons(tonConnectState.sessions)
@@ -360,7 +365,7 @@ private let _id_app_header = InputDataIdentifier("_id_app_header")
 private let _id_app_domain = InputDataIdentifier("_id_app_domain")
 
 @available(macOS 10.15, *)
-private func walletConnectedAppInfoEntries(manifest: TonConnectManifestInfo, iconData: Data?, environment: WalletUIEnvironment) -> [InputDataEntry] {
+private func walletConnectedAppInfoEntries(manifest: TonConnectManifestInfo, iconData: WalletDecodedAppIcon?, environment: WalletUIEnvironment) -> [InputDataEntry] {
     var entries: [InputDataEntry] = []
     var sectionId: Int32 = 0
     var index: Int32 = 0
@@ -381,10 +386,12 @@ private func walletConnectedAppInfoEntries(manifest: TonConnectManifestInfo, ico
     entries.append(.sectionId(sectionId, type: .customModern(20)))
     sectionId += 1
 
-    let domainText = "[\(manifest.domain)](\(manifest.url))"
-    entries.append(.desc(sectionId: sectionId, index: index, text: .markdown(domainText, linkHandler: { _ in
-        environment.openExternalURL(manifest.url)
-    }), data: .init(color: walletClassicAccent, detectBold: false, viewType: .textBottomItem, fontSize: .title, inset: .init(left: 20, right: 20), centerViewAlignment: true, alignment: .center, linkColor: walletClassicAccent)))
+    let domainValues = MarkdownTemplateValues()
+    let domainText = "[\(domainValues.insert(manifest.domain))](domain)"
+    let domain = domainValues.render(domainText, attributes: MarkdownAttributes(body: .init(font: .normal(.title), textColor: walletClassicAccent), link: .init(font: .normal(.title), textColor: walletClassicAccent), linkAttribute: { contents in
+        return GeneralRowsHooks.shared.linkAttribute(contents, { _ in environment.openExternalURL(manifest.url) })
+    }))
+    entries.append(.desc(sectionId: sectionId, index: index, text: .attributed(domain), data: .init(color: walletClassicAccent, detectBold: false, viewType: .textBottomItem, fontSize: .title, inset: .init(left: 20, right: 20), centerViewAlignment: true, alignment: .center, linkColor: walletClassicAccent)))
     index += 1
 
     entries.append(.sectionId(sectionId, type: .customModern(20)))
@@ -394,8 +401,8 @@ private func walletConnectedAppInfoEntries(manifest: TonConnectManifestInfo, ico
 }
 
 @available(macOS 10.15, *)
-func WalletConnectedAppInfoController(context: any AccountContextProtocol, environment: WalletUIEnvironment, manifest: TonConnectManifestInfo, iconData: Data?, disconnect: @escaping (@escaping (Bool) -> Void) -> Void, closed: @escaping () -> Void) -> InputDataModalController {
-    let iconPromise = ValuePromise<Data?>(iconData, ignoreRepeated: true)
+func WalletConnectedAppInfoController(context: any AccountContextProtocol, environment: WalletUIEnvironment, manifest: TonConnectManifestInfo, iconData: WalletDecodedAppIcon?, disconnect: @escaping (@escaping (Bool) -> Void) -> Void, closed: @escaping () -> Void) -> InputDataModalController {
+    let iconPromise = ValuePromise<WalletDecodedAppIcon?>(iconData, ignoreRepeated: true)
     let iconDisposable = MetaDisposable()
     var isDisconnecting = false
     var isFinishing = false

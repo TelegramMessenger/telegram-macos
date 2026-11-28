@@ -20,6 +20,7 @@ import ProxyUtils
 import FilePanels
 import GraphCore
 import AppAnalytics
+import OnDeviceSpeech
 
 
 public enum DataAndStorageEntryTag : ItemListItemTag {
@@ -156,7 +157,8 @@ private final class DataAndStorageControllerArguments {
     public let openProxySettings:()->Void
     public let toggleSensitiveContent:(Bool)->Void
     public let openExportTelegramData:()->Void
-    public init(openStorageUsage: @escaping () -> Void, openNetworkUsage: @escaping () -> Void, openCategorySettings: @escaping(AutomaticMediaDownloadCategoryPeers, String) -> Void, toggleAutomaticDownload:@escaping(Bool) -> Void, resetDownloadSettings:@escaping()->Void, selectDownloadFolder: @escaping() -> Void, toggleAutoplayGifs: @escaping(Bool) -> Void, toggleAutoplayVideos:@escaping(Bool) -> Void, toggleAutoplaySoundOnHover:@escaping(Bool) -> Void, openProxySettings: @escaping()->Void, toggleSensitiveContent:@escaping(Bool)->Void, openExportTelegramData:@escaping()->Void) {
+    public let speech: SpeechSettingsActions
+    public init(openStorageUsage: @escaping () -> Void, openNetworkUsage: @escaping () -> Void, openCategorySettings: @escaping(AutomaticMediaDownloadCategoryPeers, String) -> Void, toggleAutomaticDownload:@escaping(Bool) -> Void, resetDownloadSettings:@escaping()->Void, selectDownloadFolder: @escaping() -> Void, toggleAutoplayGifs: @escaping(Bool) -> Void, toggleAutoplayVideos:@escaping(Bool) -> Void, toggleAutoplaySoundOnHover:@escaping(Bool) -> Void, openProxySettings: @escaping()->Void, toggleSensitiveContent:@escaping(Bool)->Void, openExportTelegramData:@escaping()->Void, speech: SpeechSettingsActions) {
         self.openStorageUsage = openStorageUsage
         self.openNetworkUsage = openNetworkUsage
         self.openCategorySettings = openCategorySettings
@@ -169,6 +171,95 @@ private final class DataAndStorageControllerArguments {
         self.openProxySettings = openProxySettings
         self.toggleSensitiveContent = toggleSensitiveContent
         self.openExportTelegramData = openExportTelegramData
+        self.speech = speech
+    }
+}
+
+private struct SpeechSettingsActions {
+    let setVoice: (Bool) -> Void
+    let delete: () -> Void
+}
+
+private enum SpeechSettingsRow: Equatable {
+    case header
+    case autoDetect(Bool)
+    case voice(Bool)
+    case language(SpeechLanguageStatus, autoDetect: Bool, canDeselect: Bool)
+    case download(SpeechLanguageStatus)
+    case sharedModelInfo
+    case delete
+
+    var stableId: Int32 {
+        switch self {
+        case .header: return 30
+        case .autoDetect: return 31
+        case .voice: return 32
+        case let .language(status, _, _): return 80_000 + Self.languageID(status.language) * 2
+        case let .download(status): return 80_001 + Self.languageID(status.language) * 2
+        case .sharedModelInfo: return 33
+        case .delete: return 34
+        }
+    }
+
+    private static func languageID(_ language: String) -> Int32 {
+        return language.utf8.reduce(Int32.zero) { $0 * 27 + Int32($1) - 96 }
+    }
+
+    func item(_ size: NSSize, _ viewType: GeneralViewType, actions: SpeechSettingsActions) -> TableRowItem {
+        let models = SpeechModels.shared
+        switch self {
+        case .header:
+            let title = "On-Device Speech" //TODOLANG
+            return GeneralTextRowItem(size, stableId: stableId, text: title, viewType: viewType)
+        case let .autoDetect(value):
+            let title = "Detect Language Automatically" //TODOLANG
+            return GeneralInteractedRowItem(size, stableId: stableId, name: title, type: .switchable(value), viewType: viewType, action: {
+                models.setAutoDetect(!value)
+            })
+        case let .voice(value):
+            let title = "Transcribe Voice Messages Locally" //TODOLANG
+            return GeneralInteractedRowItem(size, stableId: stableId, name: title, type: .switchable(value), viewType: viewType, action: {
+                actions.setVoice(!value)
+            })
+        case let .language(status, autoDetect, canDeselect):
+            let name = Locale.current.localizedString(forLanguageCode: status.language) ?? status.language
+            let sizeText = status.bytes.map { String.prettySized(with: $0, round: true) }
+            let indicator: String
+            if status.downloading {
+                indicator = "Downloading…" //TODOLANG
+            } else if status.updating {
+                indicator = "Update available" //TODOLANG
+            } else if status.installed {
+                indicator = "Downloaded" //TODOLANG
+            } else {
+                indicator = "Available to download" //TODOLANG
+            }
+            let context = ([indicator] + (sizeText.map { [$0] } ?? [])).joined(separator: " · ")
+            if autoDetect {
+                return GeneralInteractedRowItem(size, stableId: stableId, name: name, type: .context(context), viewType: viewType, action: {
+                    if !status.installed && !status.downloading { models.download(language: status.language) }
+                })
+            }
+            let selected = GeneralInteractedRowItem(size, stableId: stableId, name: name + " · " + context,
+                                                    type: .switchable(status.selected), viewType: viewType, action: {
+                if !status.selected || canDeselect {
+                    models.setLanguage(status.language, enabled: !status.selected)
+                }
+            })
+            return selected
+        case let .download(status):
+            let title = "Download" //TODOLANG
+            let name = Locale.current.localizedString(forLanguageCode: status.language) ?? status.language
+            return GeneralInteractedRowItem(size, stableId: stableId, name: title + " " + name, type: .none, viewType: viewType, action: {
+                models.download(language: status.language)
+            })
+        case .sharedModelInfo:
+            let text = "One model can cover several languages." //TODOLANG
+            return GeneralTextRowItem(size, stableId: stableId, text: text, viewType: viewType)
+        case .delete:
+            let title = "Delete All Speech Models" //TODOLANG
+            return GeneralInteractedRowItem(size, stableId: stableId, name: title, nameStyle: ControlStyle(font: .normal(.text), foregroundColor: theme.colors.redUI), type: .none, viewType: viewType, action: actions.delete)
+        }
     }
 }
 
@@ -198,6 +289,7 @@ private enum DataAndStorageEntry: TableItemListNodeEntry {
     case proxySettings(Int32, String, viewType: GeneralViewType)
     case exportData(Int32, viewType: GeneralViewType)
     case exportDataInfo(Int32, viewType: GeneralViewType)
+    case speech(Int32, Int32, SpeechSettingsRow, viewType: GeneralViewType)
     case sectionId(Int32)
     
     public var stableId: Int32 {
@@ -248,6 +340,8 @@ private enum DataAndStorageEntry: TableItemListNodeEntry {
             return 21
         case .exportDataInfo:
             return 22
+        case let .speech(_, _, row, _):
+            return row.stableId
         case let .sectionId(sectionId):
             return (sectionId + 1) * 1000 - sectionId
         }
@@ -301,6 +395,8 @@ private enum DataAndStorageEntry: TableItemListNodeEntry {
             return (sectionId * 1000) + stableId
         case let .exportDataInfo(sectionId, _):
             return (sectionId * 1000) + stableId
+        case let .speech(sectionId, index, _, _):
+            return (sectionId * 1000) + index
         case let .sectionId(sectionId):
             return (sectionId + 1) * 1000 - sectionId
         }
@@ -403,6 +499,8 @@ private enum DataAndStorageEntry: TableItemListNodeEntry {
             return GeneralInteractedRowItem(initialSize, stableId: stableId, name: FeatureNavigationHooks.shared.fullExportRowTitle(), type: .next, viewType: viewType, action: {
                 arguments.openExportTelegramData()
             })
+        case let .speech(_, _, row, viewType):
+            return row.item(initialSize, viewType, actions: arguments.speech)
         case let .exportDataInfo(_, viewType):
             return GeneralTextRowItem(initialSize, stableId: stableId, text: FeatureNavigationHooks.shared.fullExportRowInfo(), viewType: viewType)
         default:
@@ -432,7 +530,7 @@ private struct DataAndStorageData: Equatable {
 }
 
 
-private func entries(state: State, data: DataAndStorageData, proxy: ProxySettings, autoplayMedia: AutoplayMediaPreferences, contentSettingsConfiguration: ContentSettingsConfiguration?) -> [DataAndStorageEntry] {
+private func entries(state: State, data: DataAndStorageData, proxy: ProxySettings, autoplayMedia: AutoplayMediaPreferences, contentSettingsConfiguration: ContentSettingsConfiguration?, speech: SpeechSettingsSnapshot, premium: Bool) -> [DataAndStorageEntry] {
     var entries: [DataAndStorageEntry] = []
     
     var sectionId:Int32 = 1
@@ -506,6 +604,33 @@ private func entries(state: State, data: DataAndStorageData, proxy: ProxySetting
     entries.append(.sectionId(sectionId))
     sectionId += 1
 
+    if speech.available {
+        entries.append(.speech(sectionId, 0, .header, viewType: .textTopItem))
+        entries.append(.speech(sectionId, 1, .autoDetect(speech.autoDetect), viewType: .firstItem))
+        entries.append(.speech(sectionId, 2, .voice(speech.voiceOverride ?? !premium), viewType: .lastItem))
+        entries.append(.sectionId(sectionId))
+        sectionId += 1
+        let allowDeselect = speech.languages.filter { $0.selected }.count > 1
+        var rows: [SpeechSettingsRow] = []
+        for status in speech.languages {
+            rows.append(.language(status, autoDetect: speech.autoDetect, canDeselect: allowDeselect))
+            if !speech.autoDetect && status.selected && !status.installed && !status.downloading {
+                rows.append(.download(status))
+            }
+        }
+        for (index, row) in rows.enumerated() {
+            let type: GeneralViewType = rows.count == 1 ? .singleItem : index == 0 ? .firstItem : index == rows.count - 1 ? .lastItem : .innerItem
+            entries.append(.speech(sectionId, Int32(index), row, viewType: type))
+        }
+        entries.append(.speech(sectionId, Int32(rows.count), .sharedModelInfo, viewType: .textBottomItem))
+        entries.append(.sectionId(sectionId))
+        sectionId += 1
+        if speech.hasModels {
+            entries.append(.speech(sectionId, 0, .delete, viewType: .singleItem))
+            entries.append(.sectionId(sectionId))
+        }
+    }
+
     return entries
 }
 
@@ -539,6 +664,7 @@ open class DataAndStorageViewController<Context: AccountContextProtocol>: TableV
     
     open override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        SpeechModels.shared.refresh()
         let signal = combineLatest(context.engine.resources.collectStorageUsageStats(), accountNetworkUsageStats(account: context.account, reset: [])) |> deliverOnMainQueue
         
         actionsDisposable.add(signal.start(next: { [weak self] storageUsage, networkUsage in
@@ -715,7 +841,14 @@ open class DataAndStorageViewController<Context: AccountContextProtocol>: TableV
             }
         }, openExportTelegramData: {
             FeatureNavigationHooks.shared.showFullExportModal(context)
-        })
+        }, speech: SpeechSettingsActions(setVoice: { value in
+            SpeechModels.shared.setLocalVoiceTranscription(value, account: context.account)
+        }, delete: {
+            let title = "Delete All Speech Models" //TODOLANG
+            verifyAlert(for: context.window, header: title, isDestructive: true, successHandler: { _ in
+                SpeechModels.shared.deleteModels()
+            })
+        }))
 
         let proxy:Signal<ProxySettings, NoError> = proxySettings(accountManager: context.sharedContext.accountManager)
 
@@ -723,9 +856,15 @@ open class DataAndStorageViewController<Context: AccountContextProtocol>: TableV
      
         
         
-        let signal = combineLatest(queue: .mainQueue(), statePromise.get(), dataAndStorageDataPromise.get(), appearanceSignal, proxy, autoplayMediaSettings(postbox: context.account.postbox), contentSettingsConfiguration.get())
-        |> map { state, dataAndStorageData, appearance, proxy, autoplayMediaSettings, contentSettingsConfiguration -> TableUpdateTransition in
-            let entries = entries(state: state, data: dataAndStorageData, proxy: proxy, autoplayMedia: autoplayMediaSettings, contentSettingsConfiguration: contentSettingsConfiguration).map { AppearanceWrapperEntry(entry: $0, appearance: appearance) }
+        let speechSettings = combineLatest(
+            SpeechModels.shared.settings(account: context.account),
+            context.account.postbox.peerView(id: context.account.peerId) |> map { view in
+                (view.peers[view.peerId] as? TelegramUser)?.isPremium ?? false
+            } |> distinctUntilChanged
+        )
+        let signal = combineLatest(queue: .mainQueue(), statePromise.get(), dataAndStorageDataPromise.get(), appearanceSignal, proxy, autoplayMediaSettings(postbox: context.account.postbox), contentSettingsConfiguration.get(), speechSettings)
+        |> map { state, dataAndStorageData, appearance, proxy, autoplayMediaSettings, contentSettingsConfiguration, speech -> TableUpdateTransition in
+            let entries = entries(state: state, data: dataAndStorageData, proxy: proxy, autoplayMedia: autoplayMediaSettings, contentSettingsConfiguration: contentSettingsConfiguration, speech: speech.0, premium: speech.1).map { AppearanceWrapperEntry(entry: $0, appearance: appearance) }
             return prepareTransition(left: previous.swap(entries), right: entries, initialSize: initialSize.modify({$0}), arguments: arguments)
         } |> beforeNext { [weak self] _ in
             self?.readyOnce()

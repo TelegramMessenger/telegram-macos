@@ -105,6 +105,18 @@ private let _id_msg_progress = InputDataIdentifier("_id_export_msg_progress")
 private let _id_media_progress = InputDataIdentifier("_id_export_media_progress")
 private let _id_range_start = InputDataIdentifier("_id_export_range_start")
 private let _id_range_end = InputDataIdentifier("_id_export_range_end")
+private let _id_encrypt = InputDataIdentifier("_id_export_encrypt")
+
+private func appendEncryptionSection(_ entries: inout [InputDataEntry], sectionId: inout Int32, index: inout Int32, encrypted: Bool, toggle: @escaping () -> Void) {
+    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_encrypt, data: .init(name: encryptExportSwitchTitle(), color: theme.colors.text, type: .switchable(encrypted), viewType: .singleItem, action: toggle)))
+    index += 1
+
+    entries.append(.desc(sectionId: sectionId, index: index, text: .plain(encryptExportSwitchInfo(encrypted)), data: .init(color: theme.colors.listGrayText, viewType: .textBottomItem)))
+    index += 1
+
+    entries.append(.sectionId(sectionId, type: .normal))
+    sectionId += 1
+}
 
 private func rangeDateTitle(_ date: Date) -> String {
     let formatter = DateFormatter()
@@ -145,6 +157,8 @@ private func chatExportProgressInfo(_ update: ChatExportUpdate?) -> (hasPercent:
             let line = exportString("MessagesProgressNoTotal").replacingOccurrences(of: "{done}", with: "\(processed)")
             return (false, 0, processed, line)
         }
+    case let .encrypting(fraction):
+        return (true, max(0, min(99, Int(fraction * 100))), 0, encryptingProgressText(fraction))
     case .completed:
         return (true, 100, 0, exportString("Completed"))
     case .failed:
@@ -179,7 +193,7 @@ private final class ChatExportProgressRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
@@ -198,7 +212,7 @@ private final class ChatExportProgressRowView: GeneralContainableRowView {
         textView.isSelectable = false
         progressControl.userInteractionEnabled = false
     }
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     public override func set(item: TableRowItem, animated: Bool = false) {
@@ -237,20 +251,27 @@ public final class ChatExportSession {
     private let disposable = MetaDisposable()
     private let finishedFlag = Atomic<Bool>(value: false)
 
-    public var onFinished: ((URL?) -> Void)?
+    let passwordBox: ExportPasswordBox?
 
-    public init(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings) {
+    public var onFinished: ((URL?) -> Void)?
+    var onEncryptedExport: ((URL) -> Void)?
+
+    public init(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, password: String? = nil) {
         self.context = context
         self.peerTitle = peerTitle
         self.downloadsMedia = !settings.mediaTypes.isEmpty
-        disposable.set((exportChatToHtml(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings) |> deliverOnMainQueue).start(next: { [weak self] update in
+        self.passwordBox = settings.encrypted ? password.map { ExportPasswordBox(password: $0) } : nil
+        disposable.set((exportChatToHtml(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, password: settings.encrypted ? password : nil) |> deliverOnMainQueue).start(next: { [weak self] update in
             guard let self = self else {
                 return
             }
             _ = self.lastState.swap(update)
             self.statePipe.putNext(update)
             switch update {
-            case let .completed(url):
+            case let .completed(url, encrypted):
+                if encrypted {
+                    self.onEncryptedExport?(url)
+                }
                 self.finish(url)
             case let .failed(reason):
                 showModalText(for: context.window, text: reason)
@@ -275,6 +296,7 @@ public final class ChatExportSession {
         }
         disposable.dispose()
         onFinished?(url)
+        runningExport.release(self)
     }
 
     public func cancel() {
@@ -335,7 +357,9 @@ private final class ChatExportHeaderView: NavigationHeaderView {
 
     private func apply(_ update: ChatExportUpdate?) {
         let info = chatExportProgressInfo(update)
-        if info.hasPercent {
+        if case let .encrypting(fraction)? = update {
+            self.text = encryptingProgressText(fraction)
+        } else if info.hasPercent {
             self.text = exportString("ExportingTitle") + " — \(info.percent)%"
         } else if info.processed > 0 {
             self.text = exportString("ExportingTitle") + " — \(info.processed)"
@@ -366,7 +390,7 @@ private final class ChatExportHeaderView: NavigationHeaderView {
         container.layer?.cornerRadius = contentHeight / 2
         container.layer?.masksToBounds = true
 
-        let layout = TextViewLayout(.initialize(string: text, color: NSColor.white, font: .medium(.text)), maximumNumberOfLines: 1)
+        let layout = TextViewLayout(.initialize(string: text, color: theme.colors.underSelectedColor, font: .medium(.text)), maximumNumberOfLines: 1)
         layout.measure(width: max(1, container.frame.width - 40))
         textView.update(layout)
         textView.centerY(x: 20)
@@ -376,20 +400,24 @@ private final class ChatExportHeaderView: NavigationHeaderView {
         fatalError("init(frame:) has not been implemented")
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
 
 // MARK: - Downloading-state modal
 
-private func chatExportProgressEntries(update: ChatExportUpdate?, peerTitle: String, downloadsMedia: Bool) -> [InputDataEntry] {
+func chatExportProgressEntries(update: ChatExportUpdate?, peerTitle: String, downloadsMedia: Bool, passwordBox: ExportPasswordBox?, copyPassword: @escaping () -> Void) -> [InputDataEntry] {
     var entries: [InputDataEntry] = []
     var sectionId: Int32 = 0
     var index: Int32 = 0
 
     entries.append(.sectionId(sectionId, type: .normal))
     sectionId += 1
+
+    if let passwordBox = passwordBox {
+        appendExportPasswordSection(&entries, sectionId: &sectionId, index: &index, box: passwordBox, status: exportPasswordProgressStatus(), copy: copyPassword)
+    }
 
     entries.append(.desc(sectionId: sectionId, index: index, text: .plain(peerTitle), data: .init(color: theme.colors.listGrayText, viewType: .textTopItem)))
     index += 1
@@ -428,8 +456,14 @@ private func chatExportProgressModal(session: ChatExportSession) -> InputDataMod
 
     var close: (() -> Void)?
 
-    let signal = statePromise.get() |> deliverOnPrepareQueue |> map { update in
-        return InputDataSignalValue(entries: chatExportProgressEntries(update: update, peerTitle: session.peerTitle, downloadsMedia: session.downloadsMedia))
+    let passwordBox = session.passwordBox
+    let copyPassword: () -> Void = {
+        if let passwordBox = passwordBox {
+            copyExportPassword(passwordBox, window: session.context.window)
+        }
+    }
+    let signal = combineLatest(statePromise.get(), passwordBox?.copiedSignal ?? .single(false)) |> deliverOnPrepareQueue |> map { update, copied in
+        return InputDataSignalValue(entries: chatExportProgressEntries(update: update, peerTitle: session.peerTitle, downloadsMedia: session.downloadsMedia, passwordBox: passwordBox, copyPassword: copyPassword))
     }
 
     let controller = InputDataController(dataSignal: signal, title: exportString("ExportingTitle"), hasDone: false)
@@ -472,14 +506,31 @@ private func chatExportProgressModal(session: ChatExportSession) -> InputDataMod
 // MARK: - Start / banner presentation
 
 public func startChatExport(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings) {
+    if presentRunningExport() {
+        return
+    }
+    var password: String?
+    if settings.encrypted {
+        guard let generated = makeExportPassword() else {
+            showModalText(for: context.window, text: encryptedExportMissingPasswordText())
+            return
+        }
+        password = generated
+    }
     let navigation = context.bindings.rootNavigation()
-    let session = ChatExportSession(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings)
+    let session = ChatExportSession(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, password: password)
+    _ = runningExport.claim(session)
 
     session.onFinished = { [weak navigation] url in
         navigation?.additionalHeader?.hide(true)
-        if let url = url {
+        if let url = url, !settings.encrypted {
             NSWorkspace.shared.activateFileViewerSelecting([url])
             showModalText(for: context.window, text: exportString("Completed"))
+        }
+    }
+    session.onEncryptedExport = { [weak session] url in
+        if let box = session?.passwordBox {
+            showEncryptedExportReady(window: context.window, box: box, folderURL: url)
         }
     }
 
@@ -506,7 +557,8 @@ private final class Arguments {
     public let selectRangeEnd: (Date?) -> Void
     public let chooseRangeStart: () -> Void
     public let chooseRangeEnd: () -> Void
-    public init(context: any AccountContextProtocol, toggle: @escaping (ChatExportMediaTypes) -> Void, toggleMediaReveal: @escaping () -> Void, toggleAllMedia: @escaping () -> Void, selectFolder: @escaping () -> Void, selectSize: @escaping (Int32) -> Void, selectRangeStart: @escaping (Date?) -> Void, selectRangeEnd: @escaping (Date?) -> Void, chooseRangeStart: @escaping () -> Void, chooseRangeEnd: @escaping () -> Void) {
+    public let toggleEncryption: () -> Void
+    public init(context: any AccountContextProtocol, toggle: @escaping (ChatExportMediaTypes) -> Void, toggleMediaReveal: @escaping () -> Void, toggleAllMedia: @escaping () -> Void, selectFolder: @escaping () -> Void, selectSize: @escaping (Int32) -> Void, selectRangeStart: @escaping (Date?) -> Void, selectRangeEnd: @escaping (Date?) -> Void, chooseRangeStart: @escaping () -> Void, chooseRangeEnd: @escaping () -> Void, toggleEncryption: @escaping () -> Void) {
         self.context = context
         self.toggle = toggle
         self.toggleMediaReveal = toggleMediaReveal
@@ -517,6 +569,7 @@ private final class Arguments {
         self.selectRangeEnd = selectRangeEnd
         self.chooseRangeStart = chooseRangeStart
         self.chooseRangeEnd = chooseRangeEnd
+        self.toggleEncryption = toggleEncryption
     }
 }
 
@@ -527,6 +580,7 @@ private struct State: Equatable {
     public var outputPath: String?
     public var rangeStart: Date?
     public var rangeEnd: Date?
+    public var encrypted: Bool = true
 }
 
 private func generateCollapsibleAfter(selected: Int, total: Int, revealed: Bool) -> CGImage {
@@ -671,6 +725,8 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     entries.append(.sectionId(sectionId, type: .normal))
     sectionId += 1
 
+    appendEncryptionSection(&entries, sectionId: &sectionId, index: &index, encrypted: state.encrypted, toggle: arguments.toggleEncryption)
+
     return entries
 }
 
@@ -763,6 +819,12 @@ public func ChatExportController(context: any AccountContextProtocol, peerId: Pe
         showRangeCalendar(context: context, controller: getController?(), identifier: _id_range_end, current: stateValue.with { $0.rangeEnd }, select: { date in
             selectRangeEnd(date)
         })
+    }, toggleEncryption: {
+        updateState { current in
+            var current = current
+            current.encrypted = !current.encrypted
+            return current
+        }
     })
 
     let signal = statePromise.get() |> deliverOnPrepareQueue |> map { state in
@@ -783,7 +845,7 @@ public func ChatExportController(context: any AccountContextProtocol, peerId: Pe
         }
         let fromTimestamp = state.rangeStart.map { Int32($0.timeIntervalSince1970) }
         let untilTimestamp = state.rangeEnd.flatMap { Calendar.current.date(byAdding: .day, value: 1, to: $0) }.map { Int32($0.timeIntervalSince1970) }
-        let settings = ChatExportSettings(mediaTypes: state.mediaTypes, sizeLimit: sizeLimitBytes(state.sizeLimitMB), path: path, fromTimestamp: fromTimestamp, untilTimestamp: untilTimestamp)
+        let settings = ChatExportSettings(mediaTypes: state.mediaTypes, sizeLimit: sizeLimitBytes(state.sizeLimitMB), path: path, fromTimestamp: fromTimestamp, untilTimestamp: untilTimestamp, encrypted: state.encrypted)
         startChatExport(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings)
         closeImpl?()
         return .none
@@ -810,7 +872,23 @@ public func ChatExportController(context: any AccountContextProtocol, peerId: Pe
     return modalController
 }
 
+private func presentRunningExport() -> Bool {
+    switch runningExport.session {
+    case let session as ChatExportSession:
+        showModal(with: chatExportProgressModal(session: session), for: session.context.window)
+        return true
+    case let session as FullExportSession:
+        showModal(with: fullExportProgressModal(session: session), for: session.context.window)
+        return true
+    default:
+        return runningExport.session != nil
+    }
+}
+
 public func showChatExportModal(context: any AccountContextProtocol, peer: Peer) {
+    if presentRunningExport() {
+        return
+    }
     showModal(with: ChatExportController(context: context, peerId: peer.id, peerTitle: peer.displayTitle), for: context.window)
 }
 
@@ -933,7 +1011,9 @@ private func fullExportInfo(_ update: FullExportUpdate?) -> (overallPercent: Int
         }
         let mediaText = (p.media?.name).flatMap { $0.isEmpty ? nil : $0 } ?? exportString("WaitingMedia")
         return (overallPercent, overallLine, chatLine, chatPercent, mediaText, p.media?.progress ?? 0)
-    case let .completed(_, failedChats):
+    case let .encrypting(fraction):
+        return (max(0, min(99, Int(fraction * 100))), encryptingProgressText(fraction), "", 0, exportString("WaitingMedia"), 0)
+    case let .completed(_, failedChats, _):
         return (100, exportString(failedChats.isEmpty ? "Completed" : "Failed"), "", 100, exportString("WaitingMedia"), 0)
     case .failed:
         return (0, exportString("Failed"), "", 0, exportString("WaitingMedia"), 0)
@@ -953,19 +1033,26 @@ public final class FullExportSession {
     private let disposable = MetaDisposable()
     private let finishedFlag = Atomic<Bool>(value: false)
 
-    public var onFinished: ((URL?) -> Void)?
+    let passwordBox: ExportPasswordBox?
 
-    public init(context: any AccountContextProtocol, settings: FullExportSettings) {
+    public var onFinished: ((URL?) -> Void)?
+    var onEncryptedExport: ((URL) -> Void)?
+
+    public init(context: any AccountContextProtocol, settings: FullExportSettings, password: String? = nil) {
         self.context = context
         self.downloadsMedia = !settings.mediaTypes.isEmpty
-        disposable.set((exportAllChatsToHtml(context: context, settings: settings) |> deliverOnMainQueue).start(next: { [weak self] update in
+        self.passwordBox = settings.encrypted ? password.map { ExportPasswordBox(password: $0) } : nil
+        disposable.set((exportAllChatsToHtml(context: context, settings: settings, password: settings.encrypted ? password : nil) |> deliverOnMainQueue).start(next: { [weak self] update in
             guard let self = self else {
                 return
             }
             _ = self.lastState.swap(update)
             self.statePipe.putNext(update)
             switch update {
-            case let .completed(url, failedChats):
+            case let .completed(url, failedChats, encrypted):
+                if encrypted {
+                    self.onEncryptedExport?(url)
+                }
                 self.finish(failedChats.isEmpty ? url : nil)
             case .failed:
                 self.finish(nil)
@@ -989,6 +1076,7 @@ public final class FullExportSession {
         }
         disposable.dispose()
         onFinished?(url)
+        runningExport.release(self)
     }
 
     public func cancel() {
@@ -1052,7 +1140,9 @@ private final class FullExportHeaderView: NavigationHeaderView {
             self.text = fullExportString("ExportingTitle") + " — \(p.chatIndex)/\(p.chatCount)"
         } else if case let .progress(p)? = update {
             self.text = fullExportString("ExportingTitle") + " — " + p.stage
-        } else if case let .completed(_, failedChats)? = update {
+        } else if case let .encrypting(fraction)? = update {
+            self.text = encryptingProgressText(fraction)
+        } else if case let .completed(_, failedChats, _)? = update {
             self.text = exportString(failedChats.isEmpty ? "Completed" : "Failed")
         } else if case .failed? = update {
             self.text = exportString("Failed")
@@ -1083,7 +1173,7 @@ private final class FullExportHeaderView: NavigationHeaderView {
         container.layer?.cornerRadius = contentHeight / 2
         container.layer?.masksToBounds = true
 
-        let layout = TextViewLayout(.initialize(string: text, color: NSColor.white, font: .medium(.text)), maximumNumberOfLines: 1)
+        let layout = TextViewLayout(.initialize(string: text, color: theme.colors.underSelectedColor, font: .medium(.text)), maximumNumberOfLines: 1)
         layout.measure(width: max(1, container.frame.width - 40))
         textView.update(layout)
         textView.centerY(x: 20)
@@ -1093,14 +1183,14 @@ private final class FullExportHeaderView: NavigationHeaderView {
         fatalError("init(frame:) has not been implemented")
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
 
 // MARK: - Downloading-state modal
 
-private func fullExportProgressEntries(update: FullExportUpdate?, context: any AccountContextProtocol, downloadsMedia: Bool) -> [InputDataEntry] {
+private func fullExportProgressEntries(update: FullExportUpdate?, context: any AccountContextProtocol, downloadsMedia: Bool, passwordBox: ExportPasswordBox?, copyPassword: @escaping () -> Void) -> [InputDataEntry] {
     var entries: [InputDataEntry] = []
     var sectionId: Int32 = 0
     var index: Int32 = 0
@@ -1133,7 +1223,9 @@ private func fullExportProgressEntries(update: FullExportUpdate?, context: any A
         } else if p.processed > 0 {
             messageLine = exportString("MessagesProgressNoTotal").replacingOccurrences(of: "{done}", with: "\(p.processed)")
         }
-    case let .completed(url, failures)?:
+    case let .encrypting(fraction)?:
+        prepareLine = encryptingProgressText(fraction)
+    case let .completed(url, failures, _)?:
         resultURL = url
         failedChats = failures
     case let .failed(reason)?:
@@ -1144,6 +1236,10 @@ private func fullExportProgressEntries(update: FullExportUpdate?, context: any A
 
     entries.append(.sectionId(sectionId, type: .normal))
     sectionId += 1
+
+    if let passwordBox = passwordBox {
+        appendExportPasswordSection(&entries, sectionId: &sectionId, index: &index, box: passwordBox, status: exportPasswordProgressStatus(), copy: copyPassword)
+    }
 
     entries.append(.desc(sectionId: sectionId, index: index, text: .plain(fullExportString("OverallHeader")), data: .init(color: theme.colors.listGrayText, viewType: .textTopItem)))
     index += 1
@@ -1219,8 +1315,14 @@ private func fullExportProgressModal(session: FullExportSession) -> InputDataMod
 
     var close: (() -> Void)?
 
-    let signal = statePromise.get() |> deliverOnPrepareQueue |> map { update in
-        return InputDataSignalValue(entries: fullExportProgressEntries(update: update, context: session.context, downloadsMedia: session.downloadsMedia))
+    let passwordBox = session.passwordBox
+    let copyPassword: () -> Void = {
+        if let passwordBox = passwordBox {
+            copyExportPassword(passwordBox, window: session.context.window)
+        }
+    }
+    let signal = combineLatest(statePromise.get(), passwordBox?.copiedSignal ?? .single(false)) |> deliverOnPrepareQueue |> map { update, copied in
+        return InputDataSignalValue(entries: fullExportProgressEntries(update: update, context: session.context, downloadsMedia: session.downloadsMedia, passwordBox: passwordBox, copyPassword: copyPassword))
     }
 
     let controller = InputDataController(dataSignal: signal, title: fullExportString("ExportingTitle"), hasDone: false)
@@ -1262,7 +1364,7 @@ private func fullExportProgressModal(session: FullExportSession) -> InputDataMod
         |> deliverOnMainQueue).start(next: { update in
             statePromise.set(update)
             switch update {
-            case let .completed(_, failedChats)?:
+            case let .completed(_, failedChats, _)?:
                 if failedChats.isEmpty {
                     close?()
                     return
@@ -1285,9 +1387,19 @@ private func fullExportProgressModal(session: FullExportSession) -> InputDataMod
 // MARK: - Start / banner presentation
 
 public func beginFullExport(context: any AccountContextProtocol, settings: FullExportSettings, closeSettings: @escaping () -> Void) {
-    let signal = requestTakeoutSession(context: context, settings: settings) |> deliverOnMainQueue
-    _ = showModalProgress(signal: signal, for: context.window).start(next: { result in
+    if runningExport.session != nil {
         closeSettings()
+        _ = presentRunningExport()
+        return
+    }
+    let preparation = NSObject()
+    guard runningExport.claim(preparation) else { return }
+    closeSettings()
+    let signal = requestTakeoutSession(context: context, settings: settings) |> take(1) |> deliverOnMainQueue
+    let progress = showModalProgress(signal: Signal<Never, NoError>.never(), for: context.window).start()
+    _ = signal.startStandalone(next: { result in
+        progress.dispose()
+        runningExport.release(preparation)
         switch result {
         case let .ready(takeoutId):
             startFullExport(context: context, settings: settings, takeoutId: takeoutId)
@@ -1296,6 +1408,9 @@ public func beginFullExport(context: any AccountContextProtocol, settings: FullE
         case .failed:
             startFullExport(context: context, settings: settings, takeoutId: nil)
         }
+    }, completed: {
+        progress.dispose()
+        runningExport.release(preparation)
     })
 }
 
@@ -1314,23 +1429,46 @@ private func showTakeoutDelayAlert(context: any AccountContextProtocol, seconds:
 }
 
 public func startFullExport(context: any AccountContextProtocol, settings: FullExportSettings, takeoutId: Int64?) {
+    if presentRunningExport() {
+        if takeoutId != nil {
+            finishTakeoutSession(context: context, success: false)
+        }
+        return
+    }
+    var password: String?
+    if settings.encrypted {
+        guard let generated = makeExportPassword() else {
+            if takeoutId != nil {
+                finishTakeoutSession(context: context, success: false)
+            }
+            showModalText(for: context.window, text: encryptedExportMissingPasswordText())
+            return
+        }
+        password = generated
+    }
     let navigation = context.bindings.rootNavigation()
-    let session = FullExportSession(context: context, settings: settings)
+    let session = FullExportSession(context: context, settings: settings, password: password)
+    _ = runningExport.claim(session)
 
     session.onFinished = { [weak navigation, weak session] url in
         if takeoutId != nil {
             finishTakeoutSession(context: context, success: url != nil)
         }
-        if case let .completed(_, failedChats)? = session?.current, !failedChats.isEmpty {
+        if case let .completed(_, failedChats, _)? = session?.current, !failedChats.isEmpty {
             return
         }
         if case .failed? = session?.current {
             return
         }
         navigation?.additionalHeader?.hide(true)
-        if let url = url {
+        if let url = url, !settings.encrypted {
             NSWorkspace.shared.activateFileViewerSelecting([url])
             showModalText(for: context.window, text: exportString("Completed"))
+        }
+    }
+    session.onEncryptedExport = { [weak session] url in
+        if let box = session?.passwordBox {
+            showEncryptedExportReady(window: context.window, box: box, folderURL: url)
         }
     }
 
@@ -1357,7 +1495,8 @@ private final class FullArguments {
     public let selectFolder: () -> Void
     public let selectSize: (Int32) -> Void
     public let selectFormat: (ExportFormat) -> Void
-    public init(context: any AccountContextProtocol, toggleSection: @escaping (FullExportSections) -> Void, toggleMedia: @escaping (ChatExportMediaTypes) -> Void, toggleMediaReveal: @escaping () -> Void, toggleAllMedia: @escaping () -> Void, toggleChatsReveal: @escaping () -> Void, toggleAllChats: @escaping () -> Void, selectFolder: @escaping () -> Void, selectSize: @escaping (Int32) -> Void, selectFormat: @escaping (ExportFormat) -> Void) {
+    public let toggleEncryption: () -> Void
+    public init(context: any AccountContextProtocol, toggleSection: @escaping (FullExportSections) -> Void, toggleMedia: @escaping (ChatExportMediaTypes) -> Void, toggleMediaReveal: @escaping () -> Void, toggleAllMedia: @escaping () -> Void, toggleChatsReveal: @escaping () -> Void, toggleAllChats: @escaping () -> Void, selectFolder: @escaping () -> Void, selectSize: @escaping (Int32) -> Void, selectFormat: @escaping (ExportFormat) -> Void, toggleEncryption: @escaping () -> Void) {
         self.context = context
         self.toggleSection = toggleSection
         self.toggleMedia = toggleMedia
@@ -1368,6 +1507,7 @@ private final class FullArguments {
         self.selectFolder = selectFolder
         self.selectSize = selectSize
         self.selectFormat = selectFormat
+        self.toggleEncryption = toggleEncryption
     }
 }
 
@@ -1379,6 +1519,7 @@ private struct FullState: Equatable {
     public var sizeLimitMB: Int32 = 100
     public var format: ExportFormat = .html
     public var outputPath: String?
+    public var encrypted: Bool = true
 }
 
 private func fullFormatTitle(_ format: ExportFormat) -> String {
@@ -1483,6 +1624,8 @@ private func fullEntries(_ state: FullState, arguments: FullArguments) -> [Input
     entries.append(.sectionId(sectionId, type: .normal))
     sectionId += 1
 
+    appendEncryptionSection(&entries, sectionId: &sectionId, index: &index, encrypted: state.encrypted, toggle: arguments.toggleEncryption)
+
     return entries
 }
 
@@ -1566,6 +1709,12 @@ public func FullExportController(context: any AccountContextProtocol) -> InputDa
             current.format = format
             return current
         }
+    }, toggleEncryption: {
+        updateState { current in
+            var current = current
+            current.encrypted = !current.encrypted
+            return current
+        }
     })
 
     let signal = statePromise.get() |> deliverOnPrepareQueue |> map { state in
@@ -1580,7 +1729,7 @@ public func FullExportController(context: any AccountContextProtocol) -> InputDa
         guard let path = state.outputPath, !path.isEmpty else {
             return .fail(.fields([_id_path: .shake]))
         }
-        let settings = FullExportSettings(sections: state.sections, mediaTypes: state.mediaTypes, sizeLimit: sizeLimitBytes(state.sizeLimitMB), path: path, format: state.format)
+        let settings = FullExportSettings(sections: state.sections, mediaTypes: state.mediaTypes, sizeLimit: sizeLimitBytes(state.sizeLimitMB), path: path, format: state.format, encrypted: state.encrypted)
         beginFullExport(context: context, settings: settings, closeSettings: { closeImpl?() })
         return .none
     }
@@ -1607,5 +1756,8 @@ public func FullExportController(context: any AccountContextProtocol) -> InputDa
 }
 
 public func showFullExportModal(context: any AccountContextProtocol) {
+    if presentRunningExport() {
+        return
+    }
     showModal(with: FullExportController(context: context), for: context.window)
 }

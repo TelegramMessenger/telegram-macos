@@ -8,7 +8,7 @@ func log(_ text: String) {
     FileHandle.standardError.write((text + "\n").data(using: .utf8)!)
 }
 
-final class RedTeamRendererTests: XCTestCase {
+final class RedTeamRendererTests: NovaTestCase {
     final class Run {
         let window: NSWindow
         let host: WidgetHost

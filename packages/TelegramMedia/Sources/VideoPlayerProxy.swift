@@ -116,10 +116,10 @@ final class VideoPlayerProxy {
         }
     }
     
-    func flush() {
+    func flush(removeImage: Bool = false) {
         self.withContext { context in
             if let context = context {
-                context.node?.reset()
+                context.node?.reset(removeImage: removeImage)
             }
         }
     }

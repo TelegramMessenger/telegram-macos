@@ -110,7 +110,7 @@ public func stringStatus(for peerView:PeerView, context: any AccountContextProto
                 return PeerStatusStringResult(title, .initialize(string: string,  color: theme.statusColor, font: theme.statusFont))
             } else if let presence = peerView.peerPresences[peer.id] as? TelegramUserPresence, !ignoreActivity {
                 let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
-                let (string, activity, _) = userPresenceText(presence, timeDifference: context.timeDifference, relativeTo: Int32(timestamp), expanded: expanded)
+                let (string, activity, _) = userPresenceText(presence, timeDifference: context.timeDifference, relativeTo: Int32(clamping: Int64(timestamp)), expanded: expanded)
 
                 return PeerStatusStringResult(title, .initialize(string: string, color: activity && theme.highlightIfActivity ? theme.highlightColor : theme.statusColor, font: theme.statusFont), presence: presence)
 
@@ -123,7 +123,7 @@ public func stringStatus(for peerView:PeerView, context: any AccountContextProto
                 let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
                 for participant in participants.participants {
                     if let presence = peerView.peerPresences[participant.peerId] as? TelegramUserPresence {
-                        let relativeStatus = relativeUserPresenceStatus(presence, timeDifference: context.timeDifference, relativeTo: Int32(timestamp))
+                        let relativeStatus = relativeUserPresenceStatus(presence, timeDifference: context.timeDifference, relativeTo: Int32(clamping: Int64(timestamp)))
                         switch relativeStatus {
                         case .online:
                             onlineCount += 1

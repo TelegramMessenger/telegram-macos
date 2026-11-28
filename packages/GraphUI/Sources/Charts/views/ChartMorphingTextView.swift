@@ -198,7 +198,7 @@ public final class ChartMorphingTextView: View {
         var ascent: CGFloat = 0
         var descent: CGFloat = 0
         attributedString.enumerateAttribute(.font, in: NSRange(location: 0, length: attributedString.length), options: []) { value, range, _ in
-            let font = (value as? NSFont) ?? NSFont.systemFont(ofSize: 12)
+            let font = (value as? NSFont) ?? NSFont.normal(12)
             ascent = max(ascent, ceil(font.ascender))
             descent = max(descent, ceil(-font.descender))
             for character in attributedString.attributedSubstring(from: range).string {
@@ -222,7 +222,7 @@ public final class ChartMorphingTextView: View {
         self.layer?.masksToBounds = false
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -246,7 +246,7 @@ public final class ChartMorphingTextView: View {
     public func update(attributedString: NSAttributedString, animated: Bool) {
         var glyphs: [Glyph] = []
         attributedString.enumerateAttributes(in: NSRange(location: 0, length: attributedString.length), options: []) { attributes, range, _ in
-            let font = (attributes[.font] as? NSFont) ?? NSFont.systemFont(ofSize: 12)
+            let font = (attributes[.font] as? NSFont) ?? NSFont.normal(12)
             let color = (attributes[.foregroundColor] as? NSColor) ?? .labelColor
             let colorKey = packedColor(color)
             for character in attributedString.attributedSubstring(from: range).string {

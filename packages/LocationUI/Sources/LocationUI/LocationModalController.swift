@@ -71,7 +71,7 @@ private final class LocationPinView : View {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -82,6 +82,7 @@ private final class LocationMapView : View {
     private let expandButton: TextButton = TextButton()
     private var state: LocationViewState = .normal(.user(nil))
     private var hasExpand: Bool = true
+    private var normalTableHeight: CGFloat = 60
     private let loadingView: ProgressIndicator = ProgressIndicator(frame: NSMakeRect(0, 0, 20, 20))
     fileprivate let dismiss: ImageButton = ImageButton()
     fileprivate let tableView: TableView = TableView(frame: NSZeroRect)
@@ -124,8 +125,39 @@ private final class LocationMapView : View {
 
         dismiss.setAccessibilityLabel(strings().voiceOverCommonClose)
         locateButton.setAccessibilityLabel(strings().voiceOverCommonLocation)
+        mapView.setAccessibilityLabel(strings().voiceOverLocationMap)
     }
-    
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled, let children = super.accessibilityChildren() else {
+            return super.accessibilityChildren()
+        }
+        let header = NSAccessibility.unignoredChildren(from: [dismiss, locateButton, mapView])
+        let zoom = children.filter { child in
+            guard let zoomControl, let control = (child as? NSCell)?.controlView ?? child as? NSView else {
+                return false
+            }
+            return control.isDescendant(of: zoomControl)
+        }.sorted { lhs, rhs in
+            (lhs as? NSAccessibilityProtocol)?.accessibilityFrame().maxY ?? 0 > (rhs as? NSAccessibilityProtocol)?.accessibilityFrame().maxY ?? 0
+        }
+        let placed = header + zoom
+        let rest = children.filter { child in
+            !placed.contains { ($0 as AnyObject) === (child as AnyObject) }
+        }
+        return placed + rest
+    }
+
+    private func hideZoomControlIcons(in view: NSView) {
+        for subview in view.subviews {
+            if let imageView = subview as? NSImageView {
+                imageView.setAccessibilityElement(false)
+                imageView.cell?.setAccessibilityElement(false)
+            }
+            hideZoomControlIcons(in: subview)
+        }
+    }
+
     fileprivate func getSelectedLocation() -> CLLocation? {
         let windowLocation = locationPinView.convert(NSMakePoint(locationPinView.frame.width / 2, locationPinView.frame.height - 2), to: nil)
         let coordinate = mapView.convert(windowLocation, toCoordinateFrom: nil)
@@ -140,7 +172,7 @@ private final class LocationMapView : View {
     }
     
     private func zoomControlOrigin(_ zoomControl: NSView) -> NSPoint {
-        let bottomInset = 60 + (hasExpand ? expandContainer.frame.height : 0)
+        let bottomInset = normalTableHeight + (hasExpand ? expandContainer.frame.height : 0)
         return NSMakePoint(frame.width - 10 - zoomControl.frame.width, frame.height - bottomInset - 10 - zoomControl.frame.height)
     }
     
@@ -160,9 +192,9 @@ private final class LocationMapView : View {
     }
     
     fileprivate func updateExpandState(_ state: LocationViewState, loading: Bool, hasVenues: Bool, animated: Bool, toggleExpand:@escaping(LocationViewState)->Void, destination: SelectLocationDestination) {
-        loadingView.isHidden = !loading && hasVenues
-        expandButton.isHidden = loading || !hasVenues
-        hasExpand = (loading || hasVenues) && destination == .chat
+        loadingView.isHidden = destination.isStory || (!loading && hasVenues)
+        expandButton.isHidden = !destination.isStory && (loading || !hasVenues)
+        hasExpand = destination.isStory || ((loading || hasVenues) && destination == .chat)
         self.state = state
         
         let duration: Double = 0.3
@@ -175,7 +207,7 @@ private final class LocationMapView : View {
         case let .normal(pickState):
             switch pickState {
             case .custom:
-                hasExpand = false
+                hasExpand = destination.isStory
                 locateButton.set(image: theme.icons.locationMapLocate, for: .Normal)
             case let .user(location):
                 locateButton.set(image: theme.icons.locationMapLocated, for: .Normal)
@@ -183,10 +215,12 @@ private final class LocationMapView : View {
             }
             locationPinView.change(opacity: 1, animated: animated)
             locationPinView.updateState(pickState, animated: animated)
-            expandButton.set(text: strings().locationSendShowNearby, for: .Normal)
-            expandContainer.setAccessibilityLabel(strings().locationSendShowNearby)
-            tableView.change(size: NSMakeSize(frame.width, 60), animated: animated, timingFunction: CAMediaTimingFunctionName.spring)
-            tableView.change(pos: NSMakePoint(0, frame.height - 60 - (hasExpand ? expandContainer.frame.height : 0)), animated: animated, duration: duration, timingFunction: timingFunction)
+            let expandTitle = destination.isStory ? strings().locationModalControllerSearchPlaces : strings().locationSendShowNearby
+            expandButton.set(text: expandTitle, for: .Normal)
+            expandContainer.setAccessibilityLabel(expandTitle)
+            normalTableHeight = destination.isStory ? min(120, max(60, tableView.listHeight)) : 60
+            tableView.change(size: NSMakeSize(frame.width, normalTableHeight), animated: animated, timingFunction: CAMediaTimingFunctionName.spring)
+            tableView.change(pos: NSMakePoint(0, frame.height - normalTableHeight - (hasExpand ? expandContainer.frame.height : 0)), animated: animated, duration: duration, timingFunction: timingFunction)
             mapY = 0
             locateButton.userInteractionEnabled = true
             zoomControl?.isHidden = false
@@ -223,14 +257,18 @@ private final class LocationMapView : View {
         CATransaction.commit()
         
         expandContainer.removeAllHandlers()
-        if !loading {
+        if !loading || destination.isStory {
             expandContainer.set(handler: { [weak self] _ in
                 guard let `self` = self else {return}
                 switch state {
-                case .normal:
-                    toggleExpand(.expanded(self.mapView.userLocation.location))
-                case .expanded:
-                    toggleExpand(.normal(.user(self.mapView.userLocation.location)))
+                case let .normal(picked):
+                    toggleExpand(.expanded(destination.isStory ? picked.location : self.mapView.userLocation.location))
+                case let .expanded(location):
+                    if destination.isStory, let location, location != self.mapView.userLocation.location {
+                        toggleExpand(.normal(.custom(location, named: nil)))
+                    } else {
+                        toggleExpand(.normal(.user(self.mapView.userLocation.location)))
+                    }
                 }
             }, for: .Click)
         }
@@ -244,13 +282,14 @@ private final class LocationMapView : View {
         locateButton.setFrameOrigin(NSMakePoint(frame.width - overlayInset - locateButton.frame.width, overlayInset))
         if let zoomControl {
             zoomControl.setFrameOrigin(zoomControlOrigin(zoomControl))
+            hideZoomControlIcons(in: zoomControl)
         }
         expandContainer.frame = NSMakeRect(0, hasExpand ? frame.height - expandContainer.frame.height : frame.height, frame.width, expandContainer.frame.height)
         let mapY: CGFloat
         let mapHeight: CGFloat = frame.height
         switch state {
         case .normal:
-            tableView.frame = NSMakeRect(0, frame.height - 60 - (hasExpand ? expandContainer.frame.height : 0), frame.width, 60)
+            tableView.frame = NSMakeRect(0, frame.height - normalTableHeight - (hasExpand ? expandContainer.frame.height : 0), frame.width, normalTableHeight)
             mapY = 0
         case .expanded:
             let tableHeight = min(tableView.listHeight, frame.height - (hasExpand ? expandContainer.frame.height : 0) - 50)
@@ -275,7 +314,7 @@ private final class LocationMapView : View {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -286,19 +325,22 @@ private final class MapItemsArguments {
     let context: (any AccountContextProtocol)
     let destination: SelectLocationDestination
     let sendCurrent:()->Void
-    let sendVenue:(TelegramMediaMap)->Void
+    let sendVenue: (TelegramMediaMap, Int64, String) -> Void
     let searchVenues:(String)->Void
-    init(context: (any AccountContextProtocol), destination: SelectLocationDestination, sendCurrent:@escaping()->Void, sendVenue:@escaping(TelegramMediaMap)->Void, searchVenues: @escaping(String)->Void) {
+    let selectStoryLocation: (StoryLocationChoice) -> Void
+    init(context: (any AccountContextProtocol), destination: SelectLocationDestination, sendCurrent:@escaping()->Void, sendVenue: @escaping (TelegramMediaMap, Int64, String) -> Void, searchVenues: @escaping(String)->Void, selectStoryLocation: @escaping (StoryLocationChoice) -> Void) {
         self.context = context
         self.destination = destination
         self.sendCurrent = sendCurrent
         self.sendVenue = sendVenue
         self.searchVenues = searchVenues
+        self.selectStoryLocation = selectStoryLocation
     }
 }
 
 private enum MapItemEntryId : Hashable {
     case currentLocation
+    case storyCity
     case expandNearby
     case nearby(Int32)
     case search
@@ -307,13 +349,14 @@ private enum MapItemEntryId : Hashable {
 
 private enum MapItemEntry : TableItemListNodeEntry {
     case currentLocation(index:Int32, state: LocationSelectCurrentState)
+    case storyLocation(index: Int32, id: MapItemEntryId, choice: StoryLocationChoice)
     case expandNearby(index: Int32, expand: Bool, loading: Bool)
     case nearby(index: Int32, result: ChatContextResult)
     case search(index: Int32)
     case searchEmpty(index: Int32, loading: Bool)
     var index: Int32 {
         switch self {
-        case let .currentLocation(index, _):
+        case let .currentLocation(index, _), let .storyLocation(index, _, _):
             return index
         case let .expandNearby(index, _, _):
             return index
@@ -330,6 +373,8 @@ private enum MapItemEntry : TableItemListNodeEntry {
         switch self {
         case .currentLocation:
             return .currentLocation
+        case let .storyLocation(_, id, _):
+            return id
         case .expandNearby:
             return .expandNearby
         case .search:
@@ -347,7 +392,7 @@ private enum MapItemEntry : TableItemListNodeEntry {
             return LocationPlaceSuggestionRowItem(initialSize, stableId: stableId, account: arguments.context.account, result: result, action: {
                 switch result.message {
                 case let .mapLocation(media, _):
-                    arguments.sendVenue(media)
+                    arguments.sendVenue(media, result.queryId, result.id)
                 default:
                     break
                 }
@@ -358,6 +403,9 @@ private enum MapItemEntry : TableItemListNodeEntry {
             }, { state in
                 arguments.searchVenues(state.request)
             }), inset: NSEdgeInsets(left: 10,right: 10, top: 0, bottom: 0))
+        case let .storyLocation(_, _, choice):
+            return LocationSendCurrentItem(initialSize, stableId: stableId, state: .story(title: choice.title, subtitle: choice.subtitle),
+                destination: arguments.destination, action: { arguments.selectStoryLocation(choice) })
         case let .currentLocation(_, state):
             return LocationSendCurrentItem(initialSize, stableId: stableId, state: state, destination: arguments.destination, action: {
                 arguments.sendCurrent()
@@ -374,7 +422,15 @@ private func < (lhs: MapItemEntry, rhs: MapItemEntry) -> Bool {
     return lhs.index < rhs.index
 }
 
-private func mapEntries(result: [ChatContextResult], loading: Bool, location: CLLocation?, state: LocationViewState) -> [MapItemEntry] {
+private func mapEntries(result: [ChatContextResult], loading: Bool, location: CLLocation?, state: LocationViewState, storyLocations: StoryLocationChoices) -> [MapItemEntry] {
+    if case .normal = state, let exact = storyLocations.exact {
+        var entries: [MapItemEntry] = []
+        if let city = storyLocations.city {
+            entries.append(.storyLocation(index: 0, id: .storyCity, choice: city))
+        }
+        entries.append(.storyLocation(index: Int32(entries.count), id: .currentLocation, choice: exact))
+        return entries
+    }
     var entries: [MapItemEntry] = []
     
 
@@ -504,12 +560,29 @@ public enum SelectLocationDestination : Equatable {
     case chat
     case business(CLLocationCoordinate2D?)
     case select
+    case story(CLLocationCoordinate2D?)
+
+    fileprivate var isStory: Bool {
+        if case .story = self { return true }
+        return false
+    }
 }
 
 extension CLLocationCoordinate2D : @retroactive Equatable {
     public static func == (lhs: CLLocationCoordinate2D, rhs: CLLocationCoordinate2D) -> Bool {
         return lhs.latitude == rhs.latitude && lhs.longitude == rhs.longitude
     }
+}
+
+private final class StoryLocationInteraction: LocationChatInteraction {
+    let locationContext: any AccountContextProtocol
+    var locationPeerId: PeerId { locationContext.peerId }
+
+    init(_ context: any AccountContextProtocol) {
+        locationContext = context
+    }
+
+    func sendPickedLocation(_ coordinate: CLLocationCoordinate2D, _ venue: MapVenue?) {}
 }
 
 public class LocationModalController: ModalViewController {
@@ -527,6 +600,13 @@ public class LocationModalController: ModalViewController {
     private var isClosed = false
     private var hasSelected = false
     public var selectCallback: ((TelegramMediaMap) -> Void)?
+    private var storySelection: ((MediaArea.Venue, String, String?) -> Void)?
+
+    public convenience init(storyContext: any AccountContextProtocol, coordinate: CLLocationCoordinate2D?,
+                            selection: @escaping (MediaArea.Venue, String, String?) -> Void) {
+        self.init(StoryLocationInteraction(storyContext), destination: .story(coordinate))
+        self.storySelection = selection
+    }
     private var collapseNearby: (() -> Void)?
     public init(_ chatInteraction: any LocationChatInteraction, destination: SelectLocationDestination = .chat, analyticsContext: AnalyticsContext? = nil) {
         let context = chatInteraction.locationContext
@@ -605,7 +685,7 @@ public class LocationModalController: ModalViewController {
         super.close(animationType: animationType)
     }
 
-    private func sendLocation(_ media: TelegramMediaMap? = nil) {
+    private func sendLocation(_ media: TelegramMediaMap? = nil, queryId: Int64? = nil, resultId: String? = nil) {
         guard !isClosed, !hasSelected else { return }
         let presentation = getAnalyticsContext().beginPresentation()
         defer { presentation.end() }
@@ -628,6 +708,10 @@ public class LocationModalController: ModalViewController {
             self.sendDisposable.set(origin.preservingPresentation(selection).start(next: { [weak self] media in
                 guard let self, let media, !self.isClosed, !self.hasSelected else { return }
                 self.hasSelected = true
+                if let storySelection = self.storySelection {
+                    self.finishStorySelection(media, queryId: queryId, resultId: resultId, selection: storySelection)
+                    return
+                }
                 if let selectCallback = self.selectCallback {
                     selectCallback(media)
                 } else {
@@ -636,7 +720,36 @@ public class LocationModalController: ModalViewController {
                 self.close()
             }))
         }
-        LocationHooks.shared.confirmSendObserved(self.chatInteraction, analyticsContext: getAnalyticsContext(), invoke: invoke)
+        if destination.isStory {
+            invoke()
+        } else {
+            LocationHooks.shared.confirmSendObserved(self.chatInteraction, analyticsContext: getAnalyticsContext(), invoke: invoke)
+        }
+    }
+
+    private func selectStoryLocation(_ choice: StoryLocationChoice) {
+        guard !isClosed, !hasSelected, let storySelection else { return }
+        hasSelected = true
+        close()
+        storySelection(choice.venue, choice.title, choice.venue.address?.country)
+    }
+
+    private func finishStorySelection(_ media: TelegramMediaMap, queryId: Int64?, resultId: String?,
+                                      selection: @escaping (MediaArea.Venue, String, String?) -> Void) {
+        let coordinates = reverseGeocodeLocation(latitude: media.latitude, longitude: media.longitude)
+            |> timeout(2, queue: Queue.mainQueue(), alternate: .single(nil))
+            |> take(1) |> deliverOnMainQueue
+        requestDisposable.set(coordinates.start(next: { [weak self] placemark in
+            guard let self, !self.isClosed else { return }
+            let address = media.address ?? placemark.flatMap { value in
+                value.countryCode.map { MapGeoAddress(country: $0, state: value.state, city: value.city, street: value.street) }
+            }
+            let title = media.venue?.title ?? placemark?.street ?? placemark?.city ?? placemark?.country ?? strings().locationModalControllerLocation
+            let venue = MediaArea.Venue(latitude: media.latitude, longitude: media.longitude, venue: media.venue,
+                address: address, queryId: queryId, resultId: resultId)
+            self.close()
+            selection(venue, title, placemark?.countryCode)
+        }))
     }
 
     public override func returnKeyAction() -> KeyHandlerResult {
@@ -655,7 +768,16 @@ public class LocationModalController: ModalViewController {
             self?.close()
         }, for: .Click)
         
-        let state: ValuePromise<LocationViewState> = ValuePromise(.normal(.user(genericView.mapView.userLocation.location)), ignoreRepeated: true)
+        let initialPick: PickLocationState
+        if case let .story(coordinate?) = destination, CLLocationCoordinate2DIsValid(coordinate) {
+            let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+            delegate.isPinRaised = true
+            delegate.focusVenue(mapView: genericView.mapView, coordinate)
+            initialPick = .custom(location, named: nil)
+        } else {
+            initialPick = .user(genericView.mapView.userLocation.location)
+        }
+        let state: ValuePromise<LocationViewState> = ValuePromise(.normal(initialPick), ignoreRepeated: true)
         statePromise.set(state.get())
         
         genericView.locateButton.set(handler: { [weak self] _ in
@@ -666,7 +788,7 @@ public class LocationModalController: ModalViewController {
             self.delegate.isPinRaised = false
         }, for: .Click)
         
-        if let _ = genericView.mapView.userLocation.location {
+        if !delegate.isPinRaised, genericView.mapView.userLocation.location != nil {
             delegate.location.set(.single(genericView.mapView.userLocation))
             delegate.focusUserLocation(genericView.mapView)
         }
@@ -724,13 +846,24 @@ public class LocationModalController: ModalViewController {
                 return .single(peer?._asPeer().id)
             }
         })
-        let requestSignal = combineLatest(peerSignal |> deliverOnPrepareQueue, delegate.location.get() |> take(1) |> deliverOnPrepareQueue, search.get() |> distinctUntilChanged |> deliverOnPrepareQueue)
+        let selectedLocation = state.get() |> map { state in
+            switch state {
+            case let .normal(picked): return picked.location
+            case let .expanded(location): return location
+            }
+        } |> distinctUntilChanged
+        let isStory = destination.isStory
+        let searchLocation = isStory ? selectedLocation : delegate.location.get() |> take(1) |> map { $0?.location }
+        let storyLocations = isStory ? selectedLocation |> mapToSignal(StoryLocationChoices.resolve) : .single(StoryLocationChoices())
+        let requestSignal = combineLatest(peerSignal |> deliverOnPrepareQueue, searchLocation |> deliverOnPrepareQueue, search.get() |> distinctUntilChanged |> deliverOnPrepareQueue)
             |> mapToSignal { botId, location, query -> Signal<(ChatContextResultCollection?, CLLocation?, Bool, Bool), NoError> in
                 let presentation = getAnalyticsContext().beginPresentation()
                 defer { presentation.end() }
                 if let botId = botId, let location = location {
-                    let first = Signal<(ChatContextResultCollection?, CLLocation?, Bool, Bool), NoError>.single((cachedData[query] ?? previousResult.modify {$0}, location.location, cachedData[query] == nil, !query.isEmpty))
-                    if cachedData[query] == nil {
+                    let cacheKey = isStory ? "\(location.coordinate.latitude),\(location.coordinate.longitude):\(query)" : query
+                    let cached = cachedData[cacheKey]
+                    let first = Signal<(ChatContextResultCollection?, CLLocation?, Bool, Bool), NoError>.single((cached ?? (isStory ? nil : previousResult.modify {$0}), location, cached == nil, !query.isEmpty))
+                    if cached == nil {
                         return first |> then(context.engine.messages.requestChatContextResults(botId: botId, peerId: peerId, query: query, location: .single((location.coordinate.latitude, location.coordinate.longitude)), offset: "")
                             |> `catch` { _ in return .complete() }
                             |> deliverOnPrepareQueue |> map { result in
@@ -738,18 +871,18 @@ public class LocationModalController: ModalViewController {
                                 defer { presentation.end() }
                                 var value = result?.results
                                 if let result = result {
-                                    cachedData[query] = result.results
+                                    cachedData[cacheKey] = result.results
                                 }
                                 value = previousResult.modify { _ in result?.results }
                                 
-                                return (value, location.location, false, !query.isEmpty)
+                                return (value, location, false, !query.isEmpty)
                             })
                     } else {
                         return first
                     }
                     
                 } else {
-                    return .single((nil, location?.location, botId == nil, false))
+                    return .single((nil, location, botId == nil, false))
                 }
         }
         
@@ -760,8 +893,8 @@ public class LocationModalController: ModalViewController {
         let initialSize = self.atomicSize
         let arguments = MapItemsArguments(context: context, destination: self.destination, sendCurrent: { [weak self] in
             self?.sendLocation()
-        }, sendVenue: { [weak self] venue in
-            self?.sendLocation(venue)
+        }, sendVenue: { [weak self] venue, queryId, resultId in
+            self?.sendLocation(venue, queryId: queryId, resultId: resultId)
         }, searchVenues: { query in
             prepareQueue.async {
                 let presentation = getAnalyticsContext().beginPresentation()
@@ -772,11 +905,14 @@ public class LocationModalController: ModalViewController {
                     search.set(.single(query) |> delay(0.2, queue: prepareQueue))
                 }
             }
+        }, selectStoryLocation: { [weak self] choice in
+            self?.selectStoryLocation(choice)
         })
-        
+
         let stateModified = state.get() |> mapToSignal { state -> Signal<LocationViewState, NoError> in
             let presentation = getAnalyticsContext().beginPresentation()
             defer { presentation.end() }
+            guard !isStory else { return .single(state) }
             switch state {
             case let .normal(pick):
                 switch pick {
@@ -797,11 +933,19 @@ public class LocationModalController: ModalViewController {
             return .single(state)
         } |> distinctUntilChanged
         
-        let transition:Signal<(TableUpdateTransition, Bool, LocationViewState, Bool), NoError> = combineLatest(queue: prepareQueue, signal, appearanceSignal, stateModified) |> map { data, appearance, state in
+        let transition:Signal<(TableUpdateTransition, Bool, LocationViewState, Bool), NoError> = combineLatest(queue: prepareQueue, signal, appearanceSignal, stateModified, storyLocations) |> map { data, appearance, state, choices in
             let presentation = getAnalyticsContext().beginPresentation()
             defer { presentation.end() }
             let results:[ChatContextResult] = data.0?.results ?? []
-            let entries = mapEntries(result: results, loading: data.2, location: data.1, state: state).map{AppearanceWrapperEntry(entry: $0, appearance: appearance)}
+            let matchedChoices: StoryLocationChoices
+            if case let .normal(picked) = state, let coordinate = picked.location?.coordinate, let exact = choices.exact,
+               coordinate.latitude == exact.venue.latitude, coordinate.longitude == exact.venue.longitude {
+                matchedChoices = choices
+            } else {
+                matchedChoices = StoryLocationChoices()
+            }
+            let entries = mapEntries(result: results, loading: data.2, location: data.1, state: state, storyLocations: matchedChoices)
+                .map { AppearanceWrapperEntry(entry: $0, appearance: appearance) }
             return (prepareTransition(left: previous.swap(entries), right: entries, initialSize: initialSize.modify{$0}, arguments: arguments), data.2, state, !results.isEmpty || data.3)
         } |> deliverOnMainQueue
         
@@ -816,10 +960,12 @@ public class LocationModalController: ModalViewController {
         }
         
         collapseNearby = { [weak self] in
-            guard let self else {
-                return
+            guard let self else { return }
+            if self.destination.isStory, self.delegate.isPinRaised {
+                toggleExpand(.normal(.custom(self.genericView.getSelectedLocation(), named: nil)))
+            } else {
+                toggleExpand(.normal(.user(self.genericView.mapView.userLocation.location)))
             }
-            toggleExpand(.normal(.user(self.genericView.mapView.userLocation.location)))
         }
         
         disposable.set(getAnalyticsContext().preservingPresentation(transition).start(next: { [weak self] transition, loading, expanded, hasVenues in
@@ -839,7 +985,11 @@ public class LocationModalController: ModalViewController {
         requestDisposable.set(getAnalyticsContext().preservingPresentation(request).start(next: { [weak self] result in
             self?.genericView.mapView.showsUserLocation = true
         }, error: { [weak self] error in
-            self?.delegate.cancelRequestLocation()
+            guard let self else { return }
+            self.delegate.cancelRequestLocation()
+            if self.destination.isStory {
+                state.set(.normal(.custom(self.genericView.getSelectedLocation(), named: nil)))
+            }
         }))
 
     }

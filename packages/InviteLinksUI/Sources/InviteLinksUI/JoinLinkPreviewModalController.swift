@@ -47,7 +47,7 @@ private final class JoinLinkPreviewHeaderRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     public override var accessibilityIncludesChildren: Bool {
@@ -72,7 +72,7 @@ private final class JoinLinkPreviewHeaderRowView: TableRowView {
         titleView.isSelectable = false
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -142,7 +142,7 @@ private final class JoinLinkPreviewParticipantsRowView: TableRowView {
         addSubview(container)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

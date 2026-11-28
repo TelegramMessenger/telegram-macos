@@ -10,11 +10,6 @@ open class BarView: Control {
     public private(set) weak var controller: ViewController?
     
     
-    override open func draw(_ layer: CALayer, in ctx: CGContext) {
-        super.draw(layer, in: ctx)
-    }
-    
-    
     var isFitted: Bool {
         return true
     }
@@ -64,6 +59,13 @@ open class BarView: Control {
     }
     
 
+    open override func isAccessibilityElement() -> Bool {
+        guard super.isAccessibilityElement(), let label = accessibilityLabel() else {
+            return false
+        }
+        return !label.isEmpty
+    }
+
     func overlayInitEvent() -> Void {
         set(handler: { [weak self] control in
             self?.clickHandler()
@@ -77,7 +79,7 @@ open class BarView: Control {
         overlayInitEvent()
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

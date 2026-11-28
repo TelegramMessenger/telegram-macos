@@ -83,7 +83,7 @@ private final class GroupCallControlsTooltipView: Control {
         textView.centerY(x: 26)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -112,6 +112,9 @@ public final class GroupCallControlsView : View {
     private let backgroundView = VoiceChatActionButtonBackgroundView()
     public let fullscreenBackgroundView: NSView
     private var tooltipView: GroupCallControlsTooltipView?
+    var captionAnchorY: CGFloat {
+        return min(speak.endFrame.minY, fullscreenBackgroundView.endFrame.minY, tooltipView?.endFrame.minY ?? .greatestFiniteMagnitude)
+    }
     private var isStream: Bool = false
     private var canMessage: Bool = false
 
@@ -627,7 +630,7 @@ public final class GroupCallControlsView : View {
 
 
    
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

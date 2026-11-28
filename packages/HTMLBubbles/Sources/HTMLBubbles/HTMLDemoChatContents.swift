@@ -53,7 +53,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         self.accountPeer = HTMLDemoCatalog.makeUser(id: accountPeerId, name: strings().htmlDemoChatContentsYou, isBot: false)
         self.lastTimestamp = Int32(Date().timeIntervalSince1970)
         if #available(macOS 10.15, *), chat.id == "html-voxel-clash" {
-            self.multiplayerClient = HTMLMultiplayerDemoClient(name: accountName, accountKey: String(accountPeerId.toInt64()))
+            self.multiplayerClient = HTMLMultiplayerDemoClient(name: accountName, accountKey: String(accountPeerId.toInt64()), openExternalLink: { [weak self] url in self?.openExternalLink?(url) })
         }
         if let preset = chat.preset {
             for file in HTMLDemoCatalog.widgetFiles(preset) {
@@ -186,7 +186,6 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         state.linkHandler = { [weak self] state, url in
             self?.handleLink(url, from: state)
         }
-        state.start()
         return state
     }
 

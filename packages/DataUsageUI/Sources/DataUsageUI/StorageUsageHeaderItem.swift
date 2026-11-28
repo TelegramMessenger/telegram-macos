@@ -49,11 +49,11 @@ public final class StorageUsageHeaderItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     public override var accessibilityIncludesChildren: Bool {
@@ -88,7 +88,7 @@ private final class StorageUsageHeaderItemView: GeneralRowView {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

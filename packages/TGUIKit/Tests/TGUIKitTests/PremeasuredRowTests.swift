@@ -48,6 +48,22 @@ final class PremeasuredRowTests: XCTestCase {
         _ = table.insert(item: otherWidth, at: 2, redraw: true, animation: .none)
         XCTAssertEqual(otherWidth.measured, 1)
     }
+
+    func testRowsOutsideTheViewportAreMeasuredAgainAfterTheTableNarrows() {
+        let table = TableView(frame: NSMakeRect(0, 0, 400, 200))
+        let items = (0..<40).map { CountingRowItem(table.frame.size, identifier: $0) }
+        for (index, item) in items.enumerated() {
+            _ = table.insert(item: item, at: index, redraw: true, animation: .none)
+        }
+        XCTAssertTrue(items.allSatisfy { $0.oldWidth == 400 })
+
+        table.setFrameSize(NSMakeSize(300, 200))
+        let end = Date().addingTimeInterval(2)
+        while items.contains(where: { $0.oldWidth != 300 }) && Date() < end {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        XCTAssertTrue(items.allSatisfy { $0.oldWidth == 300 })
+    }
 }
 
 final class TableMergeResultTests: XCTestCase {

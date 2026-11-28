@@ -99,6 +99,9 @@ final class GroupCallStreamPlayer {
     private var holes = Set<Int64>()
     private var hasPosition = false
     private var stopped = false
+    private var videoAspect: CGFloat?
+    private var firstVideoFrame: ((Float) -> Void)?
+    private var videoAspectUpdated: ((PresentationCallVideoView.Orientation, CGFloat) -> Void)?
 
     var networkState: Signal<OngoingGroupCallContext.NetworkState, NoError> {
         self.networkStateValue.get()
@@ -108,14 +111,18 @@ final class GroupCallStreamPlayer {
         self.rejoin = rejoin
         self.controller = BroadcastPlaybackController(format: .unified, environment: self.environment)
         self.environment.owner = self
+        self.view.isHidden = true
         let player = ChunkMediaPlayerV2(
-            params: .init(useV2Reader: true),
+            params: .init(useV2Reader: true, appliesContentFilter: false),
             source: .custom(self.source),
             video: true,
             enableSound: true,
             minimumPlayableDuration: 0.2,
             playerNode: self.view
         )
+        player.onVideoFrameDimensions = { [weak self] dimensions in
+            self?.updateVideoAspect(dimensions)
+        }
         self.player = player
         self.statusDisposable = player.status.start(next: { [weak self] status in
             DispatchQueue.main.async { [weak self] in
@@ -161,13 +168,34 @@ final class GroupCallStreamPlayer {
 
     func makeVideoView() -> PresentationCallVideoView {
         let view = self.view
-        return PresentationCallVideoView(holder: view, view: view, setOnFirstFrameReceived: { [weak view] callback in
-            view?.hasSentFramesToDisplay = { callback?(0) }
-        }, getOrientation: { .rotation0 }, getAspect: { 0 }, setVideoContentMode: { [weak view] mode in
+        return PresentationCallVideoView(holder: view, view: view, setOnFirstFrameReceived: { [weak self] callback in
+            guard let self else { return }
+            if let aspect = self.videoAspect {
+                callback?(Float(aspect))
+            } else {
+                self.firstVideoFrame = callback
+            }
+        }, getOrientation: { .rotation0 }, getAspect: { [weak self] in self?.videoAspect ?? 16.0 / 9.0 }, setVideoContentMode: { [weak view] mode in
             view?.setVideoLayerGravity(mode == .resizeAspectFill ? .resizeAspectFill : .resizeAspect)
-        }, setOnOrientationUpdated: { _ in }, setOnIsMirroredUpdated: { _ in }, setIsPaused: { _ in }, renderToSize: { [weak view] _, _ in
+        }, setOnOrientationUpdated: { [weak self] callback in
+            self?.videoAspectUpdated = callback
+        }, setOnIsMirroredUpdated: { _ in }, setIsPaused: { _ in }, renderToSize: { [weak view] _, _ in
             view?.updateLayout()
         })
+    }
+
+    private func updateVideoAspect(_ dimensions: CGSize) {
+        guard !self.stopped else { return }
+        let ratio = dimensions.width / dimensions.height
+        let aspect = ratio.isFinite && ratio > 0.0 ? ratio : 16.0 / 9.0
+        guard self.videoAspect != aspect else { return }
+        self.videoAspect = aspect
+        self.videoAspectUpdated?(.rotation0, aspect)
+        self.view.isHidden = false
+
+        let firstFrame = self.firstVideoFrame
+        self.firstVideoFrame = nil
+        firstFrame?(Float(aspect))
     }
 
     private func seek(to positionMs: Int64) {

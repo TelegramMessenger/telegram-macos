@@ -21,6 +21,18 @@ import TelegramCore
 
 
 public func iconForSession(_ session: RecentAccountSession) -> (CGImage?, LocalAnimatedSticker?, NSColor?, [String]?) {
+    let icon = coloredIconForSession(session)
+    guard theme.colors.parent.isMonochrome else {
+        return icon
+    }
+    let gray = icon.2.map { color -> NSColor in
+        let rgb = color.usingColorSpace(.sRGB) ?? color
+        return NSColor(white: 0.2126 * rgb.redComponent + 0.7152 * rgb.greenComponent + 0.0722 * rgb.blueComponent, alpha: rgb.alphaComponent)
+    }
+    return (icon.0.map(monochromeIcon), icon.1, gray, icon.3)
+}
+
+private func coloredIconForSession(_ session: RecentAccountSession) -> (CGImage?, LocalAnimatedSticker?, NSColor?, [String]?) {
     let platform = session.platform.lowercased()
     let device = session.deviceModel.lowercased()
     let systemVersion = session.systemVersion.lowercased()

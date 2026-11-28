@@ -42,13 +42,28 @@ private let preferredRenderScale: CGFloat = 3.0
 private let maxRenderWidth: CGFloat = 8192.0
 private let maxRenderHeight: CGFloat = 16384.0
 
+private func dustLayerResourceBundle() -> Bundle? {
+    let bundleName = "DustLayer_DustLayer.bundle"
+    let candidates = [
+        Bundle.main.resourceURL,
+        Bundle(for: BundleMarker.self).resourceURL,
+        Bundle.main.bundleURL
+    ]
+    for candidate in candidates {
+        if let url = candidate?.appendingPathComponent(bundleName), let bundle = Bundle(url: url) {
+            return bundle
+        }
+    }
+    return nil
+}
+
 private var metalLibraryValue: MTLLibrary?
 func metalLibrary(device: MTLDevice) -> MTLLibrary? {
     if let metalLibraryValue {
         return metalLibraryValue
     }
 
-    guard let library = try? device.makeDefaultLibrary(bundle: .module) else {
+    guard let bundle = dustLayerResourceBundle(), let library = try? device.makeDefaultLibrary(bundle: bundle) else {
         return nil
     }
     
@@ -166,7 +181,7 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         super.init(layer: layer)
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -367,7 +382,7 @@ public class DustLayerView : View {
         metalLayer.frame = bounds
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

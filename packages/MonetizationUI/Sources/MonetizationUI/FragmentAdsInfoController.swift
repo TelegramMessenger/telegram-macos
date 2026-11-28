@@ -169,7 +169,7 @@ private final class RowView: GeneralContainableRowView {
             
             if let item = self?.item as? RowItem, let parent = item.parent, let interactions = item.interactions {
                 let signal = MonetizationHooks.shared.adMenuItems(parent, interactions) |> deliverOnMainQueue
-                if let event = NSApp.currentEvent {
+                if let event = Control.currentInteractionEvent {
                     _ = signal.startStandalone(next: { items in
                         let menu = ContextMenu()
                         menu.items = items
@@ -182,7 +182,7 @@ private final class RowView: GeneralContainableRowView {
 
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -226,7 +226,7 @@ private final class RowView: GeneralContainableRowView {
         self.gradient.endPoint = CGPoint(x: 0.5, y: 1.0)
         self.gradient.type = .radial
 
-        stickerView.image = TelegramThemeHooks.shared.image(.iconFragmentAdsLogo).precomposed(.white)
+        stickerView.image = TelegramThemeHooks.shared.image(.iconFragmentAdsLogo).precomposed(theme.colors.underSelectedColor)
         stickerView.sizeToFit()
         
         infoBlock.setFrameSize(NSMakeSize(frame.width - 40, 10 + infoHeaderView.frame.height + 10 + infoView.frame.height + 10))

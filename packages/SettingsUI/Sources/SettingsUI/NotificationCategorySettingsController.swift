@@ -17,6 +17,7 @@ import TelegramMediaUtils
 import ShortPeerRow
 import SelectPeersUI
 import AlertsUI
+import HiddenChats
 
 private let privateChatsIcon = generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsNotifyPrivateChats).precomposed(flipVertical: true))
 private let groupChatsIcon = generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsNotifyGroupChats).precomposed(flipVertical: true))
@@ -246,6 +247,7 @@ public final class NotificationExceptionsContext {
         let postbox = self.context.account.postbox
         let accountPeerId = self.context.account.peerId
         let serverList = self.serverList.get()
+        let visibility = HiddenChatsContext.context(for: self.context.account).visibility
         return self.peerIds.get() |> mapToSignal { peerIds -> Signal<[NotificationException], NoError> in
             if peerIds.isEmpty {
                 return .single([])
@@ -262,9 +264,9 @@ public final class NotificationExceptionsContext {
                 return result
             }
             let peers = engine.data.subscribe(EngineDataMap(peerIds.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) }))
-            return combineLatest(settings, peers, serverList) |> map { settings, peers, serverList in
+            return combineLatest(settings, peers, serverList, visibility) |> map { settings, peers, serverList, visibility in
                 var result: [NotificationException] = []
-                for peerId in peerIds where peerId != accountPeerId {
+                for peerId in peerIds where peerId != accountPeerId && visibility.isVisible(peerId) {
                     guard let peer = peers[peerId].flatMap({ $0 }) ?? serverList?.peers[peerId], !peer.isDeleted else {
                         continue
                     }
@@ -731,11 +733,11 @@ public func NotificationCategorySettingsController(context: any AccountContextPr
 
     let automaticPeers: Signal<[EnginePeer], NoError>
     if case .stories = category {
-        automaticPeers = context.engine.peers.recentPeers() |> map { recentPeers in
+        automaticPeers = combineLatest(context.engine.peers.recentPeers(), HiddenChatsContext.context(for: context.account).visibility) |> map { recentPeers, visibility in
             guard case let .peers(peers) = recentPeers else {
                 return []
             }
-            return peers.prefix(5).map(EnginePeer.init)
+            return peers.prefix(5).map(EnginePeer.init).filter { visibility.isVisible($0.id) }
         }
     } else {
         automaticPeers = .single([])

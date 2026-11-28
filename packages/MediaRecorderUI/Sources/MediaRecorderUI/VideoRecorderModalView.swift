@@ -29,12 +29,6 @@ public class VideoRecorderModalView: View {
     private var pausedTrimRange: Range<Double>?
     private var pausedVideoRange: Range<Double>?
     private var pausedEndObserver: Any?
-    public override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-
-        // Drawing code here.
-    }
-    
     public init(frame frameRect: NSRect, thumbnail: CGImage?) {
         progressView = RadialProgressView(theme: RadialProgressTheme(backgroundColor: .clear, foregroundColor: theme.colors.accent, icon: nil, iconInset: NSEdgeInsets(), lineWidth: 4), twist: false)
         super.init(frame: frameRect)
@@ -257,7 +251,7 @@ public class VideoRecorderModalView: View {
        
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

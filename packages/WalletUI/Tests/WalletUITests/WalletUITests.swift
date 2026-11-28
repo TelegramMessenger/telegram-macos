@@ -210,6 +210,34 @@ final class WalletUITests: XCTestCase {
         XCTAssertFalse(walletCanSend(state))
     }
 
+    func testRetryAfterFailedSigningRestoreAllowsSendingAgain() {
+        var state = sendState()
+        state.isResolvingSigningAccess = true
+        XCTAssertFalse(walletCanSend(state))
+        let retried = walletSendStateForRestoreRetry(state)
+        XCTAssertFalse(retried.isResolvingSigningAccess)
+        XCTAssertTrue(walletCanSend(retried))
+        XCTAssertEqual(retried.amount, state.amount)
+    }
+
+    func testDismissWhileSendingCancelsInsteadOfAskingToDiscard() {
+        var state = sendState()
+        state.isSending = true
+        XCTAssertEqual(walletSendDismissAction(state, closesWithoutConfirmation: false, hasInput: true), .cancelSendingAndClose)
+        XCTAssertEqual(walletSendDismissAction(state, closesWithoutConfirmation: false, hasInput: false), .cancelSendingAndClose)
+    }
+
+    func testDismissWithInputAsksToDiscard() {
+        XCTAssertEqual(walletSendDismissAction(sendState(), closesWithoutConfirmation: false, hasInput: true), .confirm)
+        XCTAssertEqual(walletSendDismissAction(sendState(), closesWithoutConfirmation: false, hasInput: false), .close)
+    }
+
+    func testCloseAfterRegistrationNeverAsks() {
+        var state = sendState()
+        state.isSending = true
+        XCTAssertEqual(walletSendDismissAction(state, closesWithoutConfirmation: true, hasInput: true), .close)
+    }
+
     func testSendAllIsOnlyForManualExactBalance() {
         var state = sendState()
         state.amount = state.balance!
@@ -416,6 +444,40 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(retry.consumeRemovedPasswordRetry())
         XCTAssertFalse(retry.consumeRemovedPasswordRetry())
         XCTAssertFalse(retry.consumeRemovedPasswordRetry())
+    }
+
+    func testPromptClosedForARemovedPasswordRetryDoesNotReportCancelled() {
+        let handle = WalletAuthorizedOperationHandle()
+        let prompt = handle.beginPrompt()
+        handle.finished = true
+        handle.releasePrompt(prompt)
+        handle.finished = false
+        XCTAssertFalse(handle.promptDisappeared(prompt))
+        XCTAssertFalse(handle.finished)
+    }
+
+    func testClosingThePromptReportsCancelledOnce() {
+        let handle = WalletAuthorizedOperationHandle()
+        let prompt = handle.beginPrompt()
+        XCTAssertTrue(handle.promptDisappeared(prompt))
+        XCTAssertTrue(handle.finished)
+        XCTAssertFalse(handle.promptDisappeared(prompt))
+    }
+
+    func testClosingThePromptAfterTheOperationFinishedReportsNothing() {
+        let handle = WalletAuthorizedOperationHandle()
+        let prompt = handle.beginPrompt()
+        handle.finished = true
+        XCTAssertFalse(handle.promptDisappeared(prompt))
+    }
+
+    func testOnlyTheCurrentPromptCanCancel() {
+        let handle = WalletAuthorizedOperationHandle()
+        let first = handle.beginPrompt()
+        handle.releasePrompt(first)
+        let second = handle.beginPrompt()
+        XCTAssertFalse(handle.promptDisappeared(first))
+        XCTAssertTrue(handle.promptDisappeared(second))
     }
 
     func testAuthorizationDisposalStopsRequestBeforeQueuedPromptDismissal() {

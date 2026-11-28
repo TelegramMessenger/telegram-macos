@@ -9,7 +9,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["dialogMuteImage"] }) {
           return image
       } else {
-          let image = _dialogMuteImage()
+          let image = TelegramIconsDisplay.prepare(_dialogMuteImage())
           _ = cached.modify { current in
               var current = current
               current["dialogMuteImage"] = image
@@ -22,7 +22,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["dialogMuteImageSelected"] }) {
           return image
       } else {
-          let image = _dialogMuteImageSelected()
+          let image = TelegramIconsDisplay.prepare(_dialogMuteImageSelected())
           _ = cached.modify { current in 
               var current = current
               current["dialogMuteImageSelected"] = image
@@ -35,7 +35,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["outgoingMessageImage"] }) {
           return image
       } else {
-          let image = _outgoingMessageImage()
+          let image = TelegramIconsDisplay.prepare(_outgoingMessageImage())
           _ = cached.modify { current in 
               var current = current
               current["outgoingMessageImage"] = image
@@ -48,7 +48,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["readMessageImage"] }) {
           return image
       } else {
-          let image = _readMessageImage()
+          let image = TelegramIconsDisplay.prepare(_readMessageImage())
           _ = cached.modify { current in 
               var current = current
               current["readMessageImage"] = image
@@ -61,7 +61,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["outgoingMessageImageSelected"] }) {
           return image
       } else {
-          let image = _outgoingMessageImageSelected()
+          let image = TelegramIconsDisplay.prepare(_outgoingMessageImageSelected())
           _ = cached.modify { current in 
               var current = current
               current["outgoingMessageImageSelected"] = image
@@ -74,7 +74,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["readMessageImageSelected"] }) {
           return image
       } else {
-          let image = _readMessageImageSelected()
+          let image = TelegramIconsDisplay.prepare(_readMessageImageSelected())
           _ = cached.modify { current in 
               var current = current
               current["readMessageImageSelected"] = image
@@ -87,7 +87,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["sendingImage"] }) {
           return image
       } else {
-          let image = _sendingImage()
+          let image = TelegramIconsDisplay.prepare(_sendingImage())
           _ = cached.modify { current in 
               var current = current
               current["sendingImage"] = image
@@ -100,7 +100,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["sendingImageSelected"] }) {
           return image
       } else {
-          let image = _sendingImageSelected()
+          let image = TelegramIconsDisplay.prepare(_sendingImageSelected())
           _ = cached.modify { current in 
               var current = current
               current["sendingImageSelected"] = image
@@ -113,7 +113,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["secretImage"] }) {
           return image
       } else {
-          let image = _secretImage()
+          let image = TelegramIconsDisplay.prepare(_secretImage())
           _ = cached.modify { current in 
               var current = current
               current["secretImage"] = image
@@ -126,7 +126,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["secretImageSelected"] }) {
           return image
       } else {
-          let image = _secretImageSelected()
+          let image = TelegramIconsDisplay.prepare(_secretImageSelected())
           _ = cached.modify { current in 
               var current = current
               current["secretImageSelected"] = image
@@ -139,7 +139,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["pinnedImage"] }) {
           return image
       } else {
-          let image = _pinnedImage()
+          let image = TelegramIconsDisplay.prepare(_pinnedImage())
           _ = cached.modify { current in 
               var current = current
               current["pinnedImage"] = image
@@ -152,7 +152,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["pinnedImageSelected"] }) {
           return image
       } else {
-          let image = _pinnedImageSelected()
+          let image = TelegramIconsDisplay.prepare(_pinnedImageSelected())
           _ = cached.modify { current in 
               var current = current
               current["pinnedImageSelected"] = image
@@ -165,7 +165,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["verifiedImage"] }) {
           return image
       } else {
-          let image = _verifiedImage()
+          let image = TelegramIconsDisplay.prepare(_verifiedImage())
           _ = cached.modify { current in 
               var current = current
               current["verifiedImage"] = image
@@ -178,7 +178,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["verifiedImageSelected"] }) {
           return image
       } else {
-          let image = _verifiedImageSelected()
+          let image = TelegramIconsDisplay.prepare(_verifiedImageSelected())
           _ = cached.modify { current in 
               var current = current
               current["verifiedImageSelected"] = image
@@ -191,7 +191,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["errorImage"] }) {
           return image
       } else {
-          let image = _errorImage()
+          let image = TelegramIconsDisplay.prepare(_errorImage())
           _ = cached.modify { current in 
               var current = current
               current["errorImage"] = image
@@ -204,7 +204,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["errorImageSelected"] }) {
           return image
       } else {
-          let image = _errorImageSelected()
+          let image = TelegramIconsDisplay.prepare(_errorImageSelected())
           _ = cached.modify { current in 
               var current = current
               current["errorImageSelected"] = image
@@ -217,7 +217,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSearch"] }) {
           return image
       } else {
-          let image = _chatSearch()
+          let image = TelegramIconsDisplay.prepare(_chatSearch())
           _ = cached.modify { current in 
               var current = current
               current["chatSearch"] = image
@@ -230,7 +230,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSearchActive"] }) {
           return image
       } else {
-          let image = _chatSearchActive()
+          let image = TelegramIconsDisplay.prepare(_chatSearchActive())
           _ = cached.modify { current in 
               var current = current
               current["chatSearchActive"] = image
@@ -243,7 +243,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatCall"] }) {
           return image
       } else {
-          let image = _chatCall()
+          let image = TelegramIconsDisplay.prepare(_chatCall())
           _ = cached.modify { current in 
               var current = current
               current["chatCall"] = image
@@ -256,7 +256,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatCallActive"] }) {
           return image
       } else {
-          let image = _chatCallActive()
+          let image = TelegramIconsDisplay.prepare(_chatCallActive())
           _ = cached.modify { current in 
               var current = current
               current["chatCallActive"] = image
@@ -269,7 +269,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatActions"] }) {
           return image
       } else {
-          let image = _chatActions()
+          let image = TelegramIconsDisplay.prepare(_chatActions())
           _ = cached.modify { current in 
               var current = current
               current["chatActions"] = image
@@ -282,7 +282,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatFailedCall_incoming"] }) {
           return image
       } else {
-          let image = _chatFailedCall_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatFailedCall_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatFailedCall_incoming"] = image
@@ -295,7 +295,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatFailedCall_outgoing"] }) {
           return image
       } else {
-          let image = _chatFailedCall_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatFailedCall_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatFailedCall_outgoing"] = image
@@ -308,7 +308,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatCall_incoming"] }) {
           return image
       } else {
-          let image = _chatCall_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatCall_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatCall_incoming"] = image
@@ -321,7 +321,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatCall_outgoing"] }) {
           return image
       } else {
-          let image = _chatCall_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatCall_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatCall_outgoing"] = image
@@ -334,7 +334,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatFailedCallBubble_incoming"] }) {
           return image
       } else {
-          let image = _chatFailedCallBubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatFailedCallBubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatFailedCallBubble_incoming"] = image
@@ -347,7 +347,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatFailedCallBubble_outgoing"] }) {
           return image
       } else {
-          let image = _chatFailedCallBubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatFailedCallBubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatFailedCallBubble_outgoing"] = image
@@ -360,7 +360,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatCallBubble_incoming"] }) {
           return image
       } else {
-          let image = _chatCallBubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatCallBubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatCallBubble_incoming"] = image
@@ -373,7 +373,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatCallBubble_outgoing"] }) {
           return image
       } else {
-          let image = _chatCallBubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatCallBubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatCallBubble_outgoing"] = image
@@ -386,7 +386,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatFallbackCall"] }) {
           return image
       } else {
-          let image = _chatFallbackCall()
+          let image = TelegramIconsDisplay.prepare(_chatFallbackCall())
           _ = cached.modify { current in 
               var current = current
               current["chatFallbackCall"] = image
@@ -399,7 +399,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatFallbackCallBubble_incoming"] }) {
           return image
       } else {
-          let image = _chatFallbackCallBubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatFallbackCallBubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatFallbackCallBubble_incoming"] = image
@@ -412,7 +412,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatFallbackCallBubble_outgoing"] }) {
           return image
       } else {
-          let image = _chatFallbackCallBubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatFallbackCallBubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatFallbackCallBubble_outgoing"] = image
@@ -425,7 +425,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatFallbackVideoCall"] }) {
           return image
       } else {
-          let image = _chatFallbackVideoCall()
+          let image = TelegramIconsDisplay.prepare(_chatFallbackVideoCall())
           _ = cached.modify { current in 
               var current = current
               current["chatFallbackVideoCall"] = image
@@ -438,7 +438,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatFallbackVideoCallBubble_incoming"] }) {
           return image
       } else {
-          let image = _chatFallbackVideoCallBubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatFallbackVideoCallBubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatFallbackVideoCallBubble_incoming"] = image
@@ -451,7 +451,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatFallbackVideoCallBubble_outgoing"] }) {
           return image
       } else {
-          let image = _chatFallbackVideoCallBubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatFallbackVideoCallBubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatFallbackVideoCallBubble_outgoing"] = image
@@ -464,7 +464,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatToggleSelected"] }) {
           return image
       } else {
-          let image = _chatToggleSelected()
+          let image = TelegramIconsDisplay.prepare(_chatToggleSelected())
           _ = cached.modify { current in 
               var current = current
               current["chatToggleSelected"] = image
@@ -477,7 +477,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatToggleUnselected"] }) {
           return image
       } else {
-          let image = _chatToggleUnselected()
+          let image = TelegramIconsDisplay.prepare(_chatToggleUnselected())
           _ = cached.modify { current in 
               var current = current
               current["chatToggleUnselected"] = image
@@ -490,7 +490,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatMusicPlay"] }) {
           return image
       } else {
-          let image = _chatMusicPlay()
+          let image = TelegramIconsDisplay.prepare(_chatMusicPlay())
           _ = cached.modify { current in 
               var current = current
               current["chatMusicPlay"] = image
@@ -503,7 +503,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatMusicPlayBubble_incoming"] }) {
           return image
       } else {
-          let image = _chatMusicPlayBubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatMusicPlayBubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatMusicPlayBubble_incoming"] = image
@@ -516,7 +516,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatMusicPlayBubble_outgoing"] }) {
           return image
       } else {
-          let image = _chatMusicPlayBubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatMusicPlayBubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatMusicPlayBubble_outgoing"] = image
@@ -529,7 +529,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatMusicPause"] }) {
           return image
       } else {
-          let image = _chatMusicPause()
+          let image = TelegramIconsDisplay.prepare(_chatMusicPause())
           _ = cached.modify { current in 
               var current = current
               current["chatMusicPause"] = image
@@ -542,7 +542,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatMusicPauseBubble_incoming"] }) {
           return image
       } else {
-          let image = _chatMusicPauseBubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatMusicPauseBubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatMusicPauseBubble_incoming"] = image
@@ -555,7 +555,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatMusicPauseBubble_outgoing"] }) {
           return image
       } else {
-          let image = _chatMusicPauseBubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatMusicPauseBubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatMusicPauseBubble_outgoing"] = image
@@ -568,7 +568,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatGradientBubble_incoming"] }) {
           return image
       } else {
-          let image = _chatGradientBubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatGradientBubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatGradientBubble_incoming"] = image
@@ -581,7 +581,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatGradientBubble_outgoing"] }) {
           return image
       } else {
-          let image = _chatGradientBubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatGradientBubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatGradientBubble_outgoing"] = image
@@ -594,7 +594,7 @@ public final class TelegramIconsTheme {
       if let image = cachedWithInset.with({ $0["chatBubble_none_incoming_withInset"] }) {
           return image
       } else {
-          let image = _chatBubble_none_incoming_withInset()
+          let image = TelegramIconsDisplay.prepare(_chatBubble_none_incoming_withInset())
           _ = cachedWithInset.modify { current in 
               var current = current
               current["chatBubble_none_incoming_withInset"] = image
@@ -607,7 +607,7 @@ public final class TelegramIconsTheme {
       if let image = cachedWithInset.with({ $0["chatBubble_none_outgoing_withInset"] }) {
           return image
       } else {
-          let image = _chatBubble_none_outgoing_withInset()
+          let image = TelegramIconsDisplay.prepare(_chatBubble_none_outgoing_withInset())
           _ = cachedWithInset.modify { current in 
               var current = current
               current["chatBubble_none_outgoing_withInset"] = image
@@ -620,7 +620,7 @@ public final class TelegramIconsTheme {
       if let image = cachedWithInset.with({ $0["chatBubbleBorder_none_incoming_withInset"] }) {
           return image
       } else {
-          let image = _chatBubbleBorder_none_incoming_withInset()
+          let image = TelegramIconsDisplay.prepare(_chatBubbleBorder_none_incoming_withInset())
           _ = cachedWithInset.modify { current in 
               var current = current
               current["chatBubbleBorder_none_incoming_withInset"] = image
@@ -633,7 +633,7 @@ public final class TelegramIconsTheme {
       if let image = cachedWithInset.with({ $0["chatBubbleBorder_none_outgoing_withInset"] }) {
           return image
       } else {
-          let image = _chatBubbleBorder_none_outgoing_withInset()
+          let image = TelegramIconsDisplay.prepare(_chatBubbleBorder_none_outgoing_withInset())
           _ = cachedWithInset.modify { current in 
               var current = current
               current["chatBubbleBorder_none_outgoing_withInset"] = image
@@ -646,7 +646,7 @@ public final class TelegramIconsTheme {
       if let image = cachedWithInset.with({ $0["chatBubble_both_incoming_withInset"] }) {
           return image
       } else {
-          let image = _chatBubble_both_incoming_withInset()
+          let image = TelegramIconsDisplay.prepare(_chatBubble_both_incoming_withInset())
           _ = cachedWithInset.modify { current in 
               var current = current
               current["chatBubble_both_incoming_withInset"] = image
@@ -659,7 +659,7 @@ public final class TelegramIconsTheme {
       if let image = cachedWithInset.with({ $0["chatBubble_both_outgoing_withInset"] }) {
           return image
       } else {
-          let image = _chatBubble_both_outgoing_withInset()
+          let image = TelegramIconsDisplay.prepare(_chatBubble_both_outgoing_withInset())
           _ = cachedWithInset.modify { current in 
               var current = current
               current["chatBubble_both_outgoing_withInset"] = image
@@ -672,7 +672,7 @@ public final class TelegramIconsTheme {
       if let image = cachedWithInset.with({ $0["chatBubbleBorder_both_incoming_withInset"] }) {
           return image
       } else {
-          let image = _chatBubbleBorder_both_incoming_withInset()
+          let image = TelegramIconsDisplay.prepare(_chatBubbleBorder_both_incoming_withInset())
           _ = cachedWithInset.modify { current in 
               var current = current
               current["chatBubbleBorder_both_incoming_withInset"] = image
@@ -685,7 +685,7 @@ public final class TelegramIconsTheme {
       if let image = cachedWithInset.with({ $0["chatBubbleBorder_both_outgoing_withInset"] }) {
           return image
       } else {
-          let image = _chatBubbleBorder_both_outgoing_withInset()
+          let image = TelegramIconsDisplay.prepare(_chatBubbleBorder_both_outgoing_withInset())
           _ = cachedWithInset.modify { current in 
               var current = current
               current["chatBubbleBorder_both_outgoing_withInset"] = image
@@ -698,7 +698,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["composeNewChat"] }) {
           return image
       } else {
-          let image = _composeNewChat()
+          let image = TelegramIconsDisplay.prepare(_composeNewChat())
           _ = cached.modify { current in 
               var current = current
               current["composeNewChat"] = image
@@ -711,7 +711,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["composeNewChatActive"] }) {
           return image
       } else {
-          let image = _composeNewChatActive()
+          let image = TelegramIconsDisplay.prepare(_composeNewChatActive())
           _ = cached.modify { current in 
               var current = current
               current["composeNewChatActive"] = image
@@ -724,7 +724,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["composeNewGroup"] }) {
           return image
       } else {
-          let image = _composeNewGroup()
+          let image = TelegramIconsDisplay.prepare(_composeNewGroup())
           _ = cached.modify { current in 
               var current = current
               current["composeNewGroup"] = image
@@ -737,7 +737,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["composeNewSecretChat"] }) {
           return image
       } else {
-          let image = _composeNewSecretChat()
+          let image = TelegramIconsDisplay.prepare(_composeNewSecretChat())
           _ = cached.modify { current in 
               var current = current
               current["composeNewSecretChat"] = image
@@ -750,7 +750,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["composeNewChannel"] }) {
           return image
       } else {
-          let image = _composeNewChannel()
+          let image = TelegramIconsDisplay.prepare(_composeNewChannel())
           _ = cached.modify { current in 
               var current = current
               current["composeNewChannel"] = image
@@ -763,7 +763,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["contactsNewContact"] }) {
           return image
       } else {
-          let image = _contactsNewContact()
+          let image = TelegramIconsDisplay.prepare(_contactsNewContact())
           _ = cached.modify { current in 
               var current = current
               current["contactsNewContact"] = image
@@ -776,7 +776,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatReadMarkInBubble1_incoming"] }) {
           return image
       } else {
-          let image = _chatReadMarkInBubble1_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatReadMarkInBubble1_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatReadMarkInBubble1_incoming"] = image
@@ -789,7 +789,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatReadMarkInBubble2_incoming"] }) {
           return image
       } else {
-          let image = _chatReadMarkInBubble2_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatReadMarkInBubble2_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatReadMarkInBubble2_incoming"] = image
@@ -802,7 +802,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatReadMarkInBubble1_outgoing"] }) {
           return image
       } else {
-          let image = _chatReadMarkInBubble1_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatReadMarkInBubble1_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatReadMarkInBubble1_outgoing"] = image
@@ -815,7 +815,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatReadMarkInBubble2_outgoing"] }) {
           return image
       } else {
-          let image = _chatReadMarkInBubble2_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatReadMarkInBubble2_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatReadMarkInBubble2_outgoing"] = image
@@ -828,7 +828,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatReadMarkOutBubble1"] }) {
           return image
       } else {
-          let image = _chatReadMarkOutBubble1()
+          let image = TelegramIconsDisplay.prepare(_chatReadMarkOutBubble1())
           _ = cached.modify { current in 
               var current = current
               current["chatReadMarkOutBubble1"] = image
@@ -841,7 +841,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatReadMarkOutBubble2"] }) {
           return image
       } else {
-          let image = _chatReadMarkOutBubble2()
+          let image = TelegramIconsDisplay.prepare(_chatReadMarkOutBubble2())
           _ = cached.modify { current in 
               var current = current
               current["chatReadMarkOutBubble2"] = image
@@ -854,7 +854,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatReadMarkOverlayBubble1"] }) {
           return image
       } else {
-          let image = _chatReadMarkOverlayBubble1()
+          let image = TelegramIconsDisplay.prepare(_chatReadMarkOverlayBubble1())
           _ = cached.modify { current in 
               var current = current
               current["chatReadMarkOverlayBubble1"] = image
@@ -867,7 +867,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatReadMarkOverlayBubble2"] }) {
           return image
       } else {
-          let image = _chatReadMarkOverlayBubble2()
+          let image = TelegramIconsDisplay.prepare(_chatReadMarkOverlayBubble2())
           _ = cached.modify { current in 
               var current = current
               current["chatReadMarkOverlayBubble2"] = image
@@ -880,7 +880,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["sentFailed"] }) {
           return image
       } else {
-          let image = _sentFailed()
+          let image = TelegramIconsDisplay.prepare(_sentFailed())
           _ = cached.modify { current in 
               var current = current
               current["sentFailed"] = image
@@ -893,7 +893,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatChannelViewsInBubble_incoming"] }) {
           return image
       } else {
-          let image = _chatChannelViewsInBubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatChannelViewsInBubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatChannelViewsInBubble_incoming"] = image
@@ -906,7 +906,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatChannelViewsInBubble_outgoing"] }) {
           return image
       } else {
-          let image = _chatChannelViewsInBubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatChannelViewsInBubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatChannelViewsInBubble_outgoing"] = image
@@ -919,7 +919,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatChannelViewsOutBubble"] }) {
           return image
       } else {
-          let image = _chatChannelViewsOutBubble()
+          let image = TelegramIconsDisplay.prepare(_chatChannelViewsOutBubble())
           _ = cached.modify { current in 
               var current = current
               current["chatChannelViewsOutBubble"] = image
@@ -932,7 +932,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatChannelViewsOverlayBubble"] }) {
           return image
       } else {
-          let image = _chatChannelViewsOverlayBubble()
+          let image = TelegramIconsDisplay.prepare(_chatChannelViewsOverlayBubble())
           _ = cached.modify { current in 
               var current = current
               current["chatChannelViewsOverlayBubble"] = image
@@ -945,7 +945,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatPaidMessageInBubble_incoming"] }) {
           return image
       } else {
-          let image = _chatPaidMessageInBubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatPaidMessageInBubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatPaidMessageInBubble_incoming"] = image
@@ -958,7 +958,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatPaidMessageInBubble_outgoing"] }) {
           return image
       } else {
-          let image = _chatPaidMessageInBubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatPaidMessageInBubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatPaidMessageInBubble_outgoing"] = image
@@ -971,7 +971,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatPaidMessageOutBubble"] }) {
           return image
       } else {
-          let image = _chatPaidMessageOutBubble()
+          let image = TelegramIconsDisplay.prepare(_chatPaidMessageOutBubble())
           _ = cached.modify { current in 
               var current = current
               current["chatPaidMessageOutBubble"] = image
@@ -984,7 +984,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatPaidMessageOverlayBubble"] }) {
           return image
       } else {
-          let image = _chatPaidMessageOverlayBubble()
+          let image = TelegramIconsDisplay.prepare(_chatPaidMessageOverlayBubble())
           _ = cached.modify { current in 
               var current = current
               current["chatPaidMessageOverlayBubble"] = image
@@ -997,7 +997,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatDiceStakeInBubble_incoming"] }) {
           return image
       } else {
-          let image = _chatDiceStakeInBubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatDiceStakeInBubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatDiceStakeInBubble_incoming"] = image
@@ -1010,7 +1010,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatDiceStakeInBubble_outgoing"] }) {
           return image
       } else {
-          let image = _chatDiceStakeInBubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatDiceStakeInBubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatDiceStakeInBubble_outgoing"] = image
@@ -1023,7 +1023,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatDiceStakeOutBubble"] }) {
           return image
       } else {
-          let image = _chatDiceStakeOutBubble()
+          let image = TelegramIconsDisplay.prepare(_chatDiceStakeOutBubble())
           _ = cached.modify { current in 
               var current = current
               current["chatDiceStakeOutBubble"] = image
@@ -1036,7 +1036,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatDiceStakeOverlayBubble"] }) {
           return image
       } else {
-          let image = _chatDiceStakeOverlayBubble()
+          let image = TelegramIconsDisplay.prepare(_chatDiceStakeOverlayBubble())
           _ = cached.modify { current in 
               var current = current
               current["chatDiceStakeOverlayBubble"] = image
@@ -1049,7 +1049,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatNavigationBack"] }) {
           return image
       } else {
-          let image = _chatNavigationBack()
+          let image = TelegramIconsDisplay.prepare(_chatNavigationBack())
           _ = cached.modify { current in 
               var current = current
               current["chatNavigationBack"] = image
@@ -1062,7 +1062,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerInfoAddMember"] }) {
           return image
       } else {
-          let image = _peerInfoAddMember()
+          let image = TelegramIconsDisplay.prepare(_peerInfoAddMember())
           _ = cached.modify { current in 
               var current = current
               current["peerInfoAddMember"] = image
@@ -1075,7 +1075,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSearchUp"] }) {
           return image
       } else {
-          let image = _chatSearchUp()
+          let image = TelegramIconsDisplay.prepare(_chatSearchUp())
           _ = cached.modify { current in 
               var current = current
               current["chatSearchUp"] = image
@@ -1088,7 +1088,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSearchUpDisabled"] }) {
           return image
       } else {
-          let image = _chatSearchUpDisabled()
+          let image = TelegramIconsDisplay.prepare(_chatSearchUpDisabled())
           _ = cached.modify { current in 
               var current = current
               current["chatSearchUpDisabled"] = image
@@ -1101,7 +1101,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSearchDown"] }) {
           return image
       } else {
-          let image = _chatSearchDown()
+          let image = TelegramIconsDisplay.prepare(_chatSearchDown())
           _ = cached.modify { current in 
               var current = current
               current["chatSearchDown"] = image
@@ -1114,7 +1114,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSearchDownDisabled"] }) {
           return image
       } else {
-          let image = _chatSearchDownDisabled()
+          let image = TelegramIconsDisplay.prepare(_chatSearchDownDisabled())
           _ = cached.modify { current in 
               var current = current
               current["chatSearchDownDisabled"] = image
@@ -1127,7 +1127,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSearchCalendar"] }) {
           return image
       } else {
-          let image = _chatSearchCalendar()
+          let image = TelegramIconsDisplay.prepare(_chatSearchCalendar())
           _ = cached.modify { current in 
               var current = current
               current["chatSearchCalendar"] = image
@@ -1140,7 +1140,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["dismissAccessory"] }) {
           return image
       } else {
-          let image = _dismissAccessory()
+          let image = TelegramIconsDisplay.prepare(_dismissAccessory())
           _ = cached.modify { current in 
               var current = current
               current["dismissAccessory"] = image
@@ -1153,7 +1153,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatScrollUp"] }) {
           return image
       } else {
-          let image = _chatScrollUp()
+          let image = TelegramIconsDisplay.prepare(_chatScrollUp())
           _ = cached.modify { current in 
               var current = current
               current["chatScrollUp"] = image
@@ -1166,7 +1166,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatScrollUpActive"] }) {
           return image
       } else {
-          let image = _chatScrollUpActive()
+          let image = TelegramIconsDisplay.prepare(_chatScrollUpActive())
           _ = cached.modify { current in 
               var current = current
               current["chatScrollUpActive"] = image
@@ -1179,7 +1179,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatScrollDown"] }) {
           return image
       } else {
-          let image = _chatScrollDown()
+          let image = TelegramIconsDisplay.prepare(_chatScrollDown())
           _ = cached.modify { current in 
               var current = current
               current["chatScrollDown"] = image
@@ -1192,7 +1192,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatScrollDownActive"] }) {
           return image
       } else {
-          let image = _chatScrollDownActive()
+          let image = TelegramIconsDisplay.prepare(_chatScrollDownActive())
           _ = cached.modify { current in 
               var current = current
               current["chatScrollDownActive"] = image
@@ -1205,7 +1205,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSendMessage"] }) {
           return image
       } else {
-          let image = _chatSendMessage()
+          let image = TelegramIconsDisplay.prepare(_chatSendMessage())
           _ = cached.modify { current in 
               var current = current
               current["chatSendMessage"] = image
@@ -1218,7 +1218,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSaveEditedMessage"] }) {
           return image
       } else {
-          let image = _chatSaveEditedMessage()
+          let image = TelegramIconsDisplay.prepare(_chatSaveEditedMessage())
           _ = cached.modify { current in 
               var current = current
               current["chatSaveEditedMessage"] = image
@@ -1231,7 +1231,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatRecordVoice"] }) {
           return image
       } else {
-          let image = _chatRecordVoice()
+          let image = TelegramIconsDisplay.prepare(_chatRecordVoice())
           _ = cached.modify { current in 
               var current = current
               current["chatRecordVoice"] = image
@@ -1244,7 +1244,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatEntertainment"] }) {
           return image
       } else {
-          let image = _chatEntertainment()
+          let image = TelegramIconsDisplay.prepare(_chatEntertainment())
           _ = cached.modify { current in 
               var current = current
               current["chatEntertainment"] = image
@@ -1257,7 +1257,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatInlineDismiss"] }) {
           return image
       } else {
-          let image = _chatInlineDismiss()
+          let image = TelegramIconsDisplay.prepare(_chatInlineDismiss())
           _ = cached.modify { current in 
               var current = current
               current["chatInlineDismiss"] = image
@@ -1270,7 +1270,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatActiveReplyMarkup"] }) {
           return image
       } else {
-          let image = _chatActiveReplyMarkup()
+          let image = TelegramIconsDisplay.prepare(_chatActiveReplyMarkup())
           _ = cached.modify { current in 
               var current = current
               current["chatActiveReplyMarkup"] = image
@@ -1283,7 +1283,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatDisabledReplyMarkup"] }) {
           return image
       } else {
-          let image = _chatDisabledReplyMarkup()
+          let image = TelegramIconsDisplay.prepare(_chatDisabledReplyMarkup())
           _ = cached.modify { current in 
               var current = current
               current["chatDisabledReplyMarkup"] = image
@@ -1296,7 +1296,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSecretTimer"] }) {
           return image
       } else {
-          let image = _chatSecretTimer()
+          let image = TelegramIconsDisplay.prepare(_chatSecretTimer())
           _ = cached.modify { current in 
               var current = current
               current["chatSecretTimer"] = image
@@ -1309,7 +1309,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatForwardMessagesActive"] }) {
           return image
       } else {
-          let image = _chatForwardMessagesActive()
+          let image = TelegramIconsDisplay.prepare(_chatForwardMessagesActive())
           _ = cached.modify { current in 
               var current = current
               current["chatForwardMessagesActive"] = image
@@ -1322,7 +1322,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatForwardMessagesInactive"] }) {
           return image
       } else {
-          let image = _chatForwardMessagesInactive()
+          let image = TelegramIconsDisplay.prepare(_chatForwardMessagesInactive())
           _ = cached.modify { current in 
               var current = current
               current["chatForwardMessagesInactive"] = image
@@ -1335,7 +1335,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatDeleteMessagesActive"] }) {
           return image
       } else {
-          let image = _chatDeleteMessagesActive()
+          let image = TelegramIconsDisplay.prepare(_chatDeleteMessagesActive())
           _ = cached.modify { current in 
               var current = current
               current["chatDeleteMessagesActive"] = image
@@ -1348,7 +1348,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatDeleteMessagesInactive"] }) {
           return image
       } else {
-          let image = _chatDeleteMessagesInactive()
+          let image = TelegramIconsDisplay.prepare(_chatDeleteMessagesInactive())
           _ = cached.modify { current in 
               var current = current
               current["chatDeleteMessagesInactive"] = image
@@ -1361,7 +1361,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["generalNext"] }) {
           return image
       } else {
-          let image = _generalNext()
+          let image = TelegramIconsDisplay.prepare(_generalNext())
           _ = cached.modify { current in 
               var current = current
               current["generalNext"] = image
@@ -1374,7 +1374,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["generalNextActive"] }) {
           return image
       } else {
-          let image = _generalNextActive()
+          let image = TelegramIconsDisplay.prepare(_generalNextActive())
           _ = cached.modify { current in 
               var current = current
               current["generalNextActive"] = image
@@ -1387,7 +1387,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["generalSelect"] }) {
           return image
       } else {
-          let image = _generalSelect()
+          let image = TelegramIconsDisplay.prepare(_generalSelect())
           _ = cached.modify { current in 
               var current = current
               current["generalSelect"] = image
@@ -1400,7 +1400,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatVoiceRecording"] }) {
           return image
       } else {
-          let image = _chatVoiceRecording()
+          let image = TelegramIconsDisplay.prepare(_chatVoiceRecording())
           _ = cached.modify { current in 
               var current = current
               current["chatVoiceRecording"] = image
@@ -1413,7 +1413,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatVideoRecording"] }) {
           return image
       } else {
-          let image = _chatVideoRecording()
+          let image = TelegramIconsDisplay.prepare(_chatVideoRecording())
           _ = cached.modify { current in 
               var current = current
               current["chatVideoRecording"] = image
@@ -1426,7 +1426,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatRecord"] }) {
           return image
       } else {
-          let image = _chatRecord()
+          let image = TelegramIconsDisplay.prepare(_chatRecord())
           _ = cached.modify { current in 
               var current = current
               current["chatRecord"] = image
@@ -1439,7 +1439,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["deleteItem"] }) {
           return image
       } else {
-          let image = _deleteItem()
+          let image = TelegramIconsDisplay.prepare(_deleteItem())
           _ = cached.modify { current in 
               var current = current
               current["deleteItem"] = image
@@ -1452,7 +1452,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["deleteItemDisabled"] }) {
           return image
       } else {
-          let image = _deleteItemDisabled()
+          let image = TelegramIconsDisplay.prepare(_deleteItemDisabled())
           _ = cached.modify { current in 
               var current = current
               current["deleteItemDisabled"] = image
@@ -1465,7 +1465,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatAttach"] }) {
           return image
       } else {
-          let image = _chatAttach()
+          let image = TelegramIconsDisplay.prepare(_chatAttach())
           _ = cached.modify { current in 
               var current = current
               current["chatAttach"] = image
@@ -1478,7 +1478,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatAttachFile"] }) {
           return image
       } else {
-          let image = _chatAttachFile()
+          let image = TelegramIconsDisplay.prepare(_chatAttachFile())
           _ = cached.modify { current in 
               var current = current
               current["chatAttachFile"] = image
@@ -1491,7 +1491,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatAttachPhoto"] }) {
           return image
       } else {
-          let image = _chatAttachPhoto()
+          let image = TelegramIconsDisplay.prepare(_chatAttachPhoto())
           _ = cached.modify { current in 
               var current = current
               current["chatAttachPhoto"] = image
@@ -1504,7 +1504,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatAttachCamera"] }) {
           return image
       } else {
-          let image = _chatAttachCamera()
+          let image = TelegramIconsDisplay.prepare(_chatAttachCamera())
           _ = cached.modify { current in 
               var current = current
               current["chatAttachCamera"] = image
@@ -1517,7 +1517,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatAttachLocation"] }) {
           return image
       } else {
-          let image = _chatAttachLocation()
+          let image = TelegramIconsDisplay.prepare(_chatAttachLocation())
           _ = cached.modify { current in 
               var current = current
               current["chatAttachLocation"] = image
@@ -1530,7 +1530,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatAttachPoll"] }) {
           return image
       } else {
-          let image = _chatAttachPoll()
+          let image = TelegramIconsDisplay.prepare(_chatAttachPoll())
           _ = cached.modify { current in 
               var current = current
               current["chatAttachPoll"] = image
@@ -1543,7 +1543,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["mediaEmptyShared"] }) {
           return image
       } else {
-          let image = _mediaEmptyShared()
+          let image = TelegramIconsDisplay.prepare(_mediaEmptyShared())
           _ = cached.modify { current in 
               var current = current
               current["mediaEmptyShared"] = image
@@ -1556,7 +1556,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["mediaEmptyFiles"] }) {
           return image
       } else {
-          let image = _mediaEmptyFiles()
+          let image = TelegramIconsDisplay.prepare(_mediaEmptyFiles())
           _ = cached.modify { current in 
               var current = current
               current["mediaEmptyFiles"] = image
@@ -1569,7 +1569,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["mediaEmptyMusic"] }) {
           return image
       } else {
-          let image = _mediaEmptyMusic()
+          let image = TelegramIconsDisplay.prepare(_mediaEmptyMusic())
           _ = cached.modify { current in 
               var current = current
               current["mediaEmptyMusic"] = image
@@ -1582,7 +1582,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["mediaEmptyLinks"] }) {
           return image
       } else {
-          let image = _mediaEmptyLinks()
+          let image = TelegramIconsDisplay.prepare(_mediaEmptyLinks())
           _ = cached.modify { current in 
               var current = current
               current["mediaEmptyLinks"] = image
@@ -1595,7 +1595,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickersAddFeatured"] }) {
           return image
       } else {
-          let image = _stickersAddFeatured()
+          let image = TelegramIconsDisplay.prepare(_stickersAddFeatured())
           _ = cached.modify { current in 
               var current = current
               current["stickersAddFeatured"] = image
@@ -1608,7 +1608,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickersAddedFeatured"] }) {
           return image
       } else {
-          let image = _stickersAddedFeatured()
+          let image = TelegramIconsDisplay.prepare(_stickersAddedFeatured())
           _ = cached.modify { current in 
               var current = current
               current["stickersAddedFeatured"] = image
@@ -1621,7 +1621,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickersRemove"] }) {
           return image
       } else {
-          let image = _stickersRemove()
+          let image = TelegramIconsDisplay.prepare(_stickersRemove())
           _ = cached.modify { current in 
               var current = current
               current["stickersRemove"] = image
@@ -1634,7 +1634,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerMediaDownloadFileStart"] }) {
           return image
       } else {
-          let image = _peerMediaDownloadFileStart()
+          let image = TelegramIconsDisplay.prepare(_peerMediaDownloadFileStart())
           _ = cached.modify { current in 
               var current = current
               current["peerMediaDownloadFileStart"] = image
@@ -1647,7 +1647,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerMediaDownloadFilePause"] }) {
           return image
       } else {
-          let image = _peerMediaDownloadFilePause()
+          let image = TelegramIconsDisplay.prepare(_peerMediaDownloadFilePause())
           _ = cached.modify { current in 
               var current = current
               current["peerMediaDownloadFilePause"] = image
@@ -1660,7 +1660,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickersShare"] }) {
           return image
       } else {
-          let image = _stickersShare()
+          let image = TelegramIconsDisplay.prepare(_stickersShare())
           _ = cached.modify { current in 
               var current = current
               current["stickersShare"] = image
@@ -1673,7 +1673,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiRecentTab"] }) {
           return image
       } else {
-          let image = _emojiRecentTab()
+          let image = TelegramIconsDisplay.prepare(_emojiRecentTab())
           _ = cached.modify { current in 
               var current = current
               current["emojiRecentTab"] = image
@@ -1686,7 +1686,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiSmileTab"] }) {
           return image
       } else {
-          let image = _emojiSmileTab()
+          let image = TelegramIconsDisplay.prepare(_emojiSmileTab())
           _ = cached.modify { current in 
               var current = current
               current["emojiSmileTab"] = image
@@ -1699,7 +1699,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiNatureTab"] }) {
           return image
       } else {
-          let image = _emojiNatureTab()
+          let image = TelegramIconsDisplay.prepare(_emojiNatureTab())
           _ = cached.modify { current in 
               var current = current
               current["emojiNatureTab"] = image
@@ -1712,7 +1712,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiFoodTab"] }) {
           return image
       } else {
-          let image = _emojiFoodTab()
+          let image = TelegramIconsDisplay.prepare(_emojiFoodTab())
           _ = cached.modify { current in 
               var current = current
               current["emojiFoodTab"] = image
@@ -1725,7 +1725,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiSportTab"] }) {
           return image
       } else {
-          let image = _emojiSportTab()
+          let image = TelegramIconsDisplay.prepare(_emojiSportTab())
           _ = cached.modify { current in 
               var current = current
               current["emojiSportTab"] = image
@@ -1738,7 +1738,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiCarTab"] }) {
           return image
       } else {
-          let image = _emojiCarTab()
+          let image = TelegramIconsDisplay.prepare(_emojiCarTab())
           _ = cached.modify { current in 
               var current = current
               current["emojiCarTab"] = image
@@ -1751,7 +1751,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiObjectsTab"] }) {
           return image
       } else {
-          let image = _emojiObjectsTab()
+          let image = TelegramIconsDisplay.prepare(_emojiObjectsTab())
           _ = cached.modify { current in 
               var current = current
               current["emojiObjectsTab"] = image
@@ -1764,7 +1764,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiSymbolsTab"] }) {
           return image
       } else {
-          let image = _emojiSymbolsTab()
+          let image = TelegramIconsDisplay.prepare(_emojiSymbolsTab())
           _ = cached.modify { current in 
               var current = current
               current["emojiSymbolsTab"] = image
@@ -1777,7 +1777,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiFlagsTab"] }) {
           return image
       } else {
-          let image = _emojiFlagsTab()
+          let image = TelegramIconsDisplay.prepare(_emojiFlagsTab())
           _ = cached.modify { current in 
               var current = current
               current["emojiFlagsTab"] = image
@@ -1790,7 +1790,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiRecentTabActive"] }) {
           return image
       } else {
-          let image = _emojiRecentTabActive()
+          let image = TelegramIconsDisplay.prepare(_emojiRecentTabActive())
           _ = cached.modify { current in 
               var current = current
               current["emojiRecentTabActive"] = image
@@ -1803,7 +1803,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiSmileTabActive"] }) {
           return image
       } else {
-          let image = _emojiSmileTabActive()
+          let image = TelegramIconsDisplay.prepare(_emojiSmileTabActive())
           _ = cached.modify { current in 
               var current = current
               current["emojiSmileTabActive"] = image
@@ -1816,7 +1816,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiNatureTabActive"] }) {
           return image
       } else {
-          let image = _emojiNatureTabActive()
+          let image = TelegramIconsDisplay.prepare(_emojiNatureTabActive())
           _ = cached.modify { current in 
               var current = current
               current["emojiNatureTabActive"] = image
@@ -1829,7 +1829,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiFoodTabActive"] }) {
           return image
       } else {
-          let image = _emojiFoodTabActive()
+          let image = TelegramIconsDisplay.prepare(_emojiFoodTabActive())
           _ = cached.modify { current in 
               var current = current
               current["emojiFoodTabActive"] = image
@@ -1842,7 +1842,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiSportTabActive"] }) {
           return image
       } else {
-          let image = _emojiSportTabActive()
+          let image = TelegramIconsDisplay.prepare(_emojiSportTabActive())
           _ = cached.modify { current in 
               var current = current
               current["emojiSportTabActive"] = image
@@ -1855,7 +1855,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiCarTabActive"] }) {
           return image
       } else {
-          let image = _emojiCarTabActive()
+          let image = TelegramIconsDisplay.prepare(_emojiCarTabActive())
           _ = cached.modify { current in 
               var current = current
               current["emojiCarTabActive"] = image
@@ -1868,7 +1868,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiObjectsTabActive"] }) {
           return image
       } else {
-          let image = _emojiObjectsTabActive()
+          let image = TelegramIconsDisplay.prepare(_emojiObjectsTabActive())
           _ = cached.modify { current in 
               var current = current
               current["emojiObjectsTabActive"] = image
@@ -1881,7 +1881,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiSymbolsTabActive"] }) {
           return image
       } else {
-          let image = _emojiSymbolsTabActive()
+          let image = TelegramIconsDisplay.prepare(_emojiSymbolsTabActive())
           _ = cached.modify { current in 
               var current = current
               current["emojiSymbolsTabActive"] = image
@@ -1894,7 +1894,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emojiFlagsTabActive"] }) {
           return image
       } else {
-          let image = _emojiFlagsTabActive()
+          let image = TelegramIconsDisplay.prepare(_emojiFlagsTabActive())
           _ = cached.modify { current in 
               var current = current
               current["emojiFlagsTabActive"] = image
@@ -1907,7 +1907,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickerBackground"] }) {
           return image
       } else {
-          let image = _stickerBackground()
+          let image = TelegramIconsDisplay.prepare(_stickerBackground())
           _ = cached.modify { current in 
               var current = current
               current["stickerBackground"] = image
@@ -1920,7 +1920,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickerBackgroundActive"] }) {
           return image
       } else {
-          let image = _stickerBackgroundActive()
+          let image = TelegramIconsDisplay.prepare(_stickerBackgroundActive())
           _ = cached.modify { current in 
               var current = current
               current["stickerBackgroundActive"] = image
@@ -1933,7 +1933,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickersTabRecent"] }) {
           return image
       } else {
-          let image = _stickersTabRecent()
+          let image = TelegramIconsDisplay.prepare(_stickersTabRecent())
           _ = cached.modify { current in 
               var current = current
               current["stickersTabRecent"] = image
@@ -1946,7 +1946,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickersTabGIF"] }) {
           return image
       } else {
-          let image = _stickersTabGIF()
+          let image = TelegramIconsDisplay.prepare(_stickersTabGIF())
           _ = cached.modify { current in 
               var current = current
               current["stickersTabGIF"] = image
@@ -1959,7 +1959,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSendingInFrame_incoming"] }) {
           return image
       } else {
-          let image = _chatSendingInFrame_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatSendingInFrame_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatSendingInFrame_incoming"] = image
@@ -1972,7 +1972,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSendingInHour_incoming"] }) {
           return image
       } else {
-          let image = _chatSendingInHour_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatSendingInHour_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatSendingInHour_incoming"] = image
@@ -1985,7 +1985,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSendingInMin_incoming"] }) {
           return image
       } else {
-          let image = _chatSendingInMin_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatSendingInMin_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatSendingInMin_incoming"] = image
@@ -1998,7 +1998,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSendingInFrame_outgoing"] }) {
           return image
       } else {
-          let image = _chatSendingInFrame_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatSendingInFrame_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatSendingInFrame_outgoing"] = image
@@ -2011,7 +2011,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSendingInHour_outgoing"] }) {
           return image
       } else {
-          let image = _chatSendingInHour_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatSendingInHour_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatSendingInHour_outgoing"] = image
@@ -2024,7 +2024,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSendingInMin_outgoing"] }) {
           return image
       } else {
-          let image = _chatSendingInMin_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatSendingInMin_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatSendingInMin_outgoing"] = image
@@ -2037,7 +2037,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSendingOutFrame"] }) {
           return image
       } else {
-          let image = _chatSendingOutFrame()
+          let image = TelegramIconsDisplay.prepare(_chatSendingOutFrame())
           _ = cached.modify { current in 
               var current = current
               current["chatSendingOutFrame"] = image
@@ -2050,7 +2050,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSendingOutHour"] }) {
           return image
       } else {
-          let image = _chatSendingOutHour()
+          let image = TelegramIconsDisplay.prepare(_chatSendingOutHour())
           _ = cached.modify { current in 
               var current = current
               current["chatSendingOutHour"] = image
@@ -2063,7 +2063,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSendingOutMin"] }) {
           return image
       } else {
-          let image = _chatSendingOutMin()
+          let image = TelegramIconsDisplay.prepare(_chatSendingOutMin())
           _ = cached.modify { current in 
               var current = current
               current["chatSendingOutMin"] = image
@@ -2076,7 +2076,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSendingOverlayFrame"] }) {
           return image
       } else {
-          let image = _chatSendingOverlayFrame()
+          let image = TelegramIconsDisplay.prepare(_chatSendingOverlayFrame())
           _ = cached.modify { current in 
               var current = current
               current["chatSendingOverlayFrame"] = image
@@ -2089,7 +2089,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSendingOverlayHour"] }) {
           return image
       } else {
-          let image = _chatSendingOverlayHour()
+          let image = TelegramIconsDisplay.prepare(_chatSendingOverlayHour())
           _ = cached.modify { current in 
               var current = current
               current["chatSendingOverlayHour"] = image
@@ -2102,7 +2102,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSendingOverlayMin"] }) {
           return image
       } else {
-          let image = _chatSendingOverlayMin()
+          let image = TelegramIconsDisplay.prepare(_chatSendingOverlayMin())
           _ = cached.modify { current in 
               var current = current
               current["chatSendingOverlayMin"] = image
@@ -2115,7 +2115,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatActionUrl"] }) {
           return image
       } else {
-          let image = _chatActionUrl()
+          let image = TelegramIconsDisplay.prepare(_chatActionUrl())
           _ = cached.modify { current in 
               var current = current
               current["chatActionUrl"] = image
@@ -2128,7 +2128,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["callInlineDecline"] }) {
           return image
       } else {
-          let image = _callInlineDecline()
+          let image = TelegramIconsDisplay.prepare(_callInlineDecline())
           _ = cached.modify { current in 
               var current = current
               current["callInlineDecline"] = image
@@ -2141,7 +2141,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["callInlineMuted"] }) {
           return image
       } else {
-          let image = _callInlineMuted()
+          let image = TelegramIconsDisplay.prepare(_callInlineMuted())
           _ = cached.modify { current in 
               var current = current
               current["callInlineMuted"] = image
@@ -2154,7 +2154,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["callInlineUnmuted"] }) {
           return image
       } else {
-          let image = _callInlineUnmuted()
+          let image = TelegramIconsDisplay.prepare(_callInlineUnmuted())
           _ = cached.modify { current in 
               var current = current
               current["callInlineUnmuted"] = image
@@ -2167,7 +2167,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["eventLogTriangle"] }) {
           return image
       } else {
-          let image = _eventLogTriangle()
+          let image = TelegramIconsDisplay.prepare(_eventLogTriangle())
           _ = cached.modify { current in 
               var current = current
               current["eventLogTriangle"] = image
@@ -2180,7 +2180,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channelIntro"] }) {
           return image
       } else {
-          let image = _channelIntro()
+          let image = TelegramIconsDisplay.prepare(_channelIntro())
           _ = cached.modify { current in 
               var current = current
               current["channelIntro"] = image
@@ -2193,7 +2193,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatFileThumb"] }) {
           return image
       } else {
-          let image = _chatFileThumb()
+          let image = TelegramIconsDisplay.prepare(_chatFileThumb())
           _ = cached.modify { current in 
               var current = current
               current["chatFileThumb"] = image
@@ -2206,7 +2206,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatFileThumbBubble_incoming"] }) {
           return image
       } else {
-          let image = _chatFileThumbBubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatFileThumbBubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatFileThumbBubble_incoming"] = image
@@ -2219,7 +2219,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatFileThumbBubble_outgoing"] }) {
           return image
       } else {
-          let image = _chatFileThumbBubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatFileThumbBubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatFileThumbBubble_outgoing"] = image
@@ -2232,7 +2232,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSecretThumb"] }) {
           return image
       } else {
-          let image = _chatSecretThumb()
+          let image = TelegramIconsDisplay.prepare(_chatSecretThumb())
           _ = cached.modify { current in 
               var current = current
               current["chatSecretThumb"] = image
@@ -2245,7 +2245,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSecretThumbSmall"] }) {
           return image
       } else {
-          let image = _chatSecretThumbSmall()
+          let image = TelegramIconsDisplay.prepare(_chatSecretThumbSmall())
           _ = cached.modify { current in 
               var current = current
               current["chatSecretThumbSmall"] = image
@@ -2258,7 +2258,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatMapPin"] }) {
           return image
       } else {
-          let image = _chatMapPin()
+          let image = TelegramIconsDisplay.prepare(_chatMapPin())
           _ = cached.modify { current in 
               var current = current
               current["chatMapPin"] = image
@@ -2271,7 +2271,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSecretTitle"] }) {
           return image
       } else {
-          let image = _chatSecretTitle()
+          let image = TelegramIconsDisplay.prepare(_chatSecretTitle())
           _ = cached.modify { current in 
               var current = current
               current["chatSecretTitle"] = image
@@ -2284,7 +2284,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["emptySearch"] }) {
           return image
       } else {
-          let image = _emptySearch()
+          let image = TelegramIconsDisplay.prepare(_emptySearch())
           _ = cached.modify { current in 
               var current = current
               current["emptySearch"] = image
@@ -2297,7 +2297,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["calendarBack"] }) {
           return image
       } else {
-          let image = _calendarBack()
+          let image = TelegramIconsDisplay.prepare(_calendarBack())
           _ = cached.modify { current in 
               var current = current
               current["calendarBack"] = image
@@ -2310,7 +2310,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["calendarNext"] }) {
           return image
       } else {
-          let image = _calendarNext()
+          let image = TelegramIconsDisplay.prepare(_calendarNext())
           _ = cached.modify { current in 
               var current = current
               current["calendarNext"] = image
@@ -2323,7 +2323,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["calendarBackDisabled"] }) {
           return image
       } else {
-          let image = _calendarBackDisabled()
+          let image = TelegramIconsDisplay.prepare(_calendarBackDisabled())
           _ = cached.modify { current in 
               var current = current
               current["calendarBackDisabled"] = image
@@ -2336,7 +2336,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["calendarNextDisabled"] }) {
           return image
       } else {
-          let image = _calendarNextDisabled()
+          let image = TelegramIconsDisplay.prepare(_calendarNextDisabled())
           _ = cached.modify { current in 
               var current = current
               current["calendarNextDisabled"] = image
@@ -2349,7 +2349,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["newChatCamera"] }) {
           return image
       } else {
-          let image = _newChatCamera()
+          let image = TelegramIconsDisplay.prepare(_newChatCamera())
           _ = cached.modify { current in 
               var current = current
               current["newChatCamera"] = image
@@ -2362,7 +2362,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerInfoVerify"] }) {
           return image
       } else {
-          let image = _peerInfoVerify()
+          let image = TelegramIconsDisplay.prepare(_peerInfoVerify())
           _ = cached.modify { current in 
               var current = current
               current["peerInfoVerify"] = image
@@ -2375,7 +2375,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerInfoVerifyProfile"] }) {
           return image
       } else {
-          let image = _peerInfoVerifyProfile()
+          let image = TelegramIconsDisplay.prepare(_peerInfoVerifyProfile())
           _ = cached.modify { current in 
               var current = current
               current["peerInfoVerifyProfile"] = image
@@ -2388,7 +2388,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerInfoCall"] }) {
           return image
       } else {
-          let image = _peerInfoCall()
+          let image = TelegramIconsDisplay.prepare(_peerInfoCall())
           _ = cached.modify { current in 
               var current = current
               current["peerInfoCall"] = image
@@ -2401,7 +2401,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["callOutgoing"] }) {
           return image
       } else {
-          let image = _callOutgoing()
+          let image = TelegramIconsDisplay.prepare(_callOutgoing())
           _ = cached.modify { current in 
               var current = current
               current["callOutgoing"] = image
@@ -2414,7 +2414,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["recentDismiss"] }) {
           return image
       } else {
-          let image = _recentDismiss()
+          let image = TelegramIconsDisplay.prepare(_recentDismiss())
           _ = cached.modify { current in 
               var current = current
               current["recentDismiss"] = image
@@ -2427,7 +2427,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["recentDismissActive"] }) {
           return image
       } else {
-          let image = _recentDismissActive()
+          let image = TelegramIconsDisplay.prepare(_recentDismissActive())
           _ = cached.modify { current in 
               var current = current
               current["recentDismissActive"] = image
@@ -2440,7 +2440,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["webgameShare"] }) {
           return image
       } else {
-          let image = _webgameShare()
+          let image = TelegramIconsDisplay.prepare(_webgameShare())
           _ = cached.modify { current in 
               var current = current
               current["webgameShare"] = image
@@ -2453,7 +2453,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSearchCancel"] }) {
           return image
       } else {
-          let image = _chatSearchCancel()
+          let image = TelegramIconsDisplay.prepare(_chatSearchCancel())
           _ = cached.modify { current in 
               var current = current
               current["chatSearchCancel"] = image
@@ -2466,7 +2466,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSearchFrom"] }) {
           return image
       } else {
-          let image = _chatSearchFrom()
+          let image = TelegramIconsDisplay.prepare(_chatSearchFrom())
           _ = cached.modify { current in 
               var current = current
               current["chatSearchFrom"] = image
@@ -2479,7 +2479,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["callWindowDecline"] }) {
           return image
       } else {
-          let image = _callWindowDecline()
+          let image = TelegramIconsDisplay.prepare(_callWindowDecline())
           _ = cached.modify { current in 
               var current = current
               current["callWindowDecline"] = image
@@ -2492,7 +2492,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["callWindowDeclineSmall"] }) {
           return image
       } else {
-          let image = _callWindowDeclineSmall()
+          let image = TelegramIconsDisplay.prepare(_callWindowDeclineSmall())
           _ = cached.modify { current in 
               var current = current
               current["callWindowDeclineSmall"] = image
@@ -2505,7 +2505,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["callWindowAccept"] }) {
           return image
       } else {
-          let image = _callWindowAccept()
+          let image = TelegramIconsDisplay.prepare(_callWindowAccept())
           _ = cached.modify { current in 
               var current = current
               current["callWindowAccept"] = image
@@ -2518,7 +2518,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["callWindowVideo"] }) {
           return image
       } else {
-          let image = _callWindowVideo()
+          let image = TelegramIconsDisplay.prepare(_callWindowVideo())
           _ = cached.modify { current in 
               var current = current
               current["callWindowVideo"] = image
@@ -2531,7 +2531,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["callWindowVideoActive"] }) {
           return image
       } else {
-          let image = _callWindowVideoActive()
+          let image = TelegramIconsDisplay.prepare(_callWindowVideoActive())
           _ = cached.modify { current in 
               var current = current
               current["callWindowVideoActive"] = image
@@ -2544,7 +2544,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["callWindowMute"] }) {
           return image
       } else {
-          let image = _callWindowMute()
+          let image = TelegramIconsDisplay.prepare(_callWindowMute())
           _ = cached.modify { current in 
               var current = current
               current["callWindowMute"] = image
@@ -2557,7 +2557,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["callWindowMuteActive"] }) {
           return image
       } else {
-          let image = _callWindowMuteActive()
+          let image = TelegramIconsDisplay.prepare(_callWindowMuteActive())
           _ = cached.modify { current in 
               var current = current
               current["callWindowMuteActive"] = image
@@ -2570,7 +2570,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["callWindowClose"] }) {
           return image
       } else {
-          let image = _callWindowClose()
+          let image = TelegramIconsDisplay.prepare(_callWindowClose())
           _ = cached.modify { current in 
               var current = current
               current["callWindowClose"] = image
@@ -2583,7 +2583,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["callWindowDeviceSettings"] }) {
           return image
       } else {
-          let image = _callWindowDeviceSettings()
+          let image = TelegramIconsDisplay.prepare(_callWindowDeviceSettings())
           _ = cached.modify { current in 
               var current = current
               current["callWindowDeviceSettings"] = image
@@ -2596,7 +2596,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["callSettings"] }) {
           return image
       } else {
-          let image = _callSettings()
+          let image = TelegramIconsDisplay.prepare(_callSettings())
           _ = cached.modify { current in 
               var current = current
               current["callSettings"] = image
@@ -2609,7 +2609,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["callWindowCancel"] }) {
           return image
       } else {
-          let image = _callWindowCancel()
+          let image = TelegramIconsDisplay.prepare(_callWindowCancel())
           _ = cached.modify { current in 
               var current = current
               current["callWindowCancel"] = image
@@ -2622,7 +2622,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatActionEdit"] }) {
           return image
       } else {
-          let image = _chatActionEdit()
+          let image = TelegramIconsDisplay.prepare(_chatActionEdit())
           _ = cached.modify { current in 
               var current = current
               current["chatActionEdit"] = image
@@ -2635,7 +2635,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatActionInfo"] }) {
           return image
       } else {
-          let image = _chatActionInfo()
+          let image = TelegramIconsDisplay.prepare(_chatActionInfo())
           _ = cached.modify { current in 
               var current = current
               current["chatActionInfo"] = image
@@ -2648,7 +2648,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatActionMute"] }) {
           return image
       } else {
-          let image = _chatActionMute()
+          let image = TelegramIconsDisplay.prepare(_chatActionMute())
           _ = cached.modify { current in 
               var current = current
               current["chatActionMute"] = image
@@ -2661,7 +2661,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatActionUnmute"] }) {
           return image
       } else {
-          let image = _chatActionUnmute()
+          let image = TelegramIconsDisplay.prepare(_chatActionUnmute())
           _ = cached.modify { current in 
               var current = current
               current["chatActionUnmute"] = image
@@ -2674,7 +2674,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatActionClearHistory"] }) {
           return image
       } else {
-          let image = _chatActionClearHistory()
+          let image = TelegramIconsDisplay.prepare(_chatActionClearHistory())
           _ = cached.modify { current in 
               var current = current
               current["chatActionClearHistory"] = image
@@ -2687,7 +2687,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatActionDeleteChat"] }) {
           return image
       } else {
-          let image = _chatActionDeleteChat()
+          let image = TelegramIconsDisplay.prepare(_chatActionDeleteChat())
           _ = cached.modify { current in 
               var current = current
               current["chatActionDeleteChat"] = image
@@ -2700,7 +2700,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["dismissPinned"] }) {
           return image
       } else {
-          let image = _dismissPinned()
+          let image = TelegramIconsDisplay.prepare(_dismissPinned())
           _ = cached.modify { current in 
               var current = current
               current["dismissPinned"] = image
@@ -2713,7 +2713,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatActionsActive"] }) {
           return image
       } else {
-          let image = _chatActionsActive()
+          let image = TelegramIconsDisplay.prepare(_chatActionsActive())
           _ = cached.modify { current in 
               var current = current
               current["chatActionsActive"] = image
@@ -2726,7 +2726,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatEntertainmentSticker"] }) {
           return image
       } else {
-          let image = _chatEntertainmentSticker()
+          let image = TelegramIconsDisplay.prepare(_chatEntertainmentSticker())
           _ = cached.modify { current in 
               var current = current
               current["chatEntertainmentSticker"] = image
@@ -2739,7 +2739,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatEmpty"] }) {
           return image
       } else {
-          let image = _chatEmpty()
+          let image = TelegramIconsDisplay.prepare(_chatEmpty())
           _ = cached.modify { current in 
               var current = current
               current["chatEmpty"] = image
@@ -2752,7 +2752,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickerPackClose"] }) {
           return image
       } else {
-          let image = _stickerPackClose()
+          let image = TelegramIconsDisplay.prepare(_stickerPackClose())
           _ = cached.modify { current in 
               var current = current
               current["stickerPackClose"] = image
@@ -2765,7 +2765,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickerPackDelete"] }) {
           return image
       } else {
-          let image = _stickerPackDelete()
+          let image = TelegramIconsDisplay.prepare(_stickerPackDelete())
           _ = cached.modify { current in 
               var current = current
               current["stickerPackDelete"] = image
@@ -2778,7 +2778,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["modalShare"] }) {
           return image
       } else {
-          let image = _modalShare()
+          let image = TelegramIconsDisplay.prepare(_modalShare())
           _ = cached.modify { current in 
               var current = current
               current["modalShare"] = image
@@ -2791,7 +2791,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["modalClose"] }) {
           return image
       } else {
-          let image = _modalClose()
+          let image = TelegramIconsDisplay.prepare(_modalClose())
           _ = cached.modify { current in 
               var current = current
               current["modalClose"] = image
@@ -2804,7 +2804,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["glass_close"] }) {
           return image
       } else {
-          let image = _glass_close()
+          let image = TelegramIconsDisplay.prepare(_glass_close())
           _ = cached.modify { current in 
               var current = current
               current["glass_close"] = image
@@ -2817,7 +2817,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["ivChannelJoined"] }) {
           return image
       } else {
-          let image = _ivChannelJoined()
+          let image = TelegramIconsDisplay.prepare(_ivChannelJoined())
           _ = cached.modify { current in 
               var current = current
               current["ivChannelJoined"] = image
@@ -2830,7 +2830,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatListMention"] }) {
           return image
       } else {
-          let image = _chatListMention()
+          let image = TelegramIconsDisplay.prepare(_chatListMention())
           _ = cached.modify { current in 
               var current = current
               current["chatListMention"] = image
@@ -2843,7 +2843,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatListMentionActive"] }) {
           return image
       } else {
-          let image = _chatListMentionActive()
+          let image = TelegramIconsDisplay.prepare(_chatListMentionActive())
           _ = cached.modify { current in 
               var current = current
               current["chatListMentionActive"] = image
@@ -2856,7 +2856,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatListMentionArchived"] }) {
           return image
       } else {
-          let image = _chatListMentionArchived()
+          let image = TelegramIconsDisplay.prepare(_chatListMentionArchived())
           _ = cached.modify { current in 
               var current = current
               current["chatListMentionArchived"] = image
@@ -2869,7 +2869,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatListMentionArchivedActive"] }) {
           return image
       } else {
-          let image = _chatListMentionArchivedActive()
+          let image = TelegramIconsDisplay.prepare(_chatListMentionArchivedActive())
           _ = cached.modify { current in 
               var current = current
               current["chatListMentionArchivedActive"] = image
@@ -2882,7 +2882,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatListPollBadge"] }) {
           return image
       } else {
-          let image = _chatListPollBadge()
+          let image = TelegramIconsDisplay.prepare(_chatListPollBadge())
           _ = cached.modify { current in 
               var current = current
               current["chatListPollBadge"] = image
@@ -2895,7 +2895,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatListPollBadgeActive"] }) {
           return image
       } else {
-          let image = _chatListPollBadgeActive()
+          let image = TelegramIconsDisplay.prepare(_chatListPollBadgeActive())
           _ = cached.modify { current in 
               var current = current
               current["chatListPollBadgeActive"] = image
@@ -2908,7 +2908,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatListPollBadgeArchived"] }) {
           return image
       } else {
-          let image = _chatListPollBadgeArchived()
+          let image = TelegramIconsDisplay.prepare(_chatListPollBadgeArchived())
           _ = cached.modify { current in 
               var current = current
               current["chatListPollBadgeArchived"] = image
@@ -2921,7 +2921,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatListPollBadgeArchivedActive"] }) {
           return image
       } else {
-          let image = _chatListPollBadgeArchivedActive()
+          let image = TelegramIconsDisplay.prepare(_chatListPollBadgeArchivedActive())
           _ = cached.modify { current in 
               var current = current
               current["chatListPollBadgeArchivedActive"] = image
@@ -2934,7 +2934,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatMention"] }) {
           return image
       } else {
-          let image = _chatMention()
+          let image = TelegramIconsDisplay.prepare(_chatMention())
           _ = cached.modify { current in 
               var current = current
               current["chatMention"] = image
@@ -2947,7 +2947,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatMentionActive"] }) {
           return image
       } else {
-          let image = _chatMentionActive()
+          let image = TelegramIconsDisplay.prepare(_chatMentionActive())
           _ = cached.modify { current in 
               var current = current
               current["chatMentionActive"] = image
@@ -2960,7 +2960,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["sliderControl"] }) {
           return image
       } else {
-          let image = _sliderControl()
+          let image = TelegramIconsDisplay.prepare(_sliderControl())
           _ = cached.modify { current in 
               var current = current
               current["sliderControl"] = image
@@ -2973,7 +2973,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["sliderControlActive"] }) {
           return image
       } else {
-          let image = _sliderControlActive()
+          let image = TelegramIconsDisplay.prepare(_sliderControlActive())
           _ = cached.modify { current in 
               var current = current
               current["sliderControlActive"] = image
@@ -2986,7 +2986,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatInstantView"] }) {
           return image
       } else {
-          let image = _chatInstantView()
+          let image = TelegramIconsDisplay.prepare(_chatInstantView())
           _ = cached.modify { current in 
               var current = current
               current["chatInstantView"] = image
@@ -2999,7 +2999,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatInstantViewBubble_incoming"] }) {
           return image
       } else {
-          let image = _chatInstantViewBubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatInstantViewBubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatInstantViewBubble_incoming"] = image
@@ -3012,7 +3012,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatInstantViewBubble_outgoing"] }) {
           return image
       } else {
-          let image = _chatInstantViewBubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatInstantViewBubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatInstantViewBubble_outgoing"] = image
@@ -3025,7 +3025,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["instantViewShare"] }) {
           return image
       } else {
-          let image = _instantViewShare()
+          let image = TelegramIconsDisplay.prepare(_instantViewShare())
           _ = cached.modify { current in 
               var current = current
               current["instantViewShare"] = image
@@ -3038,7 +3038,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["instantViewActions"] }) {
           return image
       } else {
-          let image = _instantViewActions()
+          let image = TelegramIconsDisplay.prepare(_instantViewActions())
           _ = cached.modify { current in 
               var current = current
               current["instantViewActions"] = image
@@ -3051,7 +3051,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["instantViewActionsActive"] }) {
           return image
       } else {
-          let image = _instantViewActionsActive()
+          let image = TelegramIconsDisplay.prepare(_instantViewActionsActive())
           _ = cached.modify { current in 
               var current = current
               current["instantViewActionsActive"] = image
@@ -3064,7 +3064,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["instantViewSafari"] }) {
           return image
       } else {
-          let image = _instantViewSafari()
+          let image = TelegramIconsDisplay.prepare(_instantViewSafari())
           _ = cached.modify { current in 
               var current = current
               current["instantViewSafari"] = image
@@ -3077,7 +3077,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["instantViewBack"] }) {
           return image
       } else {
-          let image = _instantViewBack()
+          let image = TelegramIconsDisplay.prepare(_instantViewBack())
           _ = cached.modify { current in 
               var current = current
               current["instantViewBack"] = image
@@ -3090,7 +3090,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["instantViewCheck"] }) {
           return image
       } else {
-          let image = _instantViewCheck()
+          let image = TelegramIconsDisplay.prepare(_instantViewCheck())
           _ = cached.modify { current in 
               var current = current
               current["instantViewCheck"] = image
@@ -3103,7 +3103,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["groupStickerNotFound"] }) {
           return image
       } else {
-          let image = _groupStickerNotFound()
+          let image = TelegramIconsDisplay.prepare(_groupStickerNotFound())
           _ = cached.modify { current in 
               var current = current
               current["groupStickerNotFound"] = image
@@ -3116,7 +3116,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsAskQuestion"] }) {
           return image
       } else {
-          let image = _settingsAskQuestion()
+          let image = TelegramIconsDisplay.prepare(_settingsAskQuestion())
           _ = cached.modify { current in 
               var current = current
               current["settingsAskQuestion"] = image
@@ -3129,7 +3129,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsFaq"] }) {
           return image
       } else {
-          let image = _settingsFaq()
+          let image = TelegramIconsDisplay.prepare(_settingsFaq())
           _ = cached.modify { current in 
               var current = current
               current["settingsFaq"] = image
@@ -3142,7 +3142,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsStories"] }) {
           return image
       } else {
-          let image = _settingsStories()
+          let image = TelegramIconsDisplay.prepare(_settingsStories())
           _ = cached.modify { current in 
               var current = current
               current["settingsStories"] = image
@@ -3155,7 +3155,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsGeneral"] }) {
           return image
       } else {
-          let image = _settingsGeneral()
+          let image = TelegramIconsDisplay.prepare(_settingsGeneral())
           _ = cached.modify { current in 
               var current = current
               current["settingsGeneral"] = image
@@ -3168,7 +3168,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsLanguage"] }) {
           return image
       } else {
-          let image = _settingsLanguage()
+          let image = TelegramIconsDisplay.prepare(_settingsLanguage())
           _ = cached.modify { current in 
               var current = current
               current["settingsLanguage"] = image
@@ -3181,7 +3181,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsNotifications"] }) {
           return image
       } else {
-          let image = _settingsNotifications()
+          let image = TelegramIconsDisplay.prepare(_settingsNotifications())
           _ = cached.modify { current in 
               var current = current
               current["settingsNotifications"] = image
@@ -3194,7 +3194,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsSecurity"] }) {
           return image
       } else {
-          let image = _settingsSecurity()
+          let image = TelegramIconsDisplay.prepare(_settingsSecurity())
           _ = cached.modify { current in 
               var current = current
               current["settingsSecurity"] = image
@@ -3207,7 +3207,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsStickers"] }) {
           return image
       } else {
-          let image = _settingsStickers()
+          let image = TelegramIconsDisplay.prepare(_settingsStickers())
           _ = cached.modify { current in 
               var current = current
               current["settingsStickers"] = image
@@ -3220,7 +3220,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsStorage"] }) {
           return image
       } else {
-          let image = _settingsStorage()
+          let image = TelegramIconsDisplay.prepare(_settingsStorage())
           _ = cached.modify { current in 
               var current = current
               current["settingsStorage"] = image
@@ -3233,7 +3233,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsSessions"] }) {
           return image
       } else {
-          let image = _settingsSessions()
+          let image = TelegramIconsDisplay.prepare(_settingsSessions())
           _ = cached.modify { current in 
               var current = current
               current["settingsSessions"] = image
@@ -3246,7 +3246,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsProxy"] }) {
           return image
       } else {
-          let image = _settingsProxy()
+          let image = TelegramIconsDisplay.prepare(_settingsProxy())
           _ = cached.modify { current in 
               var current = current
               current["settingsProxy"] = image
@@ -3259,7 +3259,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsAppearance"] }) {
           return image
       } else {
-          let image = _settingsAppearance()
+          let image = TelegramIconsDisplay.prepare(_settingsAppearance())
           _ = cached.modify { current in 
               var current = current
               current["settingsAppearance"] = image
@@ -3272,7 +3272,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsPassport"] }) {
           return image
       } else {
-          let image = _settingsPassport()
+          let image = TelegramIconsDisplay.prepare(_settingsPassport())
           _ = cached.modify { current in 
               var current = current
               current["settingsPassport"] = image
@@ -3285,7 +3285,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsWallet"] }) {
           return image
       } else {
-          let image = _settingsWallet()
+          let image = TelegramIconsDisplay.prepare(_settingsWallet())
           _ = cached.modify { current in 
               var current = current
               current["settingsWallet"] = image
@@ -3298,7 +3298,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsUpdate"] }) {
           return image
       } else {
-          let image = _settingsUpdate()
+          let image = TelegramIconsDisplay.prepare(_settingsUpdate())
           _ = cached.modify { current in 
               var current = current
               current["settingsUpdate"] = image
@@ -3311,7 +3311,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsFilters"] }) {
           return image
       } else {
-          let image = _settingsFilters()
+          let image = TelegramIconsDisplay.prepare(_settingsFilters())
           _ = cached.modify { current in 
               var current = current
               current["settingsFilters"] = image
@@ -3324,7 +3324,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsPremium"] }) {
           return image
       } else {
-          let image = _settingsPremium()
+          let image = TelegramIconsDisplay.prepare(_settingsPremium())
           _ = cached.modify { current in 
               var current = current
               current["settingsPremium"] = image
@@ -3337,7 +3337,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsGiftPremium"] }) {
           return image
       } else {
-          let image = _settingsGiftPremium()
+          let image = TelegramIconsDisplay.prepare(_settingsGiftPremium())
           _ = cached.modify { current in 
               var current = current
               current["settingsGiftPremium"] = image
@@ -3350,7 +3350,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsAskQuestionActive"] }) {
           return image
       } else {
-          let image = _settingsAskQuestionActive()
+          let image = TelegramIconsDisplay.prepare(_settingsAskQuestionActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsAskQuestionActive"] = image
@@ -3363,7 +3363,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsFaqActive"] }) {
           return image
       } else {
-          let image = _settingsFaqActive()
+          let image = TelegramIconsDisplay.prepare(_settingsFaqActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsFaqActive"] = image
@@ -3376,7 +3376,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsStoriesActive"] }) {
           return image
       } else {
-          let image = _settingsStoriesActive()
+          let image = TelegramIconsDisplay.prepare(_settingsStoriesActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsStoriesActive"] = image
@@ -3389,7 +3389,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsGeneralActive"] }) {
           return image
       } else {
-          let image = _settingsGeneralActive()
+          let image = TelegramIconsDisplay.prepare(_settingsGeneralActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsGeneralActive"] = image
@@ -3402,7 +3402,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsLanguageActive"] }) {
           return image
       } else {
-          let image = _settingsLanguageActive()
+          let image = TelegramIconsDisplay.prepare(_settingsLanguageActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsLanguageActive"] = image
@@ -3415,7 +3415,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsNotificationsActive"] }) {
           return image
       } else {
-          let image = _settingsNotificationsActive()
+          let image = TelegramIconsDisplay.prepare(_settingsNotificationsActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsNotificationsActive"] = image
@@ -3428,7 +3428,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsSecurityActive"] }) {
           return image
       } else {
-          let image = _settingsSecurityActive()
+          let image = TelegramIconsDisplay.prepare(_settingsSecurityActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsSecurityActive"] = image
@@ -3441,7 +3441,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsStickersActive"] }) {
           return image
       } else {
-          let image = _settingsStickersActive()
+          let image = TelegramIconsDisplay.prepare(_settingsStickersActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsStickersActive"] = image
@@ -3454,7 +3454,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsStorageActive"] }) {
           return image
       } else {
-          let image = _settingsStorageActive()
+          let image = TelegramIconsDisplay.prepare(_settingsStorageActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsStorageActive"] = image
@@ -3467,7 +3467,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsSessionsActive"] }) {
           return image
       } else {
-          let image = _settingsSessionsActive()
+          let image = TelegramIconsDisplay.prepare(_settingsSessionsActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsSessionsActive"] = image
@@ -3480,7 +3480,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsProxyActive"] }) {
           return image
       } else {
-          let image = _settingsProxyActive()
+          let image = TelegramIconsDisplay.prepare(_settingsProxyActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsProxyActive"] = image
@@ -3493,7 +3493,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsAppearanceActive"] }) {
           return image
       } else {
-          let image = _settingsAppearanceActive()
+          let image = TelegramIconsDisplay.prepare(_settingsAppearanceActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsAppearanceActive"] = image
@@ -3506,7 +3506,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsPassportActive"] }) {
           return image
       } else {
-          let image = _settingsPassportActive()
+          let image = TelegramIconsDisplay.prepare(_settingsPassportActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsPassportActive"] = image
@@ -3519,7 +3519,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsWalletActive"] }) {
           return image
       } else {
-          let image = _settingsWalletActive()
+          let image = TelegramIconsDisplay.prepare(_settingsWalletActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsWalletActive"] = image
@@ -3532,7 +3532,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsUpdateActive"] }) {
           return image
       } else {
-          let image = _settingsUpdateActive()
+          let image = TelegramIconsDisplay.prepare(_settingsUpdateActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsUpdateActive"] = image
@@ -3545,7 +3545,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsFiltersActive"] }) {
           return image
       } else {
-          let image = _settingsFiltersActive()
+          let image = TelegramIconsDisplay.prepare(_settingsFiltersActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsFiltersActive"] = image
@@ -3558,7 +3558,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsProfile"] }) {
           return image
       } else {
-          let image = _settingsProfile()
+          let image = TelegramIconsDisplay.prepare(_settingsProfile())
           _ = cached.modify { current in 
               var current = current
               current["settingsProfile"] = image
@@ -3571,7 +3571,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsBusiness"] }) {
           return image
       } else {
-          let image = _settingsBusiness()
+          let image = TelegramIconsDisplay.prepare(_settingsBusiness())
           _ = cached.modify { current in 
               var current = current
               current["settingsBusiness"] = image
@@ -3584,7 +3584,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsBusinessActive"] }) {
           return image
       } else {
-          let image = _settingsBusinessActive()
+          let image = TelegramIconsDisplay.prepare(_settingsBusinessActive())
           _ = cached.modify { current in 
               var current = current
               current["settingsBusinessActive"] = image
@@ -3597,7 +3597,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsStars"] }) {
           return image
       } else {
-          let image = _settingsStars()
+          let image = TelegramIconsDisplay.prepare(_settingsStars())
           _ = cached.modify { current in 
               var current = current
               current["settingsStars"] = image
@@ -3610,7 +3610,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["generalCheck"] }) {
           return image
       } else {
-          let image = _generalCheck()
+          let image = TelegramIconsDisplay.prepare(_generalCheck())
           _ = cached.modify { current in 
               var current = current
               current["generalCheck"] = image
@@ -3623,7 +3623,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsAbout"] }) {
           return image
       } else {
-          let image = _settingsAbout()
+          let image = TelegramIconsDisplay.prepare(_settingsAbout())
           _ = cached.modify { current in 
               var current = current
               current["settingsAbout"] = image
@@ -3636,7 +3636,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["settingsLogout"] }) {
           return image
       } else {
-          let image = _settingsLogout()
+          let image = TelegramIconsDisplay.prepare(_settingsLogout())
           _ = cached.modify { current in 
               var current = current
               current["settingsLogout"] = image
@@ -3649,7 +3649,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["fastSettingsLock"] }) {
           return image
       } else {
-          let image = _fastSettingsLock()
+          let image = TelegramIconsDisplay.prepare(_fastSettingsLock())
           _ = cached.modify { current in 
               var current = current
               current["fastSettingsLock"] = image
@@ -3662,7 +3662,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["fastSettingsDark"] }) {
           return image
       } else {
-          let image = _fastSettingsDark()
+          let image = TelegramIconsDisplay.prepare(_fastSettingsDark())
           _ = cached.modify { current in 
               var current = current
               current["fastSettingsDark"] = image
@@ -3675,7 +3675,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["fastSettingsSunny"] }) {
           return image
       } else {
-          let image = _fastSettingsSunny()
+          let image = TelegramIconsDisplay.prepare(_fastSettingsSunny())
           _ = cached.modify { current in 
               var current = current
               current["fastSettingsSunny"] = image
@@ -3688,7 +3688,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["fastSettingsMute"] }) {
           return image
       } else {
-          let image = _fastSettingsMute()
+          let image = TelegramIconsDisplay.prepare(_fastSettingsMute())
           _ = cached.modify { current in 
               var current = current
               current["fastSettingsMute"] = image
@@ -3701,7 +3701,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["fastSettingsUnmute"] }) {
           return image
       } else {
-          let image = _fastSettingsUnmute()
+          let image = TelegramIconsDisplay.prepare(_fastSettingsUnmute())
           _ = cached.modify { current in 
               var current = current
               current["fastSettingsUnmute"] = image
@@ -3714,7 +3714,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatRecordVideo"] }) {
           return image
       } else {
-          let image = _chatRecordVideo()
+          let image = TelegramIconsDisplay.prepare(_chatRecordVideo())
           _ = cached.modify { current in 
               var current = current
               current["chatRecordVideo"] = image
@@ -3727,7 +3727,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["inputChannelMute"] }) {
           return image
       } else {
-          let image = _inputChannelMute()
+          let image = TelegramIconsDisplay.prepare(_inputChannelMute())
           _ = cached.modify { current in 
               var current = current
               current["inputChannelMute"] = image
@@ -3740,7 +3740,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["inputChannelUnmute"] }) {
           return image
       } else {
-          let image = _inputChannelUnmute()
+          let image = TelegramIconsDisplay.prepare(_inputChannelUnmute())
           _ = cached.modify { current in 
               var current = current
               current["inputChannelUnmute"] = image
@@ -3753,7 +3753,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["changePhoneNumberIntro"] }) {
           return image
       } else {
-          let image = _changePhoneNumberIntro()
+          let image = TelegramIconsDisplay.prepare(_changePhoneNumberIntro())
           _ = cached.modify { current in 
               var current = current
               current["changePhoneNumberIntro"] = image
@@ -3766,7 +3766,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerSavedMessages"] }) {
           return image
       } else {
-          let image = _peerSavedMessages()
+          let image = TelegramIconsDisplay.prepare(_peerSavedMessages())
           _ = cached.modify { current in 
               var current = current
               current["peerSavedMessages"] = image
@@ -3779,7 +3779,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["previewSenderCollage"] }) {
           return image
       } else {
-          let image = _previewSenderCollage()
+          let image = TelegramIconsDisplay.prepare(_previewSenderCollage())
           _ = cached.modify { current in 
               var current = current
               current["previewSenderCollage"] = image
@@ -3792,7 +3792,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["previewSenderPhoto"] }) {
           return image
       } else {
-          let image = _previewSenderPhoto()
+          let image = TelegramIconsDisplay.prepare(_previewSenderPhoto())
           _ = cached.modify { current in 
               var current = current
               current["previewSenderPhoto"] = image
@@ -3805,7 +3805,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["previewSenderFile"] }) {
           return image
       } else {
-          let image = _previewSenderFile()
+          let image = TelegramIconsDisplay.prepare(_previewSenderFile())
           _ = cached.modify { current in 
               var current = current
               current["previewSenderFile"] = image
@@ -3818,7 +3818,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["previewSenderCrop"] }) {
           return image
       } else {
-          let image = _previewSenderCrop()
+          let image = TelegramIconsDisplay.prepare(_previewSenderCrop())
           _ = cached.modify { current in 
               var current = current
               current["previewSenderCrop"] = image
@@ -3831,7 +3831,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["previewSenderDelete"] }) {
           return image
       } else {
-          let image = _previewSenderDelete()
+          let image = TelegramIconsDisplay.prepare(_previewSenderDelete())
           _ = cached.modify { current in 
               var current = current
               current["previewSenderDelete"] = image
@@ -3844,7 +3844,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["previewSenderDeleteFile"] }) {
           return image
       } else {
-          let image = _previewSenderDeleteFile()
+          let image = TelegramIconsDisplay.prepare(_previewSenderDeleteFile())
           _ = cached.modify { current in 
               var current = current
               current["previewSenderDeleteFile"] = image
@@ -3857,7 +3857,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["previewSenderArchive"] }) {
           return image
       } else {
-          let image = _previewSenderArchive()
+          let image = TelegramIconsDisplay.prepare(_previewSenderArchive())
           _ = cached.modify { current in 
               var current = current
               current["previewSenderArchive"] = image
@@ -3870,7 +3870,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatGroupToggleSelected"] }) {
           return image
       } else {
-          let image = _chatGroupToggleSelected()
+          let image = TelegramIconsDisplay.prepare(_chatGroupToggleSelected())
           _ = cached.modify { current in 
               var current = current
               current["chatGroupToggleSelected"] = image
@@ -3883,7 +3883,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatGroupToggleUnselected"] }) {
           return image
       } else {
-          let image = _chatGroupToggleUnselected()
+          let image = TelegramIconsDisplay.prepare(_chatGroupToggleUnselected())
           _ = cached.modify { current in 
               var current = current
               current["chatGroupToggleUnselected"] = image
@@ -3896,7 +3896,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["successModalProgress"] }) {
           return image
       } else {
-          let image = _successModalProgress()
+          let image = TelegramIconsDisplay.prepare(_successModalProgress())
           _ = cached.modify { current in 
               var current = current
               current["successModalProgress"] = image
@@ -3909,7 +3909,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["accentColorSelect"] }) {
           return image
       } else {
-          let image = _accentColorSelect()
+          let image = TelegramIconsDisplay.prepare(_accentColorSelect())
           _ = cached.modify { current in 
               var current = current
               current["accentColorSelect"] = image
@@ -3922,7 +3922,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["transparentBackground"] }) {
           return image
       } else {
-          let image = _transparentBackground()
+          let image = TelegramIconsDisplay.prepare(_transparentBackground())
           _ = cached.modify { current in 
               var current = current
               current["transparentBackground"] = image
@@ -3935,7 +3935,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["lottieTransparentBackground"] }) {
           return image
       } else {
-          let image = _lottieTransparentBackground()
+          let image = TelegramIconsDisplay.prepare(_lottieTransparentBackground())
           _ = cached.modify { current in 
               var current = current
               current["lottieTransparentBackground"] = image
@@ -3948,7 +3948,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["passcodeTouchId"] }) {
           return image
       } else {
-          let image = _passcodeTouchId()
+          let image = TelegramIconsDisplay.prepare(_passcodeTouchId())
           _ = cached.modify { current in 
               var current = current
               current["passcodeTouchId"] = image
@@ -3961,7 +3961,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["passcodeLogin"] }) {
           return image
       } else {
-          let image = _passcodeLogin()
+          let image = TelegramIconsDisplay.prepare(_passcodeLogin())
           _ = cached.modify { current in 
               var current = current
               current["passcodeLogin"] = image
@@ -3974,7 +3974,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["confirmDeleteMessagesAccessory"] }) {
           return image
       } else {
-          let image = _confirmDeleteMessagesAccessory()
+          let image = TelegramIconsDisplay.prepare(_confirmDeleteMessagesAccessory())
           _ = cached.modify { current in 
               var current = current
               current["confirmDeleteMessagesAccessory"] = image
@@ -3987,7 +3987,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["alertCheckBoxSelected"] }) {
           return image
       } else {
-          let image = _alertCheckBoxSelected()
+          let image = TelegramIconsDisplay.prepare(_alertCheckBoxSelected())
           _ = cached.modify { current in 
               var current = current
               current["alertCheckBoxSelected"] = image
@@ -4000,7 +4000,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["alertCheckBoxUnselected"] }) {
           return image
       } else {
-          let image = _alertCheckBoxUnselected()
+          let image = TelegramIconsDisplay.prepare(_alertCheckBoxUnselected())
           _ = cached.modify { current in 
               var current = current
               current["alertCheckBoxUnselected"] = image
@@ -4013,7 +4013,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["confirmPinAccessory"] }) {
           return image
       } else {
-          let image = _confirmPinAccessory()
+          let image = TelegramIconsDisplay.prepare(_confirmPinAccessory())
           _ = cached.modify { current in 
               var current = current
               current["confirmPinAccessory"] = image
@@ -4026,7 +4026,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["confirmDeleteChatAccessory"] }) {
           return image
       } else {
-          let image = _confirmDeleteChatAccessory()
+          let image = TelegramIconsDisplay.prepare(_confirmDeleteChatAccessory())
           _ = cached.modify { current in 
               var current = current
               current["confirmDeleteChatAccessory"] = image
@@ -4039,7 +4039,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickersEmptySearch"] }) {
           return image
       } else {
-          let image = _stickersEmptySearch()
+          let image = TelegramIconsDisplay.prepare(_stickersEmptySearch())
           _ = cached.modify { current in 
               var current = current
               current["stickersEmptySearch"] = image
@@ -4052,7 +4052,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["twoStepVerificationCreateIntro"] }) {
           return image
       } else {
-          let image = _twoStepVerificationCreateIntro()
+          let image = TelegramIconsDisplay.prepare(_twoStepVerificationCreateIntro())
           _ = cached.modify { current in 
               var current = current
               current["twoStepVerificationCreateIntro"] = image
@@ -4065,7 +4065,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["secureIdAuth"] }) {
           return image
       } else {
-          let image = _secureIdAuth()
+          let image = TelegramIconsDisplay.prepare(_secureIdAuth())
           _ = cached.modify { current in 
               var current = current
               current["secureIdAuth"] = image
@@ -4078,7 +4078,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["ivAudioPlay"] }) {
           return image
       } else {
-          let image = _ivAudioPlay()
+          let image = TelegramIconsDisplay.prepare(_ivAudioPlay())
           _ = cached.modify { current in 
               var current = current
               current["ivAudioPlay"] = image
@@ -4091,7 +4091,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["ivAudioPause"] }) {
           return image
       } else {
-          let image = _ivAudioPause()
+          let image = TelegramIconsDisplay.prepare(_ivAudioPause())
           _ = cached.modify { current in 
               var current = current
               current["ivAudioPause"] = image
@@ -4104,7 +4104,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["proxyEnable"] }) {
           return image
       } else {
-          let image = _proxyEnable()
+          let image = TelegramIconsDisplay.prepare(_proxyEnable())
           _ = cached.modify { current in 
               var current = current
               current["proxyEnable"] = image
@@ -4117,7 +4117,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["proxyEnabled"] }) {
           return image
       } else {
-          let image = _proxyEnabled()
+          let image = TelegramIconsDisplay.prepare(_proxyEnabled())
           _ = cached.modify { current in 
               var current = current
               current["proxyEnabled"] = image
@@ -4130,7 +4130,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["proxyState"] }) {
           return image
       } else {
-          let image = _proxyState()
+          let image = TelegramIconsDisplay.prepare(_proxyState())
           _ = cached.modify { current in 
               var current = current
               current["proxyState"] = image
@@ -4143,7 +4143,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["proxyDeleteListItem"] }) {
           return image
       } else {
-          let image = _proxyDeleteListItem()
+          let image = TelegramIconsDisplay.prepare(_proxyDeleteListItem())
           _ = cached.modify { current in 
               var current = current
               current["proxyDeleteListItem"] = image
@@ -4156,7 +4156,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["proxyInfoListItem"] }) {
           return image
       } else {
-          let image = _proxyInfoListItem()
+          let image = TelegramIconsDisplay.prepare(_proxyInfoListItem())
           _ = cached.modify { current in 
               var current = current
               current["proxyInfoListItem"] = image
@@ -4169,7 +4169,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["proxyConnectedListItem"] }) {
           return image
       } else {
-          let image = _proxyConnectedListItem()
+          let image = TelegramIconsDisplay.prepare(_proxyConnectedListItem())
           _ = cached.modify { current in 
               var current = current
               current["proxyConnectedListItem"] = image
@@ -4182,7 +4182,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["proxyAddProxy"] }) {
           return image
       } else {
-          let image = _proxyAddProxy()
+          let image = TelegramIconsDisplay.prepare(_proxyAddProxy())
           _ = cached.modify { current in 
               var current = current
               current["proxyAddProxy"] = image
@@ -4195,7 +4195,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["proxyNextWaitingListItem"] }) {
           return image
       } else {
-          let image = _proxyNextWaitingListItem()
+          let image = TelegramIconsDisplay.prepare(_proxyNextWaitingListItem())
           _ = cached.modify { current in 
               var current = current
               current["proxyNextWaitingListItem"] = image
@@ -4208,7 +4208,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["passportForgotPassword"] }) {
           return image
       } else {
-          let image = _passportForgotPassword()
+          let image = TelegramIconsDisplay.prepare(_passportForgotPassword())
           _ = cached.modify { current in 
               var current = current
               current["passportForgotPassword"] = image
@@ -4221,7 +4221,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["confirmAppAccessoryIcon"] }) {
           return image
       } else {
-          let image = _confirmAppAccessoryIcon()
+          let image = TelegramIconsDisplay.prepare(_confirmAppAccessoryIcon())
           _ = cached.modify { current in 
               var current = current
               current["confirmAppAccessoryIcon"] = image
@@ -4234,7 +4234,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["passportPassport"] }) {
           return image
       } else {
-          let image = _passportPassport()
+          let image = TelegramIconsDisplay.prepare(_passportPassport())
           _ = cached.modify { current in 
               var current = current
               current["passportPassport"] = image
@@ -4247,7 +4247,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["passportIdCardReverse"] }) {
           return image
       } else {
-          let image = _passportIdCardReverse()
+          let image = TelegramIconsDisplay.prepare(_passportIdCardReverse())
           _ = cached.modify { current in 
               var current = current
               current["passportIdCardReverse"] = image
@@ -4260,7 +4260,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["passportIdCard"] }) {
           return image
       } else {
-          let image = _passportIdCard()
+          let image = TelegramIconsDisplay.prepare(_passportIdCard())
           _ = cached.modify { current in 
               var current = current
               current["passportIdCard"] = image
@@ -4273,7 +4273,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["passportSelfie"] }) {
           return image
       } else {
-          let image = _passportSelfie()
+          let image = TelegramIconsDisplay.prepare(_passportSelfie())
           _ = cached.modify { current in 
               var current = current
               current["passportSelfie"] = image
@@ -4286,7 +4286,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["passportDriverLicense"] }) {
           return image
       } else {
-          let image = _passportDriverLicense()
+          let image = TelegramIconsDisplay.prepare(_passportDriverLicense())
           _ = cached.modify { current in 
               var current = current
               current["passportDriverLicense"] = image
@@ -4299,7 +4299,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatOverlayVoiceRecording"] }) {
           return image
       } else {
-          let image = _chatOverlayVoiceRecording()
+          let image = TelegramIconsDisplay.prepare(_chatOverlayVoiceRecording())
           _ = cached.modify { current in 
               var current = current
               current["chatOverlayVoiceRecording"] = image
@@ -4312,7 +4312,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatOverlayVideoRecording"] }) {
           return image
       } else {
-          let image = _chatOverlayVideoRecording()
+          let image = TelegramIconsDisplay.prepare(_chatOverlayVideoRecording())
           _ = cached.modify { current in 
               var current = current
               current["chatOverlayVideoRecording"] = image
@@ -4325,7 +4325,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatOverlaySendRecording"] }) {
           return image
       } else {
-          let image = _chatOverlaySendRecording()
+          let image = TelegramIconsDisplay.prepare(_chatOverlaySendRecording())
           _ = cached.modify { current in 
               var current = current
               current["chatOverlaySendRecording"] = image
@@ -4338,7 +4338,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatOverlayLockArrowRecording"] }) {
           return image
       } else {
-          let image = _chatOverlayLockArrowRecording()
+          let image = TelegramIconsDisplay.prepare(_chatOverlayLockArrowRecording())
           _ = cached.modify { current in 
               var current = current
               current["chatOverlayLockArrowRecording"] = image
@@ -4351,7 +4351,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatOverlayLockerBodyRecording"] }) {
           return image
       } else {
-          let image = _chatOverlayLockerBodyRecording()
+          let image = TelegramIconsDisplay.prepare(_chatOverlayLockerBodyRecording())
           _ = cached.modify { current in 
               var current = current
               current["chatOverlayLockerBodyRecording"] = image
@@ -4364,7 +4364,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatOverlayLockerHeadRecording"] }) {
           return image
       } else {
-          let image = _chatOverlayLockerHeadRecording()
+          let image = TelegramIconsDisplay.prepare(_chatOverlayLockerHeadRecording())
           _ = cached.modify { current in 
               var current = current
               current["chatOverlayLockerHeadRecording"] = image
@@ -4377,7 +4377,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["locationPin"] }) {
           return image
       } else {
-          let image = _locationPin()
+          let image = TelegramIconsDisplay.prepare(_locationPin())
           _ = cached.modify { current in 
               var current = current
               current["locationPin"] = image
@@ -4390,7 +4390,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["locationMapPin"] }) {
           return image
       } else {
-          let image = _locationMapPin()
+          let image = TelegramIconsDisplay.prepare(_locationMapPin())
           _ = cached.modify { current in 
               var current = current
               current["locationMapPin"] = image
@@ -4403,7 +4403,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["locationMapLocate"] }) {
           return image
       } else {
-          let image = _locationMapLocate()
+          let image = TelegramIconsDisplay.prepare(_locationMapLocate())
           _ = cached.modify { current in 
               var current = current
               current["locationMapLocate"] = image
@@ -4416,7 +4416,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["locationMapLocated"] }) {
           return image
       } else {
-          let image = _locationMapLocated()
+          let image = TelegramIconsDisplay.prepare(_locationMapLocated())
           _ = cached.modify { current in 
               var current = current
               current["locationMapLocated"] = image
@@ -4429,7 +4429,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["passportSettings"] }) {
           return image
       } else {
-          let image = _passportSettings()
+          let image = TelegramIconsDisplay.prepare(_passportSettings())
           _ = cached.modify { current in 
               var current = current
               current["passportSettings"] = image
@@ -4442,7 +4442,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["passportInfo"] }) {
           return image
       } else {
-          let image = _passportInfo()
+          let image = TelegramIconsDisplay.prepare(_passportInfo())
           _ = cached.modify { current in 
               var current = current
               current["passportInfo"] = image
@@ -4455,7 +4455,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["editMessageMedia"] }) {
           return image
       } else {
-          let image = _editMessageMedia()
+          let image = TelegramIconsDisplay.prepare(_editMessageMedia())
           _ = cached.modify { current in 
               var current = current
               current["editMessageMedia"] = image
@@ -4468,7 +4468,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["playerMusicPlaceholder"] }) {
           return image
       } else {
-          let image = _playerMusicPlaceholder()
+          let image = TelegramIconsDisplay.prepare(_playerMusicPlaceholder())
           _ = cached.modify { current in 
               var current = current
               current["playerMusicPlaceholder"] = image
@@ -4481,7 +4481,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatMusicPlaceholder"] }) {
           return image
       } else {
-          let image = _chatMusicPlaceholder()
+          let image = TelegramIconsDisplay.prepare(_chatMusicPlaceholder())
           _ = cached.modify { current in 
               var current = current
               current["chatMusicPlaceholder"] = image
@@ -4494,7 +4494,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatMusicPlaceholderCap"] }) {
           return image
       } else {
-          let image = _chatMusicPlaceholderCap()
+          let image = TelegramIconsDisplay.prepare(_chatMusicPlaceholderCap())
           _ = cached.modify { current in 
               var current = current
               current["chatMusicPlaceholderCap"] = image
@@ -4507,7 +4507,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["searchArticle"] }) {
           return image
       } else {
-          let image = _searchArticle()
+          let image = TelegramIconsDisplay.prepare(_searchArticle())
           _ = cached.modify { current in 
               var current = current
               current["searchArticle"] = image
@@ -4520,7 +4520,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["searchSaved"] }) {
           return image
       } else {
-          let image = _searchSaved()
+          let image = TelegramIconsDisplay.prepare(_searchSaved())
           _ = cached.modify { current in 
               var current = current
               current["searchSaved"] = image
@@ -4533,7 +4533,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["archivedChats"] }) {
           return image
       } else {
-          let image = _archivedChats()
+          let image = TelegramIconsDisplay.prepare(_archivedChats())
           _ = cached.modify { current in 
               var current = current
               current["archivedChats"] = image
@@ -4546,7 +4546,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["hintPeerActive"] }) {
           return image
       } else {
-          let image = _hintPeerActive()
+          let image = TelegramIconsDisplay.prepare(_hintPeerActive())
           _ = cached.modify { current in 
               var current = current
               current["hintPeerActive"] = image
@@ -4559,7 +4559,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["hintPeerActiveSelected"] }) {
           return image
       } else {
-          let image = _hintPeerActiveSelected()
+          let image = TelegramIconsDisplay.prepare(_hintPeerActiveSelected())
           _ = cached.modify { current in 
               var current = current
               current["hintPeerActiveSelected"] = image
@@ -4572,7 +4572,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSwiping_delete"] }) {
           return image
       } else {
-          let image = _chatSwiping_delete()
+          let image = TelegramIconsDisplay.prepare(_chatSwiping_delete())
           _ = cached.modify { current in 
               var current = current
               current["chatSwiping_delete"] = image
@@ -4585,7 +4585,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSwiping_mute"] }) {
           return image
       } else {
-          let image = _chatSwiping_mute()
+          let image = TelegramIconsDisplay.prepare(_chatSwiping_mute())
           _ = cached.modify { current in 
               var current = current
               current["chatSwiping_mute"] = image
@@ -4598,7 +4598,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSwiping_unmute"] }) {
           return image
       } else {
-          let image = _chatSwiping_unmute()
+          let image = TelegramIconsDisplay.prepare(_chatSwiping_unmute())
           _ = cached.modify { current in 
               var current = current
               current["chatSwiping_unmute"] = image
@@ -4611,7 +4611,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSwiping_read"] }) {
           return image
       } else {
-          let image = _chatSwiping_read()
+          let image = TelegramIconsDisplay.prepare(_chatSwiping_read())
           _ = cached.modify { current in 
               var current = current
               current["chatSwiping_read"] = image
@@ -4624,7 +4624,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSwiping_unread"] }) {
           return image
       } else {
-          let image = _chatSwiping_unread()
+          let image = TelegramIconsDisplay.prepare(_chatSwiping_unread())
           _ = cached.modify { current in 
               var current = current
               current["chatSwiping_unread"] = image
@@ -4637,7 +4637,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSwiping_pin"] }) {
           return image
       } else {
-          let image = _chatSwiping_pin()
+          let image = TelegramIconsDisplay.prepare(_chatSwiping_pin())
           _ = cached.modify { current in 
               var current = current
               current["chatSwiping_pin"] = image
@@ -4650,7 +4650,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSwiping_unpin"] }) {
           return image
       } else {
-          let image = _chatSwiping_unpin()
+          let image = TelegramIconsDisplay.prepare(_chatSwiping_unpin())
           _ = cached.modify { current in 
               var current = current
               current["chatSwiping_unpin"] = image
@@ -4663,7 +4663,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSwiping_archive"] }) {
           return image
       } else {
-          let image = _chatSwiping_archive()
+          let image = TelegramIconsDisplay.prepare(_chatSwiping_archive())
           _ = cached.modify { current in 
               var current = current
               current["chatSwiping_archive"] = image
@@ -4676,7 +4676,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatSwiping_unarchive"] }) {
           return image
       } else {
-          let image = _chatSwiping_unarchive()
+          let image = TelegramIconsDisplay.prepare(_chatSwiping_unarchive())
           _ = cached.modify { current in 
               var current = current
               current["chatSwiping_unarchive"] = image
@@ -4689,7 +4689,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["galleryPrev"] }) {
           return image
       } else {
-          let image = _galleryPrev()
+          let image = TelegramIconsDisplay.prepare(_galleryPrev())
           _ = cached.modify { current in 
               var current = current
               current["galleryPrev"] = image
@@ -4702,7 +4702,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["galleryNext"] }) {
           return image
       } else {
-          let image = _galleryNext()
+          let image = TelegramIconsDisplay.prepare(_galleryNext())
           _ = cached.modify { current in 
               var current = current
               current["galleryNext"] = image
@@ -4715,7 +4715,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["galleryMore"] }) {
           return image
       } else {
-          let image = _galleryMore()
+          let image = TelegramIconsDisplay.prepare(_galleryMore())
           _ = cached.modify { current in 
               var current = current
               current["galleryMore"] = image
@@ -4728,7 +4728,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["galleryShare"] }) {
           return image
       } else {
-          let image = _galleryShare()
+          let image = TelegramIconsDisplay.prepare(_galleryShare())
           _ = cached.modify { current in 
               var current = current
               current["galleryShare"] = image
@@ -4741,7 +4741,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["galleryFastSave"] }) {
           return image
       } else {
-          let image = _galleryFastSave()
+          let image = TelegramIconsDisplay.prepare(_galleryFastSave())
           _ = cached.modify { current in 
               var current = current
               current["galleryFastSave"] = image
@@ -4754,7 +4754,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["galleryRotate"] }) {
           return image
       } else {
-          let image = _galleryRotate()
+          let image = TelegramIconsDisplay.prepare(_galleryRotate())
           _ = cached.modify { current in 
               var current = current
               current["galleryRotate"] = image
@@ -4767,7 +4767,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["galleryZoomIn"] }) {
           return image
       } else {
-          let image = _galleryZoomIn()
+          let image = TelegramIconsDisplay.prepare(_galleryZoomIn())
           _ = cached.modify { current in 
               var current = current
               current["galleryZoomIn"] = image
@@ -4780,7 +4780,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["galleryZoomOut"] }) {
           return image
       } else {
-          let image = _galleryZoomOut()
+          let image = TelegramIconsDisplay.prepare(_galleryZoomOut())
           _ = cached.modify { current in 
               var current = current
               current["galleryZoomOut"] = image
@@ -4793,7 +4793,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["editMessageCurrentPhoto"] }) {
           return image
       } else {
-          let image = _editMessageCurrentPhoto()
+          let image = TelegramIconsDisplay.prepare(_editMessageCurrentPhoto())
           _ = cached.modify { current in 
               var current = current
               current["editMessageCurrentPhoto"] = image
@@ -4806,7 +4806,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["videoPlayerPlay"] }) {
           return image
       } else {
-          let image = _videoPlayerPlay()
+          let image = TelegramIconsDisplay.prepare(_videoPlayerPlay())
           _ = cached.modify { current in 
               var current = current
               current["videoPlayerPlay"] = image
@@ -4819,7 +4819,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["videoPlayerPause"] }) {
           return image
       } else {
-          let image = _videoPlayerPause()
+          let image = TelegramIconsDisplay.prepare(_videoPlayerPause())
           _ = cached.modify { current in 
               var current = current
               current["videoPlayerPause"] = image
@@ -4832,7 +4832,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["videoPlayerEnterFullScreen"] }) {
           return image
       } else {
-          let image = _videoPlayerEnterFullScreen()
+          let image = TelegramIconsDisplay.prepare(_videoPlayerEnterFullScreen())
           _ = cached.modify { current in 
               var current = current
               current["videoPlayerEnterFullScreen"] = image
@@ -4845,7 +4845,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["videoPlayerExitFullScreen"] }) {
           return image
       } else {
-          let image = _videoPlayerExitFullScreen()
+          let image = TelegramIconsDisplay.prepare(_videoPlayerExitFullScreen())
           _ = cached.modify { current in 
               var current = current
               current["videoPlayerExitFullScreen"] = image
@@ -4858,7 +4858,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["videoPlayerPIPIn"] }) {
           return image
       } else {
-          let image = _videoPlayerPIPIn()
+          let image = TelegramIconsDisplay.prepare(_videoPlayerPIPIn())
           _ = cached.modify { current in 
               var current = current
               current["videoPlayerPIPIn"] = image
@@ -4871,7 +4871,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["videoPlayerPIPOut"] }) {
           return image
       } else {
-          let image = _videoPlayerPIPOut()
+          let image = TelegramIconsDisplay.prepare(_videoPlayerPIPOut())
           _ = cached.modify { current in 
               var current = current
               current["videoPlayerPIPOut"] = image
@@ -4884,7 +4884,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["videoPlayerRewind15Forward"] }) {
           return image
       } else {
-          let image = _videoPlayerRewind15Forward()
+          let image = TelegramIconsDisplay.prepare(_videoPlayerRewind15Forward())
           _ = cached.modify { current in 
               var current = current
               current["videoPlayerRewind15Forward"] = image
@@ -4897,7 +4897,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["videoPlayerRewind15Backward"] }) {
           return image
       } else {
-          let image = _videoPlayerRewind15Backward()
+          let image = TelegramIconsDisplay.prepare(_videoPlayerRewind15Backward())
           _ = cached.modify { current in 
               var current = current
               current["videoPlayerRewind15Backward"] = image
@@ -4910,7 +4910,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["videoPlayerVolume"] }) {
           return image
       } else {
-          let image = _videoPlayerVolume()
+          let image = TelegramIconsDisplay.prepare(_videoPlayerVolume())
           _ = cached.modify { current in 
               var current = current
               current["videoPlayerVolume"] = image
@@ -4923,7 +4923,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["videoPlayerVolumeOff"] }) {
           return image
       } else {
-          let image = _videoPlayerVolumeOff()
+          let image = TelegramIconsDisplay.prepare(_videoPlayerVolumeOff())
           _ = cached.modify { current in 
               var current = current
               current["videoPlayerVolumeOff"] = image
@@ -4936,7 +4936,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["videoPlayerClose"] }) {
           return image
       } else {
-          let image = _videoPlayerClose()
+          let image = TelegramIconsDisplay.prepare(_videoPlayerClose())
           _ = cached.modify { current in 
               var current = current
               current["videoPlayerClose"] = image
@@ -4949,7 +4949,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["videoPlayerSliderInteractor"] }) {
           return image
       } else {
-          let image = _videoPlayerSliderInteractor()
+          let image = TelegramIconsDisplay.prepare(_videoPlayerSliderInteractor())
           _ = cached.modify { current in 
               var current = current
               current["videoPlayerSliderInteractor"] = image
@@ -4962,7 +4962,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["streamingVideoDownload"] }) {
           return image
       } else {
-          let image = _streamingVideoDownload()
+          let image = TelegramIconsDisplay.prepare(_streamingVideoDownload())
           _ = cached.modify { current in 
               var current = current
               current["streamingVideoDownload"] = image
@@ -4975,7 +4975,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["videoCompactFetching"] }) {
           return image
       } else {
-          let image = _videoCompactFetching()
+          let image = TelegramIconsDisplay.prepare(_videoCompactFetching())
           _ = cached.modify { current in 
               var current = current
               current["videoCompactFetching"] = image
@@ -4988,7 +4988,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["compactStreamingFetchingCancel"] }) {
           return image
       } else {
-          let image = _compactStreamingFetchingCancel()
+          let image = TelegramIconsDisplay.prepare(_compactStreamingFetchingCancel())
           _ = cached.modify { current in 
               var current = current
               current["compactStreamingFetchingCancel"] = image
@@ -5001,7 +5001,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["customLocalizationDelete"] }) {
           return image
       } else {
-          let image = _customLocalizationDelete()
+          let image = TelegramIconsDisplay.prepare(_customLocalizationDelete())
           _ = cached.modify { current in 
               var current = current
               current["customLocalizationDelete"] = image
@@ -5014,7 +5014,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["pollAddOption"] }) {
           return image
       } else {
-          let image = _pollAddOption()
+          let image = TelegramIconsDisplay.prepare(_pollAddOption())
           _ = cached.modify { current in 
               var current = current
               current["pollAddOption"] = image
@@ -5027,7 +5027,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["pollDeleteOption"] }) {
           return image
       } else {
-          let image = _pollDeleteOption()
+          let image = TelegramIconsDisplay.prepare(_pollDeleteOption())
           _ = cached.modify { current in 
               var current = current
               current["pollDeleteOption"] = image
@@ -5040,7 +5040,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["resort"] }) {
           return image
       } else {
-          let image = _resort()
+          let image = TelegramIconsDisplay.prepare(_resort())
           _ = cached.modify { current in 
               var current = current
               current["resort"] = image
@@ -5053,7 +5053,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatPollVoteUnselected"] }) {
           return image
       } else {
-          let image = _chatPollVoteUnselected()
+          let image = TelegramIconsDisplay.prepare(_chatPollVoteUnselected())
           _ = cached.modify { current in 
               var current = current
               current["chatPollVoteUnselected"] = image
@@ -5066,7 +5066,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatPollVoteUnselectedBubble_incoming"] }) {
           return image
       } else {
-          let image = _chatPollVoteUnselectedBubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chatPollVoteUnselectedBubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chatPollVoteUnselectedBubble_incoming"] = image
@@ -5079,7 +5079,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatPollVoteUnselectedBubble_outgoing"] }) {
           return image
       } else {
-          let image = _chatPollVoteUnselectedBubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chatPollVoteUnselectedBubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chatPollVoteUnselectedBubble_outgoing"] = image
@@ -5092,7 +5092,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerInfoAdmins"] }) {
           return image
       } else {
-          let image = _peerInfoAdmins()
+          let image = TelegramIconsDisplay.prepare(_peerInfoAdmins())
           _ = cached.modify { current in 
               var current = current
               current["peerInfoAdmins"] = image
@@ -5105,7 +5105,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerInfoRecentActions"] }) {
           return image
       } else {
-          let image = _peerInfoRecentActions()
+          let image = TelegramIconsDisplay.prepare(_peerInfoRecentActions())
           _ = cached.modify { current in 
               var current = current
               current["peerInfoRecentActions"] = image
@@ -5118,7 +5118,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerInfoPermissions"] }) {
           return image
       } else {
-          let image = _peerInfoPermissions()
+          let image = TelegramIconsDisplay.prepare(_peerInfoPermissions())
           _ = cached.modify { current in 
               var current = current
               current["peerInfoPermissions"] = image
@@ -5131,7 +5131,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerInfoBanned"] }) {
           return image
       } else {
-          let image = _peerInfoBanned()
+          let image = TelegramIconsDisplay.prepare(_peerInfoBanned())
           _ = cached.modify { current in 
               var current = current
               current["peerInfoBanned"] = image
@@ -5144,7 +5144,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerInfoMembers"] }) {
           return image
       } else {
-          let image = _peerInfoMembers()
+          let image = TelegramIconsDisplay.prepare(_peerInfoMembers())
           _ = cached.modify { current in 
               var current = current
               current["peerInfoMembers"] = image
@@ -5157,7 +5157,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerInfoStarsBalance"] }) {
           return image
       } else {
-          let image = _peerInfoStarsBalance()
+          let image = TelegramIconsDisplay.prepare(_peerInfoStarsBalance())
           _ = cached.modify { current in 
               var current = current
               current["peerInfoStarsBalance"] = image
@@ -5170,7 +5170,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerInfoBalance"] }) {
           return image
       } else {
-          let image = _peerInfoBalance()
+          let image = TelegramIconsDisplay.prepare(_peerInfoBalance())
           _ = cached.modify { current in 
               var current = current
               current["peerInfoBalance"] = image
@@ -5183,7 +5183,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerInfoTonBalance"] }) {
           return image
       } else {
-          let image = _peerInfoTonBalance()
+          let image = TelegramIconsDisplay.prepare(_peerInfoTonBalance())
           _ = cached.modify { current in 
               var current = current
               current["peerInfoTonBalance"] = image
@@ -5196,7 +5196,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["peerInfoBotUsername"] }) {
           return image
       } else {
-          let image = _peerInfoBotUsername()
+          let image = TelegramIconsDisplay.prepare(_peerInfoBotUsername())
           _ = cached.modify { current in 
               var current = current
               current["peerInfoBotUsername"] = image
@@ -5209,7 +5209,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatUndoAction"] }) {
           return image
       } else {
-          let image = _chatUndoAction()
+          let image = TelegramIconsDisplay.prepare(_chatUndoAction())
           _ = cached.modify { current in 
               var current = current
               current["chatUndoAction"] = image
@@ -5222,7 +5222,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["appUpdate"] }) {
           return image
       } else {
-          let image = _appUpdate()
+          let image = TelegramIconsDisplay.prepare(_appUpdate())
           _ = cached.modify { current in 
               var current = current
               current["appUpdate"] = image
@@ -5235,7 +5235,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["inlineVideoSoundOff"] }) {
           return image
       } else {
-          let image = _inlineVideoSoundOff()
+          let image = TelegramIconsDisplay.prepare(_inlineVideoSoundOff())
           _ = cached.modify { current in 
               var current = current
               current["inlineVideoSoundOff"] = image
@@ -5248,7 +5248,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["inlineVideoSoundOn"] }) {
           return image
       } else {
-          let image = _inlineVideoSoundOn()
+          let image = TelegramIconsDisplay.prepare(_inlineVideoSoundOn())
           _ = cached.modify { current in 
               var current = current
               current["inlineVideoSoundOn"] = image
@@ -5261,7 +5261,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["logoutOptionAddAccount"] }) {
           return image
       } else {
-          let image = _logoutOptionAddAccount()
+          let image = TelegramIconsDisplay.prepare(_logoutOptionAddAccount())
           _ = cached.modify { current in 
               var current = current
               current["logoutOptionAddAccount"] = image
@@ -5274,7 +5274,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["logoutOptionSetPasscode"] }) {
           return image
       } else {
-          let image = _logoutOptionSetPasscode()
+          let image = TelegramIconsDisplay.prepare(_logoutOptionSetPasscode())
           _ = cached.modify { current in 
               var current = current
               current["logoutOptionSetPasscode"] = image
@@ -5287,7 +5287,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["logoutOptionClearCache"] }) {
           return image
       } else {
-          let image = _logoutOptionClearCache()
+          let image = TelegramIconsDisplay.prepare(_logoutOptionClearCache())
           _ = cached.modify { current in 
               var current = current
               current["logoutOptionClearCache"] = image
@@ -5300,7 +5300,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["logoutOptionChangePhoneNumber"] }) {
           return image
       } else {
-          let image = _logoutOptionChangePhoneNumber()
+          let image = TelegramIconsDisplay.prepare(_logoutOptionChangePhoneNumber())
           _ = cached.modify { current in 
               var current = current
               current["logoutOptionChangePhoneNumber"] = image
@@ -5313,7 +5313,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["logoutOptionContactSupport"] }) {
           return image
       } else {
-          let image = _logoutOptionContactSupport()
+          let image = TelegramIconsDisplay.prepare(_logoutOptionContactSupport())
           _ = cached.modify { current in 
               var current = current
               current["logoutOptionContactSupport"] = image
@@ -5326,7 +5326,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["disableEmojiPrediction"] }) {
           return image
       } else {
-          let image = _disableEmojiPrediction()
+          let image = TelegramIconsDisplay.prepare(_disableEmojiPrediction())
           _ = cached.modify { current in 
               var current = current
               current["disableEmojiPrediction"] = image
@@ -5339,7 +5339,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["scam"] }) {
           return image
       } else {
-          let image = _scam()
+          let image = TelegramIconsDisplay.prepare(_scam())
           _ = cached.modify { current in 
               var current = current
               current["scam"] = image
@@ -5352,7 +5352,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["scamActive"] }) {
           return image
       } else {
-          let image = _scamActive()
+          let image = TelegramIconsDisplay.prepare(_scamActive())
           _ = cached.modify { current in 
               var current = current
               current["scamActive"] = image
@@ -5365,7 +5365,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatScam"] }) {
           return image
       } else {
-          let image = _chatScam()
+          let image = TelegramIconsDisplay.prepare(_chatScam())
           _ = cached.modify { current in 
               var current = current
               current["chatScam"] = image
@@ -5378,7 +5378,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["fake"] }) {
           return image
       } else {
-          let image = _fake()
+          let image = TelegramIconsDisplay.prepare(_fake())
           _ = cached.modify { current in 
               var current = current
               current["fake"] = image
@@ -5391,7 +5391,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["fakeActive"] }) {
           return image
       } else {
-          let image = _fakeActive()
+          let image = TelegramIconsDisplay.prepare(_fakeActive())
           _ = cached.modify { current in 
               var current = current
               current["fakeActive"] = image
@@ -5404,7 +5404,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatFake"] }) {
           return image
       } else {
-          let image = _chatFake()
+          let image = TelegramIconsDisplay.prepare(_chatFake())
           _ = cached.modify { current in 
               var current = current
               current["chatFake"] = image
@@ -5417,7 +5417,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatUnarchive"] }) {
           return image
       } else {
-          let image = _chatUnarchive()
+          let image = TelegramIconsDisplay.prepare(_chatUnarchive())
           _ = cached.modify { current in 
               var current = current
               current["chatUnarchive"] = image
@@ -5430,7 +5430,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatArchive"] }) {
           return image
       } else {
-          let image = _chatArchive()
+          let image = TelegramIconsDisplay.prepare(_chatArchive())
           _ = cached.modify { current in 
               var current = current
               current["chatArchive"] = image
@@ -5443,7 +5443,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["privacySettings_blocked"] }) {
           return image
       } else {
-          let image = _privacySettings_blocked()
+          let image = TelegramIconsDisplay.prepare(_privacySettings_blocked())
           _ = cached.modify { current in 
               var current = current
               current["privacySettings_blocked"] = image
@@ -5456,7 +5456,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["privacySettings_activeSessions"] }) {
           return image
       } else {
-          let image = _privacySettings_activeSessions()
+          let image = TelegramIconsDisplay.prepare(_privacySettings_activeSessions())
           _ = cached.modify { current in 
               var current = current
               current["privacySettings_activeSessions"] = image
@@ -5469,7 +5469,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["privacySettings_passcode"] }) {
           return image
       } else {
-          let image = _privacySettings_passcode()
+          let image = TelegramIconsDisplay.prepare(_privacySettings_passcode())
           _ = cached.modify { current in 
               var current = current
               current["privacySettings_passcode"] = image
@@ -5482,7 +5482,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["privacySettings_twoStep"] }) {
           return image
       } else {
-          let image = _privacySettings_twoStep()
+          let image = TelegramIconsDisplay.prepare(_privacySettings_twoStep())
           _ = cached.modify { current in 
               var current = current
               current["privacySettings_twoStep"] = image
@@ -5495,7 +5495,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["privacy_settings_autodelete"] }) {
           return image
       } else {
-          let image = _privacy_settings_autodelete()
+          let image = TelegramIconsDisplay.prepare(_privacy_settings_autodelete())
           _ = cached.modify { current in 
               var current = current
               current["privacy_settings_autodelete"] = image
@@ -5508,7 +5508,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["deletedAccount"] }) {
           return image
       } else {
-          let image = _deletedAccount()
+          let image = TelegramIconsDisplay.prepare(_deletedAccount())
           _ = cached.modify { current in 
               var current = current
               current["deletedAccount"] = image
@@ -5521,7 +5521,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickerPackSelection"] }) {
           return image
       } else {
-          let image = _stickerPackSelection()
+          let image = TelegramIconsDisplay.prepare(_stickerPackSelection())
           _ = cached.modify { current in 
               var current = current
               current["stickerPackSelection"] = image
@@ -5534,7 +5534,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickerPackSelectionActive"] }) {
           return image
       } else {
-          let image = _stickerPackSelectionActive()
+          let image = TelegramIconsDisplay.prepare(_stickerPackSelectionActive())
           _ = cached.modify { current in 
               var current = current
               current["stickerPackSelectionActive"] = image
@@ -5547,7 +5547,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["entertainment_Emoji"] }) {
           return image
       } else {
-          let image = _entertainment_Emoji()
+          let image = TelegramIconsDisplay.prepare(_entertainment_Emoji())
           _ = cached.modify { current in 
               var current = current
               current["entertainment_Emoji"] = image
@@ -5560,7 +5560,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["entertainment_Stickers"] }) {
           return image
       } else {
-          let image = _entertainment_Stickers()
+          let image = TelegramIconsDisplay.prepare(_entertainment_Stickers())
           _ = cached.modify { current in 
               var current = current
               current["entertainment_Stickers"] = image
@@ -5573,7 +5573,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["entertainment_Gifs"] }) {
           return image
       } else {
-          let image = _entertainment_Gifs()
+          let image = TelegramIconsDisplay.prepare(_entertainment_Gifs())
           _ = cached.modify { current in 
               var current = current
               current["entertainment_Gifs"] = image
@@ -5586,7 +5586,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["entertainment_Search"] }) {
           return image
       } else {
-          let image = _entertainment_Search()
+          let image = TelegramIconsDisplay.prepare(_entertainment_Search())
           _ = cached.modify { current in 
               var current = current
               current["entertainment_Search"] = image
@@ -5599,7 +5599,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["entertainment_Settings"] }) {
           return image
       } else {
-          let image = _entertainment_Settings()
+          let image = TelegramIconsDisplay.prepare(_entertainment_Settings())
           _ = cached.modify { current in 
               var current = current
               current["entertainment_Settings"] = image
@@ -5612,7 +5612,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["entertainment_SearchCancel"] }) {
           return image
       } else {
-          let image = _entertainment_SearchCancel()
+          let image = TelegramIconsDisplay.prepare(_entertainment_SearchCancel())
           _ = cached.modify { current in 
               var current = current
               current["entertainment_SearchCancel"] = image
@@ -5625,7 +5625,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["entertainment_AnimatedEmoji"] }) {
           return image
       } else {
-          let image = _entertainment_AnimatedEmoji()
+          let image = TelegramIconsDisplay.prepare(_entertainment_AnimatedEmoji())
           _ = cached.modify { current in 
               var current = current
               current["entertainment_AnimatedEmoji"] = image
@@ -5638,7 +5638,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["scheduledAvatar"] }) {
           return image
       } else {
-          let image = _scheduledAvatar()
+          let image = TelegramIconsDisplay.prepare(_scheduledAvatar())
           _ = cached.modify { current in 
               var current = current
               current["scheduledAvatar"] = image
@@ -5651,7 +5651,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["scheduledInputAction"] }) {
           return image
       } else {
-          let image = _scheduledInputAction()
+          let image = TelegramIconsDisplay.prepare(_scheduledInputAction())
           _ = cached.modify { current in 
               var current = current
               current["scheduledInputAction"] = image
@@ -5664,7 +5664,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["verifyDialog"] }) {
           return image
       } else {
-          let image = _verifyDialog()
+          let image = TelegramIconsDisplay.prepare(_verifyDialog())
           _ = cached.modify { current in 
               var current = current
               current["verifyDialog"] = image
@@ -5677,7 +5677,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["verifyDialogActive"] }) {
           return image
       } else {
-          let image = _verifyDialogActive()
+          let image = TelegramIconsDisplay.prepare(_verifyDialogActive())
           _ = cached.modify { current in 
               var current = current
               current["verifyDialogActive"] = image
@@ -5690,7 +5690,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["verify_dialog_left"] }) {
           return image
       } else {
-          let image = _verify_dialog_left()
+          let image = TelegramIconsDisplay.prepare(_verify_dialog_left())
           _ = cached.modify { current in 
               var current = current
               current["verify_dialog_left"] = image
@@ -5703,7 +5703,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["verify_dialog_active_left"] }) {
           return image
       } else {
-          let image = _verify_dialog_active_left()
+          let image = TelegramIconsDisplay.prepare(_verify_dialog_active_left())
           _ = cached.modify { current in 
               var current = current
               current["verify_dialog_active_left"] = image
@@ -5716,7 +5716,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatInputScheduled"] }) {
           return image
       } else {
-          let image = _chatInputScheduled()
+          let image = TelegramIconsDisplay.prepare(_chatInputScheduled())
           _ = cached.modify { current in 
               var current = current
               current["chatInputScheduled"] = image
@@ -5729,7 +5729,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["appearanceAddPlatformTheme"] }) {
           return image
       } else {
-          let image = _appearanceAddPlatformTheme()
+          let image = TelegramIconsDisplay.prepare(_appearanceAddPlatformTheme())
           _ = cached.modify { current in 
               var current = current
               current["appearanceAddPlatformTheme"] = image
@@ -5742,7 +5742,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["wallet_close"] }) {
           return image
       } else {
-          let image = _wallet_close()
+          let image = TelegramIconsDisplay.prepare(_wallet_close())
           _ = cached.modify { current in 
               var current = current
               current["wallet_close"] = image
@@ -5755,7 +5755,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["wallet_qr"] }) {
           return image
       } else {
-          let image = _wallet_qr()
+          let image = TelegramIconsDisplay.prepare(_wallet_qr())
           _ = cached.modify { current in 
               var current = current
               current["wallet_qr"] = image
@@ -5768,7 +5768,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["wallet_receive"] }) {
           return image
       } else {
-          let image = _wallet_receive()
+          let image = TelegramIconsDisplay.prepare(_wallet_receive())
           _ = cached.modify { current in 
               var current = current
               current["wallet_receive"] = image
@@ -5781,7 +5781,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["wallet_send"] }) {
           return image
       } else {
-          let image = _wallet_send()
+          let image = TelegramIconsDisplay.prepare(_wallet_send())
           _ = cached.modify { current in 
               var current = current
               current["wallet_send"] = image
@@ -5794,7 +5794,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["wallet_settings"] }) {
           return image
       } else {
-          let image = _wallet_settings()
+          let image = TelegramIconsDisplay.prepare(_wallet_settings())
           _ = cached.modify { current in 
               var current = current
               current["wallet_settings"] = image
@@ -5807,7 +5807,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["wallet_update"] }) {
           return image
       } else {
-          let image = _wallet_update()
+          let image = TelegramIconsDisplay.prepare(_wallet_update())
           _ = cached.modify { current in 
               var current = current
               current["wallet_update"] = image
@@ -5820,7 +5820,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["wallet_passcode_visible"] }) {
           return image
       } else {
-          let image = _wallet_passcode_visible()
+          let image = TelegramIconsDisplay.prepare(_wallet_passcode_visible())
           _ = cached.modify { current in 
               var current = current
               current["wallet_passcode_visible"] = image
@@ -5833,7 +5833,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["wallet_passcode_hidden"] }) {
           return image
       } else {
-          let image = _wallet_passcode_hidden()
+          let image = TelegramIconsDisplay.prepare(_wallet_passcode_hidden())
           _ = cached.modify { current in 
               var current = current
               current["wallet_passcode_hidden"] = image
@@ -5846,7 +5846,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["wallpaper_color_close"] }) {
           return image
       } else {
-          let image = _wallpaper_color_close()
+          let image = TelegramIconsDisplay.prepare(_wallpaper_color_close())
           _ = cached.modify { current in 
               var current = current
               current["wallpaper_color_close"] = image
@@ -5859,7 +5859,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["wallpaper_color_add"] }) {
           return image
       } else {
-          let image = _wallpaper_color_add()
+          let image = TelegramIconsDisplay.prepare(_wallpaper_color_add())
           _ = cached.modify { current in 
               var current = current
               current["wallpaper_color_add"] = image
@@ -5872,7 +5872,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["wallpaper_color_swap"] }) {
           return image
       } else {
-          let image = _wallpaper_color_swap()
+          let image = TelegramIconsDisplay.prepare(_wallpaper_color_swap())
           _ = cached.modify { current in 
               var current = current
               current["wallpaper_color_swap"] = image
@@ -5885,7 +5885,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["wallpaper_color_rotate"] }) {
           return image
       } else {
-          let image = _wallpaper_color_rotate()
+          let image = TelegramIconsDisplay.prepare(_wallpaper_color_rotate())
           _ = cached.modify { current in 
               var current = current
               current["wallpaper_color_rotate"] = image
@@ -5898,7 +5898,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["wallpaper_color_play"] }) {
           return image
       } else {
-          let image = _wallpaper_color_play()
+          let image = TelegramIconsDisplay.prepare(_wallpaper_color_play())
           _ = cached.modify { current in 
               var current = current
               current["wallpaper_color_play"] = image
@@ -5911,7 +5911,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["login_cap"] }) {
           return image
       } else {
-          let image = _login_cap()
+          let image = TelegramIconsDisplay.prepare(_login_cap())
           _ = cached.modify { current in 
               var current = current
               current["login_cap"] = image
@@ -5924,7 +5924,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["login_qr_cap"] }) {
           return image
       } else {
-          let image = _login_qr_cap()
+          let image = TelegramIconsDisplay.prepare(_login_qr_cap())
           _ = cached.modify { current in 
               var current = current
               current["login_qr_cap"] = image
@@ -5937,7 +5937,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["login_qr_empty_cap"] }) {
           return image
       } else {
-          let image = _login_qr_empty_cap()
+          let image = TelegramIconsDisplay.prepare(_login_qr_empty_cap())
           _ = cached.modify { current in 
               var current = current
               current["login_qr_empty_cap"] = image
@@ -5950,7 +5950,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_failed_scroller"] }) {
           return image
       } else {
-          let image = _chat_failed_scroller()
+          let image = TelegramIconsDisplay.prepare(_chat_failed_scroller())
           _ = cached.modify { current in 
               var current = current
               current["chat_failed_scroller"] = image
@@ -5963,7 +5963,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_failed_scroller_active"] }) {
           return image
       } else {
-          let image = _chat_failed_scroller_active()
+          let image = TelegramIconsDisplay.prepare(_chat_failed_scroller_active())
           _ = cached.modify { current in 
               var current = current
               current["chat_failed_scroller_active"] = image
@@ -5976,7 +5976,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_quiz_unselected"] }) {
           return image
       } else {
-          let image = _poll_quiz_unselected()
+          let image = TelegramIconsDisplay.prepare(_poll_quiz_unselected())
           _ = cached.modify { current in 
               var current = current
               current["poll_quiz_unselected"] = image
@@ -5989,7 +5989,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_selected"] }) {
           return image
       } else {
-          let image = _poll_selected()
+          let image = TelegramIconsDisplay.prepare(_poll_selected())
           _ = cached.modify { current in 
               var current = current
               current["poll_selected"] = image
@@ -6002,7 +6002,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_selection"] }) {
           return image
       } else {
-          let image = _poll_selection()
+          let image = TelegramIconsDisplay.prepare(_poll_selection())
           _ = cached.modify { current in 
               var current = current
               current["poll_selection"] = image
@@ -6015,7 +6015,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_selected_correct"] }) {
           return image
       } else {
-          let image = _poll_selected_correct()
+          let image = TelegramIconsDisplay.prepare(_poll_selected_correct())
           _ = cached.modify { current in 
               var current = current
               current["poll_selected_correct"] = image
@@ -6028,7 +6028,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_selected_incorrect"] }) {
           return image
       } else {
-          let image = _poll_selected_incorrect()
+          let image = TelegramIconsDisplay.prepare(_poll_selected_incorrect())
           _ = cached.modify { current in 
               var current = current
               current["poll_selected_incorrect"] = image
@@ -6041,7 +6041,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_selected_incoming"] }) {
           return image
       } else {
-          let image = _poll_selected_incoming()
+          let image = TelegramIconsDisplay.prepare(_poll_selected_incoming())
           _ = cached.modify { current in 
               var current = current
               current["poll_selected_incoming"] = image
@@ -6054,7 +6054,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_selection_incoming"] }) {
           return image
       } else {
-          let image = _poll_selection_incoming()
+          let image = TelegramIconsDisplay.prepare(_poll_selection_incoming())
           _ = cached.modify { current in 
               var current = current
               current["poll_selection_incoming"] = image
@@ -6067,7 +6067,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_selected_correct_incoming"] }) {
           return image
       } else {
-          let image = _poll_selected_correct_incoming()
+          let image = TelegramIconsDisplay.prepare(_poll_selected_correct_incoming())
           _ = cached.modify { current in 
               var current = current
               current["poll_selected_correct_incoming"] = image
@@ -6080,7 +6080,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_selected_incorrect_incoming"] }) {
           return image
       } else {
-          let image = _poll_selected_incorrect_incoming()
+          let image = TelegramIconsDisplay.prepare(_poll_selected_incorrect_incoming())
           _ = cached.modify { current in 
               var current = current
               current["poll_selected_incorrect_incoming"] = image
@@ -6093,7 +6093,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_selected_outgoing"] }) {
           return image
       } else {
-          let image = _poll_selected_outgoing()
+          let image = TelegramIconsDisplay.prepare(_poll_selected_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["poll_selected_outgoing"] = image
@@ -6106,7 +6106,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_selection_outgoing"] }) {
           return image
       } else {
-          let image = _poll_selection_outgoing()
+          let image = TelegramIconsDisplay.prepare(_poll_selection_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["poll_selection_outgoing"] = image
@@ -6119,7 +6119,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_selected_correct_outgoing"] }) {
           return image
       } else {
-          let image = _poll_selected_correct_outgoing()
+          let image = TelegramIconsDisplay.prepare(_poll_selected_correct_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["poll_selected_correct_outgoing"] = image
@@ -6132,7 +6132,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_selected_incorrect_outgoing"] }) {
           return image
       } else {
-          let image = _poll_selected_incorrect_outgoing()
+          let image = TelegramIconsDisplay.prepare(_poll_selected_incorrect_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["poll_selected_incorrect_outgoing"] = image
@@ -6145,7 +6145,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_square_unselected"] }) {
           return image
       } else {
-          let image = _poll_square_unselected()
+          let image = TelegramIconsDisplay.prepare(_poll_square_unselected())
           _ = cached.modify { current in 
               var current = current
               current["poll_square_unselected"] = image
@@ -6158,7 +6158,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_square_unselected_incoming"] }) {
           return image
       } else {
-          let image = _poll_square_unselected_incoming()
+          let image = TelegramIconsDisplay.prepare(_poll_square_unselected_incoming())
           _ = cached.modify { current in 
               var current = current
               current["poll_square_unselected_incoming"] = image
@@ -6171,7 +6171,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_square_unselected_outgoing"] }) {
           return image
       } else {
-          let image = _poll_square_unselected_outgoing()
+          let image = TelegramIconsDisplay.prepare(_poll_square_unselected_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["poll_square_unselected_outgoing"] = image
@@ -6184,7 +6184,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_square_selected"] }) {
           return image
       } else {
-          let image = _poll_square_selected()
+          let image = TelegramIconsDisplay.prepare(_poll_square_selected())
           _ = cached.modify { current in 
               var current = current
               current["poll_square_selected"] = image
@@ -6197,7 +6197,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_square_selected_incoming"] }) {
           return image
       } else {
-          let image = _poll_square_selected_incoming()
+          let image = TelegramIconsDisplay.prepare(_poll_square_selected_incoming())
           _ = cached.modify { current in 
               var current = current
               current["poll_square_selected_incoming"] = image
@@ -6210,7 +6210,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_square_selected_outgoing"] }) {
           return image
       } else {
-          let image = _poll_square_selected_outgoing()
+          let image = TelegramIconsDisplay.prepare(_poll_square_selected_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["poll_square_selected_outgoing"] = image
@@ -6223,7 +6223,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_square_selection"] }) {
           return image
       } else {
-          let image = _poll_square_selection()
+          let image = TelegramIconsDisplay.prepare(_poll_square_selection())
           _ = cached.modify { current in 
               var current = current
               current["poll_square_selection"] = image
@@ -6236,7 +6236,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_square_selection_incoming"] }) {
           return image
       } else {
-          let image = _poll_square_selection_incoming()
+          let image = TelegramIconsDisplay.prepare(_poll_square_selection_incoming())
           _ = cached.modify { current in 
               var current = current
               current["poll_square_selection_incoming"] = image
@@ -6249,7 +6249,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["poll_square_selection_outgoing"] }) {
           return image
       } else {
-          let image = _poll_square_selection_outgoing()
+          let image = TelegramIconsDisplay.prepare(_poll_square_selection_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["poll_square_selection_outgoing"] = image
@@ -6262,7 +6262,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_edit"] }) {
           return image
       } else {
-          let image = _chat_filter_edit()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_edit())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_edit"] = image
@@ -6275,7 +6275,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_add"] }) {
           return image
       } else {
-          let image = _chat_filter_add()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_add())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_add"] = image
@@ -6288,7 +6288,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_bots"] }) {
           return image
       } else {
-          let image = _chat_filter_bots()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_bots())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_bots"] = image
@@ -6301,7 +6301,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_channels"] }) {
           return image
       } else {
-          let image = _chat_filter_channels()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_channels())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_channels"] = image
@@ -6314,7 +6314,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_custom"] }) {
           return image
       } else {
-          let image = _chat_filter_custom()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_custom())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_custom"] = image
@@ -6327,7 +6327,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_groups"] }) {
           return image
       } else {
-          let image = _chat_filter_groups()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_groups())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_groups"] = image
@@ -6340,7 +6340,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_muted"] }) {
           return image
       } else {
-          let image = _chat_filter_muted()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_muted())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_muted"] = image
@@ -6353,7 +6353,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_private_chats"] }) {
           return image
       } else {
-          let image = _chat_filter_private_chats()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_private_chats())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_private_chats"] = image
@@ -6366,7 +6366,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_read"] }) {
           return image
       } else {
-          let image = _chat_filter_read()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_read())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_read"] = image
@@ -6379,7 +6379,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_secret_chats"] }) {
           return image
       } else {
-          let image = _chat_filter_secret_chats()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_secret_chats())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_secret_chats"] = image
@@ -6392,7 +6392,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_unmuted"] }) {
           return image
       } else {
-          let image = _chat_filter_unmuted()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_unmuted())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_unmuted"] = image
@@ -6405,7 +6405,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_unread"] }) {
           return image
       } else {
-          let image = _chat_filter_unread()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_unread())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_unread"] = image
@@ -6418,7 +6418,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_large_groups"] }) {
           return image
       } else {
-          let image = _chat_filter_large_groups()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_large_groups())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_large_groups"] = image
@@ -6431,7 +6431,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_non_contacts"] }) {
           return image
       } else {
-          let image = _chat_filter_non_contacts()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_non_contacts())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_non_contacts"] = image
@@ -6444,7 +6444,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_archive"] }) {
           return image
       } else {
-          let image = _chat_filter_archive()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_archive())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_archive"] = image
@@ -6457,7 +6457,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_bots_avatar"] }) {
           return image
       } else {
-          let image = _chat_filter_bots_avatar()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_bots_avatar())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_bots_avatar"] = image
@@ -6470,7 +6470,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_channels_avatar"] }) {
           return image
       } else {
-          let image = _chat_filter_channels_avatar()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_channels_avatar())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_channels_avatar"] = image
@@ -6483,7 +6483,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_custom_avatar"] }) {
           return image
       } else {
-          let image = _chat_filter_custom_avatar()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_custom_avatar())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_custom_avatar"] = image
@@ -6496,7 +6496,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_groups_avatar"] }) {
           return image
       } else {
-          let image = _chat_filter_groups_avatar()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_groups_avatar())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_groups_avatar"] = image
@@ -6509,7 +6509,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_muted_avatar"] }) {
           return image
       } else {
-          let image = _chat_filter_muted_avatar()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_muted_avatar())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_muted_avatar"] = image
@@ -6522,7 +6522,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_private_chats_avatar"] }) {
           return image
       } else {
-          let image = _chat_filter_private_chats_avatar()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_private_chats_avatar())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_private_chats_avatar"] = image
@@ -6535,7 +6535,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_read_avatar"] }) {
           return image
       } else {
-          let image = _chat_filter_read_avatar()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_read_avatar())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_read_avatar"] = image
@@ -6548,7 +6548,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_secret_chats_avatar"] }) {
           return image
       } else {
-          let image = _chat_filter_secret_chats_avatar()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_secret_chats_avatar())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_secret_chats_avatar"] = image
@@ -6561,7 +6561,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_unmuted_avatar"] }) {
           return image
       } else {
-          let image = _chat_filter_unmuted_avatar()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_unmuted_avatar())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_unmuted_avatar"] = image
@@ -6574,7 +6574,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_unread_avatar"] }) {
           return image
       } else {
-          let image = _chat_filter_unread_avatar()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_unread_avatar())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_unread_avatar"] = image
@@ -6587,7 +6587,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_large_groups_avatar"] }) {
           return image
       } else {
-          let image = _chat_filter_large_groups_avatar()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_large_groups_avatar())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_large_groups_avatar"] = image
@@ -6600,7 +6600,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_non_contacts_avatar"] }) {
           return image
       } else {
-          let image = _chat_filter_non_contacts_avatar()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_non_contacts_avatar())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_non_contacts_avatar"] = image
@@ -6613,7 +6613,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_archive_avatar"] }) {
           return image
       } else {
-          let image = _chat_filter_archive_avatar()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_archive_avatar())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_archive_avatar"] = image
@@ -6626,7 +6626,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_new_chats"] }) {
           return image
       } else {
-          let image = _chat_filter_new_chats()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_new_chats())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_new_chats"] = image
@@ -6639,7 +6639,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_filter_existing_chats"] }) {
           return image
       } else {
-          let image = _chat_filter_existing_chats()
+          let image = TelegramIconsDisplay.prepare(_chat_filter_existing_chats())
           _ = cached.modify { current in 
               var current = current
               current["chat_filter_existing_chats"] = image
@@ -6652,7 +6652,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["group_invite_via_link"] }) {
           return image
       } else {
-          let image = _group_invite_via_link()
+          let image = TelegramIconsDisplay.prepare(_group_invite_via_link())
           _ = cached.modify { current in 
               var current = current
               current["group_invite_via_link"] = image
@@ -6665,7 +6665,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["tab_contacts"] }) {
           return image
       } else {
-          let image = _tab_contacts()
+          let image = TelegramIconsDisplay.prepare(_tab_contacts())
           _ = cached.modify { current in 
               var current = current
               current["tab_contacts"] = image
@@ -6678,7 +6678,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["tab_contacts_active"] }) {
           return image
       } else {
-          let image = _tab_contacts_active()
+          let image = TelegramIconsDisplay.prepare(_tab_contacts_active())
           _ = cached.modify { current in 
               var current = current
               current["tab_contacts_active"] = image
@@ -6691,7 +6691,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["tab_calls"] }) {
           return image
       } else {
-          let image = _tab_calls()
+          let image = TelegramIconsDisplay.prepare(_tab_calls())
           _ = cached.modify { current in 
               var current = current
               current["tab_calls"] = image
@@ -6704,7 +6704,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["tab_calls_active"] }) {
           return image
       } else {
-          let image = _tab_calls_active()
+          let image = TelegramIconsDisplay.prepare(_tab_calls_active())
           _ = cached.modify { current in 
               var current = current
               current["tab_calls_active"] = image
@@ -6717,7 +6717,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["tab_chats"] }) {
           return image
       } else {
-          let image = _tab_chats()
+          let image = TelegramIconsDisplay.prepare(_tab_chats())
           _ = cached.modify { current in 
               var current = current
               current["tab_chats"] = image
@@ -6730,7 +6730,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["tab_chats_active"] }) {
           return image
       } else {
-          let image = _tab_chats_active()
+          let image = TelegramIconsDisplay.prepare(_tab_chats_active())
           _ = cached.modify { current in 
               var current = current
               current["tab_chats_active"] = image
@@ -6743,7 +6743,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["tab_chats_active_filters"] }) {
           return image
       } else {
-          let image = _tab_chats_active_filters()
+          let image = TelegramIconsDisplay.prepare(_tab_chats_active_filters())
           _ = cached.modify { current in 
               var current = current
               current["tab_chats_active_filters"] = image
@@ -6756,7 +6756,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["tab_settings"] }) {
           return image
       } else {
-          let image = _tab_settings()
+          let image = TelegramIconsDisplay.prepare(_tab_settings())
           _ = cached.modify { current in 
               var current = current
               current["tab_settings"] = image
@@ -6769,7 +6769,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["tab_settings_active"] }) {
           return image
       } else {
-          let image = _tab_settings_active()
+          let image = TelegramIconsDisplay.prepare(_tab_settings_active())
           _ = cached.modify { current in 
               var current = current
               current["tab_settings_active"] = image
@@ -6782,7 +6782,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_add_member"] }) {
           return image
       } else {
-          let image = _profile_add_member()
+          let image = TelegramIconsDisplay.prepare(_profile_add_member())
           _ = cached.modify { current in 
               var current = current
               current["profile_add_member"] = image
@@ -6795,7 +6795,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_call"] }) {
           return image
       } else {
-          let image = _profile_call()
+          let image = TelegramIconsDisplay.prepare(_profile_call())
           _ = cached.modify { current in 
               var current = current
               current["profile_call"] = image
@@ -6808,7 +6808,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_video_call"] }) {
           return image
       } else {
-          let image = _profile_video_call()
+          let image = TelegramIconsDisplay.prepare(_profile_video_call())
           _ = cached.modify { current in 
               var current = current
               current["profile_video_call"] = image
@@ -6821,7 +6821,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_leave"] }) {
           return image
       } else {
-          let image = _profile_leave()
+          let image = TelegramIconsDisplay.prepare(_profile_leave())
           _ = cached.modify { current in 
               var current = current
               current["profile_leave"] = image
@@ -6834,7 +6834,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_message"] }) {
           return image
       } else {
-          let image = _profile_message()
+          let image = TelegramIconsDisplay.prepare(_profile_message())
           _ = cached.modify { current in 
               var current = current
               current["profile_message"] = image
@@ -6847,7 +6847,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_more"] }) {
           return image
       } else {
-          let image = _profile_more()
+          let image = TelegramIconsDisplay.prepare(_profile_more())
           _ = cached.modify { current in 
               var current = current
               current["profile_more"] = image
@@ -6860,7 +6860,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_mute"] }) {
           return image
       } else {
-          let image = _profile_mute()
+          let image = TelegramIconsDisplay.prepare(_profile_mute())
           _ = cached.modify { current in 
               var current = current
               current["profile_mute"] = image
@@ -6873,7 +6873,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_unmute"] }) {
           return image
       } else {
-          let image = _profile_unmute()
+          let image = TelegramIconsDisplay.prepare(_profile_unmute())
           _ = cached.modify { current in 
               var current = current
               current["profile_unmute"] = image
@@ -6886,7 +6886,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_search"] }) {
           return image
       } else {
-          let image = _profile_search()
+          let image = TelegramIconsDisplay.prepare(_profile_search())
           _ = cached.modify { current in 
               var current = current
               current["profile_search"] = image
@@ -6899,7 +6899,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_secret_chat"] }) {
           return image
       } else {
-          let image = _profile_secret_chat()
+          let image = TelegramIconsDisplay.prepare(_profile_secret_chat())
           _ = cached.modify { current in 
               var current = current
               current["profile_secret_chat"] = image
@@ -6912,7 +6912,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_edit_photo"] }) {
           return image
       } else {
-          let image = _profile_edit_photo()
+          let image = TelegramIconsDisplay.prepare(_profile_edit_photo())
           _ = cached.modify { current in 
               var current = current
               current["profile_edit_photo"] = image
@@ -6925,7 +6925,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_block"] }) {
           return image
       } else {
-          let image = _profile_block()
+          let image = TelegramIconsDisplay.prepare(_profile_block())
           _ = cached.modify { current in 
               var current = current
               current["profile_block"] = image
@@ -6938,7 +6938,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_report"] }) {
           return image
       } else {
-          let image = _profile_report()
+          let image = TelegramIconsDisplay.prepare(_profile_report())
           _ = cached.modify { current in 
               var current = current
               current["profile_report"] = image
@@ -6951,7 +6951,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_share"] }) {
           return image
       } else {
-          let image = _profile_share()
+          let image = TelegramIconsDisplay.prepare(_profile_share())
           _ = cached.modify { current in 
               var current = current
               current["profile_share"] = image
@@ -6964,7 +6964,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_stats"] }) {
           return image
       } else {
-          let image = _profile_stats()
+          let image = TelegramIconsDisplay.prepare(_profile_stats())
           _ = cached.modify { current in 
               var current = current
               current["profile_stats"] = image
@@ -6977,7 +6977,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_unblock"] }) {
           return image
       } else {
-          let image = _profile_unblock()
+          let image = TelegramIconsDisplay.prepare(_profile_unblock())
           _ = cached.modify { current in 
               var current = current
               current["profile_unblock"] = image
@@ -6990,7 +6990,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_translate"] }) {
           return image
       } else {
-          let image = _profile_translate()
+          let image = TelegramIconsDisplay.prepare(_profile_translate())
           _ = cached.modify { current in 
               var current = current
               current["profile_translate"] = image
@@ -7003,7 +7003,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_join_channel"] }) {
           return image
       } else {
-          let image = _profile_join_channel()
+          let image = TelegramIconsDisplay.prepare(_profile_join_channel())
           _ = cached.modify { current in 
               var current = current
               current["profile_join_channel"] = image
@@ -7016,7 +7016,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_boost"] }) {
           return image
       } else {
-          let image = _profile_boost()
+          let image = TelegramIconsDisplay.prepare(_profile_boost())
           _ = cached.modify { current in 
               var current = current
               current["profile_boost"] = image
@@ -7029,7 +7029,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_archive"] }) {
           return image
       } else {
-          let image = _profile_archive()
+          let image = TelegramIconsDisplay.prepare(_profile_archive())
           _ = cached.modify { current in 
               var current = current
               current["profile_archive"] = image
@@ -7042,7 +7042,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stats_boost_boost"] }) {
           return image
       } else {
-          let image = _stats_boost_boost()
+          let image = TelegramIconsDisplay.prepare(_stats_boost_boost())
           _ = cached.modify { current in 
               var current = current
               current["stats_boost_boost"] = image
@@ -7055,7 +7055,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stats_boost_giveaway"] }) {
           return image
       } else {
-          let image = _stats_boost_giveaway()
+          let image = TelegramIconsDisplay.prepare(_stats_boost_giveaway())
           _ = cached.modify { current in 
               var current = current
               current["stats_boost_giveaway"] = image
@@ -7068,7 +7068,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stats_boost_info"] }) {
           return image
       } else {
-          let image = _stats_boost_info()
+          let image = TelegramIconsDisplay.prepare(_stats_boost_info())
           _ = cached.modify { current in 
               var current = current
               current["stats_boost_info"] = image
@@ -7081,7 +7081,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_quiz_explanation"] }) {
           return image
       } else {
-          let image = _chat_quiz_explanation()
+          let image = TelegramIconsDisplay.prepare(_chat_quiz_explanation())
           _ = cached.modify { current in 
               var current = current
               current["chat_quiz_explanation"] = image
@@ -7094,7 +7094,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_quiz_explanation_bubble_incoming"] }) {
           return image
       } else {
-          let image = _chat_quiz_explanation_bubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chat_quiz_explanation_bubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chat_quiz_explanation_bubble_incoming"] = image
@@ -7107,7 +7107,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_quiz_explanation_bubble_outgoing"] }) {
           return image
       } else {
-          let image = _chat_quiz_explanation_bubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chat_quiz_explanation_bubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chat_quiz_explanation_bubble_outgoing"] = image
@@ -7120,7 +7120,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickers_add_featured"] }) {
           return image
       } else {
-          let image = _stickers_add_featured()
+          let image = TelegramIconsDisplay.prepare(_stickers_add_featured())
           _ = cached.modify { current in 
               var current = current
               current["stickers_add_featured"] = image
@@ -7133,7 +7133,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickers_add_featured_unread"] }) {
           return image
       } else {
-          let image = _stickers_add_featured_unread()
+          let image = TelegramIconsDisplay.prepare(_stickers_add_featured_unread())
           _ = cached.modify { current in 
               var current = current
               current["stickers_add_featured_unread"] = image
@@ -7146,7 +7146,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickers_add_featured_active"] }) {
           return image
       } else {
-          let image = _stickers_add_featured_active()
+          let image = TelegramIconsDisplay.prepare(_stickers_add_featured_active())
           _ = cached.modify { current in 
               var current = current
               current["stickers_add_featured_active"] = image
@@ -7159,7 +7159,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickers_add_featured_unread_active"] }) {
           return image
       } else {
-          let image = _stickers_add_featured_unread_active()
+          let image = TelegramIconsDisplay.prepare(_stickers_add_featured_unread_active())
           _ = cached.modify { current in 
               var current = current
               current["stickers_add_featured_unread_active"] = image
@@ -7172,7 +7172,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickers_favorite"] }) {
           return image
       } else {
-          let image = _stickers_favorite()
+          let image = TelegramIconsDisplay.prepare(_stickers_favorite())
           _ = cached.modify { current in 
               var current = current
               current["stickers_favorite"] = image
@@ -7185,7 +7185,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["stickers_favorite_active"] }) {
           return image
       } else {
-          let image = _stickers_favorite_active()
+          let image = TelegramIconsDisplay.prepare(_stickers_favorite_active())
           _ = cached.modify { current in 
               var current = current
               current["stickers_favorite_active"] = image
@@ -7198,7 +7198,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_info_promo"] }) {
           return image
       } else {
-          let image = _channel_info_promo()
+          let image = TelegramIconsDisplay.prepare(_channel_info_promo())
           _ = cached.modify { current in 
               var current = current
               current["channel_info_promo"] = image
@@ -7211,7 +7211,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_info_promo_bubble_incoming"] }) {
           return image
       } else {
-          let image = _channel_info_promo_bubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_channel_info_promo_bubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["channel_info_promo_bubble_incoming"] = image
@@ -7224,7 +7224,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_info_promo_bubble_outgoing"] }) {
           return image
       } else {
-          let image = _channel_info_promo_bubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_channel_info_promo_bubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["channel_info_promo_bubble_outgoing"] = image
@@ -7237,7 +7237,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_share_message"] }) {
           return image
       } else {
-          let image = _chat_share_message()
+          let image = TelegramIconsDisplay.prepare(_chat_share_message())
           _ = cached.modify { current in 
               var current = current
               current["chat_share_message"] = image
@@ -7250,7 +7250,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_goto_message"] }) {
           return image
       } else {
-          let image = _chat_goto_message()
+          let image = TelegramIconsDisplay.prepare(_chat_goto_message())
           _ = cached.modify { current in 
               var current = current
               current["chat_goto_message"] = image
@@ -7263,7 +7263,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_swipe_reply"] }) {
           return image
       } else {
-          let image = _chat_swipe_reply()
+          let image = TelegramIconsDisplay.prepare(_chat_swipe_reply())
           _ = cached.modify { current in 
               var current = current
               current["chat_swipe_reply"] = image
@@ -7276,7 +7276,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_like_message"] }) {
           return image
       } else {
-          let image = _chat_like_message()
+          let image = TelegramIconsDisplay.prepare(_chat_like_message())
           _ = cached.modify { current in 
               var current = current
               current["chat_like_message"] = image
@@ -7289,7 +7289,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_like_message_unlike"] }) {
           return image
       } else {
-          let image = _chat_like_message_unlike()
+          let image = TelegramIconsDisplay.prepare(_chat_like_message_unlike())
           _ = cached.modify { current in 
               var current = current
               current["chat_like_message_unlike"] = image
@@ -7302,7 +7302,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_like_inside"] }) {
           return image
       } else {
-          let image = _chat_like_inside()
+          let image = TelegramIconsDisplay.prepare(_chat_like_inside())
           _ = cached.modify { current in 
               var current = current
               current["chat_like_inside"] = image
@@ -7315,7 +7315,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_like_inside_bubble_incoming"] }) {
           return image
       } else {
-          let image = _chat_like_inside_bubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chat_like_inside_bubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chat_like_inside_bubble_incoming"] = image
@@ -7328,7 +7328,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_like_inside_bubble_outgoing"] }) {
           return image
       } else {
-          let image = _chat_like_inside_bubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chat_like_inside_bubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chat_like_inside_bubble_outgoing"] = image
@@ -7341,7 +7341,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_like_inside_bubble_overlay"] }) {
           return image
       } else {
-          let image = _chat_like_inside_bubble_overlay()
+          let image = TelegramIconsDisplay.prepare(_chat_like_inside_bubble_overlay())
           _ = cached.modify { current in 
               var current = current
               current["chat_like_inside_bubble_overlay"] = image
@@ -7354,7 +7354,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_like_inside_empty"] }) {
           return image
       } else {
-          let image = _chat_like_inside_empty()
+          let image = TelegramIconsDisplay.prepare(_chat_like_inside_empty())
           _ = cached.modify { current in 
               var current = current
               current["chat_like_inside_empty"] = image
@@ -7367,7 +7367,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_like_inside_empty_bubble_incoming"] }) {
           return image
       } else {
-          let image = _chat_like_inside_empty_bubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chat_like_inside_empty_bubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chat_like_inside_empty_bubble_incoming"] = image
@@ -7380,7 +7380,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_like_inside_empty_bubble_outgoing"] }) {
           return image
       } else {
-          let image = _chat_like_inside_empty_bubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chat_like_inside_empty_bubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chat_like_inside_empty_bubble_outgoing"] = image
@@ -7393,7 +7393,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_like_inside_empty_bubble_overlay"] }) {
           return image
       } else {
-          let image = _chat_like_inside_empty_bubble_overlay()
+          let image = TelegramIconsDisplay.prepare(_chat_like_inside_empty_bubble_overlay())
           _ = cached.modify { current in 
               var current = current
               current["chat_like_inside_empty_bubble_overlay"] = image
@@ -7406,7 +7406,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["gif_trending"] }) {
           return image
       } else {
-          let image = _gif_trending()
+          let image = TelegramIconsDisplay.prepare(_gif_trending())
           _ = cached.modify { current in 
               var current = current
               current["gif_trending"] = image
@@ -7419,7 +7419,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["gif_trending_active"] }) {
           return image
       } else {
-          let image = _gif_trending_active()
+          let image = TelegramIconsDisplay.prepare(_gif_trending_active())
           _ = cached.modify { current in 
               var current = current
               current["gif_trending_active"] = image
@@ -7432,7 +7432,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["gif_recent"] }) {
           return image
       } else {
-          let image = _gif_recent()
+          let image = TelegramIconsDisplay.prepare(_gif_recent())
           _ = cached.modify { current in 
               var current = current
               current["gif_recent"] = image
@@ -7445,7 +7445,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["gif_recent_active"] }) {
           return image
       } else {
-          let image = _gif_recent_active()
+          let image = TelegramIconsDisplay.prepare(_gif_recent_active())
           _ = cached.modify { current in 
               var current = current
               current["gif_recent_active"] = image
@@ -7458,7 +7458,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_list_thumb_play"] }) {
           return image
       } else {
-          let image = _chat_list_thumb_play()
+          let image = TelegramIconsDisplay.prepare(_chat_list_thumb_play())
           _ = cached.modify { current in 
               var current = current
               current["chat_list_thumb_play"] = image
@@ -7471,7 +7471,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["call_tooltip_battery_low"] }) {
           return image
       } else {
-          let image = _call_tooltip_battery_low()
+          let image = TelegramIconsDisplay.prepare(_call_tooltip_battery_low())
           _ = cached.modify { current in 
               var current = current
               current["call_tooltip_battery_low"] = image
@@ -7484,7 +7484,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["call_tooltip_camera_off"] }) {
           return image
       } else {
-          let image = _call_tooltip_camera_off()
+          let image = TelegramIconsDisplay.prepare(_call_tooltip_camera_off())
           _ = cached.modify { current in 
               var current = current
               current["call_tooltip_camera_off"] = image
@@ -7497,7 +7497,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["call_tooltip_micro_off"] }) {
           return image
       } else {
-          let image = _call_tooltip_micro_off()
+          let image = TelegramIconsDisplay.prepare(_call_tooltip_micro_off())
           _ = cached.modify { current in 
               var current = current
               current["call_tooltip_micro_off"] = image
@@ -7510,7 +7510,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["call_screen_sharing"] }) {
           return image
       } else {
-          let image = _call_screen_sharing()
+          let image = TelegramIconsDisplay.prepare(_call_screen_sharing())
           _ = cached.modify { current in 
               var current = current
               current["call_screen_sharing"] = image
@@ -7523,7 +7523,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["call_screen_sharing_active"] }) {
           return image
       } else {
-          let image = _call_screen_sharing_active()
+          let image = TelegramIconsDisplay.prepare(_call_screen_sharing_active())
           _ = cached.modify { current in 
               var current = current
               current["call_screen_sharing_active"] = image
@@ -7536,7 +7536,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["call_screen_settings"] }) {
           return image
       } else {
-          let image = _call_screen_settings()
+          let image = TelegramIconsDisplay.prepare(_call_screen_settings())
           _ = cached.modify { current in 
               var current = current
               current["call_screen_settings"] = image
@@ -7549,7 +7549,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["search_filter"] }) {
           return image
       } else {
-          let image = _search_filter()
+          let image = TelegramIconsDisplay.prepare(_search_filter())
           _ = cached.modify { current in 
               var current = current
               current["search_filter"] = image
@@ -7562,7 +7562,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["search_filter_media"] }) {
           return image
       } else {
-          let image = _search_filter_media()
+          let image = TelegramIconsDisplay.prepare(_search_filter_media())
           _ = cached.modify { current in 
               var current = current
               current["search_filter_media"] = image
@@ -7575,7 +7575,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["search_filter_files"] }) {
           return image
       } else {
-          let image = _search_filter_files()
+          let image = TelegramIconsDisplay.prepare(_search_filter_files())
           _ = cached.modify { current in 
               var current = current
               current["search_filter_files"] = image
@@ -7588,7 +7588,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["search_filter_links"] }) {
           return image
       } else {
-          let image = _search_filter_links()
+          let image = TelegramIconsDisplay.prepare(_search_filter_links())
           _ = cached.modify { current in 
               var current = current
               current["search_filter_links"] = image
@@ -7601,7 +7601,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["search_filter_music"] }) {
           return image
       } else {
-          let image = _search_filter_music()
+          let image = TelegramIconsDisplay.prepare(_search_filter_music())
           _ = cached.modify { current in 
               var current = current
               current["search_filter_music"] = image
@@ -7614,7 +7614,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["search_filter_downloads"] }) {
           return image
       } else {
-          let image = _search_filter_downloads()
+          let image = TelegramIconsDisplay.prepare(_search_filter_downloads())
           _ = cached.modify { current in 
               var current = current
               current["search_filter_downloads"] = image
@@ -7627,7 +7627,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["search_filter_add_peer"] }) {
           return image
       } else {
-          let image = _search_filter_add_peer()
+          let image = TelegramIconsDisplay.prepare(_search_filter_add_peer())
           _ = cached.modify { current in 
               var current = current
               current["search_filter_add_peer"] = image
@@ -7640,7 +7640,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["search_filter_add_peer_active"] }) {
           return image
       } else {
-          let image = _search_filter_add_peer_active()
+          let image = TelegramIconsDisplay.prepare(_search_filter_add_peer_active())
           _ = cached.modify { current in 
               var current = current
               current["search_filter_add_peer_active"] = image
@@ -7653,7 +7653,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["search_filter_hashtag"] }) {
           return image
       } else {
-          let image = _search_filter_hashtag()
+          let image = TelegramIconsDisplay.prepare(_search_filter_hashtag())
           _ = cached.modify { current in 
               var current = current
               current["search_filter_hashtag"] = image
@@ -7666,7 +7666,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["search_hashtag_chevron"] }) {
           return image
       } else {
-          let image = _search_hashtag_chevron()
+          let image = TelegramIconsDisplay.prepare(_search_hashtag_chevron())
           _ = cached.modify { current in 
               var current = current
               current["search_hashtag_chevron"] = image
@@ -7679,7 +7679,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_reply_count_bubble_incoming"] }) {
           return image
       } else {
-          let image = _chat_reply_count_bubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chat_reply_count_bubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chat_reply_count_bubble_incoming"] = image
@@ -7692,7 +7692,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_reply_count_bubble_outgoing"] }) {
           return image
       } else {
-          let image = _chat_reply_count_bubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chat_reply_count_bubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chat_reply_count_bubble_outgoing"] = image
@@ -7705,7 +7705,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_reply_count"] }) {
           return image
       } else {
-          let image = _chat_reply_count()
+          let image = TelegramIconsDisplay.prepare(_chat_reply_count())
           _ = cached.modify { current in 
               var current = current
               current["chat_reply_count"] = image
@@ -7718,7 +7718,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_reply_count_overlay"] }) {
           return image
       } else {
-          let image = _chat_reply_count_overlay()
+          let image = TelegramIconsDisplay.prepare(_chat_reply_count_overlay())
           _ = cached.modify { current in 
               var current = current
               current["chat_reply_count_overlay"] = image
@@ -7731,7 +7731,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_comments_bubble"] }) {
           return image
       } else {
-          let image = _channel_comments_bubble()
+          let image = TelegramIconsDisplay.prepare(_channel_comments_bubble())
           _ = cached.modify { current in 
               var current = current
               current["channel_comments_bubble"] = image
@@ -7744,7 +7744,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_comments_bubble_next"] }) {
           return image
       } else {
-          let image = _channel_comments_bubble_next()
+          let image = TelegramIconsDisplay.prepare(_channel_comments_bubble_next())
           _ = cached.modify { current in 
               var current = current
               current["channel_comments_bubble_next"] = image
@@ -7757,7 +7757,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_comments_list"] }) {
           return image
       } else {
-          let image = _channel_comments_list()
+          let image = TelegramIconsDisplay.prepare(_channel_comments_list())
           _ = cached.modify { current in 
               var current = current
               current["channel_comments_list"] = image
@@ -7770,7 +7770,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_comments_overlay"] }) {
           return image
       } else {
-          let image = _channel_comments_overlay()
+          let image = TelegramIconsDisplay.prepare(_channel_comments_overlay())
           _ = cached.modify { current in 
               var current = current
               current["channel_comments_overlay"] = image
@@ -7783,7 +7783,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_replies_avatar"] }) {
           return image
       } else {
-          let image = _chat_replies_avatar()
+          let image = TelegramIconsDisplay.prepare(_chat_replies_avatar())
           _ = cached.modify { current in 
               var current = current
               current["chat_replies_avatar"] = image
@@ -7796,7 +7796,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["group_selection_foreground"] }) {
           return image
       } else {
-          let image = _group_selection_foreground()
+          let image = TelegramIconsDisplay.prepare(_group_selection_foreground())
           _ = cached.modify { current in 
               var current = current
               current["group_selection_foreground"] = image
@@ -7809,7 +7809,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["group_selection_foreground_bubble_incoming"] }) {
           return image
       } else {
-          let image = _group_selection_foreground_bubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_group_selection_foreground_bubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["group_selection_foreground_bubble_incoming"] = image
@@ -7822,7 +7822,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["group_selection_foreground_bubble_outgoing"] }) {
           return image
       } else {
-          let image = _group_selection_foreground_bubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_group_selection_foreground_bubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["group_selection_foreground_bubble_outgoing"] = image
@@ -7835,7 +7835,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_pinned_list"] }) {
           return image
       } else {
-          let image = _chat_pinned_list()
+          let image = TelegramIconsDisplay.prepare(_chat_pinned_list())
           _ = cached.modify { current in 
               var current = current
               current["chat_pinned_list"] = image
@@ -7848,7 +7848,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_pinned_message"] }) {
           return image
       } else {
-          let image = _chat_pinned_message()
+          let image = TelegramIconsDisplay.prepare(_chat_pinned_message())
           _ = cached.modify { current in 
               var current = current
               current["chat_pinned_message"] = image
@@ -7861,7 +7861,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_pinned_message_bubble_incoming"] }) {
           return image
       } else {
-          let image = _chat_pinned_message_bubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_chat_pinned_message_bubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["chat_pinned_message_bubble_incoming"] = image
@@ -7874,7 +7874,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_pinned_message_bubble_outgoing"] }) {
           return image
       } else {
-          let image = _chat_pinned_message_bubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_chat_pinned_message_bubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["chat_pinned_message_bubble_outgoing"] = image
@@ -7887,7 +7887,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_pinned_message_overlay_bubble"] }) {
           return image
       } else {
-          let image = _chat_pinned_message_overlay_bubble()
+          let image = TelegramIconsDisplay.prepare(_chat_pinned_message_overlay_bubble())
           _ = cached.modify { current in 
               var current = current
               current["chat_pinned_message_overlay_bubble"] = image
@@ -7900,7 +7900,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_voicechat_can_unmute"] }) {
           return image
       } else {
-          let image = _chat_voicechat_can_unmute()
+          let image = TelegramIconsDisplay.prepare(_chat_voicechat_can_unmute())
           _ = cached.modify { current in 
               var current = current
               current["chat_voicechat_can_unmute"] = image
@@ -7913,7 +7913,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_voicechat_cant_unmute"] }) {
           return image
       } else {
-          let image = _chat_voicechat_cant_unmute()
+          let image = TelegramIconsDisplay.prepare(_chat_voicechat_cant_unmute())
           _ = cached.modify { current in 
               var current = current
               current["chat_voicechat_cant_unmute"] = image
@@ -7926,7 +7926,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_voicechat_unmuted"] }) {
           return image
       } else {
-          let image = _chat_voicechat_unmuted()
+          let image = TelegramIconsDisplay.prepare(_chat_voicechat_unmuted())
           _ = cached.modify { current in 
               var current = current
               current["chat_voicechat_unmuted"] = image
@@ -7939,7 +7939,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_voice_chat"] }) {
           return image
       } else {
-          let image = _profile_voice_chat()
+          let image = TelegramIconsDisplay.prepare(_profile_voice_chat())
           _ = cached.modify { current in 
               var current = current
               current["profile_voice_chat"] = image
@@ -7952,7 +7952,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_voice_chat"] }) {
           return image
       } else {
-          let image = _chat_voice_chat()
+          let image = TelegramIconsDisplay.prepare(_chat_voice_chat())
           _ = cached.modify { current in 
               var current = current
               current["chat_voice_chat"] = image
@@ -7965,7 +7965,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_voice_chat_active"] }) {
           return image
       } else {
-          let image = _chat_voice_chat_active()
+          let image = TelegramIconsDisplay.prepare(_chat_voice_chat_active())
           _ = cached.modify { current in 
               var current = current
               current["chat_voice_chat_active"] = image
@@ -7978,7 +7978,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["editor_draw"] }) {
           return image
       } else {
-          let image = _editor_draw()
+          let image = TelegramIconsDisplay.prepare(_editor_draw())
           _ = cached.modify { current in 
               var current = current
               current["editor_draw"] = image
@@ -7991,7 +7991,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["editor_delete"] }) {
           return image
       } else {
-          let image = _editor_delete()
+          let image = TelegramIconsDisplay.prepare(_editor_delete())
           _ = cached.modify { current in 
               var current = current
               current["editor_delete"] = image
@@ -8004,7 +8004,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["editor_crop"] }) {
           return image
       } else {
-          let image = _editor_crop()
+          let image = TelegramIconsDisplay.prepare(_editor_crop())
           _ = cached.modify { current in 
               var current = current
               current["editor_crop"] = image
@@ -8017,7 +8017,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["fast_copy_link"] }) {
           return image
       } else {
-          let image = _fast_copy_link()
+          let image = TelegramIconsDisplay.prepare(_fast_copy_link())
           _ = cached.modify { current in 
               var current = current
               current["fast_copy_link"] = image
@@ -8030,7 +8030,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_channel_sign"] }) {
           return image
       } else {
-          let image = _profile_channel_sign()
+          let image = TelegramIconsDisplay.prepare(_profile_channel_sign())
           _ = cached.modify { current in 
               var current = current
               current["profile_channel_sign"] = image
@@ -8043,7 +8043,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_channel_type"] }) {
           return image
       } else {
-          let image = _profile_channel_type()
+          let image = TelegramIconsDisplay.prepare(_profile_channel_type())
           _ = cached.modify { current in 
               var current = current
               current["profile_channel_type"] = image
@@ -8056,7 +8056,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_group_type"] }) {
           return image
       } else {
-          let image = _profile_group_type()
+          let image = TelegramIconsDisplay.prepare(_profile_group_type())
           _ = cached.modify { current in 
               var current = current
               current["profile_group_type"] = image
@@ -8069,7 +8069,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_group_topics"] }) {
           return image
       } else {
-          let image = _profile_group_topics()
+          let image = TelegramIconsDisplay.prepare(_profile_group_topics())
           _ = cached.modify { current in 
               var current = current
               current["profile_group_topics"] = image
@@ -8082,7 +8082,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_group_welcome"] }) {
           return image
       } else {
-          let image = _profile_group_welcome()
+          let image = TelegramIconsDisplay.prepare(_profile_group_welcome())
           _ = cached.modify { current in
               var current = current
               current["profile_group_welcome"] = image
@@ -8095,7 +8095,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_group_destruct"] }) {
           return image
       } else {
-          let image = _profile_group_destruct()
+          let image = TelegramIconsDisplay.prepare(_profile_group_destruct())
           _ = cached.modify { current in 
               var current = current
               current["profile_group_destruct"] = image
@@ -8108,7 +8108,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_group_discussion"] }) {
           return image
       } else {
-          let image = _profile_group_discussion()
+          let image = TelegramIconsDisplay.prepare(_profile_group_discussion())
           _ = cached.modify { current in 
               var current = current
               current["profile_group_discussion"] = image
@@ -8121,7 +8121,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_requests"] }) {
           return image
       } else {
-          let image = _profile_requests()
+          let image = TelegramIconsDisplay.prepare(_profile_requests())
           _ = cached.modify { current in 
               var current = current
               current["profile_requests"] = image
@@ -8134,7 +8134,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_reactions"] }) {
           return image
       } else {
-          let image = _profile_reactions()
+          let image = TelegramIconsDisplay.prepare(_profile_reactions())
           _ = cached.modify { current in 
               var current = current
               current["profile_reactions"] = image
@@ -8147,7 +8147,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_channel_color"] }) {
           return image
       } else {
-          let image = _profile_channel_color()
+          let image = TelegramIconsDisplay.prepare(_profile_channel_color())
           _ = cached.modify { current in 
               var current = current
               current["profile_channel_color"] = image
@@ -8160,7 +8160,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_channel_stats"] }) {
           return image
       } else {
-          let image = _profile_channel_stats()
+          let image = TelegramIconsDisplay.prepare(_profile_channel_stats())
           _ = cached.modify { current in 
               var current = current
               current["profile_channel_stats"] = image
@@ -8173,7 +8173,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_removed"] }) {
           return image
       } else {
-          let image = _profile_removed()
+          let image = TelegramIconsDisplay.prepare(_profile_removed())
           _ = cached.modify { current in 
               var current = current
               current["profile_removed"] = image
@@ -8186,7 +8186,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["profile_links"] }) {
           return image
       } else {
-          let image = _profile_links()
+          let image = TelegramIconsDisplay.prepare(_profile_links())
           _ = cached.modify { current in 
               var current = current
               current["profile_links"] = image
@@ -8199,7 +8199,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["destruct_clear_history"] }) {
           return image
       } else {
-          let image = _destruct_clear_history()
+          let image = TelegramIconsDisplay.prepare(_destruct_clear_history())
           _ = cached.modify { current in 
               var current = current
               current["destruct_clear_history"] = image
@@ -8212,7 +8212,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_gigagroup_info"] }) {
           return image
       } else {
-          let image = _chat_gigagroup_info()
+          let image = TelegramIconsDisplay.prepare(_chat_gigagroup_info())
           _ = cached.modify { current in 
               var current = current
               current["chat_gigagroup_info"] = image
@@ -8225,7 +8225,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["playlist_next"] }) {
           return image
       } else {
-          let image = _playlist_next()
+          let image = TelegramIconsDisplay.prepare(_playlist_next())
           _ = cached.modify { current in 
               var current = current
               current["playlist_next"] = image
@@ -8238,7 +8238,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["playlist_prev"] }) {
           return image
       } else {
-          let image = _playlist_prev()
+          let image = TelegramIconsDisplay.prepare(_playlist_prev())
           _ = cached.modify { current in 
               var current = current
               current["playlist_prev"] = image
@@ -8251,7 +8251,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["playlist_next_locked"] }) {
           return image
       } else {
-          let image = _playlist_next_locked()
+          let image = TelegramIconsDisplay.prepare(_playlist_next_locked())
           _ = cached.modify { current in 
               var current = current
               current["playlist_next_locked"] = image
@@ -8264,7 +8264,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["playlist_prev_locked"] }) {
           return image
       } else {
-          let image = _playlist_prev_locked()
+          let image = TelegramIconsDisplay.prepare(_playlist_prev_locked())
           _ = cached.modify { current in 
               var current = current
               current["playlist_prev_locked"] = image
@@ -8277,7 +8277,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["playlist_random"] }) {
           return image
       } else {
-          let image = _playlist_random()
+          let image = TelegramIconsDisplay.prepare(_playlist_random())
           _ = cached.modify { current in 
               var current = current
               current["playlist_random"] = image
@@ -8290,7 +8290,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["playlist_order_normal"] }) {
           return image
       } else {
-          let image = _playlist_order_normal()
+          let image = TelegramIconsDisplay.prepare(_playlist_order_normal())
           _ = cached.modify { current in 
               var current = current
               current["playlist_order_normal"] = image
@@ -8303,7 +8303,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["playlist_order_reversed"] }) {
           return image
       } else {
-          let image = _playlist_order_reversed()
+          let image = TelegramIconsDisplay.prepare(_playlist_order_reversed())
           _ = cached.modify { current in 
               var current = current
               current["playlist_order_reversed"] = image
@@ -8316,7 +8316,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["playlist_order_random"] }) {
           return image
       } else {
-          let image = _playlist_order_random()
+          let image = TelegramIconsDisplay.prepare(_playlist_order_random())
           _ = cached.modify { current in 
               var current = current
               current["playlist_order_random"] = image
@@ -8329,7 +8329,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["playlist_repeat_none"] }) {
           return image
       } else {
-          let image = _playlist_repeat_none()
+          let image = TelegramIconsDisplay.prepare(_playlist_repeat_none())
           _ = cached.modify { current in 
               var current = current
               current["playlist_repeat_none"] = image
@@ -8342,7 +8342,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["playlist_repeat_circle"] }) {
           return image
       } else {
-          let image = _playlist_repeat_circle()
+          let image = TelegramIconsDisplay.prepare(_playlist_repeat_circle())
           _ = cached.modify { current in 
               var current = current
               current["playlist_repeat_circle"] = image
@@ -8355,7 +8355,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["playlist_repeat_one"] }) {
           return image
       } else {
-          let image = _playlist_repeat_one()
+          let image = TelegramIconsDisplay.prepare(_playlist_repeat_one())
           _ = cached.modify { current in 
               var current = current
               current["playlist_repeat_one"] = image
@@ -8368,7 +8368,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["audioplayer_next"] }) {
           return image
       } else {
-          let image = _audioplayer_next()
+          let image = TelegramIconsDisplay.prepare(_audioplayer_next())
           _ = cached.modify { current in 
               var current = current
               current["audioplayer_next"] = image
@@ -8381,7 +8381,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["audioplayer_prev"] }) {
           return image
       } else {
-          let image = _audioplayer_prev()
+          let image = TelegramIconsDisplay.prepare(_audioplayer_prev())
           _ = cached.modify { current in 
               var current = current
               current["audioplayer_prev"] = image
@@ -8394,7 +8394,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["audioplayer_dismiss"] }) {
           return image
       } else {
-          let image = _audioplayer_dismiss()
+          let image = TelegramIconsDisplay.prepare(_audioplayer_dismiss())
           _ = cached.modify { current in 
               var current = current
               current["audioplayer_dismiss"] = image
@@ -8407,7 +8407,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["audioplayer_repeat_none"] }) {
           return image
       } else {
-          let image = _audioplayer_repeat_none()
+          let image = TelegramIconsDisplay.prepare(_audioplayer_repeat_none())
           _ = cached.modify { current in 
               var current = current
               current["audioplayer_repeat_none"] = image
@@ -8420,7 +8420,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["audioplayer_repeat_circle"] }) {
           return image
       } else {
-          let image = _audioplayer_repeat_circle()
+          let image = TelegramIconsDisplay.prepare(_audioplayer_repeat_circle())
           _ = cached.modify { current in 
               var current = current
               current["audioplayer_repeat_circle"] = image
@@ -8433,7 +8433,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["audioplayer_repeat_one"] }) {
           return image
       } else {
-          let image = _audioplayer_repeat_one()
+          let image = TelegramIconsDisplay.prepare(_audioplayer_repeat_one())
           _ = cached.modify { current in 
               var current = current
               current["audioplayer_repeat_one"] = image
@@ -8446,7 +8446,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["audioplayer_locked_next"] }) {
           return image
       } else {
-          let image = _audioplayer_locked_next()
+          let image = TelegramIconsDisplay.prepare(_audioplayer_locked_next())
           _ = cached.modify { current in 
               var current = current
               current["audioplayer_locked_next"] = image
@@ -8459,7 +8459,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["audioplayer_locked_prev"] }) {
           return image
       } else {
-          let image = _audioplayer_locked_prev()
+          let image = TelegramIconsDisplay.prepare(_audioplayer_locked_prev())
           _ = cached.modify { current in 
               var current = current
               current["audioplayer_locked_prev"] = image
@@ -8472,7 +8472,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["audioplayer_volume"] }) {
           return image
       } else {
-          let image = _audioplayer_volume()
+          let image = TelegramIconsDisplay.prepare(_audioplayer_volume())
           _ = cached.modify { current in 
               var current = current
               current["audioplayer_volume"] = image
@@ -8485,7 +8485,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["audioplayer_volume_off"] }) {
           return image
       } else {
-          let image = _audioplayer_volume_off()
+          let image = TelegramIconsDisplay.prepare(_audioplayer_volume_off())
           _ = cached.modify { current in 
               var current = current
               current["audioplayer_volume_off"] = image
@@ -8498,7 +8498,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["audioplayer_speed_x1"] }) {
           return image
       } else {
-          let image = _audioplayer_speed_x1()
+          let image = TelegramIconsDisplay.prepare(_audioplayer_speed_x1())
           _ = cached.modify { current in 
               var current = current
               current["audioplayer_speed_x1"] = image
@@ -8511,7 +8511,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["audioplayer_speed_x2"] }) {
           return image
       } else {
-          let image = _audioplayer_speed_x2()
+          let image = TelegramIconsDisplay.prepare(_audioplayer_speed_x2())
           _ = cached.modify { current in 
               var current = current
               current["audioplayer_speed_x2"] = image
@@ -8524,7 +8524,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["audioplayer_list"] }) {
           return image
       } else {
-          let image = _audioplayer_list()
+          let image = TelegramIconsDisplay.prepare(_audioplayer_list())
           _ = cached.modify { current in 
               var current = current
               current["audioplayer_list"] = image
@@ -8537,7 +8537,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_info_voice_chat"] }) {
           return image
       } else {
-          let image = _chat_info_voice_chat()
+          let image = TelegramIconsDisplay.prepare(_chat_info_voice_chat())
           _ = cached.modify { current in 
               var current = current
               current["chat_info_voice_chat"] = image
@@ -8550,7 +8550,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_info_create_group"] }) {
           return image
       } else {
-          let image = _chat_info_create_group()
+          let image = TelegramIconsDisplay.prepare(_chat_info_create_group())
           _ = cached.modify { current in 
               var current = current
               current["chat_info_create_group"] = image
@@ -8563,7 +8563,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_info_change_colors"] }) {
           return image
       } else {
-          let image = _chat_info_change_colors()
+          let image = TelegramIconsDisplay.prepare(_chat_info_change_colors())
           _ = cached.modify { current in 
               var current = current
               current["chat_info_change_colors"] = image
@@ -8576,7 +8576,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_system"] }) {
           return image
       } else {
-          let image = _empty_chat_system()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_system())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_system"] = image
@@ -8589,7 +8589,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_dark"] }) {
           return image
       } else {
-          let image = _empty_chat_dark()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_dark())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_dark"] = image
@@ -8602,7 +8602,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_light"] }) {
           return image
       } else {
-          let image = _empty_chat_light()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_light())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_light"] = image
@@ -8615,7 +8615,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_system_active"] }) {
           return image
       } else {
-          let image = _empty_chat_system_active()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_system_active())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_system_active"] = image
@@ -8628,7 +8628,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_dark_active"] }) {
           return image
       } else {
-          let image = _empty_chat_dark_active()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_dark_active())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_dark_active"] = image
@@ -8641,7 +8641,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_light_active"] }) {
           return image
       } else {
-          let image = _empty_chat_light_active()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_light_active())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_light_active"] = image
@@ -8654,7 +8654,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_storage_clear"] }) {
           return image
       } else {
-          let image = _empty_chat_storage_clear()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_storage_clear())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_storage_clear"] = image
@@ -8667,7 +8667,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_storage_low"] }) {
           return image
       } else {
-          let image = _empty_chat_storage_low()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_storage_low())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_storage_low"] = image
@@ -8680,7 +8680,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_storage_medium"] }) {
           return image
       } else {
-          let image = _empty_chat_storage_medium()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_storage_medium())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_storage_medium"] = image
@@ -8693,7 +8693,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_storage_high"] }) {
           return image
       } else {
-          let image = _empty_chat_storage_high()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_storage_high())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_storage_high"] = image
@@ -8706,7 +8706,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_storage_low_active"] }) {
           return image
       } else {
-          let image = _empty_chat_storage_low_active()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_storage_low_active())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_storage_low_active"] = image
@@ -8719,7 +8719,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_storage_medium_active"] }) {
           return image
       } else {
-          let image = _empty_chat_storage_medium_active()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_storage_medium_active())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_storage_medium_active"] = image
@@ -8732,7 +8732,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_storage_high_active"] }) {
           return image
       } else {
-          let image = _empty_chat_storage_high_active()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_storage_high_active())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_storage_high_active"] = image
@@ -8745,7 +8745,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_stickers_none"] }) {
           return image
       } else {
-          let image = _empty_chat_stickers_none()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_stickers_none())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_stickers_none"] = image
@@ -8758,7 +8758,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_stickers_mysets"] }) {
           return image
       } else {
-          let image = _empty_chat_stickers_mysets()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_stickers_mysets())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_stickers_mysets"] = image
@@ -8771,7 +8771,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_stickers_allsets"] }) {
           return image
       } else {
-          let image = _empty_chat_stickers_allsets()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_stickers_allsets())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_stickers_allsets"] = image
@@ -8784,7 +8784,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_stickers_none_active"] }) {
           return image
       } else {
-          let image = _empty_chat_stickers_none_active()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_stickers_none_active())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_stickers_none_active"] = image
@@ -8797,7 +8797,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_stickers_mysets_active"] }) {
           return image
       } else {
-          let image = _empty_chat_stickers_mysets_active()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_stickers_mysets_active())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_stickers_mysets_active"] = image
@@ -8810,7 +8810,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["empty_chat_stickers_allsets_active"] }) {
           return image
       } else {
-          let image = _empty_chat_stickers_allsets_active()
+          let image = TelegramIconsDisplay.prepare(_empty_chat_stickers_allsets_active())
           _ = cached.modify { current in 
               var current = current
               current["empty_chat_stickers_allsets_active"] = image
@@ -8823,7 +8823,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_action_dismiss"] }) {
           return image
       } else {
-          let image = _chat_action_dismiss()
+          let image = TelegramIconsDisplay.prepare(_chat_action_dismiss())
           _ = cached.modify { current in 
               var current = current
               current["chat_action_dismiss"] = image
@@ -8836,7 +8836,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_action_edit_message"] }) {
           return image
       } else {
-          let image = _chat_action_edit_message()
+          let image = TelegramIconsDisplay.prepare(_chat_action_edit_message())
           _ = cached.modify { current in 
               var current = current
               current["chat_action_edit_message"] = image
@@ -8849,7 +8849,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_action_forward_message"] }) {
           return image
       } else {
-          let image = _chat_action_forward_message()
+          let image = TelegramIconsDisplay.prepare(_chat_action_forward_message())
           _ = cached.modify { current in 
               var current = current
               current["chat_action_forward_message"] = image
@@ -8862,7 +8862,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_action_reply_message"] }) {
           return image
       } else {
-          let image = _chat_action_reply_message()
+          let image = TelegramIconsDisplay.prepare(_chat_action_reply_message())
           _ = cached.modify { current in 
               var current = current
               current["chat_action_reply_message"] = image
@@ -8875,7 +8875,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_action_url_preview"] }) {
           return image
       } else {
-          let image = _chat_action_url_preview()
+          let image = TelegramIconsDisplay.prepare(_chat_action_url_preview())
           _ = cached.modify { current in 
               var current = current
               current["chat_action_url_preview"] = image
@@ -8888,7 +8888,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_action_menu_update_chat"] }) {
           return image
       } else {
-          let image = _chat_action_menu_update_chat()
+          let image = TelegramIconsDisplay.prepare(_chat_action_menu_update_chat())
           _ = cached.modify { current in 
               var current = current
               current["chat_action_menu_update_chat"] = image
@@ -8901,7 +8901,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_action_menu_selected"] }) {
           return image
       } else {
-          let image = _chat_action_menu_selected()
+          let image = TelegramIconsDisplay.prepare(_chat_action_menu_selected())
           _ = cached.modify { current in 
               var current = current
               current["chat_action_menu_selected"] = image
@@ -8914,7 +8914,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["widget_peers_favorite"] }) {
           return image
       } else {
-          let image = _widget_peers_favorite()
+          let image = TelegramIconsDisplay.prepare(_widget_peers_favorite())
           _ = cached.modify { current in 
               var current = current
               current["widget_peers_favorite"] = image
@@ -8927,7 +8927,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["widget_peers_recent"] }) {
           return image
       } else {
-          let image = _widget_peers_recent()
+          let image = TelegramIconsDisplay.prepare(_widget_peers_recent())
           _ = cached.modify { current in 
               var current = current
               current["widget_peers_recent"] = image
@@ -8940,7 +8940,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["widget_peers_both"] }) {
           return image
       } else {
-          let image = _widget_peers_both()
+          let image = TelegramIconsDisplay.prepare(_widget_peers_both())
           _ = cached.modify { current in 
               var current = current
               current["widget_peers_both"] = image
@@ -8953,7 +8953,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["widget_peers_favorite_active"] }) {
           return image
       } else {
-          let image = _widget_peers_favorite_active()
+          let image = TelegramIconsDisplay.prepare(_widget_peers_favorite_active())
           _ = cached.modify { current in 
               var current = current
               current["widget_peers_favorite_active"] = image
@@ -8966,7 +8966,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["widget_peers_recent_active"] }) {
           return image
       } else {
-          let image = _widget_peers_recent_active()
+          let image = TelegramIconsDisplay.prepare(_widget_peers_recent_active())
           _ = cached.modify { current in 
               var current = current
               current["widget_peers_recent_active"] = image
@@ -8979,7 +8979,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["widget_peers_both_active"] }) {
           return image
       } else {
-          let image = _widget_peers_both_active()
+          let image = TelegramIconsDisplay.prepare(_widget_peers_both_active())
           _ = cached.modify { current in 
               var current = current
               current["widget_peers_both_active"] = image
@@ -8992,7 +8992,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_reactions_add"] }) {
           return image
       } else {
-          let image = _chat_reactions_add()
+          let image = TelegramIconsDisplay.prepare(_chat_reactions_add())
           _ = cached.modify { current in 
               var current = current
               current["chat_reactions_add"] = image
@@ -9005,7 +9005,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_reactions_add_bubble"] }) {
           return image
       } else {
-          let image = _chat_reactions_add_bubble()
+          let image = TelegramIconsDisplay.prepare(_chat_reactions_add_bubble())
           _ = cached.modify { current in 
               var current = current
               current["chat_reactions_add_bubble"] = image
@@ -9018,7 +9018,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_reactions_add_active"] }) {
           return image
       } else {
-          let image = _chat_reactions_add_active()
+          let image = TelegramIconsDisplay.prepare(_chat_reactions_add_active())
           _ = cached.modify { current in 
               var current = current
               current["chat_reactions_add_active"] = image
@@ -9031,7 +9031,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["reactions_badge"] }) {
           return image
       } else {
-          let image = _reactions_badge()
+          let image = TelegramIconsDisplay.prepare(_reactions_badge())
           _ = cached.modify { current in 
               var current = current
               current["reactions_badge"] = image
@@ -9044,7 +9044,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["reactions_badge_active"] }) {
           return image
       } else {
-          let image = _reactions_badge_active()
+          let image = TelegramIconsDisplay.prepare(_reactions_badge_active())
           _ = cached.modify { current in 
               var current = current
               current["reactions_badge_active"] = image
@@ -9057,7 +9057,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["reactions_badge_archive"] }) {
           return image
       } else {
-          let image = _reactions_badge_archive()
+          let image = TelegramIconsDisplay.prepare(_reactions_badge_archive())
           _ = cached.modify { current in 
               var current = current
               current["reactions_badge_archive"] = image
@@ -9070,7 +9070,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["reactions_badge_archive_active"] }) {
           return image
       } else {
-          let image = _reactions_badge_archive_active()
+          let image = TelegramIconsDisplay.prepare(_reactions_badge_archive_active())
           _ = cached.modify { current in 
               var current = current
               current["reactions_badge_archive_active"] = image
@@ -9083,7 +9083,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["reactions_show_more"] }) {
           return image
       } else {
-          let image = _reactions_show_more()
+          let image = TelegramIconsDisplay.prepare(_reactions_show_more())
           _ = cached.modify { current in 
               var current = current
               current["reactions_show_more"] = image
@@ -9096,7 +9096,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_reactions_badge"] }) {
           return image
       } else {
-          let image = _chat_reactions_badge()
+          let image = TelegramIconsDisplay.prepare(_chat_reactions_badge())
           _ = cached.modify { current in 
               var current = current
               current["chat_reactions_badge"] = image
@@ -9109,7 +9109,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_reactions_badge_active"] }) {
           return image
       } else {
-          let image = _chat_reactions_badge_active()
+          let image = TelegramIconsDisplay.prepare(_chat_reactions_badge_active())
           _ = cached.modify { current in 
               var current = current
               current["chat_reactions_badge_active"] = image
@@ -9122,7 +9122,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["gallery_pip_close"] }) {
           return image
       } else {
-          let image = _gallery_pip_close()
+          let image = TelegramIconsDisplay.prepare(_gallery_pip_close())
           _ = cached.modify { current in 
               var current = current
               current["gallery_pip_close"] = image
@@ -9135,7 +9135,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["gallery_pip_muted"] }) {
           return image
       } else {
-          let image = _gallery_pip_muted()
+          let image = TelegramIconsDisplay.prepare(_gallery_pip_muted())
           _ = cached.modify { current in 
               var current = current
               current["gallery_pip_muted"] = image
@@ -9148,7 +9148,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["gallery_pip_unmuted"] }) {
           return image
       } else {
-          let image = _gallery_pip_unmuted()
+          let image = TelegramIconsDisplay.prepare(_gallery_pip_unmuted())
           _ = cached.modify { current in 
               var current = current
               current["gallery_pip_unmuted"] = image
@@ -9161,7 +9161,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["gallery_pip_out"] }) {
           return image
       } else {
-          let image = _gallery_pip_out()
+          let image = TelegramIconsDisplay.prepare(_gallery_pip_out())
           _ = cached.modify { current in 
               var current = current
               current["gallery_pip_out"] = image
@@ -9174,7 +9174,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["gallery_pip_pause"] }) {
           return image
       } else {
-          let image = _gallery_pip_pause()
+          let image = TelegramIconsDisplay.prepare(_gallery_pip_pause())
           _ = cached.modify { current in 
               var current = current
               current["gallery_pip_pause"] = image
@@ -9187,7 +9187,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["gallery_pip_play"] }) {
           return image
       } else {
-          let image = _gallery_pip_play()
+          let image = TelegramIconsDisplay.prepare(_gallery_pip_play())
           _ = cached.modify { current in 
               var current = current
               current["gallery_pip_play"] = image
@@ -9200,7 +9200,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["notification_sound_add"] }) {
           return image
       } else {
-          let image = _notification_sound_add()
+          let image = TelegramIconsDisplay.prepare(_notification_sound_add())
           _ = cached.modify { current in 
               var current = current
               current["notification_sound_add"] = image
@@ -9213,7 +9213,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_lock"] }) {
           return image
       } else {
-          let image = _premium_lock()
+          let image = TelegramIconsDisplay.prepare(_premium_lock())
           _ = cached.modify { current in 
               var current = current
               current["premium_lock"] = image
@@ -9226,7 +9226,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_lock_gray"] }) {
           return image
       } else {
-          let image = _premium_lock_gray()
+          let image = TelegramIconsDisplay.prepare(_premium_lock_gray())
           _ = cached.modify { current in 
               var current = current
               current["premium_lock_gray"] = image
@@ -9239,7 +9239,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_plus"] }) {
           return image
       } else {
-          let image = _premium_plus()
+          let image = TelegramIconsDisplay.prepare(_premium_plus())
           _ = cached.modify { current in 
               var current = current
               current["premium_plus"] = image
@@ -9252,7 +9252,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_account"] }) {
           return image
       } else {
-          let image = _premium_account()
+          let image = TelegramIconsDisplay.prepare(_premium_account())
           _ = cached.modify { current in 
               var current = current
               current["premium_account"] = image
@@ -9265,7 +9265,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_account_active"] }) {
           return image
       } else {
-          let image = _premium_account_active()
+          let image = TelegramIconsDisplay.prepare(_premium_account_active())
           _ = cached.modify { current in 
               var current = current
               current["premium_account_active"] = image
@@ -9278,7 +9278,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_account_rev"] }) {
           return image
       } else {
-          let image = _premium_account_rev()
+          let image = TelegramIconsDisplay.prepare(_premium_account_rev())
           _ = cached.modify { current in 
               var current = current
               current["premium_account_rev"] = image
@@ -9291,7 +9291,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_account_rev_active"] }) {
           return image
       } else {
-          let image = _premium_account_rev_active()
+          let image = TelegramIconsDisplay.prepare(_premium_account_rev_active())
           _ = cached.modify { current in 
               var current = current
               current["premium_account_rev_active"] = image
@@ -9304,7 +9304,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_account_small"] }) {
           return image
       } else {
-          let image = _premium_account_small()
+          let image = TelegramIconsDisplay.prepare(_premium_account_small())
           _ = cached.modify { current in 
               var current = current
               current["premium_account_small"] = image
@@ -9317,7 +9317,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_account_small_active"] }) {
           return image
       } else {
-          let image = _premium_account_small_active()
+          let image = TelegramIconsDisplay.prepare(_premium_account_small_active())
           _ = cached.modify { current in 
               var current = current
               current["premium_account_small_active"] = image
@@ -9330,7 +9330,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_account_small_rev"] }) {
           return image
       } else {
-          let image = _premium_account_small_rev()
+          let image = TelegramIconsDisplay.prepare(_premium_account_small_rev())
           _ = cached.modify { current in 
               var current = current
               current["premium_account_small_rev"] = image
@@ -9343,7 +9343,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_account_small_rev_active"] }) {
           return image
       } else {
-          let image = _premium_account_small_rev_active()
+          let image = TelegramIconsDisplay.prepare(_premium_account_small_rev_active())
           _ = cached.modify { current in 
               var current = current
               current["premium_account_small_rev_active"] = image
@@ -9356,7 +9356,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_reaction_lock"] }) {
           return image
       } else {
-          let image = _premium_reaction_lock()
+          let image = TelegramIconsDisplay.prepare(_premium_reaction_lock())
           _ = cached.modify { current in 
               var current = current
               current["premium_reaction_lock"] = image
@@ -9369,7 +9369,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_boarding_feature_next"] }) {
           return image
       } else {
-          let image = _premium_boarding_feature_next()
+          let image = TelegramIconsDisplay.prepare(_premium_boarding_feature_next())
           _ = cached.modify { current in 
               var current = current
               current["premium_boarding_feature_next"] = image
@@ -9382,7 +9382,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_stickers"] }) {
           return image
       } else {
-          let image = _premium_stickers()
+          let image = TelegramIconsDisplay.prepare(_premium_stickers())
           _ = cached.modify { current in 
               var current = current
               current["premium_stickers"] = image
@@ -9395,7 +9395,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_emoji_lock"] }) {
           return image
       } else {
-          let image = _premium_emoji_lock()
+          let image = TelegramIconsDisplay.prepare(_premium_emoji_lock())
           _ = cached.modify { current in 
               var current = current
               current["premium_emoji_lock"] = image
@@ -9408,7 +9408,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["account_add_account"] }) {
           return image
       } else {
-          let image = _account_add_account()
+          let image = TelegramIconsDisplay.prepare(_account_add_account())
           _ = cached.modify { current in 
               var current = current
               current["account_add_account"] = image
@@ -9421,7 +9421,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["account_set_status"] }) {
           return image
       } else {
-          let image = _account_set_status()
+          let image = TelegramIconsDisplay.prepare(_account_set_status())
           _ = cached.modify { current in 
               var current = current
               current["account_set_status"] = image
@@ -9434,7 +9434,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["account_change_status"] }) {
           return image
       } else {
-          let image = _account_change_status()
+          let image = TelegramIconsDisplay.prepare(_account_change_status())
           _ = cached.modify { current in 
               var current = current
               current["account_change_status"] = image
@@ -9447,7 +9447,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_premium_status_red"] }) {
           return image
       } else {
-          let image = _chat_premium_status_red()
+          let image = TelegramIconsDisplay.prepare(_chat_premium_status_red())
           _ = cached.modify { current in 
               var current = current
               current["chat_premium_status_red"] = image
@@ -9460,7 +9460,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_premium_status_orange"] }) {
           return image
       } else {
-          let image = _chat_premium_status_orange()
+          let image = TelegramIconsDisplay.prepare(_chat_premium_status_orange())
           _ = cached.modify { current in 
               var current = current
               current["chat_premium_status_orange"] = image
@@ -9473,7 +9473,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_premium_status_violet"] }) {
           return image
       } else {
-          let image = _chat_premium_status_violet()
+          let image = TelegramIconsDisplay.prepare(_chat_premium_status_violet())
           _ = cached.modify { current in 
               var current = current
               current["chat_premium_status_violet"] = image
@@ -9486,7 +9486,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_premium_status_green"] }) {
           return image
       } else {
-          let image = _chat_premium_status_green()
+          let image = TelegramIconsDisplay.prepare(_chat_premium_status_green())
           _ = cached.modify { current in 
               var current = current
               current["chat_premium_status_green"] = image
@@ -9499,7 +9499,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_premium_status_cyan"] }) {
           return image
       } else {
-          let image = _chat_premium_status_cyan()
+          let image = TelegramIconsDisplay.prepare(_chat_premium_status_cyan())
           _ = cached.modify { current in 
               var current = current
               current["chat_premium_status_cyan"] = image
@@ -9512,7 +9512,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_premium_status_light_blue"] }) {
           return image
       } else {
-          let image = _chat_premium_status_light_blue()
+          let image = TelegramIconsDisplay.prepare(_chat_premium_status_light_blue())
           _ = cached.modify { current in 
               var current = current
               current["chat_premium_status_light_blue"] = image
@@ -9525,7 +9525,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_premium_status_blue"] }) {
           return image
       } else {
-          let image = _chat_premium_status_blue()
+          let image = TelegramIconsDisplay.prepare(_chat_premium_status_blue())
           _ = cached.modify { current in 
               var current = current
               current["chat_premium_status_blue"] = image
@@ -9538,7 +9538,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["extend_content_lock"] }) {
           return image
       } else {
-          let image = _extend_content_lock()
+          let image = TelegramIconsDisplay.prepare(_extend_content_lock())
           _ = cached.modify { current in 
               var current = current
               current["extend_content_lock"] = image
@@ -9551,7 +9551,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatlist_forum_closed_topic"] }) {
           return image
       } else {
-          let image = _chatlist_forum_closed_topic()
+          let image = TelegramIconsDisplay.prepare(_chatlist_forum_closed_topic())
           _ = cached.modify { current in 
               var current = current
               current["chatlist_forum_closed_topic"] = image
@@ -9564,7 +9564,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatlist_forum_closed_topic_active"] }) {
           return image
       } else {
-          let image = _chatlist_forum_closed_topic_active()
+          let image = TelegramIconsDisplay.prepare(_chatlist_forum_closed_topic_active())
           _ = cached.modify { current in 
               var current = current
               current["chatlist_forum_closed_topic_active"] = image
@@ -9577,7 +9577,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatlist_arrow"] }) {
           return image
       } else {
-          let image = _chatlist_arrow()
+          let image = TelegramIconsDisplay.prepare(_chatlist_arrow())
           _ = cached.modify { current in 
               var current = current
               current["chatlist_arrow"] = image
@@ -9590,7 +9590,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatlist_arrow_active"] }) {
           return image
       } else {
-          let image = _chatlist_arrow_active()
+          let image = TelegramIconsDisplay.prepare(_chatlist_arrow_active())
           _ = cached.modify { current in 
               var current = current
               current["chatlist_arrow_active"] = image
@@ -9603,7 +9603,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["dialog_auto_delete"] }) {
           return image
       } else {
-          let image = _dialog_auto_delete()
+          let image = TelegramIconsDisplay.prepare(_dialog_auto_delete())
           _ = cached.modify { current in 
               var current = current
               current["dialog_auto_delete"] = image
@@ -9616,7 +9616,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["contact_set_photo"] }) {
           return image
       } else {
-          let image = _contact_set_photo()
+          let image = TelegramIconsDisplay.prepare(_contact_set_photo())
           _ = cached.modify { current in 
               var current = current
               current["contact_set_photo"] = image
@@ -9629,7 +9629,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["contact_suggest_photo"] }) {
           return image
       } else {
-          let image = _contact_suggest_photo()
+          let image = TelegramIconsDisplay.prepare(_contact_suggest_photo())
           _ = cached.modify { current in 
               var current = current
               current["contact_suggest_photo"] = image
@@ -9642,7 +9642,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["send_media_spoiler"] }) {
           return image
       } else {
-          let image = _send_media_spoiler()
+          let image = TelegramIconsDisplay.prepare(_send_media_spoiler())
           _ = cached.modify { current in 
               var current = current
               current["send_media_spoiler"] = image
@@ -9655,7 +9655,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["general_delete"] }) {
           return image
       } else {
-          let image = _general_delete()
+          let image = TelegramIconsDisplay.prepare(_general_delete())
           _ = cached.modify { current in 
               var current = current
               current["general_delete"] = image
@@ -9668,7 +9668,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["storage_music_play"] }) {
           return image
       } else {
-          let image = _storage_music_play()
+          let image = TelegramIconsDisplay.prepare(_storage_music_play())
           _ = cached.modify { current in 
               var current = current
               current["storage_music_play"] = image
@@ -9681,7 +9681,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["storage_music_pause"] }) {
           return image
       } else {
-          let image = _storage_music_pause()
+          let image = TelegramIconsDisplay.prepare(_storage_music_pause())
           _ = cached.modify { current in 
               var current = current
               current["storage_music_pause"] = image
@@ -9694,7 +9694,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["storage_media_play"] }) {
           return image
       } else {
-          let image = _storage_media_play()
+          let image = TelegramIconsDisplay.prepare(_storage_media_play())
           _ = cached.modify { current in 
               var current = current
               current["storage_media_play"] = image
@@ -9707,7 +9707,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["general_chevron_up"] }) {
           return image
       } else {
-          let image = _general_chevron_up()
+          let image = TelegramIconsDisplay.prepare(_general_chevron_up())
           _ = cached.modify { current in 
               var current = current
               current["general_chevron_up"] = image
@@ -9720,7 +9720,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["general_chevron_down"] }) {
           return image
       } else {
-          let image = _general_chevron_down()
+          let image = TelegramIconsDisplay.prepare(_general_chevron_down())
           _ = cached.modify { current in 
               var current = current
               current["general_chevron_down"] = image
@@ -9733,7 +9733,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["account_settings_set_password"] }) {
           return image
       } else {
-          let image = _account_settings_set_password()
+          let image = TelegramIconsDisplay.prepare(_account_settings_set_password())
           _ = cached.modify { current in 
               var current = current
               current["account_settings_set_password"] = image
@@ -9746,7 +9746,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["select_peer_create_channel"] }) {
           return image
       } else {
-          let image = _select_peer_create_channel()
+          let image = TelegramIconsDisplay.prepare(_select_peer_create_channel())
           _ = cached.modify { current in 
               var current = current
               current["select_peer_create_channel"] = image
@@ -9759,7 +9759,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["select_peer_create_group"] }) {
           return image
       } else {
-          let image = _select_peer_create_group()
+          let image = TelegramIconsDisplay.prepare(_select_peer_create_group())
           _ = cached.modify { current in 
               var current = current
               current["select_peer_create_group"] = image
@@ -9772,7 +9772,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_translate"] }) {
           return image
       } else {
-          let image = _chat_translate()
+          let image = TelegramIconsDisplay.prepare(_chat_translate())
           _ = cached.modify { current in 
               var current = current
               current["chat_translate"] = image
@@ -9785,7 +9785,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_activities"] }) {
           return image
       } else {
-          let image = _msg_emoji_activities()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_activities())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_activities"] = image
@@ -9798,7 +9798,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_angry"] }) {
           return image
       } else {
-          let image = _msg_emoji_angry()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_angry())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_angry"] = image
@@ -9811,7 +9811,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_away"] }) {
           return image
       } else {
-          let image = _msg_emoji_away()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_away())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_away"] = image
@@ -9824,7 +9824,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_bath"] }) {
           return image
       } else {
-          let image = _msg_emoji_bath()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_bath())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_bath"] = image
@@ -9837,7 +9837,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_busy"] }) {
           return image
       } else {
-          let image = _msg_emoji_busy()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_busy())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_busy"] = image
@@ -9850,7 +9850,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_dislike"] }) {
           return image
       } else {
-          let image = _msg_emoji_dislike()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_dislike())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_dislike"] = image
@@ -9863,7 +9863,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_food"] }) {
           return image
       } else {
-          let image = _msg_emoji_food()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_food())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_food"] = image
@@ -9876,7 +9876,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_haha"] }) {
           return image
       } else {
-          let image = _msg_emoji_haha()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_haha())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_haha"] = image
@@ -9889,7 +9889,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_happy"] }) {
           return image
       } else {
-          let image = _msg_emoji_happy()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_happy())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_happy"] = image
@@ -9902,7 +9902,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_heart"] }) {
           return image
       } else {
-          let image = _msg_emoji_heart()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_heart())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_heart"] = image
@@ -9915,7 +9915,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_hi2"] }) {
           return image
       } else {
-          let image = _msg_emoji_hi2()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_hi2())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_hi2"] = image
@@ -9928,7 +9928,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_home"] }) {
           return image
       } else {
-          let image = _msg_emoji_home()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_home())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_home"] = image
@@ -9941,7 +9941,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_like"] }) {
           return image
       } else {
-          let image = _msg_emoji_like()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_like())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_like"] = image
@@ -9954,7 +9954,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_neutral"] }) {
           return image
       } else {
-          let image = _msg_emoji_neutral()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_neutral())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_neutral"] = image
@@ -9967,7 +9967,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_omg"] }) {
           return image
       } else {
-          let image = _msg_emoji_omg()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_omg())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_omg"] = image
@@ -9980,7 +9980,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_party"] }) {
           return image
       } else {
-          let image = _msg_emoji_party()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_party())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_party"] = image
@@ -9993,7 +9993,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_recent"] }) {
           return image
       } else {
-          let image = _msg_emoji_recent()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_recent())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_recent"] = image
@@ -10006,7 +10006,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_sad"] }) {
           return image
       } else {
-          let image = _msg_emoji_sad()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_sad())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_sad"] = image
@@ -10019,7 +10019,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_sleep"] }) {
           return image
       } else {
-          let image = _msg_emoji_sleep()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_sleep())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_sleep"] = image
@@ -10032,7 +10032,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_study"] }) {
           return image
       } else {
-          let image = _msg_emoji_study()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_study())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_study"] = image
@@ -10045,7 +10045,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_tongue"] }) {
           return image
       } else {
-          let image = _msg_emoji_tongue()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_tongue())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_tongue"] = image
@@ -10058,7 +10058,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_vacation"] }) {
           return image
       } else {
-          let image = _msg_emoji_vacation()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_vacation())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_vacation"] = image
@@ -10071,7 +10071,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_what"] }) {
           return image
       } else {
-          let image = _msg_emoji_what()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_what())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_what"] = image
@@ -10084,7 +10084,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_work"] }) {
           return image
       } else {
-          let image = _msg_emoji_work()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_work())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_work"] = image
@@ -10097,7 +10097,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["msg_emoji_premium"] }) {
           return image
       } else {
-          let image = _msg_emoji_premium()
+          let image = TelegramIconsDisplay.prepare(_msg_emoji_premium())
           _ = cached.modify { current in 
               var current = current
               current["msg_emoji_premium"] = image
@@ -10110,7 +10110,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["installed_stickers_archive"] }) {
           return image
       } else {
-          let image = _installed_stickers_archive()
+          let image = TelegramIconsDisplay.prepare(_installed_stickers_archive())
           _ = cached.modify { current in 
               var current = current
               current["installed_stickers_archive"] = image
@@ -10123,7 +10123,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["installed_stickers_custom_emoji"] }) {
           return image
       } else {
-          let image = _installed_stickers_custom_emoji()
+          let image = TelegramIconsDisplay.prepare(_installed_stickers_custom_emoji())
           _ = cached.modify { current in 
               var current = current
               current["installed_stickers_custom_emoji"] = image
@@ -10136,7 +10136,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["installed_stickers_dynamic_order"] }) {
           return image
       } else {
-          let image = _installed_stickers_dynamic_order()
+          let image = TelegramIconsDisplay.prepare(_installed_stickers_dynamic_order())
           _ = cached.modify { current in 
               var current = current
               current["installed_stickers_dynamic_order"] = image
@@ -10149,7 +10149,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["installed_stickers_loop"] }) {
           return image
       } else {
-          let image = _installed_stickers_loop()
+          let image = TelegramIconsDisplay.prepare(_installed_stickers_loop())
           _ = cached.modify { current in 
               var current = current
               current["installed_stickers_loop"] = image
@@ -10162,7 +10162,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["installed_stickers_reactions"] }) {
           return image
       } else {
-          let image = _installed_stickers_reactions()
+          let image = TelegramIconsDisplay.prepare(_installed_stickers_reactions())
           _ = cached.modify { current in 
               var current = current
               current["installed_stickers_reactions"] = image
@@ -10175,7 +10175,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["installed_stickers_suggest"] }) {
           return image
       } else {
-          let image = _installed_stickers_suggest()
+          let image = TelegramIconsDisplay.prepare(_installed_stickers_suggest())
           _ = cached.modify { current in 
               var current = current
               current["installed_stickers_suggest"] = image
@@ -10188,7 +10188,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["installed_stickers_trending"] }) {
           return image
       } else {
-          let image = _installed_stickers_trending()
+          let image = TelegramIconsDisplay.prepare(_installed_stickers_trending())
           _ = cached.modify { current in 
               var current = current
               current["installed_stickers_trending"] = image
@@ -10201,7 +10201,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["folder_invite_link"] }) {
           return image
       } else {
-          let image = _folder_invite_link()
+          let image = TelegramIconsDisplay.prepare(_folder_invite_link())
           _ = cached.modify { current in 
               var current = current
               current["folder_invite_link"] = image
@@ -10214,7 +10214,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["folder_invite_link_revoked"] }) {
           return image
       } else {
-          let image = _folder_invite_link_revoked()
+          let image = TelegramIconsDisplay.prepare(_folder_invite_link_revoked())
           _ = cached.modify { current in 
               var current = current
               current["folder_invite_link_revoked"] = image
@@ -10227,7 +10227,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["folders_sidebar_edit"] }) {
           return image
       } else {
-          let image = _folders_sidebar_edit()
+          let image = TelegramIconsDisplay.prepare(_folders_sidebar_edit())
           _ = cached.modify { current in 
               var current = current
               current["folders_sidebar_edit"] = image
@@ -10240,7 +10240,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["folders_sidebar_edit_active"] }) {
           return image
       } else {
-          let image = _folders_sidebar_edit_active()
+          let image = TelegramIconsDisplay.prepare(_folders_sidebar_edit_active())
           _ = cached.modify { current in 
               var current = current
               current["folders_sidebar_edit_active"] = image
@@ -10253,7 +10253,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["story_unseen"] }) {
           return image
       } else {
-          let image = _story_unseen()
+          let image = TelegramIconsDisplay.prepare(_story_unseen())
           _ = cached.modify { current in 
               var current = current
               current["story_unseen"] = image
@@ -10266,7 +10266,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["story_seen"] }) {
           return image
       } else {
-          let image = _story_seen()
+          let image = TelegramIconsDisplay.prepare(_story_seen())
           _ = cached.modify { current in 
               var current = current
               current["story_seen"] = image
@@ -10279,7 +10279,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["story_selected"] }) {
           return image
       } else {
-          let image = _story_selected()
+          let image = TelegramIconsDisplay.prepare(_story_selected())
           _ = cached.modify { current in 
               var current = current
               current["story_selected"] = image
@@ -10292,7 +10292,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["story_unseen_chat"] }) {
           return image
       } else {
-          let image = _story_unseen_chat()
+          let image = TelegramIconsDisplay.prepare(_story_unseen_chat())
           _ = cached.modify { current in 
               var current = current
               current["story_unseen_chat"] = image
@@ -10305,7 +10305,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["story_seen_chat"] }) {
           return image
       } else {
-          let image = _story_seen_chat()
+          let image = TelegramIconsDisplay.prepare(_story_seen_chat())
           _ = cached.modify { current in 
               var current = current
               current["story_seen_chat"] = image
@@ -10318,7 +10318,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["story_unseen_profile"] }) {
           return image
       } else {
-          let image = _story_unseen_profile()
+          let image = TelegramIconsDisplay.prepare(_story_unseen_profile())
           _ = cached.modify { current in 
               var current = current
               current["story_unseen_profile"] = image
@@ -10331,7 +10331,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["story_seen_profile"] }) {
           return image
       } else {
-          let image = _story_seen_profile()
+          let image = TelegramIconsDisplay.prepare(_story_seen_profile())
           _ = cached.modify { current in 
               var current = current
               current["story_seen_profile"] = image
@@ -10344,7 +10344,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["story_view_read"] }) {
           return image
       } else {
-          let image = _story_view_read()
+          let image = TelegramIconsDisplay.prepare(_story_view_read())
           _ = cached.modify { current in 
               var current = current
               current["story_view_read"] = image
@@ -10357,7 +10357,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["story_view_reaction"] }) {
           return image
       } else {
-          let image = _story_view_reaction()
+          let image = TelegramIconsDisplay.prepare(_story_view_reaction())
           _ = cached.modify { current in 
               var current = current
               current["story_view_reaction"] = image
@@ -10370,7 +10370,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["story_chatlist_reply"] }) {
           return image
       } else {
-          let image = _story_chatlist_reply()
+          let image = TelegramIconsDisplay.prepare(_story_chatlist_reply())
           _ = cached.modify { current in 
               var current = current
               current["story_chatlist_reply"] = image
@@ -10383,7 +10383,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["story_chatlist_reply_active"] }) {
           return image
       } else {
-          let image = _story_chatlist_reply_active()
+          let image = TelegramIconsDisplay.prepare(_story_chatlist_reply_active())
           _ = cached.modify { current in 
               var current = current
               current["story_chatlist_reply_active"] = image
@@ -10396,7 +10396,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["message_story_expired"] }) {
           return image
       } else {
-          let image = _message_story_expired()
+          let image = TelegramIconsDisplay.prepare(_message_story_expired())
           _ = cached.modify { current in 
               var current = current
               current["message_story_expired"] = image
@@ -10409,7 +10409,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["message_story_expired_bubble_incoming"] }) {
           return image
       } else {
-          let image = _message_story_expired_bubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_message_story_expired_bubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["message_story_expired_bubble_incoming"] = image
@@ -10422,7 +10422,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["message_story_expired_bubble_outgoing"] }) {
           return image
       } else {
-          let image = _message_story_expired_bubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_message_story_expired_bubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["message_story_expired_bubble_outgoing"] = image
@@ -10435,7 +10435,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["message_quote_accent"] }) {
           return image
       } else {
-          let image = _message_quote_accent()
+          let image = TelegramIconsDisplay.prepare(_message_quote_accent())
           _ = cached.modify { current in 
               var current = current
               current["message_quote_accent"] = image
@@ -10448,7 +10448,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["message_quote_red"] }) {
           return image
       } else {
-          let image = _message_quote_red()
+          let image = TelegramIconsDisplay.prepare(_message_quote_red())
           _ = cached.modify { current in 
               var current = current
               current["message_quote_red"] = image
@@ -10461,7 +10461,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["message_quote_orange"] }) {
           return image
       } else {
-          let image = _message_quote_orange()
+          let image = TelegramIconsDisplay.prepare(_message_quote_orange())
           _ = cached.modify { current in 
               var current = current
               current["message_quote_orange"] = image
@@ -10474,7 +10474,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["message_quote_violet"] }) {
           return image
       } else {
-          let image = _message_quote_violet()
+          let image = TelegramIconsDisplay.prepare(_message_quote_violet())
           _ = cached.modify { current in 
               var current = current
               current["message_quote_violet"] = image
@@ -10487,7 +10487,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["message_quote_green"] }) {
           return image
       } else {
-          let image = _message_quote_green()
+          let image = TelegramIconsDisplay.prepare(_message_quote_green())
           _ = cached.modify { current in 
               var current = current
               current["message_quote_green"] = image
@@ -10500,7 +10500,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["message_quote_cyan"] }) {
           return image
       } else {
-          let image = _message_quote_cyan()
+          let image = TelegramIconsDisplay.prepare(_message_quote_cyan())
           _ = cached.modify { current in 
               var current = current
               current["message_quote_cyan"] = image
@@ -10513,7 +10513,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["message_quote_blue"] }) {
           return image
       } else {
-          let image = _message_quote_blue()
+          let image = TelegramIconsDisplay.prepare(_message_quote_blue())
           _ = cached.modify { current in 
               var current = current
               current["message_quote_blue"] = image
@@ -10526,7 +10526,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["message_quote_pink"] }) {
           return image
       } else {
-          let image = _message_quote_pink()
+          let image = TelegramIconsDisplay.prepare(_message_quote_pink())
           _ = cached.modify { current in 
               var current = current
               current["message_quote_pink"] = image
@@ -10539,7 +10539,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["message_quote_bubble_incoming"] }) {
           return image
       } else {
-          let image = _message_quote_bubble_incoming()
+          let image = TelegramIconsDisplay.prepare(_message_quote_bubble_incoming())
           _ = cached.modify { current in 
               var current = current
               current["message_quote_bubble_incoming"] = image
@@ -10552,7 +10552,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["message_quote_bubble_outgoing"] }) {
           return image
       } else {
-          let image = _message_quote_bubble_outgoing()
+          let image = TelegramIconsDisplay.prepare(_message_quote_bubble_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["message_quote_bubble_outgoing"] = image
@@ -10565,7 +10565,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_stats_likes"] }) {
           return image
       } else {
-          let image = _channel_stats_likes()
+          let image = TelegramIconsDisplay.prepare(_channel_stats_likes())
           _ = cached.modify { current in 
               var current = current
               current["channel_stats_likes"] = image
@@ -10578,7 +10578,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_stats_shares"] }) {
           return image
       } else {
-          let image = _channel_stats_shares()
+          let image = TelegramIconsDisplay.prepare(_channel_stats_shares())
           _ = cached.modify { current in 
               var current = current
               current["channel_stats_shares"] = image
@@ -10591,7 +10591,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["story_repost_from_white"] }) {
           return image
       } else {
-          let image = _story_repost_from_white()
+          let image = TelegramIconsDisplay.prepare(_story_repost_from_white())
           _ = cached.modify { current in 
               var current = current
               current["story_repost_from_white"] = image
@@ -10604,7 +10604,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["story_repost_from_green"] }) {
           return image
       } else {
-          let image = _story_repost_from_green()
+          let image = TelegramIconsDisplay.prepare(_story_repost_from_green())
           _ = cached.modify { current in 
               var current = current
               current["story_repost_from_green"] = image
@@ -10617,7 +10617,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_feature_background"] }) {
           return image
       } else {
-          let image = _channel_feature_background()
+          let image = TelegramIconsDisplay.prepare(_channel_feature_background())
           _ = cached.modify { current in 
               var current = current
               current["channel_feature_background"] = image
@@ -10630,7 +10630,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_feature_background_photo"] }) {
           return image
       } else {
-          let image = _channel_feature_background_photo()
+          let image = TelegramIconsDisplay.prepare(_channel_feature_background_photo())
           _ = cached.modify { current in 
               var current = current
               current["channel_feature_background_photo"] = image
@@ -10643,7 +10643,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_feature_cover_color"] }) {
           return image
       } else {
-          let image = _channel_feature_cover_color()
+          let image = TelegramIconsDisplay.prepare(_channel_feature_cover_color())
           _ = cached.modify { current in 
               var current = current
               current["channel_feature_cover_color"] = image
@@ -10656,7 +10656,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_feature_cover_icon"] }) {
           return image
       } else {
-          let image = _channel_feature_cover_icon()
+          let image = TelegramIconsDisplay.prepare(_channel_feature_cover_icon())
           _ = cached.modify { current in 
               var current = current
               current["channel_feature_cover_icon"] = image
@@ -10669,7 +10669,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_feature_link_color"] }) {
           return image
       } else {
-          let image = _channel_feature_link_color()
+          let image = TelegramIconsDisplay.prepare(_channel_feature_link_color())
           _ = cached.modify { current in 
               var current = current
               current["channel_feature_link_color"] = image
@@ -10682,7 +10682,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_feature_link_icon"] }) {
           return image
       } else {
-          let image = _channel_feature_link_icon()
+          let image = TelegramIconsDisplay.prepare(_channel_feature_link_icon())
           _ = cached.modify { current in 
               var current = current
               current["channel_feature_link_icon"] = image
@@ -10695,7 +10695,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_feature_name_color"] }) {
           return image
       } else {
-          let image = _channel_feature_name_color()
+          let image = TelegramIconsDisplay.prepare(_channel_feature_name_color())
           _ = cached.modify { current in 
               var current = current
               current["channel_feature_name_color"] = image
@@ -10708,7 +10708,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_feature_reaction"] }) {
           return image
       } else {
-          let image = _channel_feature_reaction()
+          let image = TelegramIconsDisplay.prepare(_channel_feature_reaction())
           _ = cached.modify { current in 
               var current = current
               current["channel_feature_reaction"] = image
@@ -10721,7 +10721,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_feature_status"] }) {
           return image
       } else {
-          let image = _channel_feature_status()
+          let image = TelegramIconsDisplay.prepare(_channel_feature_status())
           _ = cached.modify { current in 
               var current = current
               current["channel_feature_status"] = image
@@ -10734,7 +10734,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_feature_stories"] }) {
           return image
       } else {
-          let image = _channel_feature_stories()
+          let image = TelegramIconsDisplay.prepare(_channel_feature_stories())
           _ = cached.modify { current in 
               var current = current
               current["channel_feature_stories"] = image
@@ -10747,7 +10747,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_feature_emoji_pack"] }) {
           return image
       } else {
-          let image = _channel_feature_emoji_pack()
+          let image = TelegramIconsDisplay.prepare(_channel_feature_emoji_pack())
           _ = cached.modify { current in 
               var current = current
               current["channel_feature_emoji_pack"] = image
@@ -10760,7 +10760,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_feature_voice_to_text"] }) {
           return image
       } else {
-          let image = _channel_feature_voice_to_text()
+          let image = TelegramIconsDisplay.prepare(_channel_feature_voice_to_text())
           _ = cached.modify { current in 
               var current = current
               current["channel_feature_voice_to_text"] = image
@@ -10773,7 +10773,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_feature_no_ads"] }) {
           return image
       } else {
-          let image = _channel_feature_no_ads()
+          let image = TelegramIconsDisplay.prepare(_channel_feature_no_ads())
           _ = cached.modify { current in 
               var current = current
               current["channel_feature_no_ads"] = image
@@ -10786,7 +10786,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["channel_feature_autotranslate"] }) {
           return image
       } else {
-          let image = _channel_feature_autotranslate()
+          let image = TelegramIconsDisplay.prepare(_channel_feature_autotranslate())
           _ = cached.modify { current in 
               var current = current
               current["channel_feature_autotranslate"] = image
@@ -10799,7 +10799,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_hidden_author"] }) {
           return image
       } else {
-          let image = _chat_hidden_author()
+          let image = TelegramIconsDisplay.prepare(_chat_hidden_author())
           _ = cached.modify { current in 
               var current = current
               current["chat_hidden_author"] = image
@@ -10812,7 +10812,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_my_notes"] }) {
           return image
       } else {
-          let image = _chat_my_notes()
+          let image = TelegramIconsDisplay.prepare(_chat_my_notes())
           _ = cached.modify { current in 
               var current = current
               current["chat_my_notes"] = image
@@ -10825,7 +10825,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["premium_required_forward"] }) {
           return image
       } else {
-          let image = _premium_required_forward()
+          let image = TelegramIconsDisplay.prepare(_premium_required_forward())
           _ = cached.modify { current in 
               var current = current
               current["premium_required_forward"] = image
@@ -10838,7 +10838,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["create_new_message_general"] }) {
           return image
       } else {
-          let image = _create_new_message_general()
+          let image = TelegramIconsDisplay.prepare(_create_new_message_general())
           _ = cached.modify { current in 
               var current = current
               current["create_new_message_general"] = image
@@ -10851,7 +10851,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["bot_manager_settings"] }) {
           return image
       } else {
-          let image = _bot_manager_settings()
+          let image = TelegramIconsDisplay.prepare(_bot_manager_settings())
           _ = cached.modify { current in 
               var current = current
               current["bot_manager_settings"] = image
@@ -10864,7 +10864,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["preview_text_down"] }) {
           return image
       } else {
-          let image = _preview_text_down()
+          let image = TelegramIconsDisplay.prepare(_preview_text_down())
           _ = cached.modify { current in 
               var current = current
               current["preview_text_down"] = image
@@ -10877,7 +10877,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["preview_text_up"] }) {
           return image
       } else {
-          let image = _preview_text_up()
+          let image = TelegramIconsDisplay.prepare(_preview_text_up())
           _ = cached.modify { current in 
               var current = current
               current["preview_text_up"] = image
@@ -10890,7 +10890,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["avatar_star_badge"] }) {
           return image
       } else {
-          let image = _avatar_star_badge()
+          let image = TelegramIconsDisplay.prepare(_avatar_star_badge())
           _ = cached.modify { current in 
               var current = current
               current["avatar_star_badge"] = image
@@ -10903,7 +10903,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["avatar_star_badge_active"] }) {
           return image
       } else {
-          let image = _avatar_star_badge_active()
+          let image = TelegramIconsDisplay.prepare(_avatar_star_badge_active())
           _ = cached.modify { current in 
               var current = current
               current["avatar_star_badge_active"] = image
@@ -10916,7 +10916,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["avatar_star_badge_gray"] }) {
           return image
       } else {
-          let image = _avatar_star_badge_gray()
+          let image = TelegramIconsDisplay.prepare(_avatar_star_badge_gray())
           _ = cached.modify { current in 
               var current = current
               current["avatar_star_badge_gray"] = image
@@ -10929,7 +10929,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["avatar_star_badge_large_gray"] }) {
           return image
       } else {
-          let image = _avatar_star_badge_large_gray()
+          let image = TelegramIconsDisplay.prepare(_avatar_star_badge_large_gray())
           _ = cached.modify { current in 
               var current = current
               current["avatar_star_badge_large_gray"] = image
@@ -10942,7 +10942,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chatlist_apps"] }) {
           return image
       } else {
-          let image = _chatlist_apps()
+          let image = TelegramIconsDisplay.prepare(_chatlist_apps())
           _ = cached.modify { current in 
               var current = current
               current["chatlist_apps"] = image
@@ -10955,7 +10955,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_input_channel_gift"] }) {
           return image
       } else {
-          let image = _chat_input_channel_gift()
+          let image = TelegramIconsDisplay.prepare(_chat_input_channel_gift())
           _ = cached.modify { current in 
               var current = current
               current["chat_input_channel_gift"] = image
@@ -10968,7 +10968,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_input_suggest_message"] }) {
           return image
       } else {
-          let image = _chat_input_suggest_message()
+          let image = TelegramIconsDisplay.prepare(_chat_input_suggest_message())
           _ = cached.modify { current in 
               var current = current
               current["chat_input_suggest_message"] = image
@@ -10981,7 +10981,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_input_send_gift"] }) {
           return image
       } else {
-          let image = _chat_input_send_gift()
+          let image = TelegramIconsDisplay.prepare(_chat_input_send_gift())
           _ = cached.modify { current in 
               var current = current
               current["chat_input_send_gift"] = image
@@ -10994,7 +10994,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_input_suggest_post"] }) {
           return image
       } else {
-          let image = _chat_input_suggest_post()
+          let image = TelegramIconsDisplay.prepare(_chat_input_suggest_post())
           _ = cached.modify { current in 
               var current = current
               current["chat_input_suggest_post"] = image
@@ -11007,7 +11007,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["todo_selection"] }) {
           return image
       } else {
-          let image = _todo_selection()
+          let image = TelegramIconsDisplay.prepare(_todo_selection())
           _ = cached.modify { current in 
               var current = current
               current["todo_selection"] = image
@@ -11020,7 +11020,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["todo_selected"] }) {
           return image
       } else {
-          let image = _todo_selected()
+          let image = TelegramIconsDisplay.prepare(_todo_selected())
           _ = cached.modify { current in 
               var current = current
               current["todo_selected"] = image
@@ -11033,7 +11033,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["todo_selection_other_incoming"] }) {
           return image
       } else {
-          let image = _todo_selection_other_incoming()
+          let image = TelegramIconsDisplay.prepare(_todo_selection_other_incoming())
           _ = cached.modify { current in 
               var current = current
               current["todo_selection_other_incoming"] = image
@@ -11046,7 +11046,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["todo_selection_other_outgoing"] }) {
           return image
       } else {
-          let image = _todo_selection_other_outgoing()
+          let image = TelegramIconsDisplay.prepare(_todo_selection_other_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["todo_selection_other_outgoing"] = image
@@ -11059,7 +11059,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["todo_selected_other_incoming"] }) {
           return image
       } else {
-          let image = _todo_selected_other_incoming()
+          let image = TelegramIconsDisplay.prepare(_todo_selected_other_incoming())
           _ = cached.modify { current in 
               var current = current
               current["todo_selected_other_incoming"] = image
@@ -11072,7 +11072,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["todo_selected_other_outgoing"] }) {
           return image
       } else {
-          let image = _todo_selected_other_outgoing()
+          let image = TelegramIconsDisplay.prepare(_todo_selected_other_outgoing())
           _ = cached.modify { current in 
               var current = current
               current["todo_selected_other_outgoing"] = image
@@ -11085,7 +11085,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["send_message_small"] }) {
           return image
       } else {
-          let image = _send_message_small()
+          let image = TelegramIconsDisplay.prepare(_send_message_small())
           _ = cached.modify { current in 
               var current = current
               current["send_message_small"] = image
@@ -11098,7 +11098,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["send_message_large"] }) {
           return image
       } else {
-          let image = _send_message_large()
+          let image = TelegramIconsDisplay.prepare(_send_message_large())
           _ = cached.modify { current in 
               var current = current
               current["send_message_large"] = image
@@ -11111,7 +11111,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_poll_votes_badge"] }) {
           return image
       } else {
-          let image = _chat_poll_votes_badge()
+          let image = TelegramIconsDisplay.prepare(_chat_poll_votes_badge())
           _ = cached.modify { current in 
               var current = current
               current["chat_poll_votes_badge"] = image
@@ -11124,7 +11124,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_poll_votes_badge_active"] }) {
           return image
       } else {
-          let image = _chat_poll_votes_badge_active()
+          let image = TelegramIconsDisplay.prepare(_chat_poll_votes_badge_active())
           _ = cached.modify { current in 
               var current = current
               current["chat_poll_votes_badge_active"] = image
@@ -11137,7 +11137,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_header_close"] }) {
           return image
       } else {
-          let image = _chat_header_close()
+          let image = TelegramIconsDisplay.prepare(_chat_header_close())
           _ = cached.modify { current in 
               var current = current
               current["chat_header_close"] = image
@@ -11150,7 +11150,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_header_back"] }) {
           return image
       } else {
-          let image = _chat_header_back()
+          let image = TelegramIconsDisplay.prepare(_chat_header_back())
           _ = cached.modify { current in 
               var current = current
               current["chat_header_back"] = image
@@ -11163,7 +11163,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_header_search"] }) {
           return image
       } else {
-          let image = _chat_header_search()
+          let image = TelegramIconsDisplay.prepare(_chat_header_search())
           _ = cached.modify { current in 
               var current = current
               current["chat_header_search"] = image
@@ -11176,7 +11176,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_header_voice_call"] }) {
           return image
       } else {
-          let image = _chat_header_voice_call()
+          let image = TelegramIconsDisplay.prepare(_chat_header_voice_call())
           _ = cached.modify { current in 
               var current = current
               current["chat_header_voice_call"] = image
@@ -11189,7 +11189,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_header_call"] }) {
           return image
       } else {
-          let image = _chat_header_call()
+          let image = TelegramIconsDisplay.prepare(_chat_header_call())
           _ = cached.modify { current in 
               var current = current
               current["chat_header_call"] = image
@@ -11202,7 +11202,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_header_actions"] }) {
           return image
       } else {
-          let image = _chat_header_actions()
+          let image = TelegramIconsDisplay.prepare(_chat_header_actions())
           _ = cached.modify { current in 
               var current = current
               current["chat_header_actions"] = image
@@ -11215,7 +11215,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_header_done"] }) {
           return image
       } else {
-          let image = _chat_header_done()
+          let image = TelegramIconsDisplay.prepare(_chat_header_done())
           _ = cached.modify { current in 
               var current = current
               current["chat_header_done"] = image
@@ -11228,7 +11228,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_header_secret_lock"] }) {
           return image
       } else {
-          let image = _chat_header_secret_lock()
+          let image = TelegramIconsDisplay.prepare(_chat_header_secret_lock())
           _ = cached.modify { current in 
               var current = current
               current["chat_header_secret_lock"] = image
@@ -11241,7 +11241,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_input_ai"] }) {
           return image
       } else {
-          let image = _chat_input_ai()
+          let image = TelegramIconsDisplay.prepare(_chat_input_ai())
           _ = cached.modify { current in 
               var current = current
               current["chat_input_ai"] = image
@@ -11254,7 +11254,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_header_dismiss"] }) {
           return image
       } else {
-          let image = _chat_header_dismiss()
+          let image = TelegramIconsDisplay.prepare(_chat_header_dismiss())
           _ = cached.modify { current in 
               var current = current
               current["chat_header_dismiss"] = image
@@ -11267,7 +11267,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_header_pinned_list"] }) {
           return image
       } else {
-          let image = _chat_header_pinned_list()
+          let image = TelegramIconsDisplay.prepare(_chat_header_pinned_list())
           _ = cached.modify { current in 
               var current = current
               current["chat_header_pinned_list"] = image
@@ -11280,7 +11280,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_header_translate"] }) {
           return image
       } else {
-          let image = _chat_header_translate()
+          let image = TelegramIconsDisplay.prepare(_chat_header_translate())
           _ = cached.modify { current in 
               var current = current
               current["chat_header_translate"] = image
@@ -11293,7 +11293,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_header_translate_actions"] }) {
           return image
       } else {
-          let image = _chat_header_translate_actions()
+          let image = TelegramIconsDisplay.prepare(_chat_header_translate_actions())
           _ = cached.modify { current in 
               var current = current
               current["chat_header_translate_actions"] = image
@@ -11306,7 +11306,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_header_bot_settings"] }) {
           return image
       } else {
-          let image = _chat_header_bot_settings()
+          let image = TelegramIconsDisplay.prepare(_chat_header_bot_settings())
           _ = cached.modify { current in 
               var current = current
               current["chat_header_bot_settings"] = image
@@ -11319,7 +11319,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_header_story_close"] }) {
           return image
       } else {
-          let image = _chat_header_story_close()
+          let image = TelegramIconsDisplay.prepare(_chat_header_story_close())
           _ = cached.modify { current in 
               var current = current
               current["chat_header_story_close"] = image
@@ -11332,7 +11332,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_input_attach"] }) {
           return image
       } else {
-          let image = _chat_input_attach()
+          let image = TelegramIconsDisplay.prepare(_chat_input_attach())
           _ = cached.modify { current in 
               var current = current
               current["chat_input_attach"] = image
@@ -11345,7 +11345,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_input_star"] }) {
           return image
       } else {
-          let image = _chat_input_star()
+          let image = TelegramIconsDisplay.prepare(_chat_input_star())
           _ = cached.modify { current in 
               var current = current
               current["chat_input_star"] = image
@@ -11358,7 +11358,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_search_next"] }) {
           return image
       } else {
-          let image = _chat_search_next()
+          let image = TelegramIconsDisplay.prepare(_chat_search_next())
           _ = cached.modify { current in 
               var current = current
               current["chat_search_next"] = image
@@ -11371,7 +11371,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_search_prev"] }) {
           return image
       } else {
-          let image = _chat_search_prev()
+          let image = TelegramIconsDisplay.prepare(_chat_search_prev())
           _ = cached.modify { current in 
               var current = current
               current["chat_search_prev"] = image
@@ -11384,7 +11384,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_search_calendar"] }) {
           return image
       } else {
-          let image = _chat_search_calendar()
+          let image = TelegramIconsDisplay.prepare(_chat_search_calendar())
           _ = cached.modify { current in 
               var current = current
               current["chat_search_calendar"] = image
@@ -11397,7 +11397,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_search_cancel"] }) {
           return image
       } else {
-          let image = _chat_search_cancel()
+          let image = TelegramIconsDisplay.prepare(_chat_search_cancel())
           _ = cached.modify { current in 
               var current = current
               current["chat_search_cancel"] = image
@@ -11410,7 +11410,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_search_from"] }) {
           return image
       } else {
-          let image = _chat_search_from()
+          let image = TelegramIconsDisplay.prepare(_chat_search_from())
           _ = cached.modify { current in 
               var current = current
               current["chat_search_from"] = image
@@ -11423,7 +11423,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_search_premium_lock"] }) {
           return image
       } else {
-          let image = _chat_search_premium_lock()
+          let image = TelegramIconsDisplay.prepare(_chat_search_premium_lock())
           _ = cached.modify { current in 
               var current = current
               current["chat_search_premium_lock"] = image
@@ -11436,7 +11436,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_search_chevron"] }) {
           return image
       } else {
-          let image = _chat_search_chevron()
+          let image = TelegramIconsDisplay.prepare(_chat_search_chevron())
           _ = cached.modify { current in 
               var current = current
               current["chat_search_chevron"] = image
@@ -11449,7 +11449,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_search_next_disabled"] }) {
           return image
       } else {
-          let image = _chat_search_next_disabled()
+          let image = TelegramIconsDisplay.prepare(_chat_search_next_disabled())
           _ = cached.modify { current in 
               var current = current
               current["chat_search_next_disabled"] = image
@@ -11462,7 +11462,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_search_prev_disabled"] }) {
           return image
       } else {
-          let image = _chat_search_prev_disabled()
+          let image = TelegramIconsDisplay.prepare(_chat_search_prev_disabled())
           _ = cached.modify { current in 
               var current = current
               current["chat_search_prev_disabled"] = image
@@ -11475,7 +11475,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_action_gigagroup_info"] }) {
           return image
       } else {
-          let image = _chat_action_gigagroup_info()
+          let image = TelegramIconsDisplay.prepare(_chat_action_gigagroup_info())
           _ = cached.modify { current in 
               var current = current
               current["chat_action_gigagroup_info"] = image
@@ -11488,7 +11488,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_action_monoforum"] }) {
           return image
       } else {
-          let image = _chat_action_monoforum()
+          let image = TelegramIconsDisplay.prepare(_chat_action_monoforum())
           _ = cached.modify { current in 
               var current = current
               current["chat_action_monoforum"] = image
@@ -11501,7 +11501,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_action_gift"] }) {
           return image
       } else {
-          let image = _chat_action_gift()
+          let image = TelegramIconsDisplay.prepare(_chat_action_gift())
           _ = cached.modify { current in 
               var current = current
               current["chat_action_gift"] = image
@@ -11514,7 +11514,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_input_record_voice"] }) {
           return image
       } else {
-          let image = _chat_input_record_voice()
+          let image = TelegramIconsDisplay.prepare(_chat_input_record_voice())
           _ = cached.modify { current in 
               var current = current
               current["chat_input_record_voice"] = image
@@ -11527,7 +11527,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["chat_input_record_video"] }) {
           return image
       } else {
-          let image = _chat_input_record_video()
+          let image = TelegramIconsDisplay.prepare(_chat_input_record_video())
           _ = cached.modify { current in 
               var current = current
               current["chat_input_record_video"] = image
@@ -11540,7 +11540,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["livePhotoBadge"] }) {
           return image
       } else {
-          let image = _livePhotoBadge()
+          let image = TelegramIconsDisplay.prepare(_livePhotoBadge())
           _ = cached.modify { current in 
               var current = current
               current["livePhotoBadge"] = image
@@ -11553,7 +11553,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["galleryLivePhotoPlay"] }) {
           return image
       } else {
-          let image = _galleryLivePhotoPlay()
+          let image = TelegramIconsDisplay.prepare(_galleryLivePhotoPlay())
           _ = cached.modify { current in 
               var current = current
               current["galleryLivePhotoPlay"] = image
@@ -11566,7 +11566,7 @@ public final class TelegramIconsTheme {
       if let image = cached.with({ $0["galleryLivePhotoPlaying"] }) {
           return image
       } else {
-          let image = _galleryLivePhotoPlaying()
+          let image = TelegramIconsDisplay.prepare(_galleryLivePhotoPlaying())
           _ = cached.modify { current in 
               var current = current
               current["galleryLivePhotoPlaying"] = image

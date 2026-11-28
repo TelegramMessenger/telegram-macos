@@ -6,6 +6,8 @@ import RangeSet
 import InAppSettings
 import TelegramContext
 import TelegramUtils
+import TelegramMediaUtils
+import HiddenChats
 
 private struct StoryKey: Hashable {
     public var peerId: EnginePeer.Id
@@ -1087,7 +1089,10 @@ public final class StoryContentContextImpl: StoryContentContext {
                 self.updatePeerContexts()
             })
         } else {
-            self.storySubscriptionsDisposable = (context.engine.messages.storySubscriptions(isHidden: isHidden, tempKeepNewlyArchived: true)
+            self.storySubscriptionsDisposable = (combineLatest(context.engine.messages.storySubscriptions(isHidden: isHidden, tempKeepNewlyArchived: true), HiddenChatsContext.context(for: context.account).visibility)
+            |> map { storySubscriptions, visibility in
+                return visibility.apply(to: storySubscriptions)
+            }
             |> deliverOnMainQueue).startStrict(next: { [weak self] storySubscriptions in
                 guard let `self` = self else {
                     return
@@ -2051,6 +2056,7 @@ private func storyMediaPreload(status: Signal<Never, NoError>, fetch: Signal<Nev
 }
 
 public func preloadStoryMedia(context: any AccountContextProtocol, info: StoryPreloadInfo) -> Signal<Never, NoError> {
+    guard !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) else { return .complete() }
     var signals: [Signal<Never, NoError>] = []
     
     let selectedMedia: EngineMedia = info.media

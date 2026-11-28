@@ -11,6 +11,7 @@ import InlineMediaGrid
 import Localization
 
 public final class StoryMonthRowItem : GeneralRowItem {
+    var profileSelectedImage: CGImage?
     private var contentHeight: CGFloat = 0
     fileprivate let items:[StoryListContextState.Item]
     fileprivate let context: any AccountContextProtocol
@@ -345,7 +346,7 @@ private final class StoryMonthRowView : GeneralContainableRowView, Notifable {
     }
        
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -390,7 +391,21 @@ private final class StoryMonthRowView : GeneralContainableRowView, Notifable {
             } else {
                 selected = nil
             }
+            view.selectedControlImage = item.profileSelectedImage
             view.update(layout: layout, selected: selected, context: item.context, table: item.table, animated: animated)
+            view.setAccessibilityLabel(strings().voiceOverCommonStory + ", " + stringForFullDate(timestamp: layout.item.storyItem.timestamp))
+            view.setAccessibilityValue(StoryMonthRowView.accessibilityValue(for: layout.item.storyItem))
+            let storyId = StoryId(peerId: layout.peerId, id: layout.item.storyItem.id)
+            view.accessibilityOpen = { [weak item] in
+                guard let item else {
+                    return
+                }
+                if item.selected != nil {
+                    item.toggleSelected(storyId)
+                } else {
+                    item.openPeerStory(peerId: storyId.peerId, storyId: storyId.id)
+                }
+            }
 
             view.frame = layout.frame
         }
@@ -401,6 +416,29 @@ private final class StoryMonthRowView : GeneralContainableRowView, Notifable {
         
     }
     
+    fileprivate static func accessibilityValue(for story: EngineStoryItem) -> String? {
+        var parts: [String] = []
+        let videoDuration = (story.media._asMedia() as? TelegramMediaFile)?.attributes.compactMap { attribute -> Double? in
+            if case let .Video(duration, _, _, _, _, _) = attribute {
+                return duration
+            }
+            return nil
+        }.first
+        if let videoDuration, videoDuration >= 1 {
+            let duration = Int(videoDuration)
+            let formatter = DateComponentsFormatter()
+            formatter.allowedUnits = duration >= 3600 ? [.hour, .minute, .second] : [.minute, .second]
+            formatter.unitsStyle = .full
+            if let text = formatter.string(from: TimeInterval(duration)) {
+                parts.append(text)
+            }
+        }
+        if let seenCount = story.views?.seenCount {
+            parts.append(strings().storyMyInputViewsOther(seenCount))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
     deinit {
         NotificationCenter.default.removeObserver(self)
     }

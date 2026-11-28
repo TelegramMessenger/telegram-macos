@@ -258,6 +258,8 @@ final class ChatThemeSelectorView : View {
         let switchLayout = TextViewLayout(.initialize(string: strings().chatThemeColorful, color: theme.colors.text, font: .normal(.text)))
         switchLayout.measure(width: .greatestFiniteMagnitude)
         bubblesTitle.update(switchLayout)
+        bubblesSwitch.setAccessibilityLabel(strings().chatThemeColorful)
+        bubblesTitle.isAccessibilityDecorative = true
         
         
         
@@ -374,7 +376,7 @@ final class ChatThemeSelectorView : View {
         self.updateLayout(size: self.frame.size, transition: .immediate)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -495,7 +497,20 @@ final class ChatThemeSelectorController<Context: AccountContextProtocol> : Teleg
             temprorary = value
         })
         
-        let animatedEmojiStickers = context.diceCache.animatedEmojies
+        let animatedEmojiStickers = context.chatThemes
+        |> map { themes -> Set<String> in
+            var keys = Set<String>()
+            for (chatTheme, _) in themes {
+                if case let .emoticon(emoji) = chatTheme {
+                    keys.insert(emoji)
+                }
+            }
+            return keys
+        }
+        |> distinctUntilChanged
+        |> mapToSignal { keys in
+            return context.diceCache.animatedEmojies(for: keys)
+        }
         disposable.set(combineLatest(queue: .mainQueue(), themesAndThumbs, chatTheme, currentSelectedValue.get(), animatedEmojiStickers).start(next: { [weak self] themes, chatTheme, currentSelected, emojies in
             
             let selected: (ChatTheme?, TelegramPresentationTheme)? = temprorary

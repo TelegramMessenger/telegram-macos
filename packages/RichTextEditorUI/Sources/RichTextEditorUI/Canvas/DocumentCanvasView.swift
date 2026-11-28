@@ -38,13 +38,8 @@ final class DocumentCanvasView: NSView {
     var mapper: AttributedStringMapper
     var imageProvider: (String) -> NSImage? = { _ in nil }
 
-    /// AppKit on macOS 27 attempts to synthesize an `NSTableViewCellMockElement` while resolving the
-    /// parent of a focused custom text-input view hosted in a table row, and can throw an uncaught
-    /// range exception while that table is transitioning. The app already uses this containment rule
-    /// for native text fields; keep it local to the editor's focused canvas.
-    override func accessibilityParent() -> Any? {
-        return nil
-    }
+    var explicitAccessibilityLabel: String?
+    var accessibilityParentResolver: (() -> Any?)?
 
     /// Injectable theming. Rebuilds the mapper (preserving the current `styleSheet`) and redraws so the
     /// canvas's draw-site colors and run attributes track the host's theme. Defaults reproduce the
@@ -82,7 +77,11 @@ final class DocumentCanvasView: NSView {
     // Selection as global UTF-16 positions; `anchor` fixed, `head` moving.
     var anchor = 0
     var head = 0
-    var markedTextState: (range: NSRange, attributes: [NSAttributedString.Key: Any])?
+    var markedTextState: (
+        range: NSRange,
+        attributes: [NSAttributedString.Key: Any],
+        original: (blocks: [CanvasModelBlock], anchor: Int, head: Int)
+    )?
     var isUpdatingTextInput = false
 
     // MARK: - Inline custom emoji (host NSViews pooled by instanceID, positioned + culled)
@@ -303,9 +302,7 @@ final class DocumentCanvasView: NSView {
     /// authored directly in the block's editable language line; kept so existing host wiring compiles.
     var onCodeHeaderClicked: (() -> Void)?
 
-    /// Host-supplied syntax highlighter: (language, text, completion). nil disables highlighting entirely.
-    /// The editor cannot call libprisma itself — see `RichTextSyntaxToken`.
-    var syntaxHighlighter: ((String, String, @escaping ([RichTextSyntaxToken]) -> Void) -> Void)?
+    var syntaxHighlighter: ((String, String, @escaping ([RichTextSyntaxToken]?) -> Void) -> Void)?
     /// Answers, keyed by (normalized language, exact text), each stamped with the palette it was produced
     /// under. In-memory and per-canvas; nothing persists.
     var syntaxHighlightCache: [CodeHighlightSpec: CachedSyntaxHighlight] = [:]
@@ -406,7 +403,7 @@ final class DocumentCanvasView: NSView {
         wantsLayer = true
         layer?.backgroundColor = .clear   // the editor surface is always transparent (shows the host through)
     }
-    required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) not used") }
 
     deinit {
         // Tear down any still-hosted media views so their injected content nodes release subscriptions
@@ -739,6 +736,7 @@ final class DocumentCanvasView: NSView {
         updateMediaSelectionHighlight()                  // media inside the selection shows the select colour
         updateMediaGroupSelectionHighlight()             // …and collages/sliders inside the selection
         onSelectionOrFormatChange?()
+        postAccessibilitySelectionChanged()
         if caretMoved {
             autoScrollCaretTableIntoView()
             onCaretMoved?()

@@ -1,0 +1,11 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<use xlink:href="#stroke0_139_3276" fill="url(#paint0_linear_139_3276)"/>
+<use xlink:href="#stroke0_139_3276" fill="white"/>
+<defs>
+<linearGradient id="paint0_linear_139_3276" x1="398.222" y1="199.111" x2="398.222" y2="768" gradientUnits="userSpaceOnUse">
+<stop stop-color="white" stop-opacity="0"/>
+<stop offset="1" stop-color="white"/>
+</linearGradient>
+<path id="stroke0_139_3276" d="M170.667 312.889C170.667 375.727 221.607 426.667 284.444 426.667C344.163 426.667 400.3 442.003 449.132 468.952C471.784 481.453 492.864 496.454 512 513.581C581.831 576.081 625.778 666.909 625.778 768C625.778 658.295 607.146 555.842 574.868 468.952C557.574 422.397 536.362 380.309 512 343.968C461.945 269.301 398.591 218.891 328.589 203.825C327.801 203.656 327.012 203.491 326.222 203.33C312.53 200.545 298.588 199.111 284.444 199.111C221.607 199.111 170.667 250.051 170.667 312.889Z"/>
+</defs>
+</svg>

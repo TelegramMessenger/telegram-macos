@@ -23,6 +23,21 @@ public final class InstantPageLayout {
         self.contentSize = contentSize
         self.items = items
     }
+
+    public var codeHighlights: [InstantPageCodeHighlight] {
+        func collect(_ items: [InstantPageItem]) -> [InstantPageCodeHighlight] {
+            var result: [InstantPageCodeHighlight] = []
+            for item in items {
+                if let highlight = (item as? InstantPageTextItem)?.codeHighlight {
+                    result.append(highlight)
+                } else if let details = item as? InstantPageDetailsItem {
+                    result.append(contentsOf: collect(details.items))
+                }
+            }
+            return result
+        }
+        return collect(self.items)
+    }
     
     public func items(in rect: NSRect) -> [InstantPageItem] {
         return items.filter{rect.intersects($0.frame)}
@@ -59,7 +74,7 @@ public final class InstantPageLayout {
     }
 }
 
-private func attributedStringForPreformattedText(_ text: RichText, language: String, theme: InstantPageTheme) -> NSAttributedString {
+private func attributedStringForPreformattedText(_ text: RichText, language: String, theme: InstantPageTheme) -> (string: NSAttributedString, highlighted: Bool) {
     let attributes = theme.textCategories.attributes(type: .paragraph, link: false)
     let textValue = text.plainText
     let baseFont = NSFont.code(attributes.font.size)
@@ -71,7 +86,7 @@ private func attributedStringForPreformattedText(_ text: RichText, language: Str
     ])
 
     guard !textValue.isEmpty else {
-        return mutable
+        return (mutable, false)
     }
 
     let isDark = presentation.colors.isDark
@@ -114,9 +129,10 @@ private func attributedStringForPreformattedText(_ text: RichText, language: Str
 
     if let highlighted = InstantPageHooks.shared.highlightCode(textValue, language.lowercased(), isDark, baseColor, baseFont, NSFont.italicMonospace(attributes.font.size), NSFont.semiboldMonospace(attributes.font.size), highlightColors) {
         applyHighlightedCode(highlighted, to: mutable, offset: 0)
+        return (mutable, true)
     }
 
-    return mutable
+    return (mutable, false)
 }
 
 private func setupStyleStack(_ stack: InstantPageTextStyleStack, theme: InstantPageTheme, category: InstantPageTextCategoryType, link: Bool) {
@@ -204,11 +220,13 @@ public func layoutInstantPageBlock(webpage: TelegramMediaWebpage, rtl: Bool, blo
         let styleStack = InstantPageTextStyleStack()
         setupStyleStack(styleStack, theme: theme, category: .header, link: false)
         let (_, items, contentSize) = layoutTextItemWithString(attributedStringForRichText(text, styleStack: styleStack), boundingWidth: boundingWidth - horizontalInset * 2.0, offset: CGPoint(x: horizontalInset, y: 0.0), media: media, webpage: webpage)
+        markInstantPageHeading(items, level: 1)
         return InstantPageLayout(origin: CGPoint(), contentSize: contentSize, items: items)
     case let .subtitle(text):
         let styleStack = InstantPageTextStyleStack()
         setupStyleStack(styleStack, theme: theme, category: .subheader, link: false)
         let (_, items, contentSize) = layoutTextItemWithString(attributedStringForRichText(text, styleStack: styleStack), boundingWidth: boundingWidth - horizontalInset * 2.0, offset: CGPoint(x: horizontalInset, y: 0.0), media: media, webpage: webpage)
+        markInstantPageHeading(items, level: 2)
         return InstantPageLayout(origin: CGPoint(), contentSize: contentSize, items: items)
     case let .authorDate(author: author, date: date):
         let styleStack = InstantPageTextStyleStack()
@@ -263,11 +281,13 @@ public func layoutInstantPageBlock(webpage: TelegramMediaWebpage, rtl: Bool, blo
         let styleStack = InstantPageTextStyleStack()
         setupStyleStack(styleStack, theme: theme, category: .header, link: false)
         let (_, items, contentSize) = layoutTextItemWithString(attributedStringForRichText(text, styleStack: styleStack), boundingWidth: boundingWidth - horizontalInset * 2.0, offset: CGPoint(x: horizontalInset, y: 0.0), media: media, webpage: webpage)
+        markInstantPageHeading(items, level: 2)
         return InstantPageLayout(origin: CGPoint(), contentSize: contentSize, items: items)
     case let .subheader(text):
         let styleStack = InstantPageTextStyleStack()
         setupStyleStack(styleStack, theme: theme, category: .subheader, link: false)
         let (_, items, contentSize) = layoutTextItemWithString(attributedStringForRichText(text, styleStack: styleStack), boundingWidth: boundingWidth - horizontalInset * 2.0, offset: CGPoint(x: horizontalInset, y: 0.0), media: media, webpage: webpage)
+        markInstantPageHeading(items, level: 3)
         return InstantPageLayout(origin: CGPoint(), contentSize: contentSize, items: items)
     case let .paragraph(text):
         let styleStack = InstantPageTextStyleStack()
@@ -283,8 +303,11 @@ public func layoutInstantPageBlock(webpage: TelegramMediaWebpage, rtl: Bool, blo
         let headerHeight: CGFloat = hasHeader ? 22.0 : 0.0
 
         let attributedString: NSAttributedString
+        var highlighted = false
         if let language, !language.isEmpty {
-            attributedString = attributedStringForPreformattedText(text, language: language, theme: theme)
+            let result = attributedStringForPreformattedText(text, language: language, theme: theme)
+            attributedString = result.string
+            highlighted = result.highlighted
         } else {
             let styleStack = InstantPageTextStyleStack()
             setupStyleStack(styleStack, theme: theme, category: .paragraph, link: false)
@@ -292,6 +315,20 @@ public func layoutInstantPageBlock(webpage: TelegramMediaWebpage, rtl: Bool, blo
         }
         let textOffsetY = backgroundInset + headerHeight
         let (_, items, contentSize) = layoutTextItemWithString(attributedString, boundingWidth: boundingWidth - horizontalInset * 2.0 - backgroundInset * 2.0, offset: CGPoint(x: 17.0, y: textOffsetY), media: media, webpage: webpage)
+        if let language, !language.isEmpty {
+            for case let textItem as InstantPageTextItem in items {
+                textItem.codeHighlight = InstantPageCodeHighlight(
+                    key: InstantPageCodeHighlightKey(code: attributedString.string, language: language),
+                    string: attributedString,
+                    ranges: textItem.lines.map { $0.range },
+                    complete: highlighted,
+                    lookup: {
+                        let result = attributedStringForPreformattedText(text, language: language, theme: theme)
+                        return result.highlighted ? result.string : nil
+                    }
+                )
+            }
+        }
 
         let totalHeight = contentSize.height + backgroundInset * 2.0 + headerHeight
         let blockFrame = CGRect(origin: CGPoint(), size: CGSize(width: boundingWidth, height: totalHeight))

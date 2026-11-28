@@ -59,6 +59,8 @@ func peerInfoEntries<Context: AccountContextProtocol>(view: PeerView, threadData
     let mutedByDefault = peerViewMainPeer(view).map { !globalNotificationSettings.postboxAccessor.defaultIncludePeer($0) } ?? false
     if let threadData = threadData {
         return topicInfoEntries(view: view, threadData: threadData, threadPeer: threadPeer, arguments: arguments, mediaTabsData: mediaTabsData)
+    } else if arguments is TopicInfoArguments<Context> {
+        return []
     } else if peerViewMainPeer(view) is TelegramUser {
         return userInfoEntries(view: view, arguments: arguments, mediaTabsData: mediaTabsData, source: source, stories: stories, personalChannel: personalChannel, revenueState: revenueState, tonRevenueState: tonRevenueState, webAppPermissionsState: webAppPermissionsState, savedMuicProfileState: savedMuicProfileState, mutedByDefault: mutedByDefault)
     } else if let channel = peerViewMainPeer(view) as? TelegramChannel {

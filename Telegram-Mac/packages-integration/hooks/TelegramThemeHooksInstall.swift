@@ -1,10 +1,16 @@
 import Cocoa
+#if !SHARE
+import DustLayer
+#endif
 import TGUIKit
 import ColorPalette
 import TelegramIconsTheme
 import InAppSettings
 
 private func themeHookImage(_ image: TelegramThemeImage) -> NSImage {
+        #if SHARE
+        return shareThemeHookImage(image)
+        #else
         switch image {
             case .iconCheck: return NSImage(resource: .iconCheck)
             case .iconSelectionUncheck: return NSImage(resource: .iconSelectionUncheck)
@@ -900,9 +906,15 @@ private func themeHookImage(_ image: TelegramThemeImage) -> NSImage {
             case .iconGalleryLivePhotoPlay: return NSImage(resource: .iconGalleryLivePhotoPlay)
             case .iconGalleryLivePhotoPlaying: return NSImage(resource: .iconGalleryLivePhotoPlaying)
         }
+        #endif
 }
 
 func installTelegramThemeHooks() {
+    #if !SHARE
+    TelegramThemeHooks.themeTransition = { window, snapshot, intoDark in
+        return ThemeDissolve.start(in: window, snapshot: snapshot, intoDark: intoDark)
+    }
+    #endif
     TelegramThemeHooks.install(TelegramThemeHooks(image: themeHookImage, icons: { palette, bubbled in
         return generateIcons(from: palette, bubbled: bubbled)
     }, sendingFrame: { color in

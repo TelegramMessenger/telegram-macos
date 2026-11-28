@@ -76,11 +76,11 @@ private final class StarsToDistributeRowItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
-        return [price.attributedString.string, amountLayout.attributedString.string].joined(separator: ", ")
+        return [TGUIKitAccessibility.spokenText(price.attributedString), TGUIKitAccessibility.spokenText(amountLayout.attributedString)].joined(separator: ", ")
     }
 
     override var accessibilityRole: NSAccessibility.Role? {
@@ -154,7 +154,7 @@ private final class StarsToDistributeRowView : GeneralContainableRowView {
         updateHighlightColors()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

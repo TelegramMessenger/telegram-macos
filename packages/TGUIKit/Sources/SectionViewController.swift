@@ -26,7 +26,7 @@ public class SectionControllerView : View {
         onLayout?()
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -439,7 +439,11 @@ open class SectionViewController: GenericViewController<SectionControllerView> {
             if isEnd {
                 gesture = nil
                 swallowsMomentum = true
-                release(at: event.timestamp, samples: current.samples)
+                if phase.contains(.cancelled) {
+                    settle(to: selectedIndex, animated: true)
+                } else {
+                    release(at: event.timestamp, samples: current.samples)
+                }
                 return current.beganPassedThrough ? .rejected : .invoked
             }
             track(event, gesture: &current)

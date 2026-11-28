@@ -31,5 +31,8 @@ let package = Package(
                 .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
                 .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
             ]),
+        .testTarget(
+            name: "InputViewTests",
+            dependencies: ["InputView"]),
     ]
 )

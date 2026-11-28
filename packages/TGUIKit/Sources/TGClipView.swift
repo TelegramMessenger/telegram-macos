@@ -23,9 +23,36 @@ public class TGClipView: NSClipView,CALayerDelegate {
     
     #if DEBUG
     static let forcesSkipsDisplayOnScroll = UserDefaults.standard.bool(forKey: "PerfLabClipNoDisplay")
+    static let logsOverscroll = ProcessInfo.processInfo.arguments.contains("-PerfLabClipLog")
     #endif
     public var skipsDisplayOnScroll: Bool = false
+    public var keepsOverscroll: (() -> Bool)?
     private var isScrollingToPoint = false
+
+    public var isOutOfBounds: Bool {
+        return abs(super.constrainBoundsRect(self.bounds).minY - self.bounds.minY) > 0.5
+    }
+
+    public override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {
+        let constrained = super.constrainBoundsRect(proposedBounds)
+        let current = self.bounds.minY
+        guard let keepsOverscroll, proposedBounds.minY.isFinite, abs(proposedBounds.minY - current) < 0.01, abs(constrained.minY - current) > 0.01 else {
+            return constrained
+        }
+        let maximum = max(0, (self.documentView?.frame.height ?? 0) - proposedBounds.height)
+        let overscroll = current < 0 ? current : current - maximum
+        guard current < 0 || current > maximum, abs(overscroll) <= proposedBounds.height * 0.5, keepsOverscroll() else {
+            return constrained
+        }
+        #if DEBUG
+        if TGClipView.logsOverscroll {
+            NSLog("clip keeps overscroll %.2f (constrained %.2f, maximum %.2f)", current, constrained.minY, maximum)
+        }
+        #endif
+        var result = constrained
+        result.origin.y = current
+        return result
+    }
 
     public override var needsDisplay: Bool {
         set {
@@ -94,7 +121,7 @@ public class TGClipView: NSClipView,CALayerDelegate {
         }
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 //

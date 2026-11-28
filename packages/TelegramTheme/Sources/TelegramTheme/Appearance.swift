@@ -223,7 +223,11 @@ public func generateTonAndStarBalanceIcon(ton: String?, stars: String?) -> CGIma
 
 
 public func generateLiveStreamBadge(fontSize: CGFloat = .small, outerColor: NSColor? = nil) -> CGImage {
-    let inner = generateTextIcon_AccentBadge(text: "LIVE", bgColor: TelegramThemeHooks.shared.liveStreamBadgeColor(), textColor: NSColor.white, fontSize: fontSize, round: true)
+    let colors = theme.colors
+    let monochrome = colors.parent.isMonochrome
+    let background = monochrome ? colors.accent : TelegramThemeHooks.shared.liveStreamBadgeColor()
+    let foreground = monochrome ? colors.underSelectedColor : .white
+    let inner = generateTextIcon_AccentBadge(text: "LIVE", bgColor: background, textColor: foreground, fontSize: fontSize, round: true)
     
     if let outerColor {
         let size = inner.backingSize.bounds.insetBy(dx: -2, dy: -2).size
@@ -446,12 +450,12 @@ private func generatePollSquareIcon(_ image: NSImage, backgound: NSColor) -> CGI
     })!
 }
 
-private func generatePollAddOption(_ color: NSColor) -> CGImage {
+private func generatePollAddOption(_ color: NSColor, background: NSColor) -> CGImage {
     let image = TelegramThemeHooks.shared.image(.iconPollAddOption).precomposed(color)
     return generateImage(image.backingSize, contextGenerator: { size, ctx in
         ctx.clear(CGRect(origin: CGPoint(), size: size))
         
-        ctx.setFillColor(.white)
+        ctx.setFillColor(background.cgColor)
         ctx.fillEllipse(in: NSMakeRect(0, 0, size.width, size.height))
         
         ctx.draw(image, in: CGRect(origin: CGPoint(), size: size))
@@ -853,7 +857,7 @@ private func generateFolderLinkIcon(palette: ColorPalette, revoked: Bool) -> CGI
     })!
 }
 
-private func generateLocationPinIcon(_ background: NSColor) -> CGImage {
+private func generateLocationPinIcon(_ background: NSColor, foreground: NSColor) -> CGImage {
     return generateImage(NSMakeSize(40, 40), contextGenerator: { size, ctx in
         ctx.clear(CGRect(origin: CGPoint(), size: size))
         ctx.round(size, size.width / 2)
@@ -861,7 +865,7 @@ private func generateLocationPinIcon(_ background: NSColor) -> CGImage {
         ctx.setFillColor(background.cgColor)
         ctx.fillEllipse(in: NSMakeRect(0, 0, size.width, size.height))
         
-        let icon = TelegramThemeHooks.shared.image(.iconLocationPin).precomposed(.white)
+        let icon = TelegramThemeHooks.shared.image(.iconLocationPin).precomposed(foreground)
         let imageRect = NSMakeRect(floorToScreenPixels(System.backingScale, (size.width - icon.backingSize.width) / 2), floorToScreenPixels(System.backingScale, (size.height - icon.backingSize.height) / 2), icon.backingSize.width, icon.backingSize.height)
         ctx.draw(icon, in: imageRect)
 
@@ -911,14 +915,14 @@ private func generateStoryState(_ color: NSColor, bgColor: NSColor, size: NSSize
 
 
 
-private func generateLocationMapPinIcon(_ background: NSColor) -> CGImage {
+private func generateLocationMapPinIcon(_ background: NSColor, foreground: NSColor) -> CGImage {
     return generateImage(NSMakeSize(40, 46), contextGenerator: { size, ctx in
         ctx.clear(CGRect(origin: CGPoint(), size: size))
         
         ctx.setFillColor(background.cgColor)
         ctx.fillEllipse(in: NSMakeRect(0, 6, size.width, size.height - 6))
         
-        let icon = TelegramThemeHooks.shared.image(.iconLocationPin).precomposed(.white)
+        let icon = TelegramThemeHooks.shared.image(.iconLocationPin).precomposed(foreground)
         let imageRect = NSMakeRect(floorToScreenPixels(System.backingScale, (size.width - icon.backingSize.width) / 2), floorToScreenPixels(System.backingScale, (size.height - icon.backingSize.height) / 2) + 3, icon.backingSize.width, icon.backingSize.height)
         ctx.draw(icon, in: imageRect)
         
@@ -1132,12 +1136,12 @@ private func generateChatGroupToggleSelectionForeground(foregroundColor: NSColor
 
 
 
-private func deleteItemIcon(_ color: NSColor) -> CGImage {
+private func deleteItemIcon(_ color: NSColor, _ foreground: NSColor) -> CGImage {
     return generateImage(NSMakeSize(24,24), contextGenerator: { (size, ctx) in
         ctx.clear(NSMakeRect(0,0,size.width,size.height))
         ctx.setFillColor(color.cgColor)
         ctx.fillEllipse(in: NSMakeRect(0,0,size.width,size.height))
-        ctx.setFillColor(.white)
+        ctx.setFillColor(foreground.cgColor)
         ctx.fill(NSMakeRect(6,11,12,2))
     })!
 }
@@ -1267,20 +1271,30 @@ private func generateRecentActionsTriangle(_ color: NSColor) -> CGImage {
 
 
 public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> TelegramIconsTheme {
+    let monochrome = palette.parent.isMonochrome
+    let selectedRowBadgeBackground = palette.hasSubtleListSelection ? palette.badge : palette.underSelectedColor
+    let selectedRowBadgeForeground = palette.hasSubtleListSelection ? palette.background : palette.accentSelect
+    let selectedRowVerifiedStar = palette.hasSubtleListSelection ? palette.listSelectionText : palette.underSelectedColor
+    let selectedRowVerifiedCheck = palette.hasSubtleListSelection ? palette.onFillColor(palette.listSelectionText) : palette.accentIcon
+    func settingsIcon(_ image: TelegramThemeImage) -> CGImage {
+        let icon = generateSettingsIcon(TelegramThemeHooks.shared.image(image).precomposed(flipVertical: true))
+        return monochrome ? monochromeIcon(icon) : icon
+    }
+
     return TelegramIconsTheme(dialogMuteImage: { TelegramThemeHooks.shared.image(.iconDialogMute).precomposed(palette.grayIcon) },
-                              dialogMuteImageSelected: { TelegramThemeHooks.shared.image(.iconDialogMute).precomposed(palette.underSelectedColor) },
+                              dialogMuteImageSelected: { TelegramThemeHooks.shared.image(.iconDialogMute).precomposed(palette.listSelectionText) },
                               outgoingMessageImage: { TelegramThemeHooks.shared.image(.iconMessageCheckMark1).precomposed(palette.accentIcon, flipVertical:true) },
                                                readMessageImage: { TelegramThemeHooks.shared.image(.iconMessageCheckmark2).precomposed(palette.accentIcon, flipVertical:true) },
-                                               outgoingMessageImageSelected: { TelegramThemeHooks.shared.image(.iconMessageCheckMark1).precomposed(palette.underSelectedColor, flipVertical:true) },
-                                               readMessageImageSelected: { TelegramThemeHooks.shared.image(.iconMessageCheckmark2).precomposed(palette.underSelectedColor, flipVertical:true) },
+                                               outgoingMessageImageSelected: { TelegramThemeHooks.shared.image(.iconMessageCheckMark1).precomposed(palette.listSelectionText, flipVertical:true) },
+                                               readMessageImageSelected: { TelegramThemeHooks.shared.image(.iconMessageCheckmark2).precomposed(palette.listSelectionText, flipVertical:true) },
                                                sendingImage: { TelegramThemeHooks.shared.image(.iconChatStateSending).precomposed(palette.grayIcon, flipVertical:true) },
-                                               sendingImageSelected: { TelegramThemeHooks.shared.image(.iconChatStateSending).precomposed(palette.underSelectedColor, flipVertical:true) },
+                                               sendingImageSelected: { TelegramThemeHooks.shared.image(.iconChatStateSending).precomposed(palette.listSelectionText, flipVertical:true) },
                                                secretImage: { TelegramThemeHooks.shared.image(.iconSecretChatLock).precomposed(palette.accent, flipVertical:true) },
-                                               secretImageSelected:{  TelegramThemeHooks.shared.image(.iconSecretChatLock).precomposed(palette.underSelectedColor, flipVertical:true) },
+                                               secretImageSelected:{  TelegramThemeHooks.shared.image(.iconSecretChatLock).precomposed(palette.listSelectionText, flipVertical:true) },
                                                pinnedImage: { TelegramThemeHooks.shared.image(.iconChatListPinned).precomposed(palette.grayIcon, flipVertical:true) },
-                                               pinnedImageSelected: { TelegramThemeHooks.shared.image(.iconChatListPinned).precomposed(palette.underSelectedColor, flipVertical:true) },
-                                               verifiedImage: { generateDialogVerify(background: palette.underSelectedColor, foreground: palette.basicAccent) },
-                                               verifiedImageSelected: { generateDialogVerify(background: palette.underSelectedColor, foreground: palette.basicAccent) },
+                                               pinnedImageSelected: { TelegramThemeHooks.shared.image(.iconChatListPinned).precomposed(palette.listSelectionText, flipVertical:true) },
+                                               verifiedImage: { generateDialogVerify(background: palette.onFillColor(palette.basicAccent), foreground: palette.basicAccent) },
+                                               verifiedImageSelected: { generateDialogVerify(background: palette.onFillColor(palette.basicAccent), foreground: palette.basicAccent) },
                                                errorImage: { TelegramThemeHooks.shared.image(.iconMessageSentFailed).precomposed(flipVertical: true) },
                                                errorImageSelected: { TelegramThemeHooks.shared.image(.iconDialogSendingError).precomposed(flipVertical: true) },
                                                chatSearch: { TelegramThemeHooks.shared.image(.iconSearchChatMessages).precomposed(palette.text) },
@@ -1380,8 +1394,8 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                chatVoiceRecording: { TelegramThemeHooks.shared.image(.iconRecordingVoice).precomposed(palette.accentIcon) },
                                                chatVideoRecording: { TelegramThemeHooks.shared.image(.iconRecordVideoMessage).precomposed(palette.accentIcon) },
                                                chatRecord: { TelegramThemeHooks.shared.image(.iconRecordVoice).precomposed(palette.grayIcon) },
-                                               deleteItem: { deleteItemIcon(palette.redUI) },
-                                               deleteItemDisabled: { deleteItemIcon(palette.grayText) },
+                                               deleteItem: { deleteItemIcon(palette.redUI, .white) },
+                                               deleteItemDisabled: { deleteItemIcon(palette.grayText, monochrome ? palette.background : .white) },
                                                chatAttach: { TelegramThemeHooks.shared.image(.iconChatAttach).precomposed(palette.grayIcon) },
                                                chatAttachFile: { TelegramThemeHooks.shared.image(.iconAttachFile).precomposed(palette.accentIcon) },
                                                chatAttachPhoto: { TelegramThemeHooks.shared.image(.iconAttachPhoto).precomposed(palette.accentIcon) },
@@ -1451,12 +1465,12 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                calendarBackDisabled: { TelegramThemeHooks.shared.image(.iconNavigationBack).precomposed(palette.grayIcon) },
                                                calendarNextDisabled: { TelegramThemeHooks.shared.image(.iconNavigationBack).precomposed(palette.grayIcon, flipHorizontal: true) },
                                                newChatCamera: { TelegramThemeHooks.shared.image(.iconAttachCamera).precomposed(palette.grayIcon) },
-                                               peerInfoVerify: { generateDialogVerify(background: palette.underSelectedColor, foreground: palette.basicAccent, reversed: true) },
-                                               peerInfoVerifyProfile: { generateDialogVerify(background: palette.underSelectedColor, foreground: palette.basicAccent, reversed: true) },
+                                               peerInfoVerify: { generateDialogVerify(background: palette.onFillColor(palette.basicAccent), foreground: palette.basicAccent, reversed: true) },
+                                               peerInfoVerifyProfile: { generateDialogVerify(background: palette.onFillColor(palette.basicAccent), foreground: palette.basicAccent, reversed: true) },
                                                peerInfoCall: { TelegramThemeHooks.shared.image(.iconProfileCall).precomposed(palette.accent) },
                                                callOutgoing: { TelegramThemeHooks.shared.image(.iconCallOutgoing).precomposed(palette.grayIcon, flipVertical: true) },
                                                recentDismiss: { TelegramThemeHooks.shared.image(.iconSearchRemoveRecent).precomposed(palette.grayIcon) },
-                                               recentDismissActive: { TelegramThemeHooks.shared.image(.iconSearchRemoveRecent).precomposed(palette.underSelectedColor) },
+                                               recentDismissActive: { TelegramThemeHooks.shared.image(.iconSearchRemoveRecent).precomposed(palette.listSelectionText) },
                                                webgameShare: { TelegramThemeHooks.shared.image(.iconShareStickerPack).precomposed(palette.accentIcon) },
                                                chatSearchCancel: { TelegramThemeHooks.shared.image(.iconChatSearchCancel).precomposed(palette.accentIcon) },
                                                chatSearchFrom: { TelegramThemeHooks.shared.image(.iconChatSearchFrom).precomposed(palette.accentIcon) },
@@ -1488,13 +1502,13 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                glass_close: { TelegramThemeHooks.shared.image(.iconPipClose).precomposed(palette.text) },
                                                ivChannelJoined: { TelegramThemeHooks.shared.image(.iconMessageCheckMark1).precomposed(.white) },
                                                chatListMention: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconChatListMention), backgroundColor: palette.badge, foregroundColor: palette.background) },
-                                              chatListMentionActive: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconChatListMention), backgroundColor: palette.underSelectedColor, foregroundColor: palette.accentSelect) },
+                                              chatListMentionActive: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconChatListMention), backgroundColor: selectedRowBadgeBackground, foregroundColor: selectedRowBadgeForeground) },
                                                chatListMentionArchived: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconChatListMention), backgroundColor: palette.badgeMuted, foregroundColor: palette.background) },
-                                               chatListMentionArchivedActive: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconChatListMention), backgroundColor: palette.underSelectedColor, foregroundColor: palette.accentSelect) },
+                                               chatListMentionArchivedActive: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconChatListMention), backgroundColor: selectedRowBadgeBackground, foregroundColor: selectedRowBadgeForeground) },
                                                chatListPollBadge: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconChatListPollBadge), backgroundColor: palette.badge, foregroundColor: palette.background) },
-                                               chatListPollBadgeActive: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconChatListPollBadge), backgroundColor: palette.underSelectedColor, foregroundColor: palette.accentSelect) },
+                                               chatListPollBadgeActive: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconChatListPollBadge), backgroundColor: selectedRowBadgeBackground, foregroundColor: selectedRowBadgeForeground) },
                                                chatListPollBadgeArchived: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconChatListPollBadge), backgroundColor: palette.badgeMuted, foregroundColor: palette.background) },
-                                               chatListPollBadgeArchivedActive: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconChatListPollBadge), backgroundColor: palette.underSelectedColor, foregroundColor: palette.accentSelect) },
+                                               chatListPollBadgeArchivedActive: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconChatListPollBadge), backgroundColor: selectedRowBadgeBackground, foregroundColor: selectedRowBadgeForeground) },
                                                chatMention: { generateChatMention(image: TelegramThemeHooks.shared.image(.iconChatMention), backgroundColor: palette.background, border: palette.grayIcon, foregroundColor: palette.text) },
                                                chatMentionActive: { generateChatMention(image: TelegramThemeHooks.shared.image(.iconChatMention), backgroundColor: palette.background, border: palette.accentIcon, foregroundColor: palette.text) },
                                                sliderControl: { TelegramThemeHooks.shared.image(.iconSliderNormal).precomposed() },
@@ -1509,24 +1523,27 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                instantViewBack: { TelegramThemeHooks.shared.image(.iconInstantViewBack).precomposed(palette.accentIcon) },
                                                instantViewCheck: { TelegramThemeHooks.shared.image(.iconInstantViewCheck).precomposed(palette.accentIcon) },
                                                groupStickerNotFound: { TelegramThemeHooks.shared.image(.iconGroupStickerNotFound).precomposed(palette.grayIcon) },
-                                               settingsAskQuestion: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsAskQuestion).precomposed(flipVertical: true)) },
-                                               settingsFaq: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsFaq).precomposed(flipVertical: true)) },
-                                               settingsStories: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsStories).precomposed(flipVertical: true)) },
-                                                settingsGeneral: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsGeneral).precomposed(flipVertical: true)) },
-                                               settingsLanguage: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsLanguage).precomposed(flipVertical: true)) },
-                                               settingsNotifications: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsNotifications).precomposed(flipVertical: true)) },
-                                               settingsSecurity: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsSecurity).precomposed(flipVertical: true)) },
-                                               settingsStickers: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsStickers).precomposed(flipVertical: true)) },
-                                               settingsStorage: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsStorage).precomposed(flipVertical: true)) },
-                                               settingsSessions: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconPrivacySettingsActiveSessions).precomposed(flipVertical: true)) },
-                                               settingsProxy: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsProxy).precomposed(flipVertical: true)) },
-                                               settingsAppearance: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconAppearanceSettings).precomposed(flipVertical: true)) },
-                                               settingsPassport: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsSecurity).precomposed(flipVertical: true)) },
-                                               settingsWallet: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsWallet).precomposed(flipVertical: true)) },
-                                               settingsUpdate: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsUpdate).precomposed(flipVertical: true)) },
-                                               settingsFilters: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsFilters).precomposed(flipVertical: true)) },
-                                               settingsPremium: { generatePremiumIcon(TelegramThemeHooks.shared.image(.iconPremiumSettings).precomposed(flipVertical: true)) },
-                                               settingsGiftPremium: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsGiftPremium).precomposed(flipVertical: true)) },
+                                               settingsAskQuestion: { settingsIcon(.iconSettingsAskQuestion) },
+                                               settingsFaq: { settingsIcon(.iconSettingsFaq) },
+                                               settingsStories: { settingsIcon(.iconSettingsStories) },
+                                                settingsGeneral: { settingsIcon(.iconSettingsGeneral) },
+                                               settingsLanguage: { settingsIcon(.iconSettingsLanguage) },
+                                               settingsNotifications: { settingsIcon(.iconSettingsNotifications) },
+                                               settingsSecurity: { settingsIcon(.iconSettingsSecurity) },
+                                               settingsStickers: { settingsIcon(.iconSettingsStickers) },
+                                               settingsStorage: { settingsIcon(.iconSettingsStorage) },
+                                               settingsSessions: { settingsIcon(.iconPrivacySettingsActiveSessions) },
+                                               settingsProxy: { settingsIcon(.iconSettingsProxy) },
+                                               settingsAppearance: { settingsIcon(.iconAppearanceSettings) },
+                                               settingsPassport: { settingsIcon(.iconSettingsSecurity) },
+                                               settingsWallet: { settingsIcon(.iconSettingsWallet) },
+                                               settingsUpdate: { settingsIcon(.iconSettingsUpdate) },
+                                               settingsFilters: { settingsIcon(.iconSettingsFilters) },
+                                               settingsPremium: {
+                                                   let icon = generatePremiumIcon(TelegramThemeHooks.shared.image(.iconPremiumSettings).precomposed(flipVertical: true))
+                                                   return monochrome ? monochromeIcon(icon) : icon
+                                               },
+                                               settingsGiftPremium: { settingsIcon(.iconSettingsGiftPremium) },
                                                settingsAskQuestionActive: { generateSettingsActiveIcon(TelegramThemeHooks.shared.image(.iconSettingsAskQuestion).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect) },
                                                settingsFaqActive: { generateSettingsActiveIcon(TelegramThemeHooks.shared.image(.iconSettingsFaq).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect) },
                                                settingsStoriesActive: { generateSettingsActiveIcon(TelegramThemeHooks.shared.image(.iconSettingsStories).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect) },
@@ -1543,10 +1560,10 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                settingsWalletActive: { generateSettingsActiveIcon(TelegramThemeHooks.shared.image(.iconSettingsWallet).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect) },
                                                settingsUpdateActive: { generateSettingsActiveIcon(TelegramThemeHooks.shared.image(.iconSettingsUpdate).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect) },
                                                settingsFiltersActive: { generateSettingsActiveIcon(TelegramThemeHooks.shared.image(.iconSettingsFilters).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect) },
-                                               settingsProfile: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsProfile).precomposed(flipVertical: true)) },
-                                               settingsBusiness: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsBusiness).precomposed(flipVertical: true)) },
+                                               settingsProfile: { settingsIcon(.iconSettingsProfile) },
+                                               settingsBusiness: { settingsIcon(.iconSettingsBusiness) },
                                                settingsBusinessActive: { generateSettingsActiveIcon(TelegramThemeHooks.shared.image(.iconSettingsBusiness).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect) },
-                                               settingsStars: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsStars).precomposed(flipVertical: true)) },
+                                               settingsStars: { settingsIcon(.iconSettingsStars) },
                                                generalCheck: { TelegramThemeHooks.shared.image(.iconCheck).precomposed(palette.accentIcon) },
                                                settingsAbout: { TelegramThemeHooks.shared.image(.iconSettingsAbout).precomposed(palette.accentIcon) },
                                                settingsLogout: { TelegramThemeHooks.shared.image(.iconSettingsLogout).precomposed(palette.redUI) },
@@ -1582,7 +1599,7 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                confirmDeleteChatAccessory: { generateConfirmDeleteChatAccessory(backgroundColor: palette.background, foregroundColor: palette.redUI) },
                                                stickersEmptySearch: { generateStickersEmptySearch(color: palette.grayIcon) },
                                                twoStepVerificationCreateIntro: { TelegramThemeHooks.shared.image(.iconTwoStepVerificationCreate).precomposed() },
-                                               secureIdAuth: { TelegramThemeHooks.shared.image(.iconSecureIdAuth).precomposed() },
+                                               secureIdAuth: { TelegramThemeHooks.shared.image(.iconSecureIdAuth).precomposed(palette.underSelectedColor) },
                                                ivAudioPlay: { generateIVAudioPlay(color: palette.text) },
                                                ivAudioPause: { generateIVAudioPause(color: palette.text) },
                                                proxyEnable: { TelegramThemeHooks.shared.image(.iconProxyEnable).precomposed(palette.accent) },
@@ -1600,14 +1617,14 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                passportIdCard: { TelegramThemeHooks.shared.image(.iconPassportIdCard).precomposed(palette.accentIcon, flipVertical: true) },
                                                passportSelfie: { TelegramThemeHooks.shared.image(.iconPassportSelfie).precomposed(palette.accentIcon, flipVertical: true) },
                                                passportDriverLicense: { TelegramThemeHooks.shared.image(.iconPassportDriverLicense).precomposed(palette.accentIcon, flipVertical: true) },
-                                               chatOverlayVoiceRecording: { TelegramThemeHooks.shared.image(.iconRecordingVoice).precomposed(.white) },
-                                               chatOverlayVideoRecording: { TelegramThemeHooks.shared.image(.iconRecordVideoMessage).precomposed(.white) },
+                                               chatOverlayVoiceRecording: { TelegramThemeHooks.shared.image(.iconRecordingVoice).precomposed(palette.underSelectedColor) },
+                                               chatOverlayVideoRecording: { TelegramThemeHooks.shared.image(.iconRecordVideoMessage).precomposed(palette.underSelectedColor) },
                                                chatOverlaySendRecording: { TelegramThemeHooks.shared.image(.iconChatOverlayRecordingSend).precomposed(.white) },
                                                chatOverlayLockArrowRecording: { TelegramThemeHooks.shared.image(.iconDropdownArrow).precomposed(palette.accentIcon, flipVertical: true) },
                                                chatOverlayLockerBodyRecording: { generateLockerBody(palette.accentIcon, backgroundColor: palette.background) },
                                                chatOverlayLockerHeadRecording: { generateLockerHead(palette.accentIcon, backgroundColor: palette.background) },
-                                               locationPin: { generateLocationPinIcon(palette.accentIcon) },
-                                               locationMapPin: { generateLocationMapPinIcon(palette.accentIcon) },
+                                               locationPin: { generateLocationPinIcon(palette.accentIcon, foreground: palette.underSelectedColor) },
+                                               locationMapPin: { generateLocationMapPinIcon(palette.accentIcon, foreground: palette.underSelectedColor) },
                                                locationMapLocate: { TelegramThemeHooks.shared.image(.iconMapLocate).precomposed(palette.grayIcon) },
                                                locationMapLocated: { TelegramThemeHooks.shared.image(.iconMapLocate).precomposed(palette.accentIcon) },
                                                passportSettings: { TelegramThemeHooks.shared.image(.iconPassportSettings).precomposed(palette.grayIcon) },
@@ -1620,7 +1637,7 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                searchSaved: { TelegramThemeHooks.shared.image(.iconSearchSaved).precomposed(.white) },
                                                archivedChats: { TelegramThemeHooks.shared.image(.iconArchiveAvatar).precomposed(.white) },
                                                hintPeerActive: { generateHitActiveIcon(activeColor: palette.accent, backgroundColor: palette.background) },
-                                               hintPeerActiveSelected: { generateHitActiveIcon(activeColor: palette.underSelectedColor, backgroundColor: palette.accentSelect) },
+                                               hintPeerActiveSelected: { generateHitActiveIcon(activeColor: palette.listSelectionText, backgroundColor: palette.listSelectionBackground) },
                                                chatSwiping_delete: { TelegramThemeHooks.shared.image(.iconChatSwipingDelete).precomposed(.white) },
                                                chatSwiping_mute: { TelegramThemeHooks.shared.image(.iconChatSwipingMute).precomposed(.white) },
                                                chatSwiping_unmute: { TelegramThemeHooks.shared.image(.iconChatSwipingUnmute).precomposed(.white) },
@@ -1655,7 +1672,7 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                videoCompactFetching: { TelegramThemeHooks.shared.image(.iconVideoCompactFetching).precomposed(.white) },
                                                compactStreamingFetchingCancel: { TelegramThemeHooks.shared.image(.iconCompactStreamingFetchingCancel).precomposed(.white) },
                                                customLocalizationDelete: { TelegramThemeHooks.shared.image(.iconMessageActionPanelDelete).precomposed(palette.accentIcon) },
-                                               pollAddOption: { generatePollAddOption(palette.accentIcon) },
+                                               pollAddOption: { generatePollAddOption(palette.accentIcon, background: palette.underSelectedColor) },
                                                pollDeleteOption: { generatePollDeleteOption(palette.redUI) },
                                                resort: { TelegramThemeHooks.shared.image(.iconResort).precomposed(palette.grayIcon.withAlphaComponent(0.6)) },
                                                chatPollVoteUnselected: { TelegramThemeHooks.shared.image(.iconSelectionUncheck).precomposed(palette.grayText.withAlphaComponent(0.3)) },
@@ -1674,25 +1691,28 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                appUpdate: { TelegramThemeHooks.shared.image(.iconAppUpdate).precomposed() },
                                                inlineVideoSoundOff: { TelegramThemeHooks.shared.image(.iconInlineVideoSoundOff).precomposed() },
                                                inlineVideoSoundOn: { TelegramThemeHooks.shared.image(.iconInlineVideoSoundOn).precomposed() },
-                                               logoutOptionAddAccount: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconLogoutOptionAddAccount).precomposed(flipVertical: true)) },
-                                               logoutOptionSetPasscode: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconLogoutOptionSetPasscode).precomposed(flipVertical: true)) },
-                                               logoutOptionClearCache: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconLogoutOptionClearCache).precomposed(flipVertical: true)) },
-                                               logoutOptionChangePhoneNumber: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconLogoutOptionChangePhoneNumber).precomposed(flipVertical: true)) },
-                                               logoutOptionContactSupport: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconLogoutOptionContactSupport).precomposed(flipVertical: true)) },
+                                               logoutOptionAddAccount: { settingsIcon(.iconLogoutOptionAddAccount) },
+                                               logoutOptionSetPasscode: { settingsIcon(.iconLogoutOptionSetPasscode) },
+                                               logoutOptionClearCache: { settingsIcon(.iconLogoutOptionClearCache) },
+                                               logoutOptionChangePhoneNumber: { settingsIcon(.iconLogoutOptionChangePhoneNumber) },
+                                               logoutOptionContactSupport: { settingsIcon(.iconLogoutOptionContactSupport) },
                                                disableEmojiPrediction: { TelegramThemeHooks.shared.image(.iconCallWindowClose).precomposed(palette.grayIcon) },
                                                scam: { generateScamIconReversed(foregroundColor: palette.redUI, backgroundColor: .clear) },
-                                               scamActive: { generateScamIconReversed(foregroundColor: palette.underSelectedColor, backgroundColor: .clear) },
+                                               scamActive: { generateScamIconReversed(foregroundColor: palette.listSelectionText, backgroundColor: .clear) },
                                                chatScam: { generateScamIconReversed(foregroundColor: palette.redUI, backgroundColor: .clear) },
                                                fake: { generateFakeIconReversed(foregroundColor: palette.redUI, backgroundColor: .clear) },
-                                               fakeActive: { generateFakeIconReversed(foregroundColor: palette.underSelectedColor, backgroundColor: .clear) },
+                                               fakeActive: { generateFakeIconReversed(foregroundColor: palette.listSelectionText, backgroundColor: .clear) },
                                                chatFake: { generateFakeIconReversed(foregroundColor: palette.redUI, backgroundColor: .clear) },
                                                chatUnarchive: { TelegramThemeHooks.shared.image(.iconChatUnarchive).precomposed(palette.accentIcon) },
                                                chatArchive: { TelegramThemeHooks.shared.image(.iconChatArchive).precomposed(palette.accentIcon) },
-                                               privacySettings_blocked: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconPrivacySettingsBlocked).precomposed(flipVertical: true)) },
-                                               privacySettings_activeSessions: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconPrivacySettingsActiveSessions).precomposed(flipVertical: true)) },
-                                               privacySettings_passcode: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsSecurity).precomposed(palette.greenUI, flipVertical: true)) },
-                                               privacySettings_twoStep: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconPrivacySettingsTwoStep).precomposed(flipVertical: true)) },
-                                               privacy_settings_autodelete: { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconPrivacySettingsAutoDelete).precomposed(flipVertical: true)) },
+                                               privacySettings_blocked: { settingsIcon(.iconPrivacySettingsBlocked) },
+                                               privacySettings_activeSessions: { settingsIcon(.iconPrivacySettingsActiveSessions) },
+                                               privacySettings_passcode: {
+                                                   let color = monochrome ? palette.grayIcon : palette.greenUI
+                                                   return generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsSecurity).precomposed(color, flipVertical: true))
+                                               },
+                                               privacySettings_twoStep: { settingsIcon(.iconPrivacySettingsTwoStep) },
+                                               privacy_settings_autodelete: { settingsIcon(.iconPrivacySettingsAutoDelete) },
                                                deletedAccount: { TelegramThemeHooks.shared.image(.iconDeletedAccount).precomposed() },
                                                stickerPackSelection: { generateStickerPackSelection(.clear) },
                                                stickerPackSelectionActive: { generateStickerPackSelection(palette.grayForeground.withAlphaComponent(0.8)) },
@@ -1705,10 +1725,10 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                entertainment_AnimatedEmoji:  { TelegramThemeHooks.shared.image(.iconEntertainmentEmoji).precomposed(palette.grayIcon) },
                                                scheduledAvatar: { TelegramThemeHooks.shared.image(.iconAvatarScheduled).precomposed(.white) },
                                                scheduledInputAction: { TelegramThemeHooks.shared.image(.iconChatActionScheduled).precomposed(palette.accentIcon) },
-                                               verifyDialog: { generateDialogVerify(background: palette.underSelectedColor, foreground: palette.basicAccent, reversed: true) },
-                                               verifyDialogActive: { generateDialogVerify(background: palette.accentIcon, foreground: palette.underSelectedColor, reversed: true) },
-                                              verify_dialog_left: { generateDialogVerifyLeft(background: palette.underSelectedColor, foreground: palette.basicAccent, reversed: true) },
-                                              verify_dialog_active_left: { generateDialogVerifyLeft(background: palette.accentIcon, foreground: palette.underSelectedColor, reversed: true) },
+                                               verifyDialog: { generateDialogVerify(background: palette.onFillColor(palette.basicAccent), foreground: palette.basicAccent, reversed: true) },
+                                               verifyDialogActive: { generateDialogVerify(background: selectedRowVerifiedCheck, foreground: selectedRowVerifiedStar, reversed: true) },
+                                              verify_dialog_left: { generateDialogVerifyLeft(background: palette.onFillColor(palette.basicAccent), foreground: palette.basicAccent, reversed: true) },
+                                              verify_dialog_active_left: { generateDialogVerifyLeft(background: selectedRowVerifiedCheck, foreground: selectedRowVerifiedStar, reversed: true) },
                                                chatInputScheduled: { TelegramThemeHooks.shared.image(.iconChatInputScheduled).precomposed(palette.darkGrayText) },
                                                appearanceAddPlatformTheme: {
                                                 let image = TelegramThemeHooks.shared.image(.iconAppearanceAddTheme).precomposed(palette.accentIcon)
@@ -1972,9 +1992,9 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                chat_reactions_add_bubble: {  TelegramThemeHooks.shared.image(.iconReactionsAdd).precomposed(palette.text) },
                                                chat_reactions_add_active: {  TelegramThemeHooks.shared.image(.iconReactionsAdd).precomposed(palette.accent) },
                                                reactions_badge: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconReactionBadge), backgroundColor: palette.redUI, foregroundColor: palette.background) },
-                                               reactions_badge_active: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconReactionBadge), backgroundColor: palette.underSelectedColor, foregroundColor: palette.accentSelect) },
+                                               reactions_badge_active: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconReactionBadge), backgroundColor: selectedRowBadgeBackground, foregroundColor: selectedRowBadgeForeground) },
                                                reactions_badge_archive: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconReactionBadge), backgroundColor: palette.badgeMuted, foregroundColor: palette.background) },
-                                               reactions_badge_archive_active: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconReactionBadge), backgroundColor: palette.underSelectedColor, foregroundColor: palette.accentSelect) },
+                                               reactions_badge_archive_active: { generateBadgeMention(image: TelegramThemeHooks.shared.image(.iconReactionBadge), backgroundColor: selectedRowBadgeBackground, foregroundColor: selectedRowBadgeForeground) },
                                                reactions_show_more: { NSImage.init(named: "Icon_Reactions_ShowMore")!.precomposed(NSColor.white) },
                                                chat_reactions_badge: { generateChatMention(image: TelegramThemeHooks.shared.image(.iconReactionButton), backgroundColor: palette.background, border: palette.chatBackground == palette.background && palette.isDark ? palette.grayIcon : .clear, foregroundColor: palette.text) },
                                                chat_reactions_badge_active: { generateChatMention(image: TelegramThemeHooks.shared.image(.iconReactionButton), backgroundColor: palette.background, border: palette.chatBackground == palette.background && palette.isDark ? palette.accentIcon : .clear, foregroundColor: .text) },
@@ -1989,13 +2009,13 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                 premium_lock_gray: { TelegramThemeHooks.shared.image(.iconPremiumLock).precomposed(palette.grayIcon) },
                                                 premium_plus: { TelegramThemeHooks.shared.image(.iconPremiumPlus).precomposed(NSColor(0xffffff)) },
                                                 premium_account: { generatePremium(false, color: palette.accent) },
-                                                premium_account_active: { generatePremium(false, color: palette.underSelectedColor) },
+                                                premium_account_active: { generatePremium(false, color: palette.listSelectionText) },
                                                 premium_account_rev: { generatePremium(true, color: palette.accent) },
-                                                premium_account_rev_active: { generatePremium(true, color: palette.underSelectedColor, small: false) },
+                                                premium_account_rev_active: { generatePremium(true, color: palette.listSelectionText, small: false) },
                                                 premium_account_small: { generatePremium(false, color: palette.accent, small: true) },
-                                                premium_account_small_active: { generatePremium(false, color: palette.underSelectedColor, small: true) },
+                                                premium_account_small_active: { generatePremium(false, color: palette.listSelectionText, small: true) },
                                                 premium_account_small_rev: { generatePremium(true, color: palette.accent, small: true) },
-                                                premium_account_small_rev_active: { generatePremium(true, color: palette.underSelectedColor, small: true) },
+                                                premium_account_small_rev_active: { generatePremium(true, color: palette.listSelectionText, small: true) },
                                                 premium_reaction_lock: { TelegramThemeHooks.shared.image(.iconPremiumReactionLock).precomposed(palette.accent) },
                                                 premium_boarding_feature_next: { TelegramThemeHooks.shared.image(.premiumBoardingFeatureNext).precomposed(palette.grayIcon) },
                                                 premium_stickers: { generateStickerPackPremium() },
@@ -2012,9 +2032,9 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                                                 chat_premium_status_blue: { generatePremium(false, color: palette.groupPeerNameBlue, small: true) },
                                                 extend_content_lock: { TelegramThemeHooks.shared.image(.iconPremiumLock).precomposed(.white) },
                                                 chatlist_forum_closed_topic: { TelegramThemeHooks.shared.image(.iconForumClosedTopic).precomposed(palette.grayIcon, flipVertical: true) },
-                                                chatlist_forum_closed_topic_active: { TelegramThemeHooks.shared.image(.iconForumClosedTopic).precomposed(palette.underSelectedColor, flipVertical: true) },
+                                                chatlist_forum_closed_topic_active: { TelegramThemeHooks.shared.image(.iconForumClosedTopic).precomposed(palette.listSelectionText, flipVertical: true) },
                                                 chatlist_arrow: { TelegramThemeHooks.shared.image(.iconChatListArrow).precomposed(palette.text) },
-                                                chatlist_arrow_active: { TelegramThemeHooks.shared.image(.iconChatListArrow).precomposed(palette.underSelectedColor) },
+                                                chatlist_arrow_active: { TelegramThemeHooks.shared.image(.iconChatListArrow).precomposed(palette.listSelectionText) },
                                                 dialog_auto_delete: {TelegramThemeHooks.shared.image(.iconAutoDeleteCircle).precomposed(.white)},
                                                 contact_set_photo: { TelegramThemeHooks.shared.image(.iconPhotoCameraPlus).precomposed(palette.accent, flipVertical: true) },
                                                 contact_suggest_photo: { TelegramThemeHooks.shared.image(.iconPhotoCameraSuggest).precomposed(palette.accent, flipVertical: true) },
@@ -2075,7 +2095,7 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                               story_view_read: { TelegramThemeHooks.shared.image(.iconStoryViewRead).precomposed(palette.grayIcon) },
                               story_view_reaction: { TelegramThemeHooks.shared.image(.iconStoryViewReaction).precomposed(palette.grayIcon) },
                               story_chatlist_reply: { TelegramThemeHooks.shared.image(.iconStoryReply).precomposed(palette.grayIcon) },
-                              story_chatlist_reply_active: { TelegramThemeHooks.shared.image(.iconStoryReply).precomposed(palette.underSelectedColor) },
+                              story_chatlist_reply_active: { TelegramThemeHooks.shared.image(.iconStoryReply).precomposed(palette.listSelectionText) },
                               message_story_expired: { TelegramThemeHooks.shared.image(.iconStoryExpired).precomposed(palette.chatReplyTitle) },
                               message_story_expired_bubble_incoming: { TelegramThemeHooks.shared.image(.iconStoryExpired).precomposed(palette.chatReplyTitleBubble_incoming) },
                               message_story_expired_bubble_outgoing: { TelegramThemeHooks.shared.image(.iconStoryExpired).precomposed(palette.chatReplyTitleBubble_outgoing) },
@@ -2115,7 +2135,7 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
                               preview_text_down: { TelegramThemeHooks.shared.image(.iconMoveCaptionDown).precomposed(palette.grayIcon) },
                               preview_text_up: { TelegramThemeHooks.shared.image(.iconMoveCaptionUp).precomposed(palette.grayIcon) },
                               avatar_star_badge: { generateAvatarStarBadge(color: palette.background) },
-                              avatar_star_badge_active: { generateAvatarStarBadge(color: palette.accentSelect) },
+                              avatar_star_badge_active: { generateAvatarStarBadge(color: palette.listSelectionBackground) },
                               avatar_star_badge_gray: { generateAvatarStarBadge(color: palette.listBackground) },
                               avatar_star_badge_large_gray: { generateAvatarStarBadgeLarge(color: palette.listBackground) },
                               chatlist_apps: { TelegramThemeHooks.shared.image(.iconChatListApps).precomposed(palette.accent) },
@@ -2171,9 +2191,10 @@ public func generateIcons(from palette: ColorPalette, bubbled: Bool) -> Telegram
 }
 
 
-public func generateTheme(palette: ColorPalette, cloudTheme: TelegramTheme?, bubbled: Bool, fontSize: CGFloat, wallpaper: ThemeWallpaper, backgroundSize: NSSize = NSMakeSize(1040, 1580), liquidGlass: Bool = System.liquidGlass, scaleFactor: CGFloat = System.backingScale) -> TelegramPresentationTheme {
+public func generateTheme(palette: ColorPalette, cloudTheme: TelegramTheme?, bubbled: Bool, fontSize: CGFloat, wallpaper: ThemeWallpaper, backgroundSize: NSSize = NSMakeSize(1040, 1580), liquidGlass: Bool = System.liquidGlass, scaleFactor: CGFloat = System.backingScale, contentFilter: ContentFilter = .none, fontFamily: ThemeFontFamily = .system) -> TelegramPresentationTheme {
     
-    let chatList = TelegramChatListTheme(selectedBackgroundColor: palette.accentSelect,
+    let monochrome = palette.parent.isMonochrome
+    let chatList = TelegramChatListTheme(selectedBackgroundColor: palette.listSelectionBackground,
                                          singleLayoutSelectedBackgroundColor: palette.grayBackground,
                                          activeDraggingBackgroundColor: palette.border,
                                          pinnedBackgroundColor: palette.background,
@@ -2183,18 +2204,21 @@ public func generateTheme(palette: ColorPalette, cloudTheme: TelegramTheme?, bub
                                          secretChatTextColor: palette.accent,
                                          peerTextColor: palette.text,
                                          activityColor: palette.accent,
-                                         activitySelectedColor: palette.underSelectedColor,
+                                         activitySelectedColor: palette.listSelectionText,
                                          activityContextMenuColor: palette.accent,
                                          activityPinnedColor: palette.accent,
                                          badgeTextColor: palette.background,
                                          badgeBackgroundColor: palette.badge,
-                                         badgeSelectedTextColor: palette.accentSelect,
-                                         badgeSelectedBackgroundColor: palette.underSelectedColor,
-                                         badgeMutedTextColor: .white,
+                                         badgeSelectedTextColor: palette.hasSubtleListSelection ? palette.background : palette.accentSelect,
+                                         badgeSelectedBackgroundColor: palette.hasSubtleListSelection ? palette.badge : palette.underSelectedColor,
+                                         badgeMutedTextColor: monochrome ? palette.text : palette.background,
                                          badgeMutedBackgroundColor: palette.badgeMuted)
     
-    let tabBar = TelegramTabBarTheme(color: palette.grayIcon, selectedColor: palette.accentIcon, badgeTextColor: .white, badgeColor: palette.redUI)
-    return TelegramPresentationTheme(colors: palette, cloudTheme: cloudTheme, search: SearchTheme(palette.grayBackground, TelegramThemeHooks.shared.image(.iconSearchField).precomposed(palette.grayIcon), TelegramThemeHooks.shared.image(.iconSearchClear).precomposed(palette.grayIcon), { strings().searchFieldSearch }, palette.text, palette.grayText), chatList: chatList, tabBar: tabBar, icons: generateIcons(from: palette, bubbled: bubbled), bubbled: bubbled, fontSize: fontSize, wallpaper: wallpaper, generated: true, backgroundSize: backgroundSize, liquidGlass: liquidGlass, scaleFactor: scaleFactor)
+    let tabBar = TelegramTabBarTheme(color: palette.grayIcon,
+                                     selectedColor: palette.accentIcon,
+                                     badgeTextColor: monochrome ? palette.underSelectedColor : .white,
+                                     badgeColor: monochrome ? palette.badge : palette.redUI)
+    return TelegramPresentationTheme(colors: palette, cloudTheme: cloudTheme, search: SearchTheme(palette.grayBackground, TelegramThemeHooks.shared.image(.iconSearchField).precomposed(palette.grayIcon), TelegramThemeHooks.shared.image(.iconSearchClear).precomposed(palette.grayIcon), { strings().searchFieldSearch }, palette.text, palette.grayText), chatList: chatList, tabBar: tabBar, icons: generateIcons(from: palette, bubbled: bubbled), bubbled: bubbled, fontSize: fontSize, wallpaper: wallpaper, generated: true, backgroundSize: backgroundSize, liquidGlass: liquidGlass, scaleFactor: scaleFactor, contentFilter: contentFilter, fonts: ThemeFonts(family: fontFamily))
 }
 
 
@@ -2227,40 +2251,50 @@ public func updateTheme(with settings: ThemePaletteSettings, for window: Window?
         }
     case systemPalette.name:
         palette = resolvedSystemPalette ?? systemPalette.withUpdatedName(systemPalette.name)
+    case monochromePalette.name where settings.palette.isNative && settings.cloudTheme == nil:
+        palette = monochromePalette
+    case monochromeDarkPalette.name where settings.palette.isNative && settings.cloudTheme == nil:
+        palette = monochromeDarkPalette
     default:
         palette = settings.palette
     }
-    let theme = generateTheme(palette: palette, cloudTheme: settings.cloudTheme, bubbled: settings.bubbled, fontSize: settings.fontSize, wallpaper: settings.wallpaper, scaleFactor: scaleFactor)
-    return theme
+    let contentFilter = palette.parent.isMonochrome ? settings.contentFilter : .none
+    return generateTheme(palette: palette, cloudTheme: settings.cloudTheme, bubbled: settings.bubbled, fontSize: settings.fontSize, wallpaper: settings.wallpaper, scaleFactor: scaleFactor, contentFilter: contentFilter, fontFamily: settings.fontFamily)
 }
 
 private let appearanceDisposable = MetaDisposable()
 
 public func telegramUpdateTheme(_ theme: TelegramPresentationTheme, window: Window? = nil, animated: Bool) {
     assertOnMainThread()
+    let filterChanged = presentation.contentFilter != theme.contentFilter
     updateTheme(theme)
+    if filterChanged {
+        purgeImageCachesForMemoryPressure()
+    }
     if let window = window {
         
         if animated, let contentView = window.contentView, window.isVisible, window.occlusionState.contains(.visible), window.windowNumber > 0 {
 
             let image = window.windowImageShot()
-            let imageView = ImageView()
-            imageView.isAccessibilityDecorative = true
-            imageView.image = image
-            imageView.frame = window.bounds
-            contentView.addSubview(imageView)
+            if let image, TelegramThemeHooks.themeTransition?(window, image, theme.colors.isDark) == true {
+                appearanceDisposable.set(nil)
+            } else {
+                let imageView = ImageView()
+                imageView.isAccessibilityDecorative = true
+                imageView.image = image
+                imageView.frame = window.bounds
+                contentView.addSubview(imageView)
 
-            
-            let signal = Signal<Void, NoError>.single(Void()) |> delay(0.05, queue: Queue.mainQueue()) |> afterDisposed { [weak imageView] in
-                if let imageView = imageView {
-                    imageView.change(opacity: 0, animated: true, removeOnCompletion: false, duration: 0.2, completion: { [weak imageView] completed in
-                        imageView?.removeFromSuperview()
-                    })
+                let signal = Signal<Void, NoError>.single(Void()) |> delay(0.05, queue: Queue.mainQueue()) |> afterDisposed { [weak imageView] in
+                    if let imageView = imageView {
+                        imageView.change(opacity: 0, animated: true, removeOnCompletion: false, duration: 0.2, completion: { [weak imageView] completed in
+                            imageView?.removeFromSuperview()
+                        })
+                    }
                 }
+
+                appearanceDisposable.set(signal.start())
             }
-            
-            appearanceDisposable.set(signal.start())
-            
         }
         window.contentView?.background = theme.colors.background
         window.contentView?.subviews.first?.background = theme.colors.background

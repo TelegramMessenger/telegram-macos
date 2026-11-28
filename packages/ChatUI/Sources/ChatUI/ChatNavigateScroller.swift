@@ -16,7 +16,7 @@ public class ChatNavigationScroller: ImageButton {
         case pollVotes
         case scroller
         case scrollerUp
-        public var image: CGImage {
+        public func image(_ theme: TelegramPresentationTheme) -> CGImage {
             switch self {
             case .mentions:
                 return theme.icons.chatMention
@@ -32,7 +32,7 @@ public class ChatNavigationScroller: ImageButton {
                 return theme.icons.chatScrollDown
             }
         }
-        public var active: CGImage {
+        public func active(_ theme: TelegramPresentationTheme) -> CGImage {
             switch self {
             case .mentions:
                 return theme.icons.chatMentionActive
@@ -50,6 +50,10 @@ public class ChatNavigationScroller: ImageButton {
         }
     }
 
+    private var chatTheme: TelegramPresentationTheme?
+    private var resolvedTheme: TelegramPresentationTheme {
+        return chatInputResolvedTheme(chatTheme)
+    }
     private var badge:BadgeNode?
     private var badgeView:View = View()
     private let source: Source
@@ -58,8 +62,8 @@ public class ChatNavigationScroller: ImageButton {
         self.source = source
         super.init()
         autohighlight = false
-        set(image: source.image, for: .Normal)
-        set(image: source.active, for: .Highlight)
+        set(image: source.image(resolvedTheme), for: .Normal)
+        set(image: source.active(resolvedTheme), for: .Highlight)
         self.setFrameSize(64,64)
 
         self.layer?.masksToBounds = false
@@ -70,7 +74,7 @@ public class ChatNavigationScroller: ImageButton {
     public func updateCount(_ count: Int32) {
         self.count = count
         if count > 0 {
-            badge = BadgeNode(.initialize(string: Int(count).prettyNumber, color: theme.colors.underSelectedColor, font: .bold(.small)), theme.colors.accent)
+            badge = BadgeNode(.initialize(string: Int(count).prettyNumber, color: resolvedTheme.colors.underSelectedColor, font: .bold(.small)), resolvedTheme.colors.accent)
             badgeView.setFrameSize(badge!.size)
             badge!.view = badgeView
             addSubview(badgeView)
@@ -82,9 +86,13 @@ public class ChatNavigationScroller: ImageButton {
     }
 
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
+        self.chatTheme = theme as? TelegramPresentationTheme
         super.updateLocalizationAndTheme(theme: theme)
-        set(image: source.image, for: .Normal)
-        set(image: source.active, for: .Highlight)
+        set(image: source.image(resolvedTheme), for: .Normal)
+        set(image: source.active(resolvedTheme), for: .Highlight)
+        if count > 0 {
+            updateCount(count)
+        }
     }
 
     public override func scrollWheel(with event: NSEvent) {
@@ -130,7 +138,7 @@ public class ChatNavigationScroller: ImageButton {
     }
 
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

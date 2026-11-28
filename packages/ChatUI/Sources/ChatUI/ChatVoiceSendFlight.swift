@@ -57,10 +57,30 @@ final class ChatVoiceSendFlight {
         }
     }
 
+    private struct Follower {
+        weak var container: View?
+        weak var rowView: NSView?
+        weak var host: NSView?
+        let stableId: AnyHashable
+        let offset: NSPoint
+    }
+
+    private static let glideKey = "voiceFlightGlide"
+
     private weak var tableView: TableView?
     private var pending: Pending?
     private var nextId: Int = 0
     private var flyingViews: [NSView] = []
+    private var followers: [Follower] = []
+    private var flying: [(container: NSView, stableId: AnyHashable)] = []
+    weak var readingSpace: ChatReadingSpace?
+    var matchesSentMessages = false
+
+    #if DEBUG
+    var debugFlights: [(view: NSView, stableId: AnyHashable)] {
+        return flying.map { ($0.container, $0.stableId) }
+    }
+    #endif
 
     init(tableView: TableView) {
         self.tableView = tableView
@@ -85,7 +105,7 @@ final class ChatVoiceSendFlight {
 
         var knownStableIds = Set<AnyHashable>()
         tableView.enumerateItems(with: { item in
-            if let item = item as? ChatVoiceRowItem, let message = item.message, !message.flags.contains(.Incoming), message.flags.contains(.Unsent) {
+            if let item = item as? ChatVoiceRowItem, let message = item.message, self.isCandidate(message) {
                 knownStableIds.insert(item.stableId)
             }
             return true
@@ -100,6 +120,10 @@ final class ChatVoiceSendFlight {
             }
         })
         return true
+    }
+
+    private func isCandidate(_ message: Message) -> Bool {
+        return !message.flags.contains(.Incoming) && (self.matchesSentMessages || message.flags.contains(.Unsent))
     }
 
     func cancel() {
@@ -125,12 +149,12 @@ final class ChatVoiceSendFlight {
         guard let pending = self.pending, let tableView = self.tableView else {
             return
         }
-        var target: ChatVoiceContentView?
+        var target: (content: ChatVoiceContentView, row: ChatMediaView, stableId: AnyHashable)?
         tableView.enumerateVisibleViews(with: { view in
-            guard target == nil, let view = view as? ChatMediaView, let item = view.item as? ChatVoiceRowItem, let message = item.message, !message.flags.contains(.Incoming), message.flags.contains(.Unsent), !pending.knownStableIds.contains(item.stableId), let content = view.contentNode as? ChatVoiceContentView else {
+            guard target == nil, let view = view as? ChatMediaView, let item = view.item as? ChatVoiceRowItem, let message = item.message, self.isCandidate(message), !pending.knownStableIds.contains(item.stableId), let content = view.contentNode as? ChatVoiceContentView else {
                 return
             }
-            target = content
+            target = (content, view, item.stableId)
         })
         guard let target else {
             return
@@ -140,14 +164,37 @@ final class ChatVoiceSendFlight {
         NSAnimationContext.current.duration = 0
         NSAnimationContext.current.timingFunction = nil
         NSAnimationContext.current.allowsImplicitAnimation = false
-        if !self.start(overlay: pending.overlay, target: target, tableView: tableView) {
+        if !self.start(overlay: pending.overlay, target: target.content, row: target.row, stableId: target.stableId, tableView: tableView) {
             self.pending = pending
             self.cancel()
         }
         NSAnimationContext.endGrouping()
     }
 
-    private func start(overlay: ChatRecorderOverlayView, target: ChatVoiceContentView, tableView: TableView) -> Bool {
+    func sync(glide: Bool = true) {
+        guard let readingSpace = self.readingSpace else {
+            return
+        }
+        self.followers.removeAll(where: { $0.container == nil || $0.container?.superview == nil })
+        for follower in self.followers {
+            guard let container = follower.container, let rowView = follower.rowView, let host = follower.host, rowView.window != nil else {
+                continue
+            }
+            let rowFrame = rowView.convert(rowView.bounds, to: host)
+            let origin = NSMakePoint(rowFrame.minX + follower.offset.x, rowFrame.minY + follower.offset.y)
+            if origin != container.frame.origin {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                container.setFrameOrigin(origin)
+                CATransaction.commit()
+            }
+            if glide, let layer = container.layer {
+                readingSpace.follow(layer, id: follower.stableId, flipped: host.isFlipped, key: ChatVoiceSendFlight.glideKey)
+            }
+        }
+    }
+
+    private func start(overlay: ChatRecorderOverlayView, target: ChatVoiceContentView, row: ChatMediaView, stableId: AnyHashable, tableView: TableView) -> Bool {
         let progressView = target.progressView
         guard let host = overlay.superview, let contentView = progressView.superview, host.window === tableView.window else {
             return false
@@ -183,11 +230,28 @@ final class ChatVoiceSendFlight {
         progressView.removeFromSuperview()
         progressView.setFrameOrigin(.zero)
         container.addSubview(progressView)
+        if container.layer?.superlayer == nil || progressView.layer?.superlayer !== container.layer {
+            container.layer?.opacity = 0
+            CATransaction.commit()
+            CATransaction.flush()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            container.layer?.opacity = 1
+        }
         self.flyingViews.append(container)
+        self.flying.append((container, stableId))
+
+        let glideOffset = self.readingSpace?.offset(for: stableId) ?? 0
+        if let readingSpace = self.readingSpace, let layer = container.layer {
+            let rowFrame = row.convert(row.bounds, to: host)
+            self.followers.append(Follower(container: container, rowView: row, host: host, stableId: stableId, offset: NSMakePoint(targetRect.minX - rowFrame.minX, targetRect.minY - rowFrame.minY)))
+            readingSpace.track(stableId)
+            readingSpace.follow(layer, id: stableId, flipped: host.isFlipped, key: ChatVoiceSendFlight.glideKey)
+        }
 
         if let layer = container.layer {
             let dx = sourceRect.midX - targetRect.midX
-            let dy = sourceRect.midY - targetRect.midY
+            let dy = sourceRect.midY - targetRect.midY - (host.isFlipped ? glideOffset : -glideOffset)
             layer.add(flightAnimation(keyPath: "position", from: NSValue(point: NSMakePoint(dx, 0)), to: NSValue(point: .zero), duration: duration, timingFunction: horizontalCurve, additive: true), forKey: "voiceFlightX")
             layer.add(flightAnimation(keyPath: "position", from: NSValue(point: NSMakePoint(0, dy)), to: NSValue(point: .zero), duration: duration, timingFunction: verticalCurve, additive: true, completion: { [weak self, weak container, weak contentView, weak progressView, weak nextSibling] in
                 guard let container else {
@@ -204,6 +268,9 @@ final class ChatVoiceSendFlight {
                 }
                 container.removeFromSuperview()
                 self?.flyingViews.removeAll(where: { $0 === container })
+                self?.flying.removeAll(where: { $0.container === container })
+                self?.followers.removeAll(where: { $0.container === container })
+                self?.readingSpace?.untrack(stableId)
             }), forKey: "voiceFlightY")
             let fromScale = ChatVoiceSendFlightMotion.buttonScale(sourceWidth: sourceRect.width, targetWidth: targetRect.width)
             layer.add(flightAnimation(keyPath: "transform", from: NSValue(caTransform3D: ChatVoiceSendFlightMotion.scaleTransform(fromScale, size: targetRect.size)), to: NSValue(caTransform3D: CATransform3DIdentity), duration: duration, timingFunction: verticalCurve, additive: false), forKey: "voiceFlightScale")

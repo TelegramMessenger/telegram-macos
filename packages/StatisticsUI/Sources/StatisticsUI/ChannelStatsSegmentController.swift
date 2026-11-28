@@ -28,6 +28,7 @@ private final class CenterView : TitledBarView {
         super.init(controller: controller)
         self.segment.fitContent = true
         self.segment.fitContentHorizontalPadding = 32
+        self.segment.accessibilityName = strings().voiceOverStatsSections
 
         if !onlyMonetization {
             segment.add(segment: .init(title: strings().statsStatistics, handler: { [weak self] in
@@ -64,7 +65,7 @@ private final class CenterView : TitledBarView {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

@@ -12,6 +12,7 @@ import ShortPeerRow
 import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
+import ChatModeTypes
 import ComponentsUI
 
 
@@ -60,7 +61,7 @@ private final class RightActionsCluster: Control {
         return false
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -69,7 +70,7 @@ private final class RightActionsCluster: Control {
     }
 
     private func dispatchClick() {
-        guard let event = NSApp.currentEvent else { return }
+        guard let event = Control.currentInteractionEvent else { return }
         let point = convert(event.locationInWindow, from: nil)
         guard NSPointInRect(point, bounds) else { return }
         let visible = visibleButtons
@@ -216,7 +217,7 @@ private final class TitlePillView: Control {
         self.scaleOnClick = true
         
         set(handler: { [weak self] control in
-            guard let self, let event = NSApp.currentEvent else {
+            guard let self, let event = control.interactionEvent else {
                 return
             }
             let point = self.convert(event.locationInWindow, from: nil)
@@ -229,7 +230,7 @@ private final class TitlePillView: Control {
         }, for: .SingleClick)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -273,7 +274,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         let minPinnedWidth: CGFloat = 280
         guard availableWidth >= 260 + Self.interBubbleSpacing + minPinnedWidth else { return nil }
         let maxCenterWidth = availableWidth - Self.interBubbleSpacing - minPinnedWidth
-        let centerWidth = titleView.textLayout == nil ? maxCenterWidth : min(maxCenterWidth, centerContentWidth)
+        let centerWidth = titleView.textLayout == nil ? maxCenterWidth : min(maxCenterWidth, centerContentWidth())
         let pinnedWidth = availableWidth - Self.interBubbleSpacing - centerWidth
         return NSRect(x: right - pinnedWidth, y: Self.topInset, width: pinnedWidth, height: Self.bubbleHeight)
     }
@@ -290,13 +291,21 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         return max(32, avatarControl.frame.width)
     }
 
-    private var centerContentWidth: CGFloat {
+    private static let companionOffset: CGFloat = 17
+    private var companionAvatar: AvatarControl?
+    private var agentAvatars: [AvatarControl] = []
+
+    private var companionWidth: CGFloat {
+        return companionAvatar != nil ? Self.companionOffset * CGFloat(1 + agentAvatars.count) : 0
+    }
+
+    private func centerContentWidth(activityWidth: CGFloat = 0) -> CGFloat {
         let leftStatusInset: CGFloat = (leftStatusControl?.frame.width ?? 0) + (leftStatusControl != nil ? 4 : 0)
         let titleImageInset: CGFloat = titleImageView != nil ? ((titleImageView?.image?.backingSize.width ?? 0) + 4) : 0
         let statusControlWidth = (statusControl?.frame.width ?? 0) + (statusControl != nil ? 4 : 0)
         let titleLineWidth = leftStatusInset + titleImageInset + titleNaturalWidth + statusControlWidth
-        let textWidth = max(titleLineWidth, statusNaturalWidth, Self.minimumSecondLineWidth)
-        return ceil(Self.centerContentPadding + centerAvatarSize + Self.avatarTextSpacing + textWidth + Self.textRightPadding)
+        let textWidth = max(titleLineWidth, statusNaturalWidth, activityWidth, Self.minimumSecondLineWidth)
+        return ceil(Self.centerContentPadding + centerAvatarSize + companionWidth + Self.avatarTextSpacing + textWidth + Self.textRightPadding)
     }
 
     static var totalHeight: CGFloat {
@@ -343,7 +352,12 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
     private let avatarControl: AvatarStoryControl = AvatarStoryControl(font: .avatar(12), size: NSMakeSize(32, 32))
     private let titleView: TextView = TextView()
     private let statusView: TextView = TextView()
-    private let activities: ChatActivitiesModel = ChatActivitiesModel()
+    private var shownStatus: String?
+    private var statusScramble: (ticker: ChatDictationRevealTicker, target: String, start: CFTimeInterval)?
+    private var statusAttributes: [NSAttributedString.Key: Any] = [:]
+    private var statusDotsTimer: Foundation.Timer?
+    private var statusDotsPhase = 1
+    private let activities = ChatActivitiesModel(fitsAvailableWidth: true)
 
     private var titleImageView: ImageView?
 
@@ -358,7 +372,14 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
     var displaysInlineHeader: Bool = false
     private var previousInlineHeaderFrame: NSRect?
     private var callHidden: Bool = true
+
+    private var customActions: [ChatCustomHeaderAction] {
+        let actions = chatInteraction.mode.customChatContents?.headerActions ?? []
+        return chatInteraction.hidesCustomHeaderActions ? actions.filter(\.showsInPlainLayout) : actions
+    }
     private var showActivities: Bool = false
+    private var shownTitle: String?
+    private var titleScramble: (ticker: ChatDictationRevealTicker, target: String, start: CFTimeInterval)?
 
     var avatarStoryControl: AvatarStoryControl {
         return avatarControl
@@ -401,15 +422,14 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
 
     var inputActivities: (PeerId, [(Peer, PeerInputActivity)])? {
         didSet {
-            updateInputActivities()
+            updateInputActivities(width: inputActivitiesWidth ?? 0)
         }
     }
 
     private var inputActivitiesWidth: CGFloat?
 
-    private func updateInputActivities() {
+    private func updateInputActivities(width: CGFloat) {
         if let inputActivities, self.chatInteraction.mode != .scheduled && self.chatInteraction.mode != .pinned {
-            let width = max(centerBubble.frame.width - 60, 160)
             inputActivitiesWidth = width
             let textColor = theme.colors.accent
             activities.update(with: inputActivities, for: width, theme: theme.activity(key: 4, foregroundColor: textColor, backgroundColor: .clear), layout: { [weak self] show in
@@ -494,6 +514,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
     var callHandler: (() -> Void)?
     var doneHandler: (() -> Void)?
     var menuContextMenu: (() -> ContextMenu?)?
+    private var avatarBadge: View?
 
     private var menuMode: MenuMode = .menu
 
@@ -575,7 +596,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         }
         centerBubble.accessibilityStatusProvider = { [weak self] in
             guard let self else { return nil }
-            if self.showActivities, let text = self.activities.view?.subviews.compactMap({ ($0 as? TextView)?.textLayout?.attributedString.string }).first {
+            if let text = self.activities.fullActivityText {
                 return text
             }
             return self.statusView.textLayout?.attributedString.string
@@ -596,12 +617,30 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
 
         callButton.isHidden = true
 
-        rightCluster.onCallClick = { [weak self] in self?.callHandler?() }
-        rightCluster.onSearchClick = { [weak self] in self?.searchHandler?() }
+        rightCluster.onCallClick = { [weak self] in
+            guard let self else { return }
+            if let action = self.customActions.first {
+                action.handler(self.callButton, self.superview ?? self)
+                self.applyCallButtonImage()
+            } else {
+                self.callHandler?()
+            }
+        }
+        rightCluster.onSearchClick = { [weak self] in
+            guard let self else { return }
+            if self.customActions.count > 1 {
+                self.customActions[1].handler(self.searchButton, self.superview ?? self)
+            } else {
+                self.searchHandler?()
+            }
+        }
         rightCluster.onMenuClick = { [weak self] in self?.handleMenuClick() }
 
         callButton.accessibilityLabelProvider = { [weak self] in
             guard let self else { return nil }
+            if let action = self.customActions.first {
+                return action.accessibilityLabel
+            }
             if let peer = self.peerView.flatMap({ peerViewMainPeer($0) }), peer.isGroup || peer.isSupergroup || peer.isChannel {
                 return strings().peerInfoActionVoiceChat
             }
@@ -627,7 +666,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         centerBubble.additionalGlassEffectView = centerGhost
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -645,7 +684,9 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         backButton.setGlassEffect(size: buttonSize)
         backButton.sizeToFit(NSZeroSize, buttonSize, thatFit: true)
 
-        searchButton.set(image: theme.icons.chat_header_search, for: .Normal)
+        let actions = customActions
+        searchButton.set(image: actions.count > 1 ? actions[1].icon() ?? theme.icons.chat_header_search : theme.icons.chat_header_search, for: .Normal)
+        searchButton.setAccessibilityLabel(actions.count > 1 ? actions[1].accessibilityLabel : strings().voiceOverCommonSearch)
         searchButton.sizeToFit(NSZeroSize, buttonSize, thatFit: true)
 
         updateForumSidebarButtonImage()
@@ -678,6 +719,10 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
     }
 
     private func applyCallButtonImage() {
+        if let action = customActions.first, let icon = action.icon() {
+            callButton.set(image: icon, for: .Normal)
+            return
+        }
         let mainPeer = peerView.flatMap { peerViewMainPeer($0) }
         if let peer = mainPeer, peer.isGroup || peer.isSupergroup || peer.isChannel {
             callButton.set(image: theme.icons.chat_header_voice_call, for: .Normal)
@@ -700,6 +745,12 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
     }
 
     func updatePresentation(_ presentation: ChatPresentationInterfaceState, force: Bool = false) {
+        if force {
+            updateCompanion()
+            if let avatarPeer = chatInteraction.mode.customChatContents?.avatarPeer {
+                avatarControl.setPeer(account: chatInteraction.interactionContext.account, peer: avatarPeer, disableForum: true)
+            }
+        }
         forumSidebarButton.setAccessibilityLabel(presentation.chatLocation.peerId == chatInteraction.interactionContext.peerId || presentation.isMonoforum ? localizedString("Chat.Sidebar.ShowChats") : strings().chatListTopicsTag)
         updateStatusText(presentation: presentation, force: force)
         updatePeerExtras(presentation: presentation, animated: false)
@@ -764,18 +815,51 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
     private func handleMenuClick() {
         switch menuMode {
         case .menu:
-            guard let menu = menuContextMenu?(), let event = NSApp.currentEvent else { return }
+            guard let menu = menuContextMenu?(), let event = Control.currentInteractionEvent else { return }
             AppMenu.show(menu: menu, event: event, for: rightCluster)
         case .done:
             doneHandler?()
         }
     }
 
+    func setAvatarBadge(_ count: Int) {
+        guard count > 0 else {
+            avatarBadge?.removeFromSuperview()
+            avatarBadge = nil
+            return
+        }
+        let badge: View
+        if let current = avatarBadge {
+            badge = current
+        } else {
+            badge = View()
+            badge.isEventLess = true
+            addSubview(badge)
+            avatarBadge = badge
+        }
+        badge.subviews.forEach { $0.removeFromSuperview() }
+        let layout = TextViewLayout(.initialize(string: count > 99 ? "99+" : "\(count)", color: .white, font: .medium(.small)))
+        layout.measure(width: .greatestFiniteMagnitude)
+        let text = TextView()
+        text.userInteractionEnabled = false
+        text.isSelectable = false
+        text.update(layout)
+        badge.addSubview(text)
+        badge.setFrameSize(NSMakeSize(max(16, layout.layoutSize.width + 8), 16))
+        badge.layer?.cornerRadius = 8
+        badge.backgroundColor = (currentChatTheme ?? theme).colors.redUI
+        text.center()
+        needsLayout = true
+    }
+
     private func updateAvatar(animated: Bool) {
         guard let peerView = peerView else { return }
         let context = chatInteraction.interactionContext
 
-        if let peer = peerViewMainPeer(peerView) {
+        updateCompanion()
+        if let avatarPeer = chatInteraction.mode.customChatContents?.avatarPeer {
+            avatarControl.setPeer(account: context.account, peer: avatarPeer, disableForum: true)
+        } else if let peer = peerViewMainPeer(peerView) {
             if peer.id == repliesPeerId {
                 let icon = theme.icons.chat_replies_avatar
                 avatarControl.setSignal(generateEmptyPhoto(avatarControl.frame.size, type: .icon(colors: theme.colors.peerColors(5), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(avatarControl.frame.size.width - 14, avatarControl.frame.size.height - 14)), cornerRadius: nil), bubble: false) |> map { ($0, false) })
@@ -792,6 +876,49 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
                     avatarControl.setPeer(account: context.account, peer: peer, disableForum: true)
                 }
             }
+        }
+    }
+
+    private func updateCompanion() {
+        guard let peer = chatInteraction.mode.customChatContents?.companionPeer else {
+            if let companionAvatar {
+                companionAvatar.removeFromSuperview()
+                self.companionAvatar = nil
+                needsLayout = true
+            }
+            updateAgentAvatars([])
+            return
+        }
+        let avatar: AvatarControl
+        if let current = companionAvatar {
+            avatar = current
+        } else {
+            avatar = AvatarControl(font: .avatar(12))
+            avatar.setFrameSize(NSMakeSize(32, 32))
+            avatar.userInteractionEnabled = false
+            centerBubble.addSubview(avatar, positioned: .above, relativeTo: avatarControl)
+            companionAvatar = avatar
+            needsLayout = true
+        }
+        avatar.setPeer(account: chatInteraction.interactionContext.account, peer: peer, disableForum: true)
+        updateAgentAvatars(Array((chatInteraction.mode.customChatContents?.headerAgentPeers ?? []).prefix(3)))
+    }
+
+    private func updateAgentAvatars(_ peers: [Peer]) {
+        while agentAvatars.count > peers.count {
+            agentAvatars.removeLast().removeFromSuperview()
+            needsLayout = true
+        }
+        while agentAvatars.count < peers.count {
+            let avatar = AvatarControl(font: .avatar(12))
+            avatar.setFrameSize(NSMakeSize(32, 32))
+            avatar.userInteractionEnabled = false
+            centerBubble.addSubview(avatar, positioned: .above, relativeTo: agentAvatars.last ?? companionAvatar ?? avatarControl)
+            agentAvatars.append(avatar)
+            needsLayout = true
+        }
+        for (avatar, peer) in zip(agentAvatars, peers) {
+            avatar.setPeer(account: chatInteraction.interactionContext.account, peer: peer, disableForum: true)
         }
     }
 
@@ -931,6 +1058,9 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         default:
             callVisible = false
         }
+        if !customActions.isEmpty {
+            callVisible = true
+        }
         callHidden = !callVisible
         callButton.isHidden = !callVisible
     }
@@ -968,6 +1098,9 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
             result = result.withUpdatedTitle(customLinkContents.name.isEmpty ? customLinkContents.link : customLinkContents.name).withUpdatedStatus(customLinkContents.name.isEmpty ? "" : customLinkContents.link)
         } else if let customChatContents = chatInteraction.mode.customChatContents {
             result = result.withUpdatedTitle(customChatContents.kind.text).withUpdatedStatus(customChatContents.kind.status)
+            let status = result.status.mutableCopy() as! NSMutableAttributedString
+            status.addAttribute(.foregroundColor, value: theme.colors.grayText, range: status.range)
+            result = PeerStatusStringResult(result.title, status, presence: nil)
         } else if chatInteraction.mode == .pinned {
             result = result.withUpdatedTitle(strings().chatTitlePinnedMessagesOther(presentation.pinnedMessageId?.totalCount ?? 0)).withUpdatedStatus("")
         } else if chatInteraction.mode == .scheduled {
@@ -1050,23 +1183,168 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         titleLayout.measure(width: .greatestFiniteMagnitude)
         titleNaturalWidth = titleLayout.layoutSize.width
         titleLayout.measure(width: max(60, frame.width - sideInsetForCenterContent()))
-        titleView.update(titleLayout)
+        let title = titleString.string
+        let previous = shownTitle
+        shownTitle = title
+        if titleScramble?.target == title {
+        } else if presentation.chatMode.customChatContents != nil, let previous, previous != title, !title.isEmpty, window != nil, titleString.containsAttachments == false {
+            startTitleScramble(title)
+        } else {
+            stopTitleScramble()
+            titleView.update(titleLayout)
+        }
 
-        if statusString.length > 0 {
-            let statusLayout = TextViewLayout(statusString, maximumNumberOfLines: 1, truncationType: .end, alignment: .left)
+        let customContents = presentation.chatMode.customChatContents
+        let working = customContents?.isWorking == true
+        var statusBase = statusString.string
+        if working {
+            for suffix in ["…", "..."] where statusBase.hasSuffix(suffix) {
+                statusBase = String(statusBase.dropLast(suffix.count))
+            }
+        }
+        statusAttributes = statusString.length > 0 ? statusString.attributes(at: 0, effectiveRange: nil) : [:]
+        setStatusDots(working)
+        let previousStatus = shownStatus
+        shownStatus = statusBase
+        statusView.setIsTextShimmering(working)
+
+        if !statusBase.isEmpty {
+            let statusLayout = TextViewLayout(composedStatus(statusBase), maximumNumberOfLines: 1, truncationType: .end, alignment: .left)
             statusLayout.measure(width: .greatestFiniteMagnitude)
             statusNaturalWidth = statusLayout.layoutSize.width
             statusLayout.measure(width: max(60, frame.width - sideInsetForCenterContent()))
-            statusView.update(statusLayout)
+            if statusScramble?.target == statusBase {
+            } else if customContents != nil, let previousStatus, !previousStatus.isEmpty, previousStatus != statusBase, window != nil {
+                startStatusScramble(statusBase)
+            } else {
+                stopStatusScramble()
+                statusView.update(statusLayout)
+            }
             statusView.isHidden = showActivities
         } else {
             statusNaturalWidth = 0
+            stopStatusScramble()
             statusView.update(nil)
             statusView.isHidden = true
         }
 
         if let presence = result.presence {
             self.presenceManager?.reset(presence: presence, timeDifference: Int32(chatInteraction.interactionContext.timeDifference))
+        }
+    }
+
+    private static let scrambleSwap: CFTimeInterval = 0.055
+    private static let scrambleStagger: CFTimeInterval = 0.03
+    private static let scrambleMaxStagger: CFTimeInterval = 0.45
+
+    static func scrambledTitle(_ target: String, elapsed: CFTimeInterval) -> (text: String, done: Bool) {
+        let symbols = ChatDictationTextEffect.allSymbols
+        var done = true
+        let text = target.enumerated().map { index, character -> String in
+            let resolveAt = ChatDictationTextEffect.scrambleDuration + min(Double(index) * scrambleStagger, scrambleMaxStagger)
+            guard elapsed < resolveAt, !character.isWhitespace else {
+                return String(character)
+            }
+            done = false
+            return symbols[(index * 7 + Int(elapsed / scrambleSwap)) % symbols.count]
+        }.joined()
+        return (text, done)
+    }
+
+    private func startTitleScramble(_ target: String) {
+        stopTitleScramble()
+        let ticker = ChatDictationRevealTicker(view: self) { [weak self] in
+            self?.stepTitleScramble()
+        }
+        titleScramble = (ticker, target, CACurrentMediaTime())
+        stepTitleScramble()
+    }
+
+    deinit {
+        titleScramble?.ticker.invalidate()
+        statusScramble?.ticker.invalidate()
+        statusDotsTimer?.invalidate()
+    }
+
+    private func startStatusScramble(_ target: String) {
+        stopStatusScramble()
+        let ticker = ChatDictationRevealTicker(view: self) { [weak self] in
+            self?.stepStatusScramble()
+        }
+        statusScramble = (ticker, target, CACurrentMediaTime())
+        stepStatusScramble()
+    }
+
+    private func composedStatus(_ text: String) -> NSAttributedString {
+        let string = NSMutableAttributedString(string: text, attributes: statusAttributes)
+        guard statusDotsTimer != nil else {
+            return string
+        }
+        var hidden = statusAttributes
+        hidden[.foregroundColor] = NSColor.clear
+        string.append(NSAttributedString(string: String(repeating: ".", count: statusDotsPhase), attributes: statusAttributes))
+        string.append(NSAttributedString(string: String(repeating: ".", count: 3 - statusDotsPhase), attributes: hidden))
+        return string
+    }
+
+    private func setStatusDots(_ active: Bool) {
+        if active, statusDotsTimer == nil {
+            statusDotsPhase = 1
+            let timer = Foundation.Timer(timeInterval: 0.42, repeats: true) { [weak self] _ in
+                self?.stepStatusDots()
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            statusDotsTimer = timer
+        } else if !active, let timer = statusDotsTimer {
+            timer.invalidate()
+            statusDotsTimer = nil
+        }
+    }
+
+    private func stepStatusDots() {
+        statusDotsPhase = statusDotsPhase % 3 + 1
+        guard statusScramble == nil, let text = shownStatus, !text.isEmpty, !statusView.isHidden else {
+            return
+        }
+        let layout = TextViewLayout(composedStatus(text), maximumNumberOfLines: 1, truncationType: .end, alignment: .left)
+        layout.measure(width: statusView.textLayout?.constrainedWidth ?? max(60, frame.width - sideInsetForCenterContent()))
+        statusView.update(layout)
+    }
+
+    private func stopStatusScramble() {
+        statusScramble?.ticker.invalidate()
+        statusScramble = nil
+    }
+
+    private func stepStatusScramble() {
+        guard let scramble = statusScramble else {
+            return
+        }
+        let frame = ChatHeaderBubblesView.scrambledTitle(scramble.target, elapsed: CACurrentMediaTime() - scramble.start)
+        let layout = TextViewLayout(composedStatus(frame.text), maximumNumberOfLines: 1, truncationType: .end, alignment: .left)
+        layout.measure(width: statusView.textLayout?.constrainedWidth ?? max(60, self.frame.width - sideInsetForCenterContent()))
+        statusView.update(layout)
+        if frame.done {
+            stopStatusScramble()
+        }
+    }
+
+    private func stopTitleScramble() {
+        titleScramble?.ticker.invalidate()
+        titleScramble = nil
+    }
+
+    private func stepTitleScramble() {
+        guard let scramble = titleScramble else {
+            return
+        }
+        let frame = ChatHeaderBubblesView.scrambledTitle(scramble.target, elapsed: CACurrentMediaTime() - scramble.start)
+        let string = NSAttributedString(string: frame.text, attributes: [.foregroundColor: theme.colors.text, .font: NSFont.medium(.text)])
+        let layout = TextViewLayout(string, maximumNumberOfLines: 1, truncationType: .end, alignment: .left)
+        layout.measure(width: titleView.textLayout?.constrainedWidth ?? max(60, self.frame.width - sideInsetForCenterContent()))
+        titleView.update(layout)
+        if frame.done {
+            stopTitleScramble()
         }
     }
 
@@ -1162,7 +1440,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         let inDoneMode = (menuMode == .done)
         callButton.isHidden = callHidden || inDoneMode
         forumSidebarButton.isHidden = !showsForumSidebarButton || inDoneMode
-        searchButton.isHidden = searchHidden || inDoneMode
+        searchButton.isHidden = (searchHidden && customActions.count < 2) || inDoneMode
         menuButton.isHidden = chatInteraction.mode == .preview || hidesForumMenuButton
 
         let clusterCount = rightCluster.visibleButtonCount
@@ -1183,7 +1461,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         let centerAvailableMinX = leftX
         let centerAvailableMaxX = inlinePinnedFrame.map { $0.minX - spacing } ?? rightX
         let maxCenterWidth = max(0, centerAvailableMaxX - centerAvailableMinX)
-        let centerWidth = compactTitle && inlinePinnedFrame == nil && titleView.textLayout != nil ? min(maxCenterWidth, centerContentWidth) : maxCenterWidth
+        let centerWidth = compactTitle && inlinePinnedFrame == nil && titleView.textLayout != nil ? min(maxCenterWidth, centerContentWidth(activityWidth: activities.preferredWidth)) : maxCenterWidth
 
         let avatarSize: CGFloat = centerAvatarSize
         let horizontalContentPadding: CGFloat = Self.centerContentPadding
@@ -1196,11 +1474,6 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         }
         transition.updateFrame(view: centerBubble, frame: centerRect)
         syncGhost(centerGhost, frame: centerRect, hidden: centerWidth <= 0, transition: transition)
-        if inputActivities != nil, chatInteraction.mode != .scheduled, chatInteraction.mode != .pinned,
-           inputActivitiesWidth != max(centerRect.width - 60, 160) {
-            updateInputActivities()
-        }
-
         let centerContentBounds = NSRect(origin: .zero, size: centerRect.size)
 
         let avatarOriginX = horizontalContentPadding
@@ -1208,6 +1481,26 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         let avatarRect = NSRect(x: avatarOriginX, y: avatarOriginY, width: avatarSize, height: avatarSize)
         transition.updateFrame(view: avatarControl, frame: avatarRect)
         centerBubble.avatarRect = avatarRect
+        if let avatarBadge {
+            transition.updateFrame(view: avatarBadge, frame: NSRect(origin: NSMakePoint(centerRect.minX + avatarRect.minX - 4, centerRect.minY + avatarRect.minY - 5), size: avatarBadge.frame.size))
+        }
+        if let companionAvatar {
+            var previous: NSView = avatarControl
+            var previousRect = avatarRect
+            for (index, view) in (agentAvatars + [companionAvatar]).enumerated() {
+                let rect = previousRect.offsetBy(dx: Self.companionOffset, dy: 0)
+                transition.updateFrame(view: view, frame: rect)
+                view.wantsLayer = true
+                view.layer?.zPosition = CGFloat(index + 1)
+                previous.wantsLayer = true
+                previous.layer?.mask = CompanionMask.make(size: previousRect.size, hole: rect.offsetBy(dx: -previousRect.minX, dy: -previousRect.minY).insetBy(dx: -2, dy: -2))
+                previous = view
+                previousRect = rect
+            }
+            previous.layer?.mask = nil
+        } else {
+            avatarControl.layer?.mask = nil
+        }
 
         if let liveStreamView {
             liveStreamView.setFrameOrigin(NSMakePoint(avatarRect.minX + (avatarSize - liveStreamView.frame.width) / 2, avatarRect.maxY - liveStreamView.frame.height))
@@ -1220,7 +1513,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
             layer.frame = NSRect(x: avatarOriginX + 1, y: floorToScreenPixels(backingScaleFactor, (centerContentBounds.height - size.height) / 2), width: size.width, height: size.height)
         }
 
-        let baseTextOriginX = avatarOriginX + avatarSize + avatarTextSpacing
+        let baseTextOriginX = avatarOriginX + avatarSize + companionWidth + avatarTextSpacing
         var titleOriginX = baseTextOriginX
 
         let leftStatusInset: CGFloat = (leftStatusControl?.frame.width ?? 0) + (leftStatusControl != nil ? 4 : 0)
@@ -1229,6 +1522,9 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
 
         let titleWidthAvailable = max(0, centerContentBounds.width - titleOriginX - textRightPadding - statusControlWidth)
         let statusWidthAvailable = max(0, centerContentBounds.width - baseTextOriginX - textRightPadding)
+        if let inputActivitiesWidth, inputActivitiesWidth != statusWidthAvailable {
+            updateInputActivities(width: statusWidthAvailable)
+        }
 
         if let layout = titleView.textLayout, titleWidthAvailable == 0 || layout.constrainedWidth != titleWidthAvailable {
             layout.measure(width: titleWidthAvailable)
@@ -1284,5 +1580,18 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
                 transition.updateFrame(view: view, frame: NSRect(x: baseTextOriginX, y: textOriginY + titleSize.height - 1, width: secondLineSize.width, height: secondLineSize.height))
             }
         }
+    }
+}
+
+private enum CompanionMask {
+    static func make(size: NSSize, hole: NSRect) -> CAShapeLayer {
+        let path = CGMutablePath()
+        path.addRect(CGRect(origin: .zero, size: size))
+        path.addEllipse(in: hole)
+        let mask = CAShapeLayer()
+        mask.frame = CGRect(origin: .zero, size: size)
+        mask.fillRule = .evenOdd
+        mask.path = path
+        return mask
     }
 }

@@ -50,11 +50,11 @@ final class WithdrawHeaderItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
-        return balance.attributedString.string.replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespaces)
+        return TGUIKitAccessibility.spokenText(balance.attributedString).replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespaces)
     }
 }
 
@@ -79,7 +79,7 @@ private final class WithdrawHeaderView : GeneralRowView {
         return theme.colors.listBackground
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

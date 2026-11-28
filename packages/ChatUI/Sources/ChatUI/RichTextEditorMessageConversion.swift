@@ -1045,6 +1045,82 @@ public func richTextPlain(from blocks: [RichTextOutgoingBlock]) -> (text: String
     return buildEntityMessage(from: blocks)
 }
 
+func secretChatRichTextFallback(from blocks: [RichTextOutgoingBlock]) -> (text: String, entities: [MessageTextEntity])? {
+    func textRuns(_ runs: [TextRun]) -> [TextRun] {
+        return runs.compactMap { run in
+            guard run.attributes.button == nil else { return nil }
+            if let formula = run.attributes.formula {
+                var run = run
+                run.text = formula
+                run.attributes.formula = nil
+                return run
+            }
+            return run
+        }
+    }
+
+    func paragraph(_ runs: [TextRun]) -> [RichTextOutgoingBlock] {
+        let runs = textRuns(runs)
+        guard !runs.isEmpty else { return [] }
+        return [.paragraph(ParagraphBlock(id: .generate(), runs: runs))]
+    }
+
+    func flatten(_ blocks: [RichTextOutgoingBlock], inQuote: Bool = false) -> [RichTextOutgoingBlock] {
+        return blocks.flatMap { block -> [RichTextOutgoingBlock] in
+            switch block {
+            case let .paragraph(value):
+                return paragraph(value.runs)
+            case let .code(value):
+                let runs = textRuns(value.runs)
+                if inQuote {
+                    return paragraph(runs)
+                }
+                guard !runs.isEmpty else { return [] }
+                return [.code(CodeBlock(id: value.id, language: value.language, runs: runs))]
+            case let .pullQuote(value):
+                let body = paragraph(value.runs)
+                let author = paragraph(value.author)
+                if inQuote || body.isEmpty {
+                    return body + author
+                }
+                return [.blockQuote(children: body, collapsed: false)] + author
+            case let .blockQuote(children, collapsed):
+                let body = flatten(children, inQuote: true)
+                if inQuote || body.isEmpty {
+                    return body
+                }
+                return [.blockQuote(children: body, collapsed: collapsed)]
+            case let .table(value):
+                return value.rows.flatMap { row in
+                    var runs: [TextRun] = []
+                    for (index, cell) in row.cells.enumerated() {
+                        if index > 0 {
+                            runs.append(TextRun(text: "\t"))
+                        }
+                        for (index, block) in flatten(cell.blocks.compactMap(RichTextOutgoingBlock.init(core:)), inQuote: true).enumerated() {
+                            if index > 0 {
+                                runs.append(TextRun(text: " "))
+                            }
+                            if case let .paragraph(value) = block {
+                                runs.append(contentsOf: value.runs)
+                            }
+                        }
+                    }
+                    return paragraph(runs)
+                }
+            case let .media(_, _, caption, _), let .mediaGroup(_, _, caption, _):
+                return paragraph(caption)
+            case .buttonRow:
+                return []
+            }
+        }
+    }
+
+    let result = buildEntityMessage(from: trimmedTrailingEmpty(flatten(blocks)))
+    guard !result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+    return result
+}
+
 private func buildEntityMessage(from blocks: [RichTextOutgoingBlock]) -> (text: String, entities: [MessageTextEntity]) {
     let text = NSMutableString()
     var attributes: [ChatTextInputAttribute] = []

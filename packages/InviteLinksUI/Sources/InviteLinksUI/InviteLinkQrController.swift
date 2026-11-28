@@ -44,7 +44,7 @@ private final class InviteLinkQrRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return self.textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(self.textLayout.attributedString)
     }
 }
 
@@ -71,7 +71,7 @@ private final class InviteLinkQrRowView: TableRowView {
         self.textView.isSelectable = false
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

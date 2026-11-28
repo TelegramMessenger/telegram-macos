@@ -38,7 +38,7 @@ private class EmojiTolerance : View {
     
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -65,7 +65,7 @@ public final class EmojiToleranceContextMenuItem : ContextMenuItem {
         return EmojiToleranceContextMenuRowItem.init(.zero, presentation: presentation, menuItem: self, interaction: interaction)
     }
     
-    public required init(coder decoder: NSCoder) {
+    public required convenience init(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

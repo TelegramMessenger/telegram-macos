@@ -27,8 +27,8 @@ final class WalletBalanceBannerRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        let amount = amountLayout.map { walletTonAccessibilityText($0.attributedString.string) } ?? ""
-        let text = (prefixLayout.attributedString.string + amount + suffixLayout.attributedString.string).trimmingCharacters(in: .whitespacesAndNewlines)
+        let amount = amountLayout.map { walletTonAccessibilityText(TGUIKitAccessibility.spokenText($0.attributedString)) } ?? ""
+        let text = (TGUIKitAccessibility.spokenText(prefixLayout.attributedString) + amount + TGUIKitAccessibility.spokenText(suffixLayout.attributedString)).trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
     }
 
@@ -72,7 +72,7 @@ private final class WalletBalanceBannerRowView: GeneralContainableRowView {
         }, for: .Click)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

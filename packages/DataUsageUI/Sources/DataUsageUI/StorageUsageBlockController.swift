@@ -71,11 +71,11 @@ final class SegmentContainerView : View {
         guard let selected, let index = collections.firstIndex(of: selected) else {
             return
         }
-        let labels = segmentControl.subviews.compactMap { $0 as? TextView }
-        guard labels.indices.contains(index) else {
+        let frames = segmentControl.itemFrames
+        guard frames.indices.contains(index) else {
             return
         }
-        let rect = segmentControl.convert(labels[index].frame.insetBy(dx: -16, dy: -8), to: documentView)
+        let rect = segmentControl.convert(frames[index].insetBy(dx: -4, dy: 0), to: documentView)
         documentView.scrollToVisible(rect)
     }
 
@@ -117,19 +117,19 @@ final class SegmentContainerView : View {
     }
 
     fileprivate func accessibilityFrame(for collection: StorageUsageCollection) -> NSRect {
-        let labels = segmentControl.subviews.compactMap { $0 as? TextView }
-        guard let index = collections.firstIndex(of: collection), labels.indices.contains(index) else {
+        let frames = segmentControl.itemFrames
+        guard let index = collections.firstIndex(of: collection), frames.indices.contains(index) else {
             return .zero
         }
-        let rect = segmentControl.convert(labels[index].frame.insetBy(dx: -12, dy: 0), to: self)
-        return NSAccessibility.screenRect(fromView: self, rect: NSMakeRect(rect.minX, 8, rect.width, GlassSegmentView.height))
+        let rect = segmentControl.convert(frames[index], to: self)
+        return NSAccessibility.screenRect(fromView: self, rect: rect)
     }
 
     fileprivate func isSelected(_ collection: StorageUsageCollection) -> Bool {
         return selected == collection
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -148,6 +148,10 @@ private final class StorageTabAccessibilityElement: NSAccessibilityElement {
 
     override func isAccessibilitySelected() -> Bool {
         return owner?.isSelected(collection) ?? false
+    }
+
+    override func accessibilityValue() -> Any? {
+        return NSNumber(value: isAccessibilitySelected())
     }
 
     override func accessibilityPerformPress() -> Bool {
@@ -169,6 +173,20 @@ final class StorageUsageMediaContainerView : View {
    
    
    fileprivate let view: StorageUsageBlockControllerView
+   weak var accessibilityHost: AnyObject?
+
+   override func isAccessibilityElement() -> Bool {
+       return TGUIKitAccessibility.isEnabled && accessibilityHost != nil
+   }
+
+   override func accessibilityRole() -> NSAccessibility.Role? {
+       return accessibilityHost != nil ? .group : super.accessibilityRole()
+   }
+
+   override func accessibilityParent() -> Any? {
+       return accessibilityHost ?? super.accessibilityParent()
+   }
+
    required init(frame frameRect: NSRect) {
        view = StorageUsageBlockControllerView(frame: NSMakeRect(0, sectionOffset, min(600, frameRect.width - sectionOffset * 2), frameRect.height - sectionOffset))
        super.init(frame: frameRect)
@@ -187,7 +205,7 @@ final class StorageUsageMediaContainerView : View {
        view.scrollWheel(with: event)
    }
    
-   required init?(coder: NSCoder) {
+   required convenience init?(coder: NSCoder) {
        fatalError("init(coder:) has not been implemented")
    }
    
@@ -340,7 +358,7 @@ class StorageUsageBlockControllerView : View {
 
    }
    
-   required init?(coder: NSCoder) {
+   required convenience init?(coder: NSCoder) {
        fatalError("init(coder:) has not been implemented")
    }
    

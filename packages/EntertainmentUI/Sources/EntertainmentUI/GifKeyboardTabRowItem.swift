@@ -29,7 +29,7 @@ public class GifKeyboardTabRowItem: TableRowItem {
     public let theme: PresentationTheme
     public let title: String?
     public var tint: NSColor?
-    public var frosted: Bool = false
+    var selectionColor: NSColor?
     public init(_ initialSize: NSSize, stableId: AnyHashable, selected: Bool, context: any AccountContextProtocol, source: Source, title: String? = nil, select: @escaping()->Void, theme: PresentationTheme) {
         self.theme = theme
         self.title = title
@@ -82,7 +82,6 @@ public class GifKeyboardTabRowItem: TableRowItem {
 private final class GifKeyboardTabRowView: HorizontalRowView {
     
     private let selectView: View = View()
-    private var selectFrost: PickerFrostView?
     private let control = Control()
     
     private var imageLayer: SimpleLayer?
@@ -182,28 +181,7 @@ private final class GifKeyboardTabRowView: HorizontalRowView {
             current.frame = CGRect(origin: NSMakePoint(4, 4), size: NSMakeSize(28, 28))
         }
         
-        if item.frosted {
-            let frost: PickerFrostView
-            if let current = selectFrost {
-                frost = current
-            } else {
-                frost = PickerFrostView(frame: selectView.bounds)
-                frost.wantsLayer = true
-                frost.material = .selection
-                frost.blendingMode = .withinWindow
-                frost.state = .active
-                frost.autoresizingMask = [.width, .height]
-                selectView.addSubview(frost)
-                selectFrost = frost
-            }
-            frost.appearance = NSAppearance.themed(isDark: item.theme.colors.isDark)
-            selectView.layer?.masksToBounds = true
-            selectView.backgroundColor = .clear
-        } else {
-            selectFrost?.removeFromSuperview()
-            selectFrost = nil
-            selectView.backgroundColor = item.theme.colors.grayBackground
-        }
+        selectView.backgroundColor = item.selectionColor ?? item.theme.colors.grayBackground
         selectView.change(opacity: item.selected ? 1 : 0, animated: animated)
         
         control.frame = NSMakeRect(0, 0, item.height, item.height)
@@ -212,8 +190,17 @@ private final class GifKeyboardTabRowView: HorizontalRowView {
         
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
+}
+
+extension GifKeyboardTabRowView: EmojiesPurgeableRowView {
+    func purgeContent() {
+        self.animationLayer?.removeFromSuperlayer()
+        self.animationLayer = nil
+        self.imageLayer?.removeFromSuperlayer()
+        self.imageLayer = nil
+    }
 }

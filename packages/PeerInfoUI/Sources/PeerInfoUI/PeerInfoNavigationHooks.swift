@@ -1,5 +1,6 @@
 import Cocoa
 import AppAnalytics
+import GeneralRows
 import TGUIKit
 import Postbox
 import TelegramCore
@@ -15,12 +16,12 @@ public enum PeerInfoFragmentSubject {
 
 public struct PeerInfoNavigationHooks {
     public var makeGroupsInCommonController: (any AccountContextProtocol, PeerId) -> ViewController = { _, _ in ViewController() }
-    public var makeGroupsInCommonControllerWithContext: ((any AccountContextProtocol, PeerId, AnalyticsContext) -> ViewController)?
-    public func makeGroupsInCommonControllerObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, analyticsContext: AnalyticsContext) -> ViewController {
+    public var makeGroupsInCommonControllerWithContext: ((any AccountContextProtocol, PeerId, Signal<GeneralRowItem.Theme?, NoError>, AnalyticsContext) -> ViewController)?
+    public func makeGroupsInCommonControllerObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, profileTheme: Signal<GeneralRowItem.Theme?, NoError> = .single(nil), analyticsContext: AnalyticsContext) -> ViewController {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        let controller = makeGroupsInCommonControllerWithContext?(context, peerId, origin) ?? makeGroupsInCommonController(context, peerId)
+        let controller = makeGroupsInCommonControllerWithContext?(context, peerId, profileTheme, origin) ?? makeGroupsInCommonController(context, peerId)
         if let current = controller.analyticsContext, current.isExcluded || (!origin.isExcluded && current.scope?.isValid != true) {
             controller.analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: current)
         } else {

@@ -45,7 +45,7 @@ private final class TagTokenView: Control {
     deinit {
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -96,7 +96,7 @@ class ChatSearchView: SearchView {
         return countValue.total > 0 ? countView : super.rightAccessory
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

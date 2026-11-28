@@ -157,7 +157,7 @@ public class LinearProgressControl: Control {
     }
 
     public override func accessibilityValue() -> Any? {
-        if let value = super.accessibilityValue() {
+        if let value = explicitAccessibilityValue {
             return value
         }
         guard TGUIKitAccessibility.isEnabled else {
@@ -588,7 +588,7 @@ public class LinearProgressControl: Control {
         initialize()
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

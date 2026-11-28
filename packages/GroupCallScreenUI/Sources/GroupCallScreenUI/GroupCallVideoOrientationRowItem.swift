@@ -91,7 +91,7 @@ private final class GroupCallVideoOrientationRowView : GeneralContainableRowView
             }
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -292,7 +292,7 @@ private final class GroupCallVideoOrientationRowView : GeneralContainableRowView
         needsLayout = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

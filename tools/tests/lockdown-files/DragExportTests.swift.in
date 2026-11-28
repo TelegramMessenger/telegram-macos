@@ -1,0 +1,126 @@
+import Foundation
+import XCTest
+@testable import FileActionsHarness
+
+final class NSPasteboardItem {}
+
+final class NSPasteboard {
+    struct PasteboardType: Hashable {
+        let rawValue: String
+        static let kFilenames = PasteboardType(rawValue: "filenames")
+        static let string = PasteboardType(rawValue: "string")
+    }
+
+    var clears = 0
+    var declared: [PasteboardType] = []
+    var properties: [PasteboardType: Any] = [:]
+    var strings: [PasteboardType: String] = [:]
+
+    func clearContents() { clears += 1 }
+    func declareTypes(_ types: [PasteboardType], owner: AnyObject?) { declared = types }
+    func setPropertyList(_ value: Any, forType type: PasteboardType) { properties[type] = value }
+    func setString(_ value: String, forType type: PasteboardType) { strings[type] = value }
+}
+
+final class DragProvider {
+    var media: Any?
+    var dragpath: String?
+
+    __PASTEBOARD__
+}
+
+final class DragExportTests: XCTestCase {
+    private func withRule(_ rule: LockdownMode.Rule, enabled: Bool = true, body: () -> Void) {
+        let suite = "DragExportTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let previous = LockdownMode.defaults
+        LockdownMode.defaults = defaults
+        defer {
+            LockdownMode.defaults = previous
+            defaults.removePersistentDomain(forName: suite)
+        }
+        LockdownMode.isEnabled = enabled
+        LockdownMode.setRule(rule, for: .riskyFiles)
+        body()
+    }
+
+    private func publish(name: String, mimeType: String) -> NSPasteboard {
+        let provider = DragProvider()
+        provider.media = TelegramMediaFile(fileName: name, mimeType: mimeType)
+        provider.dragpath = "/already-downloaded/\(name)"
+        let pasteboard = NSPasteboard()
+        provider.pasteboard(pasteboard, item: NSPasteboardItem(), provideDataForType: .kFilenames)
+        return pasteboard
+    }
+
+    func testNeverCannotPublishAnExistingRiskyDragPath() {
+        withRule(.never) {
+            let pasteboard = publish(name: "attachment.sh", mimeType: "application/octet-stream")
+            XCTAssertEqual(pasteboard.clears, 0)
+            XCTAssertTrue(pasteboard.declared.isEmpty)
+            XCTAssertTrue(pasteboard.properties.isEmpty)
+            XCTAssertTrue(pasteboard.strings.isEmpty)
+        }
+    }
+
+    func testDisabledLockdownPublishesDownloadedRiskyFile() {
+        withRule(.never, enabled: false) {
+            let pasteboard = publish(name: "attachment.sh", mimeType: "application/octet-stream")
+            XCTAssertEqual(pasteboard.properties[.kFilenames] as? [String], ["/already-downloaded/attachment.sh"])
+            XCTAssertEqual(pasteboard.strings[.string], "/already-downloaded/attachment.sh")
+        }
+    }
+
+    func testNeverStillPublishesAnOrdinaryDownloadedFile() {
+        withRule(.never) {
+            let pasteboard = publish(name: "attachment.txt", mimeType: "text/plain")
+            XCTAssertEqual(pasteboard.properties[.kFilenames] as? [String], ["/already-downloaded/attachment.txt"])
+            XCTAssertEqual(pasteboard.strings[.string], "/already-downloaded/attachment.txt")
+        }
+    }
+
+    func testRiskyExportDefaultAskKeepsBaseBehavior() {
+        withRule(.ask) {
+            let window = Window()
+            var result: Bool?
+            confirmLockdownFileExport(TelegramMediaFile(fileName: "attachment.sh", mimeType: "application/octet-stream"), for: window) { result = $0 }
+            XCTAssertEqual(result, true)
+            XCTAssertTrue(window.confirmations.isEmpty)
+            XCTAssertTrue(window.blocks.isEmpty)
+        }
+    }
+
+    func testRiskyExportOffKeepsBaseBehaviorEvenWithStoredNever() {
+        withRule(.never, enabled: false) {
+            let window = Window()
+            var result: Bool?
+            confirmLockdownFileExport(TelegramMediaFile(fileName: "attachment.sh", mimeType: "application/octet-stream"), for: window) { result = $0 }
+            XCTAssertEqual(result, true)
+            XCTAssertTrue(window.confirmations.isEmpty)
+            XCTAssertTrue(window.blocks.isEmpty)
+        }
+    }
+
+    func testRiskyExportNeverRefusesWithoutConfirmation() {
+        withRule(.never) {
+            let window = Window()
+            var result: Bool?
+            confirmLockdownFileExport(TelegramMediaFile(fileName: "attachment.sh", mimeType: "application/octet-stream"), for: window) { result = $0 }
+            XCTAssertEqual(result, false)
+            XCTAssertTrue(window.confirmations.isEmpty)
+            XCTAssertEqual(window.blocks.count, 1)
+        }
+    }
+
+    func testPendingBaselineRiskyActionCannotBypassANewNeverRule() {
+        withRule(.ask) {
+            let window = Window()
+            var result: Bool?
+            confirmLockdownFileAction(TelegramMediaFile(fileName: "attachment.sh", mimeType: "application/octet-stream"), for: window, scope: .baseline, title: "Download", information: "Risky", action: "Download") { result = $0 }
+            XCTAssertNil(result)
+            LockdownMode.setRule(.never, for: .riskyFiles)
+            window.confirmations.removeFirst()(true)
+            XCTAssertEqual(result, false)
+        }
+    }
+}

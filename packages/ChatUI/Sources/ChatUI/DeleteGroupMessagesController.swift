@@ -12,6 +12,7 @@ import TelegramUtils
 import GeneralRows
 import InputDataUI
 import AlertsUI
+import LockdownMode
 import AvatarUI
 import ShortPeerRow
 import AppAnalytics
@@ -157,7 +158,7 @@ private final class RowView: GeneralContainableRowView {
         return 30
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -844,124 +845,131 @@ public func DeleteGroupMessagesController(context: any AccountContextProtocol, c
     
     controller.validateData = { _ in
         let state = stateValue.with { $0 }
-        let selectedPeers = state.allPeers.union(state.banPeerSelected).union(state.spamPeerSelected).union(state.deletePeerSelected).union(state.deleteReactionsPeerSelected).union([state.communityId].compactMap { $0 }).union(state.communityCreatorChatIds).union(state.communityChatPeers.keys).union(state.communityChatPeers.values.map { $0.id })
-        let operationOrigin = selectedPeers.reduce(Analytics.shared.captureContext(engine: context.engine, peerId: messagesPeerId, inherited: analyticsOrigin)) { $0.restricting(peerId: $1) }
-        if operationOrigin.isExcluded {
-            analyticsOrigin.scope?.exclude()
-        }
-        let presentation = operationOrigin.beginPresentation()
-        defer { presentation.end() }
-        var signals:[Signal<Void, NoError>] = []
-
-        if state.deleteListSelected {
-            if let reactionAuthor, let messageId = messageIds.first {
-                _ = operationOrigin.preservingPresentation(context.engine.messages.deleteReaction(messageId: messageId, authorId: reactionAuthor)).start()
-            } else {
-                signals.append(context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: .forEveryone))
+        confirmLockdownDestructiveAction(for: context.window, scope: .extended, title: controllerTitle, information: channel.compactDisplayTitle + "\n\n" + state.text, action: strings().supergroupDeleteRestrictionProceed) { confirmed in
+            guard confirmed else { return }
+            let selectedPeers = state.allPeers.union(state.banPeerSelected).union(state.spamPeerSelected).union(state.deletePeerSelected).union(state.deleteReactionsPeerSelected).union([state.communityId].compactMap { $0 }).union(state.communityCreatorChatIds).union(state.communityChatPeers.keys).union(state.communityChatPeers.values.map { $0.id })
+            let operationOrigin = selectedPeers.reduce(Analytics.shared.captureContext(engine: context.engine, peerId: messagesPeerId, inherited: analyticsOrigin)) { $0.restricting(peerId: $1) }
+            if operationOrigin.isExcluded {
+                analyticsOrigin.scope?.exclude()
             }
-        }
-        
-        if state.banSelected {
-            for memberId in state.banPeerSelected {
-                var rights: TelegramChatBannedRightsFlags
-                var flags: TelegramChatBannedRightsFlags = []
-                if state.banFully {
-                    rights = [.banReadMessages]
-                } else if let defaultBannedRightsFlags = channel.defaultBannedRights?.flags {
-                    if let updatedFlags = state.updatedFlags {
-                        rights = updatedFlags
-                    } else {
-                        rights = defaultBannedRightsFlags
-                        rights.insert(.banSendText)
-                        rights.insert(.banSendMedia)
-                        for right in banSendMediaSubList().map ({ $0.0 }) {
-                            rights.insert(right)
-                        }
-                    }
-                } else {
-                    rights = []
-                }
-                if state.banFully {
-                    flags = rights
-                } else {
-                    var list = allGroupPermissionList(peer: state.channel).map { $0.0 }
-                    list.append(contentsOf: banSendMediaSubList().map { $0.0 })
-                    
-                    
-                    for right in list {
-                        if !rights.contains(right) {
-                            flags.insert(right)
-                        }
-                    }
-                }
-                
-                
-                
-                signals.append(context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: messagesPeerId, memberId: memberId, bannedRights: .init(flags: flags, untilDate: Int32.max)))
-            }
-        }
-        
-        if state.spamSelected {
-            signals.append(context.engine.peers.reportPeerMessages(messageIds: messageIds, reason: .spam, message: ""))
-        }
-        
-        if state.deleteSelected {
-            for memberId in state.deletePeerSelected {
-                signals.append(context.engine.messages.clearAuthorHistory(peerId: peerId, memberId: memberId))
-            }
-        }
-
-        if state.deleteReactionsSelected {
-            for memberId in state.deleteReactionsPeerSelected {
-                _ = operationOrigin.preservingPresentation(context.engine.messages.deleteAllReactionsWithAuthor(peerId: messagesPeerId, authorId: memberId)).start()
-            }
-        }
-
-        let commit: () -> Void = {
             let presentation = operationOrigin.beginPresentation()
             defer { presentation.end() }
-            if state.banFromCommunity, let communityId = state.communityId, let participantId = state.allPeers.first {
-                _ = operationOrigin.preservingPresentation(context.engine.peers.toggleCommunityParticipantBanned(communityId: communityId, participantId: participantId, banned: true)).start()
-            }
-            if state.deleteListSelected, reactionAuthor == nil {
-                Analytics.shared.send(AnalyticsEvents.chatMessageDelete(count: AnalyticsValues.Count(bucketing: messageIds.count), forEveryone: true))
-            }
-            _ = operationOrigin.preservingPresentation(combineLatest(signals)).start()
-            close?()
-            onComplete()
-        }
+            var signals:[Signal<Void, NoError>] = []
 
-        if state.banFromCommunity, !state.communityCreatorChatIds.isEmpty, let participantId = state.allPeers.first {
-            let userName: String = {
-                for message in messages {
-                    if let peer = message.peers[participantId] {
-                        return peer.compactDisplayTitle
-                    }
-                    if message.author?.id == participantId, let author = message.author {
-                        return author.compactDisplayTitle
-                    }
+            if state.deleteListSelected {
+                if let reactionAuthor, let messageId = messageIds.first {
+                    _ = operationOrigin.preservingPresentation(context.engine.messages.deleteReaction(messageId: messageId, authorId: reactionAuthor)).start()
+                } else {
+                    signals.append(context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: .forEveryone))
                 }
-                return ""
-            }()
-            let chats: [(peer: EnginePeer, members: Int32?)] = state.communityCreatorChatIds.compactMap { id in
-                guard let peer = state.communityChatPeers[id] else { return nil }
-                return (peer, state.communityChatCounts[id])
             }
-            let count = state.communityCreatorChatIds.count
-            let info = strings().deleteGroupMessagesCommunityBanWarningOther(count, userName)
-            let header = ModalAlertData.Header(id: "community_ban_warning") { initialSize, stableId, _ in
+        
+            if state.banSelected {
+                for memberId in state.banPeerSelected {
+                    var rights: TelegramChatBannedRightsFlags
+                    var flags: TelegramChatBannedRightsFlags = []
+                    if state.banFully {
+                        rights = [.banReadMessages]
+                    } else if let defaultBannedRightsFlags = channel.defaultBannedRights?.flags {
+                        if let updatedFlags = state.updatedFlags {
+                            rights = updatedFlags
+                        } else {
+                            rights = defaultBannedRightsFlags
+                            rights.insert(.banSendText)
+                            rights.insert(.banSendMedia)
+                            for right in banSendMediaSubList().map ({ $0.0 }) {
+                                rights.insert(right)
+                            }
+                        }
+                    } else {
+                        rights = []
+                    }
+                    if state.banFully {
+                        flags = rights
+                    } else {
+                        var list = allGroupPermissionList(peer: state.channel).map { $0.0 }
+                        list.append(contentsOf: banSendMediaSubList().map { $0.0 })
+                    
+                    
+                        for right in list {
+                            if !rights.contains(right) {
+                                flags.insert(right)
+                            }
+                        }
+                    }
+                
+                
+                
+                    signals.append(context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: messagesPeerId, memberId: memberId, bannedRights: .init(flags: flags, untilDate: Int32.max)))
+                }
+            }
+        
+            if state.spamSelected {
+                signals.append(context.engine.peers.reportPeerMessages(messageIds: messageIds, reason: .spam, message: ""))
+            }
+
+            if state.deleteSelected {
+                for memberId in state.deletePeerSelected {
+                    signals.append(context.engine.messages.clearAuthorHistory(peerId: peerId, memberId: memberId))
+                }
+            }
+
+            if state.deleteReactionsSelected {
+                for memberId in state.deleteReactionsPeerSelected {
+                    _ = operationOrigin.preservingPresentation(context.engine.messages.deleteAllReactionsWithAuthor(peerId: messagesPeerId, authorId: memberId)).start()
+                }
+            }
+
+            let commit: () -> Void = {
+                guard LockdownMode.effectiveRule(for: .destructiveActions, scope: .extended) != .never else {
+                    alert(for: context.window, info: "Destructive actions are blocked by your Lockdown Mode settings.") //TODOLANG
+                    return
+                }
                 let presentation = operationOrigin.beginPresentation()
                 defer { presentation.end() }
-                return CommunityBanWarningItem(initialSize, stableId: stableId, context: context, chats: chats)
+                if state.banFromCommunity, let communityId = state.communityId, let participantId = state.allPeers.first {
+                    _ = operationOrigin.preservingPresentation(context.engine.peers.toggleCommunityParticipantBanned(communityId: communityId, participantId: participantId, banned: true)).start()
+                }
+                if state.deleteListSelected, reactionAuthor == nil {
+                    Analytics.shared.send(AnalyticsEvents.chatMessageDelete(count: AnalyticsValues.Count(bucketing: messageIds.count), forEveryone: true))
+                }
+                _ = operationOrigin.preservingPresentation(combineLatest(signals)).start()
+                close?()
+                onComplete()
             }
-            let confirmationPresentation = operationOrigin.beginPresentation()
-            verifyAlert(for: context.window, header: strings().deleteGroupMessagesWarningTitle, information: info, ok: strings().deleteGroupMessagesBan, successHandler: { _ in
+
+            if state.banFromCommunity, !state.communityCreatorChatIds.isEmpty, let participantId = state.allPeers.first {
+                let userName: String = {
+                    for message in messages {
+                        if let peer = message.peers[participantId] {
+                            return peer.compactDisplayTitle
+                        }
+                        if message.author?.id == participantId, let author = message.author {
+                            return author.compactDisplayTitle
+                        }
+                    }
+                    return ""
+                }()
+                let chats: [(peer: EnginePeer, members: Int32?)] = state.communityCreatorChatIds.compactMap { id in
+                    guard let peer = state.communityChatPeers[id] else { return nil }
+                    return (peer, state.communityChatCounts[id])
+                }
+                let count = state.communityCreatorChatIds.count
+                let info = strings().deleteGroupMessagesCommunityBanWarningOther(count, userName)
+                let header = ModalAlertData.Header(id: "community_ban_warning") { initialSize, stableId, _ in
+                    let presentation = operationOrigin.beginPresentation()
+                    defer { presentation.end() }
+                    return CommunityBanWarningItem(initialSize, stableId: stableId, context: context, chats: chats)
+                }
+                let confirmationPresentation = operationOrigin.beginPresentation()
+                verifyAlert(for: context.window, header: strings().deleteGroupMessagesWarningTitle, information: info, ok: strings().deleteGroupMessagesBan, successHandler: { _ in
+                    commit()
+                }, onDeinit: {
+                    confirmationPresentation.end()
+                }, headerItem: header)
+            } else {
                 commit()
-            }, onDeinit: {
-                confirmationPresentation.end()
-            }, headerItem: header)
-        } else {
-            commit()
+            }
         }
         return .none
     }
@@ -1042,8 +1050,8 @@ private final class CommunityBanWarningItem: GeneralRowItem {
 
     override var accessibilityLabel: String? {
         let lines = zip(titles, subtitles).map { title, subtitle -> String in
-            let sub = subtitle.attributedString.string
-            return sub.isEmpty ? title.attributedString.string : title.attributedString.string + ", " + sub
+            let sub = TGUIKitAccessibility.spokenText(subtitle.attributedString)
+            return sub.isEmpty ? TGUIKitAccessibility.spokenText(title.attributedString) : TGUIKitAccessibility.spokenText(title.attributedString) + ", " + sub
         }
         return lines.isEmpty ? nil : lines.joined(separator: ". ")
     }
@@ -1066,7 +1074,7 @@ private final class CommunityBanWarningView: GeneralRowView {
         super.init(frame: frameRect)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

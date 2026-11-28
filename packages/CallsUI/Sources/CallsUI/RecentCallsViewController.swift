@@ -1,6 +1,7 @@
 import Cocoa
 import TGUIKit
 import TelegramCore
+import HiddenChats
 import DateUtils
 import Postbox
 import SwiftSignalKit
@@ -322,7 +323,7 @@ public final class RecentCallsView: View {
         addSubview(headerView)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -464,9 +465,14 @@ public class RecentCallsViewController<Context: AccountContextProtocol>: Telegra
             return callListViewForLocationAndType(locationAndType: .init(location: location, scope: .all), engine: context.engine) |> map { $0.0 }
         }
 
-        let transition:Signal<TableUpdateTransition, NoError> = combineLatest(queue: prepareQueue, signal, statePromise.get(), appearanceSignal) |> map { result, state, appearance in
+        let transition:Signal<TableUpdateTransition, NoError> = combineLatest(queue: prepareQueue, signal, statePromise.get(), appearanceSignal, HiddenChatsContext.context(for: context.account).visibility) |> map { result, state, appearance, hiddenChats in
             _ = callListView.swap(result)
-            let entries = makeEntries(from: result, state: state).map({AppearanceWrapperEntry(entry: $0, appearance: appearance)})
+            let entries = makeEntries(from: result, state: state).filter { entry in
+                if case let .calls(message, _, _, _) = entry {
+                    return hiddenChats.isVisible(message.id.peerId)
+                }
+                return true
+            }.map({AppearanceWrapperEntry(entry: $0, appearance: appearance)})
             return prepareTransition(left: previous.swap(entries), right: entries, initialSize: initialSize.modify{$0}, arguments: arguments, animated: !first.swap(false), scrollPosition: result.scrollPosition)
         } |> deliverOnMainQueue
 

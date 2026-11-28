@@ -7,7 +7,7 @@ func chatQuoteTextRange(in layoutString: NSAttributedString, text: String, offse
     var replacements: [(layout: NSRange, original: NSRange)] = []
     let originalString = NSMutableString()
     let layoutText = layoutString.string as NSString
-    layoutString.enumerateAttribute(TextInputAttributes.embedded, in: NSRange(location: 0, length: layoutString.length)) { value, range, _ in
+    layoutString.enumerateAttribute(TextInputAttributes.embedded, in: NSRange(location: 0, length: layoutString.length), options: [.longestEffectiveRangeNotRequired]) { value, range, _ in
         if let emoji = (value as? EmbeddedCustomEmojiAttributeValue)?.customEmojiAttribute?.emoji, !emoji.isEmpty {
             replacements.append((range, NSRange(location: originalString.length, length: (emoji as NSString).length)))
             originalString.append(emoji)

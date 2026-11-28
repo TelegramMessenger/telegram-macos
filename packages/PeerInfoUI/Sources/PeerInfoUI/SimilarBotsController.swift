@@ -40,7 +40,7 @@ private func _id_channel(_ id: PeerId) -> InputDataIdentifier {
 }
 private let _id_more = InputDataIdentifier("_id_more")
 
-private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
+private func entries(_ state: State, arguments: Arguments, profileTheme: GeneralRowItem.Theme?) -> [InputDataEntry] {
     var entries:[InputDataEntry] = []
     
     var sectionId:Int32 = 0
@@ -52,6 +52,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             let bot: TelegramUser
             let viewType: GeneralViewType
             let status: String
+            let profileTheme: GeneralRowItem.Theme?
         }
         var items: [Tuple] = []
         for (i, bot) in bots.bots.enumerated() {
@@ -68,14 +69,16 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
 
             let status = bot.subscriberCount == nil ? strings().presenceBot : strings().peerStatusUsersOther(subCount).replacingOccurrences(of: "\(subCount)", with: subCount.formattedWithSeparator)
 
-            items.append(.init(bot: bot, viewType: viewType, status: status))
+            items.append(.init(bot: bot, viewType: viewType, status: status, profileTheme: profileTheme))
         }
         
         for item in items {
             entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_channel(item.bot.id), equatable: .init(item), comparable: nil, item: { initialSize, stableId in
-                return ShortPeerRowItem(initialSize, peer: item.bot, account: arguments.context.account, context: arguments.context, status: item.status, inset: .init(), viewType: item.viewType, action: {
+                let titleStyle = ControlStyle(font: .medium(.title), foregroundColor: item.profileTheme?.textColor ?? theme.colors.text, highlightColor: .white)
+                let statusStyle = ControlStyle(font: .normal(.text), foregroundColor: item.profileTheme?.grayTextColor ?? theme.colors.grayText, highlightColor: .white)
+                return ShortPeerRowItem(initialSize, peer: item.bot, account: arguments.context.account, context: arguments.context, titleStyle: titleStyle, statusStyle: statusStyle, status: item.status, inset: .init(), viewType: item.viewType, action: {
                     arguments.openInfo(item.bot.id)
-                }, highlightVerified: true)
+                }, highlightVerified: true, customTheme: item.profileTheme)
             }))
         }
         
@@ -85,8 +88,8 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         let limit = arguments.context.appConfiguration.getGeneralValue("recommended_channels_limit_premium", orElse: 0)
         
         if !state.isPremium {
-            entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_more, equatable: .init(state.isPremium), comparable: nil, item: { initialSize, stableId in
-                return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: .singleItem, text: strings().channelSimilarPremium(Int(limit)), font: .normal(.text), insets: .init(), centerViewAlignment: true, linkCallback: { _ in
+            entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_more, equatable: .init(profileTheme), comparable: nil, item: { initialSize, stableId in
+                return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: .singleItem, text: strings().channelSimilarPremium(Int(limit)), font: .normal(.text), insets: .init(), centerViewAlignment: true, customTheme: profileTheme, linkCallback: { _ in
                     arguments.premium()
                 })
             }))
@@ -100,7 +103,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     return entries
 }
 
-public func SimilarBotsController(context: any AccountContextProtocol, peerId: PeerId, recommendedBots: RecommendedBots?, analyticsContext: AnalyticsContext? = nil) -> InputDataController {
+public func SimilarBotsController(context: any AccountContextProtocol, peerId: PeerId, recommendedBots: RecommendedBots?, profileTheme: Signal<GeneralRowItem.Theme?, NoError> = .single(nil), analyticsContext: AnalyticsContext? = nil) -> InputDataController {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
     let presentation = origin.beginPresentation()
     defer { presentation.end() }
@@ -144,8 +147,8 @@ public func SimilarBotsController(context: any AccountContextProtocol, peerId: P
         prem(with: PremiumBoardingController(context: context, source: .recommended_channels, analyticsContext: origin), for: context.window)
     })
 
-    let signal = statePromise.get() |> deliverOnPrepareQueue |> map { state in
-        return InputDataSignalValue(entries: entries(state, arguments: arguments))
+    let signal = combineLatest(queue: .mainQueue(), statePromise.get(), profileTheme) |> map { state, profileTheme in
+        return InputDataSignalValue(entries: entries(state, arguments: arguments, profileTheme: profileTheme))
     }
     
     let controller = InputDataController(dataSignal: signal, title: strings().peerMediaSimilarChannels)

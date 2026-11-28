@@ -157,7 +157,7 @@ class PassportInsertPasswordItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return descLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(descLayout.attributedString)
     }
 }
 
@@ -220,7 +220,7 @@ final class PassportInsertPasswordRowView : GeneralRowView, NSTextFieldDelegate 
         }, for: .Click)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -276,7 +276,7 @@ final class PassportInsertPasswordRowView : GeneralRowView, NSTextFieldDelegate 
         input.font = .normal(.title)
         input.sizeToFit()
         nextButton.set(font: .medium(.title), for: .Normal)
-        nextButton.set(color: .white, for: .Normal)
+        nextButton.set(color: theme.colors.underSelectedColor, for: .Normal)
         nextButton.set(background: theme.colors.accent, for: .Normal)
         nextButton.set(text: strings().secureIdInsertPasswordNext, for: .Normal)
         nextButton.layer?.cornerRadius = PassportInsertPasswordItem.fieldHeight / 2

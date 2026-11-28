@@ -2,6 +2,7 @@ import Cocoa
 import TelegramMediaUtils
 import Foundation
 import WebKit
+import LockdownMode
 import TGUIKit
 import TelegramCore
 import Postbox
@@ -56,7 +57,7 @@ public final class GameView : View {
         updateLocalizationAndTheme(theme: theme)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -87,7 +88,7 @@ private struct PageState : Equatable {
     public var peer: EnginePeer?
 }
 
-public class WebGameViewController: ModalViewController, WKUIDelegate, BrowserPage {
+public class WebGameViewController: ModalViewController, WKUIDelegate, WKNavigationDelegate, BrowserPage {
     
     private let statePromise = ValuePromise<PageState>(ignoreRepeated: true)
     private let stateValue = Atomic(value: PageState())
@@ -152,6 +153,7 @@ public class WebGameViewController: ModalViewController, WKUIDelegate, BrowserPa
     
     public override func viewDidLoad() {
         super.viewDidLoad()
+        self.webView.navigationDelegate = self
         loadMessageDisposable.set((context.account.postbox.messageAtId(messageId) |> deliverOnMainQueue).start(next: { [weak self] message in
             if let message = message, let game = message.anyMedia as? TelegramMediaGame {
                 self?.start(with: game, peer: message.inlinePeer, threadId: message.threadId)
@@ -212,6 +214,7 @@ public class WebGameViewController: ModalViewController, WKUIDelegate, BrowserPa
         "var TelegramWebviewProxy = new TelegramWebviewProxyProto();"
         
         let configuration = WKWebViewConfiguration()
+        LockdownMode.applyWebLockdown(to: configuration)
         
         if FastSettings.debugWebApp {
             configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
@@ -237,6 +240,9 @@ public class WebGameViewController: ModalViewController, WKUIDelegate, BrowserPa
     }
     
     private func handleScriptMessage(_ message: WKScriptMessage) {
+        guard LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never else {
+            return
+        }
         guard let body = message.body as? [String: Any] else {
             return
         }
@@ -259,6 +265,25 @@ public class WebGameViewController: ModalViewController, WKUIDelegate, BrowserPa
             self.game_loaded("")
         default:
             break
+        }
+    }
+
+    public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if LockdownMode.effectiveRule(for: .miniApps, scope: .extended) == .never {
+            decisionHandler(.cancel)
+            if navigationAction.targetFrame?.isMainFrame != false, let window = self.window {
+                showModalText(for: window, text: "Mini apps and games are blocked by your Lockdown Mode settings.") //TODOLANG
+            }
+        } else if LockdownMode.effectiveRule(for: .links, scope: .extended) != .allow, navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url {
+            guard let window = self.window else {
+                decisionHandler(.cancel)
+                return
+            }
+            confirmLockdownCategory(for: window, category: .links, scope: .extended, title: "Open Link?", information: url.absoluteString, action: "Open Link", blockedInformation: "Links are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+                decisionHandler(confirmed && LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never ? .allow : .cancel)
+            }
+        } else {
+            decisionHandler(.allow)
         }
     }
 

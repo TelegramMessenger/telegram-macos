@@ -257,7 +257,7 @@ public class ChatInvoiceView : ChatRowView {
                 self.layer?.cornerRadius = frameRect.height / 2
             }
             
-            required init?(coder: NSCoder) {
+            required convenience init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
             }
             
@@ -313,7 +313,7 @@ public class ChatInvoiceView : ChatRowView {
             return buttonPath
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -387,7 +387,7 @@ public class ChatInvoiceView : ChatRowView {
         return [textView]
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

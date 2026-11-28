@@ -113,7 +113,7 @@ private final class Auth_CodeEntryHeaderView : View {
         return self.desc.frame.maxY
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -386,7 +386,7 @@ public final class Auth_CodeEntryView: View {
         return control.firstResponder()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

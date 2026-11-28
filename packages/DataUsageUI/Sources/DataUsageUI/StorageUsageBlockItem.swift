@@ -2,6 +2,7 @@ import Foundation
 import Cocoa
 import TGUIKit
 import GeneralRows
+import Localization
 
 protocol StorageUsageBlockControlling: ViewController {
     var mediaView: View { get }
@@ -67,7 +68,11 @@ class StorageUsageBlockItem: GeneralRowItem {
     }
 
     override var accessibilityIsSpacer: Bool {
-        return true
+        return !isMediaVisible
+    }
+
+    override var accessibilityLabel: String? {
+        return isMediaVisible ? strings().voiceOverStorageUsageChatsAndMedia : nil
     }
 
     override var height: CGFloat {
@@ -96,12 +101,20 @@ private final class StorageUsageBlockItemView : TableRowView {
     }
 
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     override var backdorColor: NSColor {
         return .clear
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled, let item = item as? StorageUsageBlockItem, item.isMediaVisible, item.controller.isLoaded(), let container = item.controller.mediaView as? StorageUsageMediaContainerView else {
+            return super.accessibilityChildren()
+        }
+        container.accessibilityHost = isAccessibilityElement() ? accessibilityStandIn : self
+        return [container]
     }
 
     private func updateOrigin() {

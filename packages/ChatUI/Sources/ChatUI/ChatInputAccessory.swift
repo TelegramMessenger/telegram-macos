@@ -21,6 +21,15 @@ import PremiumUI
 
 
 public class ChatInputAccessory: View {
+    private var chatTheme: TelegramPresentationTheme?
+    private var theme: TelegramPresentationTheme {
+        return chatInputResolvedTheme(chatTheme)
+    }
+
+    public override func updateLocalizationAndTheme(theme: PresentationTheme) {
+        self.chatTheme = theme as? TelegramPresentationTheme
+        super.updateLocalizationAndTheme(theme: theme)
+    }
 
 
     public let nodeReady = Promise<Bool>()
@@ -78,7 +87,7 @@ public class ChatInputAccessory: View {
 
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

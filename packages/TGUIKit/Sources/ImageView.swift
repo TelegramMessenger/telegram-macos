@@ -98,9 +98,18 @@ open class ImageView: NSView {
     
     
     public var isAccessibilityDecorative: Bool = false
+    private var explicitAccessibilityLabel: String?
+
+    open override func setAccessibilityLabel(_ accessibilityLabel: String?) {
+        explicitAccessibilityLabel = accessibilityLabel
+    }
+
+    open override func accessibilityLabel() -> String? {
+        return explicitAccessibilityLabel
+    }
 
     open override func isAccessibilityElement() -> Bool {
-        guard TGUIKitAccessibility.isEnabled, !isHidden, !isAccessibilityDecorative, let label = super.accessibilityLabel() else {
+        guard TGUIKitAccessibility.isEnabled, !TGUIKitAccessibility.isVisuallyHidden(self), !isAccessibilityDecorative, let label = explicitAccessibilityLabel else {
             return false
         }
         return !label.isEmpty
@@ -110,7 +119,7 @@ open class ImageView: NSView {
         return isAccessibilityElement() ? .image : super.accessibilityRole()
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

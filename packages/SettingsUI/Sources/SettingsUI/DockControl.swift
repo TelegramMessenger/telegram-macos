@@ -26,7 +26,7 @@ public extension TelegramApplicationIcons.Icon {
         if self.file.fileName == TelegramApplicationIcons.Icon.defaultIconName {
             return nil
         } else {
-            return context.account.postbox.mediaBox.resourcePath(self.file.resource)
+            return context.account.postbox.mediaBox.resourceStoragePath(self.file.resource)
         }
     }
     
@@ -102,7 +102,7 @@ public final class DockControl {
             if let icon = icons.icons.first(where: { $0.file.fileName == selected }) {
                 let resource = self.engine.account.postbox.mediaBox.resourceData(icon.file.resource) |> filter { $0.complete } |> take(1) |> deliverOnMainQueue
                 self.applyResource.set(resource.start(next: { resource in
-                    Dock.setCustomAppIcon(path: resource.path)
+                    Dock.setCustomAppIcon(path: resource.storagePath)
                 }))
             }
         }))

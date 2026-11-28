@@ -2,10 +2,21 @@ import Foundation
 import SwiftSignalKit
 import TGUIKit
 import TelegramCore
-import CodeSyntax
+import TelegramMediaUtils
 import Postbox
+import LockdownMode
 
 func installMessagePermissionsHooks() {
+    LockdownChatNavigationHooks.isOpen = { context, peerId in
+        var isOpen = false
+        context.bindings.rootNavigation().enumerateControllers { controller, _ in
+            if let controller = controller as? ChatController, controller.chatLocation.peerId == peerId {
+                isOpen = true
+            }
+            return isOpen
+        }
+        return isOpen
+    }
     installMessagePermissionHooks(.init(canSendMessage: { peer, isThreadMode, threadData in
         return peer.canSendMessage(isThreadMode, threadData: threadData)
     }))
@@ -27,10 +38,8 @@ func installDateSelectorUIHooks() {
 
 func installInstantPageUIHooks() {
     installInstantPageHooks(.init(highlightCode: { code, language, isDark, textColor, textFont, italicFont, mediumFont, themeKeys in
-        guard let theme = SyntaxterTheme(dark: isDark, textColor: textColor, textFont: textFont, italicFont: italicFont, mediumFont: mediumFont, themeKeys: themeKeys) else {
-            return nil
-        }
-        return CodeSyntax.syntax(code: code, language: language, theme: theme)
+        let theme = SyntaxterTheme(dark: isDark, textColor: textColor, textFont: textFont, italicFont: italicFont, mediumFont: mediumFont, themeKeys: themeKeys)
+        return CodeSyntax.cachedSyntax(code: code, language: language, theme: theme)
     }, makeAudioItem: { frame, media in
         return InstantPageAudioItem(frame: frame, media: media)
     }, openPeer: { context, peerId, openChat, messageId, action in
@@ -38,7 +47,9 @@ func installInstantPageUIHooks() {
             return
         }
         if openChat {
-            context.bindings.rootNavigation().push(ChatController(context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: messageId), initialAction: action))
+            confirmLockdownChat(context: context, peerId: peerId) {
+                context.bindings.rootNavigation().push(ChatController(context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: messageId), initialAction: action))
+            }
         } else {
             PeerInfoController.push(navigation: context.bindings.rootNavigation(), context: context, peerId: peerId)
         }
@@ -55,7 +66,7 @@ func installInstantPageUIHooks() {
         })
         switch result {
         case let .external(externalUrl, _):
-            if let webpageId = webpageId {
+            if let webpageId = webpageId, LockdownMode.effectiveRule(for: .links) == .allow {
                 var anchor: String?
                 if let anchorRange = externalUrl.range(of: "#") {
                     anchor = String(externalUrl[anchorRange.upperBound...])

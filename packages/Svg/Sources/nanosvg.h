@@ -447,6 +447,7 @@ typedef struct NSVGparser
     int attrHead;
     float* pts;
     int npts;
+    int allocationFailed;
     int cpts;
     NSVGpath* plist;
     NSVGimage* image;
@@ -700,10 +701,13 @@ static void nsvg__resetPath(NSVGparser* p)
 
 static void nsvg__addPoint(NSVGparser* p, float x, float y)
 {
+    if (p->allocationFailed) return;
     if (p->npts+1 > p->cpts) {
-        p->cpts = p->cpts ? p->cpts*2 : 8;
-        p->pts = (float*)realloc(p->pts, p->cpts*2*sizeof(float));
-        if (!p->pts) return;
+        int capacity = p->cpts ? p->cpts*2 : 8;
+        float *points = (float*)realloc(p->pts, capacity*2*sizeof(float));
+        if (!points) { p->allocationFailed = 1; return; }
+        p->cpts = capacity;
+        p->pts = points;
     }
     p->pts[p->npts*2+0] = x;
     p->pts[p->npts*2+1] = y;
@@ -1034,7 +1038,7 @@ static void nsvg__addPath(NSVGparser* p, char closed)
     float* curve;
     int i;
     
-    if (p->npts < 4)
+    if (p->allocationFailed || p->npts < 4 || (p->npts - 1) % 3 != 0)
         return;
     
     /*if (closed)
@@ -2637,9 +2641,10 @@ static void nsvg__parseGradientStop(NSVGparser* p, const char** attr)
     grad = p->gradients;
     if (grad == NULL) return;
     
+    NSVGgradientStop *stops = (NSVGgradientStop*)realloc(grad->stops, sizeof(NSVGgradientStop)*(grad->nstops + 1));
+    if (stops == NULL) return;
+    grad->stops = stops;
     grad->nstops++;
-    grad->stops = (NSVGgradientStop*)realloc(grad->stops, sizeof(NSVGgradientStop)*grad->nstops);
-    if (grad->stops == NULL) return;
     
     // Insert
     idx = grad->nstops-1;

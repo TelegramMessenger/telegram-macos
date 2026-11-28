@@ -92,7 +92,7 @@ public final class WalletInfoParagraphRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        if let title = titleLayout?.attributedString.string, !title.isEmpty {
+        if let title = titleLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), !title.isEmpty {
             return title
         }
         let text = accessibilityText
@@ -100,7 +100,7 @@ public final class WalletInfoParagraphRowItem: GeneralRowItem {
     }
 
     public override var accessibilityValue: String? {
-        guard let title = titleLayout?.attributedString.string, !title.isEmpty else {
+        guard let title = titleLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), !title.isEmpty else {
             return nil
         }
         let text = accessibilityText
@@ -140,7 +140,7 @@ private final class WalletInfoParagraphRowView: TableRowView {
         addSubview(textIconView)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

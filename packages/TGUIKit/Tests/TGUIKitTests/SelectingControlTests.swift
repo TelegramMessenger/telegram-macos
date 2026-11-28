@@ -237,6 +237,20 @@ final class SelectingControlTests: XCTestCase {
         XCTAssertTrue(control.isSelected)
     }
 
+    func testAccessibilityPressHookWorksWithoutMouseInteraction() {
+        let (normal, selected) = icons()
+        let control = SelectingControl(unselectedImage: normal, selectedImage: selected)
+        XCTAssertFalse(control.userInteractionEnabled)
+        XCTAssertFalse(control.accessibilityPerformPress())
+        var pressed = 0
+        control.accessibilityPress = {
+            pressed += 1
+            return true
+        }
+        XCTAssertTrue(control.accessibilityPerformPress())
+        XCTAssertEqual(pressed, 1)
+    }
+
     func testRepeatedToggleDoesNotRetainRemovedLayers() {
         let (normal, selected) = icons()
         weak var removedLayer: CALayer?

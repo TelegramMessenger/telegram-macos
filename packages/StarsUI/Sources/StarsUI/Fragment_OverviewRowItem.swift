@@ -121,11 +121,19 @@ public final class Fragment_OverviewRowItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return info.attributedString.string
+        return TGUIKitAccessibility.spokenText(info.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        var parts: [String] = [amount.attributedString.string]
+        let total = formatCurrencyAmount(overview.amount, currency: currency.rawValue).prettyCurrencyNumber
+        let unit: String
+        switch currency {
+        case .ton:
+            unit = "TON"
+        case .xtr:
+            unit = strings().voiceOverCommonStars
+        }
+        var parts: [String] = ["\(total) \(unit)", "≈\(overview.usdAmount)"]
         if let stars = overview.stars {
             parts.append(strings().starListItemCountOther(Int(stars.amount.value)))
         }
@@ -166,9 +174,12 @@ private final class OverviewRowView : GeneralContainableRowView {
         
         infoView.userInteractionEnabled = false
         infoView.isSelectable = false
+
+        amountView.isAccessibilityDecorative = true
+        infoView.isAccessibilityDecorative = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -204,6 +215,7 @@ private final class OverviewRowView : GeneralContainableRowView {
                 current = view
             } else {
                 current = InteractiveTextView(frame: starsAmount.layoutSize.bounds)
+                current.isAccessibilityDecorative = true
                 self.starsAmount = current
                 addSubview(current)
             }

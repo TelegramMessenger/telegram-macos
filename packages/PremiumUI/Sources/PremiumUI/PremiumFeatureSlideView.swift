@@ -75,11 +75,15 @@ public final class PremiumFeatureSlideView : View, SlideViewProtocol {
 
     private let presentation: TelegramPresentationTheme
 
+    public override func accessibilityChildren() -> [Any]? {
+        return NSAccessibility.unignoredChildren(from: [content, bottom])
+    }
+
     public init(frame frameRect: NSRect, presentation: TelegramPresentationTheme) {
         self.presentation = presentation
         super.init(frame: frameRect)
-        bottom.addSubview(descView)
         bottom.addSubview(nameView)
+        bottom.addSubview(descView)
         
         descView.userInteractionEnabled = false
         descView.isSelectable = false
@@ -92,7 +96,7 @@ public final class PremiumFeatureSlideView : View, SlideViewProtocol {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

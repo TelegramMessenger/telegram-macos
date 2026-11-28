@@ -81,7 +81,7 @@ private final class RowItem : GeneralRowItem {
             showModal(with: Star_AppExamples(context: context), for: context.window)
         }
         
-        options.append(.init(image: TelegramThemeHooks.shared.image(.iconStarInfoBot).precomposed(theme.colors.text), header: .init(.initialize(string: strings().starsPromoOption2Title, color: theme.colors.text, font: .medium(.text))), text: option2InfoLayout, width: initialSize.width - 40))
+        options.append(.init(image: TelegramThemeHooks.shared.image(.iconStarInfoBot).precomposed(theme.colors.text), header: .init(.initialize(string: strings().starsPromoOption2Title, color: theme.colors.text, font: .medium(.text))), text: option2InfoLayout, width: initialSize.width - 40, interactiveText: true))
 
         
         options.append(.init(image: TelegramThemeHooks.shared.image(.iconStarInfoLock).precomposed(theme.colors.text), header: .init(.initialize(string:  strings().starsPromoOption3Title, color: theme.colors.text, font: .medium(.text))), text: .init(.initialize(string: strings().starsPromoOption3Info, color: theme.colors.grayText, font: .normal(.text))), width: initialSize.width - 40))
@@ -132,7 +132,7 @@ private final class RowView: GeneralContainableRowView {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

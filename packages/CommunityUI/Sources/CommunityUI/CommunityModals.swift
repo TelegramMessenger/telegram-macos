@@ -54,11 +54,11 @@ public final class CommunityModalHeaderItem: GeneralRowItem {
     public override func viewClass() -> AnyClass { return CommunityModalHeaderView.self }
 
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return subtitleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(subtitleLayout.attributedString)
     }
 }
 
@@ -77,7 +77,7 @@ public final class CommunityModalHeaderView: GeneralRowView {
         addSubview(titleView)
         addSubview(subtitleView)
     }
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     public override var backdorColor: NSColor { return .clear }
 

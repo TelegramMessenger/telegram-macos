@@ -51,6 +51,7 @@ public enum AnalyticsCoverage {
         "EditVideoToolsController": .mediaEditorVideoTools,
         "ValuesSelectorModalController": .appValuePicker,
         "VideoRecorderModalController": .chatVideoMessageRecorder,
+        "NewsController": .news,
         "ColdStartPasslockController": .passcodeLock,
         "PasscodeLockController": .passcodeLock,
         "PasscodeSettingsViewController": .settingsPrivacyPasscode,

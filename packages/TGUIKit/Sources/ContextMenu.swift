@@ -10,7 +10,7 @@ public class ContextSeparatorItem : ContextMenuItem {
         return true
     }
     
-    required public init(coder decoder: NSCoder) {
+    required public convenience init(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -132,7 +132,7 @@ open class ContextMenuItem : NSMenuItem {
         }
     }
     
-    required public init(coder decoder: NSCoder) {
+    required public convenience init(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -166,6 +166,7 @@ public final class ContextMenu : NSMenu, NSMenuDelegate {
     }
     
     public var topWindow: Window?
+    public var sideWindow: Window?
     public var closeOutside: Bool = true
     
     public var name: String = ""
@@ -184,7 +185,7 @@ public final class ContextMenu : NSMenu, NSMenuDelegate {
         }
     }
     
-    required init(coder: NSCoder) {
+    required convenience init(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

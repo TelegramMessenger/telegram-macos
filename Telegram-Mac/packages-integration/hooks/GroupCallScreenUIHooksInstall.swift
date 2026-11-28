@@ -22,10 +22,19 @@ func installGroupCallScreenUIHooks() {
         return sharedContext.concrete.getCrossAccountGroupCall()
     }, updateCurrentGroupCallValue: { sharedContext, value in
         sharedContext.concrete.updateCurrentGroupCallValue(value)
+        observeAIAssistantGroupCall(value)
     }, showGroupCall: { sharedContext, context in
         sharedContext.concrete.showGroupCall(with: context)
     }, pushPeerInfo: { navigation, context, peerId in
         PeerInfoController.push(navigation: navigation, context: context.concrete, peerId: peerId)
+    }, isExternalChatOpen: { context in
+        var isOpen = false
+        appDelegate?.enumerateExternalChatContexts { external in
+            if external === context.concrete {
+                isOpen = true
+            }
+        }
+        return isOpen
     }, showReactionsWindow: { context, peerId, react, onClose, presentation, name, parentWindow, view in
         let w = ReactionsWindowController(context.concrete, peerId: peerId, selectedItems: [], react: react, onClose: onClose, presentation: presentation, name: name, moveTop: true, parentWindow: parentWindow)
         w.show(view)

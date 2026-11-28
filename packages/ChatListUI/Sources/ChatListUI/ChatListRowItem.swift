@@ -25,6 +25,7 @@ import ChatHistoryModel
 import ChatModeTypes
 import InlineStickerLayer
 import AppAnalytics
+import HiddenChats
 
 
 public class ChatListTags {
@@ -59,6 +60,14 @@ public struct ChatListTag {
     public var size: NSSize {
         return NSMakeSize(text.layoutSize.width + 4, text.layoutSize.height + 4)
     }
+}
+
+private func chatListTagColors(_ accent: NSColor) -> (foreground: NSColor, background: NSColor) {
+    let palette = theme.colors
+    if palette.parent.isMonochrome {
+        return (palette.text, palette.grayForeground)
+    }
+    return (accent, accent.withAlphaComponent(0.1))
 }
 
 public enum ChatListPinnedType {
@@ -248,6 +257,7 @@ public class ChatListRowItem: TableRowItem {
     public let reactionsCount: Int32?
     public let pollVotesCount: Int32?
     public let hasGramBadge: Bool
+    public let hasAssistantReply: Bool
 
     public var showsMentionSlot: Bool {
         return mentionsCount != nil || hasGramBadge
@@ -314,7 +324,6 @@ public class ChatListRowItem: TableRowItem {
     }
     
     
-    var sidebarSelection: Bool?
     var isForumSidebarRow = false
     var usesCompactLayout: Bool { context.layout == .minimisize && !isForumSidebarRow }
 
@@ -332,7 +341,7 @@ public class ChatListRowItem: TableRowItem {
     }
     
     public var hasRevealState: Bool {
-        return sidebarSelection == nil && (canArchive || (groupId != .root && !isCollapsed))
+        return canArchive || (groupId != .root && !isCollapsed)
     }
     
     public var canArchive: Bool {
@@ -511,6 +520,7 @@ public class ChatListRowItem: TableRowItem {
         self.reactionsCount = nil
         self.pollVotesCount = nil
         self.hasGramBadge = false
+        self.hasAssistantReply = false
         self.selectedForum = nil
         self.story = nil
         self.displayAsTopics = false
@@ -560,7 +570,7 @@ public class ChatListRowItem: TableRowItem {
                 
         let titleText:NSMutableAttributedString = NSMutableAttributedString()
         let _ = titleText.append(string: strings().chatListArchivedChats, color: theme.chatList.textColor, font: .medium(.title))
-        titleText.setSelected(color: theme.colors.underSelectedColor ,range: titleText.range)
+        titleText.setSelected(color: theme.colors.listSelectionText ,range: titleText.range)
         
         self.displayLayout = TextViewLayout(titleText, maximumNumberOfLines: 1)
         self.displaySelectedUsesMayItemsFalse = true
@@ -574,8 +584,8 @@ public class ChatListRowItem: TableRowItem {
             let date:NSMutableAttributedString = NSMutableAttributedString()
             var time:TimeInterval = TimeInterval(message.timestamp)
             time -= context.timeDifference
-            let range = date.append(string: DateUtils.string(forMessageListDate: Int32(time)), color: theme.colors.grayText, font: .normal(.short))
-            date.setSelected(color: theme.colors.underSelectedColor,range: range)
+            let range = date.append(string: DateUtils.string(forMessageListDate: Int32(clamping: Int64(time))), color: theme.colors.grayText, font: .normal(.short))
+            date.setSelected(color: theme.colors.listSelectionGrayText,range: range)
 
             self.dateLayout = TextViewLayout(date, mayItems: false)
             self.dateLayout?.measure(width: .greatestFiniteMagnitude)
@@ -603,7 +613,7 @@ public class ChatListRowItem: TableRowItem {
         
         if mutedCount > 0  {
             badgeText = "\(mutedCount)"
-            badgeNode = BadgeNode(.initialize(string: "\(mutedCount)", color: theme.chatList.badgeTextColor, font: .medium(.small)), theme.chatList.badgeMutedBackgroundColor)
+            badgeNode = BadgeNode(.initialize(string: "\(mutedCount)", color: theme.chatList.badgeMutedTextColor, font: .medium(.small)), theme.chatList.badgeMutedBackgroundColor)
 
         }
         
@@ -635,7 +645,7 @@ public class ChatListRowItem: TableRowItem {
             messageText = .initialize(string: strings().chatListArchiveStoryCountOther(storyState.items.count), color: theme.chatList.grayTextColor, font: .normal(.text))
         }
         
-        if let messageText = messageText.trimmed.mutableCopy() as? NSMutableAttributedString, !messageText.string
+        if let messageText = messageText.previewPrefix(lines: 2).trimmed.mutableCopy() as? NSMutableAttributedString, !messageText.string
             .isEmpty {
             self.messageLayout = .init(messageText, maximumNumberOfLines: 2)
             self.messageSelectedMaxLines = 2
@@ -744,7 +754,7 @@ public class ChatListRowItem: TableRowItem {
     public let monoforumMessagesSelected: TextViewLayout?
 
 
-    public init(_ initialSize:NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, mode: Mode, messages: [Message], index: ChatListIndex? = nil, readState:EnginePeerReadCounters? = nil, draft:EngineChatList.Draft? = nil, pinnedType:ChatListPinnedType = .none, renderedPeer:EngineRenderedPeer, peerPresence: EnginePeer.Presence? = nil, forumTopicData: EngineChatList.ForumTopicData? = nil, forumTopicItems:[EngineChatList.ForumTopicData] = [], activities: [PeerListState.InputActivities.Activity] = [], highlightText: String? = nil, associatedGroupId: EngineChatList.Group = .root, isMuted:Bool = false, hasFailed: Bool = false, hasUnreadMentions: Bool = false, hasUnreadReactions: Bool = false, hasUnreadVotes: Bool = false, showBadge: Bool = true, filter: ChatListFilter = .allChats, hideStatus: ItemHideStatus? = nil, titleMode: TitleMode = .normal, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false, getHideProgress:(()->CGFloat?)? = nil, selectedForum: PeerId? = nil, autoremoveTimeout: Int32? = nil, story: EngineChatList.StoryStats? = nil, openStory: @escaping(StoryInitialIndex?, Bool, Bool)->Void = { _, _, _ in }, storyState: EngineStorySubscriptions? = nil, isContact: Bool = false, displayAsTopics: Bool = false, folders: FilterData? = nil, communityCategories: [PeerId: ChatListFilterPeerCategories] = [:], canPreviewChat: Bool = false, titleOverride: String? = nil, savedMessagesParentPeerId: PeerId? = nil) {
+    public init(_ initialSize:NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, mode: Mode, messages: [Message], index: ChatListIndex? = nil, readState:EnginePeerReadCounters? = nil, draft:EngineChatList.Draft? = nil, pinnedType:ChatListPinnedType = .none, renderedPeer:EngineRenderedPeer, peerPresence: EnginePeer.Presence? = nil, forumTopicData: EngineChatList.ForumTopicData? = nil, forumTopicItems:[EngineChatList.ForumTopicData] = [], activities: [PeerListState.InputActivities.Activity] = [], highlightText: String? = nil, associatedGroupId: EngineChatList.Group = .root, isMuted:Bool = false, hasFailed: Bool = false, hasUnreadMentions: Bool = false, hasUnreadReactions: Bool = false, hasUnreadVotes: Bool = false, hasAssistantReply: Bool = false, showBadge: Bool = true, filter: ChatListFilter = .allChats, hideStatus: ItemHideStatus? = nil, titleMode: TitleMode = .normal, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false, getHideProgress:(()->CGFloat?)? = nil, selectedForum: PeerId? = nil, autoremoveTimeout: Int32? = nil, story: EngineChatList.StoryStats? = nil, openStory: @escaping(StoryInitialIndex?, Bool, Bool)->Void = { _, _, _ in }, storyState: EngineStorySubscriptions? = nil, isContact: Bool = false, displayAsTopics: Bool = false, folders: FilterData? = nil, communityCategories: [PeerId: ChatListFilterPeerCategories] = [:], canPreviewChat: Bool = false, titleOverride: String? = nil, savedMessagesParentPeerId: PeerId? = nil) {
         self.savedMessagesParentPeerId = savedMessagesParentPeerId
         let relativeDateReferenceTimestamp = Date().timeIntervalSince1970
         
@@ -770,7 +780,7 @@ public class ChatListRowItem: TableRowItem {
         
         if let peerPresence = peerPresence?._asPresence(), context.peerId != renderedPeer.peerId, renderedPeer.peerId != servicePeerId {
             let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
-            let relative = relativeUserPresenceStatus(peerPresence, timeDifference: context.timeDifference, relativeTo: Int32(timestamp))
+            let relative = relativeUserPresenceStatus(peerPresence, timeDifference: context.timeDifference, relativeTo: Int32(clamping: Int64(timestamp)))
             switch relative {
             case .online:
                 self.isOnline = true
@@ -821,6 +831,7 @@ public class ChatListRowItem: TableRowItem {
         self.canPreviewChat = canPreviewChat
         
         
+        self.hasAssistantReply = hasAssistantReply
         self.hasGramBadge = chatListHasUnreadIncomingGramTransfer(messages, readState: readState, accountPeerId: context.peerId)
 
         if let peer, let botInfo = peer.botInfo, botInfo.flags.contains(.hasWebApp), readState == nil || readState?.count == 0, !hasGramBadge, splitState != .minimisize {
@@ -866,8 +877,9 @@ public class ChatListRowItem: TableRowItem {
                 }
                 if let color = color {
                     
+                    let colors = chatListTagColors(color)
                     let attr = NSMutableAttributedString()
-                    attr.append(string: tab.title.uppercased(), color: color, font: .bold(10))
+                    attr.append(string: tab.title.uppercased(), color: colors.foreground, font: .bold(10))
                     InlineStickerItem.apply(to: attr, associatedMedia: [:], entities: tab.entities, isPremium: context.isPremium, playPolicy: tab.enableAnimations ? nil : .framesCount(1))
 
                     
@@ -882,7 +894,7 @@ public class ChatListRowItem: TableRowItem {
                     let textSelected = TextViewLayout(attrSelected)
                     textSelected.measure(width: .greatestFiniteMagnitude)
 
-                    tags.append(.init(text: text, selected: textSelected, color: color.withAlphaComponent(0.1), selectedColor: theme.colors.underSelectedColor))
+                    tags.append(.init(text: text, selected: textSelected, color: colors.background, selectedColor: theme.colors.underSelectedColor))
                 }
             }
             if !tags.isEmpty {
@@ -941,7 +953,7 @@ public class ChatListRowItem: TableRowItem {
             let _ = titleText.append(string: data.info.title, color: theme.chatList.textColor, font: .medium(.title))
             isTopic = true
         }
-        titleText.setSelected(color: theme.colors.underSelectedColor ,range: titleText.range)
+        titleText.setSelected(color: theme.colors.listSelectionText ,range: titleText.range)
         
         self.displayLayout = TextViewLayout(titleText, maximumNumberOfLines: 1)
         self.displaySelectedUsesMayItemsFalse = false
@@ -960,7 +972,7 @@ public class ChatListRowItem: TableRowItem {
             case .proxy:
                 range = sponsored.append(string: strings().chatListSponsoredChannel, color: theme.colors.grayText, font: .normal(.short))
             }
-            sponsored.setSelected(color: theme.colors.underSelectedColor, range: range)
+            sponsored.setSelected(color: theme.colors.listSelectionGrayText, range: range)
 
             self.dateLayout = TextViewLayout(sponsored, mayItems: false)
             self.dateLayout?.measure(width: .greatestFiniteMagnitude)
@@ -969,8 +981,8 @@ public class ChatListRowItem: TableRowItem {
             let date:NSMutableAttributedString = NSMutableAttributedString()
             var time:TimeInterval = TimeInterval(message.timestamp)
             time -= context.timeDifference
-            let range = date.append(string: DateUtils.string(forMessageListDate: Int32(time)), color: theme.colors.grayText, font: .normal(.short))
-            date.setSelected(color: theme.colors.underSelectedColor, range: range)
+            let range = date.append(string: DateUtils.string(forMessageListDate: Int32(clamping: Int64(time))), color: theme.colors.grayText, font: .normal(.short))
+            date.setSelected(color: theme.colors.listSelectionGrayText, range: range)
 
             self.dateLayout = TextViewLayout(date, mayItems: false)
             self.dateLayout?.measure(width: .greatestFiniteMagnitude)
@@ -1012,7 +1024,7 @@ public class ChatListRowItem: TableRowItem {
                         if author.id != context.account.peerId, !isTopic {
                             attr.insert(.embeddedAvatar(.init(author)), at: 0)
                         }
-                        attr.setSelected(color: theme.colors.underSelectedColor, range: attr.range)
+                        attr.setSelected(color: theme.colors.listSelectionGrayText, range: attr.range)
 
                         if !attr.string.isEmpty {
                             self.chatNameLayout = .init(attr, maximumNumberOfLines: 1)
@@ -1032,6 +1044,10 @@ public class ChatListRowItem: TableRowItem {
                         var message = message
                         if increment {
                             message = message.withUpdatedId(.init(peerId: message.id.peerId, namespace: message.id.namespace, id: message.id.id + index))
+                        }
+                        if LockdownContentPolicy.restricts(message) {
+                            index += 1
+                            return
                         }
                         if let image = media as? TelegramMediaImage {
                             if let _ = largestImageRepresentation(image.representations) {
@@ -1133,15 +1149,17 @@ public class ChatListRowItem: TableRowItem {
         if showBadge, !chatListGramBadgeHidesUnreadCounter(hasGramBadge: hasGramBadge, unreadCount: readState?.count) {
             
             let isMuted = isMuted || (readState?.isMuted ?? false)
+            let badgeTextColor = isMuted ? theme.chatList.badgeMutedTextColor : theme.chatList.badgeTextColor
+            let badgeBackgroundColor = isMuted ? theme.chatList.badgeMutedBackgroundColor : theme.chatList.badgeBackgroundColor
             
             if let unreadCount = readState?.count, unreadCount > 0, mentionsCount == nil || (unreadCount > 1 || mentionsCount! != unreadCount)  {
 
                 badgeText = "\(unreadCount)"
-                badgeNode = BadgeNode(.initialize(string: "\(unreadCount)", color: theme.chatList.badgeTextColor, font: .medium(.small)), isMuted ? theme.chatList.badgeMutedBackgroundColor : theme.chatList.badgeBackgroundColor)
+                badgeNode = BadgeNode(.initialize(string: "\(unreadCount)", color: badgeTextColor, font: .medium(.small)), badgeBackgroundColor)
 
             } else if isUnreadMarked && mentionsCount == nil {
                 badgeText = " "
-                badgeNode = BadgeNode(.initialize(string: " ", color: theme.chatList.badgeTextColor, font: .medium(.small)), isMuted ? theme.chatList.badgeMutedBackgroundColor : theme.chatList.badgeBackgroundColor)
+                badgeNode = BadgeNode(.initialize(string: " ", color: badgeTextColor, font: .medium(.small)), badgeBackgroundColor)
 
             }
         }
@@ -1165,7 +1183,7 @@ public class ChatListRowItem: TableRowItem {
                     if let message = message {
                         let attr = NSMutableAttributedString()
                         _ = attr.append(string: message, color: theme.colors.grayText, font: .normal(.text))
-                        attr.setSelected(color: theme.colors.underSelectedColor, range: attr.range)
+                        attr.setSelected(color: theme.colors.listSelectionGrayText, range: attr.range)
                         messageText = attr
                     }
                 default:
@@ -1177,7 +1195,7 @@ public class ChatListRowItem: TableRowItem {
                     textCutout = TextViewCutout(topLeft: CGSize(width: textLeftCutout, height: 14))
                 }
             }
-            if let messageText = messageText?.trimmed, !messageText.string.isEmpty {
+            if let messageText = messageText?.previewPrefix(lines: 2).trimmed, !messageText.string.isEmpty {
                 self.messageLayout = .init(messageText, maximumNumberOfLines: chatNameLayout != nil || tags != nil ? 1 : 2, cutout: textCutout)
                 
                 self.messageSelectedMaxLines = chatNameLayout != nil || tags != nil ? 1 : 2
@@ -1326,6 +1344,9 @@ public class ChatListRowItem: TableRowItem {
         if let _ = pollVotesCount {
             w += 24
         }
+        if hasAssistantReply {
+            w += 24
+        }
         w += (leftInset - 20)
         
         if let topicsLayout = forumTopicNameLayout, let _ = tags {
@@ -1349,6 +1370,9 @@ public class ChatListRowItem: TableRowItem {
             w += 24
         }
         if let _ = reactionsCount {
+            w += 24
+        }
+        if hasAssistantReply {
             w += 24
         }
         if isPinned && badgeNode == nil {
@@ -1383,6 +1407,9 @@ public class ChatListRowItem: TableRowItem {
             w += 24
         }
         if let _ = reactionsCount {
+            w += 24
+        }
+        if hasAssistantReply {
             w += 24
         }
         if isPinned && badgeNode == nil {
@@ -1451,13 +1478,13 @@ public class ChatListRowItem: TableRowItem {
                 maxX += tags.tags[i].size.width + 3
                 if maxX + 20 > chatNameWidth - 20 {
                     if prevExtender?.index != i  {
-                        let color = theme.colors.grayIcon
-                        let text = TextViewLayout(.initialize(string: "+\(tags.tags.count - i)", color: color, font: .bold(10)))
+                        let colors = chatListTagColors(theme.colors.grayIcon)
+                        let text = TextViewLayout(.initialize(string: "+\(tags.tags.count - i)", color: colors.foreground, font: .bold(10)))
                         let selectedText = TextViewLayout(.initialize(string: "+\(tags.tags.count - i)", color: theme.colors.accentSelect, font: .bold(10)))
                         
                         text.measure(width: .greatestFiniteMagnitude)
                         selectedText.measure(width: .greatestFiniteMagnitude)
-                        let tag = ChatListTag(text: text, selected: selectedText, color: color.withAlphaComponent(0.1), selectedColor: theme.colors.underSelectedColor)
+                        let tag = ChatListTag(text: text, selected: selectedText, color: colors.background, selectedColor: theme.colors.underSelectedColor)
                         tags.extender = .init(tag: tag, index: i)
                     } else {
                         tags.extender = prevExtender
@@ -1559,9 +1586,12 @@ public class ChatListRowItem: TableRowItem {
         ChatListRowItem.toggleHideArchive(context: context)
     }
 
-    public static func accessibilityLabel(title: String?, unreadCount: Int32?) -> String? {
-        guard let title = title, !title.isEmpty else {
+    public static func accessibilityLabel(title: String?, trust: String? = nil, unreadCount: Int32?) -> String? {
+        guard var title = title, !title.isEmpty else {
             return nil
+        }
+        if let trust {
+            title += ", " + trust
         }
         if let count = unreadCount, count > 0 {
             return title + "\n" + strings().voiceOverChatUnreadMessagesOther(Int(count))
@@ -1591,12 +1621,12 @@ public class ChatListRowItem: TableRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return ChatListRowItem.accessibilityLabel(title: displayLayout?.attributedString.string, unreadCount: readState?.count)
+        return ChatListRowItem.accessibilityLabel(title: displayLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), trust: peer.flatMap { PremiumStatusControl.accessibilityTrustLabel($0) }, unreadCount: readState?.count)
     }
 
     public override var accessibilityValue: String? {
         let message = messages.first
-        return ChatListRowItem.accessibilityValue(isArchive: isGroup, hasMessage: message != nil, incoming: message?.flags.contains(.Incoming) ?? false, author: chatNameLayout?.attributedString.string, read: isRead, preview: messageLayout?.attributedString.string)
+        return ChatListRowItem.accessibilityValue(isArchive: isGroup, hasMessage: message != nil, incoming: message?.flags.contains(.Incoming) ?? false, author: chatNameLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), read: isRead, preview: messageLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText))
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -1926,7 +1956,19 @@ public class ChatListRowItem: TableRowItem {
             return .complete()
         }
         let screen = self.analyticsMenuScreen
+        let hiddenChats = HiddenChatsContext.context(for: context.account)
+        let visibility = hiddenChats.current
+        let hiddenPeerId: PeerId? = self.peerId.flatMap { visibility.privatePeerIds?.contains($0) == true ? $0 : nil }
         return chatListMenuItems(screen: screen) |> map { items in
+            var items = items
+            if let hiddenPeerId = hiddenPeerId {
+                items.insert(ContextMenuItem("Show in Main List", handler: { //TODOLANG
+                    _ = hiddenChats.unhide([hiddenPeerId]).start()
+                }, itemImage: MenuAnimation.menu_show.value), at: 0)
+                if items.count > 1 {
+                    items.insert(ContextSeparatorItem(), at: 1)
+                }
+            }
             if !items.isEmpty {
                 Analytics.shared.send(AnalyticsEvents.menuOpen(menu: .chatListItem, screen: screen, via: .rightClick))
             }
@@ -2096,9 +2138,8 @@ public class ChatListRowItem: TableRowItem {
                     } else {
                         isMuted = resolvedIsRemovedFromTotalUnreadCount(globalSettings: transaction.getGlobalNotificationSettings(), peer: peer, peerSettings: settings)
                     }
-                    let mentionCount = transaction.getMessageTagSummary(peerId: peerId, threadId: nil, tagMask: .unseenPersonalMessage, namespace: Namespaces.Message.Cloud, customTag: nil)?.count ?? 0
-                    let pendingMentionCount = transaction.getPendingMessageActionsSummary(peerId: peerId, type: .consumeUnseenPersonalMessage, namespace: Namespaces.Message.Cloud) ?? 0
-                    return (peer, SearchPeerFolderState(groupId: transaction.getPeerChatListIndex(peerId)?.0 ?? transaction.getPeerChatListInclusion(peerId).groupId, isMuted: isMuted, isUnread: readCounters.isUnread, isContact: transaction.isPeerContact(peerId: notificationPeerId), hasUnreadMention: mentionCount > pendingMentionCount, communityCategories: communityCategories))
+                    let mentionCount = transaction.getMessageCounterStats(MessageCounterKey(peerId: peerId, threadId: nil, kind: .mention))?.count ?? 0
+                    return (peer, SearchPeerFolderState(groupId: transaction.getPeerChatListIndex(peerId)?.0 ?? transaction.getPeerChatListInclusion(peerId).groupId, isMuted: isMuted, isUnread: readCounters.isUnread, isContact: transaction.isPeerContact(peerId: notificationPeerId), hasUnreadMention: mentionCount > 0, communityCategories: communityCategories))
                 }
             }
         } else {
@@ -2188,8 +2229,7 @@ public class ChatListRowItem: TableRowItem {
                             
                             _ = path.start(next: { resource in
                                 if let resource = resource {
-                                    let path = resourcePath(context.account.postbox, resource)
-                                    SoundEffectPlay.play(postbox: context.account.postbox, path: path)
+                                    SoundEffectPlay.play(postbox: context.account.postbox, resource: resource)
                                 }
                             })
                         }
@@ -2501,7 +2541,7 @@ public class ChatListRowItem: TableRowItem {
     
     public var ctxDisplayLayout:TextViewLayout? {
         if isActiveSelected {
-            if displaySelectedLayout == nil, let src = displayLayout?.attributedString {
+            if displaySelectedLayout == nil, let src = displayLayout?.attributedString, src.length > 0 {
                 let selected = src.mutableCopy() as! NSMutableAttributedString
                 if let color = selected.attribute(.selectedColor, at: 0, effectiveRange: nil) {
                     selected.addAttribute(NSAttributedString.Key.foregroundColor, value: color, range: selected.range)
@@ -2522,14 +2562,14 @@ public class ChatListRowItem: TableRowItem {
     }
     
     public var ctxOpenMiniApp: TextViewLayout? {
-        if isActiveSelected {
+        if invertsSelectedPills {
             return openMiniAppSelected
         }
         return openMiniApp
     }
     
     public var ctxMonoforumMessages: TextViewLayout? {
-        if isActiveSelected {
+        if invertsSelectedPills {
             return monoforumMessagesSelected
         }
         return monoforumMessages
@@ -2537,6 +2577,10 @@ public class ChatListRowItem: TableRowItem {
     
     public var isActiveSelected: Bool {
         return isSelected && context.layout != .single && !(isForum && !isTopic)
+    }
+
+    public var invertsSelectedPills: Bool {
+        return isActiveSelected && !theme.colors.hasSubtleListSelection
     }
     
     public var isReplyToStory: Bool {
@@ -2571,7 +2615,7 @@ public class ChatListRowItem: TableRowItem {
         if isActiveSelected {
             if forumTopicNameSelectedLayout == nil, let src = forumTopicNameLayout?.attributedString {
                 let selectedText = src.mutableCopy() as! NSMutableAttributedString
-                selectedText.addAttribute(NSAttributedString.Key.foregroundColor, value: theme.colors.underSelectedColor, range: selectedText.range)
+                selectedText.addAttribute(NSAttributedString.Key.foregroundColor, value: theme.colors.listSelectionGrayText, range: selectedText.range)
                 forumTopicNameSelectedLayout = .init(selectedText, maximumNumberOfLines: 1)
             }
             if let width = forumTopicNameSelectedPendingWidth {
@@ -2769,7 +2813,9 @@ public class ChatListRowItem: TableRowItem {
             return
         }
 
-        showPreview(context: context, chatLocation: .peer(peerId), holder: nil)
+        confirmLockdownChat(context: context, peerId: peerId) {
+            showPreview(context: context, chatLocation: .peer(peerId), holder: nil)
+        }
     }
 
     public static func previewTopic(peerId: PeerId, threadId: Int64, context: any AccountContextProtocol) {

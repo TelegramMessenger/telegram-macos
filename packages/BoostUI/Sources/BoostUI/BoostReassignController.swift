@@ -17,6 +17,7 @@ import ShortPeerRow
 import AvatarUI
 import SceneEffects
 import AppAnalytics
+import HiddenChats
 
 
 private final class ReassignHeaderRowItem : GeneralRowItem {
@@ -45,7 +46,7 @@ private final class ReassignHeaderRowItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     override var accessibilityIncludesChildren: Bool {
@@ -90,7 +91,7 @@ private final class ReassignHeaderRowView : TableRowView {
         textView.centerX(y: avatar.frame.maxY + 20)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -189,7 +190,10 @@ public func BoostReassignController(context: any AccountContextProtocol, peer: P
 
     let actionsDisposable = DisposableSet()
 
-    let initialState = State(peer: .init(peer), boosts: boosts)
+    let hiddenChats = HiddenChatsContext.context(for: context.account).current
+    let initialState = State(peer: .init(peer), boosts: boosts.filter { boost in
+        return boost.peer.map { hiddenChats.allowsActivity(from: $0.id) } ?? true
+    })
     
     var close:(()->Void)? = nil
     

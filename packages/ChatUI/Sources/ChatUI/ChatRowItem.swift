@@ -26,6 +26,7 @@ import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
 import HTMLBubbles
+import ChatModeTypes
 
 private let forwardKeyString = ":##"
 
@@ -61,14 +62,16 @@ public final class ChatHistoryBottomRowItem: GeneralRowItem {
     }
 
     private let bottomInset: Atomic<CGFloat>
+    private let readingSpace: Atomic<CGFloat>?
 
-    public init(_ initialSize: NSSize, stableId: AnyHashable, bottomInset: Atomic<CGFloat>) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable, bottomInset: Atomic<CGFloat>, readingSpace: Atomic<CGFloat>? = nil) {
         self.bottomInset = bottomInset
+        self.readingSpace = readingSpace
         super.init(initialSize, stableId: stableId, backgroundColor: .clear, ignoreAtInitialization: true)
     }
 
     public override var height: CGFloat {
-        return bottomInset.with { $0 }
+        return bottomInset.with { $0 } + (readingSpace?.with { $0 } ?? 0)
     }
 
     public override var accessibilityIsSpacer: Bool {
@@ -84,7 +87,12 @@ public class ChatRowItem: TableRowItem {
         return !self.entry.isFakeMessage
     }
 
+    var draftLiftAnchor: TableRowResizeAnchor?
+
     public override func resizeAnchor(previous: TableRowItem) -> TableRowResizeAnchor? {
+        if let draftLiftAnchor {
+            return draftLiftAnchor
+        }
         guard let previous = previous as? ChatRowItem, message != nil, previous.message != nil, canBeAnchor, previous.canBeAnchor, abs(height - previous.height) > 0.5, let table = previous.table else {
             return nil
         }
@@ -171,6 +179,7 @@ public class ChatRowItem: TableRowItem {
     //right view
     public private(set) var date:TextViewLayout?
     public private(set) var channelViews:TextViewLayout?
+    private(set) var channelViewsTooltip: String?
     public private(set) var replyCount:TextViewLayout?
     public private(set) var postAuthor:TextViewLayout?
     public private(set) var editedLabel:TextViewLayout?
@@ -240,6 +249,24 @@ public class ChatRowItem: TableRowItem {
     
     public var captionLayouts:[RowCaption] = []
     public private(set) var authorText:TextViewLayout?
+    public private(set) var inlineAvatarPeers: [Peer] = []
+    private(set) var showsAuthor: Bool = false
+
+    public private(set) lazy var sideAction: ChatCustomSideAction? = {
+        guard chatInteraction.assistantLayout, let message, let contents = chatInteraction.mode.customChatContents else {
+            return nil
+        }
+        return contents.sideAction(message)
+    }()
+    public static let inlineAvatarSize: CGFloat = 18
+    public static let inlineAvatarStep: CGFloat = 12
+
+    public var inlineAvatarsWidth: CGFloat {
+        guard !inlineAvatarPeers.isEmpty else {
+            return 0
+        }
+        return ChatRowItem.inlineAvatarSize + CGFloat(inlineAvatarPeers.count - 1) * ChatRowItem.inlineAvatarStep + 6
+    }
     private(set) var authorVerificationPeer: Peer?
     var authorVerificationInset: CGFloat { ChatAuthorVerification.inset(for: authorVerificationPeer) }
     var authorVerificationColor: NSColor { ChatAuthorVerification.color(incoming: isIncoming, bubbled: entry.renderType == .bubble, presentation: presentation) }
@@ -360,7 +387,7 @@ public class ChatRowItem: TableRowItem {
             
         } else {
             if case .Full = itemType {
-                let additionWidth:CGFloat = date?.layoutSize.width ?? 20
+                let additionWidth:CGFloat = chatInteraction.assistantLayout ? 0 : date?.layoutSize.width ?? 20
                 widthForContent = min(800, width) - self.contentOffset.x - 44 - additionWidth
             } else {
                 widthForContent = min(800, width) - self.contentOffset.x - rightSize.width - 44
@@ -388,6 +415,9 @@ public class ChatRowItem: TableRowItem {
             height = 16
         }
         return height
+    }
+    private var hidesTimestamp: Bool {
+        return chatInteraction.assistantLayout
     }
     public var isIncomingTypingDraft: Bool {
         return message?.attributes.contains(where: { $0 is TypingDraftMessageAttribute }) ?? false
@@ -504,6 +534,10 @@ public class ChatRowItem: TableRowItem {
             }
         }
         
+        if let sideAction {
+            height += ChatSideActionButton.size(sideAction).height + 8
+        }
+
         return max(rightSize.height + 8, height)
     }
     
@@ -722,7 +756,7 @@ public class ChatRowItem: TableRowItem {
                     }
                 }
             }
-        } else {
+        } else if !chatInteraction.assistantLayout {
             inset += 36 + 10
         }
         
@@ -741,6 +775,9 @@ public class ChatRowItem: TableRowItem {
             return true
         }
         if !isBubbled {
+            if chatInteraction.assistantLayout {
+                return false
+            }
             if case .Full = itemType {
                 return true
             } else {
@@ -1191,6 +1228,10 @@ public class ChatRowItem: TableRowItem {
         
         
         if message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData) {
+            return false
+        }
+        
+        if chatInteraction.assistantLayout {
             return false
         }
         
@@ -2098,6 +2139,11 @@ public class ChatRowItem: TableRowItem {
         if message?.id.peerId == context.peerId {
             itemType = .Full(rank: nil, rankType: .none, header: .normal)
         }
+        let showsAuthor = renderType == .list && chatInteraction.assistantLayout && isIncoming && message.map { chatInteraction.mode.customChatContents?.showsAuthor($0) == true } == true
+        if renderType == .list, chatInteraction.assistantLayout, isIncoming, !showsAuthor {
+            itemType = .Short(rank: nil, rankType: .none, header: .normal)
+        }
+        self.showsAuthor = showsAuthor
         self.renderType = renderType
         self.message = message
         
@@ -2422,9 +2468,10 @@ public class ChatRowItem: TableRowItem {
                 var attr: NSMutableAttributedString = NSMutableAttributedString()
                 let fullName = author.compactDisplayTitle
                 
-                let text = strings().chatBubblesForwardedStory(fullName)
+                let markdownValues = MarkdownTemplateValues()
+                let text = strings().chatBubblesForwardedStory(markdownValues.insert(fullName))
                 
-                let newAttr = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.short), textColor: forwardNameColor), link: MarkdownAttributeSet(font: .medium(.short), textColor: forwardNameColor), linkAttribute: { contents in
+                let newAttr = markdownValues.render(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.short), textColor: forwardNameColor), link: MarkdownAttributeSet(font: .medium(.short), textColor: forwardNameColor), linkAttribute: { contents in
                     return (NSAttributedString.Key.link.rawValue, ChatHistoryLink.peerInfo(link: "", peerId: author.id, action: nil, openChat: false, postId: nil, callback:chatInteraction.openInfo))
                 }))
                 attr = newAttr.mutableCopy() as! NSMutableAttributedString
@@ -2476,27 +2523,33 @@ public class ChatRowItem: TableRowItem {
                 let attr:NSMutableAttributedString = NSMutableAttributedString()
 
                 if let peer = titlePeer {
-                    var nameColor:NSColor = presentation.chat.linkColor(isIncoming, object.renderType == .bubble)
+                    let nameColor: NSColor
+                    if presentation.colors.parent.isMonochrome {
+                        nameColor = presentation.chat.textColor(isIncoming, hasBubble && isBubbled)
+                    } else {
+                        var peerNameColor: NSColor = presentation.chat.linkColor(isIncoming, object.renderType == .bubble)
 
-                    if let _nameColor = peer.namePeerColor {
-                        nameColor = context.peerNameColors.get(_nameColor).main
-                    }
-                    if coreMessageMainPeer(message) is TelegramChannel || coreMessageMainPeer(message) is TelegramGroup {
-                        if context.peerId != peer.id {
-                            if object.renderType == .bubble, message.isAnonymousMessage, !isIncoming {
-                                nameColor = theme.colors.accentIconBubble_outgoing
-                            } else if object.renderType == .bubble, message.author?.id != context.peerId, !isIncoming {
-                                nameColor = theme.colors.accentIconBubble_outgoing
+                        if let customColor = peer.namePeerColor {
+                            peerNameColor = context.peerNameColors.get(customColor).main
+                        }
+                        if coreMessageMainPeer(message) is TelegramChannel || coreMessageMainPeer(message) is TelegramGroup {
+                            if context.peerId != peer.id {
+                                if object.renderType == .bubble, message.isAnonymousMessage, !isIncoming {
+                                    peerNameColor = theme.colors.accentIconBubble_outgoing
+                                } else if object.renderType == .bubble, message.author?.id != context.peerId, !isIncoming {
+                                    peerNameColor = theme.colors.accentIconBubble_outgoing
+                                }
                             }
                         }
-                    }
 
-                    if message.forwardInfo?.psaType != nil, object.renderType == .list {
-                        nameColor = theme.colors.greenUI
-                    }
+                        if message.forwardInfo?.psaType != nil, object.renderType == .list {
+                            peerNameColor = theme.colors.greenUI
+                        }
 
-                    if message.adAttribute != nil, let author = message.author {
-                        nameColor = context.peerNameColors.get(author.namePeerColor ?? .blue).main
+                        if message.adAttribute != nil, let author = message.author {
+                            peerNameColor = context.peerNameColors.get(author.namePeerColor ?? .blue).main
+                        }
+                        nameColor = peerNameColor
                     }
 
 
@@ -2514,7 +2567,17 @@ public class ChatRowItem: TableRowItem {
                             authorVerificationPeer = ChatAuthorVerification.peer(author: titlePeer, chatId: message.id.peerId, displaysAuthor: !isBubbled || hasBubble)
                             let range = attr.append(string: title, color: nameColor, font: .medium(.text))
                             if peer.id.id._internalGetInt64Value() != 0 {
-                                attr.addAttribute(NSAttributedString.Key.link, value: ChatHistoryLink.peerInfo(link: "", peerId:peer.id, action:nil, openChat: peer.isChannel, postId: nil, callback: chatInteraction.openInfo), range: range)
+                                let openInfo: (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void
+                                if self.showsAuthor, let contents = chatInteraction.mode.customChatContents {
+                                    openInfo = { [weak chatInteraction] peerId, toChat, postId, action in
+                                        if !contents.openAuthor(peerId) {
+                                            chatInteraction?.openInfo(peerId, toChat, postId, action)
+                                        }
+                                    }
+                                } else {
+                                    openInfo = chatInteraction.openInfo
+                                }
+                                attr.addAttribute(NSAttributedString.Key.link, value: ChatHistoryLink.peerInfo(link: "", peerId:peer.id, action:nil, openChat: peer.isChannel, postId: nil, callback: openInfo), range: range)
                             } else {
                                 nameHide = strings().chatTooltipHiddenForwardName
                             }
@@ -2585,6 +2648,9 @@ public class ChatRowItem: TableRowItem {
                         authorText = TextViewLayout(attr, maximumNumberOfLines: 1, truncationType: .end, alignment: .left)
                         authorText?.mayItems = false
                         authorText?.interactions = LinkHooks.shared.globalLinkExecutor()
+                        if entry.renderType == .list, chatInteraction.assistantLayout, let contents = chatInteraction.mode.customChatContents {
+                            inlineAvatarPeers = Array(contents.authorAvatarPeers(message).prefix(3))
+                        }
                     }
                 }
 
@@ -2644,7 +2710,7 @@ public class ChatRowItem: TableRowItem {
                 self.date = TextViewLayout(attr, maximumNumberOfLines: 1)
                 self.date?.measure(width: .greatestFiniteMagnitude)
 
-            } else  if message.timestamp != scheduleWhenOnlineTimestamp && message.adAttribute == nil, chatInteraction.mode.customChatContents == nil || chatInteraction.mode.customChatContents?.kind.isHTMLDemo == true, (message.editedTime == nil || !message_primary_edited_date) {
+            } else  if message.timestamp != scheduleWhenOnlineTimestamp && message.adAttribute == nil, chatInteraction.mode.customChatContents == nil || chatInteraction.mode.customChatContents?.kind.isLocalConversation == true, (message.editedTime == nil || !message_primary_edited_date) {
                 var time:TimeInterval = TimeInterval(message.timestamp)
                 time -= context.timeDifference
                 
@@ -2829,7 +2895,7 @@ public class ChatRowItem: TableRowItem {
                             self.replyModel = ExpiredStoryReplyModel(message: message, storyId: media.storyId, bubbled: renderType == .bubble, context: context, presentation: replyPresentation())
                             }
                         } else {
-                            self.replyModel = ReplyModel(message: message, replyMessageId: attribute.messageId, context: context, replyMessage: replyMessage, quote: isQuote ? attribute.quote : nil, autodownload: downloadSettings.isDownloable(replyMessage), presentation: replyPresentation(), translate: entry.additionalData.replyTranslate)
+                            self.replyModel = ReplyModel(message: message, replyMessageId: attribute.messageId, context: context, replyMessage: replyMessage, quote: isQuote ? attribute.quote : nil, autodownload: downloadSettings.isDownloable(replyMessage), presentation: replyPresentation(), translate: entry.additionalData.replyTranslate, plainHeader: chatInteraction.mode.customChatContents != nil)
                         }
                         replyModel?.isSideAccessory = isBubbled && !hasBubble
                     }
@@ -2851,7 +2917,8 @@ public class ChatRowItem: TableRowItem {
                     }
                 }
                 if let attribute = attribute as? ViewCountMessageAttribute {
-                    let attr: NSAttributedString = .initialize(string: max(1, attribute.count).prettyNumber, color: isStateOverlayLayout ? stateOverlayTextColor : !hasBubble ? theme.colors.grayText : theme.chat.grayText(isIncoming, object.renderType == .bubble), font: renderType == .bubble ? .normal(.small) : .normal(.short))
+                    let viewCount = max(0, attribute.count)
+                    let attr: NSAttributedString = .initialize(string: max(1, viewCount).prettyNumber, color: isStateOverlayLayout ? stateOverlayTextColor : !hasBubble ? theme.colors.grayText : theme.chat.grayText(isIncoming, object.renderType == .bubble), font: renderType == .bubble ? .normal(.small) : .normal(.short))
 
                     self.channelViews = TextViewLayout(attr, maximumNumberOfLines: 1)
                     var author: String = ""
@@ -2864,20 +2931,20 @@ public class ChatRowItem: TableRowItem {
                         }
                     }
 
-                    var statsParts: [String] = []
-                    if attribute.count >= 1000 {
-                        statsParts.append("\(attribute.count.separatedNumber) \(strings().chatMessageTooltipViews)")
+                    var views = strings().channelStatsViewsCountOther(viewCount)
+                    if viewCount == 1, views == "1 views" {
+                        views = strings().chatRowItemViewsCountOther(viewCount)
                     }
-                    if let forwardCount = forwardCount, forwardCount > 0 {
-                        let shares = strings().channelStatsSharesCountOther(forwardCount).replacingOccurrences(of: "\(forwardCount)", with: forwardCount.separatedNumber)
-                        statsParts.append(shares)
+                    var counts = [views.replacingOccurrences(of: "\(viewCount)", with: viewCount.formattedWithSeparator)]
+                    if let forwardCount, forwardCount >= 0 {
+                        var shares = strings().channelStatsSharesCountOther(forwardCount)
+                        if forwardCount == 1, shares == "1 shares" {
+                            shares = strings().chatRowItemSharesCountOther(forwardCount)
+                        }
+                        counts.append(shares.replacingOccurrences(of: "\(forwardCount)", with: forwardCount.formattedWithSeparator))
                     }
-
-                    if !statsParts.isEmpty {
-                        fullDate = "\(author)\(statsParts.joined(separator: ", ")), \(fullDate)"
-                    } else {
-                        fullDate = "\(author)\(fullDate)"
-                    }
+                    self.channelViewsTooltip = counts.joined(separator: "\n")
+                    fullDate = "\(author)\(fullDate)"
                 }
                
                 if let story = message.media.first as? TelegramMediaStory, message.isExpiredStory, !(referencesPending && message.associatedStories[story.storyId] == nil) {
@@ -2922,7 +2989,7 @@ public class ChatRowItem: TableRowItem {
                 replyModel?.isSideAccessory = isBubbled && !hasBubble
             }
 
-            if message.adAttribute == nil, chatInteraction.mode.customChatContents == nil || chatInteraction.mode.customChatContents?.kind.isHTMLDemo == true {
+            if message.adAttribute == nil, chatInteraction.mode.customChatContents == nil || chatInteraction.mode.customChatContents?.kind.isLocalConversation == true {
                 self.fullDate = fullDate
             }
         }
@@ -2975,7 +3042,7 @@ public class ChatRowItem: TableRowItem {
         case .DateEntry:
             return ChatDateStickItem(initialSize, entry, interaction: interaction, theme: theme)
         case .bottom:
-            return ChatHistoryBottomRowItem(initialSize, stableId: entry.stableId, bottomInset: interaction.bottomInset)
+            return ChatHistoryBottomRowItem(initialSize, stableId: entry.stableId, bottomInset: interaction.bottomInset, readingSpace: interaction.readingSpace)
         case let .empty(_, theme):
             return GeneralRowItem(initialSize, height: theme.bubbled ? 10 : 20, stableId: entry.stableId, backgroundColor: .clear, ignoreAtInitialization: true)
         case .commentsHeader:
@@ -2995,13 +3062,31 @@ public class ChatRowItem: TableRowItem {
         }
         
         if let message = entry.message {
+            if message.media.first is TelegramMediaWidget, let web = interaction.mode.customChatContents?.webWidget(message) {
+                if LockdownContentPolicy.restrictsWidget(message, scope: .extended) {
+                    return LockdownWidgetRowItem(initialSize, interaction, interaction.interactionContext, entry, theme: theme)
+                }
+                return ChatWebWidgetRowItem(initialSize, interaction, interaction.interactionContext, entry, theme: theme, widget: web)
+            }
+            if message.media.first is TelegramMediaWidget, let activity = interaction.mode.customChatContents?.activity(message) {
+                return ChatActivityRowItem(initialSize, interaction, interaction.interactionContext, entry, theme: theme, activity: activity)
+            }
+            if message.media.first is TelegramMediaWidget, LockdownContentPolicy.restrictsWidget(message) {
+                return LockdownWidgetRowItem(initialSize, interaction, interaction.interactionContext, entry, theme: theme)
+            }
             if let widget = message.media.first as? TelegramMediaWidget {
                 let context = interaction.interactionContext
                 let widgetContext = HTMLWidgetContext(accountPeerId: context.account.peerId, basePath: context.account.basePath, message: message, widget: widget, locale: appCurrentLanguage.languageCode, viewer: context.myPeer as? TelegramUser, isPremium: context.isPremium, walletAvailable: ChatNavigationHooks.shared.widgetWalletAvailable(context))
                 let state = HTMLWidgetStore.shared.state(mediaBox: context.account.postbox.mediaBox, message: message, widget: widget, context: widgetContext)
+                if let maximum = interaction.mode.customChatContents?.widgetMaximumHeight, state.maximumWidgetHeight != maximum {
+                    state.maximumWidgetHeight = maximum
+                }
                 return ChatHTMLRowItem(initialSize, interaction, context, entry, theme: theme, document: nil, widget: widget, widgetState: state)
             }
-            if message.htmlBubbleState != nil {
+            if let state = message.htmlBubbleState {
+                if state.isWidget, LockdownContentPolicy.restrictsWidget(message, scope: .extended) {
+                    return LockdownWidgetRowItem(initialSize, interaction, interaction.interactionContext, entry, theme: theme)
+                }
                 return ChatHTMLRowItem(initialSize, interaction, interaction.interactionContext, entry, theme: theme)
             }
             if message.attributes.contains(where: { $0 is RichTextMessageAttribute }) {
@@ -3150,7 +3235,7 @@ public class ChatRowItem: TableRowItem {
         }
 
 
-        self.rightFrames = isIncomingTypingDraft ? nil : ChatRightView.Frames(self, size: NSMakeSize(.greatestFiniteMagnitude, rightHeight))
+        self.rightFrames = isIncomingTypingDraft || hidesTimestamp ? nil : ChatRightView.Frames(self, size: NSMakeSize(.greatestFiniteMagnitude, rightHeight))
 
         let cachedRightSize = rightSize
         let cachedBlockWidth = blockWidth
@@ -3297,6 +3382,8 @@ public class ChatRowItem: TableRowItem {
             
             replyModel.topOffset = authorText.layoutSize.height + 6
             replyModel.measureSize(replyModel.width, sizeToFit: replyModel.sizeToFit)
+        } else if chatInteraction.isMemberTagPreview, !isBubbled, let authorText {
+            measureMemberTagPreviewAuthor(authorText, timestampWidth: cachedRightSize.width)
         } else {
             var adminWidth: CGFloat = 0
             if let adminBadge = adminBadge {
@@ -3391,6 +3478,28 @@ public class ChatRowItem: TableRowItem {
         return result
     }
     
+    private func measureMemberTagPreviewAuthor(_ authorText: TextViewLayout, timestampWidth: CGFloat) {
+        let contentFrame = NSRect(origin: contentOffset, size: .zero)
+        let authorX = ChatRowGeometry.authorPoint(.init(item: self, contentFrame: contentFrame)).x + authorVerificationInset + inlineAvatarsWidth
+        let timestampX = ChatRowGeometry.timestampFrame(.init(rowWidth: width, size: NSMakeSize(timestampWidth, 0), rightInset: rightInset)).minX
+        let headerWidth = timestampX - authorX - 4
+        let authorWidth: CGFloat
+        if let adminBadge {
+            let padding = adminBadgeIsRank ? ChatRowGeometry.adminBadgePadding.right : 0
+            let textWidth = headerWidth - ChatRowGeometry.listAdminBadgeSpacing(statusWidth: statusSize) - padding
+            let badgeWidth = max(1, textWidth - 20)
+            if adminBadge.constrainedWidth != badgeWidth {
+                adminBadge.measure(width: badgeWidth)
+            }
+            authorWidth = max(1, textWidth - adminBadge.layoutSize.width)
+        } else {
+            authorWidth = max(1, headerWidth - statusSize)
+        }
+        if authorText.constrainedWidth != authorWidth || authorText.layoutSize == .zero {
+            authorText.measure(width: authorWidth)
+        }
+    }
+
     deinit {
         var bp:Int = 0
         bp += 1
@@ -3681,6 +3790,12 @@ public class ChatRowItem: TableRowItem {
         }
     }
     
+    func openAuthor(_ peerId: PeerId) {
+        if chatInteraction.mode.customChatContents?.openAuthor(peerId) != true {
+            chatInteraction.openInfo(peerId, false, nil, nil)
+        }
+    }
+
     public func openInfo() {
         switch chatInteraction.chatLocation {
         case .peer, .thread:
@@ -3716,7 +3831,10 @@ public class ChatRowItem: TableRowItem {
     }
     
     public func resendMessage(_ ids: [MessageId]) {
-       _ = resendMessages(account: context.account, messageIds: ids).start()
+        let context = self.context
+        confirmChatPaidMessages(chatInteraction, count: ids.count, alwaysAsk: true, analyticsContext: chatInteraction.captureAnalyticsContext(), invoke: {
+            _ = resendMessages(account: context.account, messageIds: ids).start()
+        })
     }
     static func failedAlbumMessageIds(_ messageId: MessageId, transaction: Transaction) -> [MessageId] {
         guard let message = transaction.getMessage(messageId), message.flags.contains(.Failed) else {
@@ -3921,7 +4039,11 @@ public class ChatRowItem: TableRowItem {
     }
 
     open override var accessibilityValue: String? {
-        return accessibilityModel(details: true)?.value
+        let value = accessibilityModel(details: true)?.value
+        guard let value, let channelViewsTooltip else {
+            return value
+        }
+        return value + "\n" + channelViewsTooltip
     }
 
     open override var accessibilityHelp: String? {
@@ -3956,7 +4078,7 @@ public class ChatRowItem: TableRowItem {
             return nil
         }
         var actions: [NSAccessibilityCustomAction] = []
-        if chatInteraction.presentation.canReplyInRestrictedMode {
+        if chatInteraction.presentation.canReplyInRestrictedMode, !chatInteraction.isLogInteraction {
             actions.append(NSAccessibilityCustomAction(name: strings().voiceOverMessageContextReply, handler: { [weak self] in
                 return self?.replyAction() ?? false
             }))
@@ -4549,6 +4671,50 @@ public class ChatRowItem: TableRowItem {
     
     public override var instantlyResize: Bool {
         return forwardType != nil
+    }
+
+    public override var menuSideView: Signal<Window?, NoError> {
+        guard let message = self.message, !context.isFrozen else {
+            return .single(nil)
+        }
+        let found: [ChatCustomActionChip]?
+        if let contents = chatInteraction.mode.customChatContents {
+            found = contents.messageActionChips(message)
+        } else {
+            found = ChatAgentHooks.shared.messageShortcuts?(context, message)
+        }
+        guard let found, !found.isEmpty else {
+            return .single(nil)
+        }
+        let chips = found.map { chip in
+            ChatCustomActionChip(id: chip.id, title: chip.title, icon: chip.icon, iconFileId: chip.iconFileId, style: chip.style, isRunning: chip.isRunning, tap: { view in
+                AppMenu.closeAll()
+                chip.tap(view)
+            })
+        }
+        return .single(ChatRowItem.shortcutsPanel(chips, context: context))
+    }
+
+    private static func shortcutsPanel(_ chips: [ChatCustomActionChip], context: any AccountContextProtocol) -> Window {
+        let inset: CGFloat = 8
+        let strip = ChatActionChipsView(frame: NSMakeRect(inset, inset, 10, 10))
+        strip.isVertical = true
+        strip.solidTint = theme.colors.background.withAlphaComponent(0.88)
+        strip.context = context
+        strip.update(chips, animated: false)
+        let size = strip.contentSize
+        let rect = NSMakeRect(0, 0, size.width + inset * 2, size.height + inset * 2)
+        strip.frame = NSMakeRect(inset, inset, size.width, size.height)
+        let panel = Window(contentRect: rect, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
+        panel._canBecomeMain = false
+        panel._canBecomeKey = false
+        panel.level = .popUpMenu
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = false
+        panel.contentView?.wantsLayer = true
+        panel.contentView?.addSubview(strip)
+        return panel
     }
     
     public override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {

@@ -472,7 +472,7 @@ private final class TableSearchView : View {
     }
     
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -525,6 +525,9 @@ class TGFlipableTableView : NSTableView, CALayerDelegate {
         if let keep = self.table?.resizeKeepRect {
             result = result.union(keep)
         }
+        if let rows = self.table?.presentationKeepRows, rows.length > 0, rows.location < numberOfRows {
+            result = result.union(self.rect(ofRow: rows.location)).union(self.rect(ofRow: min(numberOfRows - 1, NSMaxRange(rows) - 1)))
+        }
         return result == rect ? rect : result.intersection(self.bounds)
     }
     
@@ -535,7 +538,16 @@ class TGFlipableTableView : NSTableView, CALayerDelegate {
         return TGUIKitAccessibility.parent(of: self, default: { super.accessibilityParent() })
     }
     override func accessibilityRole() -> NSAccessibility.Role? {
-        return TGUIKitAccessibility.isEnabled ? .list : super.accessibilityRole()
+        return TGUIKitAccessibility.isEnabled ? (table?.accessibilityListRole ?? .list) : super.accessibilityRole()
+    }
+    override func accessibilityPerformCancel() -> Bool {
+        return table?.accessibilityCancel?() ?? false
+    }
+    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if selector == #selector(accessibilityPerformCancel) {
+            return TGUIKitAccessibility.isEnabled && table?.accessibilityCancel != nil
+        }
+        return super.isAccessibilitySelectorAllowed(selector)
     }
     override func accessibilityChildren() -> [Any]? {
         return TGUIKitAccessibility.isEnabled ? accessibilityRowElements() : nil
@@ -545,6 +557,46 @@ class TGFlipableTableView : NSTableView, CALayerDelegate {
     }
     override func accessibilityVisibleRows() -> [any NSAccessibilityRow]? {
         return accessibilityRows()
+    }
+    private func accessibilityRowArray(_ attribute: NSAccessibility.Attribute) -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return nil
+        }
+        switch attribute {
+        case .children, .rows, .visibleRows, .visibleChildren, NSAccessibility.Attribute(rawValue: "AXChildrenInNavigationOrder"):
+            return accessibilityRowElements()
+        case .selectedRows, .selectedChildren, .columns, .visibleColumns, .selectedColumns, .visibleCells, .selectedCells, .columnHeaderUIElements:
+            return []
+        default:
+            return nil
+        }
+    }
+    override func accessibilityAttributeValue(_ attribute: NSAccessibility.Attribute) -> Any? {
+        if let rows = accessibilityRowArray(attribute) {
+            return rows
+        }
+        return super.accessibilityAttributeValue(attribute)
+    }
+    override func accessibilityArrayAttributeCount(_ attribute: NSAccessibility.Attribute) -> Int {
+        if let rows = accessibilityRowArray(attribute) {
+            return rows.count
+        }
+        return super.accessibilityArrayAttributeCount(attribute)
+    }
+    override func accessibilityArrayAttributeValues(_ attribute: NSAccessibility.Attribute, index: Int, maxCount: Int) -> [Any] {
+        if let rows = accessibilityRowArray(attribute) {
+            guard index >= 0, index < rows.count, maxCount > 0 else {
+                return []
+            }
+            return Array(rows[index ..< min(rows.count, index + maxCount)])
+        }
+        return super.accessibilityArrayAttributeValues(attribute, index: index, maxCount: maxCount)
+    }
+    override func accessibilityIndex(ofChild child: Any) -> Int {
+        if TGUIKitAccessibility.isEnabled, let index = accessibilityRowElements().firstIndex(where: { ($0 as AnyObject) === (child as AnyObject) }) {
+            return index
+        }
+        return super.accessibilityIndex(ofChild: child)
     }
     override func accessibilitySelectedRows() -> [any NSAccessibilityRow]? {
         return []
@@ -599,7 +651,7 @@ class TGFlipableTableView : NSTableView, CALayerDelegate {
         for row in lower ..< upper {
             if NSLocationInRange(row, visible), let view = rowView(atRow: row, makeIfNecessary: false) as? TableRowView, !view.isHidden {
                 if view.isAccessibilityElement() {
-                    result.append(view)
+                    result.append(view.accessibilityStandIn)
                 } else {
                     result.append(contentsOf: NSAccessibility.unignoredChildren(from: [view]))
                 }
@@ -621,7 +673,7 @@ class TGFlipableTableView : NSTableView, CALayerDelegate {
             result.append(proxy)
         }
         accessibilityProxies = accessibilityProxies.filter { alive.contains($0.key) }
-        return result
+        return isFlipped ? result : result.reversed()
     }
 
     func accessibilityRowViews() -> [TableRowView] {
@@ -643,7 +695,7 @@ class TGFlipableTableView : NSTableView, CALayerDelegate {
     }
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -867,6 +919,8 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     private var searchView: TableSearchView?
     private var rightBorder: View? = nil
     public var separator:TableSeparator = .none
+    public var accessibilityListRole: NSAccessibility.Role = .list
+    public var accessibilityCancel: (() -> Bool)?
     
     
     public var getBackgroundColor:()->NSColor = { presentation.colors.background } {
@@ -1088,6 +1142,7 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         }
     }
     
+    public var resolveRowAppearance: ((TableRowItem) -> TableRowItem)?
     public var beforeSetupItem:((TableRowView, TableRowItem)->Void)?
     public var afterSetupItem:((TableRowView, TableRowItem)->Void)?
     
@@ -1675,6 +1730,7 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
 
     private var stackedStickViews: [StackedStickKey: TableStickView] = [:]
     private var stackedStickPartners: [StackedStickKey: AnyHashable] = [:]
+    private var stackedStickFollowed: [StackedStickKey: [String: CAAnimation]] = [:]
     private var stackedStickOffset: NSPoint?
     private var stackedStickFlashing = false
     
@@ -1751,6 +1807,7 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
             }
             stackedStickViews.removeAll()
             stackedStickPartners.removeAll()
+            stackedStickFollowed.removeAll()
             enumerateExistingViews { view in
                 (view as? TableStickView)?.updateIsVisible(true, animated: false)
             }
@@ -1838,8 +1895,12 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
                 if view.header != floating {
                     view.header = floating
                 }
+                let partnerChanged: Bool
                 if let previousPartner, let partner = layout.offsetBy, previousPartner != partner {
                     view.layer?.animatePosition(from: NSPoint(x: 0, y: previousY - layout.y), to: .zero, duration: 0.35, timingFunction: .spring, additive: true)
+                    partnerChanged = true
+                } else {
+                    partnerChanged = false
                 }
                 stackedStickPartners[key] = layout.offsetBy
                 if view.item !== item {
@@ -1861,12 +1922,16 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
                         addSubview(view, positioned: .above, relativeTo: contentView)
                     }
                 }
+                if partnerChanged || !floating {
+                    followRowMotion(of: item, overlay: view, key: key, apply: !partnerChanged)
+                }
             }
         }
 
         for key in Set(stackedStickViews.keys).subtracting(visibleKeys) {
             stackedStickViews.removeValue(forKey: key)?.removeFromSuperview()
             stackedStickPartners.removeValue(forKey: key)
+            stackedStickFollowed.removeValue(forKey: key)
         }
 
         enumerateExistingViews { view in
@@ -1897,6 +1962,40 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         }
     }
     
+    private func followRowMotion(of item: TableRowItem, overlay: TableStickView, key: StackedStickKey, apply: Bool) {
+        guard let source = item.view?.layer, let target = overlay.layer, let keys = source.animationKeys(), !keys.isEmpty else {
+            stackedStickFollowed.removeValue(forKey: key)
+            return
+        }
+        let up = convert(NSPoint(x: 0, y: 1), from: tableView).y - convert(NSPoint.zero, from: tableView).y
+        let sign: CGFloat = up < 0 ? -1 : 1
+        let previous = stackedStickFollowed[key] ?? [:]
+        var followed: [String: CAAnimation] = [:]
+        for animationKey in keys {
+            guard let animation = source.animation(forKey: animationKey) as? CABasicAnimation, animation.keyPath == "position", let from = (animation.fromValue as? NSValue)?.pointValue else {
+                continue
+            }
+            followed[animationKey] = animation
+            let base = animation.isAdditive ? .zero : source.position
+            let to = (animation.toValue as? NSValue)?.pointValue ?? base
+            let fromOffset = from.y - base.y
+            let toOffset = to.y - base.y
+            guard apply, previous[animationKey] !== animation, abs(fromOffset - toOffset) > 0.25, let copy = animation.copy() as? CABasicAnimation else {
+                continue
+            }
+            copy.isAdditive = true
+            copy.fromValue = NSValue(point: NSPoint(x: 0, y: fromOffset * sign))
+            copy.toValue = NSValue(point: NSPoint(x: 0, y: toOffset * sign))
+            copy.byValue = nil
+            copy.delegate = nil
+            if animation.beginTime != 0 {
+                copy.beginTime = target.convertTime(source.convertTime(animation.beginTime, to: nil), from: nil)
+            }
+            target.add(copy, forKey: "stickFollow." + animationKey)
+        }
+        stackedStickFollowed[key] = followed.isEmpty ? nil : followed
+    }
+
     private func updatePrimaryStickAfterScroll(animated: Bool) {
         if let stickClass = stickClass, !updating {
             let visibleRect = self.tableView.realVisibleRect
@@ -2413,7 +2512,7 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         self.updateTrackingAreas();
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -2463,6 +2562,53 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         return nil
     }
     
+    public func accessibilityMoveItem(_ item: TableRowItem, by offset: Int) -> Bool {
+        guard let controller = resortController, !controller.isResorting, let from = index(of: item) else {
+            return false
+        }
+        let to = from + offset
+        guard to >= 0, to < list.count, controller.canResort(from), controller.canResort(to) else {
+            return false
+        }
+        controller.start(from)
+        if unresortedList == nil || unresortedListCarried {
+            unresortedList = list
+            unresortedListCarried = false
+        }
+        beginTableUpdates()
+        moveItem(from: from, to: to, redraw: false, animation: .none)
+        tableView.removeRows(at: IndexSet(integer: from), withAnimation: .none)
+        tableView.insertRows(at: IndexSet(integer: to), withAnimation: .none)
+        endTableUpdates()
+        controller.complete(from, to)
+        NSAccessibility.post(element: tableView, notification: .rowCountChanged)
+        return true
+    }
+
+    func accessibilityMoveActions(for item: TableRowItem) -> [NSAccessibilityCustomAction] {
+        guard let controller = resortController, let index = index(of: item), controller.canResort(index) else {
+            return []
+        }
+        var result: [NSAccessibilityCustomAction] = []
+        if controller.canResort(index - 1) {
+            result.append(NSAccessibilityCustomAction(name: localizedString("VoiceOver.Common.MoveUp"), handler: { [weak self, weak item] in
+                guard let self, let item else {
+                    return false
+                }
+                return self.accessibilityMoveItem(item, by: -1)
+            }))
+        }
+        if controller.canResort(index + 1), index + 1 < list.count {
+            result.append(NSAccessibilityCustomAction(name: localizedString("VoiceOver.Common.MoveDown"), handler: { [weak self, weak item] in
+                guard let self, let item else {
+                    return false
+                }
+                return self.accessibilityMoveItem(item, by: 1)
+            }))
+        }
+        return result
+    }
+
     fileprivate func startResorting(_ range: NSRange, _ offset: CGPoint) {
         guard let window = _window else {return}
         
@@ -2852,9 +2998,11 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     }
     
     public func noteHeightOfRowWithVerticalAnimation(_ row: Int) {
-        var previous: [(TableRowView, CGFloat)] = []
-        enumerateVisibleViews(with: { view in
-            previous.append((view, view.layer?.presentation()?.frame.minY ?? view.frame.minY))
+        var previous: [(view: TableRowView, stableId: AnyHashable, y: CGFloat)] = []
+        enumerateExistingViews(with: { view in
+            if let item = view.item {
+                previous.append((view, item.stableId, view.frame.minY))
+            }
         })
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0
@@ -2862,19 +3010,44 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
             noteHeightOfRow(row, false)
             layoutSubtreeIfNeeded()
         }
-        for (view, oldY) in previous where view.superview === tableView {
-            let delta = oldY - view.frame.minY
-            if abs(delta) > 0.25 {
-                view.layer?.animate(from: NSNumber(value: Double(delta)), to: NSNumber(value: 0), keyPath: "position.y", timingFunction: .easeOut, duration: duration, additive: true, forKey: "inputHeight.position.y")
+        var shifts: [(index: Int, shift: CGFloat)] = []
+        var handled = Set<ObjectIdentifier>()
+        for entry in previous where entry.view.superview === tableView && entry.view.item?.stableId == entry.stableId {
+            handled.insert(ObjectIdentifier(entry.view))
+            let shift = entry.view.frame.minY - entry.y
+            if let item = entry.view.item {
+                shifts.append((item.index, shift))
             }
+            entry.view.layer?.animateTableRowShift(shift, duration: duration)
         }
+        guard !shifts.isEmpty else {
+            return
+        }
+        enumerateVisibleViews(with: { view in
+            guard !handled.contains(ObjectIdentifier(view)), let item = view.item else {
+                return
+            }
+            if let shift = TableRowShiftPlan.nearestShift(to: item.index, pivot: row, in: shifts) {
+                view.layer?.animateTableRowShift(shift, duration: duration)
+            }
+        }, force: true)
     }
 
     public func noteHeightOfRow(_ row:Int, _ animated:Bool = true) {
         guard row >= 0 && row < self.count else {
             return
         }
-        if !animated {
+        coordinated {
+            self.applyHeightOfRow(row, animated)
+        }
+    }
+
+    private func applyHeightOfRow(_ row: Int, _ animated: Bool) {
+        guard row >= 0 && row < self.count else {
+            return
+        }
+        let geometryAnimated = animated && !instantRowGeometry
+        if !geometryAnimated {
             NSAnimationContext.current.duration = 0
             NSAnimationContext.current.timingFunction = nil
         }
@@ -2884,9 +3057,12 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         
         let transition: ContainedViewLayoutTransition = animated ? .animated(duration: duration, curve: .easeOut) : .immediate
         if let view = item.view {
+            if instantRowGeometry {
+                rowContentChanges[item.stableId] = animated
+            }
             view.set(item: item, animated: animated)
             view.updateLayout(size: NSMakeSize(frame.width, height), transition: transition)
-            transition.updateFrame(view: view, frame: CGRect(origin: view.frame.origin, size: NSMakeSize(frame.width, height)))
+            (geometryAnimated ? transition : .immediate).updateFrame(view: view, frame: CGRect(origin: view.frame.origin, size: NSMakeSize(frame.width, height)))
         }
     }
     
@@ -2894,8 +3070,8 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     
     public func reloadData(row:Int, animated:Bool = false, options: NSTableView.AnimationOptions = .effectFade, presentAsNew: Bool = false, animateIfAlreadyAnimating: Bool = true) -> Void {
         if let view = self.viewNecessary(at: row) {
-            let item = self.item(at: row)
-            
+            let item = self.itemWithCurrentAppearance(at: row)
+
             if view.isKind(of: item.viewClass()) && !presentAsNew {
                 
                 let height:CGFloat = item.heightValue
@@ -2904,6 +3080,10 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
                 let rect = CGRect(origin: view.frame.origin, size: CGSize(width: width, height: height))
                 
                 let animated = (animated || (animateIfAlreadyAnimating && view.layer?.animation(forKey: "position") != nil)) && view.canAnimateUpdate(item)
+                let geometryAnimated = animated && !instantRowGeometry
+                if instantRowGeometry {
+                    rowContentChanges[item.stableId] = animated
+                }
 
                 
                 let transition: ContainedViewLayoutTransition = animated ? .animated(duration: duration, curve: .easeOut) : .immediate
@@ -2911,9 +3091,9 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
                 
                 view.set(item: item, animated: animated)
                 view.updateLayout(size: rect.size, transition: transition)
-                transition.updateFrame(view: view, frame: rect)
-                NSAnimationContext.current.duration = animated ? duration : 0.0
-                NSAnimationContext.current.timingFunction = animated ? CAMediaTimingFunction(name: .easeOut) : nil
+                (geometryAnimated ? transition : .immediate).updateFrame(view: view, frame: rect)
+                NSAnimationContext.current.duration = geometryAnimated ? duration : 0.0
+                NSAnimationContext.current.timingFunction = geometryAnimated ? CAMediaTimingFunction(name: .easeOut) : nil
                 self.tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row))
                 
                 return
@@ -2921,12 +3101,16 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         }
         if let item = self.optionalItem(at: row) {
             let animated = visibleRows().contains(row) && item.view != nil && animated
-            NSAnimationContext.current.duration = animated ? duration : 0.0
-            NSAnimationContext.current.timingFunction = animated ? CAMediaTimingFunction(name: .easeOut) : nil
+            let geometryAnimated = animated && !instantRowGeometry
+            NSAnimationContext.current.duration = geometryAnimated ? duration : 0.0
+            NSAnimationContext.current.timingFunction = geometryAnimated ? CAMediaTimingFunction(name: .easeOut) : nil
             self.tableView.beginUpdates()
-            self.tableView.removeRows(at: IndexSet(integer: row), withAnimation: animated ? options : [.none])
-            self.tableView.insertRows(at: IndexSet(integer: row), withAnimation: animated ? options : [.none])
+            self.tableView.removeRows(at: IndexSet(integer: row), withAnimation: geometryAnimated ? options : [.none])
+            self.tableView.insertRows(at: IndexSet(integer: row), withAnimation: geometryAnimated ? options : [.none])
             self.tableView.endUpdates()
+            if animated, !geometryAnimated, let view = self.viewNecessary(at: row) {
+                view.layer?.animateAlpha(from: 0, to: 1, duration: duration)
+            }
         }
 
     }
@@ -3490,8 +3674,39 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     
 
   
+    private func itemWithCurrentAppearance(at row: Int) -> TableRowItem {
+        let item = self.item(at: row)
+        guard let replacement = resolveRowAppearance?(item), replacement !== item,
+              !(item is TableStickItem), type(of: replacement) == type(of: item),
+              replacement.stableId == item.stableId, replacement.viewClass() == item.viewClass() else { return item }
+        let width = item.oldWidth > 0 ? item.oldWidth : item.width
+        _ = replacement.makeSize(width, oldWidth: width)
+        replacement.table = self
+        replacement._index = row
+        guard replacement.heightValue == item.heightValue else { return item }
+        let primaryStickRows = self.primaryStickRows
+        let secondaryStickRows = self.secondaryStickRows
+        list[row] = replacement
+        self.primaryStickRows = primaryStickRows
+        self.secondaryStickRows = secondaryStickRows
+        listhash[item.stableId] = replacement
+        return replacement
+    }
+
+    public func refreshVisibleRowAppearance() {
+        enumerateExistingItemViews { item, view in
+            guard view.item?.stableId == item.stableId else { return }
+            let replacement = itemWithCurrentAppearance(at: item.index)
+            if view.item !== replacement {
+                view.set(item: replacement, animated: false)
+                view.updateLayout(size: view.frame.size, transition: .immediate)
+                view.layoutSubtreeIfNeeded()
+            }
+        }
+    }
+
     public func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let item: TableRowItem = self.item(at: row);
+        let item = itemWithCurrentAppearance(at: row)
         
         let view: TableRowView = self.rowView(item: item);
         
@@ -3553,6 +3768,31 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         
     }
     
+    fileprivate var presentationKeepRows: NSRange?
+    private var presentationKeepToken = 0
+
+    public func preserveRowsDuringPresentationTransition(rows: NSRange, duration: Double) {
+        guard rows.location >= 0, rows.length > 0 else { return }
+        presentationKeepToken &+= 1
+        let token = presentationKeepToken
+        presentationKeepRows = presentationKeepRows.map { NSUnionRange($0, rows) } ?? rows
+        if let range = presentationKeepRows {
+            for index in range.location ..< min(count, NSMaxRange(range)) {
+                _ = viewNecessary(at: index, makeIfNecessary: true)
+            }
+        }
+        let completion = CABasicAnimation(keyPath: "zPosition")
+        completion.fromValue = tableView.layer?.zPosition ?? 0
+        completion.toValue = tableView.layer?.zPosition ?? 0
+        completion.duration = duration
+        completion.completion = { [weak self] _ in
+            guard let self, self.presentationKeepToken == token else { return }
+            self.presentationKeepRows = nil
+            self.tableView.needsLayout = true
+        }
+        tableView.layer?.add(completion, forKey: "tablePresentationRowsLease")
+    }
+
     public func beginTableUpdates() {
         self.tableView.beginUpdates()
     }
@@ -3575,13 +3815,43 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
    
     
     @discardableResult public func merge(with transition:TableUpdateTransition, appearAnimated: Bool = false) -> Bool {
-        return self.merge(with: transition, forceApply: false, appearAnimated: appearAnimated)
+        var result = false
+        coordinated {
+            result = self.merge(with: transition, forceApply: false, appearAnimated: appearAnimated)
+        }
+        return result
     }
     
 //    private var awaitingTransitions: [TableUpdateTransition] = []
     
     private var processedIds: [Int64] = []
     public var mergesSaveVisibleInOneGroup: Bool = false
+    public var rowInsertionAnimation: NSTableView.AnimationOptions = .effectFade
+    public var rowRemovalAnimation: NSTableView.AnimationOptions = .effectFade
+    public var instantRowGeometry: Bool = false
+    public var changeCoordinator: ((() -> Void) -> Void)?
+    private var coordinatingChange = false
+    private var rowContentChanges: [AnyHashable: Bool] = [:]
+
+    public static var rowContentDuration: Double {
+        return duration
+    }
+
+    public func takeRowContentChanges() -> [AnyHashable: Bool] {
+        let result = rowContentChanges
+        rowContentChanges = [:]
+        return result
+    }
+
+    private func coordinated(_ change: () -> Void) {
+        guard let changeCoordinator, !coordinatingChange else {
+            change()
+            return
+        }
+        coordinatingChange = true
+        changeCoordinator(change)
+        coordinatingChange = false
+    }
     private var pendingAnimatedScrollListener: TableScrollListener?
     private var firstSearchAppear = true
     private var currentSearchState: SearchState?
@@ -3674,12 +3944,12 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         
         for rdx in deleted.reversed() {
             let effect:NSTableView.AnimationOptions
-            if settlesResort {
+            if settlesResort || instantRowGeometry {
                 effect = .none
             } else if case let .none(interface) = transition.state, interface != nil {
-                effect = (visibleRange.indexIn(rdx) || !transition.animateVisibleOnly) ? .effectFade : .none
+                effect = (visibleRange.indexIn(rdx) || !transition.animateVisibleOnly) ? rowRemovalAnimation : .none
             } else {
-                effect = transition.animated && (visibleRange.indexIn(rdx) || !transition.animateVisibleOnly) ? .effectFade : .none
+                effect = transition.animated && (visibleRange.indexIn(rdx) || !transition.animateVisibleOnly) ? rowRemovalAnimation : .none
             }
             if rdx < visibleRange.location {
                 removed.append((rdx, item(at: rdx)))
@@ -3702,12 +3972,12 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         
         for (idx, item) in transition.inserted {
             let effect:NSTableView.AnimationOptions
-            if settlesResort {
+            if settlesResort || instantRowGeometry {
                 effect = .none
             } else if case let .none(interface) = transition.state, interface != nil {
                 effect = .none
             } else {
-                effect = transition.animated && (visibleRange.indexIn(idx) || visibleRange.isNone || !transition.animateVisibleOnly) ? .effectFade : .none
+                effect = transition.animated && (visibleRange.indexIn(idx) || visibleRange.isNone || !transition.animateVisibleOnly) ? rowInsertionAnimation : .none
             }
             _ = self.insert(item: item, at:idx, redraw: true, animation: effect)
 
@@ -3754,6 +4024,9 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
                 accept = false
             }
             inserted.0.view?.onInsert(inserted.1, appearAnimated: appearAnimated && accept && !settlesResort && !deleted.contains(inserted.0.index))
+            if instantRowGeometry, transition.animated, !settlesResort, let layer = inserted.0.view?.layer {
+                layer.animateAlpha(from: 0, to: 1, duration: duration)
+            }
         }
         
                 
@@ -3858,7 +4131,7 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
               
         var nonAnimatedItems: [(Int, TableRowItem)] = []
         var animatedItems: [(Int, TableRowItem)] = []
-        var anchoredItem: (Int, TableRowItem)?
+        var resizeItems: [(Int, TableRowItem, Bool)] = []
 
 //        var animated: Bool = transition.animated
 //        if case let .none(interface) = transition.state, interface != nil {
@@ -3877,12 +4150,15 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
             }
             if let resizeAnchor = resizeAnchor, resizeAnchor.stableId == item.stableId {
                 if resizeAnchor.animated {
-                    anchoredItem = (index, item)
+                    resizeItems.append((index, item, true))
                     continue
                 }
                 animated = false
             }
-            if animated {
+            if let resizeAnchor, !instantRowGeometry {
+                let heightIsChanging = resizeAnchor.presented[item.stableId].map { abs($0.height - item.heightValue) > 0.5 } ?? false
+                resizeItems.append((index, item, resizeAnchor.animated && (animated || (!settlesResort && heightIsChanging))))
+            } else if animated {
                 animatedItems.append((index, item))
             } else {
                 nonAnimatedItems.append((index, item))
@@ -3902,13 +4178,13 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         for (index, item) in nonAnimatedItems {
             replace(item: item, at: index, animated: false)
         }
-        if let (index, item) = anchoredItem {
-            replaceAnchored(item: item, at: index)
+        for (index, item, animated) in resizeItems {
+            replaceForResize(item: item, at: index, animated: animated)
         }
         if !groupInOne {
             self.endTableUpdates()
         }
-        if !tableView.isFlipped, !nonAnimatedItems.isEmpty {
+        if !tableView.isFlipped, !nonAnimatedItems.isEmpty, changeCoordinator == nil {
             switch transition.state {
             case .none, .top:
                 saveScrollState(visible)
@@ -4018,8 +4294,7 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         let oldRect: NSRect
         let offset: CGFloat
         let animated: Bool
-        let presented: [AnyHashable: CGFloat]
-        let presentedHeight: CGFloat?
+        let presented: [AnyHashable: NSRect]
     }
 
     private static let resizeAnimationKey = "tableRowResize.position"
@@ -4028,13 +4303,11 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
 
     private static let resizeBoundsKey = "tableRowResize.bounds"
 
-    private func presentedEdge(_ view: NSView, top: Bool) -> CGFloat {
-        var frame = view.layer?.presentation()?.frame ?? view.frame
+    private func presentedFrame(_ view: NSView) -> NSRect {
         if let layer = view.layer, let animation = layer.animation(forKey: TableView.resizeAnimationKey), layer.animationKeys()?.count == 1 {
-            frame = view.frame.offsetBy(dx: 0, dy: TableRowResizeAnchor.inflightOffset(animation, now: layer.convertTime(CACurrentMediaTime(), from: nil)))
+            return view.frame.offsetBy(dx: 0, dy: TableRowResizeAnchor.inflightOffset(animation, now: layer.convertTime(CACurrentMediaTime(), from: nil)))
         }
-        let clip = clipView.layer?.presentation()?.bounds.minY ?? clipView.bounds.minY
-        return (top != tableView.isFlipped ? frame.maxY : frame.minY) - clip
+        return view.layer?.presentation()?.frame ?? view.frame
     }
 
     private func resizeAnchor(for transition: TableUpdateTransition) -> PendingResizeAnchor? {
@@ -4050,7 +4323,24 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         default:
             return nil
         }
-        for (_, item) in transition.updated {
+        let visibleRange = tableView.rows(in: tableView.visibleRect)
+        func distance(_ index: Int) -> Int {
+            guard visibleRange.length > 0 else {
+                return 0
+            }
+            if index < visibleRange.location {
+                return visibleRange.location - index
+            }
+            if index >= visibleRange.location + visibleRange.length {
+                return index - (visibleRange.location + visibleRange.length - 1)
+            }
+            return 0
+        }
+        let candidates = transition.updated.enumerated().sorted { lhs, rhs in
+            let left = distance(lhs.element.0), right = distance(rhs.element.0)
+            return left != right ? left < right : lhs.offset < rhs.offset
+        }.map(\.element)
+        for (_, item) in candidates {
             guard let previous = self.item(stableId: item.stableId), let anchor = item.resizeAnchor(previous: previous) else {
                 continue
             }
@@ -4069,29 +4359,36 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
                     animated = false
                 }
             }
-            var presented: [AnyHashable: CGFloat] = [:]
-            var presentedHeight: CGFloat?
+            var presented: [AnyHashable: NSRect] = [:]
             if animated {
-                let range = tableView.rows(in: tableView.visibleRect)
-                for index in range.location ..< range.location + range.length {
-                    if let view = viewNecessary(at: index), let row = self.optionalItem(at: index) {
-                        presented[row.stableId] = presentedEdge(view, top: row.stableId == item.stableId ? tableView.isFlipped : false)
-                        if row.stableId == item.stableId {
-                            presentedHeight = view.layer?.presentation()?.bounds.height ?? view.frame.height
-                        }
+                let updatedHeight = transition.updated.reduce(CGFloat(0)) { height, update in
+                    guard let previous = self.item(stableId: update.1.stableId) else {
+                        return height
+                    }
+                    return height + abs(update.1.heightValue - previous.heightValue)
+                }
+                let removedHeight = transition.deleted.reduce(CGFloat(0)) { $0 + (self.optionalItem(at: $1)?.heightValue ?? 0) }
+                let insertedHeight = transition.inserted.reduce(CGFloat(0)) { $0 + $1.1.heightValue }
+                let range = tableView.rows(in: tableView.visibleRect.insetBy(dx: 0, dy: -(updatedHeight + removedHeight + insertedHeight)))
+                let clip = clipView.layer?.presentation()?.bounds.minY ?? clipView.bounds.minY
+                for index in range.location ..< NSMaxRange(range) {
+                    if let row = self.optionalItem(at: index) {
+                        let frame = viewNecessary(at: index).map(presentedFrame) ?? rectOf(index: index)
+                        presented[row.stableId] = frame.offsetBy(dx: 0, dy: -clip)
                     }
                 }
             }
             let offset = clipView.destination?.y ?? clipView.bounds.minY
-            return PendingResizeAnchor(stableId: item.stableId, anchor: anchor, oldRect: oldRect, offset: offset, animated: animated, presented: presented, presentedHeight: presentedHeight)
+            return PendingResizeAnchor(stableId: item.stableId, anchor: anchor, oldRect: oldRect, offset: offset, animated: animated, presented: presented)
         }
         return nil
     }
 
-    private func replaceAnchored(item: TableRowItem, at index: Int) {
+    private func replaceForResize(item: TableRowItem, at index: Int, animated: Bool) {
         guard index < count else {
             return
         }
+        let view = viewNecessary(at: index, makeIfNecessary: animated)
         let prev = list[index]
         listhash.removeValue(forKey: prev.stableId)
         list[index] = item
@@ -4104,12 +4401,17 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
             }
             item.premeasuredWidth = nil
         }
-        guard let view = viewNecessary(at: index), view.isKind(of: item.viewClass()) else {
-            reloadData(row: index, animated: false)
+        guard let view, view.isKind(of: item.viewClass()) else {
+            reloadData(row: index, animated: false, animateIfAlreadyAnimating: false)
             return
         }
-        view.set(item: item, animated: true)
-        view.updateLayout(size: NSMakeSize(frame.width, item.heightValue), transition: .animated(duration: duration, curve: .easeOut))
+        let animated = animated && view.canAnimateUpdate(item)
+        let transition: ContainedViewLayoutTransition = animated ? .animated(duration: duration, curve: .easeOut) : .immediate
+        view.set(item: item, animated: animated)
+        view.updateLayout(size: NSMakeSize(frame.width, item.heightValue), transition: transition)
+        if instantRowGeometry {
+            rowContentChanges[item.stableId] = animated
+        }
         NSAnimationContext.current.duration = 0
         NSAnimationContext.current.timingFunction = nil
         tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
@@ -4124,13 +4426,15 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         let minimum: CGFloat = tableView.isFlipped ? -contentInsets.top : 0
         let maximum = max(minimum, documentSize.height - height)
         let target = TableRowResizeAnchor.offset(anchor: pending.anchor, oldRect: pending.oldRect, newRect: newRect, offset: pending.offset, viewport: height, flipped: tableView.isFlipped, range: minimum ... maximum)
-        let transition: ContainedViewLayoutTransition = pending.animated ? .animated(duration: duration, curve: .easeOut) : .immediate
+        let transition: ContainedViewLayoutTransition = pending.animated && !instantRowGeometry ? .animated(duration: duration, curve: .easeOut) : .immediate
         item.view?.applyResizeAnchor(pending.anchor, transition: transition)
-        let current = clipView.destination?.y ?? clipView.bounds.minY
-        if abs(target - current) > 0.25 || clipView.isAnimateScrolling {
-            clipView.updateBounds(to: NSMakePoint(0, target), cancel: pending.animated)
+        if changeCoordinator == nil {
+            let current = clipView.destination?.y ?? clipView.bounds.minY
+            if abs(target - current) > 0.25 || clipView.isAnimateScrolling {
+                clipView.updateBounds(to: NSMakePoint(0, target), cancel: pending.animated)
+            }
         }
-        guard pending.animated else {
+        guard pending.animated, !instantRowGeometry else {
             return
         }
         resizeKeepToken &+= 1
@@ -4138,8 +4442,17 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         let afterShift = newRect.maxY - pending.oldRect.maxY
         let visibleNow = NSMakeRect(0, target, frame.width, height)
         let visibleBefore = NSMakeRect(0, pending.offset, frame.width, height)
-        resizeKeepRect = visibleNow.union(visibleBefore).union(visibleBefore.offsetBy(dx: 0, dy: afterShift))
-        let rows = tableView.rows(in: resizeKeepRect!)
+        let viewport = NSRect(origin: .zero, size: clipView.bounds.size)
+        var keepRect = visibleNow.union(visibleBefore).union(visibleBefore.offsetBy(dx: 0, dy: afterShift))
+        for (stableId, frame) in pending.presented where frame.intersects(viewport) {
+            if let row = self.item(stableId: stableId) {
+                keepRect = keepRect.union(rectOf(item: row))
+            }
+        }
+        resizeKeepRect = keepRect
+        tableView.needsLayout = true
+        tableView.layoutSubtreeIfNeeded()
+        let rows = tableView.rows(in: keepRect)
         CATransaction.begin()
         for index in rows.location ..< rows.location + rows.length {
             guard let row = optionalItem(at: index), let view = viewNecessary(at: index, makeIfNecessary: true), let layer = view.layer else {
@@ -4147,28 +4460,27 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
             }
             let isAnchored = row.stableId == pending.stableId
             let model = rectOf(index: index)
-            let edge = isAnchored || !tableView.isFlipped ? model.minY : model.maxY
+            let usesMaxY = !isAnchored && tableView.isFlipped
+            let edge = usesMaxY ? model.maxY : model.minY
             let now = edge - target
             let old: CGFloat
             if let presented = pending.presented[row.stableId] {
-                old = presented
+                old = usesMaxY ? presented.maxY : presented.minY
             } else {
                 old = edge - (index > item.index ? afterShift : 0) - pending.offset
             }
             let delta = old - now
             layer.removeAnimation(forKey: TableView.resizeAnimationKey)
-            if isAnchored {
-                layer.removeAnimation(forKey: TableView.resizeBoundsKey)
-                let from = pending.presentedHeight ?? pending.oldRect.height
-                if abs(from - layer.bounds.height) > 0.25 {
-                    let bounds = CABasicAnimation(keyPath: "bounds")
-                    bounds.fromValue = NSValue(rect: NSMakeRect(layer.bounds.minX, layer.bounds.minY, layer.bounds.width, from))
-                    bounds.toValue = NSValue(rect: layer.bounds)
-                    bounds.duration = duration
-                    bounds.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                    bounds.isRemovedOnCompletion = true
-                    layer.add(bounds, forKey: TableView.resizeBoundsKey)
-                }
+            layer.removeAnimation(forKey: TableView.resizeBoundsKey)
+            let oldHeight = pending.presented[row.stableId]?.height ?? (isAnchored ? pending.oldRect.height : nil)
+            if let oldHeight, abs(oldHeight - layer.bounds.height) > 0.25 {
+                let bounds = CABasicAnimation(keyPath: "bounds")
+                bounds.fromValue = NSValue(rect: NSMakeRect(layer.bounds.minX, layer.bounds.minY, layer.bounds.width, oldHeight))
+                bounds.toValue = NSValue(rect: layer.bounds)
+                bounds.duration = duration
+                bounds.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                bounds.isRemovedOnCompletion = true
+                layer.add(bounds, forKey: TableView.resizeBoundsKey)
             }
             guard abs(delta) > 0.25 else {
                 continue
@@ -4668,6 +4980,41 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         if oldWidth != newSize.width, !inLiveResize && newSize.width > 0 && newSize.height > 0 {
             saveScrollState(visible)
         }
+        if oldWidth != newSize.width, newSize.width > 0, !inLiveResize {
+            scheduleStaleRowsLayout()
+        }
+    }
+
+    private var staleRowsLayout: DispatchWorkItem?
+
+    private func scheduleStaleRowsLayout() {
+        staleRowsLayout?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.staleRowsLayout = nil
+            self?.layoutStaleRows()
+        }
+        staleRowsLayout = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+    }
+
+    private func layoutStaleRows() {
+        let width = frame.width
+        guard width > 0, !inLiveResize, !(self is HorizontalTableView) else {
+            return
+        }
+        let stale = list.indices.filter { list[$0].oldWidth > 0 && list[$0].oldWidth != width }
+        guard !stale.isEmpty else {
+            return
+        }
+        let visibleItems = self.visibleItems()
+        beginTableUpdates()
+        for index in stale {
+            let item = list[index]
+            _ = item.makeSize(width, oldWidth: item.oldWidth)
+            reloadData(row: index, animated: false)
+        }
+        endTableUpdates()
+        saveScrollState(visibleItems)
     }
     
     public func setScrollHandler(_ handler: @escaping (_ scrollPosition:ScrollPosition) ->Void) -> Void {
@@ -4737,7 +5084,7 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
             }
         }
     }
-    
+
     public func performScrollEvent(_ animated: Bool = false) -> Void {
         self.nextScrollEventIsAnimated = animated
         self.resetScroll(visibleRows())
@@ -4782,20 +5129,11 @@ final class TableRowAccessibilityElement: NSAccessibilityElement {
     }
 
     override func accessibilityLabel() -> String? {
-        return item?.accessibilityLabel
+        return item?.accessibilitySpokenLabel
     }
 
     override func accessibilityValue() -> Any? {
-        guard let item = item else {
-            return nil
-        }
-        if let value = item.accessibilityValue {
-            return value
-        }
-        if let toggle = item.accessibilityToggleState {
-            return NSNumber(value: toggle ? 1 : 0)
-        }
-        return item.accessibilityRole == .staticText ? item.accessibilityLabel : nil
+        return item?.accessibilitySpokenValue
     }
 
     override func accessibilityHelp() -> String? {
@@ -4806,8 +5144,16 @@ final class TableRowAccessibilityElement: NSAccessibilityElement {
         return item?.accessibilityIsEnabled ?? false
     }
 
+    override func isAccessibilitySelected() -> Bool {
+        return item?.accessibilityIsSelected ?? false
+    }
+
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        return item?.accessibilityCustomActions
+        guard let item else {
+            return nil
+        }
+        let result = (item.accessibilityCustomActions ?? []) + (item.table?.accessibilityMoveActions(for: item) ?? [])
+        return result.isEmpty ? nil : result
     }
 
     override func accessibilityParent() -> Any? {
@@ -4838,8 +5184,24 @@ final class TableRowAccessibilityElement: NSAccessibilityElement {
         return item?.accessibilityPerformPress() ?? false
     }
 
+    override func accessibilityPerformIncrement() -> Bool {
+        return item?.accessibilityPerformIncrement() ?? false
+    }
+
+    override func accessibilityPerformDecrement() -> Bool {
+        return item?.accessibilityPerformDecrement() ?? false
+    }
+
+    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if selector == #selector(accessibilityPerformIncrement) || selector == #selector(accessibilityPerformDecrement) {
+            return item?.accessibilityIsAdjustable == true
+        }
+        return super.isAccessibilitySelectorAllowed(selector)
+    }
+
     override func accessibilityActionNames() -> [NSAccessibility.Action] {
-        return [.press, .showMenu, NSAccessibility.Action(rawValue: "AXScrollToVisible")]
+        let actions: [NSAccessibility.Action] = [.press, .showMenu, NSAccessibility.Action(rawValue: "AXScrollToVisible")]
+        return item?.accessibilityIsAdjustable == true ? actions + [.increment, .decrement] : actions
     }
 
     override func accessibilityPerformShowMenu() -> Bool {
@@ -4861,6 +5223,10 @@ final class TableRowAccessibilityElement: NSAccessibilityElement {
             _ = accessibilityPerformPress()
         } else if action == .showMenu {
             _ = accessibilityPerformShowMenu()
+        } else if action == .increment {
+            _ = accessibilityPerformIncrement()
+        } else if action == .decrement {
+            _ = accessibilityPerformDecrement()
         }
     }
 
@@ -4869,5 +5235,124 @@ final class TableRowAccessibilityElement: NSAccessibilityElement {
             return
         }
         tableView.scrollRowToVisible(row)
+    }
+}
+
+public final class TableRowViewAccessibilityElement: NSAccessibilityElement {
+    private weak var view: TableRowView?
+
+    init(view: TableRowView) {
+        self.view = view
+        super.init()
+    }
+
+    override public func isAccessibilityElement() -> Bool {
+        return view?.isAccessibilityElement() ?? false
+    }
+
+    override public func accessibilityRole() -> NSAccessibility.Role? {
+        return view?.accessibilityRole()
+    }
+
+    override public func accessibilitySubrole() -> NSAccessibility.Subrole? {
+        return view?.accessibilitySubrole()
+    }
+
+    override public func accessibilityRoleDescription() -> String? {
+        return view?.accessibilityRoleDescription()
+    }
+
+    override public func accessibilityLabel() -> String? {
+        return view?.accessibilityLabel()
+    }
+
+    override public func accessibilityTitle() -> String? {
+        return view?.accessibilityTitle()
+    }
+
+    override public func accessibilityValue() -> Any? {
+        return view?.accessibilityValue()
+    }
+
+    override public func accessibilityHelp() -> String? {
+        return view?.accessibilityHelp()
+    }
+
+    override public func isAccessibilityEnabled() -> Bool {
+        return view?.isAccessibilityEnabled() ?? false
+    }
+
+    override public func isAccessibilitySelected() -> Bool {
+        return view?.isAccessibilitySelected() ?? false
+    }
+
+    override public func accessibilityFrame() -> NSRect {
+        return view?.accessibilityFrame() ?? .zero
+    }
+
+    override public func accessibilityParent() -> Any? {
+        return view?.superview
+    }
+
+    override public func accessibilityWindow() -> Any? {
+        return view?.window
+    }
+
+    override public func accessibilityTopLevelUIElement() -> Any? {
+        return view?.window
+    }
+
+    override public func accessibilityChildren() -> [Any]? {
+        return view?.accessibilityChildren()
+    }
+
+    override public func accessibilityIndex() -> Int {
+        guard let view, let table = view.superview as? NSTableView else {
+            return 0
+        }
+        return max(0, table.row(for: view))
+    }
+
+    override public func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        return view?.accessibilityCustomActions()
+    }
+
+    override public func isAccessibilityFocused() -> Bool {
+        return view?.isAccessibilityFocused() ?? false
+    }
+
+    override public func setAccessibilityFocused(_ accessibilityFocused: Bool) {
+        view?.setAccessibilityFocused(accessibilityFocused)
+    }
+
+    override public func accessibilityPerformPress() -> Bool {
+        return view?.accessibilityPerformPress() ?? false
+    }
+
+    override public func accessibilityPerformShowMenu() -> Bool {
+        return view?.accessibilityPerformShowMenu() ?? false
+    }
+
+    override public func accessibilityPerformIncrement() -> Bool {
+        return view?.accessibilityPerformIncrement() ?? false
+    }
+
+    override public func accessibilityPerformDecrement() -> Bool {
+        return view?.accessibilityPerformDecrement() ?? false
+    }
+
+    override public func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if selector == #selector(accessibilityPerformIncrement) || selector == #selector(accessibilityPerformDecrement) {
+            return view?.isAccessibilitySelectorAllowed(selector) ?? false
+        }
+        return super.isAccessibilitySelectorAllowed(selector)
+    }
+
+    override public func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        guard let view else {
+            return nil
+        }
+        let hit = view.accessibilityHitTest(point)
+        return (hit as AnyObject?) === view ? self : hit
     }
 }

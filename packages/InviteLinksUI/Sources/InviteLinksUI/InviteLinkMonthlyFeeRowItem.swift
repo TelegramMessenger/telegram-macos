@@ -62,7 +62,7 @@ final class InviteLinkMonthlyFeeRowItem : GeneralRowItem {
     }
 
     override var accessibilityValue: String? {
-        return priceLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(priceLayout.attributedString)
     }
     
     override func viewClass() -> AnyClass {
@@ -85,7 +85,7 @@ private final class InviteLinkMonthlyFeeRowView : GeneralContainableRowView {
         priceView.isSelectable = false
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

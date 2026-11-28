@@ -26,7 +26,7 @@ private final class BubbleRow: TableRowView {
         super.init(frame: frame)
         addSubview(bubble)
     }
-    required init?(coder: NSCoder) { fatalError() }
+    required convenience init?(coder: NSCoder) { fatalError() }
     override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         super.updateLayout(size: size, transition: transition)
         if transition.isAnimated { Self.animatedLayouts += 1 }
@@ -44,7 +44,7 @@ private final class ChatView: View {
         addSubview(input)
         for id in 0..<40 { _ = table.addItem(item: BubbleItem(frame.size, stableId: id)) }
     }
-    required init?(coder: NSCoder) { fatalError() }
+    required convenience init?(coder: NSCoder) { fatalError() }
     override func layout() {
         super.layout()
         table.frame = bounds

@@ -87,9 +87,9 @@ private final class HeaderItem : GeneralRowItem {
     override var accessibilityLabel: String? {
         switch buyForSelected {
         case .stars:
-            return buyForStars.attributedString.string
+            return TGUIKitAccessibility.spokenText(buyForStars.attributedString)
         case .ton:
-            return buyForTon.attributedString.string
+            return TGUIKitAccessibility.spokenText(buyForTon.attributedString)
         }
     }
     
@@ -121,7 +121,7 @@ private final class HeaderItemView : GeneralRowView {
         return .clear
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -247,7 +247,7 @@ private final class StarNftOfferInputItem : GeneralRowItem {
     }
     
     override var accessibilityValue: String? {
-        let value = usdLayout.attributedString.string
+        let value = TGUIKitAccessibility.spokenText(usdLayout.attributedString)
         return value.isEmpty ? nil : value
     }
     
@@ -274,7 +274,7 @@ private final class StarNftOfferInputView : GeneralRowView {
             layer?.cornerRadius = 10
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -401,7 +401,7 @@ private final class StarNftOfferInputView : GeneralRowView {
         return theme.colors.listBackground
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -434,6 +434,16 @@ private final class StarNftOfferInputView : GeneralRowView {
     }
 }
 
+private func starNftOfferInt64(_ value: Double) -> Int64 {
+    if !value.isFinite || value <= 0 {
+        return 0
+    } else if value >= Double(Int64.max) {
+        return Int64.max
+    } else {
+        return Int64(value)
+    }
+}
+
 private struct StarNftOfferState : Equatable {
     
     public var inputState: Updated_ChatTextInputState = .init()
@@ -460,9 +470,9 @@ private struct StarNftOfferState : Equatable {
     public func amount() -> StarsAmount {
         switch self.currency {
         case .stars:
-            return .init(value: Int64((Double(self.value))), nanos: 0)
+            return .init(value: starNftOfferInt64(self.value), nanos: 0)
         case .ton:
-            return .init(value: Int64((Double(self.value)) * 1_000_000_000), nanos: 0)
+            return .init(value: starNftOfferInt64(self.value * 1_000_000_000), nanos: 0)
         }
     }
     
@@ -488,12 +498,14 @@ private func entries(_ state: StarNftOfferState, arguments: Arguments) -> [Input
     var index: Int32 = 0
     
     
-    entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: .init("header"), equatable: .init(state), comparable: nil, item: { initialSize, stableId in
-        return HeaderItem(initialSize, stableId: stableId, context: arguments.context, buyForSelected: state.currency, callback: { currency in
-            arguments.updateCurrency(currency)
-        })
-    }))
-    
+    if !StarsHooks.shared.restrictGiftResaleToStars {
+        entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: .init("header"), equatable: .init(state), comparable: nil, item: { initialSize, stableId in
+            return HeaderItem(initialSize, stableId: stableId, context: arguments.context, buyForSelected: state.currency, callback: { currency in
+                arguments.updateCurrency(currency)
+            })
+        }))
+    }
+
     entries.append(.sectionId(sectionId, type: .customModern(10)))
     sectionId += 1
     
@@ -668,9 +680,9 @@ public func StarNftOfferController(context: (any AccountContextProtocol), peer: 
         case .ton:
             if value > 0 {
                 let usd = Double(value) * usd_rate
-                value = Double(Int64(usd / 0.013))
+                value = Double(starNftOfferInt64(usd / 0.013))
             }
-            inputState = .init(inputText: .initialize(string: "\(Int64(value))"))
+            inputState = .init(inputText: .initialize(string: "\(starNftOfferInt64(value))"))
         case .stars:
             if value > 0 {
                 let usd = Double(value) * 0.013

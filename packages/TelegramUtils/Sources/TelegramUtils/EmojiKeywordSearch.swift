@@ -28,7 +28,11 @@ func searchEmojiKeywordMatches(query: String, languageCodes: [String], completeM
         if languages.contains(where: { $0.lowercased().hasPrefix("en") }) {
             return .single(results)
         }
-        return .single(results) |> then(search("en-US", query, completeMatch || query.count < 3) |> map { results + [$0] })
+        let english = search("en-US", query, completeMatch || query.count < 3) |> map { results + [$0] }
+        if results.allSatisfy({ $0.isEmpty }) {
+            return english |> timeout(2.0, queue: .concurrentDefaultQueue(), alternate: .single(results) |> then(english))
+        }
+        return .single(results) |> then(english)
     }
     return entries |> map { groups in
         var seen = Set<String>()

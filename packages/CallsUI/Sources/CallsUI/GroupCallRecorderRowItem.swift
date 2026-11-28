@@ -45,7 +45,7 @@ public final class GroupCallRecorderRowItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -283,7 +283,7 @@ public final class GroupCallRecorderRowView : GeneralContainableRowView {
         needsLayout = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

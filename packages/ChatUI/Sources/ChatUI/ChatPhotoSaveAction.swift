@@ -50,7 +50,7 @@ enum ChatPhotoSaveAction {
             |> filter { $0.complete }
             |> take(1)
             disposables.add(data.start(next: { data in
-                subscriber.putNext(data.path)
+                subscriber.putNext(data.storagePath)
                 subscriber.putCompletion()
             }))
             return disposables

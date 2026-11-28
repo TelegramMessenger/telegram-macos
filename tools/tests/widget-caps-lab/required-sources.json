@@ -1,0 +1,13 @@
+{
+  "third-party/widget-sandbox": {
+    "packages/ios/Sources/WidgetSandbox/JSThread.swift": "643bb275238f3c3afa940406ae49fc5613d95e47b0a80d779d680790d1b4e453",
+    "packages/ios/Sources/WidgetSandbox/RemoteEngine.swift": "99e5cfd667773578ad9f3eab6df0003559375734d0861c4d171ce49cada3a95d",
+    "packages/ios/Sources/WidgetSandbox/SandboxEngine.swift": "e6dad4019297211a96659420f33ee2ec0ad23a5e69adbe3049187f2b08fc4987",
+    "packages/ios/Sources/WidgetSandbox/WidgetHost.swift": "378bd73cbf366e3b56753bd33e40db743f39f49498711ebd94a0ba19ddb47b7e",
+    "packages/ios/Sources/WidgetSandbox/RemoteCallbackBudget.swift": "3fea7c752b0b889d48a9882b60043dbece873ac2983395c4ed718548a664e6d7",
+    "packages/ios/Sources/WidgetSandbox/WidgetNativeWatchdog.swift": "f64324b20cbeca898aa055b8b0286c563146f2194c9b03ca91e7b28d5af94898"
+  },
+  "third-party/twidget": {
+    "apple/Sources/TwidgetRenderer/LiteHTMLWidgetRenderer.swift": "5ec3aa2246f1ff9c5b03ee0bd0b29c8b252ab358e3d4711774c8fc832a3b5cf5"
+  }
+}

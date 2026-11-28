@@ -169,7 +169,7 @@ public final class AccentColorRowView : TableRowView {
             guard let item = self?.item as? AccentColorRowItem, let documentView = self?.documentView else {
                 return nil
             }
-            guard let event = NSApp.currentEvent else {
+            guard let event = Control.currentInteractionEvent else {
                 return nil
             }
             let documentPoint = documentView.convert(event.locationInWindow, from: nil)
@@ -268,7 +268,7 @@ public final class AccentColorRowView : TableRowView {
             button.animates = false
             button.layer?.cornerRadius = button.frame.height / 2
             button.set(background: theme.colors.accent, for: .Normal)
-            button.setAccessibilityLabel(strings().voiceOverCommonColor)
+            button.setAccessibilityLabel("\(strings().voiceOverCommonColor), \(localizedString(theme.colors.accent.accessibilityHueKey))")
             button.setAccessibilityValue(strings().voiceOverCommonSelected)
             button.addSubview(selectedImageView)
             selectedImageView.center()
@@ -306,7 +306,7 @@ public final class AccentColorRowView : TableRowView {
             button.set(handler: { _ in
                 item.selectAccentColor(accent)
             }, for: .Click)
-            button.setAccessibilityLabel(accent.cloudTheme?.title ?? strings().voiceOverCommonColor)
+            button.setAccessibilityLabel(accent.cloudTheme?.title ?? "\(strings().voiceOverCommonColor), \(localizedString(accent.accent.accent.accessibilityHueKey))")
             if accent.accent.accent == theme.colors.accent {
                 if accent.cloudTheme?.id == theme.cloudTheme?.id {
                     button.setAccessibilityValue(strings().voiceOverCommonSelected)
@@ -335,7 +335,7 @@ public final class AccentColorRowView : TableRowView {
         disposable.dispose()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

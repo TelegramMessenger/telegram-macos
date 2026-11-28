@@ -2,6 +2,7 @@ import Foundation
 import Cocoa
 import CoreText
 import TGUIKit
+import Localization
 
 private func qrStudioUsernameFont(size: CGFloat, weight: NSFont.Weight) -> NSFont {
     if #available(macOS 10.15, *) {
@@ -194,7 +195,7 @@ final class QrStudioCardView: View {
         self.contentView.addSubview(self.usernameView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -228,6 +229,28 @@ final class QrStudioCardView: View {
         group.animations = [dip, spring]
         group.duration = 0.82
         layer.add(group, forKey: "bounce")
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled && self.state != nil
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return .image
+    }
+
+    override func accessibilityLabel() -> String? {
+        guard let state = self.state else {
+            return nil
+        }
+        if let username = state.username, !username.isEmpty {
+            return "\(strings().voiceOverCommonQRCode), @\(username)"
+        }
+        return strings().voiceOverCommonQRCode
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        return []
     }
 
     func update(link: String, username: String?, ink: QrStudioColor, isLight: Bool, bounceToken: String, fillColors: [QrStudioColor]?, transition: ContainedViewLayoutTransition) -> CGSize {
@@ -423,7 +446,15 @@ final class QrStudioCardView: View {
         context.restoreGState()
     }
 
-    func exportImage(scale: CGFloat) -> CGImage? {
+    func exportPlanePixelSide(scale: CGFloat) -> Int? {
+        guard self.codeView.paths != nil else {
+            return nil
+        }
+        let side = Int(ceil(self.codeView.planeFrame.width * scale))
+        return side > 0 ? side : nil
+    }
+
+    func exportImage(scale: CGFloat, plane: CGImage?) -> CGImage? {
         guard let state = self.state else {
             return nil
         }
@@ -442,7 +473,7 @@ final class QrStudioCardView: View {
         let planeFrame = self.codeView.planeFrame.offsetBy(dx: codeFrame.minX, dy: codeFrame.minY)
         var planeImage: CGImage?
         if paths != nil {
-            planeImage = qrStudioDecodeExportPlane(pixelSide: Int(ceil(planeFrame.width * scale)))?.frames.first ?? self.codeView.planeImage
+            planeImage = plane ?? self.codeView.planeImage
         }
         let usernameLayout = self.usernameLayout
         let usernameImage = usernameLayout?.image(color: ink.nsColor, scale: scale)

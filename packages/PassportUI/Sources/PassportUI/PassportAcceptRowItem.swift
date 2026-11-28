@@ -63,7 +63,7 @@ final class PassportAcceptRowView : TableRowView {
     override func updateColors() {
         super.updateColors()
         button.set(text: strings().secureIdRequestAccept, for: .Normal)
-        button.set(color: .white, for: .Normal)
+        button.set(color: theme.colors.underSelectedColor, for: .Normal)
     }
     
     override func set(item: TableRowItem, animated: Bool) {
@@ -78,7 +78,7 @@ final class PassportAcceptRowView : TableRowView {
         needsLayout = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

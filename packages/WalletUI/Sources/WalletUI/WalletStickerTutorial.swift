@@ -163,7 +163,7 @@ private final class WalletStickerTutorialTip: View {
     }
 
     required init(frame frameRect: NSRect) { fatalError("init(frame:) has not been implemented") }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func layout() {
         super.layout()

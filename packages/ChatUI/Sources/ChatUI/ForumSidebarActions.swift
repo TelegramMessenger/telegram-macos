@@ -1,7 +1,7 @@
 import Foundation
 
 public enum ForumSidebarMenuAction: Equatable {
-    case mute, newTopic, addMembers, select, markAllRead
+    case mute, newTopic, addMembers, markAllRead
 }
 
 public struct ForumSidebarMenuPolicy {
@@ -15,7 +15,6 @@ public struct ForumSidebarMenuPolicy {
             var result: [ForumSidebarMenuAction] = [.mute]
             if canCreateTopics { result.append(.newTopic) }
             if canInviteMembers { result.append(.addMembers) }
-            result.append(.select)
             return result
         }
     }

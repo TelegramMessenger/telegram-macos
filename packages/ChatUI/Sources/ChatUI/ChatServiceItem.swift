@@ -33,15 +33,49 @@ import UniqueGiftBackground
 public class ChatServiceItem: ChatRowItem {
 
     public override var accessibilityKind: ChatMessageAccessibility.Kind {
+        if let offerData {
+            let status = offerData.sellerBadge == .sold ? strings().chatServiceGiftRibbonSold : offerData.info?.attributedString.string
+            let lines = [offerData.text.attributedString.string, status].compactMap { $0 }
+            return .text(lines.joined(separator: "\n"))
+        }
+        if let confirmation = giftData?.purchaseConfirmation {
+            return .text(text.attributedString.string + "\n" + confirmation.attributedString.string)
+        }
+        if isDirectOnchainGift, let caption = giftData?.giftMessage?.text.attributedString.string {
+            return .text(text.attributedString.string + "\n" + caption)
+        }
         return .text(text.attributedString.string)
     }
 
     public override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
-        return nil
+        if let giftData, isDirectOnchainGift || giftData.purchaseConfirmation != nil {
+            return [NSAccessibilityCustomAction(name: onchainGiftButtonText, handler: { [weak self] in
+                guard let self else { return false }
+                self.openGift()
+                return true
+            })]
+        }
+        return offerData?.accessibilityActions.map { action in
+            NSAccessibilityCustomAction(name: action.title, handler: {
+                action.perform()
+                return true
+            })
+        }
     }
     
     
     
+    public override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+        let items = super.menuItems(in: location)
+        guard !context.isFrozen, let decline = offerData?.onchainAction?.decline else {
+            return items
+        }
+        return items |> map { items in
+            let reject = ContextMenuItem(strings().chatServiceOfferReject, handler: decline)
+            return items.isEmpty ? [reject] : [reject, ContextSeparatorItem()] + items
+        }
+    }
+
     public static var photoSize = NSMakeSize(200, 200)
 
     public let text:TextViewLayout
@@ -51,7 +85,7 @@ public class ChatServiceItem: ChatRowItem {
     public struct GiftData {
         
         public struct Ribbon {
-            public let color: NSColor
+            public let colors: [NSColor]
             public let text: String
         }
         
@@ -60,6 +94,18 @@ public class ChatServiceItem: ChatRowItem {
             case starGift(amount: Int64, date: Int32, from: EnginePeer?, to: EnginePeer?, purpose: Star_TransactionPurpose)
             case stars(amount: Int64, date: Int32, transactionId: String?, peer: EnginePeer?)
             case ton(amount: Int64, date: Int32, transactionId: String?, peer: EnginePeer?)
+            case boughtOnchainGift(StarGift.UniqueGift)
+
+            fileprivate var uniqueGift: StarGift.UniqueGift? {
+                switch self {
+                case let .boughtOnchainGift(gift):
+                    return gift
+                case let .starGift(_, _, _, _, purpose):
+                    return purpose.gift?.unique
+                default:
+                    return nil
+                }
+            }
         }
         
         public struct UniqueAttributes {
@@ -69,6 +115,27 @@ public class ChatServiceItem: ChatRowItem {
             }
             public var header: TextViewLayout
             public var attributes: [Attribute]
+
+            fileprivate static func giftAttributes(_ gift: StarGift.UniqueGift, orderForPurchase: Bool = false) -> [Attribute] {
+                let attributes = gift.attributes.compactMap { attribute -> (order: Int, row: Attribute)? in
+                    let order: Int
+                    let title: String
+                    let name: String
+                    switch attribute {
+                    case let .model(value, _, _, _):
+                        (order, title, name) = (0, strings().giftUniqueModel, value)
+                    case let .backdrop(value, _, _, _, _, _, _):
+                        (order, title, name) = (1, strings().giftUniqueBackdrop, value)
+                    case let .pattern(value, _, _):
+                        (order, title, name) = (2, strings().giftUniqueSymbol, value)
+                    default:
+                        return nil
+                    }
+                    return (order, .init(name: .init(.initialize(string: title, color: NSColor.white.withAlphaComponent(0.8), font: .normal(.text))),
+                                         value: .init(.initialize(string: name, color: .white, font: .medium(.text)))))
+                }
+                return (orderForPurchase ? attributes.sorted { $0.order < $1.order } : attributes).map { $0.row }
+            }
             
             public var height: CGFloat {
                 var height: CGFloat = 5
@@ -107,8 +174,9 @@ public class ChatServiceItem: ChatRowItem {
         public let uniqueAttributes: UniqueAttributes?
         public let giftMessage: GiftMessage?
         public let isPrepaidUpgrade: Bool
+        fileprivate let purchaseConfirmation: TextViewLayout?
 
-        public init(from: PeerId, to: PeerId, text: TextViewLayout, info: TextViewLayout?, source: Source, ribbon: Ribbon?, uniqueAttributes: UniqueAttributes?, giftMessage: GiftMessage?, authorLayout: TextViewLayout?, author: EnginePeer?, isPrepaidUpgrade: Bool) {
+        public init(from: PeerId, to: PeerId, text: TextViewLayout, info: TextViewLayout?, source: Source, ribbon: Ribbon?, uniqueAttributes: UniqueAttributes?, giftMessage: GiftMessage?, authorLayout: TextViewLayout?, author: EnginePeer?, isPrepaidUpgrade: Bool, purchaseConfirmation: TextViewLayout? = nil) {
             self.from = from
             self.to = to
             self.text = text
@@ -120,6 +188,7 @@ public class ChatServiceItem: ChatRowItem {
             self.text.measure(width: 200)
             self.info?.measure(width: 200)
             self.isPrepaidUpgrade = isPrepaidUpgrade
+            self.purchaseConfirmation = purchaseConfirmation
             self.uniqueAttributes?.makeSize(width: 200)
             self.giftMessage?.makeSize(width: 200)
             authorLayout?.measure(width: 200)
@@ -130,7 +199,7 @@ public class ChatServiceItem: ChatRowItem {
         
         var stickerSize: NSSize {
             switch source {
-            case .starGift:
+            case .starGift, .boughtOnchainGift:
                 return NSMakeSize(120, 120)
             default:
                 return NSMakeSize(150, 150)
@@ -179,19 +248,31 @@ public class ChatServiceItem: ChatRowItem {
     }
     
     public struct OfferData {
+        fileprivate static let onchainButtonHeight: CGFloat = 34
+
+        private let width: CGFloat
+        fileprivate var textWidth: CGFloat { width - 20 }
+        fileprivate let sellerBadge: GiftNumberBadgeView.Style?
+        fileprivate let isOnchain: Bool
+        fileprivate var artworkSize: CGFloat { isOnchain ? StarGiftOnchainOfferCard.artworkSize : 80 }
+
         public let context: any AccountContextProtocol
         public let message: Message
-        public let receiver: EnginePeer
+        public let receiver: EnginePeer?
         public let amount: CurrencyAmount
         public let text: TextViewLayout
-        public let info: TextViewLayout?
+        public private(set) var info: TextViewLayout?
         public let gift: StarGift.UniqueGift
-        
-        public let isActive: Bool
-        
-        public let replyMarkupModel: ReplyMarkupNode?
-        
-        public init(context: any AccountContextProtocol, message: Message, receiver: EnginePeer, amount: CurrencyAmount, gift: StarGift.UniqueGift, text: TextViewLayout, info: TextViewLayout?, isActive: Bool, theme: TelegramPresentationTheme, accept: @escaping()->Void = {}, reject: @escaping()->Void = {}) {
+        public private(set) var isActive: Bool
+        public private(set) var replyMarkupModel: ReplyMarkupNode?
+        fileprivate private(set) var onchainAction: (title: String, perform: () -> Void, decline: (() -> Void)?)?
+        fileprivate private(set) var accessibilityActions: [(title: String, perform: () -> Void)] = []
+        fileprivate private(set) var deadline: (timestamp: Int32, info: TextViewLayout, countdown: (Int32) -> TextViewLayout)?
+
+        public init(context: any AccountContextProtocol, message: Message, receiver: EnginePeer?, amount: CurrencyAmount, gift: StarGift.UniqueGift, text: TextViewLayout, info: TextViewLayout?, isActive: Bool, allowsAccept: Bool = true, theme: TelegramPresentationTheme, accept: @escaping()->Void = {}, reject: @escaping()->Void = {}, cancel: (() -> Void)? = nil, onchain: Bool = false, deadline: (Int32, TextViewLayout, (Int32) -> TextViewLayout)? = nil, sellerBadge: GiftNumberBadgeView.Style? = nil) {
+            self.sellerBadge = sellerBadge
+            self.isOnchain = onchain
+            self.width = sellerBadge != nil ? 196 : 240
             self.context = context
             self.message = message
             self.isActive = isActive
@@ -200,20 +281,46 @@ public class ChatServiceItem: ChatRowItem {
             self.gift = gift
             self.text = text
             self.info = info
-            
-            self.text.measure(width: 220)
-            self.info?.measure(width: 220)
-            if isActive {
-                var rows: [ReplyMarkupRow] = []
-                rows.append(.init(buttons: [
-                    .init(title: strings().chatServiceOfferReject, titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandDecline), style: nil),
-                    .init(title: strings().chatServiceOfferAccept, titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandApprove), style: nil)
-                ]))
-                replyMarkupModel = ReplyMarkupNode(rows, [], ReplyMarkupInteractions(context: context, proccess: { btn, _ in
+            self.deadline = deadline
+            self.deadline?.info.measure(width: textWidth)
+
+            self.text.measure(width: textWidth)
+            self.info?.measure(width: textWidth)
+            if onchain, let cancel {
+                let title = strings().chatServiceItemWithdraw
+                onchainAction = (title, cancel, nil)
+                accessibilityActions = [(title, cancel)]
+            } else if onchain, isActive, allowsAccept {
+                let title = strings().chatServiceItemReview
+                onchainAction = (title, accept, reject)
+                accessibilityActions = [(title, accept), (strings().chatServiceOfferReject, reject)]
+            } else if onchain, isActive {
+                let title = strings().chatServiceOfferReject
+                onchainAction = (title, reject, nil)
+                accessibilityActions = [(title, reject)]
+            } else if isActive || cancel != nil {
+                let buttons: [ReplyMarkupButton]
+                if let cancel {
+                    let title = strings().chatServiceItemWithdraw
+                    accessibilityActions = [(title, cancel)]
+                    buttons = [.init(title: title, titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandDecline), style: nil)]
+                } else if !allowsAccept {
+                    let title = strings().chatServiceOfferReject
+                    accessibilityActions = [(title, reject)]
+                    buttons = [.init(title: title, titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandDecline), style: nil)]
+                } else {
+                    let acceptTitle = strings().chatServiceOfferAccept
+                    accessibilityActions = [(strings().chatServiceOfferReject, reject), (acceptTitle, accept)]
+                    buttons = [
+                        .init(title: strings().chatServiceOfferReject, titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandDecline), style: nil),
+                        .init(title: acceptTitle, titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandApprove), style: nil)
+                    ]
+                }
+                replyMarkupModel = ReplyMarkupNode([.init(buttons: buttons)], [], ReplyMarkupInteractions(context: context, proccess: { btn, _ in
                     switch btn.action {
                     case let .url(value):
                         if value == SuggestedPostMessageAttribute.commandDecline {
-                            reject()
+                            (cancel ?? reject)()
                         } else if value == SuggestedPostMessageAttribute.commandApprove {
                             accept()
                         }
@@ -222,27 +329,40 @@ public class ChatServiceItem: ChatRowItem {
                     }
                 }), theme, paid: false, xtrAmount: nil, isPostSuggest: true)
                 
-                replyMarkupModel?.measureSize(240)
+                replyMarkupModel?.measureSize(width)
             } else {
                 replyMarkupModel = nil
             }
 
         }
         
+        fileprivate mutating func expire(at timestamp: Int32) -> Bool {
+            guard let deadline, deadline.timestamp <= timestamp else { return false }
+            self.info = deadline.info
+            self.deadline = nil
+            self.isActive = false
+            self.replyMarkupModel = nil
+            self.onchainAction = nil
+            self.accessibilityActions = []
+            return true
+        }
+
         public var height: CGFloat {
-            var height = 10 + 80 + 10 + text.layoutSize.height + 10
+            var height = 10 + artworkSize + 10 + text.layoutSize.height + 10
             
             if let info {
                 height += info.layoutSize.height + 10
             }
-            if let replyMarkupModel {
+            if onchainAction != nil {
+                height += Self.onchainButtonHeight + 10
+            } else if let replyMarkupModel {
                 height += replyMarkupModel.size.height + 2
             }
             return height
         }
         
         public var size: NSSize {
-            return NSMakeSize(240, height)
+            return NSMakeSize(width, height)
         }
         
     }
@@ -662,29 +782,47 @@ public class ChatServiceItem: ChatRowItem {
 
     @available(macOS 10.15, *)
     public func openWalletTransfer(decryptComment: Bool, morphSource: (() -> NSView?)? = nil) {
-        guard let data = self.walletTransferData, let walletContext = ChatHistoryUIHooks.shared.walletHooks.walletContext(context) else {
-            return
+        guard let data = self.walletTransferData else { return }
+        let hooks = ChatHistoryUIHooks.shared.walletHooks
+        let chatInteraction = self.chatInteraction
+        let timestamp = self.message?.timestamp ?? 0
+        hooks.withWalletAvailability(context) { [weak chatInteraction] available in
+            guard let context = chatInteraction?.context else { return }
+            guard available else {
+                showModalText(for: context.window, text: strings().chatServiceItemWalletUnavailable)
+                return
+            }
+            guard let walletContext = hooks.walletContext(context) else { return }
+            showModal(with: hooks.makeWalletTransactionController(context, walletContext, data, timestamp, decryptComment), for: context.window, morphSource: morphSource)
         }
-        guard context.appConfiguration.getBoolValue("wallet_available", orElse: false) else {
-            showModalText(for: context.window, text: strings().chatServiceItemWalletUnavailable)
-            return
+    }
+
+    fileprivate func expireGiftOffer() {
+        if offerData?.expire(at: context.timestamp) == true {
+            noteHeightOfRow()
         }
-        showModal(with: ChatHistoryUIHooks.shared.walletHooks.makeWalletTransactionController(context, walletContext, data, self.message?.timestamp ?? 0, decryptComment), for: context.window, morphSource: morphSource)
     }
 
     public func previewGift(morphSource: (() -> NSView?)? = nil) {
-        if let offerData = offerData {
-            if offerData.gift.flags.contains(.isBurned) {
-                showModalText(for: context.window, text: strings().chatServiceGiftUsedForCrafting)
-                return
-            }
-            showModal(with: StarGift_Nft_Controller(context: context, gift: .unique(offerData.gift), source: .quickLook(nil, offerData.gift)), for: context.window, morphSource: morphSource)
+        let gift: StarGift.UniqueGift?
+        if case let .boughtOnchainGift(purchased)? = giftData?.source {
+            gift = purchased
+        } else {
+            gift = offerData?.gift
         }
+        guard let gift else { return }
+        if gift.flags.contains(.isBurned) {
+            showModalText(for: context.window, text: strings().chatServiceGiftUsedForCrafting, title: strings().chatServiceItemGiftUnavailable, forceDark: true)
+            return
+        }
+        showModal(with: StarGift_Nft_Controller(context: context, gift: .unique(gift), source: .quickLook(nil, gift)), for: context.window, morphSource: morphSource)
     }
 
     public func openGift(morphSource: (() -> NSView?)? = nil) {
         if let giftData {
             switch giftData.source {
+            case .boughtOnchainGift:
+                previewGift(morphSource: morphSource)
             case let .premium(months):
                 prem(with: PremiumBoardingController(context: context, source: .gift(from: giftData.from, to: giftData.to, months: months, slug: nil, unclaimed: false)), for: context.window, morphSource: morphSource)
             case let .stars(amount, date, _, from):
@@ -703,7 +841,7 @@ public class ChatServiceItem: ChatRowItem {
                             showModalText(for: context.window, text: strings().chatServiceGiftUsedForCrafting)
                             return
                         }
-                        showModal(with: StarGift_Nft_Controller(context: context, gift: gift, source: .quickLook(nil, unique), transaction: transaction, purpose: purpose), for: context.window, morphSource: morphSource)
+                        showModal(with: StarGift_Nft_Controller(context: context, gift: gift, source: .quickLook(nil, unique), transaction: transaction, purpose: purpose, acceptsOnchainGift: acceptsOnchainGift), for: context.window, morphSource: morphSource)
                         return
                     }
                 default:
@@ -724,9 +862,17 @@ public class ChatServiceItem: ChatRowItem {
     }
     
     
+    fileprivate var isDirectOnchainGift = false
+    private var acceptsOnchainGift = false
+
+    fileprivate var onchainGiftButtonText: String {
+        acceptsOnchainGift ? "Accept Gift" : strings().chatServiceGiftView //TODOLANG
+    }
+
     public private(set) var giftData: GiftData? = nil
     public private(set) var walletTransferData: WalletTransferData? = nil
     public private(set) var offerData: OfferData? = nil
+    public private(set) var onchainOfferReply: MessageId?
 
     public private(set) var suggestPhotoData: SuggestPhotoData? = nil
     public private(set) var wallpaperData: WallpaperData? = nil
@@ -1181,6 +1327,7 @@ public class ChatServiceItem: ChatRowItem {
                         }
                         let _ = attributedString.append(string: text, color: grayTextColor, font: NSFont.normal(theme.fontSize))
                     } else {
+                        let markdownValues = MarkdownTemplateValues()
                         if peer.isChannel {
                             if let scheduled = scheduleDate {
                                 text = strings().chatServiceVoiceChatScheduledChannel1(stringForMediumDate(timestamp: scheduled))
@@ -1195,12 +1342,12 @@ public class ChatServiceItem: ChatRowItem {
                             }
                         } else {
                             if let scheduled = scheduleDate {
-                                text = strings().chatServiceVoiceChatScheduled(authorName, stringForMediumDate(timestamp: scheduled))
+                                text = strings().chatServiceVoiceChatScheduled(markdownValues.insert(authorName), stringForMediumDate(timestamp: scheduled))
                             } else {
-                                text = strings().chatServiceVoiceChatStarted(authorName)
+                                text = strings().chatServiceVoiceChatStarted(markdownValues.insert(authorName))
                             }
                         }
-                        let parsed = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes.init(body: MarkdownAttributeSet(font: .normal(theme.fontSize), textColor: grayTextColor), bold: MarkdownAttributeSet(font: .medium(theme.fontSize), textColor: grayTextColor), link: MarkdownAttributeSet(font: .medium(theme.fontSize), textColor: linkColor), linkAttribute: { [weak chatInteraction] link in
+                        let parsed = markdownValues.render(text, attributes: MarkdownAttributes.init(body: MarkdownAttributeSet(font: .normal(theme.fontSize), textColor: grayTextColor), bold: MarkdownAttributeSet(font: .medium(theme.fontSize), textColor: grayTextColor), link: MarkdownAttributeSet(font: .medium(theme.fontSize), textColor: linkColor), linkAttribute: { [weak chatInteraction] link in
                             return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink("", { _ in
                                 
                                 let call = chatInteraction?.presentation.groupCall?.activeCall ?? CachedChannelData.ActiveCall(id: callId, accessHash: accessHash, title: nil, scheduleTimestamp: scheduleDate, subscribedToScheduled: false, isStream: false)
@@ -1261,22 +1408,23 @@ public class ChatServiceItem: ChatRowItem {
                             self.setThemeData = .init(text: .init(text, alignment: .center), gift: unique)
                         }
                     case .emoticon:
+                        let values = MarkdownTemplateValues()
                         if message.author?.id == context.peerId {
                             if emoji.isEmpty {
                                 text = strings().chatServiceDisabledThemeYou
                             } else {
-                                text = strings().chatServiceUpdateThemeYou(emoji)
+                                text = strings().chatServiceUpdateThemeYou(values.insert(emoji))
                             }
                         } else {
                             if emoji.isEmpty {
-                                text = strings().chatServiceDisabledTheme(authorName)
+                                text = strings().chatServiceDisabledTheme(values.insert(authorName))
                             } else {
-                                text = strings().chatServiceUpdateTheme(authorName, emoji)
+                                text = strings().chatServiceUpdateTheme(values.insert(authorName), values.insert(emoji))
                             }
                         }
                         
                         
-                        let parsed = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes.init(body: MarkdownAttributeSet(font: .normal(theme.fontSize), textColor: grayTextColor), bold: MarkdownAttributeSet(font: .medium(theme.fontSize), textColor: grayTextColor), link: MarkdownAttributeSet(font: .medium(theme.fontSize), textColor: linkColor), linkAttribute: { link in
+                        let parsed = values.render(text, attributes: MarkdownAttributes.init(body: MarkdownAttributeSet(font: .normal(theme.fontSize), textColor: grayTextColor), bold: MarkdownAttributeSet(font: .medium(theme.fontSize), textColor: grayTextColor), link: MarkdownAttributeSet(font: .medium(theme.fontSize), textColor: linkColor), linkAttribute: { link in
                             return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink("", { _ in
                                 
                             }))
@@ -1309,6 +1457,7 @@ public class ChatServiceItem: ChatRowItem {
                     
                 case let .inviteToGroupPhoneCall(callId, accessHash, peerIds):
                     let text: String
+                    let values = MarkdownTemplateValues()
                     
                     let list = NSMutableAttributedString()
                     for peerId in peerIds {
@@ -1332,12 +1481,12 @@ public class ChatServiceItem: ChatRowItem {
                     if message.author?.id == context.peerId {
                         text = strings().chatServiceVoiceChatInvitationByYou("%mark%")
                     } else if peerIds.first == context.peerId {
-                        text = strings().chatServiceVoiceChatInvitationForYou(authorName)
+                        text = strings().chatServiceVoiceChatInvitationForYou(values.insert(authorName))
                     } else {
-                        text = strings().chatServiceVoiceChatInvitation(authorName, "%mark%")
+                        text = strings().chatServiceVoiceChatInvitation(values.insert(authorName), "%mark%")
                     }
                     
-                    let parsed = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes.init(body: MarkdownAttributeSet(font: .normal(theme.fontSize), textColor: grayTextColor), bold: MarkdownAttributeSet(font: .medium(theme.fontSize), textColor: grayTextColor), link: MarkdownAttributeSet(font: .medium(theme.fontSize), textColor: linkColor), linkAttribute: { [weak chatInteraction] link in
+                    let parsed = values.render(text, attributes: MarkdownAttributes.init(body: MarkdownAttributeSet(font: .normal(theme.fontSize), textColor: grayTextColor), bold: MarkdownAttributeSet(font: .medium(theme.fontSize), textColor: grayTextColor), link: MarkdownAttributeSet(font: .medium(theme.fontSize), textColor: linkColor), linkAttribute: { [weak chatInteraction] link in
                         return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink("", { _ in
                             chatInteraction?.joinGroupCall(CachedChannelData.ActiveCall(id: callId, accessHash: accessHash, title: nil, scheduleTimestamp: nil, subscribedToScheduled: false, isStream: false), nil)
                         }))
@@ -1925,7 +2074,7 @@ public class ChatServiceItem: ChatRowItem {
                     
                     let ribbon: ChatServiceItem.GiftData.Ribbon?
                     if let availability = gift.availability {
-                        ribbon = .init(color: theme.chatServiceItemColor, text: strings().starTransactionAvailabilityOf(1, Int(availability.total).prettyNumber))
+                        ribbon = .init(colors: GiftRibbonPalette.chatOverlay(isDark: theme.colors.isDark), text: strings().starTransactionAvailabilityOf(1, Int(availability.total).prettyNumber))
                     } else {
                         ribbon = nil
                     }
@@ -2002,7 +2151,7 @@ public class ChatServiceItem: ChatRowItem {
                         }
                     }
 
-                case let .starGiftUnique(gift, isUpgrade, isTransferred, savedToProfile, canExportDate, transferStars, refunded, isPrepaidUpgrade, _, senderId, saverId, resaleStars, canTransferDate, canResaleDate, dropOriginalDetailsStars, _, fromOffer, canCraftAt, isCrafted, giftText, giftEntities, nameHidden):
+                case let .starGiftUnique(gift, isUpgrade, isTransferred, savedToProfile, canExportDate, transferStars, refunded, isPrepaidUpgrade, _, senderId, saverId, resaleAmount, canTransferDate, canResaleDate, dropOriginalDetailsStars, assigned, fromOffer, canCraftAt, isCrafted, giftText, giftEntities, nameHidden):
 
 
                     let authorPeer: EnginePeer?
@@ -2029,30 +2178,48 @@ public class ChatServiceItem: ChatRowItem {
                     
                     
                     if case let .unique(gift) = gift {
+                        let isSavedAssignment = assigned && message.id.peerId == context.account.peerId
+                        let isSavedOnchainPurchase = isSavedAssignment && resaleAmount?.currency == .ton
+                        self.isDirectOnchainGift = assigned && !fromOffer && !refunded && resaleAmount?.currency == .ton
+                            && message.id.peerId.namespace == Namespaces.Peer.CloudUser && message.id.peerId != context.peerId
+                        self.acceptsOnchainGift = isDirectOnchainGift && isIncoming && !savedToProfile
+                        let explicitSender = senderId.flatMap { message.peers[$0] }
+                        let sender = isDirectOnchainGift && !isIncoming
+                            ? (explicitSender ?? context.myPeer)
+                            : (explicitSender ?? message.author)
+                        let senderPeer = sender.flatMap(EnginePeer.init)
                         var text: String = ""
                         if let messagePeer = message.peers[message.id.peerId] {
                             let peerName = senderId.flatMap { message.peers[$0]?.displayTitle } ?? messagePeer.compactDisplayTitle
                             let _: [(Int, EnginePeer.Id?)] = [(0, messagePeer.id)]
                             if isCrafted {
                                 text = strings().chatServiceCraftedUniqueCollectible
-                            } else if let resaleStars {
-                                
+                            } else if let resaleAmount {
                                 let giftString = "\(gift.title) #\(gift.number)"
 
-                                if fromOffer {
-                                    if message.author?.id == context.account.peerId {
-                                        text = strings().chatServiceOfferSoldGift(giftString, peerName, resaleStars.fullyFormatted)
+                                if isSavedOnchainPurchase || isDirectOnchainGift {
+                                    let price = walletGramsUnitText(formatTonAmountText(resaleAmount.amount.value, maxDecimalPositions: nil))
+                                    if isSavedOnchainPurchase {
+                                        text = strings().chatServiceResaleYouSelf(giftString, price)
+                                    } else if isIncoming {
+                                        text = strings().chatServiceResale(sender?.displayTitle ?? peerName, giftString, price)
                                     } else {
-                                        text = strings().chatServiceOfferBoughtGift(giftString, peerName, resaleStars.fullyFormatted)
+                                        text = strings().chatServiceResaleYou(giftString, price, messagePeer.compactDisplayTitle)
+                                    }
+                                } else if fromOffer {
+                                    if message.author?.id == context.account.peerId {
+                                        text = strings().chatServiceOfferSoldGift(giftString, peerName, resaleAmount.fullyFormatted)
+                                    } else {
+                                        text = strings().chatServiceOfferBoughtGift(giftString, peerName, resaleAmount.fullyFormatted)
                                     }
                                 } else if message.author?.id == context.account.peerId {
                                     if message.id.peerId == context.account.peerId {
-                                        text = strings().chatServiceResaleYouSelf(giftString, resaleStars.fullyFormatted)
+                                        text = strings().chatServiceResaleYouSelf(giftString, resaleAmount.fullyFormatted)
                                     } else {
-                                        text = strings().chatServiceResaleYou(giftString, resaleStars.fullyFormatted, peerName)
+                                        text = strings().chatServiceResaleYou(giftString, resaleAmount.fullyFormatted, peerName)
                                     }
                                 } else {
-                                    text = strings().chatServiceResale(peerName, giftString, resaleStars.fullyFormatted)
+                                    text = strings().chatServiceResale(peerName, giftString, resaleAmount.fullyFormatted)
                                 }
                             } else if isUpgrade {
                                 if message.author?.id == context.account.peerId {
@@ -2070,6 +2237,9 @@ public class ChatServiceItem: ChatRowItem {
                                         text = strings().notificationStarsGiftUpgrade(peerName)
                                     }
                                 }
+                            } else if isSavedAssignment {
+                                let number = gift.number > 9999 ? Int(gift.number).separatedNumber : "\(gift.number)"
+                                text = "You started displaying **\(gift.title) #\(number)** on your Telegram profile page." //TODOLANG
                             } else if isTransferred {
                                 if message.author?.id == context.account.peerId {
                                     text = strings().notificationStarsGiftTransferYou
@@ -2093,13 +2263,13 @@ public class ChatServiceItem: ChatRowItem {
                         }
                         attributedString.detectBoldColorInString(with: .medium(.text))
                         
-                        let purpose: Star_TransactionPurpose = .starGift(gift: .unique(gift), convertStars: nil, text: giftText, entities: giftEntities, nameHidden: nameHidden, savedToProfile: savedToProfile, converted: false, fromProfile: false, upgraded: true, prepaidUpgradeHash: nil, transferStars: transferStars, canExportDate: canExportDate, reference: .message(messageId: message.id), sender: senderId.flatMap { message.peers[$0].flatMap(EnginePeer.init)} ?? message.author.flatMap(EnginePeer.init), saverId: saverId, canTransferDate: canTransferDate, canResaleDate: canResaleDate, dropOriginalDetailsStars: dropOriginalDetailsStars, canUpgrade: false, number: nil, isRefunded: false, canCraftAt: canCraftAt, craftChancePermille: gift.craftChancePermille, upgradeStars: nil)
+                        let purpose: Star_TransactionPurpose = .starGift(gift: .unique(gift), convertStars: nil, text: giftText, entities: giftEntities, nameHidden: nameHidden, savedToProfile: savedToProfile, converted: false, fromProfile: false, upgraded: true, prepaidUpgradeHash: nil, transferStars: transferStars, canExportDate: canExportDate, reference: .message(messageId: message.id), sender: senderPeer, saverId: saverId, canTransferDate: canTransferDate, canResaleDate: canResaleDate, dropOriginalDetailsStars: dropOriginalDetailsStars, canUpgrade: false, number: nil, isRefunded: false, canCraftAt: canCraftAt, craftChancePermille: gift.craftChancePermille, upgradeStars: nil)
                         
 
                         
                         
                         let toPeer: EnginePeer?
-                        if authorId != context.peerId {
+                        if isDirectOnchainGift ? isIncoming : authorId != context.peerId {
                             toPeer = context.myPeer.flatMap { .init($0) }
                         } else {
                             toPeer = message.peers[message.id.peerId].flatMap( { .init($0) })
@@ -2113,7 +2283,12 @@ public class ChatServiceItem: ChatRowItem {
                         } else if isCrafted {
                             header.append(string: strings().chatServiceCraftedGift, color: NSColor.white.withAlphaComponent(0.8), font: .medium(theme.fontSize + 1))
                         } else {
-                            if let senderId, let author = message.peers[senderId] {
+                            if isDirectOnchainGift {
+                                let title = isIncoming
+                                    ? strings().chatServiceStarGiftFrom(sender?.displayTitle ?? authorName)
+                                    : strings().chatServiceStarGiftFor(message.peers[message.id.peerId]?.compactDisplayTitle ?? "")
+                                header.append(string: title, color: NSColor.white.withAlphaComponent(0.8), font: .medium(theme.fontSize + 1))
+                            } else if let senderId, let author = message.peers[senderId] {
                                 header.append(string: strings().chatServiceStarGiftFrom("\(author.displayTitle)"), color: NSColor.white.withAlphaComponent(0.8), font: .medium(theme.fontSize + 1))
                             } else {
                                 if context.peerId == message.author?.id {
@@ -2124,58 +2299,38 @@ public class ChatServiceItem: ChatRowItem {
                             }
                         }
                         
-                        let senderPeer = senderId.flatMap { message.peers[$0].flatMap(EnginePeer.init) }
-
                         let giftMessage: GiftData.GiftMessage?
                         if let giftText, !giftText.isEmpty {
                             let messageAttr = ChatMessageItem.applyMessageEntities(with: [TextEntitiesMessageAttribute(entities: giftEntities ?? [])], for: giftText, message: nil, context: context, fontSize: theme.fontSize, openInfo: { _, _, _, _ in }, textColor: NSColor.white, linkColor: NSColor.white, isDark: theme.colors.isDark, bubbled: true).mutableCopy() as! NSMutableAttributedString
                             InlineStickerItem.apply(to: messageAttr, associatedMedia: message.associatedMedia, entities: giftEntities ?? [], isPremium: context.isPremium)
-                            giftMessage = .init(peer: nameHidden ? nil : (senderPeer ?? message.author.flatMap(EnginePeer.init)), text: TextViewLayout(messageAttr))
+                            giftMessage = .init(peer: nameHidden ? nil : senderPeer, text: TextViewLayout(messageAttr))
                         } else {
                             giftMessage = nil
                         }
 
-                        var attributes: [GiftData.UniqueAttributes.Attribute] = []
-
+                        let attributes = giftMessage == nil ? GiftData.UniqueAttributes.giftAttributes(gift) : []
                         var backdropColor: NSColor?
 
                         for attribute in gift.attributes {
                             switch attribute {
                             case let .backdrop(_, _, _, outerColor, _, _, _):
-                                backdropColor = NSColor(UInt32(outerColor))
+                                backdropColor = theme.contentFilter.apply(NSColor(UInt32(outerColor)))
                             default:
                                 break
                             }
                         }
 
-                        if giftMessage == nil {
-                            for attribute in gift.attributes {
-                                switch attribute {
-                                case let .backdrop(name, _, _, _, _, _, _):
-                                    attributes.append(.init(name: .init(.initialize(string: strings().giftUniqueBackdrop, color: NSColor.white.withAlphaComponent(0.8), font: .normal(.text))),
-                                                            value: .init(.initialize(string: name, color: NSColor.white, font: .medium(.text)))))
-                                case let .model(name, _, _, _):
-                                    attributes.append(.init(name: .init(.initialize(string: strings().giftUniqueModel, color: NSColor.white.withAlphaComponent(0.8), font: .normal(.text))),
-                                                            value: .init(.initialize(string: name, color: NSColor.white, font: .medium(.text)))))
-                                case let .pattern(name, _, _):
-                                    attributes.append(.init(name: .init(.initialize(string: strings().giftUniqueSymbol, color: NSColor.white.withAlphaComponent(0.8), font: .normal(.text))),
-                                                            value: .init(.initialize(string: name, color: NSColor.white, font: .medium(.text)))))
-                                default:
-                                    break
-                                }
-                            }
-                        }
                         let ribbon: ChatServiceItem.GiftData.Ribbon?
                         if gift.flags.contains(.isBurned) {
-                            ribbon = .init(color: theme.colors.redUI.withMultipliedBrightnessBy(1.1), text: strings().chatServiceGiftRibbonBurned)
-                        } else if fromOffer {
-                            if !isIncoming {
-                                ribbon = .init(color: theme.colors.redUI.withMultipliedBrightnessBy(1.1), text: strings().chatServiceGiftRibbonSold)
+                            ribbon = .init(colors: GiftRibbonPalette.chatRed, text: strings().chatServiceGiftRibbonBurned)
+                        } else if fromOffer && (!isSavedAssignment || resaleAmount != nil) {
+                            if !isIncoming && !isSavedOnchainPurchase {
+                                ribbon = .init(colors: GiftRibbonPalette.chatRed, text: strings().chatServiceGiftRibbonSold)
                             } else {
                                 ribbon = nil
                             }
                         } else {
-                            ribbon = .init(color: backdropColor ?? theme.chatServiceItemColor, text: strings().chatServiceGiftRibbonGift)
+                            ribbon = .init(colors: backdropColor.map(GiftRibbonPalette.collectible(outer:)) ?? GiftRibbonPalette.chatOverlay(isDark: false), text: strings().chatServiceGiftRibbonGift)
                         }
 
                         
@@ -2189,7 +2344,7 @@ public class ChatServiceItem: ChatRowItem {
                             info.append(string: strings().giftUpgradeRefunded, color: grayTextColor, font: .normal(theme.fontSize))
                         }
                         
-                        self.giftData = .init(from: authorId ?? message.id.peerId, to: message.id.peerId, text: TextViewLayout(header, alignment: .center), info: info.string.isEmpty ? nil : TextViewLayout(info, maximumNumberOfLines: 4, alignment: .center), source: .starGift(amount: 0, date: message.timestamp, from: senderPeer ?? message.author.flatMap(EnginePeer.init), to: toPeer, purpose: purpose), ribbon: ribbon, uniqueAttributes: uniqueAttributes, giftMessage: giftMessage, authorLayout: authorLayout, author: authorPeer, isPrepaidUpgrade: false)
+                        self.giftData = .init(from: isDirectOnchainGift && !isIncoming ? context.peerId : (authorId ?? message.id.peerId), to: isDirectOnchainGift ? (isIncoming ? context.peerId : message.id.peerId) : message.id.peerId, text: TextViewLayout(header, alignment: .center), info: info.string.isEmpty ? nil : TextViewLayout(info, maximumNumberOfLines: 4, alignment: .center), source: .starGift(amount: 0, date: message.timestamp, from: senderPeer, to: toPeer, purpose: purpose), ribbon: ribbon, uniqueAttributes: uniqueAttributes, giftMessage: giftMessage, authorLayout: authorLayout, author: authorPeer, isPrepaidUpgrade: false)
 
                     } else if refunded, let gift = gift.generic {
                         let toPeer: EnginePeer?
@@ -2330,32 +2485,27 @@ public class ChatServiceItem: ChatRowItem {
                     if !rawString.isEmpty {
                         
                         let values = makeValues(marked)
-                        
+
+                        let authorRange = rawString.nsstring.range(of: "{author}")
+                        if authorRange.location != NSNotFound {
+                            rawString = rawString.nsstring.replacingCharacters(in: authorRange, with: authorName)
+                        }
                         let valuesRange = rawString.nsstring.range(of: "{values}")
                         let valuesLength = values.0.length
                         if valuesRange.location != NSNotFound {
                             rawString = rawString.nsstring.replacingCharacters(in: valuesRange, with: values.0)
                         }
-                        let authorRange = rawString.nsstring.range(of: "{author}")
-                        if authorRange.location != NSNotFound {
-                            rawString = rawString.nsstring.replacingCharacters(in: authorRange, with: authorName)
-                        }
-                        
-                        var offset = valuesRange.location
-                        if authorRange.location != NSNotFound {
-                            offset += (authorName.length - authorRange.length)
-                        }
-                        
+
+                        let offset = valuesRange.location
+
                         var entities: [MessageTextEntity] = []
-                        
+
                         for entity in values.1 {
                             entities.append(.init(range: entity.range.lowerBound + offset ..< entity.range.upperBound + offset, type: entity.type))
                         }
-                        
+
                         let _ = attributedString.append(string: rawString, color: grayTextColor, font: NSFont.normal(theme.fontSize))
-                        
-                        InlineStickerItem.apply(to: attributedString, associatedMedia: [:], entities: entities, isPremium: context.isPremium)
-                        
+
                         if valuesRange.location != NSNotFound {
                             let range = NSMakeRange(offset, valuesLength)
                             attributedString.add(link: LinkHooks.shared.callbackLink("", { [weak chatInteraction] _ in
@@ -2363,6 +2513,8 @@ public class ChatServiceItem: ChatRowItem {
                             }), for: range, color: grayTextColor)
                             attributedString.addAttribute(NSAttributedString.Key.font, value: NSFont.medium(theme.fontSize), range: range)
                         }
+
+                        InlineStickerItem.apply(to: attributedString, associatedMedia: [:], entities: entities, isPremium: context.isPremium)
 
                     }
                     
@@ -2426,11 +2578,6 @@ public class ChatServiceItem: ChatRowItem {
 
                     if !rawString.isEmpty {
                         let values = makeValues(tasks)
-                        let valuesRange = rawString.nsstring.range(of: "{values}")
-                        let valuesLength = values.0.length
-                        if valuesRange.location != NSNotFound {
-                            rawString = rawString.nsstring.replacingCharacters(in: valuesRange, with: values.0)
-                        }
 
                         let authorRange = rawString.nsstring.range(of: "{author}")
                         if authorRange.location != NSNotFound {
@@ -2443,11 +2590,13 @@ public class ChatServiceItem: ChatRowItem {
                             rawString = rawString.nsstring.replacingCharacters(in: taskRange, with: taskTitle)
                         }
 
-                        var offset = valuesRange.location
-                        if authorRange.location != NSNotFound {
-                            offset += (authorName.length - authorRange.length)
+                        let valuesRange = rawString.nsstring.range(of: "{values}")
+                        let valuesLength = values.0.length
+                        if valuesRange.location != NSNotFound {
+                            rawString = rawString.nsstring.replacingCharacters(in: valuesRange, with: values.0)
                         }
-                        
+
+                        let offset = valuesRange.location
 
                         var entities: [MessageTextEntity] = []
                         for entity in values.1 {
@@ -2456,8 +2605,6 @@ public class ChatServiceItem: ChatRowItem {
 
                         let _ = attributedString.append(string: rawString, color: grayTextColor, font: NSFont.normal(theme.fontSize))
 
-                        InlineStickerItem.apply(to: attributedString, associatedMedia: [:], entities: entities, isPremium: context.isPremium)
-
                         if valuesRange.location != NSNotFound {
                             let range = NSMakeRange(offset, valuesLength)
                             attributedString.add(link: LinkHooks.shared.callbackLink("", { [weak chatInteraction] _ in
@@ -2465,6 +2612,8 @@ public class ChatServiceItem: ChatRowItem {
                             }), for: range, color: grayTextColor)
                             attributedString.addAttribute(NSAttributedString.Key.font, value: NSFont.medium(theme.fontSize), range: range)
                         }
+
+                        InlineStickerItem.apply(to: attributedString, associatedMedia: [:], entities: entities, isPremium: context.isPremium)
                     }
 
                     if let authorId = authorId {
@@ -2551,17 +2700,28 @@ public class ChatServiceItem: ChatRowItem {
                     let messageId = message.id
                     if #available(macOS 10.15, *), messageId.namespace == Namespaces.Message.Cloud, messageId.peerId == servicePeerId, message.author?.id == servicePeerId, isIncoming {
                         let link = ChatHistoryLink.code(text, { _ in
-                            ChatHistoryUIHooks.shared.walletHooks.walletContext(context)?.openChatTonConnectRequest(sessionId: sessionId, messageId: messageId)
+                            let hooks = ChatHistoryUIHooks.shared.walletHooks
+                            hooks.withWalletAvailability(context) { [weak context] available in
+                                guard let context else { return }
+                                guard available else {
+                                    showModalText(for: context.window, text: strings().chatServiceItemWalletUnavailable)
+                                    return
+                                }
+                                hooks.walletContext(context)?.openChatTonConnectRequest(sessionId: sessionId, messageId: messageId)
+                            }
                         })
                         attributedString.add(link: link, for: NSMakeRange(0, attributedString.length), color: grayTextColor)
                     }
-                case let .gramTransfer(amount, peerAddress, transactionId, comment, commentEncrypted):
+                case let .gramTransfer(amount, peerAddress, transactionId, comment, commentEncrypted, onrampProviderName):
                     let conversationPeer = message.peers[message.id.peerId]
                     let isUnknownSender = message.id.peerId == servicePeerId
                     let peerName = conversationPeer?.compactDisplayTitle ?? authorName
                     let amountText = formatGramsText(amount, maxDecimalPositions: 3)
                     let text: String
-                    if isIncoming && isUnknownSender {
+                    let provider = onrampProviderName.flatMap { $0.isEmpty ? nil : $0 }
+                    if isIncoming, let provider {
+                        text = strings().chatServiceItemBoughtViaProvider(amountText, provider)
+                    } else if isIncoming && isUnknownSender {
                         text = strings().chatServiceItemGramTransferUnknown(amountText)
                     } else if isIncoming {
                         text = strings().chatServiceItemGramTransfer(peerName, amountText)
@@ -2580,6 +2740,12 @@ public class ChatServiceItem: ChatRowItem {
                     let amountRange = attributedString.string.nsstring.range(of: amountText, options: .backwards)
                     if amountRange.location != NSNotFound {
                         attributedString.addAttribute(.font, value: NSFont.medium(theme.fontSize), range: amountRange)
+                    }
+                    if isIncoming, let provider {
+                        let providerRange = attributedString.string.nsstring.range(of: provider, options: .backwards)
+                        if providerRange.location != NSNotFound {
+                            attributedString.addAttribute(.font, value: NSFont.medium(theme.fontSize), range: providerRange)
+                        }
                     }
                     let fiatText: String?
                     if let fiat = entry.additionalData.walletFiatRate {
@@ -2707,6 +2873,87 @@ public class ChatServiceItem: ChatRowItem {
                                                 
                     }
                     
+                case let .starGiftOnchainOffer(offer):
+                    let card = StarGiftOnchainOfferCard(message: message)
+                    if let originalMessageId = card?.originalMessageId, !offer.flags.contains([.buyer, .accepted]) {
+                        self.onchainOfferReply = originalMessageId
+                        let details = starGiftOnchainOfferDetails(offer, timestamp: context.timestamp)
+                        attributedString.append(string: details + "\n", color: grayTextColor, font: .normal(.text))
+                        let linkStart = attributedString.length
+                        attributedString.append(string: strings().channelEventLogOriginalMessage, color: grayTextColor, font: .medium(.text))
+                        let linkRange = NSRange(location: linkStart, length: attributedString.length - linkStart)
+                        attributedString.add(link: LinkHooks.shared.callbackLink("", { [weak chatInteraction] _ in
+                            chatInteraction?.focusMessageId(nil, .init(messageId: originalMessageId, string: nil), .CenterEmpty)
+                        }), for: linkRange, color: grayTextColor)
+                        break
+                    }
+                    let amount = CurrencyAmount(amount: .init(value: offer.amount, nanos: 0), currency: .ton)
+                    let price = walletGramsUnitText(formatTonAmountText(offer.amount, maxDecimalPositions: nil))
+                    guard let gift = offer.gift.unique else {
+                        attributedString.append(string: strings().chatServiceItemOnChainGiftOffer(price), color: grayTextColor, font: .normal(.text))
+                        break
+                    }
+                    let giftName = "\(gift.title) #\(gift.number)"
+                    if card?.originalMessageId != nil, offer.flags.contains([.buyer, .accepted]) {
+                        attributedString.append(string: strings().chatServiceItemOfferAccepted(price, giftName), color: grayTextColor, font: .normal(.text))
+                        let confirmationText = NSAttributedString.initialize(string: strings().chatServiceItemBoughtItem(price), color: grayTextColor, font: .normal(.text)).detectBold(with: .medium(.text))
+                        let confirmation = TextViewLayout(confirmationText, alignment: .center)
+
+                        let heading = NSMutableAttributedString()
+                        heading.append(string: gift.title, color: .white, font: .medium(.header))
+                        heading.append(string: "\n#\(gift.number)", color: NSColor.white.withAlphaComponent(0.65), font: .medium(.text))
+                        let attributes = GiftData.UniqueAttributes(header: TextViewLayout(heading, alignment: .center),
+                                                                   attributes: GiftData.UniqueAttributes.giftAttributes(gift, orderForPurchase: true))
+                        let ribbon = GiftData.Ribbon(colors: StarGift.unique(gift).backdropColor?.last.map(GiftRibbonPalette.collectible(outer:)) ?? GiftRibbonPalette.chatOverlay(isDark: false), text: strings().chatServiceItemBought)
+                        self.giftData = .init(from: message.id.peerId, to: context.peerId, text: .init(NSAttributedString()), info: nil,
+                                              source: .boughtOnchainGift(gift), ribbon: ribbon, uniqueAttributes: attributes, giftMessage: nil,
+                                              authorLayout: nil, author: nil, isPrepaidUpgrade: false, purchaseConfirmation: confirmation)
+                        break
+                    }
+                    let isSeller = card != nil && !offer.flags.contains(.buyer)
+                    let text = NSMutableAttributedString()
+                    if isSeller {
+                        let fiat = starGiftOnchainOfferFiatEstimate(offer.amount, context: context).map { " (\($0))" } ?? ""
+                        text.append(string: strings().chatServiceItemOffered, color: grayTextColor, font: .normal(.text))
+                        text.append(string: price, color: grayTextColor, font: .medium(.text))
+                        text.append(string: strings().chatServiceItemOfferedAmount(fiat), color: grayTextColor, font: .normal(.text))
+                        text.append(string: "\(giftName).", color: grayTextColor, font: .medium(.text))
+                    } else {
+                        let description = card == nil ? strings().chatServiceItemOnChainOffer(price, giftName) : strings().chatServiceItemYourOffer(price, giftName)
+                        text.append(NSAttributedString.initialize(string: description, color: grayTextColor, font: .normal(.text)).detectBold(with: .medium(.text)))
+                    }
+                    let timestamp = context.timestamp
+                    let details = starGiftOnchainOfferDetails(offer, timestamp: timestamp)
+                    let deadlineDetails = starGiftOnchainOfferDetails(offer, timestamp: offer.expiresAt)
+                    let infoLayout: (String) -> TextViewLayout = { details in
+                        let text = NSMutableAttributedString(attributedString: .initialize(string: details, color: grayTextColor, font: .normal(.short)))
+                        if details != deadlineDetails, let newline = details.lastIndex(of: "\n") {
+                            let range = NSRange(details.index(after: newline)..<details.endIndex, in: details)
+                            text.addAttribute(.font, value: NSFont.digits(.short, weight: .medium), range: range)
+                        }
+                        return .init(text, alignment: .center)
+                    }
+                    let deadline: (Int32, TextViewLayout, (Int32) -> TextViewLayout)?
+                    if offer.expiresAt > timestamp, details != deadlineDetails {
+                        deadline = (offer.expiresAt, infoLayout(deadlineDetails), { infoLayout(starGiftOnchainOfferDetails(offer, timestamp: $0)) })
+                    } else {
+                        deadline = nil
+                    }
+                    let canAct = StarsHooks.shared.resolveOnchainGiftOffer != nil
+                    let canAccept = canAct && card?.allows(.accept, at: context.timestamp) == true
+                    let canCancel = canAct && card?.allows(.cancel, at: context.timestamp) == true
+                    let resolve: (StarGiftOnchainOfferDecision) -> Void = { decision in
+                        StarsHooks.shared.resolveOnchainGiftOffer?(context, message.id, decision)
+                    }
+                    let isSold = isSeller && offer.flags.contains(.accepted)
+                    let sellerBadge: GiftNumberBadgeView.Style? = isSeller ? (isSold ? .sold : .number) : nil
+                    self.offerData = .init(
+                        context: context, message: message, receiver: message.author.map { EnginePeer($0) }, amount: amount, gift: gift,
+                        text: .init(text, alignment: .center),
+                        info: isSold ? nil : infoLayout(details),
+                        isActive: canAccept, allowsAccept: !StarsHooks.shared.restrictGiftResaleToStars, theme: theme, accept: { resolve(.accept) }, reject: { resolve(.decline) },
+                        cancel: canCancel ? { resolve(.cancel) } : nil, onchain: true, deadline: deadline, sellerBadge: sellerBadge
+                    )
                 case let .starGiftPurchaseOffer(gift, amount, expireDate, isAccepted, isDeclined):
                     if let gift = gift.unique {
                         let text: String
@@ -2739,7 +2986,7 @@ public class ChatServiceItem: ChatRowItem {
                             
                             let infoLayout = TextViewLayout(.initialize(string: info, color: grayTextColor, font: .normal(.short)).detectBold(with: .medium(.text)), alignment: .center)
 
-                            self.offerData = .init(context: context, message: message, receiver: .init(authorPeer), amount: amount, gift: gift, text: textLayout, info: infoLayout, isActive: isActive, theme: theme, accept: {
+                            self.offerData = .init(context: context, message: message, receiver: EnginePeer(authorPeer), amount: amount, gift: gift, text: textLayout, info: infoLayout, isActive: isActive, allowsAccept: amount.currency == .stars || !StarsHooks.shared.restrictGiftResaleToStars, theme: theme, accept: {
                                 let giftString = "\(gift.title) #\(gift.number)"
 
                                 let comission: Double = context.marketComission(amount.currency)
@@ -2848,6 +3095,14 @@ public class ChatServiceItem: ChatRowItem {
                         let link = ChatHistoryLink.peerInfo(link: "", peerId: message.id.peerId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo)
                         attributedString.add(link: link, for: serviceText.peerRange, color: grayTextColor)
                         attributedString.addAttribute(.font, value: NSFont.medium(theme.fontSize), range: serviceText.peerRange)
+                    }
+                case let .botInvite(inviterId):
+                    let invitation = botInvitationServiceText(message: message, inviterId: inviterId)
+                    _ = attributedString.append(string: invitation.text, color: grayTextColor, font: .normal(theme.fontSize))
+                    if let range = invitation.inviterRange {
+                        let link = ChatHistoryLink.peerInfo(link: "", peerId: inviterId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo)
+                        attributedString.add(link: link, for: range, color: nameColor(inviterId))
+                        attributedString.addAttribute(.font, value: NSFont.medium(theme.fontSize), range: range)
                     }
                 case let .managedBotCreated(botId):
                     let botName = message.peers[botId]?.displayTitle ?? ""
@@ -3075,6 +3330,7 @@ public class ChatServiceItem: ChatRowItem {
             return
         }
         chatInteraction.openInfo(peerId, true, nil, nil)
+        context.engine.feed.reportEvent(peerId: peerId, messageId: 0, action: .openChannel, surface: .channelRecommendation)
         
         var jsonString: String = "{"
         jsonString += "\"ref_channel_id\": \"\(message.id.peerId.id._internalGetInt64Value())\","
@@ -3130,6 +3386,9 @@ public class ChatServiceItem: ChatRowItem {
         }
         if let data = self.giftData {
             height += data.height + (isBubbled ? 9 : 6)
+            if let confirmation = data.purchaseConfirmation {
+                height += confirmation.layoutSize.height + 12
+            }
         }
         if let data = self.walletTransferData {
             height += data.height + walletTransferSpacing + (isBubbled ? 9 : 0)
@@ -3193,19 +3452,15 @@ public class ChatServiceItem: ChatRowItem {
     }
 
     public override func makeSize(_ width: CGFloat, oldWidth:CGFloat) -> Bool {
-        text.measure(width: blockWidth)
-        
+        let serviceLayouts = [text, giftData?.purchaseConfirmation].compactMap { $0 }
+        for layout in serviceLayouts {
+            layout.measure(width: blockWidth)
+            if isBubbled || walletTransferData != nil {
+                layout.generateAutoBlock(backgroundColor: shouldBlurService ? serviceBackgroundColor.withAlphaComponent(1) : serviceBackgroundColor)
+            }
+        }
         if let reactions = reactionsLayout {
             reactions.measure(for: min(320, blockWidth))
-        }
-        
-        
-        if isBubbled || walletTransferData != nil {
-            if shouldBlurService {
-                text.generateAutoBlock(backgroundColor: serviceBackgroundColor.withAlphaComponent(1))
-            } else {
-                text.generateAutoBlock(backgroundColor: serviceBackgroundColor)
-            }
         }
         return true
     }
@@ -3358,7 +3613,7 @@ public class UniqueAttributesView : View {
         headerView.userInteractionEnabled = false
         headerView.isSelectable = false
     }
-     public required init?(coder: NSCoder) {
+     public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -3658,7 +3913,7 @@ private final class ChatWalletTransferBadgeView: View {
         layer?.addSublayer(clockLayer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -3863,7 +4118,7 @@ final class ChatWalletTransferView: Control, MorphHoldObserving {
         layer?.masksToBounds = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -4360,7 +4615,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
         
         private let button = TextButton()
         
-        private var badgeView: ImageView?
+        private var badgeView: GiftRibbonView?
         
         private var authorView: TextView?
         
@@ -4393,46 +4648,21 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
             let context = item.context
             let alt:String = data.alt
             
-            var uniqueGift: StarGift.UniqueGift?
-            
-            switch data.source {
-            case let .starGift(_, _, _, _, purpose):
-                switch purpose {
-                case let .starGift(gift, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _):
-                    switch gift {
-                    case let .unique(gift):
-                        uniqueGift = gift
-                    default:
-                        break
-                    }
-                default:
-                    break
-                }
-            default:
-                break
-            }
-            
-            
-            
+            let uniqueGift = data.source.uniqueGift
+
             textView.set(text: data.text, context: item.context)
             
             if let badge = data.ribbon {
-                let current: ImageView
+                let current: GiftRibbonView
                 if let view = self.badgeView {
                     current = view
                 } else {
-                    current = ImageView()
-                    current.isAccessibilityDecorative = true
+                    current = GiftRibbonView(frame: .zero)
                     addSubview(current)
                     self.badgeView = current
                 }
                                 
-                let ribbon = generateGradientTintedImage(image: TelegramThemeHooks.shared.image(.giftRibbon).precomposed(), colors: [badge.color.withMultiplied(hue: 0.97, saturation: 1.45, brightness: 0.89), badge.color.withMultiplied(hue: 1.01, saturation: 1.22, brightness: 1.04)], direction: .mirroredDiagonal)!
-                
-                
-                current.image = generateGiftBadgeBackground(background: ribbon, text: badge.text)
-                
-                current.sizeToFit()
+                current.update(text: badge.text, colors: badge.colors)
             } else if let view = badgeView {
                 performSubviewRemoval(view, animated: false)
                 self.badgeView = nil
@@ -4446,7 +4676,9 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
             button.set(font: .medium(.text), for: .Normal)
             button.set(color: isUnique ? .white : item.presentation.chatServiceItemTextColor, for: .Normal)
             button.set(background: overlayColor, for: .Normal)
-            if data.isPrepaidUpgrade, data.to == context.peerId {
+            if item.isDirectOnchainGift {
+                button.set(text: item.onchainGiftButtonText, for: .Normal)
+            } else if data.isPrepaidUpgrade, data.to == context.peerId {
                 button.set(text: strings().chatStarsGiftButtonUnpack, for: .Normal)
             } else {
                 button.set(text: strings().chatServiceGiftView, for: .Normal)
@@ -4489,6 +4721,8 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
                 stickerFile = .single(LocalAnimatedSticker.bestForStarsGift(abs(amount)).file)
             case let .ton(amount, _, _, _):
                 stickerFile = .single(LocalAnimatedSticker.bestForTonGift(abs(amount)).file)
+            case let .boughtOnchainGift(gift):
+                stickerFile = gift.file.map { .single($0) } ?? .complete()
             case let .starGift(_, _, _, _, purpose):
                 switch purpose {
                 case let .starGift(gift, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _):
@@ -4698,7 +4932,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
             disposable.dispose()
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -4900,7 +5134,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
             disposable.dispose()
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -4972,7 +5206,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
         deinit {
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -5040,7 +5274,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
         deinit {
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -5052,11 +5286,14 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
         private let textView = TextView(frame: .zero)
         private let infoView = TextView()
         private var replyMarkupView: View?
+        private var actionButton: TextButton?
+        private var reviewStars: GiftButtonStarsView?
         
         typealias GiftView = UniqueGiftTileView
         
         private let giftView = GiftView(frame: NSMakeRect(0, 0, 80, 80))
-        
+        private let badgeView = GiftNumberBadgeView(frame: .zero)
+        private let deadlineDisposable = MetaDisposable()
         private weak var item: ChatServiceItem?
         
         required init(frame frameRect: NSRect) {
@@ -5065,6 +5302,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
             addSubview(textView)
             addSubview(infoView)
             addSubview(giftView)
+            giftView.addSubview(badgeView)
             
             textView.userInteractionEnabled = false
             textView.isSelectable = false
@@ -5116,6 +5354,26 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
         
         func update(item: ChatServiceItem, data: ChatServiceItem.OfferData, animated: Bool) {
             self.item = item
+            if let deadline = data.deadline {
+                let textWidth = data.textWidth
+                let timer = SwiftSignalKit.Timer(timeout: 1, repeat: true, completion: { [weak self, weak item] in
+                    guard let self, let item else { return }
+                    let now = item.context.timestamp
+                    if now >= deadline.timestamp {
+                        self.deadlineDisposable.set(nil)
+                        item.expireGiftOffer()
+                    } else {
+                        let layout = deadline.countdown(now)
+                        layout.measure(width: textWidth)
+                        self.infoView.update(layout)
+                        self.needsLayout = true
+                    }
+                }, queue: .mainQueue())
+                timer.start()
+                deadlineDisposable.set(ActionDisposable { timer.invalidate() })
+            } else {
+                deadlineDisposable.set(nil)
+            }
             
             let useBlur = item.shouldBlurService
             let bgView = ensureBackgroundView(isBlurred: useBlur, animated: animated)
@@ -5134,10 +5392,46 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
                 self.backgroundColor = .clear
             }
             
-            giftView.update(uniqueGift: data.gift, context: item.context)
+            giftView.setFrameSize(NSMakeSize(data.artworkSize, data.artworkSize))
+            giftView.update(uniqueGift: data.gift, context: item.context, isOnchainOffer: data.isOnchain)
+            badgeView.update(gift: data.gift, style: data.sellerBadge, artworkSize: giftView.bounds.size)
             textView.update(data.text)
             infoView.update(data.info)
             
+            if let action = data.onchainAction {
+                let button = actionButton ?? TextButton()
+                if actionButton == nil {
+                    button.scaleOnClick = true
+                    button.layer?.masksToBounds = true
+                    addSubview(button)
+                    actionButton = button
+                }
+                button.set(font: .medium(.text), for: .Normal)
+                button.set(color: item.presentation.chatServiceItemTextColor, for: .Normal)
+                let overlayColor: NSColor = item.presentation.colors.isDark ? .white : .black
+                button.set(background: overlayColor.withAlphaComponent(0.12), for: .Normal)
+                button.set(text: action.title, for: .Normal)
+                button.sizeToFit(NSMakeSize(38, 0))
+                button.setFrameSize(NSMakeSize(button.frame.width, ChatServiceItem.OfferData.onchainButtonHeight))
+                button.layer?.cornerRadius = button.frame.height / 2
+                button.setSingle(handler: { _ in action.perform() }, for: .Click)
+
+                if action.decline != nil, !item.context.isLite(.animations), !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                    if reviewStars == nil {
+                        let stars = GiftButtonStarsView(frame: button.bounds)
+                        button.addSubview(stars, positioned: .below, relativeTo: button.subviews.first)
+                        reviewStars = stars
+                    }
+                } else {
+                    reviewStars?.removeFromSuperview()
+                    reviewStars = nil
+                }
+            } else {
+                actionButton?.removeFromSuperview()
+                actionButton = nil
+                reviewStars = nil
+            }
+
             if let replyMarkup = data.replyMarkupModel {
                 if replyMarkupView == nil {
                     replyMarkupView = View(
@@ -5171,6 +5465,13 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
             transition.updateFrame(view: textView, frame: textView.centerFrameX(y: giftView.frame.maxY + 10))
             transition.updateFrame(view: infoView, frame: infoView.centerFrameX(y: textView.frame.maxY + 10))
             
+            if let actionButton {
+                transition.updateFrame(view: actionButton, frame: actionButton.centerFrameX(y: size.height - actionButton.frame.height - 10))
+                if let reviewStars {
+                    transition.updateFrame(view: reviewStars, frame: actionButton.bounds)
+                }
+            }
+
             if let backgroundView {
                 let bgHeight: CGFloat
                 if let replyMarkupView {
@@ -5184,14 +5485,15 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
         }
         
         deinit {
+            deadlineDisposable.dispose()
         }
-        
-        required init?(coder: NSCoder) {
+
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
 
-    
+
     private class CopyProtectionRequestView : Control {
 
         private var backgroundView: NSView?
@@ -5350,7 +5652,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
             }
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -5459,7 +5761,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
         deinit {
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -5667,7 +5969,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
             disposable.dispose()
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -5705,7 +6007,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
                     addSubview(titleView)
                 }
 
-                required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+                required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
                 func update(title: TextViewLayout, info: TextViewLayout) {
                     self.titleView.update(info)
@@ -5739,7 +6041,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
                 addSubview(month)
             }
 
-            required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+            required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
             func update(birthday: TelegramBirthday, color: NSColor) {
                 
@@ -5949,7 +6251,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
 
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -6032,7 +6334,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
             transition.updateFrame(view: viewButton, frame: viewButton.centerFrameX(y: textView.frame.maxY + 10))
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -6073,7 +6375,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
             }
             let context = item.context
             userInteractionEnabled = !data.isLoading
-            setAccessibilityLabel(data.isLoading ? strings().messagesReplyLoadingLoading : data.text.attributedString.string)
+            setAccessibilityLabel(data.isLoading ? strings().messagesReplyLoadingLoading : TGUIKitAccessibility.spokenText(data.text.attributedString))
             if data.isLoading {
                 let placeholder: ShimmerView
                 if let current = loadingPlaceholder { placeholder = current } else {
@@ -6186,7 +6488,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
             disposable.dispose()
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -6201,6 +6503,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
     private var videoRepresentation: TelegramMediaImage.VideoRepresentation?
     
     private var giftView: GiftView?
+    private var purchaseConfirmationView: TextView?
     private var walletTransferViewStorage: Any?
     @available(macOS 10.15, *)
     var walletTransferView: ChatWalletTransferView? {
@@ -6281,7 +6584,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
         videoRepresentation = nil
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -6336,7 +6639,16 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
     }
     
     
+    public override func canAnimateUpdate(_ item: TableRowItem) -> Bool {
+        if let previous = self.item as? ChatServiceItem, let next = item as? ChatServiceItem,
+           (previous.giftData?.purchaseConfirmation != nil) != (next.giftData?.purchaseConfirmation != nil) {
+            return false
+        }
+        return super.canAnimateUpdate(item)
+    }
+
     public override func set(item: TableRowItem, animated: Bool) {
+        let previous = self.item as? ChatServiceItem
         super.set(item: item, animated:animated)
         textView.disableBackgroundDrawing = true
 
@@ -6443,6 +6755,23 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
         }
         
         
+        if let confirmation = item.giftData?.purchaseConfirmation {
+            let view = purchaseConfirmationView ?? TextView()
+            if purchaseConfirmationView == nil {
+                view.isSelectable = false
+                view.userInteractionEnabled = false
+                view.isAccessibilityDecorative = true
+                view.disableBackgroundDrawing = true
+                addSubview(view)
+                purchaseConfirmationView = view
+            }
+            view.blurBackground = item.shouldBlurService ? item.presentation.blurServiceColor : nil
+            view.update(confirmation)
+        } else if let view = purchaseConfirmationView {
+            view.removeFromSuperview()
+            purchaseConfirmationView = nil
+        }
+
         if let giftData = item.giftData {
             _ = item.context
             let current: GiftView
@@ -6680,6 +7009,7 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
             performSubviewRemoval(view, animated: animated, scale: true)
             self.giftOfferView = nil
         }
+
         
         if let data = item.copyProtectionRequestData {
             let current: CopyProtectionRequestView
@@ -6765,9 +7095,15 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
 
         
         updateInlineStickers(context: item.context, view: self.textView, textLayout: item.text)
-        
-        
+
         self.needsLayout = true
+        if let previous, previous.stableId == item.stableId, previous.offerData != nil,
+           item.giftData?.purchaseConfirmation != nil, let layer, let superview, window != nil, !visibleRect.isEmpty,
+           !item.context.isLite(.animations), !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let distance = max(0, ceil(item.height) - ceil(previous.height))
+            let offset = superview.isFlipped ? distance : -distance
+            TableAnimationInterface.animateRow(layer, from: NSMakePoint(0, offset), to: .zero, additive: true, fadeIn: true)
+        }
     }
     
     
@@ -6814,8 +7150,13 @@ public class ChatServiceRowView: TableRowView, RevealTableView {
             }
         }
         
+        var giftY = baseY
+        if let view = purchaseConfirmationView {
+            transition.updateFrame(view: view, frame: view.centerFrameX(y: baseY + 6).offsetBy(dx: offset, dy: 0))
+            giftY += view.frame.height + 12
+        }
         if let view = giftView {
-            transition.updateFrame(view: view, frame: view.centerFrameX(y: baseY).offsetBy(dx: offset, dy: 0))
+            transition.updateFrame(view: view, frame: view.centerFrameX(y: giftY).offsetBy(dx: offset, dy: 0))
             view.updateLayout(size: view.frame.size, transition: transition)
         }
         if #available(macOS 10.15, *), let view = walletTransferView {
@@ -7100,6 +7441,7 @@ final class UniqueGiftTileView: View {
     private let backgroundView = UniqueGiftBackgroundView(frame: NSMakeRect(0, 0, 80, 80))
     private var content: UniqueGiftBackgroundContent?
     private var context: (any AccountContextProtocol)?
+    private var artworkCornerRadius: CGFloat = 20
 
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -7108,11 +7450,14 @@ final class UniqueGiftTileView: View {
         stickerView.userInteractionEnabled = false
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func update(uniqueGift: StarGift.UniqueGift, context: any AccountContextProtocol) {
+    func update(uniqueGift: StarGift.UniqueGift, context: any AccountContextProtocol, isOnchainOffer: Bool = false) {
+        let stickerSize = isOnchainOffer ? StarGiftOnchainOfferCard.artworkStickerSize : 50
+        stickerView.setFrameSize(NSMakeSize(stickerSize, stickerSize))
+        artworkCornerRadius = isOnchainOffer ? StarGiftOnchainOfferCard.artworkCornerRadius : 20
         self.content = UniqueGiftBackgroundContent(gift: uniqueGift)
         self.context = context
         backgroundView.isHidden = self.content == nil
@@ -7128,7 +7473,7 @@ final class UniqueGiftTileView: View {
         stickerView.center()
         backgroundView.frame = bounds
         if let content = self.content, let context = self.context {
-            backgroundView.update(context: context, content: content, style: .item(giftCenterY: stickerView.frame.midY, cornerRadius: 20))
+            backgroundView.update(context: context, content: content, style: .item(giftCenterY: stickerView.frame.midY, cornerRadius: artworkCornerRadius))
         }
     }
 }

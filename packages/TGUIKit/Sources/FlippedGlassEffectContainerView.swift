@@ -17,7 +17,7 @@ open class GlassContentView: FlippableView {
         self.layer?.masksToBounds = false
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -35,14 +35,20 @@ public final class FlippedGlassEffectContainerView: NSGlassEffectContainerView {
         super.init(frame: frameRect)
         self.wantsLayer = true
         self.spacing = 5
+        GlassLayoutEngineHost.hostOwnEngine(self)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     public override var isFlipped: Bool {
         return _flipped
+    }
+
+    public override func layout() {
+        updateConstraintsForSubtreeIfNeeded()
+        super.layout()
     }
 }
 
@@ -72,7 +78,7 @@ public final class LegacyGlassEffectContainerView: FlippableView, GlassEffectCon
         self.layer?.masksToBounds = false
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

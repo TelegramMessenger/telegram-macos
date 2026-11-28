@@ -1,4 +1,7 @@
+import ImageDecodeXPC
 import Cocoa
+import Postbox
+import TelegramCore
 import TGUIKit
 import SwiftSignalKit
 import ColorPalette
@@ -9,7 +12,7 @@ import TelegramMedia
 
 public final class EditImageDrawTouch : Equatable {
 
-    public enum Action : Hashable {
+    public enum Action: String, Codable {
         case draw
         case drawArrow
         case clear
@@ -49,6 +52,10 @@ public final class EditImageDrawTouch : Equatable {
     }
     func addPoint(_ point: NSPoint) {
         self.lines.append(point)
+    }
+
+    func copy() -> EditImageDrawTouch {
+        return EditImageDrawTouch(action: action, lines: lines, canvasSize: canvasSize, color: color, width: width)
     }
 }
 
@@ -99,7 +106,7 @@ struct EditImageCanvasState {
             return .drawing
         }
         switch entity.content {
-        case .sticker:
+        case .sticker, .reaction:
             return .sticker
         case .text:
             return .text
@@ -148,12 +155,38 @@ struct EditImageCanvasState {
 }
 
 public final class EditImageCanvasController : ModalViewController {
+    public enum InitialTool {
+        case text
+        case stickers
+        case link
+        case storyPreview(CGPoint)
+    }
+
+    public var initialTool: InitialTool?
+    public var embeddedInStory = false
+    public var storyPreviewFrame: ((CGSize) -> CGRect)?
+    public var pickStoryLocation: ((Window, EditImageCanvasLocation?, @escaping (EditImageCanvasLocation) -> Void) -> Void)?
+    public var pickStoryLink: ((Window, EditImageCanvasLink?, @escaping (EditImageCanvasLink) -> Void) -> Void)?
+    public var maximumStoryLinks = 3
+    public var maximumStoryReactions = 1
+    public var loadStoryHeartArtwork: (() -> Signal<EditImageCanvasReaction?, NoError>)?
+    private let reactionArtwork = MetaDisposable()
+    public var loadStoryWeather: (() -> Signal<EditImageCanvasWeatherResult, NoError>)?
+    private let weatherRequest = MetaDisposable()
+    private var weatherProgress: ProgressIndicator?
+    public var makeStoryReactionPicker: ((MessageReaction.Reaction, @escaping (EditImageCanvasReaction) -> Void) -> ViewController)?
+    private let reactionAnchor = Control(frame: .zero)
+    private var reactionPicker: ViewController?
+    private var reactionPickerEntityId: Int64?
     private let image: CGImage
     private let initialTouches: [EditImageDrawTouch]
     private let initialEntities: [EditImageCanvasEntity]
     private let updatedImage: ([EditImageDrawTouch], [EditImageCanvasEntity])->Void
     private let closeHandler: ()->Void
     public var onCancelled: (() -> Void)?
+    public var exportImage: (([EditImageDrawTouch], [EditImageCanvasEntity], @escaping () -> Bool, @escaping (Bool) -> Void) -> Disposable)?
+    private let exportDisposable = MetaDisposable()
+    private var isExporting = false
     private let alone: Bool
     private let context: (any AccountContextProtocol)?
     private lazy var stickerPicker: EditImageCanvasStickerPicker? = {
@@ -191,6 +224,9 @@ public final class EditImageCanvasController : ModalViewController {
     }
 
     deinit {
+        exportDisposable.dispose()
+        reactionArtwork.dispose()
+        weatherRequest.dispose()
         cutoutDisposable.dispose()
         stickerDragPlayerDisposable.dispose()
         stickerDragView?.removeFromSuperview()
@@ -209,7 +245,11 @@ public final class EditImageCanvasController : ModalViewController {
     }
 
     public override func close(animationType: ModalAnimationCloseBehaviour = .common) {
-        super.close(animationType: animationType)
+        isClosing = true
+        exportDisposable.set(nil)
+        if !embeddedInStory {
+            super.close(animationType: animationType)
+        }
         self.closeHandler()
     }
 
@@ -237,7 +277,9 @@ public final class EditImageCanvasController : ModalViewController {
     }
 
     public override func initializer() -> NSView {
-        return EditImageCanvasView(frame: NSMakeRect(_frameRect.minX, _frameRect.minY, _frameRect.width, _frameRect.height - bar.height), image: image)
+        let view = EditImageCanvasView(frame: NSMakeRect(_frameRect.minX, _frameRect.minY, _frameRect.width, _frameRect.height - bar.height), image: image)
+        view.storyPreviewFrame = storyPreviewFrame
+        return view
     }
 
     private var hasChanges: Bool {
@@ -271,6 +313,9 @@ public final class EditImageCanvasController : ModalViewController {
         f(&state)
         if let id = state.selectedEntityId, state.entity(id) == nil {
             state.selectedEntityId = nil
+        }
+        if let id = reactionPickerEntityId, state.selectedEntityId != id {
+            closeStoryReactionPicker()
         }
         updateView(animated: animated)
     }
@@ -420,7 +465,7 @@ public final class EditImageCanvasController : ModalViewController {
                 return
             }
             if animation.kind != .video {
-                let data = animation.kind == .webm ? animation.path.data(using: .utf8) : try? Data(contentsOf: URL(fileURLWithPath: animation.path))
+                let data = animation.kind == .webm ? animation.path.data(using: .utf8) : MediaBoxContent.read(path: animation.path)
                 guard let data = data else {
                     return
                 }
@@ -498,6 +543,20 @@ public final class EditImageCanvasController : ModalViewController {
             content = .vector(.init(type: .oneSidedArrow, color: color, lineWidth: 0.3, start: CGPoint(x: position.x - half, y: position.y), end: CGPoint(x: position.x + half, y: position.y), mid: CGPoint(x: 0.5, y: 0)))
         }
         addEntity(EditImageCanvasEntity(content: content, position: position, referenceSize: reference))
+    }
+
+    private func openStoryPreview(at point: CGPoint) {
+        genericView.layoutSubtreeIfNeeded()
+        let canvas = genericView.canvas
+        let reference = CGPoint(x: point.x * canvas.imageSize.width, y: point.y * canvas.imageSize.height)
+        if let entity = canvas.hitEntity(at: canvas.toCanvas(reference), state: state) {
+            updateState(false) { $0.selectedEntityId = entity.id }
+            if entity.isStoryReaction {
+                openStoryReactionPicker(entity.id)
+            }
+        } else {
+            addText()
+        }
     }
 
     private func addText() {
@@ -593,8 +652,166 @@ public final class EditImageCanvasController : ModalViewController {
         })
     }
 
+    private func editStoryLocation(_ id: Int64? = nil) {
+        guard let window, let pickStoryLocation else { return }
+        var current: EditImageCanvasLocation?
+        if let id, let entity = state.entity(id), case let .location(location) = entity.content {
+            current = location
+        }
+        pickStoryLocation(window, current) { [weak self] location in
+            guard let self, self.view.window != nil else { return }
+            if let id {
+                self.updateState(true, { state in
+                    state.updateEntity(id) { entity in
+                        var updated = location
+                        if case let .location(previous) = entity.content {
+                            updated.style = previous.style
+                            updated.customColor = previous.customColor
+                        }
+                        entity.content = .location(updated)
+                    }
+                })
+            } else {
+                self.addEntity(EditImageCanvasEntity(content: .location(location), position: self.newEntityPosition(verticalOnly: true),
+                    scale: 1 / self.genericView.canvas.zoom, referenceSize: self.image.size))
+            }
+        }
+    }
+
+    private func canAddStoryLink() -> Bool {
+        let linkCount = state.entities.filter { $0.storyLink != nil }.count
+        guard linkCount >= maximumStoryLinks else { return true }
+        if let window {
+            showModalText(for: window, text: strings().editImageCanvasControllerLinkStickerLimit)
+        }
+        return false
+    }
+
+    private func editStoryLink(_ id: Int64? = nil) {
+        guard let window, let pickStoryLink else { return }
+        let existing = id.flatMap { state.entity($0)?.storyLink }
+        guard id != nil ? existing != nil : canAddStoryLink() else { return }
+        pickStoryLink(window, existing) { [weak self] link in
+            guard let self, self.view.window != nil else { return }
+            if let id, let existing {
+                var updated = link
+                updated.preserveAppearance(of: existing)
+                self.updateState(true, { state in
+                    state.updateEntity(id) { $0.content = .link(updated) }
+                    state.selectedEntityId = state.entity(id)?.id
+                })
+            } else {
+                self.addEntity(EditImageCanvasEntity(content: .link(link), position: self.newEntityPosition(verticalOnly: true),
+                    scale: 1 / self.genericView.canvas.zoom, referenceSize: self.image.size))
+            }
+        }
+    }
+
+    private func canAddStoryReaction() -> Bool {
+        let count = state.entities.filter(\.isStoryReaction).count
+        guard count >= maximumStoryReactions else { return true }
+        if let window {
+            showModalText(for: window, text: strings().editImageCanvasControllerReactionStickerLimit)
+        }
+        return false
+    }
+
+    private func addStoryReaction() {
+        guard canAddStoryReaction(), let reaction = EditImageCanvasReaction.heart() else { return }
+        let entity = EditImageCanvasEntity(content: .reaction(reaction), position: newEntityPosition(verticalOnly: false),
+            scale: 1.175 / genericView.canvas.zoom, referenceSize: image.size)
+        addEntity(entity)
+        if let loadStoryHeartArtwork {
+            reactionArtwork.set(loadStoryHeartArtwork().start(next: { [weak self] artwork in
+                guard let self, let artwork, let current = self.state.entity(entity.id)?.storyReaction else { return }
+                var placeholder = reaction
+                placeholder.isDark = current.isDark
+                guard current == placeholder else { return }
+                var updated = artwork
+                updated.isDark = current.isDark
+                self.updateState(false) { state in state.updateEntity(entity.id) { $0.content = .reaction(updated) } }
+            }))
+        }
+        Queue.mainQueue().after(0.2) { [weak self] in
+            guard let self, self.state.selectedEntityId == entity.id else { return }
+            self.openStoryReactionPicker(entity.id)
+        }
+    }
+
+    private func openStoryReactionPicker(_ id: Int64) {
+        guard let entity = state.entity(id), let reaction = entity.storyReaction, let makeStoryReactionPicker,
+              state.selectedEntityId == id, genericView.canvas.window != nil else { return }
+        if reactionPickerEntityId == id, reactionPicker?.popover?.isShown == true, let content = entity.nextBadgeStyle() {
+            updateState(true, { state in state.updateEntity(id) { $0.content = content } })
+            return
+        }
+        closeStoryReactionPicker()
+        let canvas = genericView.canvas
+        let center = canvas.toCanvas(entity.position)
+        let size = EditImageCanvasReaction.size(in: entity.referenceSize)
+        let side = size.width * entity.scale * canvas.viewScale
+        reactionAnchor.frame = CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
+        reactionAnchor.isEventLess = true
+        canvas.addSubview(reactionAnchor)
+        let picker = makeStoryReactionPicker(reaction.reaction) { [weak self] newReaction in
+            guard let self, self.state.selectedEntityId == id, let previous = self.state.entity(id)?.storyReaction else { return }
+            var updated = newReaction
+            updated.isDark = previous.isDark
+            self.closeStoryReactionPicker()
+            self.updateState(true, { state in state.updateEntity(id) { $0.content = .reaction(updated) } })
+        }
+        reactionPicker = picker
+        reactionPickerEntityId = id
+        showPopover(for: reactionAnchor, with: picker, static: true)
+    }
+
+    private func closeStoryReactionPicker() {
+        reactionPicker?.closePopover()
+        reactionPicker = nil
+        reactionPickerEntityId = nil
+        reactionAnchor.removeFromSuperview()
+    }
+
+    private func addStoryWeather() {
+        guard let loadStoryWeather, let window, weatherProgress == nil else { return }
+        guard !state.entities.contains(where: { $0.storyWeather != nil }) else {
+            showModalText(for: window, text: strings().editImageCanvasControllerWeatherStickerLimit)
+            return
+        }
+        let progress = ProgressIndicator(frame: NSMakeRect(0, 0, 40, 40))
+        progress.isEventLess = true
+        progress.innerInset = 14
+        progress.blurBackground = NSColor.black.withAlphaComponent(0.6)
+        progress.progressColor = .white
+        progress.layer?.cornerRadius = 20
+        progress.setAccessibilityLabel(strings().editImageCanvasControllerLookingUpWeather)
+        genericView.canvas.addSubview(progress)
+        progress.center()
+        progress.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
+        weatherProgress = progress
+        let lookup = loadStoryWeather() |> then(.single(.unavailable)) |> take(1)
+        weatherRequest.set(lookup.start(next: { [weak self] result in
+            guard let self, self.weatherProgress != nil else { return }
+            self.weatherProgress?.removeFromSuperview()
+            self.weatherProgress = nil
+            switch result {
+            case let .weather(weather):
+                self.addEntity(EditImageCanvasEntity(content: .weather(weather), position: self.newEntityPosition(verticalOnly: true),
+                    scale: 1 / self.genericView.canvas.zoom, referenceSize: self.image.size))
+            case .locationUnavailable:
+                if let window = self.window {
+                    showModalText(for: window, text: strings().editImageCanvasControllerWeatherLocationRequired)
+                }
+            case .unavailable:
+                if let window = self.window {
+                    showModalText(for: window, text: strings().editImageCanvasControllerWeatherLoadFailed)
+                }
+            }
+        }))
+    }
+
     private func showShapesMenu(_ control: Control) {
-        guard let event = NSApp.currentEvent else {
+        guard let event = Control.currentInteractionEvent else {
             return
         }
         let menu = ContextMenu(presentation: .current(nightAccentPalette))
@@ -614,7 +831,7 @@ public final class EditImageCanvasController : ModalViewController {
     }
 
     private func showFontsMenu(_ control: Control) {
-        guard let event = NSApp.currentEvent else {
+        guard let event = Control.currentInteractionEvent else {
             return
         }
         let menu = ContextMenu(presentation: .current(nightAccentPalette))
@@ -663,7 +880,7 @@ public final class EditImageCanvasController : ModalViewController {
         updateState(true, { state in
             state.updateEntity(id, { entity in
                 switch entity.content {
-                case .sticker:
+                case .sticker, .reaction:
                     entity.mirrored.toggle()
                 case var .bubble(bubble):
                     bubble.tailPosition.x = 1.0 - bubble.tailPosition.x
@@ -688,6 +905,21 @@ public final class EditImageCanvasController : ModalViewController {
             menu.addItem(ContextMenuItem(strings().messageContextEdit, handler: { [weak self] in
                 self?.beginTextEditing(id)
             }))
+        case .location:
+            menu.addItem(ContextMenuItem(strings().messageContextEdit, handler: { [weak self] in
+                self?.editStoryLocation(id)
+            }))
+        case .link:
+            menu.addItem(ContextMenuItem(strings().messageContextEdit, handler: { [weak self] in
+                self?.editStoryLink(id)
+            }))
+        case .reaction:
+            menu.addItem(ContextMenuItem(strings().messageContextEdit, handler: { [weak self] in
+                self?.openStoryReactionPicker(id)
+            }))
+            menu.addItem(ContextMenuItem(strings().editImageCanvasControllerFlip, handler: { [weak self] in
+                self?.flipEntity(id)
+            }))
         case .sticker, .bubble:
             menu.addItem(ContextMenuItem(strings().editImageCanvasControllerFlip, handler: { [weak self] in
                 self?.flipEntity(id)
@@ -695,7 +927,13 @@ public final class EditImageCanvasController : ModalViewController {
         default:
             break
         }
-        if #available(macOS 14.0, *), case let .sticker(sticker) = entity.content, sticker.fileId == nil {
+        if let content = entity.nextBadgeStyle() {
+            menu.addItem(ContextMenuItem(strings().editImageCanvasControllerChangeStyle, handler: { [weak self] in
+                self?.updateState(true, { state in state.updateEntity(id) { $0.content = content } })
+            }))
+        }
+        if #available(macOS 14.0, *), case let .sticker(sticker) = entity.content, sticker.fileId == nil, !sticker.isCameraInset {
+            TextRecognizing.prewarmSubjectLifting()
             menu.addItem(ContextMenuItem(strings().editImageCanvasControllerCutOut, handler: { [weak self] in
                 self?.cutOutEntity(id)
             }))
@@ -710,16 +948,20 @@ public final class EditImageCanvasController : ModalViewController {
                 })
             }))
         }
-        menu.addItem(ContextMenuItem(strings().editImageCanvasControllerDuplicate, handler: { [weak self] in
-            guard let self = self, let entity = self.state.entity(id) else {
-                return
-            }
-            let copy = entity.duplicate()
-            self.updateState(true, { state in
-                state.entities.append(copy)
-                state.selectedEntityId = copy.id
-            })
-        }))
+        if entity.storyWeather == nil {
+            menu.addItem(ContextMenuItem(strings().editImageCanvasControllerDuplicate, handler: { [weak self] in
+                guard let self = self, let entity = self.state.entity(id) else {
+                    return
+                }
+                if entity.storyLink != nil, !self.canAddStoryLink() { return }
+                if entity.isStoryReaction, !self.canAddStoryReaction() { return }
+                let copy = entity.duplicate()
+                self.updateState(true, { state in
+                    state.entities.append(copy)
+                    state.selectedEntityId = copy.id
+                })
+            }))
+        }
         AppMenu(menu: menu).show(event: event, view: view)
     }
 
@@ -777,16 +1019,38 @@ public final class EditImageCanvasController : ModalViewController {
     }
 
     private func done() {
-        guard !isClosing else {
+        guard !isClosing, !isExporting else {
             return
         }
         if state.editingEntityId != nil {
             finishTextEditing(commit: true)
         }
-        isClosing = true
         saveToolSettings()
-        updatedImage(state.touches, state.entities)
-        close()
+        let touches = state.touches.map { $0.copy() }
+        let entities = state.entities
+        if let exportImage {
+            isExporting = true
+            exportDisposable.set(exportImage(touches, entities, { [weak self] in
+                guard let self, !self.isClosing else { return false }
+                return self.state.touches == touches && self.state.entities == entities
+            }, { [weak self] success in
+                guard let self, !self.isClosing else { return }
+                self.isExporting = false
+                guard success else {
+                    if let window = self.window {
+                        showModalText(for: window, text: strings().editImageCanvasControllerSaveFailed)
+                    }
+                    return
+                }
+                self.isClosing = true
+                self.updatedImage(touches, entities)
+                self.close()
+            }))
+        } else {
+            isClosing = true
+            updatedImage(touches, entities)
+            close()
+        }
     }
 
     private func cancel() {
@@ -966,6 +1230,8 @@ public final class EditImageCanvasController : ModalViewController {
             })
         }, showEntityMenu: { [weak self] id, event, view in
             self?.showEntityMenu(id, event: event, view: view)
+        }, openReaction: { [weak self] id in
+            self?.openStoryReactionPicker(id)
         }, beginTextEditing: { [weak self] id in
             self?.beginTextEditing(id)
         }, endTextEditing: { [weak self] commit in
@@ -1042,6 +1308,23 @@ public final class EditImageCanvasController : ModalViewController {
 
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if embeddedInStory, animated {
+            genericView.animateStoryToolsIn()
+        }
+
+        if let tool = initialTool {
+            initialTool = nil
+            switch tool {
+            case .text:
+                addText()
+            case .stickers:
+                showStickers(genericView.modeRow.stickerAnchor)
+            case .link:
+                editStoryLink(state.entities.last(where: { $0.storyLink != nil })?.id)
+            case let .storyPreview(point):
+                openStoryPreview(at: point)
+            }
+        }
 
         window?.set(handler: { [weak self] _ -> KeyHandlerResult in
             guard let self = self, !self.isTextInputActive else {
@@ -1074,8 +1357,12 @@ public final class EditImageCanvasController : ModalViewController {
                 return .invokeNext
             }
             let pasteboard = NSPasteboard.general
-            if NSImage.canInit(with: pasteboard), let image = NSImage(pasteboard: pasteboard), let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                self.addSticker(cgImage, fileId: nil)
+            if isolatedImagePasteboardHasImage(pasteboard) {
+                isolatedImage(pasteboard: pasteboard) { [weak self] image in
+                    guard let self, !self.isClosing, self.window != nil,
+                          let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+                    self.addSticker(cgImage, fileId: nil)
+                }
                 return .invoked
             }
             return .invokeNext
@@ -1099,6 +1386,11 @@ public final class EditImageCanvasController : ModalViewController {
         super.viewWillDisappear(animated)
         cancelStickerDrag()
         stickerPicker?.close()
+        closeStoryReactionPicker()
+        reactionArtwork.set(nil)
+        weatherRequest.set(nil)
+        weatherProgress?.removeFromSuperview()
+        weatherProgress = nil
         window?.removeAllHandlers(for: self)
     }
 }

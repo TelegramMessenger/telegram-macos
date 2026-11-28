@@ -27,7 +27,7 @@ public final class GroupCallIncomingView : Control {
             textView.isSelectable = false
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -134,7 +134,7 @@ public final class GroupCallIncomingView : Control {
         addSubview(participantsView)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

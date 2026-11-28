@@ -121,7 +121,7 @@ public class MGalleryPeerPhotoItem: MGalleryItem {
             path.set(context.account.postbox.mediaBox.resourceData(representation.resource) |> mapToSignal { (resource) -> Signal<String, NoError> in
                 
                 if resource.complete {
-                    return .single(link(path:resource.path, ext:kMediaImageExt)!)
+                    return .single(link(path:resource.storagePath, ext:kMediaImageExt)!)
                 }
                 return .never()
             })

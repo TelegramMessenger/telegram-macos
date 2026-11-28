@@ -53,7 +53,7 @@ private class ActiveCallView : View {
         self.layer?.masksToBounds = false
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -146,7 +146,7 @@ internal final class PeerCallStatusView : View, CallViewUpdater {
         layer?.masksToBounds = false
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

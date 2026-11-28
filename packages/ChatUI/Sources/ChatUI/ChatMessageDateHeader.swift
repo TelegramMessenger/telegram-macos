@@ -60,6 +60,11 @@ func chatDateMessageRange(timestamp: Int32, timeDifference: TimeInterval, calend
 }
 
 public class ChatDateStickItem : TableStickItem {
+
+    public override var accessibilityLabel: String? {
+        let text = TGUIKitAccessibility.spokenText(layout.attributedString).trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
     
     private let entry:ChatHistoryEntry
     public let timestamp:Int32
@@ -133,7 +138,7 @@ public class ChatDateStickItem : TableStickItem {
     
     fileprivate var messageCountLocation: SearchMessagesLocation? {
         guard let interaction = chatInteraction, !interaction.isLogInteraction, !interaction.isGlobalSearchMessage,
-              interaction.peerId.namespace != Namespaces.Peer.SecretChat else {
+              interaction.peerId.namespace != Namespaces.Peer.SecretChat, interaction.hiddenChatsFloor == nil else {
             return nil
         }
         switch interaction.mode {
@@ -435,7 +440,7 @@ public class ChatDateStickView : TableStickView {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -468,6 +473,13 @@ public class ChatDateStickView : TableStickView {
     }
     
     
+    public override func viewWillMove(toSuperview newSuperview: NSView?) {
+        super.viewWillMove(toSuperview: newSuperview)
+        if let newSuperview {
+            glassView.parksWhenHidden = newSuperview is NSTableView
+        }
+    }
+
     public override var header: Bool {
         didSet {
             updateColors()
@@ -588,7 +600,7 @@ public class ChatDateStickView : TableStickView {
             }
             let layout = textLayout(item)
             textView.update(layout)
-            containerView.setAccessibilityLabel(layout.attributedString.string)
+            containerView.setAccessibilityLabel(TGUIKitAccessibility.spokenText(layout.attributedString))
         }
         super.set(item: item, animated: animated)
         self.updateLayout(size: self.frame.size, transition: .immediate)

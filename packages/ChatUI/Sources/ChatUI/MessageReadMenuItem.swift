@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Foundation
 import AppAnalytics
 import TelegramCore
@@ -554,7 +555,7 @@ private final class MessageReadMenuItemView : AppMenuRowView {
             disposable?.dispose()
         }
         
-        required init?(coder decoder: NSCoder) {
+        required convenience init?(coder decoder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -668,7 +669,7 @@ public final class MessageReadMenuItem : ContextMenuItem {
         super.init("", handler: nil, itemImage: message.hasReactions ? MenuAnimation.menu_reactions.value : MenuAnimation.menu_seen.value, removeTail: true)
     }
     
-    public required init(coder decoder: NSCoder) {
+    public required convenience init(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -832,7 +833,7 @@ extension ContextMenuItem {
         }
 
         if let signal {
-            let result = signal |> map { data -> TransformImageResult in
+            let result = signal |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { data -> TransformImageResult in
                 let context = data.execute(arguments, data.data)
                 let image = context?.generateImage()
                 return TransformImageResult(image, context?.isHighQuality ?? false)
@@ -908,6 +909,7 @@ private func forwardTopicMenuItem(_ item: EngineChatList.Item, in peer: Peer, co
     } else {
         ContextMenuItem.makeItemAvatar(menuItem, account: context.account, peer: peer, source: .topic(threadData.info, threadId == 1))
     }
+    menuItem.attributedTitle = NSAttributedString(string: String(decoding: menuItem.title.utf16.prefix(16_384), as: UTF16.self), attributes: [.font: NSFont.medium(.text), .foregroundColor: theme.colors.text])
     ContextMenuItem.checkPremiumRequired(menuItem, context: context, peer: peer)
     return menuItem
 }
@@ -1107,7 +1109,7 @@ public final class ReactionPeerMenu : ContextMenuItem {
         return ReactionPeerMenuItem(item: self, peer: peer, interaction: interaction, presentation: presentation, context: context, reaction: self.reaction, readTimestamp: self.readTimestamp, afterNameBadge: afterNameBadge)
     }
     
-    public required init(coder decoder: NSCoder) {
+    public required convenience init(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -1228,7 +1230,7 @@ private final class ReadTimestampView : View {
         addSubview(textView)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1286,7 +1288,7 @@ private final class ReactionPeerMenuItemView : ReactionPeerMenuRowView {
         delayDisposable.dispose()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1460,7 +1462,7 @@ public final class MessageContainsPacksMenuItem : ContextMenuItem {
         return MessageContainsPacksItem(item: self, packs: packs, interaction: interaction, presentation: presentation, context: context)
     }
     
-    public required init(coder decoder: NSCoder) {
+    public required convenience init(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -1504,7 +1506,7 @@ private final class MessageContainsPacksItemView: AppMenuRowView {
         super.init(frame: frameRect)
             }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -1544,7 +1546,7 @@ public final class MessageAuthorMenuItem : ContextMenuItem {
         return MessageAuthorMenuRowItem(item: self, messageId: messageId, interaction: interaction, presentation: presentation, context: context)
     }
     
-    public required init(coder decoder: NSCoder) {
+    public required convenience init(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -1623,7 +1625,7 @@ private final class MessageAuthorMenuItemView: AppMenuRowView {
         super.init(frame: frameRect)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

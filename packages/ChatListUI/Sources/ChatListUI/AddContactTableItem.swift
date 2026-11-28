@@ -32,7 +32,7 @@ class AddContactTableItem: TableRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return text.attributedString.string
+        return TGUIKitAccessibility.spokenText(text.attributedString)
     }
     
     override var accessibilityRole: NSAccessibility.Role? {
@@ -110,7 +110,7 @@ class AddContactTableRowView : TableRowView {
         textView.centerY(x: 56)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

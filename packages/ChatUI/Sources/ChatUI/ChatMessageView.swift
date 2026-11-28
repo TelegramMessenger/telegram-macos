@@ -20,7 +20,7 @@ public class ChatMessageView: ChatRowView, ModalPreviewRowViewProtocol {
             super.init(frame: frameRect)
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -77,7 +77,7 @@ public class ChatMessageView: ChatRowView, ModalPreviewRowViewProtocol {
 
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -118,7 +118,7 @@ public class ChatMessageView: ChatRowView, ModalPreviewRowViewProtocol {
                 }
                 current.removeAllHandlers()
                 current.set(handler: { [weak item] control in
-                    if let item = item, let event = NSApp.currentEvent {
+                    if let item = item, let event = control.interactionEvent {
                         _ = item.menuItems(in: .zero).startStandalone(next: { [weak control] items in
                             if let control = control {
                                 let menu = ContextMenu()
@@ -160,6 +160,7 @@ public class ChatMessageView: ChatRowView, ModalPreviewRowViewProtocol {
     
     private(set) var text:FoldingTextView?
     private var layerText: ChatLayerMessageTextView?
+    private var thinkingLabel: ChatThinkingLabel?
     private var textBindingVersion: UInt64 = 0
 
     var textContentView: NSView? { layerText ?? text }
@@ -219,7 +220,7 @@ public class ChatMessageView: ChatRowView, ModalPreviewRowViewProtocol {
         } else {
             maxY = 0
         }
-        return CGRect(origin: NSMakePoint(0, maxY), size: item.textLayout.size)
+        return CGRect(origin: NSMakePoint(0, maxY + item.centeredTextOffset), size: item.textLayout.size)
 
     }
     
@@ -264,6 +265,7 @@ public class ChatMessageView: ChatRowView, ModalPreviewRowViewProtocol {
         if let text = textContentView {
             transition.updateFrame(view: text, frame: textFrame(item))
         }
+        thinkingLabel?.setFrameOrigin(textFrame(item).origin)
         
         if let actionButton = actionButton {
             var add = item.additionalLineForDateInBubbleState ?? 0
@@ -354,11 +356,17 @@ public class ChatMessageView: ChatRowView, ModalPreviewRowViewProtocol {
 
 
     private func updateText(for item: ChatMessageItem, previous: ChatMessageItem?, animated: Bool) {
+        let live = animated || previous?.stableId == item.stableId
+        if !item.isThinking {
+            updateThinkingLabel(item, animated: live)
+        }
         let version = textBindingVersion
         let presentation = item.papercutLayout == nil ? ChatLayerMessageTextPresentation.simpleText(item.textLayout) : nil
-        var useLayers = presentation != nil
+        var useLayers = presentation != nil && !item.isThinking
         if useLayers, let text {
-            if animated || text.hasSelectedText {
+            if item.revealsText, let presentation, ChatLayerMessageTextView.supports(presentation, hasRevealAction: true), !text.hasSelectedText {
+                useLayers = true
+            } else if animated || text.hasSelectedText {
                 useLayers = false
             } else {
                 useLayers = text.updateForReusedContent(layout: item.textLayout)
@@ -373,17 +381,22 @@ public class ChatMessageView: ChatRowView, ModalPreviewRowViewProtocol {
                 }
             }
             let identity = ChatLayerMessageTextView.Identity(messageId: item.stableId, accountId: ObjectIdentifier(item.textLayout.context))
-            guard current.update(presentation, identity: identity, context: item.textLayout.context, animated: animated), textBindingVersion == version else {
+            guard current.update(presentation, identity: identity, context: item.textLayout.context, animated: animated && !item.revealsText), textBindingVersion == version else {
                 if layerText !== current { _ = current.prepareForRemoval() }
                 return
             }
             let isNew = layerText !== current
             if let text {
                 self.text = nil
-                text.removeFromSuperview()
+                if item.revealsText {
+                    performSubviewRemoval(text, animated: animated)
+                } else {
+                    text.removeFromSuperview()
+                }
                 guard textBindingVersion == version else { return }
             }
             layerText = current
+            current.updateReveal(id: item.revealsText ? item.message.map { AnyHashable($0.stableId) } : nil, ranges: item.textLayout.blockRanges)
             if isNew || !animated {
                 let frame = textFrame(item)
                 if current.frame != frame { current.frame = frame }
@@ -460,6 +473,72 @@ public class ChatMessageView: ChatRowView, ModalPreviewRowViewProtocol {
                 current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
             }
         }
+        for textView in self.text?.textViews ?? [] {
+            textView.setIsTextShimmering(item.isThinking)
+        }
+        updateThinkingLabel(item, animated: animated || previous?.stableId == item.stableId)
+    }
+
+    override func thinkingAvatarFrames() -> [PeerId: NSRect] {
+        return thinkingLabel?.avatarFrames(in: rowView) ?? [:]
+    }
+
+    private func updateThinkingLabel(_ item: ChatMessageItem, animated: Bool) {
+        let contents = item.chatInteraction.mode.customChatContents
+        let line = item.thinkingLine
+        guard item.isThinking, let contents, line != nil || contents.thinkingStatus != nil else {
+            if let thinkingLabel {
+                self.thinkingLabel = nil
+                if animated, window != nil {
+                    if item.showsAuthor {
+                        thinkingLabel.hideAvatars()
+                    }
+                    performSubviewRemoval(thinkingLabel, animated: true, duration: 0.25)
+                } else {
+                    thinkingLabel.removeFromSuperview()
+                }
+            }
+            textContentView?.alphaValue = 1
+            return
+        }
+        let label: ChatThinkingLabel
+        let isNew: Bool
+        if let current = thinkingLabel {
+            label = current
+            isNew = false
+        } else {
+            label = ChatThinkingLabel(frame: textFrame(item))
+            addSubview(label)
+            thinkingLabel = label
+            isNew = true
+        }
+        let source = item.textLayout.attributedString
+        var attributes = source.length > 0 ? source.attributes(at: 0, effectiveRange: nil) : [:]
+        attributes[.foregroundColor] = theme.colors.grayText
+        if line != nil, let font = attributes[.font] as? NSFont {
+            attributes[.font] = NSFont.normal(font.pointSize)
+        }
+        label.attributes = attributes
+        label.handoffKey = item.stableId
+        let text = textFrame(item)
+        label.frame = NSRect(origin: text.origin, size: NSMakeSize(max(text.width, 320, item.blockWidth), text.height))
+        if let line {
+            label.scrambles = false
+            label.source = { line.text }
+            label.openPeer = { [weak item] peerId in
+                item?.openAuthor(peerId)
+            }
+            label.setAvatars(line.peers, account: item.context.account, background: item.presentation.chatBackground, animated: !isNew || animated)
+        } else {
+            label.scrambles = true
+            label.source = { [weak contents] in contents?.thinkingStatus }
+            label.setAvatars([], account: item.context.account, background: item.presentation.chatBackground, animated: false)
+        }
+        label.refresh()
+        if isNew, animated, line != nil {
+            label.layer?.animateAlpha(from: 0, to: 1, duration: 0.25)
+        }
+        textContentView?.alphaValue = 0
     }
 
 
@@ -516,6 +595,8 @@ public class ChatMessageView: ChatRowView, ModalPreviewRowViewProtocol {
                     item?.invokeAction(morphSource: { [weak self] in self?.actionButton })
                 }, for: .Click)
                 actionButton?.set(text: text, for: .Normal)
+                actionButton?.toolTip = strings().chatUnsupportedBlockInfo
+                actionButton?.setAccessibilityHelp(strings().chatUnsupportedBlockInfo)
                 actionButton?.set(color: item.wpPresentation.activity.main, for: .Normal)
                 actionButton?.set(background: item.wpPresentation.activity.main.withAlphaComponent(0.1), for: .Normal)
                 _ = actionButton?.sizeToFit(NSZeroSize, NSMakeSize(item.actionButtonWidth, 36), thatFit: true)
@@ -624,7 +705,7 @@ public class ChatMessageView: ChatRowView, ModalPreviewRowViewProtocol {
         return nil
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

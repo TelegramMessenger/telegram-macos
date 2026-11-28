@@ -71,11 +71,11 @@ public final class PaymentsCheckoutPriceItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return priceLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(priceLayout.attributedString)
     }
     
     public override var hasBorder: Bool {
@@ -226,7 +226,7 @@ private final class PaymentsCheckoutPriceView : GeneralContainableRowView, NSTex
     }
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

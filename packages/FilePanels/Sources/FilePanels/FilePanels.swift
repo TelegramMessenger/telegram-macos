@@ -112,12 +112,16 @@ public func savePanel(file:String, ext:String, for window:Window, defaultName: S
             defer { analyticsPresentation.end() }
             Analytics.shared.screens.hideStandalone(owner: savePanel)
             if result == NSApplication.ModalResponse.OK, let saveUrl = savePanel.url {
-                try? FileManager.default.removeItem(atPath: saveUrl.path)
-                try? FileManager.default.copyItem(atPath: file, toPath: saveUrl.path)
-                completion?(saveUrl.path)
-                delay(0.3, closure: {
-                    FilePanelsHooks.shared?.showSavedPathSuccess(saveUrl.path)
-                })
+                DispatchQueue.global(qos: .userInitiated).async {
+                    try? FileManager.default.removeItem(atPath: saveUrl.path)
+                    try? FilePanelsHooks.copyItem(atPath: file, toPath: saveUrl.path)
+                    DispatchQueue.main.async {
+                        completion?(saveUrl.path)
+                        delay(0.3, closure: {
+                            FilePanelsHooks.shared?.showSavedPathSuccess(saveUrl.path)
+                        })
+                    }
+                }
             } else {
                 completion?(nil)
             }
@@ -146,8 +150,12 @@ public func savePanel(file:String, named:String, for window:Window, analyticsCon
             Analytics.shared.screens.hideStandalone(owner: savePanel)
             
             if result == NSApplication.ModalResponse.OK, let saveUrl = savePanel.url {
-                try? FileManager.default.copyItem(atPath: file, toPath: saveUrl.path)
-                completion?(saveUrl.path)
+                DispatchQueue.global(qos: .userInitiated).async {
+                    try? FilePanelsHooks.copyItem(atPath: file, toPath: saveUrl.path)
+                    DispatchQueue.main.async {
+                        completion?(saveUrl.path)
+                    }
+                }
             }
         })
     })

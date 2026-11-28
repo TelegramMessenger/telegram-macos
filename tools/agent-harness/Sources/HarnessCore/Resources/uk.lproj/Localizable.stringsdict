@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>common.turn.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld хід</string>
+			<key>few</key>
+			<string>%ld ходи</string>
+			<key>many</key>
+			<string>%ld ходів</string>
+			<key>other</key>
+			<string>%ld ходу</string>
+		</dict>
+	</dict>
+	<key>loopCommands.stopped</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>🔁 Зупинено %ld цикл.</string>
+			<key>few</key>
+			<string>🔁 Зупинено %ld цикли.</string>
+			<key>many</key>
+			<string>🔁 Зупинено %ld циклів.</string>
+			<key>other</key>
+			<string>🔁 Зупинено %ld циклу.</string>
+		</dict>
+	</dict>
+	<key>common.chat.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld чат</string>
+			<key>few</key>
+			<string>%ld чати</string>
+			<key>many</key>
+			<string>%ld чатів</string>
+			<key>other</key>
+			<string>%ld чату</string>
+		</dict>
+	</dict>
+	<key>common.run.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld запуск</string>
+			<key>few</key>
+			<string>%ld запуски</string>
+			<key>many</key>
+			<string>%ld запусків</string>
+			<key>other</key>
+			<string>%ld запуску</string>
+		</dict>
+	</dict>
+	<key>command.plugin.tools</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld інструмент</string>
+			<key>few</key>
+			<string>%ld інструменти</string>
+			<key>many</key>
+			<string>%ld інструментів</string>
+			<key>other</key>
+			<string>%ld інструменту</string>
+		</dict>
+	</dict>
+	<key>command.general.moreModels</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>
+… і ще %ld модель</string>
+			<key>few</key>
+			<string>
+… і ще %ld моделі</string>
+			<key>many</key>
+			<string>
+… і ще %ld моделей</string>
+			<key>other</key>
+			<string>
+… і ще %ld моделі</string>
+		</dict>
+	</dict>
+	<key>task.askAgents</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Запит до %ld агента</string>
+			<key>few</key>
+			<string>Запит до %ld агентів</string>
+			<key>many</key>
+			<string>Запит до %ld агентів</string>
+			<key>other</key>
+			<string>Запит до %ld агента</string>
+		</dict>
+	</dict>
+	<key>telegramReply.unreadMessages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>**%ld непрочитане повідомлення**</string>
+			<key>few</key>
+			<string>**%ld непрочитані повідомлення**</string>
+			<key>many</key>
+			<string>**%ld непрочитаних повідомлень**</string>
+			<key>other</key>
+			<string>**%ld непрочитаного повідомлення**</string>
+		</dict>
+	</dict>
+	<key>telegramReply.lastMessages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>**«%2$@»: останнє %1$ld повідомлення**</string>
+			<key>few</key>
+			<string>**«%2$@»: останні %1$ld повідомлення**</string>
+			<key>many</key>
+			<string>**«%2$@»: останні %1$ld повідомлень**</string>
+			<key>other</key>
+			<string>**«%2$@»: останні %1$ld повідомлення**</string>
+		</dict>
+	</dict>
+	<key>telegramReply.inChats</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>у %ld чаті</string>
+			<key>few</key>
+			<string>у %ld чатах</string>
+			<key>many</key>
+			<string>у %ld чатах</string>
+			<key>other</key>
+			<string>у %ld чатах</string>
+		</dict>
+	</dict>
+	<key>diagnostic.appUpdates.dictator.couldn.t.replace.itself.with.after.tries.download.it.again.and.move.it.to.applications</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Не вдалося замінити Dictator версією %1$@ після %2$ld спроби. Завантажте її знову й перемістіть у «Програми».</string>
+			<key>few</key>
+			<string>Не вдалося замінити Dictator версією %1$@ після %2$ld спроб. Завантажте її знову й перемістіть у «Програми».</string>
+			<key>many</key>
+			<string>Не вдалося замінити Dictator версією %1$@ після %2$ld спроб. Завантажте її знову й перемістіть у «Програми».</string>
+			<key>other</key>
+			<string>Не вдалося замінити Dictator версією %1$@ після %2$ld спроб. Завантажте її знову й перемістіть у «Програми».</string>
+		</dict>
+	</dict>
+	<key>diagnostic.automations.the.agent.couldn.t.check.new.message.s.the.next.run.looks.at.them.again</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Агент не зміг перевірити %1$ld нове повідомлення; він повернеться до нього наступного разу: %2$@</string>
+			<key>few</key>
+			<string>Агент не зміг перевірити %1$ld нові повідомлення; він повернеться до них наступного разу: %2$@</string>
+			<key>many</key>
+			<string>Агент не зміг перевірити %1$ld нових повідомлень; він повернеться до них наступного разу: %2$@</string>
+			<key>other</key>
+			<string>Агент не зміг перевірити %1$ld нових повідомлень; він повернеться до них наступного разу: %2$@</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

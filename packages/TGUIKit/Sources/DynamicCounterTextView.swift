@@ -213,7 +213,18 @@ public final class DynamicCounterTextView : View {
         return Int(digits) ?? 0
     }
 
+    private func removeStaleViews(animated: Bool) {
+        let tracked = Set((Array(textViews.values) + Array(rollingViews.values)).map { ObjectIdentifier($0) })
+        for case let view as TextView in subviews where !tracked.contains(ObjectIdentifier(view)) {
+            if !animated || (view.layer?.animationKeys() ?? []).isEmpty {
+                view.layer?.removeAllAnimations()
+                view.removeFromSuperview()
+            }
+        }
+    }
+
     public func update(_ value: Value, animated: Bool, reversed: Bool = false) {
+        removeStaleViews(animated: animated)
         if isRolling != value.rolling {
             for case let view as TextView in subviews {
                 view.layer?.removeAllAnimations()
@@ -368,14 +379,34 @@ public final class DynamicCounterTextView : View {
     private func updateRolling(_ value: Value, animated: Bool) {
         let layouts = value.values
         let contentChanged = !texts.elementsEqual(layouts, by: { $0 == $1.1 })
-        let removed: [Text: TextView]
-        if !contentChanged {
-            removed = [:]
-        } else if !texts.elementsEqual(layouts, by: { $0.text.string == $1.1.text.string }) {
-            removed = rollingViews
-        } else {
-            let valid = Set(layouts.lazy.map { $0.1 })
-            removed = rollingViews.filter { !valid.contains($0.key) }
+        var removed: [Text: TextView] = [:]
+        if contentChanged {
+            let previous = texts
+            let current = layouts.map { $0.1 }
+            let old = previous.map { $0.text.string }
+            let new = current.map { $0.text.string }
+            var prefix = 0
+            while prefix < min(old.count, new.count), old[prefix] == new[prefix] {
+                prefix += 1
+            }
+            var suffix = 0
+            while suffix < min(old.count, new.count) - prefix, old[old.count - 1 - suffix] == new[new.count - 1 - suffix] {
+                suffix += 1
+            }
+            var kept: [Text: TextView] = [:]
+            for (index, key) in previous.enumerated() {
+                guard let view = rollingViews[key] else {
+                    continue
+                }
+                if index < prefix {
+                    kept[current[index]] = view
+                } else if index >= old.count - suffix {
+                    kept[current[index - old.count + new.count]] = view
+                } else {
+                    removed[key] = view
+                }
+            }
+            rollingViews = kept
         }
         texts = layouts.map { $0.1 }
         let outFirstX = animated ? removed.values.map { $0.frame.midX }.min() : nil

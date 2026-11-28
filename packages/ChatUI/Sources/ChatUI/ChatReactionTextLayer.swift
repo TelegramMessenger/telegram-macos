@@ -17,7 +17,7 @@ final class ChatReactionTextLayer: SimpleLayer {
 
         override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
         override func accessibilityLabel() -> String? { nil }
-        override func accessibilityValue() -> Any? { owner?.textLayout?.attributedString.string }
+        override func accessibilityValue() -> Any? { owner?.textLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText) }
         override func accessibilityParent() -> Any? {
             guard let host = owner?.host else { return nil }
             return NSAccessibility.unignoredAncestor(of: host)
@@ -47,7 +47,7 @@ final class ChatReactionTextLayer: SimpleLayer {
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func update(_ layout: TextViewLayout, in host: NSView, parent: CALayer? = nil) {
         self.host = host
@@ -122,7 +122,7 @@ final class ChatReactionTagBackgroundLayer: SimpleLayer {
         }
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func updateScale(_ scale: CGFloat) {
         if contentsScale != scale {

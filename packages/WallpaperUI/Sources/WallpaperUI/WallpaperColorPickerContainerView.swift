@@ -38,11 +38,15 @@ private final class ColorsListView : View {
                 }
             }, for: .Click)
         }
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
+        }
+        override func isAccessibilitySelected() -> Bool {
+            return selection != nil
         }
         func update(color: NSColor, isSelected: Bool, animated: Bool) {
             self.backgroundColor = color.withAlphaComponent(1)
+            self.setAccessibilityLabel("\(strings().voiceOverCommonColor), \(color.hexString)")
             if animated {
                 self.layer?.animateBackground()
             }
@@ -85,7 +89,7 @@ private final class ColorsListView : View {
         super.init(frame: .zero)
         setup()
     }
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     private func setup() {
@@ -296,7 +300,7 @@ public final class WallpaperColorPickerContainerView : View {
         updateLayout(size: frame.size, transition: .immediate)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

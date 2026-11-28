@@ -62,8 +62,8 @@ private func makePeerInfoNavigationHooks() -> PeerInfoNavigationHooks {
     hooks.makeGroupsInCommonController = { context, peerId in
         return GroupsInCommonViewController(context: context as! AccountContext, peerId: peerId)
     }
-    hooks.makeGroupsInCommonControllerWithContext = { context, peerId, analyticsContext in
-        return GroupsInCommonViewController(context: context, peerId: peerId, analyticsContext: analyticsContext)
+    hooks.makeGroupsInCommonControllerWithContext = { context, peerId, profileTheme, analyticsContext in
+        return GroupsInCommonViewController(context: context, peerId: peerId, profileTheme: profileTheme, analyticsContext: analyticsContext)
     }
     hooks.showTranslateModal = { context, fromLang, toLang, text in
         let context = context as! AccountContext
@@ -216,6 +216,16 @@ func installPeerInfoUIHooks() {
     }, wallet: makePeerInfoWalletHooks())
     hooks.navigateToChatWithContext = { navigation, context, location, mode, focus, holder, analyticsContext in
         navigateToChat(navigation: navigation, context: context as! AccountContext, chatLocation: location, mode: mode, focusTarget: focus, chatLocationContextHolder: holder, analyticsContext: analyticsContext)
+    }
+    hooks.profileMusicPlayback = { context, peerId in
+        let context = context as! AccountContext
+        let accountId = context.account.id
+        return context.sharedContext.inlineAudioController |> mapToSignal { controller in
+            guard let controller = controller as? APProfileSavedController, controller.peer.id == peerId, controller.account.id == accountId else {
+                return .single(nil)
+            }
+            return controller.playbackPlayer
+        }
     }
     PeerInfoUIHooks.install(hooks)
 }

@@ -16,6 +16,7 @@ import MessageUtils
 import LocalAnimations
 import InlineStickerLayer
 import AppAnalytics
+import HiddenChats
 
 
 
@@ -241,12 +242,12 @@ private final class HeaderItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
     
     override var accessibilityValue: String? {
-        let balance = balanceLayout.attributedString.string.replacingOccurrences(of: clown, with: "")
-        return [info.attributedString.string, balance].joined(separator: ", ")
+        let balance = TGUIKitAccessibility.spokenText(balanceLayout.attributedString).replacingOccurrences(of: clown, with: "")
+        return [TGUIKitAccessibility.spokenText(info.attributedString), balance].joined(separator: ", ")
     }
     
     override func viewClass() -> AnyClass {
@@ -289,7 +290,7 @@ private final class AcceptView : Control {
         needsLayout = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -340,7 +341,7 @@ private final class SendersView: View {
             container.center()
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -391,7 +392,7 @@ private final class SendersView: View {
             badgeGradient.colors = gradient.map { $0.cgColor }
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -417,7 +418,7 @@ private final class SendersView: View {
             
             sender.amountLayout.measure(width: .greatestFiniteMagnitude)
             amountView.set(text: sender.amountLayout, context: context)
-            setAccessibilityLabel(sender.titleLayout.attributedString.string)
+            setAccessibilityLabel(TGUIKitAccessibility.spokenText(sender.titleLayout.attributedString))
             setAccessibilityValue("\(sender.amount.formattedWithSeparator) \(strings().voiceOverCommonStars)")
             
             badgeView.layer?.borderColor = item.presentation.colors.background.cgColor
@@ -455,7 +456,7 @@ private final class SendersView: View {
     }
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -556,7 +557,7 @@ private final class ShowMeInTopView: View {
         
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -567,7 +568,7 @@ private final class ShowMeInTopView: View {
         let layout = TextViewLayout(.initialize(string: strings().starsReactScreenShowMeInTop, color: presentation.colors.text, font: .normal(.text)))
         layout.measure(width: .greatestFiniteMagnitude)
         self.textView.update(layout)
-        container.setAccessibilityLabel(layout.attributedString.string)
+        container.setAccessibilityLabel(TGUIKitAccessibility.spokenText(layout.attributedString))
         container.setAccessibilityValue(showMe ? strings().voiceOverCommonChecked : strings().voiceOverCommonUnchecked)
         
         container.setFrameSize(NSMakeSize(layout.layoutSize.width + selection.frame.width + 10, 40))
@@ -598,7 +599,7 @@ private final class FromPeerView: Control {
         layer?.cornerRadius = 12.5
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -724,7 +725,7 @@ private final class HeaderItemView : GeneralContainableRowView {
         
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1057,7 +1058,8 @@ public func Star_ReactionsController(context: any AccountContextProtocol, source
     let sendAs = context.engine.peers.channelsForPublicReaction(useLocalCache: false)
     
     var isFirst: Bool = true
-    actionsDisposable.add(combineLatest(context.starsContext.state, topPeersSignal, sourceView, sendAs).start(next: { state, top, updatedSource, sendAs in
+    actionsDisposable.add(combineLatest(context.starsContext.state, topPeersSignal, sourceView, sendAs, HiddenChatsContext.context(for: context.account).visibility).start(next: { state, top, updatedSource, sendAs, visibility in
+        let sendAs = sendAs.filter { visibility.isVisible($0.id) }
         
         var values: [State.TopPeer] = []
         for (_, topPeer) in topPeers.enumerated() {

@@ -46,7 +46,7 @@ public final class PeerRatingView : Control {
         return strings().peerRatingPreviewLevel(Int(data.level))
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -82,7 +82,7 @@ public final class PeerRatingView : Control {
             context.clear(CGRect(origin: CGPoint(), size: size))
             
             if let url = Bundle.main.url(forResource: "profile_level\(levelIndex)_outer", withExtension: "svg"), let data = try? Data(contentsOf: url) {
-                let cgImage = drawSvgImage(data, size, nil, nil, 0.0, false)?._cgImage
+                let cgImage = drawSvgImage(data, size, nil, nil, 1.0, false)?._cgImage
                 if let cgImage, let image = generateTintedImage(image: cgImage, color: borderColor, flipVertical: false) {
                     context.draw(image, in: CGRect(origin: CGPoint(), size: size))
                 }
@@ -101,7 +101,7 @@ public final class PeerRatingView : Control {
                 context.clear(CGRect(origin: CGPoint(), size: size))
                 
                 if let url = Bundle.main.url(forResource: "profile_level\(levelIndex)_inner", withExtension: "svg"), let data = try? Data(contentsOf: url) {
-                    let cgImage = drawSvgImage(data, size, nil, nil, 0.0, false)?._cgImage
+                    let cgImage = drawSvgImage(data, size, nil, nil, 1.0, false)?._cgImage
                     if let cgImage, let image = generateTintedImage(image: cgImage, color: bgColor, flipVertical: false) {
                         context.draw(image, in: CGRect(origin: CGPoint(), size: size))
                     }

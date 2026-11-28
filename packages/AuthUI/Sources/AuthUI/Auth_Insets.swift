@@ -18,7 +18,7 @@ public struct Auth_Insets {
     public static let wordSize: NSSize = NSMakeSize(100, 100)
     public static let qrSize: NSSize = NSMakeSize(210, 210)
     public static let qrAnimSize: NSSize = NSMakeSize(186, 186)
-    public static let headerFont: NSFont = .medium(22)
-    public static let infoFont: NSFont = .normal(13.5)
-    public static let infoFontBold: NSFont = .medium(13.5)
+    public static var headerFont: NSFont { .medium(22) }
+    public static var infoFont: NSFont { .normal(13.5) }
+    public static var infoFontBold: NSFont { .medium(13.5) }
 }

@@ -166,9 +166,95 @@ class RangeChartView: Control {
     
     
     public var rangeDidChangeClosure: ((ClosedRange<CGFloat>) -> Void)?
+    var accessibilityRangeValue: (() -> String?)?
+
+    override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled && accessibilityRangeValue != nil && isEnabled && !TGUIKitAccessibility.isVisuallyHidden(self)
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return isAccessibilityElement() ? .slider : super.accessibilityRole()
+    }
+
+    override func accessibilityLabel() -> String? {
+        return localizedString("VoiceOver.Chart.Period")
+    }
+
+    override func accessibilityValue() -> Any? {
+        return accessibilityRangeValue?()
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        return isAccessibilityElement() ? [] : super.accessibilityChildren()
+    }
+
+    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if isAccessibilityElement(), selector == #selector(accessibilityPerformPress) || selector == #selector(accessibilityPerformShowMenu) {
+            return false
+        }
+        return super.isAccessibilitySelectorAllowed(selector)
+    }
+
+    override func accessibilityPerformIncrement() -> Bool {
+        return moveAccessibilityRange(direction: 1)
+    }
+
+    override func accessibilityPerformDecrement() -> Bool {
+        return moveAccessibilityRange(direction: -1)
+    }
+
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        guard isAccessibilityElement() else {
+            return super.accessibilityCustomActions()
+        }
+        return [
+            NSAccessibilityCustomAction(name: localizedString("VoiceOver.Chart.ShorterPeriod"), handler: { [weak self] in
+                return self?.resizeAccessibilityRange(scale: 0.5) ?? false
+            }),
+            NSAccessibilityCustomAction(name: localizedString("VoiceOver.Chart.LongerPeriod"), handler: { [weak self] in
+                return self?.resizeAccessibilityRange(scale: 2) ?? false
+            })
+        ]
+    }
+
+    private var accessibilityMinimumWidth: CGFloat {
+        return max(minimumRangeDistance, 0.01)
+    }
+
+    func moveAccessibilityRange(direction: CGFloat) -> Bool {
+        let width = upperBound - lowerBound
+        let step = isRangePagingEnabled ? accessibilityMinimumWidth : width
+        let lower = crop(0, lowerBound + step * direction, max(0, 1 - width))
+        guard abs(lower - lowerBound) > .ulpOfOne else {
+            return false
+        }
+        applyAccessibilityRange(lower ... min(1, lower + width))
+        return true
+    }
+
+    func resizeAccessibilityRange(scale: CGFloat) -> Bool {
+        let oldWidth = upperBound - lowerBound
+        var width = crop(accessibilityMinimumWidth, oldWidth * scale, 1)
+        if isRangePagingEnabled {
+            width = max(accessibilityMinimumWidth, (width / accessibilityMinimumWidth).rounded() * accessibilityMinimumWidth)
+        }
+        guard abs(width - oldWidth) > .ulpOfOne else {
+            return false
+        }
+        let upper = upperBound
+        let lower = max(0, upper - width)
+        applyAccessibilityRange(lower ... min(1, lower + width))
+        return true
+    }
+
+    private func applyAccessibilityRange(_ range: ClosedRange<CGFloat>) {
+        setRange(range, animated: true)
+        rangeDidChangeClosure?(range)
+        NSAccessibility.post(element: self, notification: .valueChanged)
+    }
     public var touchedOutsideClosure: (() -> Void)?
     
-    required init?(coder aDecoder: NSCoder) {
+    required convenience init?(coder aDecoder: NSCoder) {
         fatalError("not supported")
     }
     

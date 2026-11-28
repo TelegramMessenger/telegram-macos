@@ -27,7 +27,7 @@ final class WalletLoadMoreRowItem: GeneralRowItem {
     override var accessibilityLabel: String? {
         switch mode {
         case .showMore:
-            return titleLayout.attributedString.string
+            return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
         case .loading:
             return strings().voiceOverCommonLoading
         }
@@ -75,7 +75,7 @@ private final class WalletLoadMoreRowView: GeneralContainableRowView {
         }, for: .Click)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

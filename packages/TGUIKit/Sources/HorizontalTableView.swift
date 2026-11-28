@@ -60,7 +60,7 @@ public class HorizontalTableView: TableView {
         }
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -111,7 +111,7 @@ open class HorizontalScrollView : ScrollView {
         self.verticalScrollElasticity = .none
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

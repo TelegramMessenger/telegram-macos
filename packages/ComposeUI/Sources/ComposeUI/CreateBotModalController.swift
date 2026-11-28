@@ -85,7 +85,7 @@ private final class CreateBotUsernameRowView: InputDataRowView {
         containerView.addSubview(suffixView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -170,11 +170,11 @@ private final class CreateBotHeaderItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
-        return infoLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(infoLayout.attributedString)
     }
 }
 
@@ -251,7 +251,7 @@ private final class CreateBotHeaderView: TableRowView {
         dismissButton?.setFrameOrigin(NSMakePoint(10, 10))
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

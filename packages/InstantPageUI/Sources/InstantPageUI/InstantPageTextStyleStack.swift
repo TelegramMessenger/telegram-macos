@@ -1,6 +1,7 @@
 import Cocoa
 
 import TelegramCore
+import Postbox
 
 import TGUIKit
 import TelegramTheme
@@ -72,9 +73,11 @@ public final class InstantPageTextStyleStack {
     private var items: [InstantPageTextStyle] = []
 
     public let buttonsEnabled: Bool
+    public let media: [MediaId: Media]
 
-    public init(buttonsEnabled: Bool = true) {
+    public init(buttonsEnabled: Bool = true, media: [MediaId: Media] = [:]) {
         self.buttonsEnabled = buttonsEnabled
+        self.media = media
     }
     
     public func push(_ item: InstantPageTextStyle) {

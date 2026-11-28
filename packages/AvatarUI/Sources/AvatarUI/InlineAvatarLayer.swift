@@ -19,7 +19,7 @@ public final class InlineAvatarLayer: SimpleLayer {
         self.frame = frame
         let size = frame.size
 
-        let signal: Signal<(CGImage?, Bool), NoError> = peerAvatarImage(account: context.account, photo: .peer(peer._asPeer(), peer._asPeer().smallProfileImage, peer._asPeer().namePeerColor, peer.displayLetters, nil, nil), displayDimensions: size, scale: System.backingScale, font: .avatar(size.height / 3 + 3), genCap: true, synchronousLoad: false) |> deliverOnMainQueue
+        let signal: Signal<(CGImage?, Bool), NoError> = peerAvatarImage(account: context.account, photo: .peer(peer._asPeer(), peer._asPeer().smallProfileImage, peer._asPeer().namePeerColor, peer.displayLetters, nil, nil), displayDimensions: size, scale: System.backingScale, font: .avatar(size.height / 3 + 3), genCap: true, synchronousLoad: false) |> deliverOnImageDisplayQueue
 
         let disposable = signal.start(next: { [weak self] values in
             self?.contents = values.0
@@ -35,7 +35,7 @@ public final class InlineAvatarLayer: SimpleLayer {
         disposable?.dispose()
     }
 
-    public required init?(coder decoder: NSCoder) {
+    public required convenience init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

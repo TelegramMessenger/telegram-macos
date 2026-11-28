@@ -16,6 +16,7 @@ import LocalAnimations
 import SceneEffects
 import ObjcUtils
 import AppAnalytics
+import HiddenChats
 
 
 private final class AffiliateRowItem: GeneralRowItem {
@@ -99,15 +100,15 @@ private final class AffiliateRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
-        var commission = commissionLayout.attributedString.string
+        var commission = TGUIKitAccessibility.spokenText(commissionLayout.attributedString)
         if let commission2Layout {
-            commission += " + " + commission2Layout.attributedString.string
+            commission += " + " + TGUIKitAccessibility.spokenText(commission2Layout.attributedString)
         }
-        return [commission, durationLayout.attributedString.string].filter { !$0.isEmpty }.joined(separator: ", ")
+        return [commission, TGUIKitAccessibility.spokenText(durationLayout.attributedString)].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     override var accessibilityRole: NSAccessibility.Role? {
@@ -182,7 +183,7 @@ private final class AffiliateRowView : GeneralContainableRowView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -363,6 +364,7 @@ private struct State : Equatable {
     
     public var connectedState: EngineConnectedStarRefBotsContext.State?
     public var connectedList: [AffiliateProgram] = []
+    public var hiddenChats: HiddenChatsVisibility = .unfiltered
 
     public var sort: Sort = .profitability
     
@@ -407,12 +409,14 @@ private func entries(_ state: State, arguments: Arguments, onlyDemo: Bool) -> [I
             ])
         }))
         
-        if !state.connectedList.isEmpty {
+        let connectedList = state.connectedList.filter { state.hiddenChats.allowsActivity(from: $0.peer.id) }
+
+        if !connectedList.isEmpty {
             entries.append(.sectionId(sectionId, type: .normal))
             sectionId += 1
         }
             
-        if !state.connectedList.isEmpty {
+        if !connectedList.isEmpty {
             entries.append(.desc(sectionId: sectionId, index: index, text: .plain(strings().affiliateSetupConnectedSectionTitle), data: .init(viewType: .textTopItem)))
             index += 1
             
@@ -422,8 +426,8 @@ private func entries(_ state: State, arguments: Arguments, onlyDemo: Bool) -> [I
             }
           
             var tuples: [Tuple] = []
-            for (i, peer) in state.connectedList.enumerated() {
-                tuples.append(.init(peer: peer, viewType: bestGeneralViewType(state.connectedList, for: i)))
+            for (i, peer) in connectedList.enumerated() {
+                tuples.append(.init(peer: peer, viewType: bestGeneralViewType(connectedList, for: i)))
             }
             
             for tuple in tuples {
@@ -535,10 +539,11 @@ public func Affiliate_PeerController(context: (any AccountContextProtocol), peer
         connectedState = .single(nil)
     }
     
-    actionsDisposable.add(combineLatest(connectedState, contextObject.sorted[.date]!.state, contextObject.sorted[.profitability]!.state, contextObject.sorted[.revenue]!.state).startStrict(next: { connected, date, profability, revenue in
+    actionsDisposable.add(combineLatest(connectedState, contextObject.sorted[.date]!.state, contextObject.sorted[.profitability]!.state, contextObject.sorted[.revenue]!.state, HiddenChatsContext.context(for: context.account).visibility).startStrict(next: { connected, date, profability, revenue, hiddenChats in
         updateState { current in
             var current = current
             
+            current.hiddenChats = hiddenChats
             current.connectedState = connected
             if let connected {
                 current.connectedList = connected.items.map {

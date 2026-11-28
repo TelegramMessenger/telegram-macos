@@ -63,11 +63,11 @@ public class WebAuthorizationRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return nameLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(nameLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return "\(statusLayout.attributedString.string.replacingOccurrences(of: "\n", with: ", ")), \(dateLayout.attributedString.string)"
+        return "\(TGUIKitAccessibility.spokenText(statusLayout.attributedString).replacingOccurrences(of: "\n", with: ", ")), \(TGUIKitAccessibility.spokenText(dateLayout.attributedString))"
     }
     
 }
@@ -159,7 +159,7 @@ private class WebAuthorizationRowView : TableRowView, ViewDisplayDelegate {
         return theme.colors.background
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

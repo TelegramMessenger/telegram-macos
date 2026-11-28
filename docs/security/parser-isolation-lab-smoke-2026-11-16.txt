@@ -1,0 +1,33 @@
+2026-11-16 00:35:16.092 Host[52518:118567065] _LSModifyNotification(result->notificationID, keyCount, codesToSet, 0, NULL, NULL, NULL) returned error -50 on line 282 in NotificationTracker *createTrackerForMask(KeyMask, id, CFTypeRef)
+2026-11-16 00:35:16.151 Host[52518:118567065] Error received in message reply handler: Connection invalid
+2026-11-16 00:35:16.151 Host[52518:118567072] Connection Invalid error for service com.apple.hiservices-xpcservice.
+LAB mode=anonymous samples=50 processors=18 workers=4
+MEM start host=16.8MB svc=0.0MB svcPid=0
+== warm latency (sequential, issue->completion)
+PHASE latency mainLag max=0.05ms p99=0.05ms n=1 | footprintPeak host=16.9MB svc=0.0MB mainAPI max=0.000ms total=0.00ms
+MEM after-latency host=17.0MB svc=0.0MB svcPid=0
+== screenful 30x320 + 30x64, main-thread issue, main-thread delivery
+SCREEN local-app p50=9.933ms p95=10.442ms max=10.474ms n=50 decodeReady p50=9.921ms p95=10.434ms max=10.464ms n=50 firstReady p50=0.427ms p95=0.527ms max=0.561ms n=50
+PHASE screen-local-app mainBlockMax=0.277ms mainLag max=0.13ms p99=0.02ms n=590 | footprintPeak host=31.9MB svc=0.0MB mainAPI max=0.339ms total=3.57ms
+PUBLICATION local-app mainTurns=2407 callbacks=3000 maxCallbacksPerTurn=6
+SCREEN local-frame p50=23.827ms p95=25.673ms max=25.762ms n=50 decodeReady p50=10.913ms p95=12.101ms max=12.371ms n=50 firstReady p50=0.486ms p95=0.589ms max=0.607ms n=50
+PHASE screen-local-frame mainBlockMax=0.576ms mainLag max=0.50ms p99=0.07ms n=812 | footprintPeak host=34.1MB svc=0.0MB mainAPI max=0.023ms total=3.37ms
+PUBLICATION local-frame mainTurns=50 callbacks=3000 maxCallbacksPerTurn=60
+SCREEN service-stream p50=24.406ms p95=26.349ms max=26.445ms n=50 decodeReady p50=7.964ms p95=9.851ms max=10.012ms n=50 firstReady p50=1.316ms p95=1.563ms max=1.608ms n=50
+PHASE screen-service-stream mainBlockMax=0.430ms mainLag max=0.32ms p99=0.04ms n=831 | footprintPeak host=39.5MB svc=0.0MB mainAPI max=0.044ms total=1.12ms
+PUBLICATION service-stream mainTurns=50 callbacks=3000 maxCallbacksPerTurn=60
+BUDGET service-stream serviceToNative=2.457x p95ToNative=2.523x decodeReadyToNative=0.803x mainBlock=0.430ms nativeMainBlock=0.277ms verdict=FAIL
+SCREEN service-default p50=25.027ms p95=26.419ms max=26.526ms n=50 decodeReady p50=7.920ms p95=10.209ms max=11.201ms n=50 firstReady p50=1.302ms p95=1.493ms max=1.875ms n=50
+PHASE screen-service-default mainBlockMax=0.471ms mainLag max=0.21ms p99=0.02ms n=863 | footprintPeak host=44.0MB svc=0.0MB mainAPI max=0.038ms total=1.10ms
+PUBLICATION service-default mainTurns=50 callbacks=3000 maxCallbacksPerTurn=60
+BUDGET service-default serviceToNative=2.520x p95ToNative=2.530x decodeReadyToNative=0.798x mainBlock=0.471ms nativeMainBlock=0.277ms verdict=FAIL
+SCREEN service-aggregate p50=8.221ms p95=10.170ms max=10.456ms n=50 decodeReady p50=8.078ms p95=9.953ms max=10.088ms n=50 firstReady p50=8.044ms p95=9.934ms max=10.063ms n=50
+PHASE screen-service-aggregate mainBlockMax=0.435ms mainLag max=2.93ms p99=0.18ms n=576 | footprintPeak host=46.9MB svc=0.0MB mainAPI max=0.070ms total=1.39ms
+PUBLICATION service-aggregate mainTurns=99 callbacks=3000 maxCallbacksPerTurn=60
+SCREEN service-perimage p50=8.374ms p95=9.490ms max=9.815ms n=50 decodeReady p50=8.368ms p95=9.470ms max=9.810ms n=50 firstReady p50=1.222ms p95=1.464ms max=1.610ms n=50
+PHASE screen-service-perimage mainBlockMax=0.111ms mainLag max=0.05ms p99=0.02ms n=593 | footprintPeak host=45.7MB svc=0.0MB mainAPI max=0.012ms total=1.71ms
+PUBLICATION service-perimage mainTurns=2997 callbacks=3000 maxCallbacksPerTurn=4
+SCREEN local-4w p50=5.250ms p95=5.679ms max=5.922ms n=50 decodeReady p50=5.239ms p95=5.672ms max=5.916ms n=50 firstReady p50=0.548ms p95=0.588ms max=0.589ms n=50
+PHASE screen-local-4w mainBlockMax=0.162ms mainLag max=0.05ms p99=0.04ms n=535 | footprintPeak host=45.7MB svc=0.0MB mainAPI max=0.014ms total=2.27ms
+PUBLICATION local-4w mainTurns=2478 callbacks=3000 maxCallbacksPerTurn=4
+MEM after-screen host=43.7MB svc=0.0MB svcPid=0

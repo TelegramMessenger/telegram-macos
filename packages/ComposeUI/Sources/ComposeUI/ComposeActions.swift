@@ -59,8 +59,6 @@ public func createGroup<Context: AccountContextProtocol>(with context: Context, 
             text = strings().unknownError
         case .restricted:
             text = strings().unknownError
-        case .tooMuchLocationBasedGroups:
-            text = strings().unknownError
         case let .serverProvided(error):
             text = error
         case .tooMuchJoined:
@@ -90,8 +88,6 @@ public func createGroupDirectly<Context: AccountContextProtocol>(with context: C
                     return .restricted
                 case .tooMuchJoined:
                     return .tooMuchJoined
-                case .tooMuchLocationBasedGroups:
-                    return .tooMuchLocationBasedGroups
                 case let .serverProvided(value):
                     return .serverProvided(value)
                 }

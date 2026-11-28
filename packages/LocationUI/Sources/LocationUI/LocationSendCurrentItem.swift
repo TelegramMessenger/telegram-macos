@@ -17,6 +17,7 @@ import ObjcUtils
 enum LocationSelectCurrentState : Equatable {
     case accurate(location: CLLocation?, expanded: Bool)
     case selected(location: String)
+    case story(title: String, subtitle: String)
 }
 
 class LocationSendCurrentItem: GeneralRowItem {
@@ -41,6 +42,8 @@ class LocationSendCurrentItem: GeneralRowItem {
             
         case let .selected(location):
             text = location
+        case let .story(_, subtitle):
+            text = subtitle
         }
         statusLayout = TextViewLayout.init(.initialize(string: text, color: theme.colors.grayText, font: .normal(.text)), maximumNumberOfLines: 1)
         super.init(initialSize, height: 60, stableId: stableId, action: action, inset: NSEdgeInsetsMake(0, 10, 0, 10))
@@ -61,16 +64,18 @@ class LocationSendCurrentItem: GeneralRowItem {
                 text = strings().locationSendMyLocation
             case .business:
                 text = strings().locationSetLocation
-            case .select:
+            case .select, .story:
                 text = strings().locationSelectMyLocation
             }
+        case let .story(title, _):
+            text = title
         case .selected:
             switch destination {
             case .chat:
                 text = strings().locationSendThisLocation
             case .business:
                 text = strings().locationSetLocation
-            case .select:
+            case .select, .story:
                 text = strings().locationSelectThisLocation
             }
         }
@@ -82,7 +87,7 @@ class LocationSendCurrentItem: GeneralRowItem {
     }
 
     override var accessibilityValue: String? {
-        return statusLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(statusLayout.attributedString)
     }
 
     override var accessibilityRole: NSAccessibility.Role? {
@@ -174,7 +179,7 @@ private final class LocationSendCurrentView : TableRowView {
         statusView.setFrameOrigin(iconView.frame.maxX + 10,  frame.height / 2 + 2)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

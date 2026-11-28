@@ -11,7 +11,7 @@ func runShimProfile(_ args: [String], option: (String) -> String?) {
     let thread = JSThread(name: "shimprof")
     for _ in 0..<rounds {
         thread.sync {
-            let js = QuickJSContext(memoryLimitBytes: 256 << 20, maxStackBytes: JSThread.jsStackLimit)
+            let js = QuickJSContext(memoryLimitBytes: 256 << 20, maxStackBytes: JSThread.jsStackLimit, backend: .native)
             var last = CACurrentMediaTime()
             var times = [Double](repeating: 0, count: labels.count)
             js.registerFunction("__host") { _ in .undefined }

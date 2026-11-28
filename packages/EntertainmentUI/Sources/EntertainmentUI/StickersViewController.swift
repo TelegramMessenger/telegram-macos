@@ -124,6 +124,7 @@ private enum StickerPacksUpdate {
     case generic(animated: Bool, scrollToTop: Bool?)
     case scroll(animated: Bool)
     case navigate(StickerPacksIndex, animated: Bool)
+    case restore(StickerPacksIndex, offset: CGFloat)
 }
 
 
@@ -236,6 +237,12 @@ private enum StickerPacksScrollState: Equatable {
             } else {
                 return false
             }
+        case let .restore(lhsIndex, lhsOffset):
+            if case let .restore(rhsIndex, rhsOffset) = rhs {
+                return lhsIndex == rhsIndex && lhsOffset == rhsOffset
+            } else {
+                return false
+            }
         }
     }
     
@@ -243,6 +250,18 @@ private enum StickerPacksScrollState: Equatable {
     case loadFeaturedMore(StickerPacksSearchData)
     case scroll(aroundIndex: StickerPacksIndex)
     case navigate(index: StickerPacksIndex)
+    case restore(index: StickerPacksIndex?, offset: CGFloat)
+
+    var isTop: Bool {
+        switch self {
+        case .initial:
+            return true
+        case let .restore(index, _):
+            return index == nil
+        default:
+            return false
+        }
+    }
 }
 
 private struct StickerPacksSearchData {
@@ -260,25 +279,27 @@ private struct StickerPacksUpdateData {
     let searchData: StickerPacksSearchData?
     let hasUnread: Bool
     let featured: [FeaturedStickerPackItem]
+    let featuredPending: Bool
     let settings: StickerSettings
     let mode: EntertainmentViewController.Mode
     let state: State
     
     
-    init(view: ItemCollectionsView?, update: StickerPacksUpdate, specificPack: Tuple2<PeerSpecificStickerPackData, Peer>?, searchData: StickerPacksSearchData? = nil, hasUnread: Bool, featured: [FeaturedStickerPackItem], settings: StickerSettings = .defaultSettings, mode: EntertainmentViewController.Mode, state: State) {
+    init(view: ItemCollectionsView?, update: StickerPacksUpdate, specificPack: Tuple2<PeerSpecificStickerPackData, Peer>?, searchData: StickerPacksSearchData? = nil, hasUnread: Bool, featured: [FeaturedStickerPackItem], featuredPending: Bool = false, settings: StickerSettings = .defaultSettings, mode: EntertainmentViewController.Mode, state: State) {
         self.view = view
         self.update = update
         self.specificPack = specificPack
         self.searchData = searchData
         self.hasUnread = hasUnread
         self.featured = featured
+        self.featuredPending = featuredPending
         self.settings = settings
         self.mode = mode
         self.state = state
     }
 
     func withUpdatedHasUnread(_ hasUnread: Bool) -> StickerPacksUpdateData {
-        return .init(view: self.view, update: self.update, specificPack: self.specificPack, searchData: self.searchData, hasUnread: hasUnread, featured: self.featured, settings: self.settings, mode: self.mode, state: self.state)
+        return .init(view: self.view, update: self.update, specificPack: self.specificPack, searchData: self.searchData, hasUnread: hasUnread, featured: self.featured, featuredPending: self.featuredPending, settings: self.settings, mode: self.mode, state: self.state)
     }
 }
 public enum StickerPackInfo : Equatable {
@@ -623,12 +644,12 @@ private func stickersEntries(view: ItemCollectionsView?, context: any AccountCon
     return entries
 }
 
-private func packEntries(view: ItemCollectionsView?, context: any AccountContextProtocol, specificPack:Tuple2<PeerSpecificStickerPackData, Peer>?, hasUnread: Bool, featured:[FeaturedStickerPackItem], settings: StickerSettings, mode: EntertainmentViewController.Mode) -> [PackEntry] {
+private func packEntries(view: ItemCollectionsView?, context: any AccountContextProtocol, specificPack:Tuple2<PeerSpecificStickerPackData, Peer>?, hasUnread: Bool, featured:[FeaturedStickerPackItem], featuredPending: Bool, settings: StickerSettings, mode: EntertainmentViewController.Mode) -> [PackEntry] {
     var entries:[PackEntry] = []
     var index: Int = 0
     
     if let view = view {
-        if !featured.isEmpty, mode == .common {
+        if !featured.isEmpty || featuredPending, mode == .common {
             entries.append(.featured(hasUnread: hasUnread))
         }
         
@@ -695,6 +716,9 @@ private func prepareStickersTransition(from:[AppearanceWrapperEntry<StickerPackE
     case let .navigate(index, animated):
         state = .top(id: index.collectionId, innerId: nil, animated: true, focus: .init(focus: false), inset: 0)
         anim = animated
+    case let .restore(index, offset):
+        state = .top(id: index.collectionId, innerId: nil, animated: false, focus: .init(focus: false), inset: offset)
+        anim = false
     }
     return TableUpdateTransition(deleted: removed, inserted: inserted, updated: updated, animated: anim, state: state, grouping: !anim, animateVisibleOnly: false)
 }
@@ -756,8 +780,6 @@ public class NStickersView : View {
     private let searchInside = View()
     private let searchBackdrop = View()
     private let searchFrost = PickerFrostView()
-    private var selectionFrost: NSVisualEffectView?
-    private let headerBlurFilter = PickerHeaderBlur()
 
     public var isGlass: Bool = false {
         didSet {
@@ -777,6 +799,15 @@ public class NStickersView : View {
         }
     }
     
+    public override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let header: [NSView] = [tabsContainer, searchContainer, searchStatusView]
+        let rest = subviews.filter { view in !header.contains(where: { $0 === view }) }
+        return NSAccessibility.unignoredChildren(from: header + rest)
+    }
+
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         
@@ -979,34 +1010,18 @@ public class NStickersView : View {
         }
                 
         guard let item = item, let view = item.view else {
+            selectionView.isHidden = true
             return
         }
+        selectionView.isHidden = false
         
         let point = packsView.clipView.destination ?? packsView.contentOffset
         let rect = NSMakeRect(view.frame.origin.y - point.y, 5, item.height, packsView.frame.height)
         
         selectionView.layer?.cornerRadius = item.height == item.width ? .cornerRadius : item.width / 2
-        if isGlass || usesMenuPanel, !TelegramUtilsHooks.shared.isLite(.blur) {
-            let frost: NSVisualEffectView
-            if let current = selectionFrost {
-                frost = current
-            } else {
-                frost = PickerFrostView(frame: selectionView.bounds)
-                frost.wantsLayer = true
-                frost.material = .selection
-                frost.blendingMode = .withinWindow
-                frost.state = .active
-                frost.autoresizingMask = [.width, .height]
-                selectionView.addSubview(frost)
-                selectionFrost = frost
-            }
-            frost.appearance = NSAppearance.themed(isDark: theme.colors.isDark)
-            selectionView.background = .clear
-        } else {
-            selectionFrost?.removeFromSuperview()
-            selectionFrost = nil
-            selectionView.background = isGlass ? theme.colors.vibrant.mixedWith(NSColor(0x000000), alpha: 0.1) : theme.colors.grayBackground
-        }
+        selectionView.background = isGlass || usesMenuPanel
+            ? pickerSelectionColor(theme: theme)
+            : theme.colors.grayBackground
         if animated {
             selectionView.layer?.animateCornerRadius()
         }
@@ -1036,8 +1051,32 @@ public class NStickersView : View {
         }
         self.updateLayout(size: self.frame.size, transition: transition)
     }
-    
-    
+
+    fileprivate func scrollRows() -> [(stableId: AnyHashable, minY: CGFloat, maxY: CGFloat)] {
+        let visible = self.tableView.visibleRows()
+        guard visible.length > 0 else {
+            return []
+        }
+        return (visible.location ..< visible.location + visible.length).map { index in
+            let rect = self.tableView.rectOf(index: index)
+            return (stableId: self.tableView.item(at: index).stableId, minY: rect.minY, maxY: rect.maxY)
+        }
+    }
+
+    fileprivate func releaseContent() {
+        self.packsView.resortController = nil
+        let tables: [TableView] = [self.tableView, self.packsView]
+        for table in tables {
+            table.enumerateViews(with: { view in
+                (view as? EmojiesPurgeableRowView)?.purgeContent()
+                return true
+            })
+            table.removeAll(animation: .none)
+            table.scroll(to: .up(false))
+        }
+    }
+
+
     @discardableResult public func moveCategories(_ event: NSEvent?) -> Bool {
         let transition: ContainedViewLayoutTransition = event == nil ? .animated(duration: 0.2, curve: .easeInOut) : .immediate
         if let view = self.categories {
@@ -1154,17 +1193,10 @@ public class NStickersView : View {
         transition.updateFrame(view: packsView, frame: tabsContainer.focus(NSMakeSize(size.width, 36)))
 
         
-        let headerInset: CGFloat = usesMenuPanel && !TelegramUtilsHooks.shared.isLite(.blur) ? 46 : 0
-        let tableY = headerInset > 0 ? max(0, tabsContainer.frame.maxY - headerInset) : tabsContainer.frame.maxY
-        let topInset = headerInset > 0 ? tabsContainer.frame.maxY - tableY : 0
-        if tableView.contentInsets.top != topInset {
-            var insets = tableView.contentInsets
-            insets.top = topInset
-            tableView.contentInsets = insets
-        }
+        let tableY = tabsContainer.frame.maxY
         separator.isHidden = usesMenuPanel
 
-        let dest = max(0, min(tableView.rectOf(index: 0).minY + (tableView.clipView.destination?.y ?? tableView.documentOffset.y) + topInset, 46))
+        let dest = max(0, min(tableView.rectOf(index: 0).minY + (tableView.clipView.destination?.y ?? tableView.documentOffset.y), 46))
 
         let searchDest = inSearch ? 0 : dest
                 
@@ -1179,7 +1211,7 @@ public class NStickersView : View {
         transition.updateFrame(view: searchView, frame: searchInside.focus(NSMakeSize(size.width - 16, 30)))
         transition.updateFrame(view: searchFrost, frame: searchView.frame)
         transition.updateFrame(view: searchBorder, frame: NSMakeRect(0, searchContainer.frame.height - .borderSize, size.width, .borderSize))
-        let alpha: CGFloat = inSearch && tableView.documentOffset.y > -topInset ? 1 : 0
+        let alpha: CGFloat = inSearch && tableView.documentOffset.y > 0 ? 1 : 0
         transition.updateAlpha(view: searchBorder, alpha: alpha)
         if isGlass {
             transition.updateAlpha(view: searchBackdrop, alpha: alpha)
@@ -1196,8 +1228,7 @@ public class NStickersView : View {
         if let restrictedView = restrictedView {
             transition.updateFrame(view: restrictedView, frame: size.bounds)
         }
-        transition.updateFrame(view: tableView, frame: NSMakeRect(0, tableY, size.width, headerInset > 0 ? size.height - tableY : size.height))
-        _ = headerBlurFilter.update(tableView, enabled: headerInset > 0, height: 46 - tableView.frame.minY)
+        transition.updateFrame(view: tableView, frame: NSMakeRect(0, tableY, size.width, max(0, size.height - tableY)))
 
                 
         transition.updateFrame(view: searchStatusView, frame: NSMakeRect(0, searchContainer.frame.maxY, size.width, max(0, size.height - searchContainer.frame.maxY - 56)))
@@ -1215,7 +1246,7 @@ public class NStickersView : View {
     
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -1238,6 +1269,10 @@ public class NStickersViewController<Context: AccountContextProtocol>: TelegramG
     private let searchStateDisposable = MetaDisposable()
     private let actionsDisposable = DisposableSet()
     private let specificPeerId = ValuePromise<PeerId>(PeerId(0), ignoreRepeated: true)
+    private let dataLifecycle = EmojiesDataLifecycle()
+    private let featuredPacks = PanelFeaturedPacks<FeaturedStickerPackItem>(isUnread: { $0.unread }, id: { AnyHashable($0.info.id) })
+    private let onStage = ValuePromise<Bool>(ignoreRepeated: true)
+    private var scrollActivitySuppressed: Int = 0
     private var listener: TableScrollListener!
     private var interactions: EntertainmentInteractions?
     private weak var chatInteraction: (any ChatInteractionProtocol)?
@@ -1291,6 +1326,8 @@ public class NStickersViewController<Context: AccountContextProtocol>: TelegramG
         disposable.dispose()
         searchStateDisposable.dispose()
         actionsDisposable.dispose()
+        featuredPacks.stop()
+        dataLifecycle.invalidate()
     }
     
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
@@ -1384,6 +1421,8 @@ public class NStickersViewController<Context: AccountContextProtocol>: TelegramG
     public override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         self.shouldSendActivity(false)
+        onStage.set(false)
+        dataLifecycle.willDisappear()
     }
     
     
@@ -1392,6 +1431,93 @@ public class NStickersViewController<Context: AccountContextProtocol>: TelegramG
         if let chatInteraction = chatInteraction {
             genericView.updateRestricion(chatInteraction.presentationPeer, cachedData: chatInteraction.presentationCachedData, animated: false)
         }
+        onStage.set(true)
+        dataLifecycle.willAppear()
+    }
+
+    func releaseDataNow() {
+        dataLifecycle.releaseNow()
+    }
+
+    func prepareReleasedData() {
+        guard self.isLoaded() else {
+            return
+        }
+        let onStage = self.onStage
+        dataLifecycle.prepare(onStage: { value in
+            onStage.set(value)
+        })
+    }
+
+    func whenDataRebuilt(_ f: @escaping () -> Void) {
+        dataLifecycle.whenRebuilt(f)
+    }
+
+    var isDataReleased: Bool {
+        return dataLifecycle.isReleased
+    }
+
+    func dataHostWillAppear() {
+        dataLifecycle.hostWillAppear()
+    }
+
+    func dataHostWillDisappear() {
+        dataLifecycle.hostWillDisappear()
+    }
+
+    private func scrollDidChange() {
+        guard self.dataLifecycle.isVisible, self.scrollActivitySuppressed == 0 else {
+            return
+        }
+        self.shouldSendActivity(true)
+    }
+
+    private func suppressScrollActivityUntilNextTurn() {
+        self.scrollActivitySuppressed += 1
+    }
+
+    private func resumeScrollActivityNextTurn() {
+        DispatchQueue.main.async { [weak self] in
+            self?.scrollActivitySuppressed -= 1
+        }
+    }
+
+    private func navigationIndex(for collectionId: StickerPackCollectionId) -> StickerPacksIndex? {
+        switch collectionId {
+        case let .pack(id):
+            if let item = self.genericView.packsView.item(stableId: AnyHashable(collectionId)) as? StickerPackRowItem {
+                return .sticker(ItemCollectionViewEntryIndex.lowerBound(collectionIndex: Int32(item.packIndex), collectionId: id))
+            }
+            return nil
+        case .saved:
+            return .saved(0)
+        case .recent:
+            return .recent(1)
+        case .premium:
+            return .premium(1)
+        case let .specificPack(id):
+            return .speficicPack(id)
+        case .featured, .inlineFeatured, .emojiRelated, .whitespace:
+            return nil
+        }
+    }
+
+    private func releasedPosition() -> StickerPacksScrollState {
+        guard self.searchState.request.isEmpty else {
+            return .initial
+        }
+        var index: StickerPacksIndex?
+        let anchor = PanelScrollAnchor.atContentTop(rows: self.genericView.scrollRows(), documentOffset: self.genericView.tableView.documentOffset.y, topInset: self.genericView.tableView.contentInsets.top, accept: { stableId in
+            guard let collectionId = stableId.base as? StickerPackCollectionId, let value = self.navigationIndex(for: collectionId) else {
+                return false
+            }
+            index = value
+            return true
+        })
+        if let anchor = anchor, let index = index {
+            return .restore(index: index, offset: anchor.offset)
+        }
+        return .restore(index: nil, offset: 0)
     }
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
@@ -1411,7 +1537,7 @@ public class NStickersViewController<Context: AccountContextProtocol>: TelegramG
         
         let initialState = State()
         
-        let statePromise = ValuePromise<State>(ignoreRepeated: true)
+        let statePromise = ValuePromise<State>(initialState, ignoreRepeated: true)
         let stateValue = Atomic(value: initialState)
         let updateState: ((State) -> State) -> Void = { f in
             statePromise.set(stateValue.modify (f))
@@ -1422,7 +1548,7 @@ public class NStickersViewController<Context: AccountContextProtocol>: TelegramG
         }
         
         genericView.tableView.addScroll(listener: TableScrollListener.init(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
-            self?.shouldSendActivity(true)
+            self?.scrollDidChange()
         }))
         
                
@@ -1622,12 +1748,15 @@ public class NStickersViewController<Context: AccountContextProtocol>: TelegramG
         let searchInputs = positionedSearchInputs |> distinctUntilChanged(isEqual: { previous, next in
             return previous.0 == next.0 && previous.1 == next.1 && previous.2 == next.2
         })
-        let featuredForUnread = Promise<[FeaturedStickerPackItem]>()
-        featuredForUnread.set(context.account.viewTracker.featuredStickerPacks())
-        let signal = searchInputs |> mapToSignal { values -> Signal<StickerPacksUpdateData, NoError> in
+        let featuredPacks = self.featuredPacks
+        let onStage = self.onStage
+        onStage.set(true)
+        let hasUnreadFeatured = featuredPacks.hasUnread
+        let featuredView = featuredPacks.snapshot.get()
+        let signal = emojiPanelTrace("inputs", searchInputs) |> mapToSignal { values -> Signal<StickerPacksUpdateData, NoError> in
             
             let count = initialSize.with { size -> Int in
-                return max(100, Int(round((size.height * (values.1 == .initial ? 2 : 20)) / 60 * 5)))
+                return max(100, Int(round((size.height * (values.1.isTop ? 2 : 20)) / 60 * 5)))
             }
             if values.0.isEmpty && values.2 == nil {
                 var firstTime: Bool = true
@@ -1636,19 +1765,16 @@ public class NStickersViewController<Context: AccountContextProtocol>: TelegramG
                 switch values.1 {
                 case .initial:
                     let packsView = context.account.postbox.itemCollectionsView(orderedItemListCollectionIds: [Namespaces.OrderedItemList.CloudRecentStickers, Namespaces.OrderedItemList.CloudSavedStickers], namespaces: [Namespaces.ItemCollection.CloudStickerPacks], aroundIndex: nil, count: count)
-                    let featuredView = context.account.viewTracker.featuredStickerPacks()
                     
-                    return combineLatest(packsView, featuredView, settings, statePromise.get()) |> mapToSignal { view, featured, settings, state in
-                            return specificPackData |> map { specificPack in
+                    return combineLatest(emojiPanelTrace("packsView", packsView), emojiPanelTrace("featured", featuredView), emojiPanelTrace("settings", settings), emojiPanelTrace("state", statePromise.get())) |> mapToSignal { view, featured, settings, state in
+                            return emojiPanelTrace("specificPack", specificPackData) |> map { specificPack in
                                 let scrollToTop = firstTime
                                 firstTime = false
-                                return StickerPacksUpdateData(view: view, update: .generic(animated: scrollToTop, scrollToTop: scrollToTop), specificPack: specificPack, hasUnread: false, featured: featured, settings: settings, mode: mode, state: state)
+                                return StickerPacksUpdateData(view: view, update: .generic(animated: scrollToTop, scrollToTop: scrollToTop), specificPack: specificPack, hasUnread: false, featured: featured.items, featuredPending: !featured.isLoaded, settings: settings, mode: mode, state: state)
                             }
                     }
                 case let .scroll(aroundIndex):
                     let packsView = context.account.postbox.itemCollectionsView(orderedItemListCollectionIds: [Namespaces.OrderedItemList.CloudRecentStickers, Namespaces.OrderedItemList.CloudSavedStickers], namespaces: [Namespaces.ItemCollection.CloudStickerPacks], aroundIndex: aroundIndex.packIndex, count: count)
-                    let featuredView = context.account.viewTracker.featuredStickerPacks()
-
                     
                     return combineLatest(packsView, featuredView, settings, statePromise.get())
                         |> mapToSignal { view, featured, settings, state in
@@ -1660,11 +1786,10 @@ public class NStickersViewController<Context: AccountContextProtocol>: TelegramG
                                 } else {
                                     update = .generic(animated: false, scrollToTop: false)
                                 }
-                                return StickerPacksUpdateData(view: view, update: update, specificPack: specificPack, hasUnread: false, featured: featured, settings: settings, mode: mode, state: state)
+                                return StickerPacksUpdateData(view: view, update: update, specificPack: specificPack, hasUnread: false, featured: featured.items, featuredPending: !featured.isLoaded, settings: settings, mode: mode, state: state)
                             }
                     }
                 case let .navigate(index):
-                    let featuredView = context.account.viewTracker.featuredStickerPacks()
                     let packsView = context.account.postbox.itemCollectionsView(orderedItemListCollectionIds: [Namespaces.OrderedItemList.CloudRecentStickers, Namespaces.OrderedItemList.CloudSavedStickers], namespaces: [Namespaces.ItemCollection.CloudStickerPacks], aroundIndex: index.packIndex, count: count)
                     return combineLatest(packsView, featuredView, statePromise.get())
                         |> mapToSignal { view, featured, state in
@@ -1676,9 +1801,28 @@ public class NStickersViewController<Context: AccountContextProtocol>: TelegramG
                                 } else {
                                     update = .generic(animated: true, scrollToTop: false)
                                 }
-                                return StickerPacksUpdateData(view: view, update: update, specificPack: specificPack, hasUnread: false, featured: featured, mode: mode, state: state)
+                                return StickerPacksUpdateData(view: view, update: update, specificPack: specificPack, hasUnread: false, featured: featured.items, featuredPending: !featured.isLoaded, mode: mode, state: state)
                             }
                     } 
+                case let .restore(index, offset):
+                    let packsView = context.account.postbox.itemCollectionsView(orderedItemListCollectionIds: [Namespaces.OrderedItemList.CloudRecentStickers, Namespaces.OrderedItemList.CloudSavedStickers], namespaces: [Namespaces.ItemCollection.CloudStickerPacks], aroundIndex: index?.packIndex, count: count)
+                    return combineLatest(packsView, featuredView, settings, statePromise.get())
+                        |> mapToSignal { view, featured, settings, state in
+                            return specificPackData |> map { specificPack in
+                                let update: StickerPacksUpdate
+                                if firstTime {
+                                    firstTime = false
+                                    if let index = index {
+                                        update = .restore(index, offset: offset)
+                                    } else {
+                                        update = .generic(animated: false, scrollToTop: true)
+                                    }
+                                } else {
+                                    update = .generic(animated: false, scrollToTop: false)
+                                }
+                                return StickerPacksUpdateData(view: view, update: update, specificPack: specificPack, hasUnread: false, featured: featured.items, featuredPending: !featured.isLoaded, settings: settings, mode: mode, state: state)
+                            }
+                    }
                 case .loadFeaturedMore:
                     fatalError("load featured for basic packs is not possible")
                 }
@@ -1743,10 +1887,7 @@ public class NStickersViewController<Context: AccountContextProtocol>: TelegramG
             
         } |> deliverOnPrepareQueue
         |> mapToSignal { data -> Signal<StickerPacksUpdateData, NoError> in
-            let hasUnread = featuredForUnread.get() |> map { featured in
-                return featured.contains(where: { $0.unread })
-            }
-            return hasUnread |> map {
+            return hasUnreadFeatured.get() |> map {
                 return data.withUpdatedHasUnread($0)
             }
         }
@@ -1761,7 +1902,7 @@ public class NStickersViewController<Context: AccountContextProtocol>: TelegramG
                  let entries = stickersEntries(view: data.view, context: context, featured: data.featured, settings: data.settings, searchData: data.searchData, specificPack: data.specificPack, mode: mode).map { AppearanceWrapperEntry(entry: $0, appearance: appearance) }
                 let from = previous.swap(entries)
                 
-                 let entriesPack = packEntries(view: data.view, context: context, specificPack: data.specificPack, hasUnread: data.hasUnread, featured: data.featured, settings: data.settings, mode: mode).map { AppearanceWrapperEntry(entry: $0, appearance: appearance) }
+                 let entriesPack = packEntries(view: data.view, context: context, specificPack: data.specificPack, hasUnread: data.hasUnread, featured: data.featured, featuredPending: data.featuredPending, settings: data.settings, mode: mode).map { AppearanceWrapperEntry(entry: $0, appearance: appearance) }
                 let fromPacks = previousPacks.swap(entriesPack)
                 
                 let transition = prepareStickersTransition(from: from, to: entries, initialSize: initialSize.with { $0 }, arguments: arguments, update: data.update)
@@ -1772,10 +1913,13 @@ public class NStickersViewController<Context: AccountContextProtocol>: TelegramG
         
         var first: Bool = true
         
-        disposable.set(transition.start(next: { [weak self] value in
+        let applyTransition: ((TableUpdateTransition, TableUpdateTransition, [AppearanceWrapperEntry<PackEntry>], StickerPacksUpdateData)) -> Void = { [weak self] value in
+            emojiPanelTraceMark("transition")
             let (transition, packTransition, entriesPack, data) = value
             guard let `self` = self else { return }
             
+            let rebuilt = self.dataLifecycle.isRebuilding
+            self.suppressScrollActivityUntilNextTurn()
             
             self.genericView.tableView.removeScroll(listener: self.listener)
             self.genericView.tableView.merge(with: transition)
@@ -1795,6 +1939,9 @@ public class NStickersViewController<Context: AccountContextProtocol>: TelegramG
             if visibleRows.length > 0 {
                 let item = self.genericView.tableView.item(at: visibleRows.location)
                 self.genericView.packsView.changeSelection(stableId: item.stableId)
+            }
+            if rebuilt, let selected = self.genericView.packsView.selectedItem() {
+                self.genericView.packsView.scroll(to: .center(id: selected.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0))
             }
             
             
@@ -1898,7 +2045,40 @@ public class NStickersViewController<Context: AccountContextProtocol>: TelegramG
             }
             
             self.readyOnce()
-        }))
+            self.dataLifecycle.didApplyTransition()
+            self.resumeScrollActivityNextTurn()
+            emojiPanelTraceMark("applied")
+        }
+        
+        let transitionDisposable = self.disposable
+        let startPipeline: () -> Void = {
+            prepareQueue.async {
+                _ = previous.swap([])
+                _ = previousPacks.swap([])
+                _ = foundPacks.swap(nil)
+            }
+            featuredPacks.start(context.account.viewTracker.featuredStickerPacks(), onStage: onStage.get(), firstLoadDelay: 1.0, queue: prepareQueue)
+            transitionDisposable.set(transition.start(next: applyTransition))
+        }
+        let releaseData: () -> Void = { [weak self] in
+            transitionDisposable.set(nil)
+            featuredPacks.stop()
+            _ = foundPacks.swap(nil)
+            guard let self else {
+                _ = previous.swap([])
+                _ = previousPacks.swap([])
+                return
+            }
+            let position = self.releasedPosition()
+            _ = previous.swap([])
+            _ = previousPacks.swap([])
+            self.genericView.tableView.removeScroll(listener: self.listener)
+            self.genericView.releaseContent()
+            self.genericView.tableView.addScroll(listener: self.listener)
+            self.position.set(position)
+        }
+        self.dataLifecycle.attach(release: releaseData, rebuild: startPipeline)
+        startPipeline()
         
         self.genericView.tableView.setScrollHandler { [weak self] position in
             if let `self` = self {

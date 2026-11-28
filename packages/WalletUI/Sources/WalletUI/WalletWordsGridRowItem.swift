@@ -14,7 +14,7 @@ public final class WalletWordsGridRowItem: GeneralRowItem {
         public var wordPoint: NSPoint = .zero
 
         public init(index: Int, word: String) {
-            self.numberLayout = TextViewLayout(.initialize(string: "\(index + 1).", color: theme.colors.grayText, font: NSFont.monospacedDigitSystemFont(ofSize: 17, weight: .regular)), maximumNumberOfLines: 1)
+            self.numberLayout = TextViewLayout(.initialize(string: "\(index + 1).", color: theme.colors.grayText, font: NSFont.digits(17, weight: .regular)), maximumNumberOfLines: 1)
             self.wordLayout = TextViewLayout(.initialize(string: word, color: theme.colors.text, font: .medium(17)))
         }
     }
@@ -181,7 +181,7 @@ private final class WalletWordsGridRowView: GeneralContainableRowView {
         }
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

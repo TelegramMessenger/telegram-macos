@@ -1,0 +1,96 @@
+{
+  "fill" : {
+    "automatic-gradient" : "extended-gray:1.00000,1.00000",
+    "orientation" : {
+      "start" : {
+        "x" : 0.5,
+        "y" : 1
+      },
+      "stop" : {
+        "x" : 0.5,
+        "y" : 0
+      }
+    }
+  },
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "image-name" : "Beta.svg",
+          "name" : "Beta"
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0.5
+      }
+    },
+    {
+      "blur-material" : null,
+      "layers" : [
+        {
+          "blend-mode" : "normal",
+          "fill" : {
+            "linear-gradient" : [
+              "display-p3:0.24442,0.56870,1.05747,0.50000",
+              "extended-srgb:0.00000,0.53333,1.00000,1.00000"
+            ]
+          },
+          "image-name" : "App Icon 4.svg",
+          "name" : "App Icon 4"
+        },
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "display-p3:0.24442,0.56870,1.05747,0.50000",
+              "extended-srgb:0.00000,0.53333,1.00000,1.00000"
+            ]
+          },
+          "image-name" : "App Icon 1 2.svg",
+          "name" : "App Icon 1 2"
+        },
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "display-p3:0.24442,0.56870,1.05747,0.60000",
+              "extended-srgb:0.00000,0.53333,1.00000,1.00000"
+            ]
+          },
+          "image-name" : "App Icon 3.svg",
+          "name" : "App Icon 3"
+        },
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "display-p3:0.24442,0.56870,1.05747,0.50000",
+              "extended-srgb:0.00000,0.53333,1.00000,0.20000"
+            ]
+          },
+          "image-name" : "App Icon 2 4.svg",
+          "name" : "App Icon 2 4"
+        }
+      ],
+      "lighting" : "individual",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.6
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.2
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : [
+      "macOS"
+    ]
+  }
+}

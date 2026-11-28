@@ -57,7 +57,7 @@ private class PictureInpictureView : Control {
         super.mouseEntered(with: event)
     }
     
-    public required init?(coder decoder: NSCoder) {
+    public required convenience init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -372,8 +372,12 @@ public func pausepip() {
     }
 }
 
+func shouldResumePip(forcePaused: Bool, isPlaying: Bool) -> Bool {
+    return forcePaused && !isPlaying
+}
+
 public func playPipIfNeeded() {
-    if let window = window as? ModernPictureInPictureVideoWindow, window.forcePaused, window.control.isPlaying()  {
+    if let window = window as? ModernPictureInPictureVideoWindow, shouldResumePip(forcePaused: window.forcePaused, isPlaying: window.control.isPlaying()) {
         window.control.play()
         window.forcePaused = false
     }

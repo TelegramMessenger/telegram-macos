@@ -178,13 +178,13 @@ public final class HTMLDocumentStore {
         case let .ready(state):
             return .ready(state)
         case .failed:
-            guard mediaBox.completedResourcePath(file.resource) != nil else {
+            guard mediaBox.completedResourceStoragePath(file.resource) != nil else {
                 return .failed
             }
         case .none:
             break
         }
-        if !Thread.isMainThread, previousState(mediaBox: mediaBox, messageId: message.id) == nil, let path = mediaBox.completedResourcePath(file.resource) {
+        if !Thread.isMainThread, previousState(mediaBox: mediaBox, messageId: message.id) == nil, let path = mediaBox.completedResourceStoragePath(file.resource) {
             let state = HTMLDocumentStore.load(path: path)
             lock.lock()
             if case .loading = entries[key] {
@@ -218,7 +218,7 @@ public final class HTMLDocumentStore {
     }
 
     static func load(path: String) -> HTMLBubbleState? {
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe), let html = HTMLDocumentBubbles.decode(data) else {
+        guard let data = MediaBoxContent.read(path: path), let html = HTMLDocumentBubbles.decode(data) else {
             return nil
         }
         return HTMLDocumentBubbles.makeState(html: html)
@@ -244,7 +244,7 @@ public final class HTMLDocumentStore {
     private func start(key: Key, mediaBox: MediaBox, message: Message, file: TelegramMediaFile) {
         let reference = FileMediaReference.message(message: MessageReference(message), media: file).resourceReference(file.resource)
         let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(message.id.peerId), userContentType: .file, reference: reference)
-        let data = mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> map { Optional($0.path) }
+        let data = mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> map { Optional($0.storagePath) }
         let signal = Signal<String?, NoError> { subscriber in
             let fetchDisposable = fetch.start()
             let dataDisposable = data.start(next: { path in

@@ -187,7 +187,7 @@ private enum RestrictedEntry: TableItemListNodeEntry {
                     arguments.toggleRight(right, !value)
                 }
             }
-            return GeneralInteractedRowItem(initialSize, stableId: stableId, name: name.string, nameAttributed: name, nameStyle: ControlStyle(font: .normal(.title), foregroundColor: enabled ? theme.colors.text : theme.colors.grayText), type: .switchable(value), viewType: viewType, action: action, enabled: enabled, switchAppearance: SwitchViewAppearance(backgroundColor: .white, stateOnColor: theme.colors.accent, stateOffColor: theme.colors.redUI, disabledColor: theme.colors.grayBackground, borderColor: .clear), disabledAction: {
+            return GeneralInteractedRowItem(initialSize, stableId: stableId, name: name.string, nameAttributed: name, nameStyle: ControlStyle(font: .normal(.title), foregroundColor: enabled ? theme.colors.text : theme.colors.grayText), type: .switchable(value), viewType: viewType, action: action, enabled: enabled, switchAppearance: SwitchViewAppearance(backgroundColor: .white, stateOnColor: theme.colors.accent, stateOffColor: theme.colors.redUI, disabledColor: theme.colors.grayText.withMultipliedAlpha(0.6), borderColor: .clear), disabledAction: {
                 arguments.alertError()
             }, switchAction: {
                 arguments.toggleRight(right, !value)
@@ -557,7 +557,7 @@ public func RestrictedModalController(_ context: any AccountContextProtocol, pee
                     menu.addItem(item)
                 }
 
-                if let event = NSApp.currentEvent {
+                if let event = Control.currentInteractionEvent {
                     let value = AppMenu(menu: menu)
                     value.show(event: event, view: view)
                 }

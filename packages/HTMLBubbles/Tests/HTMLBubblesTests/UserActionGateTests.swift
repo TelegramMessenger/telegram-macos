@@ -1,7 +1,7 @@
 import XCTest
 @testable import HTMLBubbles
 
-final class UserActionGateTests: XCTestCase {
+final class UserActionGateTests: NovaTestCase {
     override func setUp() {
         HTMLBubbleUserAction.reset()
     }
@@ -19,7 +19,7 @@ final class UserActionGateTests: XCTestCase {
     }
 }
 
-final class ContentLinkTests: XCTestCase {
+final class ContentLinkTests: NovaTestCase {
     func testOnlyAllowedSchemesReachTheLinkHandler() {
         XCTAssertNil(HTMLBubbleState.contentLink("file:///etc/passwd"))
         XCTAssertNil(HTMLBubbleState.contentLink("data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg=="))

@@ -6,6 +6,7 @@ import SwiftSignalKit
 import LocalAnimations
 import GeneralRows
 import BoostUI
+import TelegramMediaUtils
 
 extension PremiumConfiguration: BoostPremiumConfiguration {
 
@@ -28,7 +29,9 @@ func installBoostUIHooks() {
         guard let context = context as? AccountContext else {
             return
         }
-        context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(peerId)))
+        confirmLockdownChatNavigation(context: context, peerId: peerId) {
+            context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(peerId)))
+        }
     }, shareLink: { context, link, window in
         guard let context = context as? AccountContext else {
             return

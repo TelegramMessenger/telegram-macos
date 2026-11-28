@@ -63,7 +63,7 @@ private final class Auth_PasswordEntryHeaderView : View {
         return self.desc.frame.maxY
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -115,6 +115,7 @@ private final class Auth_PasswordEntryInputView : View, NSTextFieldDelegate {
         }
         let hint = self.hint ?? ""
         field.placeholderAttributedString = .initialize(string: hint.isEmpty ? strings().loginNewPasswordPlaceholder : hint, color: theme.colors.grayText, font: .normal(.text))
+        field.cell?.setAccessibilityLabel(strings().voiceOverLoginPassword)
     }
     
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
@@ -187,7 +188,7 @@ private final class Auth_PasswordEntryInputView : View, NSTextFieldDelegate {
         self.plainField.textView?.isEditable = !locked
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     public func firstResponder() -> NSResponder? {
@@ -282,7 +283,7 @@ public final class Auth_PasswordEntryView: View {
         return input.firstResponder()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     public func update(locked: Bool, error: AuthorizationPasswordVerificationError?, hint: String?, takeNext: @escaping(String)->Void, takeError:@escaping()->Void, takeForgot:@escaping(Bool, @escaping()->Void)->Void) {

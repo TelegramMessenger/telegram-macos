@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Foundation
 import AppKit
 import AVFoundation
@@ -7,6 +8,7 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import TGUIKit
+import TelegramMedia
 #if SHARE
 import TelegramThemeShare
 #else
@@ -59,43 +61,41 @@ public func transformOutgoingMessageMedia(postbox: Postbox, network: Network, re
                         
                         var thumbImage:CGImage? = nil
                         
-                        let thumbedFile:String
+                        let thumbedFile: String
+                        let thumbedExtension: String
                         if let resource = resource {
                             thumbedFile = resource.localFilePath
+                            thumbedExtension = resource.localFilePath.nsstring.pathExtension
                         } else {
+                            thumbedFile = data.0.storagePath
                             if file.isVideo && file.isAnimated {
-                                thumbedFile = data.0.path + ".mp4"
+                                thumbedExtension = "mp4"
                             } else {
-                                thumbedFile = data.0.path.appending(".\(file.fileName?.nsstring.pathExtension ?? data.1 ?? "mp4")")
+                                thumbedExtension = file.fileName?.nsstring.pathExtension ?? data.1 ?? "mp4"
                             }
                         }
                         
-                        try? FileManager.default.createSymbolicLink(atPath: data.0.path, withDestinationPath: thumbedFile)
-                        
                         if file.mimeType.hasPrefix("image/") {
                             
-                            if let thumbData = try? Data(contentsOf: URL(fileURLWithPath: thumbedFile)) {
+                            if let thumbData = MediaBoxContent.read(path: thumbedFile) {
                                 let options = NSMutableDictionary()
                                 options.setValue(320 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
                                 options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
                                 options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
 
-                                if let imageSource = CGImageSourceCreateWithData(thumbData as CFData, nil) {
-                                    thumbImage = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options)
+                                if let imageSource = remoteImageSourceCreateWithData(thumbData as CFData, nil) {
+                                    thumbImage = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options)
                                 }
                             }
                            
                             
                         } else if file.mimeType.hasPrefix("video/") {
-                            let asset = AVAsset(url: URL(fileURLWithPath: thumbedFile))
+                            let asset = mediaBoxAsset(path: thumbedFile, pathExtension: thumbedExtension.isEmpty ? "mp4" : thumbedExtension)
                             let imageGenerator = AVAssetImageGenerator(asset: asset)
                             imageGenerator.maximumSize = CGSize(width: 320, height: 320)
                             imageGenerator.appliesPreferredTrackTransform = true
                             thumbImage = try? imageGenerator.copyCGImage(at: CMTime(seconds: 0.0, preferredTimescale: asset.duration.timescale), actualTime: nil)
    
-                        }
-                        if thumbedFile != resource?.localFilePath {
-                            try? FileManager.default.removeItem(atPath: thumbedFile)
                         }
                         
                         if let image = thumbImage {
@@ -129,7 +129,7 @@ public func transformOutgoingMessageMedia(postbox: Postbox, network: Network, re
                         
                         
                         return EmptyDisposable
-                    } |> runOn( opportunistic ? Queue.mainQueue() : Queue.concurrentDefaultQueue())
+                    } |> runOn(opportunistic ? Queue.mainQueue() : Queue(queue: ImageDecodeClient.synchronousQueue))
                 } else if opportunistic {
                     return .single(nil)
                 } else {

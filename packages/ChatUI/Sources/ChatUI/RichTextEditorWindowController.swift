@@ -91,11 +91,36 @@ func richTextThreadReplySubject(chatInteraction: ChatInteraction) -> EngineMessa
     return makeThreadReplySubject(peerId: chatInteraction.peerId, threadId: chatInteraction.chatLocation.threadId, isMonoforum: chatInteraction.isMonoforum)
 }
 
+func confirmSecretChatRichTextFallback(window: Window, blocks: [RichTextOutgoingBlock], send: @escaping (String, [MessageAttribute]) -> Void) {
+    guard let fallback = secretChatRichTextFallback(from: blocks) else {
+        let information = strings().richTextEditorWindowControllerSecretChatEmptyDraft
+        alert(for: window, info: information)
+        return
+    }
+    let header = strings().richTextEditorWindowControllerSendFormattedText
+    let information = strings().richTextEditorWindowControllerSecretChatFormattedTextInfo
+    verifyAlert_button(for: window, header: header, information: information, ok: strings().modalSend, successHandler: { _ in
+        let attributes = fallback.entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: fallback.entities)]
+        send(fallback.text, attributes)
+    })
+}
+
+private func richTextPaidConfirmation(chatInteraction: ChatInteraction, analyticsContext: AnalyticsContext) -> (@escaping () -> Void) -> Void {
+    return { [weak chatInteraction] confirmed in
+        guard let chatInteraction else { return }
+        confirmChatPaidMessages(chatInteraction, count: 1, analyticsContext: chatInteraction.captureAnalyticsContext(inherited: analyticsContext), invoke: confirmed)
+    }
+}
+
 private func richTextEnqueue(chatInteraction: ChatInteraction, text: String, attributes: [MessageAttribute], analyticsContext: AnalyticsContext) {
     let analyticsContext = chatInteraction.captureAnalyticsContext(inherited: analyticsContext)
     let analyticsPresentation = analyticsContext.beginPresentation()
     defer { analyticsPresentation.end() }
     let context = chatInteraction.interactionContext
+    var attributes = attributes
+    if let paidMessageStars = chatInteraction.presentation.sendPaidMessageStars {
+        attributes.append(PaidStarsMessageAttribute(stars: paidMessageStars, postponeSending: false))
+    }
     let message: EnqueueMessage = .message(text: text, attributes: attributes, inlineStickers: [:],
                                            mediaReference: nil, threadId: chatInteraction.chatLocation.threadId,
                                            replyToMessageId: chatInteraction.presentation.interfaceState.replyMessageId ?? richTextThreadReplySubject(chatInteraction: chatInteraction), replyToStoryId: nil, localGroupingKey: nil,
@@ -148,7 +173,7 @@ public func showRichTextEditor(chatInteraction: ChatInteraction, morphSource: ((
 
     let flushDraft = ActionBox()
     chatInteraction.storePendingRichTextEditorDraft = { flushDraft.action?() }
-    let controller = RichTextEditorController(context: context, initialDocument: initialDocument, initialDraft: initialDraft, requestScheduleDate: richTextScheduleRequest(chatInteraction: chatInteraction, analyticsContext: analyticsContext), sendMenuItems: richTextSendMenuItems(chatInteraction: chatInteraction, analyticsContext: analyticsContext), onCancel: { composed in
+    let controller = RichTextEditorController(context: context, initialDocument: initialDocument, initialDraft: initialDraft, isSecretChat: chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat, requestScheduleDate: richTextScheduleRequest(chatInteraction: chatInteraction, analyticsContext: analyticsContext), sendMenuItems: richTextSendMenuItems(chatInteraction: chatInteraction, analyticsContext: analyticsContext), onCancel: { composed in
         chatInteraction.storePendingRichTextEditorDraft = nil
         let origin = chatInteraction.captureAnalyticsContext(inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
@@ -173,7 +198,7 @@ public func showRichTextEditor(chatInteraction: ChatInteraction, morphSource: ((
         }
     }, autosaveDraft: { [weak chatInteraction] page in
         chatInteraction?.persistRichTextDraft(page)
-    }, flushDraft: flushDraft, analyticsContext: analyticsContext, send: { text, attributes in
+    }, flushDraft: flushDraft, confirmSend: richTextPaidConfirmation(chatInteraction: chatInteraction, analyticsContext: analyticsContext), analyticsContext: analyticsContext, send: { text, attributes in
         chatInteraction.storePendingRichTextEditorDraft = nil
         let origin = chatInteraction.captureAnalyticsContext(inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
@@ -192,7 +217,7 @@ private func composerEditorController(chatInteraction: ChatInteraction, initialD
     let context = chatInteraction.interactionContext
     let flushDraft = ActionBox()
     chatInteraction.storePendingRichTextEditorDraft = { flushDraft.action?() }
-    let controller = RichTextEditorController(context: context, initialDocument: initialDocument, initialDraft: initialDraft, requestScheduleDate: richTextScheduleRequest(chatInteraction: chatInteraction, analyticsContext: analyticsContext), sendMenuItems: richTextSendMenuItems(chatInteraction: chatInteraction, analyticsContext: analyticsContext), onCancel: { composed in
+    let controller = RichTextEditorController(context: context, initialDocument: initialDocument, initialDraft: initialDraft, isSecretChat: chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat, requestScheduleDate: richTextScheduleRequest(chatInteraction: chatInteraction, analyticsContext: analyticsContext), sendMenuItems: richTextSendMenuItems(chatInteraction: chatInteraction, analyticsContext: analyticsContext), onCancel: { composed in
         chatInteraction.storePendingRichTextEditorDraft = nil
         let origin = chatInteraction.captureAnalyticsContext(inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
@@ -214,7 +239,7 @@ private func composerEditorController(chatInteraction: ChatInteraction, initialD
         }
     }, autosaveDraft: { [weak chatInteraction] page in
         chatInteraction?.persistRichTextDraft(page)
-    }, flushDraft: flushDraft, analyticsContext: analyticsContext, send: { text, attributes in
+    }, flushDraft: flushDraft, confirmSend: richTextPaidConfirmation(chatInteraction: chatInteraction, analyticsContext: analyticsContext), analyticsContext: analyticsContext, send: { text, attributes in
         chatInteraction.storePendingRichTextEditorDraft = nil
         let origin = chatInteraction.captureAnalyticsContext(inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
@@ -268,7 +293,7 @@ public func showRichTextEditor(chatInteraction: ChatInteraction, editing message
     } else {
         initialDocument = richTextDocument(from: message)
     }
-    let controller = RichTextEditorController(context: context, initialDocument: initialDocument, initialDraft: initialDraft, isEditing: true, onDeleteMessage: { [weak chatInteraction] in
+    let controller = RichTextEditorController(context: context, initialDocument: initialDocument, initialDraft: initialDraft, isEditing: true, isSecretChat: chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat, onDeleteMessage: { [weak chatInteraction] in
         guard let chatInteraction else { return }
         let origin = chatInteraction.captureAnalyticsContext(inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
@@ -336,11 +361,11 @@ private func richTextEditorEntries(_ state: RichTextEditorState, coordinator: Ri
 }
 
 @available(macOS 12, *)
-public func RichTextEditorController(context: any AccountContextProtocol, initialDocument: Document? = nil, initialDraft: (blocks: [RichTextOutgoingBlock], media: [String: Media])? = nil, isEditing: Bool = false, requestScheduleDate: ((@escaping (Date, Int32?) -> Void) -> Void)? = nil, sendMenuItems: ((@escaping (Bool, ChatInteraction.Schedule?) -> Void) -> [ContextMenuItem]?)? = nil, onDeleteMessage: (() -> Void)? = nil, onCancel: ((ComposedRichMessage) -> Void)? = nil, autosaveDraft: ((InstantPage?) -> Void)? = nil, flushDraft: ActionBox? = nil, analyticsContext: AnalyticsContext? = nil, send: @escaping (_ text: String, _ attributes: [MessageAttribute]) -> Void) -> InputDataModalController {
+public func RichTextEditorController(context: any AccountContextProtocol, initialDocument: Document? = nil, initialDraft: (blocks: [RichTextOutgoingBlock], media: [String: Media])? = nil, isEditing: Bool = false, isSecretChat: Bool = false, requestScheduleDate: ((@escaping (Date, Int32?) -> Void) -> Void)? = nil, sendMenuItems: ((@escaping (Bool, ChatInteraction.Schedule?) -> Void) -> [ContextMenuItem]?)? = nil, onDeleteMessage: (() -> Void)? = nil, onCancel: ((ComposedRichMessage) -> Void)? = nil, autosaveDraft: ((InstantPage?) -> Void)? = nil, flushDraft: ActionBox? = nil, confirmSend: ((@escaping () -> Void) -> Void)? = nil, analyticsContext: AnalyticsContext? = nil, send: @escaping (_ text: String, _ attributes: [MessageAttribute]) -> Void) -> InputDataModalController {
     let analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
     let analyticsPresentation = analyticsContext.beginPresentation()
     defer { analyticsPresentation.end() }
-    let coordinator = RichTextEditorCoordinator(context: context, analyticsContext: analyticsContext)
+    let coordinator = RichTextEditorCoordinator(context: context, isSecretChat: isSecretChat, analyticsContext: analyticsContext)
     coordinator.editor.withPasteContext = { paste in
         analyticsContext.scope?.exclude()
         let analyticsPresentation = Analytics.shared.unresolvedContext().beginPresentation()
@@ -365,7 +390,7 @@ public func RichTextEditorController(context: any AccountContextProtocol, initia
     /// coordinator-owned hooks (`closeAction`, `onFormatStateChange`), so a strong capture leaks the
     /// whole editor per open.
     let contentNeedsPremium: () -> Bool = { [weak coordinator] in
-        guard !context.isPremium, let coordinator else { return false }
+        guard !isSecretChat, !context.isPremium, let coordinator else { return false }
         let outgoing = coordinator.editor.outgoingBlocks()
         // Emptied content (e.g. an empty heading/table shell left after deleting all text) never gates.
         guard richTextOutgoingHasContent(outgoing) else { return false }
@@ -641,7 +666,7 @@ public func RichTextEditorController(context: any AccountContextProtocol, initia
         close?()
     }
     coordinator.aiAction.action = { [weak coordinator] in
-        guard let coordinator else { return }
+        guard !isSecretChat, let coordinator else { return }
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
@@ -699,9 +724,17 @@ public func RichTextEditorController(context: any AccountContextProtocol, initia
             if silent {
                 attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
             }
-            didSend = true
-            send(text, attributes)
-            close?()
+            let finish: () -> Void = {
+                guard !isClosed, !didSend else { return }
+                didSend = true
+                send(text, attributes)
+                close?()
+            }
+            if let confirmSend {
+                confirmSend(finish)
+            } else {
+                finish()
+            }
         }
         let scheduled: (Date, Int32?) -> MessageAttribute = { date, repeatPeriod in
             let scheduleTime = Int32(min(date.timeIntervalSince1970, Double(scheduleWhenOnlineTimestamp)))
@@ -737,6 +770,13 @@ public func RichTextEditorController(context: any AccountContextProtocol, initia
             return
         }
         let composed = composeRichMessage(from: outgoing, media: coordinator.pickedMedia)
+        if case .rich = composed, isSecretChat {
+            confirmSecretChatRichTextFallback(window: context.window, blocks: outgoing) { [weak coordinator] text, attributes in
+                guard let coordinator, !isClosed, !didSend, coordinator.editor.outgoingBlocks() == outgoing else { return }
+                deliver(text, attributes, silent, nil)
+            }
+            return
+        }
         if case let .rich(instantPage) = composed, !context.isPremium {
             let confirmationPresentation = origin.beginPresentation()
             verifyAlert(for: context.window,
@@ -881,7 +921,7 @@ public final class RichTextEditorCoordinator {
     /// Retains the image-bitmap loads kicked off by `seedDraft` (reopening a media draft).
     private let imageLoadDisposable = DisposableSet()
 
-    public init(context: any AccountContextProtocol, analyticsContext: AnalyticsContext? = nil) {
+    public init(context: any AccountContextProtocol, isSecretChat: Bool = false, analyticsContext: AnalyticsContext? = nil) {
         let analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         let presentationGuard = analyticsContext.beginPresentation()
         defer { presentationGuard.end() }
@@ -979,9 +1019,9 @@ public final class RichTextEditorCoordinator {
                 context: ctx, accent: presentation.colors.accent,
                 moreIcon: richIcon(.iconRichMediaMore), addIcon: richIcon(.iconRichMediaPlus),
                 toggleIcon: toggleIcon, toggleTooltip: toggleTooltip,
-                onMore: { [weak editor] index in
+                onMore: { [weak editor] index, event in
                     guard let editor else { return }
-                    RichTextEditorCoordinator.presentMediaTileMenu(editor, context: ctx, tileIndex: index,
+                    RichTextEditorCoordinator.presentMediaTileMenu(editor, context: ctx, tileIndex: index, event: event,
                                                                    accountContext: context, cache: mediaCache,
                                                                    disposable: mediaDisposable, analyticsContext: analyticsContext)
                 },
@@ -1257,14 +1297,25 @@ public final class RichTextEditorCoordinator {
         let sendButton = EditorIconButton(image: sendIcon, size: 38) { _ in sendAction.action?() }
         sendButton.setGlassEffect(size: NSMakeSize(38, 38), tintColor: presentation.colors.accent)
 
+        closeButton.setAccessibilityLabel(strings().voiceOverCommonClose)
+        formatButton.setAccessibilityLabel(strings().richTextEditorFormat)
+        listButton.setAccessibilityLabel(strings().voiceOverRichEditorList)
+        quoteButton.setAccessibilityLabel(strings().textViewTransformQuote)
+        tableButton.setAccessibilityLabel(strings().richTextEditorInsertTable)
+        attachButton.setAccessibilityLabel(strings().touchBarAttach)
+        linkButton.setAccessibilityLabel(strings().richTextEditorLink)
+        aiButton.setAccessibilityLabel(strings().voiceOverRichEditorAICompose)
+        emojiButton.setAccessibilityLabel(strings().voiceOverCommonEmoji)
+        sendButton.setAccessibilityLabel(strings().modalSend)
+
         addPremiumStarBadge(listButton)
         addPremiumStarBadge(tableButton)
         addPremiumStarBadge(aiButton)
 
         self.toolbar = EditorToolbarView(
             left: [closeButton],
-            ai: aiButton,
-            center: [formatButton, listButton, quoteButton, tableButton, attachButton, linkButton, emojiButton],
+            ai: isSecretChat ? nil : aiButton,
+            center: [formatButton, listButton, quoteButton, tableButton] + (isSecretChat ? [] : [attachButton]) + [linkButton, emojiButton],
             send: sendButton
         )
         self.sendButtonView = sendButton
@@ -1273,6 +1324,12 @@ public final class RichTextEditorCoordinator {
         // the editor row to fit. In non-scroll mode RichTextEditorView hosts its canvas directly, so its
         // internal NSScrollView is not part of this table row's accessibility hierarchy.
         editor.isScrollEnabled = false
+        editor.accessibilityParentResolver = { [weak editor] in
+            guard let editor, let row = editor.superview as? TableRowView else {
+                return nil
+            }
+            return TGUIKitAccessibility.parent(of: editor, default: { nil }) ?? row
+        }
         editor.spoilerEffectProvider = { _ in RichEditorSpoilerEffect() }
         editor.pasteFragmentProvider = { richTextBlocksFromInAppPasteboard() }
         editor.onCodeCopied = { [weak editor] in
@@ -1335,7 +1392,7 @@ public final class RichTextEditorCoordinator {
             buttonNeutralBlockFill: colors.isDark ? colors.accent.withAlphaComponent(0.1) : NSColor(rgb: 0x000000, alpha: 0.05),
             buttonNeutralBlockLabel: colors.text,
             buttonPrimaryFill: colors.accent,
-            buttonPrimaryLabel: NSColor(rgb: 0xffffff),
+            buttonPrimaryLabel: colors.underSelectedColor,
             buttonDanger: colors.redUI,
             buttonSuccess: colors.isDark ? NSColor(rgb: 0x30cf30) : NSColor(rgb: 0x26972c)
         )
@@ -1345,7 +1402,7 @@ public final class RichTextEditorCoordinator {
     /// fresh each click so the menu's selected-item marks reflect the current selection.
     private static func makeMenuButton(icon: CGImage, items: @escaping () -> [ContextMenuItem]) -> EditorIconButton {
         return EditorIconButton(image: icon, click: { control in
-            guard let event = NSApp.currentEvent else { return }
+            guard let event = control.interactionEvent else { return }
             let menu = ContextMenu(presentation: .current(presentation.colors))
             for item in items() { menu.addItem(item) }
             AppMenu(menu: menu).show(event: event, view: control)
@@ -1434,11 +1491,13 @@ public final class RichTextEditorCoordinator {
                         editor.makeEditorFirstResponder()
                         editor.insertMediaBlock(kind: "video", mediaID: mediaID)
                     }))
-                } else if NSImage(contentsOf: url) != nil {
+                } else {
                     // A photo is a hosted `ChatInteractiveContentView` (like video): generate the media,
                     // cache it, then insert the block so the provider resolves + renders it (native spoiler).
-                    disposable.set(current.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: url.path, isFile: false),
-                                                         account: context.account, isSecretRelated: false)
+                    disposable.set(current.preservingPresentation(isolatedImageSignal(url) |> mapToSignal { image -> Signal<(Media, String), NoError> in
+                        guard image != nil else { return .complete() }
+                        return Sender.generateMedia(for: MediaSenderContainer(path: url.path, isFile: false), account: context.account, isSecretRelated: false)
+                    }
                                     |> deliverOnMainQueue).start(next: { [weak editor] media, _ in
                         guard let editor = editor else { return }
                         let mediaID = "media-\(arc4random())"
@@ -1541,18 +1600,6 @@ public final class RichTextEditorCoordinator {
         })
     }
 
-    /// Syntax-highlight code blocks with the SAME libprisma engine the chat bubble and Instant View
-    /// use (`CodeSyntax`/Syntaxer), so what the editor shows is what the sent message shows. The
-    /// editor owns detection, debounce and caching, and only asks for (language, text) → colours;
-    /// the language arrives trimmed + lowercased (libprisma's grammar lookup is an exact
-    /// lowercase-keyed map — "Swift" would produce zero tokens with no error). Generation runs off
-    /// the main queue, mirroring the chat's `enqueueCodeSyntax`; the palette is read at request time
-    /// (through `theme`) so new blocks pick up the current theme.
-    ///
-    /// Shared because BOTH editor hosts must register it — this coordinator's modal editor and the chat
-    /// composer's inline editor (`RichTextDraftPreviewView.updateEditable`). A host that skips it leaves
-    /// `canvas.syntaxHighlighter` nil, and the same document then renders plain in one surface while it is
-    /// highlighted in the other and in the sent bubble.
     public static func installSyntaxHighlighter(on editor: RichTextEditorView,
                                          theme: @escaping () -> TelegramPresentationTheme) {
         editor.registerSyntaxHighlighter { language, code, completion in
@@ -1939,7 +1986,7 @@ public final class RichTextEditorCoordinator {
             public var color: ButtonColor?
             public var isLink: Bool
         }
-        enum StyleChoice: CaseIterable {
+        enum StyleChoice: String, CaseIterable {
             case none, primary, danger, success, link
             public var title: String {
                 switch self {
@@ -1975,7 +2022,7 @@ public final class RichTextEditorCoordinator {
             case .userProfile: return strings().richTextEditorWindowControllerActionUserProfile
             }
         }
-        func idStyle(_ c: StyleChoice) -> InputDataIdentifier { InputDataIdentifier("_id_button_style_\(c)") }
+        func idStyle(_ c: StyleChoice) -> InputDataIdentifier { InputDataIdentifier("_id_button_style_\(c.rawValue)") }
         let idDelete = InputDataIdentifier("_id_button_delete")
         let idPreview = InputDataIdentifier("_id_button_preview")
 
@@ -2194,7 +2241,7 @@ public final class RichTextEditorCoordinator {
     /// Shows a `•••` context menu for one media tile: Edit (images only, via EditImageModalController),
     /// Replace (re-pick a file), Delete (removes the tile or the whole single-media block).
     private static func presentMediaTileMenu(_ editor: RichTextEditorView, context ctx: MediaControlsContext,
-                                             tileIndex: Int, accountContext context: any AccountContextProtocol,
+                                             tileIndex: Int, event: NSEvent?, accountContext context: any AccountContextProtocol,
                                              cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
@@ -2226,7 +2273,7 @@ public final class RichTextEditorCoordinator {
             if isGroup { editor.makeEditorFirstResponder(); editor.removeCollageTile(groupID: ctx.blockID, index: tileIndex) }
             else { editor.removeMediaBlock(blockID: ctx.blockID) }
         }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
-        if let event = NSApp.currentEvent {
+        if let event = event ?? Control.currentInteractionEvent {
             ContextMenu.show(items: items, view: editor, event: event)
         }
     }
@@ -2293,7 +2340,7 @@ public final class RichTextEditorCoordinator {
                 defer { analyticsPresentation.end() }
                 guard let editor,
                       editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID,
-                      let path = link(path: data.path, ext: kMediaImageExt) else { return .complete() }
+                      let path = MediaBoxContent.temporaryCopy(path: data.storagePath, fileName: "image.\(kMediaImageExt)") else { return .complete() }
                 let url = URL(fileURLWithPath: path)
                 let editResult = ChatNavigationHooks.shared.editImageObserved(context, url, nil, analyticsContext: current)
                 return current.preservingPresentation(editResult |> take(1) |> deliverOnMainQueue
@@ -2462,10 +2509,14 @@ private final class LatexPreviewRowItem: GeneralRowItem {
     override func viewClass() -> AnyClass { return LatexPreviewRowView.self }
 
     override var accessibilityLabel: String? {
+        return strings().voiceOverRichEditorFormulaResult
+    }
+
+    override var accessibilityValue: String? {
         if let messageLayout {
-            return messageLayout.attributedString.string
+            return TGUIKitAccessibility.spokenText(messageLayout.attributedString)
         }
-        return latex
+        return latex.isEmpty ? strings().richTextEditorFormulaPreviewPlaceholder : latex
     }
 
     override var accessibilityIncludesChildren: Bool {
@@ -2485,7 +2536,7 @@ private final class LatexPreviewRowView: GeneralContainableRowView {
         addSubview(imageView)
         addSubview(textView)
     }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func set(item: TableRowItem, animated: Bool = false) {
         super.set(item: item, animated: animated)
@@ -2574,7 +2625,7 @@ private final class HostedViewRowView: GeneralRowView {
         super.init(frame: frameRect)
         layer?.masksToBounds = false   // let the toolbar's glass-pill shadows render past the row bounds
     }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func set(item: TableRowItem, animated: Bool = false) {
         super.set(item: item, animated: animated)
@@ -2620,6 +2671,10 @@ private final class ToolbarSpacerRowItem: GeneralRowItem {
 }
 
 private final class ToolbarSpacerRowView: GeneralRowView {
+    required convenience init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
     // InputDataController probes every visible row's responder, not only rows that advertise one.
     // The spacer must opt out so the editor canvas is selected as the first input responder.
     override var firstResponder: NSResponder? { nil }
@@ -2666,7 +2721,7 @@ public final class EditorToolbarView: NSView {
         addSubview(send)
     }
 
-    public required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) not used") }
 
     public override var isFlipped: Bool { true }
 
@@ -2793,7 +2848,7 @@ private final class EditorIconButton: ImageButton {
     }
 
     required init(frame frameRect: NSRect) { super.init(frame: frameRect) }
-    required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) not used") }
 
     override var acceptsFirstResponder: Bool { false }
 }
@@ -2805,14 +2860,14 @@ private final class EditorIconButton: ImageButton {
 /// so top = low y. Tile frames are in local (media-area-relative) flipped coordinates.
 @available(macOS 12, *)
 private final class MediaGroupControlsView: NSView {
-    private let onMore: (Int) -> Void
+    private let onMore: (Int, NSEvent?) -> Void
     private let onAdd: () -> Void
     private let onToggle: (() -> Void)?
     private var buttons: [ImageButton] = []
 
     init(context: MediaControlsContext, accent: NSColor,
          moreIcon: CGImage, addIcon: CGImage, toggleIcon: CGImage?, toggleTooltip: String?,
-         onMore: @escaping (Int) -> Void, onAdd: @escaping () -> Void, onToggle: (() -> Void)?) {
+         onMore: @escaping (Int, NSEvent?) -> Void, onAdd: @escaping () -> Void, onToggle: (() -> Void)?) {
         self.onMore = onMore; self.onAdd = onAdd; self.onToggle = onToggle
         super.init(frame: CGRect(origin: .zero, size: context.areaSize))
         wantsLayer = true
@@ -2834,7 +2889,7 @@ private final class MediaGroupControlsView: NSView {
             let b = glassButton(moreIcon)
             b.setFrameOrigin(NSMakePoint(tile.minX + inset, tile.minY + inset))
             b.appTooltip = strings().richTextEditorMore
-            b.set(handler: { [weak self] _ in self?.onMore(i) }, for: .Click)
+            b.set(handler: { [weak self] control in self?.onMore(i, control.interactionEvent) }, for: .Click)
         }
 
         // + (add) and toggle at the media area's top-right (flipped: y = inset from the top edge).
@@ -2853,7 +2908,7 @@ private final class MediaGroupControlsView: NSView {
         add.set(handler: { _ in onAdd() }, for: .Click)
     }
 
-    required init?(coder: NSCoder) { fatalError() }
+    required convenience init?(coder: NSCoder) { fatalError() }
 
     // Flipped so this view's coordinates match the (flipped) canvas host: y grows DOWN, y=0 is the TOP.
     // The button origins above use the top=low-y convention, so this puts the pills at the TOP of each
@@ -2879,7 +2934,7 @@ private final class RichTextMenuIcon: NSView, AppMenuItemImageDrawable {
         addSubview(imageView)
         imageView.frame = bounds
     }
-    required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) not used") }
     func updateState(_ controlState: ControlState) {}
     func setColor(_ color: NSColor) { imageView.image = icon.precomposed(color) }
     func isEqual(to other: ContextMenuItem) -> Bool { false }
@@ -2912,7 +2967,7 @@ private final class HeadingMenuItem: ContextMenuItem {
             return textView
         }, locked: locked)
     }
-    required init(coder decoder: NSCoder) {
+    required convenience init(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     override func rowItem(presentation: AppMenu.Presentation, interaction: AppMenuBasicItem.Interaction) -> TableRowItem {
@@ -2927,7 +2982,7 @@ private final class HeadingMenuRowItem: AppMenuRowItem {
         self.displayLayout.measure(width: .greatestFiniteMagnitude)
         super.init(initialSize, item: item, interaction: interaction, presentation: presentation)
     }
-    required init(coder decoder: NSCoder) {
+    required convenience init(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     override var effectiveSize: NSSize {
@@ -3002,6 +3057,10 @@ private final class ButtonPreviewRowItem: GeneralRowItem {
     override func viewClass() -> AnyClass { return ButtonPreviewRowView.self }
 
     override var accessibilityLabel: String? {
+        return strings().voiceOverRichEditorButtonPreview
+    }
+
+    override var accessibilityValue: String? {
         return button.labelText.isEmpty ? strings().richTextEditorButtonLabelPlaceholder : button.labelText
     }
 
@@ -3015,6 +3074,10 @@ private final class ButtonPreviewRowItem: GeneralRowItem {
 }
 
 private final class ButtonPreviewRowView: GeneralContainableRowView {
+    required convenience init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
     private var richView: InstantPageV2View? = nil
 
     /// The preview floats on the sheet background — no white card behind the pill.

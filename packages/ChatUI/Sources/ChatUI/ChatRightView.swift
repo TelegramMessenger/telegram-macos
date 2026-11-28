@@ -43,7 +43,7 @@ final class ChatRightTextLayer: SimpleLayer {
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -70,12 +70,80 @@ final class ChatRightTextLayer: SimpleLayer {
     }
 
     func updateScale(_ scale: CGFloat) {
+        guard drawLayer.contentsScale != scale else { return }
         drawLayer.contentsScale = scale
         drawLayer.setNeedsDisplay()
     }
 }
 
 public class ChatRightView: View, ViewDisplayDelegate {
+
+    private final class RightToolTip: NSObject, NSViewToolTipOwner {
+        private weak var rightView: ChatRightView?
+        private weak var host: NSView?
+        private var frame: NSRect = .zero
+        private var counterFrame: NSRect?
+        private var tags: [NSView.ToolTipTag] = []
+        private var counterTag: NSView.ToolTipTag?
+
+        init(rightView: ChatRightView) {
+            self.rightView = rightView
+        }
+
+        func update(in host: NSView, frame: NSRect) {
+            let counterFrame: NSRect?
+            if let item = rightView?.item, item.channelViewsTooltip != nil,
+               let icon = item.rightFrames?.viewsImage, let count = item.rightFrames?.viewsCount {
+                let bounds = icon.union(count)
+                let strip = NSRect(x: frame.minX + bounds.minX, y: frame.minY, width: bounds.width, height: frame.height)
+                let clipped = frame.intersection(strip)
+                counterFrame = clipped.isEmpty ? nil : clipped
+            } else {
+                counterFrame = nil
+            }
+            guard self.host !== host || self.frame != frame || self.counterFrame != counterFrame else { return }
+            remove()
+            guard !frame.isEmpty else { return }
+            self.host = host
+            self.frame = frame
+            self.counterFrame = counterFrame
+
+            if let counterFrame {
+                let tag = host.addToolTip(counterFrame, owner: self, userData: nil)
+                counterTag = tag
+                tags.append(tag)
+                let left = NSRect(x: frame.minX, y: frame.minY, width: counterFrame.minX - frame.minX, height: frame.height)
+                let right = NSRect(x: counterFrame.maxX, y: frame.minY, width: frame.maxX - counterFrame.maxX, height: frame.height)
+                for rect in [left, right] where !rect.isEmpty {
+                    tags.append(host.addToolTip(rect, owner: self, userData: nil))
+                }
+            } else {
+                tags.append(host.addToolTip(frame, owner: self, userData: nil))
+            }
+        }
+
+        func remove() {
+            if let host {
+                for tag in tags {
+                    host.removeToolTip(tag)
+                }
+            }
+            tags.removeAll()
+            counterTag = nil
+            host = nil
+            frame = .zero
+            counterFrame = nil
+        }
+
+        func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+            guard view === host, tags.contains(tag), !view.isHiddenOrHasHiddenAncestor,
+                  let rightView, !rightView.isHidden, let item = rightView.item else { return "" }
+            if tag == counterTag {
+                return item.channelViewsTooltip ?? ""
+            }
+            return item.tooltipCountdownText() ?? item.fullDate ?? ""
+        }
+    }
 
     public let contentLayer = SimpleLayer()
     public private(set) var isContentHosted = false
@@ -88,7 +156,7 @@ public class ChatRightView: View, ViewDisplayDelegate {
         layer?.addSublayer(contentLayer)
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -102,6 +170,7 @@ public class ChatRightView: View, ViewDisplayDelegate {
 
     public func hostContent(in parent: CALayer) {
         if !isContentHosted {
+            rightToolTip?.remove()
             isContentHosted = true
             contentLayer.masksToBounds = true
             contentLayer.isOpaque = true
@@ -116,6 +185,7 @@ public class ChatRightView: View, ViewDisplayDelegate {
 
     public func restoreContent() {
         guard isContentHosted else { return }
+        rightToolTip?.remove()
         isContentHosted = false
         contentLayer.removeAllAnimations()
         contentLayer.masksToBounds = false
@@ -494,6 +564,7 @@ public class ChatRightView: View, ViewDisplayDelegate {
     private var failedView: ChatRightIconLayer?
     private weak var item:ChatRowItem?
     private var tooltipTimer: SwiftSignalKit.Timer?
+    private var rightToolTip: RightToolTip?
     
     public var isReversed: Bool {
         guard let item = item else {return false}
@@ -869,6 +940,9 @@ public class ChatRightView: View, ViewDisplayDelegate {
     
     
     public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+        if !isContentHosted {
+            updateTooltipRegions(in: self, frame: size.bounds)
+        }
         if let visualEffect = visualEffect {
             transition.updateFrame(view: visualEffect, frame: size.bounds)
         }
@@ -956,12 +1030,28 @@ public class ChatRightView: View, ViewDisplayDelegate {
 
     public override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
+        if let window {
+            updateTextScale(window.backingScaleFactor)
+        }
+    }
+
+    func updateTextScale(_ scale: CGFloat) {
         for layer in [replyCountView, paidMessageCountView, diceStakeCountView, dateView, editView, viewsCountView, postAuthorView] {
-            layer?.updateScale(backingScaleFactor)
+            layer?.updateScale(scale)
         }
     }
     
+    func updateTooltipRegions(in host: NSView, frame: NSRect) {
+        guard isContentHosted || item?.channelViewsTooltip != nil else { return }
+        let toolTip = rightToolTip ?? RightToolTip(rightView: self)
+        rightToolTip = toolTip
+        toolTip.update(in: host, frame: frame)
+    }
+
     private func bindTooltip(_ item: ChatRowItem) {
+        if !isContentHosted, item.channelViewsTooltip == nil {
+            rightToolTip?.remove()
+        }
         if self.item !== item {
             let wasRunning = tooltipTimer != nil
             cancelTooltipTimer()
@@ -976,10 +1066,11 @@ public class ChatRightView: View, ViewDisplayDelegate {
     }
 
     private var canUpdateTooltip: Bool {
-        return window != nil && !isHiddenOrHasHiddenAncestor && !visibleRect.isEmpty && mouseInside()
+        return item?.channelViewsTooltip == nil && window != nil && !isHiddenOrHasHiddenAncestor && !visibleRect.isEmpty && mouseInside()
     }
 
     private func updateTooltipText(_ value: String?) {
+        let value = item?.channelViewsTooltip == nil ? value : nil
         if toolTip != value {
             toolTip = value
         }
@@ -1016,10 +1107,14 @@ public class ChatRightView: View, ViewDisplayDelegate {
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if let window {
+            updateTextScale(window.backingScaleFactor)
+        }
         cancelTooltipTimer()
     }
 
     deinit {
+        rightToolTip?.remove()
         tooltipTimer?.invalidate()
     }
 

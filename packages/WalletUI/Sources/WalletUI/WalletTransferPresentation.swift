@@ -1,5 +1,6 @@
 import Foundation
 import WalletContext
+import WalletEngineFFI
 import TelegramTheme
 import TelegramContext
 import GeneralRows
@@ -10,16 +11,24 @@ public struct WalletTransferPresentation {
     public struct SigningField: Equatable {
         public let name: String
         public let value: String
+        let depth: Int
+
+        init(name: String, value: String, depth: Int = 0) {
+            self.name = name
+            self.value = value
+            self.depth = depth
+        }
     }
 
     public enum SigningContent: Equatable {
         case text(String)
         case binary
+        case cell([SigningField])
         case message([[SigningField]])
 
         public var explanation: String? {
             switch self {
-            case .text:
+            case .text, .cell:
                 return strings().walletTransferPresentationSignTextExplanation
             case .binary:
                 return nil
@@ -67,8 +76,17 @@ public struct WalletTransferPresentation {
             switch signData.payload {
             case let .text(text):
                 return .text(text)
-            case .binary, .cell:
+            case .binary:
                 return .binary
+            case let .cell(schema, boc):
+                guard case let .decoded(fields) = decodeTonConnectSignDataCell(
+                    schema: schema,
+                    cell: boc,
+                    testnet: signData.network == "-3"
+                ), !fields.isEmpty else {
+                    return .binary
+                }
+                return .cell(fields.map { SigningField(name: $0.name, value: $0.value, depth: Int($0.depth)) })
             }
         case .signMessage:
             var groups: [[SigningField]] = []

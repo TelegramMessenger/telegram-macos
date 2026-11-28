@@ -695,9 +695,11 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         if fromId != arguments.context.peerId, let slug = slug, unclaimed {
             let link = arguments.context.meUrlDisplayPrefix + "giftcode/\(slug.prefixWithDots(20))"
             entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: InputDataIdentifier("link"), equatable: InputDataEquatable(link), comparable: nil, item: { initialSize, stableId in
-                return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: .singleItem, text: link, font: .normal(.text), insets: NSEdgeInsets(left: 20, right: 20), rightAction: .init(image: arguments.presentation.icons.fast_copy_link, action: { _ in
+                let linkText = String(decoding: (link).utf16.prefix(16_384), as: UTF16.self)
+                let linkLayout = TextViewLayout(NSAttributedString(string: linkText, attributes: [.font: NSFont.normal(.text), .foregroundColor: arguments.presentation.colors.text]), maximumNumberOfLines: 0, alwaysStaticItems: false)
+                return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: .singleItem, text: "", font: .normal(.text), insets: NSEdgeInsets(left: 20, right: 20), rightAction: .init(image: arguments.presentation.icons.fast_copy_link, action: { _ in
                     arguments.copyLink(arguments.context.meUrlDisplayPrefix + "giftcode/\(slug)")
-                }, accessibilityLabel: strings().voiceOverCommonCopy), customTheme: .initialize(arguments.presentation))
+                }, accessibilityLabel: strings().voiceOverCommonCopy), customTheme: .initialize(arguments.presentation), textLayout: linkLayout)
             }))
             index += 1
             
@@ -864,7 +866,7 @@ private final class PremiumBoardingView : View {
             textView.center()
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -956,7 +958,7 @@ private final class PremiumBoardingView : View {
             titleView.center()
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -1156,6 +1158,18 @@ private final class PremiumBoardingView : View {
     
     private let duration: Double = 0.4
     
+    override func accessibilityChildren() -> [Any]? {
+        if let view = currentController?.view, view.superview === self {
+            return NSAccessibility.unignoredChildren(from: [view])
+        }
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let content = containerView.subviews.filter { $0 !== headerView }
+        let rest = subviews.filter { $0 !== containerView }
+        return NSAccessibility.unignoredChildren(from: [headerView] + content + rest)
+    }
+
     public func append(_ controller: ViewController, animated: Bool) {
         controller._frameRect = self.bounds
         addSubview(controller.view)
@@ -1199,7 +1213,7 @@ private final class PremiumBoardingView : View {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

@@ -159,7 +159,7 @@ public final class PaymentsTipsRowItem : GeneralRowItem {
     }
 
     public override var accessibilityValue: String? {
-        return layouts.first(where: { $0.1 == current })?.0.attributedString.string
+        return layouts.first(where: { $0.1 == current }).map { TGUIKitAccessibility.spokenText($0.0.attributedString) }
     }
 }
 
@@ -179,7 +179,7 @@ private final class PaymentsTipView : Control {
             layer?.animateBackground()
         }
         textView.update(text.text)
-        setAccessibilityLabel(selected ? "\(text.text.attributedString.string), \(strings().voiceOverCommonSelected)" : text.text.attributedString.string)
+        setAccessibilityLabel(selected ? "\(TGUIKitAccessibility.spokenText(text.text.attributedString)), \(strings().voiceOverCommonSelected)" : TGUIKitAccessibility.spokenText(text.text.attributedString))
         
         self.removeAllHandlers()
         self.set(handler: { _ in
@@ -197,7 +197,7 @@ private final class PaymentsTipView : Control {
         textView.center()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -209,7 +209,7 @@ private final class PaymentsTipRowView : GeneralContainableRowView {
         super.init(frame: frameRect)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

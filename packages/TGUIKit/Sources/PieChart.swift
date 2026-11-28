@@ -179,7 +179,7 @@ private class TooltipView : View {
         updateLayout(size: self.frame.size, transition: .immediate)
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -220,7 +220,7 @@ private final class SectionLayer: SimpleLayer {
     }
     
     
-    required init(coder: NSCoder) {
+    required convenience init(coder: NSCoder) {
         preconditionFailure()
     }
     
@@ -525,7 +525,7 @@ public class PieChartView : Control {
         }
     }
         
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

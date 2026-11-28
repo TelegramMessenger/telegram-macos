@@ -31,37 +31,37 @@ extension Double {
     return string
 }
 
-private func dictFromLocalization(_ value: Localization) -> [String: String] {
-    var dict: [String: String] = [:]
+private func tableFromLocalization(_ value: Localization) -> LocalizedStringTable {
+    var builder = LocalizedStringTable.Builder(capacity: value.entries.count)
     for entry in value.entries {
         switch entry {
         case let .string(key, value):
-            dict[key] = value
+            builder.set(value, forKey: key)
         case let .pluralizedString(key, zero, one, two, few, many, other):
             if let zero = zero {
-                dict["\(key)_zero"] = zero
+                builder.set(zero, forKey: key, suffix: "_zero")
             }
             if let one = one {
-                dict["\(key)_one"] = one
+                builder.set(one, forKey: key, suffix: "_one")
             }
             if let two = two {
-                dict["\(key)_two"] = two
+                builder.set(two, forKey: key, suffix: "_two")
             }
             if let few = few {
-                dict["\(key)_few"] = few
+                builder.set(few, forKey: key, suffix: "_few")
             }
             if let many = many {
-                dict["\(key)_many"] = many
+                builder.set(many, forKey: key, suffix: "_many")
             }
-            dict["\(key)_other"] = other
+            builder.set(other, forKey: key, suffix: "_other")
         }
     }
-    return dict
+    return LocalizedStringTable(builder)
 }
 
 public func applyUILocalization(_ settings: LocalizationSettings) {
-    let primaryLanguage = Language(languageCode: settings.primaryComponent.languageCode, customPluralizationCode: settings.primaryComponent.customPluralizationCode, strings: dictFromLocalization(settings.primaryComponent.localization))
-    let secondaryLanguage = settings.secondaryComponent != nil ? Language.init(languageCode: settings.secondaryComponent!.languageCode, customPluralizationCode: settings.secondaryComponent!.customPluralizationCode, strings: dictFromLocalization(settings.secondaryComponent!.localization)) : nil
+    let primaryLanguage = Language(languageCode: settings.primaryComponent.languageCode, customPluralizationCode: settings.primaryComponent.customPluralizationCode, table: tableFromLocalization(settings.primaryComponent.localization))
+    let secondaryLanguage = settings.secondaryComponent != nil ? Language(languageCode: settings.secondaryComponent!.languageCode, customPluralizationCode: settings.secondaryComponent!.customPluralizationCode, table: tableFromLocalization(settings.secondaryComponent!.localization)) : nil
     
     let language = TelegramLocalization(primaryLanguage: primaryLanguage, secondaryLanguage: secondaryLanguage, localizedName: settings.primaryComponent.localizedName)
     _ = _appCurrentLanguage.swap(language)
@@ -71,11 +71,14 @@ public func applyUILocalization(_ settings: LocalizationSettings) {
 public class Language : Equatable {
     public let languageCode:String
     public let customPluralizationCode: String?
-    public let strings:[String: String]
-    public init (languageCode:String, customPluralizationCode: String?, strings:[String: String]) {
+    let table: LocalizedStringTable
+    public convenience init(languageCode: String, customPluralizationCode: String?, strings: [String: String]) {
+        self.init(languageCode: languageCode, customPluralizationCode: customPluralizationCode, table: LocalizedStringTable(strings))
+    }
+    init(languageCode: String, customPluralizationCode: String?, table: LocalizedStringTable) {
         self.languageCode = languageCode
         self.customPluralizationCode = customPluralizationCode
-        self.strings = strings
+        self.table = table
     }
 }
 
@@ -234,16 +237,120 @@ public var languageSignal:Signal<TelegramLocalization, NoError> {
     return languagePromise.get() |> distinctUntilChanged |> deliverOnMainQueue
 }
 
-/// The bundled English `.lproj` is the fallback for every key that isn't
-/// in the user's downloaded translation. The previous code re-fetched the
-/// path and re-allocated the Bundle on every fallback (twice per
-/// `translate(_:)` plural call); load it once and reuse.
-private let _englishFallbackBundle: Bundle? = {
-    guard let path = Bundle.main.path(forResource: "en", ofType: "lproj") else {
+private let englishCatalogFile = "Localizable.strings"
+private let englishCatalogCopyName = "en-catalog.lproj"
+
+private let _englishCatalogCopyDirectory = Atomic<URL?>(value: nil)
+
+public func setEnglishCatalogCopyDirectory(_ url: URL?) {
+    _ = _englishCatalogCopyDirectory.swap(url)
+}
+
+private func englishCatalogDirectory(_ directory: URL) -> URL? {
+    let file = directory.appendingPathComponent(englishCatalogFile).path
+    guard FileManager.default.isReadableFile(atPath: file) else {
         return nil
     }
-    return Bundle(path: path)
-}()
+    return directory
+}
+
+func containingAppBundleURL(of bundleURL: URL) -> URL? {
+    guard bundleURL.pathExtension == "appex" else {
+        return nil
+    }
+    let plugIns = bundleURL.deletingLastPathComponent()
+    let contents = plugIns.deletingLastPathComponent()
+    guard plugIns.lastPathComponent == "PlugIns", contents.lastPathComponent == "Contents" else {
+        return nil
+    }
+    return contents.deletingLastPathComponent()
+}
+
+private func resolveEnglishCatalogDirectory() -> URL? {
+    if let url = Bundle.main.url(forResource: "en", withExtension: "lproj"), let directory = englishCatalogDirectory(url) {
+        return directory
+    }
+    if let app = containingAppBundleURL(of: Bundle.main.bundleURL), let directory = englishCatalogDirectory(app.appendingPathComponent("Contents/Resources/en.lproj")) {
+        return directory
+    }
+    if let copy = _englishCatalogCopyDirectory.with({ $0 }), let directory = englishCatalogDirectory(copy.appendingPathComponent(englishCatalogCopyName)) {
+        return directory
+    }
+    return nil
+}
+
+enum EnglishFallbackCatalog {
+    case packed(BinaryPlistStringTable)
+    case table(LocalizedStringTable)
+    case bundle(Bundle)
+    case main
+
+    init(directory: URL?) {
+        guard let directory = directory else {
+            self = .main
+            return
+        }
+        if let data = try? NSData(contentsOf: directory.appendingPathComponent(englishCatalogFile), options: .mappedIfSafe) {
+            if let packed = BinaryPlistStringTable(data: data) {
+                self = .packed(packed)
+                return
+            }
+            let table: LocalizedStringTable? = autoreleasepool {
+                guard let dictionary = (try? PropertyListSerialization.propertyList(from: data as Data, options: [], format: nil)) as? NSDictionary else {
+                    return nil
+                }
+                var builder = LocalizedStringTable.Builder(capacity: dictionary.count)
+                var valid = true
+                dictionary.enumerateKeysAndObjects { key, value, stop in
+                    if let key = key as? String, let value = value as? String {
+                        builder.set(value, forKey: key)
+                    } else {
+                        valid = false
+                        stop.pointee = true
+                    }
+                }
+                return valid ? LocalizedStringTable(builder) : nil
+            }
+            if let table = table {
+                self = .table(table)
+                return
+            }
+        }
+        if let bundle = Bundle(url: directory) {
+            self = .bundle(bundle)
+        } else {
+            self = .main
+        }
+    }
+
+    func resolve(_ key: String) -> String {
+        switch self {
+        case let .packed(table):
+            return table[key] ?? key
+        case let .table(table):
+            return table[key] ?? key
+        case let .bundle(bundle):
+            return NSLocalizedString(key, bundle: bundle, comment: "")
+        case .main:
+            return NSLocalizedString(key, comment: "")
+        }
+    }
+}
+
+private let _englishFallback = EnglishFallbackCatalog(directory: resolveEnglishCatalogDirectory())
+
+public func mirrorEnglishCatalog(into directory: URL) {
+    guard let source = Bundle.main.url(forResource: "en", withExtension: "lproj")?.appendingPathComponent(englishCatalogFile), let data = try? Data(contentsOf: source, options: .mappedIfSafe) else {
+        return
+    }
+    let folder = directory.appendingPathComponent(englishCatalogCopyName)
+    let target = folder.appendingPathComponent(englishCatalogFile)
+    if let existing = try? Data(contentsOf: target, options: .mappedIfSafe), existing == data {
+        return
+    }
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try? data.write(to: target, options: .atomic)
+}
 
 /// Single combined lookup used by `translate`. Returning `String?` lets the
 /// caller skip a second exist+fetch round-trip when a key is missing.
@@ -251,20 +358,13 @@ private let _englishFallbackBundle: Bundle? = {
 /// returns the raw key as a last resort (matches `NSLocalizedString` default
 /// behavior when the key is absent from the bundle).
 internal func _LocalizedStringFor(_ key: String, primary: Language, secondary: Language?, returnNilIfMissing: Bool = false) -> String? {
-    if let value = primary.strings[key], !value.isEmpty {
+    if let value = primary.table[key], !value.isEmpty {
         return value
     }
-    if let value = secondary?.strings[key], !value.isEmpty {
+    if let value = secondary?.table[key], !value.isEmpty {
         return value
     }
-    if let bundle = _englishFallbackBundle {
-        let resolved = NSLocalizedString(key, bundle: bundle, comment: "")
-        if returnNilIfMissing && resolved == key {
-            return nil
-        }
-        return resolved
-    }
-    let resolved = NSLocalizedString(key, comment: "")
+    let resolved = _englishFallback.resolve(key)
     if returnNilIfMissing && resolved == key {
         return nil
     }
@@ -277,10 +377,7 @@ public func _NSLocalizedString(_ key: String) -> String {
 }
 
 public func NativeLocalization(_ key: String) -> String {
-    if let bundle = _englishFallbackBundle {
-        return NSLocalizedString(key, bundle: bundle, comment: "")
-    }
-    return NSLocalizedString(key, comment: "")
+    return _englishFallback.resolve(key)
 }
 
 

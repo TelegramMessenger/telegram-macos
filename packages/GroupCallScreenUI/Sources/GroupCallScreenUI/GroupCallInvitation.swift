@@ -13,6 +13,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import InviteLinksUI
+import HiddenChats
 
 private struct InvitationPeer : Equatable {
     let peer: Peer
@@ -365,7 +366,7 @@ public final class GroupCallInviteMembersBehaviour : SelectPeersBehavior {
             }
 
 
-            let allMembers: Signal<([InvitationPeer], [InvitationPeer]), NoError> = combineLatest(members, dialogs, globalSearch, invited) |> map { recent, contacts, global, invited in
+            let allMembers: Signal<([InvitationPeer], [InvitationPeer]), NoError> = combineLatest(members, dialogs, globalSearch, invited, HiddenChatsContext.context(for: account).visibility) |> map { recent, contacts, global, invited, visibility in
                 let membersList = recent.participants.compactMap { value in
                     if let peer = value.peer {
                         return InvitationPeer(peer: peer._asPeer(), presence: nil, contact: false, enabled: !invited.contains(where: { $0.id == peer.id}))
@@ -377,7 +378,7 @@ public final class GroupCallInviteMembersBehaviour : SelectPeersBehavior {
                 var globalList:[InvitationPeer] = []
 
                 
-                for contact in contacts {
+                for contact in contacts where visibility.isVisible(contact.id) {
                     let containsInMembers = membersList.contains(where: { $0.peer.id == contact.id })
                     if !containsInMembers, !contact.isBot {
                         contactList.append(InvitationPeer(peer: contact, presence: nil, contact: true, enabled: !invited.contains(where: { $0.id == contact.id })))
@@ -385,7 +386,7 @@ public final class GroupCallInviteMembersBehaviour : SelectPeersBehavior {
                 }
                 
                 
-                for peer in global {
+                for peer in global where visibility.isVisible(peer.id) {
                     let containsInMembers = membersList.contains(where: { $0.peer.id == peer.id })
                     let containsInContacts = contactList.contains(where: { $0.peer.id == peer.id })
                     

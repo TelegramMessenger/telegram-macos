@@ -1,27 +1,20 @@
 // swift-tools-version:5.5
-// The swift-tools-version declares the minimum version of Swift required to build this package.
-
 import PackageDescription
 
 let package = Package(
     name: "TGGifConverter",
+    platforms: [.macOS(.v10_13)],
     products: [
-        // Products define the executables and libraries a package produces, and make them visible to other packages.
-        .library(
-            name: "TGGifConverter",
-            targets: ["TGGifConverter"]),
+        .library(name: "TGGifConverter", targets: ["TGGifConverter"]),
+        .library(name: "TGGifConverterXPC", targets: ["TGGifConverterXPC"]),
     ],
     dependencies: [
-        // Dependencies declare other packages that this package depends on.
-        // .package(url: /* package url */, from: "1.0.0"),
+        .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
+        .package(name: "SharedCore", path: "../SharedCore"),
     ],
     targets: [
-        // Targets are the basic building blocks of a package. A target can define a module or a test suite.
-        // Targets can depend on other targets in this package, and on products in packages this package depends on.
-        .target(
-            name: "TGGifConverter",
-            dependencies: [],
-            path: ".",
-            publicHeadersPath: "Sources/TGGifConverter"),
+        .target(name: "TGGifConverter", path: "Sources/TGGifConverter", publicHeadersPath: ".", linkerSettings: [.linkedFramework("AVFoundation"), .linkedFramework("CoreMedia"), .linkedFramework("CoreVideo")]),
+        .target(name: "TGGifConverterXPC", dependencies: ["TGGifConverter", .product(name: "SharedCore", package: "SharedCore")]),
+        .testTarget(name: "TGGifConverterTests", dependencies: ["TGGifConverter", "TGGifConverterXPC", .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"), .product(name: "ImageDecodeXPC", package: "ImageDecodeXPC")]),
     ]
 )

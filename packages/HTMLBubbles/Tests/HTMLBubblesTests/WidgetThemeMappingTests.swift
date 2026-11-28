@@ -5,7 +5,7 @@ import TelegramTheme
 import ColorPalette
 @testable import HTMLBubbles
 
-final class WidgetThemeMappingTests: XCTestCase {
+final class WidgetThemeMappingTests: NovaTestCase {
     private let palette = dayClassicPalette
 
     private func theme(incoming: Bool, fontSize: CGFloat = 14) -> WidgetTheme {

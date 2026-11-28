@@ -192,7 +192,7 @@ final class TranslateTableRowItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return headerLayout?.attributedString.string ?? strings().voiceOverCommonTranslate
+        return headerLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText) ?? strings().voiceOverCommonTranslate
     }
 
     override var accessibilityValue: String? {
@@ -235,7 +235,7 @@ private final class MoreView : Control {
 
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -263,13 +263,13 @@ private final class TranslateHeaderButton : Control {
         scaleOnClick = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     func update(layout: TextViewLayout, hasMenu: Bool = true) {
         label.update(layout)
-        setAccessibilityLabel(layout.attributedString.string)
+        setAccessibilityLabel(TGUIKitAccessibility.spokenText(layout.attributedString))
         chevron.isHidden = !hasMenu
 
         if hasMenu {
@@ -317,7 +317,7 @@ private final class TranslateTableRowView : GeneralContainableRowView {
         textView.textView.userInteractionEnabled = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -489,7 +489,7 @@ private final class TranslateTableRowView : GeneralContainableRowView {
                     self.emojifyLabel = label
                 }
                 label.update(emojifyTextLayout)
-                control.setAccessibilityLabel(emojifyTextLayout.attributedString.string)
+                control.setAccessibilityLabel(TGUIKitAccessibility.spokenText(emojifyTextLayout.attributedString))
                 control.setAccessibilityValue(headerData.emojifyEnabled ? strings().voiceOverCommonChecked : strings().voiceOverCommonUnchecked)
 
                 let totalW = toggle.frame.width + 4 + label.frame.width

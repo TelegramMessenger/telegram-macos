@@ -301,7 +301,7 @@ def main():
         runner.step('arena-native', runner.swift(RENDERER, renderer_scratch, 'ArenaSlabTests'), env=native_env)
     if 'host' in suites:
         host_scratch = (args.host_scratch or cache / 'host').resolve()
-        host_filter = 'WidgetStorageTests|WidgetDataTests|WidgetThemeMappingTests|WidgetResizePresentationTests|ContentLinkTests|UserActionGateTests'
+        host_filter = 'WidgetContentSafeAreaTests|WidgetStorageTests|WidgetDataTests|WidgetThemeMappingTests|WidgetResizePresentationTests|ContentLinkTests|UserActionGateTests'
         runner.step('host-integration', runner.swift(HOST, host_scratch, host_filter), env=native_env | {'HTMLBUBBLES_UI_TESTS': '0'})
     if 'conformance' in suites:
         conformance = output / 'conformance'

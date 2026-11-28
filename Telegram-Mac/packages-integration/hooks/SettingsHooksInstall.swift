@@ -124,7 +124,9 @@ private func mapSettingsSearchInAppLink(_ link: inAppLink) -> SettingsSearchInAp
 }
 private func makeSettingsWalletHooks() -> Any? {
     if #available(macOS 10.15, *) {
-        return SettingsWalletHooks(hasWallet: { context in
+        return SettingsWalletHooks(withWalletAvailability: { context, completion in
+            (context as! AccountContext).withWalletAvailability(completion)
+        }, hasWallet: { context in
             return (context as! AccountContext).walletContext != nil
         }, showWallet: { context, window, morphSource in
             showWallet(context: context as! AccountContext, for: window, morphSource: morphSource)
@@ -362,7 +364,7 @@ func installSettingsUIHooks() {
             case let .loading(_, current, total):
                 text = "\(Int(Float(current) / Float(total) * 100))%"
             case let .readyToInstall(item), let .unarchiving(item):
-                text = "\(item.displayVersionString!).\(item.versionString!)"
+                text = "\(item.displayVersionString).\(item.versionString)"
             case .uptodate:
                 text = "" //strings().accountViewControllerDescUpdated
             case .failed:
@@ -453,6 +455,21 @@ private func makeSettingsNavigationHooks() -> SettingsNavigationHooks {
     }
     hooks.prefetchQrStudio = { context in
         prefetchQrStudio(context: context)
+    }
+    hooks.showFeatureIntro = { context, intro in
+        let configuration = AboutFeatureConfiguration(
+            headerImage: intro.headerImage,
+            headerBackgroundColor: intro.headerColor,
+            title: intro.title,
+            description: intro.text,
+            features: intro.rows.map { AboutFeatureConfiguration.Feature(icon: $0.icon, title: $0.title, description: $0.text) },
+            footerText: intro.footer,
+            buttonTitle: intro.confirmTitle,
+            toggle: intro.toggle.map { AboutFeatureConfiguration.Toggle(icon: $0.icon, title: $0.title, description: $0.text, isOn: $0.isOn) },
+            cancelTitle: intro.cancelTitle,
+            confirmCallback: intro.confirm
+        )
+        showModal(with: AboutFeatureModalController(context: context, configuration: configuration), for: context.window)
     }
     hooks.makeDataAndStorageController = { context, tag in
         let focus: DataAndStorageEntryTag?

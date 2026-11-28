@@ -452,7 +452,7 @@ open class ShortPeerRowItem: GeneralRowItem {
             _ = tAttr.append(string: titleAddition, color: enabled ? titleStyle.foregroundColor : customTheme?.grayTextColor ?? theme.colors.grayText, font: self.titleStyle.font)
         }
         
-        tAttr.addAttribute(.selectedColor, value: customTheme?.underSelectedColor ?? theme.colors.underSelectedColor, range: tAttr.range)
+        tAttr.addAttribute(.selectedColor, value: customTheme?.underSelectedColor ?? theme.colors.listSelectionText, range: tAttr.range)
 
         
         titleAttr = tAttr.copy() as? NSAttributedString
@@ -461,7 +461,7 @@ open class ShortPeerRowItem: GeneralRowItem {
         if let status = status {
             let sAttr:NSMutableAttributedString = NSMutableAttributedString()
             let _ = sAttr.append(string: status, color: enabled ? self.statusStyle.foregroundColor : customTheme?.grayTextColor ?? theme.colors.grayText, font: self.statusStyle.font)
-            sAttr.addAttribute(.selectedColor, value: customTheme?.underSelectedColor ?? theme.colors.underSelectedColor, range: sAttr.range)
+            sAttr.addAttribute(.selectedColor, value: customTheme?.underSelectedColor ?? theme.colors.listSelectionGrayText, range: sAttr.range)
             statusAttr = sAttr.copy() as? NSAttributedString
         }
         
@@ -615,7 +615,7 @@ open class ShortPeerRowItem: GeneralRowItem {
     }
 
     open var ctxMonoforumMessages: TextViewLayout? {
-        if isSelected {
+        if isSelected && !theme.colors.hasSubtleListSelection {
             return monoforumMessagesSelected
         }
         return monoforumMessages
@@ -636,10 +636,30 @@ open class ShortPeerRowItem: GeneralRowItem {
     }
 
     open override var accessibilityLabel: String? {
-        guard let title = titleAttr?.string, !title.isEmpty else {
-            return peer.displayTitle
+        let title: String
+        if let value = titleAttr?.string, !value.isEmpty {
+            title = value
+        } else {
+            title = peer.displayTitle
+        }
+        if let trust = accessibilityTrustLabel {
+            return title + ", " + trust
         }
         return title
+    }
+
+    private var accessibilityTrustLabel: String? {
+        let peer = monoforumPeer ?? self.peer
+        if peer.isScam {
+            return strings().voiceOverCommonScam
+        }
+        if peer.isFake {
+            return strings().voiceOverCommonFake
+        }
+        if peer.isVerified || peer.verificationIconFileId != nil {
+            return strings().voiceOverCommonVerified
+        }
+        return nil
     }
 
     open override var accessibilityValue: String? {
@@ -721,7 +741,7 @@ open class ShortPeerRowItem: GeneralRowItem {
             }))
         }
         if badgeAction != nil, let label = accessibilityContextLabelText {
-            actions.append(NSAccessibilityCustomAction(name: label, handler: { [weak self] in
+            actions.append(NSAccessibilityCustomAction(name: strings().voiceOverShortPeerTagAction(label), handler: { [weak self] in
                 return (self?.view as? ShortPeerRowView)?.accessibilityPressContextLabel() ?? false
             }))
         }

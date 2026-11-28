@@ -104,11 +104,11 @@ class LocationPlaceSuggestionRowItem: GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return textLayout.attributedString.string.components(separatedBy: "\n").first
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString).components(separatedBy: "\n").first
     }
 
     override var accessibilityValue: String? {
-        let lines = textLayout.attributedString.string.components(separatedBy: "\n")
+        let lines = TGUIKitAccessibility.spokenText(textLayout.attributedString).components(separatedBy: "\n")
         return lines.count > 1 ? lines.dropFirst().joined(separator: ", ") : nil
     }
 
@@ -188,7 +188,7 @@ private final class LocationPlaceSuggestionRowView : TableRowView {
         imageView.center()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

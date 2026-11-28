@@ -27,7 +27,7 @@ final class EditVideoSliderView: View {
         super.init(frame: frameRect)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -122,7 +122,7 @@ final class EditVideoToolRowView: View {
         addSubview(slider)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -189,8 +189,11 @@ private final class EditVideoTintSectionView: View {
             swatch.layer?.borderWidth = 2
             if let color = color {
                 swatch.backgroundColor = EditVideoToolsView.color(color)
+                swatch.setAccessibilityLabel(localizedString(EditVideoToolsView.color(color).accessibilityHueKey))
+                swatch.setAccessibilityValue("#" + String(format: "%06X", color))
             } else {
                 swatch.backgroundColor = .clear
+                swatch.setAccessibilityLabel(strings().editVideoToolsControllerOriginal)
             }
             swatch.scaleOnClick = true
             swatch.set(handler: { [weak self] _ in
@@ -213,7 +216,7 @@ private final class EditVideoTintSectionView: View {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -283,6 +286,7 @@ final class EditVideoToolsView: View {
         preview.contentGravity = .resizeAspect
         preview.isAccessibilityDecorative = true
         addSubview(preview)
+        previewControl.setAccessibilityLabel(strings().editVideoToolsControllerOriginal)
         addSubview(previewControl)
         previewControl.setAccessibilityLabel(strings().editVideoToolsControllerShowOriginal)
 
@@ -320,7 +324,7 @@ final class EditVideoToolsView: View {
         })
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

@@ -47,8 +47,19 @@ public final class InteractiveTextView : Control {
         layer?.masksToBounds = false
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    public override var accessibilityDefaultLabel: String? {
+        guard let attributed = textView.textLayout?.attributedString else {
+            return nil
+        }
+        let text = TGUIKitAccessibility.spokenText(attributed)
+        guard !text.isEmpty else {
+            return nil
+        }
+        return text
     }
 
     public func set(text: TextViewLayout?, context: (any AccountContextProtocol)?, insetEmoji: CGFloat = 0, decreaseAvatar: CGFloat = 0, emojiOffset: NSPoint = .init()) {

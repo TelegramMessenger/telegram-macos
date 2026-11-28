@@ -5,11 +5,20 @@ import LocalAnimations
 public final class ActionButton : Control {
     fileprivate let imageView: ImageView = ImageView()
     fileprivate let textView: TextView = TextView()
+    private let visualView = View()
     private var glassView: LiquidGlassView?
+    private var usesProfileCircle = false
+
+    public static let profileCircleSize: CGFloat = 54
+    private static let profileLabelHeight: CGFloat = 18
+    public static let profileHeight: CGFloat = profileCircleSize + 6 + profileLabelHeight
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        addSubview(imageView)
+        visualView.isEventLess = true
+        visualView.layer?.masksToBounds = false
+        addSubview(visualView)
+        visualView.addSubview(imageView)
         addSubview(textView)
 
         self.imageView.animates = true
@@ -35,13 +44,19 @@ public final class ActionButton : Control {
         }, for: .Hover)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    public func updateAndLayout(item: ActionItem, bgColor: NSColor, useGlass: Bool) {
+    public func updateAndLayout(item: ActionItem, bgColor: NSColor, useGlass: Bool, profileInk: NSColor? = nil, profileColumnWidth: CGFloat = 74, profileTint: NSColor? = nil) {
         self.setAccessibilityLabel(item.text)
-        if useGlass {
+        self.usesProfileCircle = profileInk != nil
+        if let profileInk {
+            self.imageView.image = item.image.highlight(color: profileInk)
+            let layout = TextViewLayout(.initialize(string: item.text.lowercased(), color: profileInk, font: .normal(.text)), maximumNumberOfLines: 1, alignment: .center)
+            layout.measure(width: profileColumnWidth)
+            self.textView.update(layout)
+        } else if useGlass {
             let foreground: NSColor = bgColor.lightness > 0.8 ? NSColor.black : NSColor.white
             self.imageView.image = item.image.highlight(color: foreground)
             let layout = TextViewLayout(.initialize(string: item.text, color: foreground, font: .normal(.text)), alignment: .center)
@@ -53,19 +68,26 @@ public final class ActionButton : Control {
         }
         self.imageView.sizeToFit()
 
-        if useGlass {
+        if useGlass || usesProfileCircle {
             let glass: LiquidGlassView
             if let existing = self.glassView {
                 glass = existing
             } else {
-                glass = LiquidGlassView(frame: bounds, cornerRadius: 20, hasShadow: true, hasBorder: true, forceAppearance: .forceLight)
+                glass = LiquidGlassView(frame: bounds, cornerRadius: 20, hasShadow: true, hasBorder: true, forceAppearance: usesProfileCircle ? nil : .forceLight)
+                glass.isEventLess = true
                 self.glassView = glass
-                addSubview(glass, positioned: .below, relativeTo: imageView)
+                visualView.addSubview(glass, positioned: .below, relativeTo: imageView)
             }
-            glass.customTint = bgColor
+            glass.cornerRadius = usesProfileCircle ? Self.profileCircleSize / 2 : 20
+            glass.customTint = usesProfileCircle ? profileTint : bgColor
             self.backgroundColor = .clear
             self.layer?.cornerRadius = 0
             self.layer?.masksToBounds = false
+            let transformView = usesProfileCircle ? visualView : nil
+            if self.stretchTransformView !== transformView {
+                self.stretchReferenceView = nil
+                self.stretchTransformView = transformView
+            }
             self.stretchReferenceView = glass
         } else {
             if let glass = self.glassView {
@@ -73,6 +95,7 @@ public final class ActionButton : Control {
                 self.glassView = nil
             }
             self.stretchReferenceView = nil
+            self.stretchTransformView = nil
             self.backgroundColor = bgColor
             self.layer?.cornerRadius = 20
         }
@@ -107,10 +130,18 @@ public final class ActionButton : Control {
 
     public override func layout() {
         super.layout()
-        glassView?.frame = bounds
-        glassView?.updateLayout(size: bounds.size, transition: .immediate)
-        imageView.centerX(y: 5)
-        textView.centerX(y: frame.height - textView.frame.height - 11)
+        if usesProfileCircle {
+            let diameter = Self.profileCircleSize
+            visualView.frame = CGRect(x: floor((bounds.width - diameter) / 2), y: 0, width: diameter, height: diameter)
+            imageView.centerX(y: floor((diameter - imageView.frame.height) / 2))
+            textView.centerX(y: floor(diameter + 6 + (Self.profileLabelHeight - textView.frame.height) / 2))
+        } else {
+            visualView.frame = bounds
+            imageView.centerX(y: 5)
+            textView.centerX(y: frame.height - textView.frame.height - 11)
+        }
+        glassView?.frame = visualView.bounds
+        glassView?.updateLayout(size: visualView.bounds.size, transition: .immediate)
     }
 }
 

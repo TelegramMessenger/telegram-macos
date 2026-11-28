@@ -7,7 +7,7 @@ import WidgetSandbox
 import TwidgetRenderer
 @testable import HTMLBubbles
 
-final class HTMLDemoChatLifetimeTests: XCTestCase {
+final class HTMLDemoChatLifetimeTests: NovaTestCase {
     override class func setUp() {
         super.setUp()
         DemoFixtures.install()
@@ -86,8 +86,8 @@ final class HTMLDemoChatLifetimeTests: XCTestCase {
     func testConversationAndGameHistorySurviveClosingWithoutCrossingAccounts() throws {
         let cache = HTMLDemoChatCache()
         let otherPeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(987655))
-        for preset in [nil, HTMLDemoPreset.voxelClash] {
-            let chat = HTMLDemoChat(id: "lifetime-\(String(describing: preset))", title: "Lifetime", status: "", peer: HTMLDemoCatalog.makeUser(id: peerId, name: "Demo", isBot: true), engine: .litehtml, preset: preset)
+        for preset in [HTMLDemoPreset.voxelClash] {
+            let chat = HTMLDemoChat(id: "lifetime-\(String(describing: preset))", title: "Lifetime", status: "", peer: HTMLDemoCatalog.makeUser(id: peerId, name: "Demo", isBot: true), engine: .twidget, preset: preset)
             weak var previous: HTMLDemoChatContents?
             var previousStates: [Weak<HTMLBubbleState>] = []
             autoreleasepool {

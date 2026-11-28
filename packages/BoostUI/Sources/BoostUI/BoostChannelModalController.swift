@@ -438,7 +438,7 @@ private final class BoostRowItemView : TableRowView {
             scaleOnClick = true
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -539,7 +539,7 @@ private final class BoostRowItemView : TableRowView {
             self.updateLayout(size: self.frame.size, transition: .immediate)
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -573,7 +573,7 @@ private final class BoostRowItemView : TableRowView {
         return .clear
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -734,7 +734,7 @@ private final class AcceptRowView : TableRowView {
             }
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -793,7 +793,7 @@ private final class AcceptRowView : TableRowView {
         button.scaleOnClick = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -867,9 +867,11 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             sectionId += 1
                     
             entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: InputDataIdentifier("link"), equatable: InputDataEquatable(state.link(arguments.context)), comparable: nil, item: { initialSize, stableId in
-                return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: .singleItem, text: state.link(arguments.context), font: .normal(.text), insets: NSEdgeInsets(left: 20, right: 20), rightAction: .init(image: arguments.presentation.icons.fast_copy_link, action: { _ in
+                let linkText = String(decoding: (state.link(arguments.context)).utf16.prefix(16_384), as: UTF16.self)
+                let linkLayout = TextViewLayout(NSAttributedString(string: linkText, attributes: [.font: NSFont.normal(.text), .foregroundColor: arguments.presentation.colors.text]), maximumNumberOfLines: 0, alwaysStaticItems: false)
+                return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: .singleItem, text: "", font: .normal(.text), insets: NSEdgeInsets(left: 20, right: 20), rightAction: .init(image: arguments.presentation.icons.fast_copy_link, action: { _ in
                     arguments.copyLink(state.link(arguments.context))
-                }, accessibilityLabel: strings().voiceOverCommonCopy), customTheme: .initialize(arguments.presentation))
+                }, accessibilityLabel: strings().voiceOverCommonCopy), customTheme: .initialize(arguments.presentation), textLayout: linkLayout)
             }))
             index += 1
             

@@ -109,7 +109,7 @@ private class BundleManager {
                                                 attributes: .concurrent)
 
     private func registerCGFont(mathFont: MathFont) throws {
-        guard let resourceBundleURL = Bundle.module.path(forResource: mathFont.rawValue, ofType: "otf") else {
+        guard let resourceBundleURL = MTFont.fontBundle.path(forResource: mathFont.rawValue, ofType: "otf") else {
             throw FontError.fontPathNotFound
         }
         guard let fontData = NSData(contentsOfFile: resourceBundleURL), let dataProvider = CGDataProvider(data: fontData) else {
@@ -135,7 +135,7 @@ private class BundleManager {
     }
     
     private func registerMathTable(mathFont: MathFont) throws {
-        guard let mathTablePlist = Bundle.module.url(forResource: mathFont.rawValue, withExtension:"plist") else {
+        guard let mathTablePlist = MTFont.fontBundle.url(forResource: mathFont.rawValue, withExtension:"plist") else {
             throw FontError.fontPathNotFound
         }
         guard let rawMathTable = NSDictionary(contentsOf: mathTablePlist),

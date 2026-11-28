@@ -11,14 +11,16 @@ public class PeerMediaDateItem: TableStickItem {
 
     private let _stableId: AnyHashable
     fileprivate let messageIndex: MessageIndex
-    fileprivate let textLayout: TextViewLayout
-    fileprivate let pinnedMonthLayout: TextViewLayout
-    fileprivate let pinnedYearLayout: TextViewLayout
+    fileprivate var textLayout: TextViewLayout
+    fileprivate var pinnedMonthLayout: TextViewLayout
+    fileprivate var pinnedYearLayout: TextViewLayout
+    fileprivate var customTheme: GeneralRowItem.Theme?
     private let isStickPlaceholder: Bool
     public let viewType: GeneralViewType
     public let inset: NSEdgeInsets
 
-    public init(_ initialSize: NSSize, index: MessageIndex, stableId: AnyHashable, inset: NSEdgeInsets = NSEdgeInsets(left: 0, right: 0)) {
+    public init(_ initialSize: NSSize, index: MessageIndex, stableId: AnyHashable, inset: NSEdgeInsets = NSEdgeInsets(left: 0, right: 0), customTheme: GeneralRowItem.Theme? = nil) {
+        self.customTheme = customTheme
         self.messageIndex = index
         self._stableId = stableId
         self.viewType = .modern(position: .single, insets: NSEdgeInsetsMake(3, 0, 3, 0))
@@ -37,18 +39,20 @@ public class PeerMediaDateItem: TableStickItem {
         
         let text = DateSelectorUtil.mediaDate.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
 
-        textLayout = TextViewLayout(.initialize(string: text.uppercased(), color: theme.colors.listGrayText, font: .normal(.short)))
+        textLayout = TextViewLayout(.initialize(string: text.uppercased(), color: customTheme?.grayTextColor ?? theme.colors.listGrayText, font: .normal(.short)))
         let yearSeparator = text.range(of: " ", options: .backwards)
         let month = yearSeparator.map { String(text[..<$0.lowerBound]) } ?? text
         let year = yearSeparator.map { String(text[$0.upperBound...]) } ?? ""
-        pinnedMonthLayout = TextViewLayout(.initialize(string: month, color: theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1)
-        pinnedYearLayout = TextViewLayout(.initialize(string: year, color: theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1)
+        let pinnedTextColor = customTheme?.textColor ?? theme.colors.text
+        pinnedMonthLayout = TextViewLayout(.initialize(string: month, color: pinnedTextColor, font: .medium(.text)), maximumNumberOfLines: 1)
+        pinnedYearLayout = TextViewLayout(.initialize(string: year, color: pinnedTextColor, font: .medium(.text)), maximumNumberOfLines: 1)
         isStickPlaceholder = false
         super.init(initialSize)
         _ = makeSize(initialSize.width, oldWidth: 0)
     }
 
     public required init(_ initialSize: NSSize) {
+        self.customTheme = nil
         self._stableId = AnyHashable(0)
         self.messageIndex = MessageIndex.absoluteLowerBound()
         self.textLayout = TextViewLayout(.initialize(string: ""))
@@ -60,6 +64,15 @@ public class PeerMediaDateItem: TableStickItem {
         super.init(initialSize)
     }
 
+
+    public func setProfileTheme(_ profileTheme: GeneralRowItem.Theme?) {
+        guard customTheme != profileTheme else { return }
+        let appearance = PeerMediaDateItem(size, index: messageIndex, stableId: stableId, inset: inset, customTheme: profileTheme)
+        customTheme = profileTheme
+        textLayout = appearance.textLayout
+        pinnedMonthLayout = appearance.pinnedMonthLayout
+        pinnedYearLayout = appearance.pinnedYearLayout
+    }
 
     public override func makeSize(_ width: CGFloat, oldWidth: CGFloat) -> Bool {
         let success = super.makeSize(width, oldWidth: oldWidth)
@@ -105,6 +118,9 @@ fileprivate class PeerMediaDateView : TableStickView {
        }
 
        override var backdorColor: NSColor {
+           if (item as? PeerMediaDateItem)?.customTheme != nil {
+               return .clear
+           }
            return theme.colors.listBackground.withAlphaComponent(0.8)
        }
        
@@ -114,6 +130,10 @@ fileprivate class PeerMediaDateView : TableStickView {
            }
            self.backgroundColor = item.viewType.rowBackground
            self.containerView.backgroundColor = backdorColor
+           if textView.textLayout !== item.textLayout {
+               textView.update(item.textLayout)
+               needsLayout = true
+           }
        }
        
        override func layout() {
@@ -140,7 +160,7 @@ fileprivate class PeerMediaDateView : TableStickView {
            needsLayout = true
        }
        
-       required init?(coder: NSCoder) {
+       required convenience init?(coder: NSCoder) {
            fatalError("init(coder:) has not been implemented")
        }
 }
@@ -162,6 +182,7 @@ fileprivate final class PeerMediaDatePinnedView : TableStickView {
     private var yearView = PeerMediaDatePinnedView.makeTextView()
     private var outgoingViews: [TextView] = []
     private var appliedTheme: PresentationTheme?
+    private weak var displayedItem: PeerMediaDateItem?
     private var hideDeadline: CFTimeInterval = 0
     private var hideTimer: SwiftSignalKit.Timer?
 
@@ -178,7 +199,7 @@ fileprivate final class PeerMediaDatePinnedView : TableStickView {
         clipView.addSubview(yearView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -203,6 +224,17 @@ fileprivate final class PeerMediaDatePinnedView : TableStickView {
         if appliedTheme !== theme {
             appliedTheme = theme
             glassView.updateLocalizationAndTheme(theme: theme)
+        }
+        let date = item as? PeerMediaDateItem
+        glassView.customTint = date?.customTheme?.backgroundColor.withAlphaComponent(0.88)
+        if let date, displayedItem === date, monthView.textLayout !== date.pinnedMonthLayout {
+            for view in outgoingViews {
+                view.removeFromSuperview()
+            }
+            outgoingViews.removeAll()
+            monthView.update(date.pinnedMonthLayout)
+            yearView.update(date.pinnedYearLayout)
+            needsLayout = true
         }
     }
 
@@ -247,6 +279,7 @@ fileprivate final class PeerMediaDatePinnedView : TableStickView {
         }
         outgoingViews.removeAll()
 
+        displayedItem = item
         let monthChanged = previous?.pinnedMonthLayout.attributedString.string != item.pinnedMonthLayout.attributedString.string
         let yearChanged = previous?.pinnedYearLayout.attributedString.string != item.pinnedYearLayout.attributedString.string
         guard let previous = previous, !previous.pinnedMonthLayout.attributedString.string.isEmpty, monthChanged || yearChanged, pillView.layer?.opacity != 0 else {

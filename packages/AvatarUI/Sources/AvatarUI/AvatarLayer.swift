@@ -163,6 +163,8 @@ final class AvatarImageRenderer {
         }
     }
 
+    private var contentFilter = theme.contentFilter
+
     func setState(account: Account, state: AvatarNodeState) {
         self.account = account
         if case let .PeerAvatar(peer, _, _, _, _, _, _, _) = state {
@@ -170,7 +172,8 @@ final class AvatarImageRenderer {
         } else {
             setCommunityStack(false)
         }
-        if state != self.state {
+        if state != self.state || contentFilter != theme.contentFilter {
+            contentFilter = theme.contentFilter
             contentScale = 0
             self.state = state
             self.updateBacking()
@@ -189,7 +192,8 @@ final class AvatarImageRenderer {
             state = .Empty
             setCommunityStack(false)
         }
-        if self.state != state || self.imageContents == nil {
+        if self.state != state || self.imageContents == nil || contentFilter != theme.contentFilter {
+            contentFilter = theme.contentFilter
             self.state = state
             contentScale = 0
             self.updateBacking()
@@ -251,7 +255,7 @@ final class AvatarImageRenderer {
             self.state = .Empty
             setCommunityStack(false)
         }
-        self.disposable.set((signal |> deliverOnMainQueue).start(next: { [weak self] image, animated in
+        self.disposable.set((signal |> deliverOnImageDisplayQueue).start(next: { [weak self] image, animated in
             if let strongSelf = self {
                 strongSelf.imageContents = image
                 if animated {
@@ -335,7 +339,7 @@ open class AvatarControl: NSView, AvatarImageRenderHost {
     }
 
 
-    public required init?(coder aDecoder: NSCoder) {
+    public required convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -411,6 +415,64 @@ open class AvatarControl: NSView, AvatarImageRenderHost {
 
     open func removeAllHandlers() ->Void {
         handlers.removeAll()
+    }
+
+    private var explicitAccessibilityLabel: String?
+    private var accessibilityPressEvent: NSEvent?
+
+    public var interactionEvent: NSEvent? {
+        return accessibilityPressEvent ?? NSApp.currentEvent
+    }
+
+    open override func setAccessibilityLabel(_ accessibilityLabel: String?) {
+        explicitAccessibilityLabel = accessibilityLabel
+    }
+
+    open override func accessibilityLabel() -> String? {
+        return explicitAccessibilityLabel
+    }
+
+    private var hasPressHandlers: Bool {
+        return handlers.contains(where: { $0.0 == .Click || $0.0 == .SingleClick || $0.0 == .Down || $0.0 == .Up })
+    }
+
+    open override func isAccessibilityElement() -> Bool {
+        guard TGUIKitAccessibility.isEnabled, let label = explicitAccessibilityLabel, !label.isEmpty else {
+            return false
+        }
+        return !isHidden && alphaValue > 0
+    }
+
+    open override func accessibilityRole() -> NSAccessibility.Role? {
+        guard isAccessibilityElement() else {
+            return super.accessibilityRole()
+        }
+        return hasPressHandlers && userInteractionEnabled ? .button : .image
+    }
+
+    open override func accessibilityChildren() -> [Any]? {
+        return isAccessibilityElement() ? [] : super.accessibilityChildren()
+    }
+
+    open override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if selector == #selector(NSAccessibilityProtocol.accessibilityPerformPress) {
+            return isAccessibilityElement() && hasPressHandlers && userInteractionEnabled
+        }
+        return super.isAccessibilitySelectorAllowed(selector)
+    }
+
+    open override func accessibilityPerformPress() -> Bool {
+        guard userInteractionEnabled, hasPressHandlers, let window = window else {
+            return false
+        }
+        let point = convert(NSMakePoint(bounds.midX, bounds.midY), to: nil)
+        accessibilityPressEvent = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        defer { accessibilityPressEvent = nil }
+        send(event: .Down)
+        send(event: .Up)
+        send(event: .SingleClick)
+        send(event: .Click)
+        return true
     }
 
     open func send(event:ControlEvent) -> Void {
@@ -498,11 +560,11 @@ public final class AvatarImageLayer: SimpleLayer, AvatarImageRenderHost {
     }
 
     public override init(layer: Any) {
-        self.font = (layer as? AvatarImageLayer)?.font ?? .systemFont(ofSize: 13)
+        self.font = (layer as? AvatarImageLayer)?.font ?? .normal(13)
         super.init(layer: layer)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

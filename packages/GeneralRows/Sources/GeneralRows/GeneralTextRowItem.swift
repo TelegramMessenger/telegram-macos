@@ -52,6 +52,9 @@ open class GeneralTextRowItem: GeneralRowItem {
     fileprivate let textColor: NSColor
     fileprivate var layout:TextViewLayout
     private let text:NSAttributedString
+    public var plainText: String {
+        return text.string
+    }
     private let alignment:NSTextAlignment
     fileprivate let centerViewAlignment: Bool
     fileprivate let additionLoading: Bool
@@ -90,7 +93,7 @@ open class GeneralTextRowItem: GeneralRowItem {
         }
     }
     
-    public init(_ initialSize: NSSize, stableId: AnyHashable = arc4random(), height: CGFloat = 0, text: GeneralRowTextType, detectBold: Bool = true, textColor: NSColor = theme.colors.listGrayText, linkColor: NSColor = theme.colors.link, alignment:NSTextAlignment = .left, drawCustomSeparator:Bool = false, border:BorderType = [], inset:NSEdgeInsets = NSEdgeInsets(left: 20, right: 20, top:4, bottom:2), action: @escaping ()->Void = {}, centerViewAlignment: Bool = false, additionLoading: Bool = false, isTextSelectable: Bool = false, viewType: GeneralViewType = .legacy, rightItem: InputDataGeneralTextRightData = InputDataGeneralTextRightData(isLoading: false, text: nil), fontSize: CGFloat? = nil, contextMenu: (()->[ContextMenuItem])? = nil, clickable: Bool = false, clickableCornerRadius: CGFloat = .cornerRadius, context: (any AccountContextProtocol)? = nil, linkExecutor: TextViewInteractions = GeneralRowsHooks.shared.linkExecutor()) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable = arc4random(), height: CGFloat = 0, text: GeneralRowTextType, detectBold: Bool = true, textColor: NSColor = theme.colors.listGrayText, linkColor: NSColor = theme.colors.link, alignment:NSTextAlignment = .left, drawCustomSeparator:Bool = false, border:BorderType = [], inset:NSEdgeInsets = NSEdgeInsets(left: 20, right: 20, top:4, bottom:2), action: @escaping ()->Void = {}, centerViewAlignment: Bool = false, additionLoading: Bool = false, isTextSelectable: Bool = false, viewType: GeneralViewType = .legacy, rightItem: InputDataGeneralTextRightData = InputDataGeneralTextRightData(isLoading: false, text: nil), fontSize: CGFloat? = nil, contextMenu: (()->[ContextMenuItem])? = nil, clickable: Bool = false, clickableCornerRadius: CGFloat = .cornerRadius, context: (any AccountContextProtocol)? = nil, linkExecutor: TextViewInteractions = GeneralRowsHooks.shared.linkExecutor(), customTheme: GeneralRowItem.Theme? = nil) {
 
         let attributedText: NSMutableAttributedString
         self.textColor = textColor
@@ -123,10 +126,10 @@ open class GeneralTextRowItem: GeneralRowItem {
         self.centerViewAlignment = centerViewAlignment
         layout = TextViewLayout(attributedText, truncationType: .end, alignment: alignment)
         layout.interactions = linkExecutor
-        super.init(initialSize, height: height, stableId: stableId, type: .none, viewType: viewType, action: action, drawCustomSeparator: drawCustomSeparator, border: border, inset: inset)
+        super.init(initialSize, height: height, stableId: stableId, type: .none, viewType: viewType, action: action, drawCustomSeparator: drawCustomSeparator, border: border, inset: inset, customTheme: customTheme)
     }
     
-    public init(_ initialSize: NSSize, stableId: AnyHashable = arc4random(), height: CGFloat = 0, text:String, detectBold: Bool = true, textColor: NSColor = theme.colors.listGrayText, alignment:NSTextAlignment = .left, drawCustomSeparator:Bool = false, border:BorderType = [], inset:NSEdgeInsets = NSEdgeInsets(left: 20, right: 20), action: @escaping ()->Void = {}, centerViewAlignment: Bool = false, additionLoading: Bool = false, fontSize: CGFloat = 11.5, isTextSelectable: Bool = false, viewType: GeneralViewType = .legacy, rightItem: InputDataGeneralTextRightData = InputDataGeneralTextRightData(isLoading: false, text: nil), contextMenu: (()->[ContextMenuItem])? = nil, clickable: Bool = false, clickableCornerRadius: CGFloat = .cornerRadius, context: (any AccountContextProtocol)? = nil, linkExecutor: TextViewInteractions = GeneralRowsHooks.shared.linkExecutor()) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable = arc4random(), height: CGFloat = 0, text:String, detectBold: Bool = true, textColor: NSColor = theme.colors.listGrayText, alignment:NSTextAlignment = .left, drawCustomSeparator:Bool = false, border:BorderType = [], inset:NSEdgeInsets = NSEdgeInsets(left: 20, right: 20), action: @escaping ()->Void = {}, centerViewAlignment: Bool = false, additionLoading: Bool = false, fontSize: CGFloat = 11.5, isTextSelectable: Bool = false, viewType: GeneralViewType = .legacy, rightItem: InputDataGeneralTextRightData = InputDataGeneralTextRightData(isLoading: false, text: nil), contextMenu: (()->[ContextMenuItem])? = nil, clickable: Bool = false, clickableCornerRadius: CGFloat = .cornerRadius, context: (any AccountContextProtocol)? = nil, linkExecutor: TextViewInteractions = GeneralRowsHooks.shared.linkExecutor(), customTheme: GeneralRowItem.Theme? = nil) {
         let attr = NSAttributedString.initialize(string: text, color: textColor, font: .normal(fontSize)).mutableCopy() as! NSMutableAttributedString
         if detectBold {
             attr.detectBoldColorInString(with: .medium(fontSize))
@@ -144,7 +147,7 @@ open class GeneralTextRowItem: GeneralRowItem {
         layout = TextViewLayout(self.text, truncationType: .end, alignment: alignment)
         layout.interactions = linkExecutor
         self.rightItem = rightItem
-        super.init(initialSize, height: height, stableId: stableId, type: .none, viewType: viewType, action: action, drawCustomSeparator: drawCustomSeparator, border: border, inset: inset)
+        super.init(initialSize, height: height, stableId: stableId, type: .none, viewType: viewType, action: action, drawCustomSeparator: drawCustomSeparator, border: border, inset: inset, customTheme: customTheme)
     }
     
     
@@ -184,8 +187,37 @@ open class GeneralTextRowItem: GeneralRowItem {
     }
 
     open override var accessibilityLabel: String? {
-        let string = layout.attributedString.string
+        let string = TGUIKitAccessibility.spokenText(layout.attributedString)
         return string.isEmpty ? nil : string
+    }
+
+    private var onlyLink: Any? {
+        guard !clickable, rightItem.action == nil, rightItem.contextMenu == nil, rightItem.text?.string.isEmpty ?? true else {
+            return nil
+        }
+        let attributed = layout.attributedString
+        let text = attributed.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            return nil
+        }
+        var links: [(Any, String)] = []
+        attributed.enumerateAttribute(.link, in: attributed.range, options: []) { value, range, _ in
+            if let value {
+                links.append((value, attributed.attributedSubstring(from: range).string))
+            }
+        }
+        guard links.count == 1, let link = links.first, link.1.trimmingCharacters(in: .whitespacesAndNewlines) == text else {
+            return nil
+        }
+        return link.0
+    }
+
+    open override func accessibilityPerformPress() -> Bool {
+        guard let link = onlyLink else {
+            return super.accessibilityPerformPress()
+        }
+        layout.interactions.processURL(link)
+        return true
     }
 
     open override var accessibilityValue: String? {
@@ -196,10 +228,16 @@ open class GeneralTextRowItem: GeneralRowItem {
     }
 
     open override var accessibilityRole: NSAccessibility.Role? {
+        if onlyLink != nil {
+            return .link
+        }
         return accessibilityIncludesChildren ? nil : .staticText
     }
 
     open override var accessibilityIncludesChildren: Bool {
+        if onlyLink != nil {
+            return false
+        }
         if clickable || rightItem.action != nil || rightItem.contextMenu != nil {
             return true
         }
@@ -256,7 +294,7 @@ open class GeneralTextRowView : GeneralRowView {
         return theme.colors.background
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -347,7 +385,7 @@ open class GeneralTextRowView : GeneralRowView {
                     }, for: .Click)
                 } else if let contextMenuItems = item.rightItem.contextMenu?() {
                     rightTextView.setSingle(handler: { control in
-                        if let event = NSApp.currentEvent {
+                        if let event = Control.currentInteractionEvent {
                             let menu = ContextMenu()
                             menu.items = contextMenuItems
                             AppMenu.show(menu: menu, event: event, for: control)
@@ -377,7 +415,7 @@ open class GeneralTextRowView : GeneralRowView {
             }
             current.set(background: item.customTheme?.backgroundColor ?? theme.colors.background, for: .Normal)
             current.layer?.cornerRadius = item.clickableCornerRadius
-            current.setAccessibilityLabel(item.layout.attributedString.string)
+            current.setAccessibilityLabel(TGUIKitAccessibility.spokenText(item.layout.attributedString))
             
             current.contextMenu = { [weak item] in
                 if let items = item?.contextMenu?() {
@@ -474,5 +512,25 @@ open class GeneralTextRowView : GeneralRowView {
                 textView.center()                
             }
         }
+    }
+}
+
+extension TableRowItem {
+    var accessibilityPrecedingHeader: String? {
+        guard let table, index > 0, index <= table.count else {
+            return nil
+        }
+        let previous = table.item(at: index - 1)
+        guard previous is GeneralTextRowItem, previous.accessibilityRole == .staticText else {
+            return nil
+        }
+        return previous.accessibilityLabel
+    }
+
+    public var accessibilitySectionTitle: String? {
+        guard let table, index > 0, index <= table.count, let previous = table.item(at: index - 1) as? GeneralTextRowItem, previous.viewType == .textTopItem, let title = previous.accessibilityLabel, !title.isEmpty else {
+            return nil
+        }
+        return title == title.uppercased() ? title.localizedCapitalized : title
     }
 }

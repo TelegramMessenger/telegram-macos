@@ -63,11 +63,11 @@ private final class HeaderItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return header.attributedString.string
+        return TGUIKitAccessibility.spokenText(header.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return info.attributedString.string
+        return TGUIKitAccessibility.spokenText(info.attributedString)
     }
     
     
@@ -100,7 +100,7 @@ private final class HeaderView: GeneralRowView {
             layer?.cornerRadius = 10
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -152,7 +152,7 @@ private final class HeaderView: GeneralRowView {
         return theme.colors.background
     }
     
-     public required init?(coder: NSCoder) {
+     public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

@@ -57,7 +57,7 @@ public func walletAmountGrouped(_ text: String) -> String {
 
 @available(macOS 10.15, *)
 private func walletAmountRoundedFont(_ size: CGFloat, monospacedDigits: Bool = true, alternateDollarSign: Bool = false) -> NSFont {
-    let base = NSFont.systemFont(ofSize: size, weight: .bold)
+    let base = NSFont.themed(size, weight: .bold)
     var descriptor = base.fontDescriptor
     if let rounded = descriptor.withDesign(.rounded) {
         descriptor = rounded
@@ -875,7 +875,7 @@ final class WalletAmountRowView: GeneralRowView, NSTextViewDelegate {
         #endif
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

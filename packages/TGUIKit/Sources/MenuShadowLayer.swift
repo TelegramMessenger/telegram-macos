@@ -3,24 +3,18 @@ import Cocoa
 public final class MenuShadowLayer: CALayer {
     private static let inset: CGFloat = 40
 
-    private let ambient = CALayer()
-    private let contact = CALayer()
+    private let shadow = CALayer()
     private let cutout = CAShapeLayer()
 
-    public override init() {
+    public init(radius: CGFloat, opacity: Float) {
         super.init()
-        ambient.shadowColor = NSColor.black.cgColor
-        ambient.shadowOpacity = 0.35
-        ambient.shadowRadius = 10
-        ambient.shadowOffset = CGSize(width: 0, height: -4)
-        contact.shadowColor = NSColor.black.cgColor
-        contact.shadowOpacity = 0.2
-        contact.shadowRadius = 2
-        contact.shadowOffset = .zero
+        shadow.shadowColor = NSColor.black.cgColor
+        shadow.shadowOpacity = opacity
+        shadow.shadowRadius = radius
+        shadow.shadowOffset = .zero
         cutout.fillRule = .evenOdd
         mask = cutout
-        addSublayer(ambient)
-        addSublayer(contact)
+        addSublayer(shadow)
     }
 
     public override init(layer: Any) {
@@ -41,11 +35,8 @@ public final class MenuShadowLayer: CALayer {
         path.addRect(self.bounds)
         path.addPath(shape, transform: CGAffineTransform(translationX: inset - bounds.minX, y: inset - bounds.minY))
         cutout.path = path
-        let inner = NSMakeRect(inset, inset, bounds.width, bounds.height)
-        for layer in [ambient, contact] {
-            layer.frame = inner
-            layer.shadowPath = shape.copy(using: [CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY)])
-        }
+        shadow.frame = NSMakeRect(inset, inset, bounds.width, bounds.height)
+        shadow.shadowPath = shape.copy(using: [CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY)])
         CATransaction.commit()
     }
 }

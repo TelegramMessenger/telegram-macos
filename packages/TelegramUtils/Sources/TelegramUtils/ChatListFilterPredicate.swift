@@ -175,15 +175,12 @@ public func chatListFilterPredicate(for filter: ChatListFilter?, communityCatego
     if !filter.excludeArchived {
         includeAdditionalPeerGroupIds.append(Namespaces.PeerGroup.archive)
     }
-    var messageTagSummary: ChatListMessageTagSummaryResultCalculation?
-    if filter.excludeRead || filter.excludeMuted {
-        messageTagSummary = ChatListMessageTagSummaryResultCalculation(addCount: ChatListMessageTagSummaryResultComponent(tag: .unseenPersonalMessage, namespace: Namespaces.Message.Cloud), subtractCount: ChatListMessageTagActionsSummaryResultComponent(type: PendingMessageActionType.consumeUnseenPersonalMessage, namespace: Namespaces.Message.Cloud))
-    }
+    let messageCounterKind: MessageCounterKind? = filter.excludeRead || filter.excludeMuted ? .mention : nil
 
-    return ChatListFilterPredicate(includePeerIds: includePeers, excludePeerIds: excludePeers, pinnedPeerIds: filter.includePeers.pinnedPeers, messageTagSummary: messageTagSummary, includeAdditionalPeerGroupIds: includeAdditionalPeerGroupIds, include: { peer, isMuted, isUnread, isContact, messageTagSummaryResult in
+    return ChatListFilterPredicate(includePeerIds: includePeers, excludePeerIds: excludePeers, pinnedPeerIds: filter.includePeers.pinnedPeers, messageCounterKind: messageCounterKind, includeAdditionalPeerGroupIds: includeAdditionalPeerGroupIds, include: { peer, isMuted, isUnread, isContact, messageCounterResult in
         if filter.excludeRead {
             var effectiveUnread = isUnread
-            if let messageTagSummaryResult = messageTagSummaryResult, messageTagSummaryResult {
+            if let messageCounterResult = messageCounterResult, messageCounterResult {
                 effectiveUnread = true
             }
             if !effectiveUnread {
@@ -192,7 +189,7 @@ public func chatListFilterPredicate(for filter: ChatListFilter?, communityCatego
         }
         if filter.excludeMuted {
             if isMuted {
-                if let messageTagSummaryResult = messageTagSummaryResult, messageTagSummaryResult {
+                if let messageCounterResult = messageCounterResult, messageCounterResult {
                 } else {
                     return false
                 }
@@ -259,7 +256,7 @@ public enum ChatListControllerLocation {
 }
 
 public struct ChatListViewUpdate {
-    public let list: EngineChatList
+    public var list: EngineChatList
     public let type: ViewUpdateType
     public let scroll: TableScrollState?
     public var removeNextAnimation: Bool
@@ -330,24 +327,7 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
     case let .forum(peerId):
         let viewKey: PostboxViewKey = .messageHistoryThreadIndex(
                    id: peerId,
-                   summaryComponents: ChatListEntrySummaryComponents(
-                       components: [
-                           ChatListEntryMessageTagSummaryKey(
-                               tag: .unseenPersonalMessage,
-                               actionType: PendingMessageActionType.consumeUnseenPersonalMessage
-                           ): ChatListEntrySummaryComponents.Component(
-                               tagSummary: ChatListEntryMessageTagSummaryComponent(namespace: Namespaces.Message.Cloud),
-                               actionsSummary: ChatListEntryPendingMessageActionsSummaryComponent(namespace: Namespaces.Message.Cloud)
-                           ),
-                           ChatListEntryMessageTagSummaryKey(
-                               tag: .unseenReaction,
-                               actionType: PendingMessageActionType.readReactionOrPollVote
-                           ): ChatListEntrySummaryComponents.Component(
-                               tagSummary: ChatListEntryMessageTagSummaryComponent(namespace: Namespaces.Message.Cloud),
-                               actionsSummary: ChatListEntryPendingMessageActionsSummaryComponent(namespace: Namespaces.Message.Cloud)
-                           )
-                       ]
-                   )
+                   summaryComponents: ChatListEntrySummaryComponents(counterKinds: [.mention, .reaction, .pollVote])
                )
         var isFirst = false
         return account.postbox.combinedView(keys: [viewKey])
@@ -384,29 +364,10 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
                 }
 
                 
-                if let info = item.tagSummaryInfo[ChatListEntryMessageTagSummaryKey(
-                    tag: .unseenPersonalMessage,
-                    actionType: PendingMessageActionType.consumeUnseenPersonalMessage
-                )] {
-                    hasUnseenMentions = (info.tagSummaryCount ?? 0) > (info.actionsSummaryCount ?? 0)
-                }
-                
-                var hasUnseenReactions = false
-                if let info = item.tagSummaryInfo[ChatListEntryMessageTagSummaryKey(
-                    tag: .unseenReaction,
-                    actionType: PendingMessageActionType.readReactionOrPollVote
-                )] {
-                    hasUnseenReactions = (info.tagSummaryCount ?? 0) != 0// > (info.actionsSummaryCount ?? 0)
-                }
-                
-                var hasUnseenVotes = false
-                if let info = item.tagSummaryInfo[ChatListEntryMessageTagSummaryKey(
-                    tag: .unseenPollVote,
-                    actionType: PendingMessageActionType.readReactionOrPollVote
-                )] {
-                    hasUnseenVotes = (info.tagSummaryCount ?? 0) != 0// > (info.actionsSummaryCount ?? 0)
-                }
-                
+                hasUnseenMentions = (item.messageCounters[.mention]?.count ?? 0) > 0
+                let hasUnseenReactions = (item.messageCounters[.reaction]?.count ?? 0) > 0
+                let hasUnseenVotes = (item.messageCounters[.pollVote]?.count ?? 0) > 0
+
                 let pinnedIndex: EngineChatList.Item.PinnedIndex
                 if let index = item.pinnedIndex {
                     pinnedIndex = .index(index)

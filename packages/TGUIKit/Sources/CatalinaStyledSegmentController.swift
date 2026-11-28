@@ -54,6 +54,26 @@ private final class CatalinaSegmentItemView : Control {
     }
     
     
+    override var accessibilityDefaultLabel: String? {
+        return item.title
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return isAccessibilityElement() ? .radioButton : super.accessibilityRole()
+    }
+
+    override func accessibilityValue() -> Any? {
+        return NSNumber(value: isSelected)
+    }
+
+    override func isAccessibilitySelected() -> Bool {
+        return isSelected
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        return []
+    }
+
     var theme: CatalinaSegmentTheme {
         didSet {
             update()
@@ -97,7 +117,7 @@ private final class CatalinaSegmentItemView : Control {
         isSelected = selected
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -113,15 +133,29 @@ private final class CatalinaSegmentItemView : Control {
         inactiveTextView.center()
         
     }
-    
-    override func draw(_ layer: CALayer, in ctx: CGContext) {
-        super.draw(layer, in: ctx)
-    }
 }
 
 private class CatalinaSegmentedControlView: View {
     private let button: Control = Control()
     private let itemsContainerView = View()
+
+    override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled && !itemsContainerView.subviews.isEmpty
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return .tabGroup
+    }
+
+    fileprivate var accessibilityName: String?
+
+    override func accessibilityLabel() -> String? {
+        return accessibilityName
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        return itemsContainerView.subviews.filter { $0 is CatalinaSegmentItemView }
+    }
 
     /// When true, every item is sized to its title's natural width plus
     /// `fitContentHorizontalPadding`, and items pack starting from the left
@@ -159,7 +193,7 @@ private class CatalinaSegmentedControlView: View {
         }
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -336,6 +370,11 @@ public class CatalinaStyledSegmentController: ViewController {
 
     public var intrinsicContentWidth: CGFloat {
         return genericView.intrinsicContentWidth
+    }
+
+    public var accessibilityName: String? {
+        get { return genericView.accessibilityName }
+        set { genericView.accessibilityName = newValue }
     }
     
     public override func viewDidLoad() {

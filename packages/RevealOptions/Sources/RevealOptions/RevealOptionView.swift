@@ -48,6 +48,7 @@ final class RevealOptionView: View {
         super.init(frame: .zero)
 
         self.titleView.isEventLess = true
+        self.titleView.isAccessibilityDecorative = true
         self.titleView.contentGravity = .resize
 
         self.layer?.allowsGroupOpacity = true
@@ -67,6 +68,7 @@ final class RevealOptionView: View {
         if case let .image(image) = option.icon {
             let imageView = ImageView()
             imageView.contentGravity = .resizeAspect
+            imageView.isAccessibilityDecorative = true
             imageView.image = image
             self.imageView = imageView
             self.iconContainer.addSubview(imageView)
@@ -85,7 +87,7 @@ final class RevealOptionView: View {
         self.updateTitleImage(scale: System.backingScale)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

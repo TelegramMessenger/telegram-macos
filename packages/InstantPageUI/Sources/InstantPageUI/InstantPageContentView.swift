@@ -36,6 +36,8 @@ public final class InstantPageContentView : View {
     public let inOverlayPanel: Bool
     
     private var previousVisibleBounds: CGRect?
+
+    private let accessibilityTree = InstantPageAccessibilityTree()
     
     public init(arguments: InstantPageItemArguments, items: [InstantPageItem], contentSize: CGSize, inOverlayPanel: Bool = false) {
         self.arguments = arguments
@@ -47,10 +49,25 @@ public final class InstantPageContentView : View {
         
         super.init()
         
+        self.accessibilityTree.container = self
+        self.accessibilityTree.openUrl = arguments.openUrl
+        self.accessibilityTree.effectiveFrame = { [weak self] item in
+            return self?.effectiveFrameForItem(item) ?? item.frame
+        }
+        self.accessibilityTree.isCollapsed = { [weak self] in
+            return (self?.superview as? InstantPageDetailsView)?.expanded == false
+        }
         self.updateLayout()
     }
+
+    public override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        return accessibilityTree.children(itemViews: subviews.filter { !($0 is InstantPageTileView) && !$0.isHidden })
+    }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -100,6 +117,7 @@ public final class InstantPageContentView : View {
         self.currentLayoutTiles = currentLayoutTiles
         self.currentLayoutItemsWithViews = currentLayoutItemsWithViews
         self.currentDetailsItems = currentDetailsItems
+        self.accessibilityTree.items = self.currentLayout.items
         self.distanceThresholdGroupCount = distanceThresholdGroupCount
     }
     

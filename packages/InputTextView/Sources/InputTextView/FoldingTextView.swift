@@ -371,12 +371,49 @@ public class FoldingTextLayout {
     }
     
     public final class StreamingState {
-        public var previousString: String = ""
-        var fromGlyphCount: Int = 0
-        var toGlyphCount: Int = 0
-        var currentGlyphCount: Int = 0
-        var startTime: CFTimeInterval = 0
-        var maxVisibleHeight: CGFloat = 0
+        private struct Values {
+            var previousString: String = ""
+            var fromGlyphCount: Int = 0
+            var toGlyphCount: Int = 0
+            var currentGlyphCount: Int = 0
+            var startTime: CFTimeInterval = 0
+            var maxVisibleHeight: CGFloat = 0
+        }
+
+        private let values = Atomic<Values>(value: Values())
+
+        private func update(_ f: (inout Values) -> Void) {
+            _ = values.modify { current in
+                var updated = current
+                f(&updated)
+                return updated
+            }
+        }
+
+        public var previousString: String {
+            get { return values.with { $0.previousString } }
+            set { update { $0.previousString = newValue } }
+        }
+        var fromGlyphCount: Int {
+            get { return values.with { $0.fromGlyphCount } }
+            set { update { $0.fromGlyphCount = newValue } }
+        }
+        var toGlyphCount: Int {
+            get { return values.with { $0.toGlyphCount } }
+            set { update { $0.toGlyphCount = newValue } }
+        }
+        var currentGlyphCount: Int {
+            get { return values.with { $0.currentGlyphCount } }
+            set { update { $0.currentGlyphCount = newValue } }
+        }
+        var startTime: CFTimeInterval {
+            get { return values.with { $0.startTime } }
+            set { update { $0.startTime = newValue } }
+        }
+        var maxVisibleHeight: CGFloat {
+            get { return values.with { $0.maxVisibleHeight } }
+            set { update { $0.maxVisibleHeight = newValue } }
+        }
     }
 
     public var blocks:[ViewLayout]
@@ -1012,7 +1049,7 @@ private final class WrapperView : View, FoldingBlockInteractionState {
         self.updateLayout(size: self.frame.size, transition: .immediate)
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1090,7 +1127,7 @@ public class FoldingTextView : View {
     
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

@@ -62,7 +62,7 @@ private final class UniqueGiftLabCell: View {
         addSubview(sticker)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

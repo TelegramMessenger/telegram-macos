@@ -10,6 +10,7 @@ import InAppSettings
 import RichTextEditorCore
 import RichTextEditorUI
 import TelegramMediaResources
+import TelegramMediaUtils
 import ChatHistoryModel
 import InputTextView
 import InstantPageUI
@@ -42,7 +43,12 @@ private final class InstantPageGalleryDelegate: InteractionContentViewProtocol {
     func applyTimebase(for stableId: AnyHashable, timebase: CMTimebase?) {}
 }
 
-private let instantPageStreamRevealCursors = Atomic<[AnyHashable: Int]>(value: [:])
+private struct RichDraftRevealProgress {
+    var cursor: Int = 0
+    var draftCursors: [InstantPageV2RevealCostMap.DraftSegmentKey: Int] = [:]
+}
+
+private let instantPageStreamRevealCursors = Atomic<[AnyHashable: RichDraftRevealProgress]>(value: [:])
 private var instantPageShowMoreExpandedMessageIds: Set<MessageId> = []
 private let instantPageShowMoreTopInset: CGFloat = 2.0
 
@@ -55,13 +61,14 @@ public final class ChatRichTextRowItem: ChatMessageItem {
     public var spoilersRevealed: Bool = false
 
     public let isStreaming: Bool
+    private let draftBlockGroups: [TypingDraftBlockGroup]
     private let hasTranslationState: Bool
     public private(set) var richCostMap: InstantPageV2RevealCostMap?
     private var isShowMoreExpanded: Bool = false
 
-    public var revealCursor: Int?
+    fileprivate var revealProgress: RichDraftRevealProgress?
 
-    private var richLayoutWidth: CGFloat?
+    fileprivate var richLayoutWidth: CGFloat?
 
     private var usesSeparateDateLine: Bool {
         guard !self.isStreaming, self.richAttribute != nil, self.isBubbled, self.hasBubble, self.rightSize.height > 0 else {
@@ -125,7 +132,9 @@ public final class ChatRichTextRowItem: ChatMessageItem {
             richAttribute = RichTextMessageAttribute(instantPage: translated, fullInstantPage: nil)
         }
         self.richAttribute = richAttribute
-        self.isStreaming = entry.message?.attributes.contains(where: { $0 is TypingDraftMessageAttribute }) ?? false
+        let typingDraft = entry.message?.attributes.first(where: { $0 is TypingDraftMessageAttribute }) as? TypingDraftMessageAttribute
+        self.isStreaming = typingDraft != nil
+        self.draftBlockGroups = self.hasTranslationState ? [] : typingDraft?.blockGroups ?? []
         super.init(initialSize, chatInteraction, context, entry, theme: theme)
         self.isShowMoreExpanded = richAttribute?.fullInstantPage != nil && self.message.map { instantPageShowMoreExpandedMessageIds.contains($0.id) } == true
     }
@@ -156,14 +165,11 @@ public final class ChatRichTextRowItem: ChatMessageItem {
         return offset
     }
 
-    public var resolvedRevealCursor: Int? {
-        if let cursor = self.revealCursor {
-            return cursor
+    fileprivate var resolvedRevealProgress: RichDraftRevealProgress? {
+        if let progress = self.revealProgress ?? instantPageStreamRevealCursors.with({ $0[self.stableId] }) {
+            return progress
         }
-        if let cursor = instantPageStreamRevealCursors.with({ $0[self.stableId] }) {
-            return cursor
-        }
-        return self.isStreaming ? 0 : nil
+        return self.isStreaming ? RichDraftRevealProgress() : nil
     }
 
     public var isRevealAnimationActive: Bool {
@@ -171,10 +177,10 @@ public final class ChatRichTextRowItem: ChatMessageItem {
     }
 
     fileprivate var revealedRichContentSize: CGSize {
-        guard self.isRevealAnimationActive, let cursor = self.resolvedRevealCursor, let costMap = self.richCostMap else {
+        guard self.isRevealAnimationActive, let progress = self.resolvedRevealProgress, let costMap = self.richCostMap else {
             return self.richLayout.contentSize
         }
-        let revealed = costMap.revealedContentSize(revealedCount: cursor, layout: self.richLayout)
+        let revealed = costMap.revealedContentSize(revealedCount: progress.cursor, layout: self.richLayout, draftCursors: progress.draftCursors)
         return CGSize(
             width: min(self.richLayout.contentSize.width, revealed.width),
             height: min(self.richLayout.contentSize.height, revealed.height)
@@ -201,8 +207,12 @@ public final class ChatRichTextRowItem: ChatMessageItem {
     fileprivate var revealedUnsupportedItems: [InstantPageV2UnsupportedItem] {
         let limit = self.revealedRichContentSize.height
         var result: [InstantPageV2UnsupportedItem] = []
-        for item in self.richLayout.items {
+        for (index, item) in self.richLayout.items.enumerated() {
             if case let .unsupported(unsupported) = item, unsupported.frame.maxY <= limit {
+                if let map = self.richCostMap, !map.draftSegments.isEmpty, let progress = self.resolvedRevealProgress,
+                   !map.isRevealed(itemIndex: index, revealedCount: progress.cursor, draftCursors: progress.draftCursors) {
+                    continue
+                }
                 result.append(unsupported)
             }
         }
@@ -282,7 +292,8 @@ public final class ChatRichTextRowItem: ChatMessageItem {
                 collageMosaic: collageMosaic,
                 mediaBleed: self.effectiveMediaBleed,
                 unsupportedStyle: ChatUnsupportedPapercutStyle.make(presentation: self.presentation, isBubbled: self.isBubbled && self.hasBubble, tornEdges: true),
-                buttonsEnabled: self.entry.additionalData.canHighlightLinks || !self.isIncoming
+                buttonsEnabled: self.entry.additionalData.canHighlightLinks || !self.isIncoming,
+                draftBlockGroups: self.draftBlockGroups
             )
             self.richLayout = layout
             self.hasFullBleedMedia = layout.items.contains { $0.frame.minX < -0.5 }
@@ -322,10 +333,10 @@ public final class ChatRichTextRowItem: ChatMessageItem {
         }
         let hidden = self.richLayout.contentSize.height - self.effectiveRichHeight
         let bottomInset: CGFloat
-        if let cursor = self.resolvedRevealCursor,
+        if let progress = self.resolvedRevealProgress,
            let costMap = self.richCostMap,
            let firstItem = self.richLayout.items.first,
-           costMap.revealedItemsMaxY(revealedCount: cursor, layout: self.richLayout) > firstItem.frame.maxY {
+           costMap.revealedItemsMaxY(revealedCount: progress.cursor, layout: self.richLayout, draftCursors: progress.draftCursors) > firstItem.frame.maxY {
             bottomInset = 6.0
         } else {
             bottomInset = 0.0
@@ -426,7 +437,7 @@ public final class ChatRichTextRowItem: ChatMessageItem {
         if isIncoming {
             // Hex, not `.white`: this reaches TLottie as the tint for a monochrome custom emoji in a
             // button label, and its component readers raise on a Generic Gray colour.
-            buttonPrimaryForeground = NSColor(rgb: 0xffffff)
+            buttonPrimaryForeground = palette.underSelectedColor
         } else if isDark && isBubbled {
             buttonPrimaryForeground = palette.blendedOutgoingColors
         } else {
@@ -479,6 +490,14 @@ public final class ChatRichTextRowItem: ChatMessageItem {
             checkboxForeground: buttonPrimaryForeground
         )
     }
+
+    /// Whether `media` embedded in the rich `message` may download without a tap. The shared
+    /// auto-download policy runs on a copy of the message carrying only that media, so it sees the
+    /// real chat (master switch, private/group/channel category) and this media's kind, size and
+    /// extension, exactly as for an ordinary message. A tap still downloads it when this is false.
+    static func isEmbeddedMediaDownloadable(_ media: Media, in message: Message, settings: AutomaticMediaDownloadSettings) -> Bool {
+        return settings.isDownloable(message.withUpdatedMedia([media]))
+    }
 }
 
 private final class ChatRichTextShowMoreControl: Control {
@@ -494,7 +513,7 @@ private final class ChatRichTextShowMoreControl: Control {
         self.set(cursor: .pointingHand, for: .Highlight)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -522,6 +541,7 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
     private let showMoreControl = ChatRichTextShowMoreControl(frame: .zero)
 
     private var revealController: TextRevealController?
+    private var draftRevealControllers: [InstantPageV2RevealCostMap.DraftSegmentKey: TextRevealController] = [:]
     private var revealLink: SharedDisplayLinkDriver.Link?
     private var lastRevealStableId: AnyHashable?
     private var lastBoundRichStableId: AnyHashable?
@@ -673,7 +693,7 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
         }, for: .Click)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -697,6 +717,7 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
         self.quoteDetailsExpansion = nil
         self.stopRevealLink()
         self.revealController = nil
+        self.draftRevealControllers.removeAll()
         if let stableId = self.lastRevealStableId {
             _ = instantPageStreamRevealCursors.modify { values in
                 var updated = values
@@ -785,7 +806,9 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
                 applyProxy: interaction.applyProxy,
                 confirm: confirm
             )
-            ChatHistoryLink.execute(inapp: link)
+            if let message = item.message {
+                interaction.processMessageLink(link, messageId: message.id)
+            }
         }
         // InstantPage button pills. `ReplyMarkupButtonAction` is deliberately reused as the page-button
         // action type so a tap can go through the same handlers bot buttons use; only 10 of its cases
@@ -801,7 +824,8 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
             case .disabled:
                 break
             case let .url(url):
-                ChatHistoryLink.execute(inapp: ChatHistoryLink.inApp(for: url.nsstring, context: context, openInfo: interaction.openInfo, hashtag: interaction.hashtag, command: interaction.sendPlainText, applyProxy: interaction.applyProxy, confirm: true))
+                let link = ChatHistoryLink.inApp(for: url.nsstring, context: context, openInfo: interaction.openInfo, hashtag: interaction.hashtag, command: interaction.sendPlainText, applyProxy: interaction.applyProxy, confirm: true)
+                interaction.processMessageLink(link, messageId: message.id)
             case let .copyText(payload):
                 copyToClipboard(payload)
                 showModalText(for: context.window, text: strings().shareLinkCopied)
@@ -877,7 +901,11 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
         }
 
         self.richView.context = interaction.interactionContext
-        self.richView.selectionColor = item.presentation.colors.selectText
+        if item.presentation.colors.parent.isMonochrome {
+            self.richView.selectionColor = item.presentation.chat.selectText(item.isIncoming, item.isBubbled)
+        } else {
+            self.richView.selectionColor = item.presentation.colors.selectText
+        }
         self.richView.bubbleSelectionSource = self
         self.richView.bubbleSelectionStableId = item.stableId
         // Match the media bleed so the anchor highlight can span the full bubble width.
@@ -889,6 +917,8 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
             let interaction = item.chatInteraction
             let parent = message.withUpdatedMedia([media])
             let presentation = ChatMediaPresentation.make(for: parent, account: context.account, renderType: .bubble, theme: item.presentation)
+            // Embedded media follows the recipient's auto-download settings like ordinary media.
+            let automaticDownload = ChatRichTextRowItem.isEmbeddedMediaDownloadable(media, in: message, settings: item.downloadSettings)
 
             if let map = media as? TelegramMediaMap {
                 let scale: CGFloat = 2.0
@@ -911,10 +941,10 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
                     isWebpage: true,
                     chatInteraction: interaction,
                     presentation: presentation,
-                    automaticDownload: true,
+                    automaticDownload: automaticDownload,
                     isIncoming: parent.isIncoming(context.account, true),
                     isFile: true,
-                    autoplayMedia: AutoplayMediaPreferences.defaultSettings,
+                    autoplayMedia: item.entry.autoplayMedia,
                     isChatRelated: true,
                     isCopyProtected: message.isCopyProtected(cachedData: interaction.presentation.cachedData)
                 )
@@ -931,7 +961,8 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
                         isWebpage = false
                     }
                 }
-                let parameters = ChatMediaLayoutParameters.layout(for: file, isWebpage: isWebpage, chatInteraction: interaction, presentation: presentation, automaticDownload: true, isIncoming: audioParent.isIncoming(context.account, true), autoplayMedia: AutoplayMediaPreferences.defaultSettings, isChatRelated: true)
+                let parameters = ChatMediaLayoutParameters.layout(for: file, isWebpage: isWebpage, chatInteraction: interaction, presentation: presentation, automaticDownload: automaticDownload, isIncoming: audioParent.isIncoming(context.account, true), autoplayMedia: item.entry.autoplayMedia, isChatRelated: true)
+                parameters.feedInteraction = interaction
                 parameters.chatLocationInput = interaction.chatLocationInput
                 parameters.chatMode = interaction.mode
                 return (audioParent, parameters)
@@ -944,16 +975,18 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
                     let medias = item.richLayout.allMedias().filter {
                         $0.media is TelegramMediaImage || (($0.media as? TelegramMediaFile)?.isVideo ?? false)
                     }
-                    let firstIndex = medias.firstIndex(where: { $0.index == mediaIndex })
-                        ?? medias.firstIndex(where: { $0.media.isEqual(to: media) }) ?? 0
+                    guard let firstIndex = medias.firstIndex(where: { $0.index == mediaIndex })
+                        ?? medias.firstIndex(where: { $0.media.isEqual(to: media) }) else { return }
                     let galleryDelegate = self.makeGalleryDelegate()
                     showInstantViewGallery(context: context, medias: medias, firstIndex: firstIndex, firstStableId: nil, parent: realParent, galleryDelegate, weakParameters)
                 },
                 showMessage: { _ in },
                 isWebpage: true,
                 media: media,
-                automaticDownload: true
+                automaticDownload: automaticDownload,
+                autoplayMedia: item.entry.autoplayMedia
             )
+            parameters.feedInteraction = interaction
             weakParameters = parameters
             return (parent, parameters)
         }
@@ -1063,6 +1096,7 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
         if self.lastRevealStableId != item.stableId {
             self.stopRevealLink()
             self.revealController = nil
+            self.draftRevealControllers.removeAll()
             if let old = self.lastRevealStableId {
                 _ = instantPageStreamRevealCursors.modify { values in
                     var updated = values
@@ -1080,7 +1114,49 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
 
         let costMap = item.richCostMap ?? item.richLayout.computeRevealCostMap()
         let now = CACurrentMediaTime()
+        let progress = item.resolvedRevealProgress ?? RichDraftRevealProgress()
 
+        if !costMap.draftSegments.isEmpty {
+            var controllers: [InstantPageV2RevealCostMap.DraftSegmentKey: TextRevealController] = [:]
+            var cursors: [InstantPageV2RevealCostMap.DraftSegmentKey: Int] = [:]
+            for segment in costMap.draftSegments {
+                if segment.noAnimate {
+                    cursors[segment.key] = segment.cost
+                    continue
+                }
+                let initialCursor = progress.draftCursors[segment.key] ?? (segment.key == .ungrouped(0) ? progress.cursor : 0)
+                let controller = self.draftRevealControllers[segment.key] ?? TextRevealController(
+                    initialRevealedCount: initialCursor,
+                    initialLength: segment.cost,
+                    durationMultiplier: 10.0
+                )
+                controller.observeUpdate(latestLength: segment.cost, at: now)
+                controllers[segment.key] = controller
+                cursors[segment.key] = controller.currentGlyphCount
+            }
+            self.revealController = nil
+            self.draftRevealControllers = controllers
+            let previousSize = item.revealedRichContentSize
+            self.richView.setRevealCostMap(costMap)
+            self.applyRevealProgress(RichDraftRevealProgress(draftCursors: cursors), to: item, animate: false)
+            if previousSize != item.revealedRichContentSize {
+                self.invalidateFrameCache()
+                Queue.mainQueue().justDispatch { [weak self, weak item] in
+                    guard let self, let item, self.item === item else { return }
+                    item.noteHeightOfRow(animated: false)
+                }
+            }
+            self.maybeStartRevealLink()
+            return
+        }
+
+        self.draftRevealControllers.removeAll()
+        if !item.isStreaming && !progress.draftCursors.isEmpty {
+            self.finishReveal(item: item)
+            return
+        }
+
+        let initialCursor = progress.draftCursors[.ungrouped(0)] ?? progress.cursor
         if item.isStreaming {
             if let controller = self.revealController, controller.isFinalizing {
                 let currentCount = controller.currentGlyphCount
@@ -1092,7 +1168,7 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
                 )
             } else if self.revealController == nil {
                 self.revealController = TextRevealController(
-                    initialRevealedCount: item.resolvedRevealCursor ?? 0,
+                    initialRevealedCount: initialCursor,
                     initialLength: costMap.total,
                     durationMultiplier: 10.0
                 )
@@ -1101,7 +1177,7 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
         } else {
             if self.revealController == nil {
                 self.revealController = TextRevealController(
-                    initialRevealedCount: item.resolvedRevealCursor ?? 0,
+                    initialRevealedCount: initialCursor,
                     initialLength: costMap.total,
                     durationMultiplier: 10.0
                 )
@@ -1110,14 +1186,7 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
         }
 
         self.richView.setRevealCostMap(costMap)
-        let seed = self.revealController?.currentGlyphCount ?? 0
-        item.revealCursor = seed
-        _ = instantPageStreamRevealCursors.modify { values in
-            var updated = values
-            updated[item.stableId] = seed
-            return updated
-        }
-        self.richView.applyReveal(cursor: seed)
+        self.applyRevealProgress(RichDraftRevealProgress(cursor: self.revealController?.currentGlyphCount ?? 0), to: item)
 
         if let controller = self.revealController,
            controller.isFinalizing,
@@ -1128,12 +1197,24 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
         self.maybeStartRevealLink()
     }
 
+    @discardableResult
+    private func applyRevealProgress(_ progress: RichDraftRevealProgress, to item: ChatRichTextRowItem, animate: Bool = true) -> Bool {
+        item.revealProgress = progress
+        _ = instantPageStreamRevealCursors.modify { values in
+            var updated = values
+            updated[item.stableId] = progress
+            return updated
+        }
+        return self.richView.applyReveal(cursor: progress.cursor, draftCursors: progress.draftCursors, animate: animate)
+    }
+
     private func finishReveal(item: ChatRichTextRowItem) {
         let animateStatus = item.isRevealAnimationActive && !item.isStreaming
         let previousUnsupportedCount = item.revealedUnsupportedItems.count
         self.revealController = nil
+        self.draftRevealControllers.removeAll()
         self.stopRevealLink()
-        item.revealCursor = nil
+        item.revealProgress = nil
         _ = instantPageStreamRevealCursors.modify { values in
             var updated = values
             updated.removeValue(forKey: item.stableId)
@@ -1157,8 +1238,10 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
     /// be the moment both conditions first hold.
     private func maybeStartRevealLink() {
         guard self.revealLink == nil, self.window != nil else { return }
-        guard let item = self.item as? ChatRichTextRowItem, item.isRevealAnimationActive, self.revealController != nil else { return }
-        guard (item.richCostMap?.total ?? 0) > 0 else { return }
+        guard let item = self.item as? ChatRichTextRowItem, item.isRevealAnimationActive else { return }
+        if !self.draftRevealControllers.values.contains(where: { $0.currentGlyphCount < $0.latestLength }) {
+            guard self.revealController != nil, (item.richCostMap?.total ?? 0) > 0 else { return }
+        }
         self.startRevealLink()
     }
 
@@ -1184,30 +1267,45 @@ public final class ChatRichTextRowView: ChatMessageView, ChatBubbleCustomTextSel
     }
 
     private func revealTick() {
-        guard let controller = self.revealController,
-              let item = self.item as? ChatRichTextRowItem,
-              item.isRevealAnimationActive else {
+        guard let item = self.item as? ChatRichTextRowItem, item.isRevealAnimationActive else {
             self.stopRevealLink()
             return
         }
         let previousRevealedSize = item.isStreaming ? item.revealedRichContentSize : nil
         let previousUnsupportedCount = item.revealedUnsupportedItems.count
-        let (count, isComplete) = controller.tick(now: CACurrentMediaTime())
-        if isComplete {
-            self.finishReveal(item: item)
-            return
+        let now = CACurrentMediaTime()
+        var animateSizeChange = true
+        if let controller = self.revealController {
+            let (count, isComplete) = controller.tick(now: now)
+            if isComplete {
+                self.finishReveal(item: item)
+                return
+            }
+            self.applyRevealProgress(RichDraftRevealProgress(cursor: count), to: item)
+        } else {
+            guard var progress = item.resolvedRevealProgress else {
+                self.stopRevealLink()
+                return
+            }
+            var isCaughtUp = true
+            for (key, controller) in self.draftRevealControllers {
+                let (count, _) = controller.tick(now: now)
+                progress.draftCursors[key] = count
+                isCaughtUp = isCaughtUp && count >= controller.latestLength
+            }
+            animateSizeChange = !self.applyRevealProgress(progress, to: item)
+            if isCaughtUp {
+                self.stopRevealLink()
+            }
         }
-        item.revealCursor = count
-        _ = instantPageStreamRevealCursors.modify { values in
-            var updated = values
-            updated[item.stableId] = count
-            return updated
-        }
-        self.richView.applyReveal(cursor: count)
 
         if let previousRevealedSize, previousRevealedSize != item.revealedRichContentSize {
             self.invalidateFrameCache()
-            item.noteHeightOfRow(animated: true)
+            if !animateSizeChange {
+                self.richView.layer?.removeAnimation(forKey: "bounds")
+                self.richView.layer?.removeAnimation(forKey: "bounds.size.height")
+            }
+            item.noteHeightOfRow(animated: animateSizeChange)
         } else {
             self.refreshUnsupportedBandsIfNeeded(item: item, previousCount: previousUnsupportedCount)
         }
@@ -1412,7 +1510,7 @@ public final class RichTextDraftPreviewView: View {
         addSubview(scrollView)
         layer?.masksToBounds = true
     }
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     public override func layout() {
         super.layout()
@@ -1459,7 +1557,7 @@ public final class RichTextDraftPreviewView: View {
             // Return follows the plain-input send preference: the configured send combo (Enter, or ⌘/⇧-Enter)
             // sends; any other Return combo falls through (returns false) so the editor inserts a newline.
             editor.onReturnKey = { [weak self] in
-                guard let self = self, let event = NSApp.currentEvent, FastSettings.checkSendingAbility(for: event) else { return false }
+                guard let self = self, let event = Control.currentInteractionEvent, FastSettings.checkSendingAbility(for: event) else { return false }
                 self.onSend?()
                 return true
             }
@@ -1548,7 +1646,7 @@ public final class RichTextDraftPreviewView: View {
             buttonNeutralBlockFill: colors.isDark ? colors.accent.withAlphaComponent(0.1) : NSColor(rgb: 0x000000, alpha: 0.05),
             buttonNeutralBlockLabel: colors.text,
             buttonPrimaryFill: colors.accent,
-            buttonPrimaryLabel: NSColor(rgb: 0xffffff),
+            buttonPrimaryLabel: colors.underSelectedColor,
             buttonDanger: colors.redUI,
             buttonSuccess: colors.isDark ? NSColor(rgb: 0x30cf30) : NSColor(rgb: 0x26972c)
         )

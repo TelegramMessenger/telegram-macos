@@ -34,7 +34,10 @@ open class GeneralContainableRowView : TableRowView {
     }
     
     open func addBasicSubview(_ view: NSView, positioned place: NSWindow.OrderingMode) {
-        subviews.insert(view, at: place == .below ? 0 : 1)
+        super.addSubview(view)
+        if place == .below {
+            super.addSubview(view, positioned: .below, relativeTo: containerView)
+        }
     }
     
     open override var backdorColor: NSColor {
@@ -82,12 +85,13 @@ open class GeneralContainableRowView : TableRowView {
         guard let item = item as? GeneralRowItem else {
             return
         }
-        let blockWidth = min(item.viewType == .legacy ? size.width : maxBlockWidth, size.width - item.inset.left - item.inset.right)
+        let blockWidth = item.cardLayout?.width(for: size.width) ?? min(item.viewType == .legacy ? size.width : maxBlockWidth, size.width - item.inset.left - item.inset.right)
 
         let rect = NSMakeRect(floorToScreenPixels(backingScaleFactor, (size.width - blockWidth) / 2), item.inset.top, blockWidth, size.height - item.inset.bottom - item.inset.top)
         transition.updateFrame(view: self.containerView, frame: rect)
 
-        self.containerView.setCorners(item.viewType.corners, animated: transition.isAnimated, frame: rect)
+        self.containerView.customCornerRadius = item.cardLayout?.cornerRadius
+        self.containerView.setCorners(item.cardCorners, animated: transition.isAnimated, frame: rect)
 
         transition.updateFrame(layer: borderView, frame: NSMakeRect(item.viewType.innerInset.left + additionBorderInset, containerView.frame.height - .borderSize, containerView.frame.width - item.viewType.innerInset.left - item.viewType.innerInset.right - additionBorderInset, .borderSize))
     }
@@ -106,7 +110,7 @@ open class GeneralContainableRowView : TableRowView {
         borderView.isHidden = !item.hasBorder
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -126,8 +130,9 @@ open class GeneralRowContainerView : Control, MorphCornerProviding {
 
 
     open var cornerRadius: CGFloat = 20
+    public var customCornerRadius: CGFloat?
     // The visible rounding is drawn by `maskLayer`, not `layer.cornerRadius`, so report it for the morph.
-    public var morphCornerRadius: CGFloat { return cornerRadius }
+    public var morphCornerRadius: CGFloat { return customCornerRadius ?? cornerRadius }
     // The row's layer is geometry-flipped (min-Y is the visual top, as createMask's arc order assumes), so a
     // visual top corner maps to a min-Y corner mask and a visual bottom corner to a max-Y one.
     public var morphCorners: CACornerMask {
@@ -144,6 +149,92 @@ open class GeneralRowContainerView : Control, MorphCornerProviding {
 
     private let maskLayer = CAShapeLayer()
     private var newPath: CGPath?
+    private var backgroundGradientColors: [CGColor]?
+    private var gradientLayer: SimpleGradientLayer?
+    private var gradientHighlightLayer: SimpleLayer?
+    private var backgroundGradient: CGGradient?
+
+    private static let usesGradientLayers: Bool = ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0))
+
+    open override var wantsUpdateLayer: Bool {
+        if GeneralRowContainerView.usesGradientLayers, displayDelegate == nil, border == nil {
+            return true
+        }
+        return super.wantsUpdateLayer
+    }
+
+    open override func draw(_ layer: CALayer, in context: CGContext) {
+        if !GeneralRowContainerView.usesGradientLayers, let backgroundGradient {
+            context.drawLinearGradient(backgroundGradient, start: .zero, end: CGPoint(x: 0, y: bounds.height), options: [])
+            if controlState == .Highlight, isEnabled {
+                context.setFillColor(NSColor.white.withAlphaComponent(0.1).cgColor)
+                context.fill(bounds)
+            }
+        }
+        super.draw(layer, in: context)
+    }
+
+    public func setBackgroundGradient(_ colors: [CGColor]?) {
+        guard colors != backgroundGradientColors else { return }
+        backgroundGradientColors = colors
+        guard GeneralRowContainerView.usesGradientLayers else {
+            backgroundGradient = colors.flatMap {
+                CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: $0 as CFArray, locations: nil)
+            }
+            setNeedsDisplayLayer()
+            return
+        }
+        if let colors {
+            let gradientLayer: SimpleGradientLayer
+            if let current = self.gradientLayer {
+                gradientLayer = current
+            } else {
+                gradientLayer = SimpleGradientLayer(frame: bounds)
+                gradientLayer.zPosition = -1
+                self.layer?.addSublayer(gradientLayer)
+                self.gradientLayer = gradientLayer
+            }
+            gradientLayer.colors = colors
+        } else {
+            gradientLayer?.removeFromSuperlayer()
+            gradientLayer = nil
+        }
+        updateGradientHighlight()
+    }
+
+    private func updateGradientHighlight() {
+        if gradientLayer != nil, controlState == .Highlight, isEnabled {
+            if gradientHighlightLayer == nil {
+                let highlight = SimpleLayer(frame: bounds)
+                highlight.zPosition = -1
+                highlight.backgroundColor = NSColor.white.withAlphaComponent(0.1).cgColor
+                self.layer?.addSublayer(highlight)
+                gradientHighlightLayer = highlight
+            }
+        } else {
+            gradientHighlightLayer?.removeFromSuperlayer()
+            gradientHighlightLayer = nil
+        }
+    }
+
+    private func updateGradientFrames(_ frame: NSRect, from: NSRect? = nil) {
+        for layer in [gradientLayer, gradientHighlightLayer].compactMap({ $0 }) {
+            layer.frame = frame
+            if let from, from != frame {
+                layer.animateFrame(from: from, to: frame, duration: 0.18, timingFunction: .easeOut)
+            }
+        }
+    }
+
+    open override func stateDidUpdate(_ state: ControlState) {
+        super.stateDidUpdate(state)
+        if gradientLayer != nil {
+            updateGradientHighlight()
+        } else if backgroundGradient != nil {
+            setNeedsDisplayLayer()
+        }
+    }
+
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         layer?.mask = maskLayer
@@ -184,7 +275,7 @@ open class GeneralRowContainerView : Control, MorphCornerProviding {
     private func createMask(for corners: GeneralViewItemCorners, frame: NSRect) -> CGPath {
 
         if corners.contains(.topLeft) && corners.contains(.topRight) && corners.contains(.bottomLeft) && corners.contains(.bottomRight) {
-            let radius = min(frame.height / 2, 20)
+            let radius = min(frame.height / 2, morphCornerRadius)
             return CGPath(roundedRect: CGRect(origin: .zero, size: frame.size), cornerWidth: radius, cornerHeight: radius, transform: nil)
         }
 
@@ -202,16 +293,16 @@ open class GeneralRowContainerView : Control, MorphCornerProviding {
 
 
         if corners.contains(.topLeft)  {
-            bottomLeftRadius = cornerRadius
+            bottomLeftRadius = morphCornerRadius
         }
         if corners.contains(.topRight) {
-            bottomRightRadius = cornerRadius
+            bottomRightRadius = morphCornerRadius
         }
         if corners.contains(.bottomLeft) {
-            topLeftRadius = cornerRadius
+            topLeftRadius = morphCornerRadius
         }
         if corners.contains(.bottomRight) {
-            topRightRadius = cornerRadius
+            topRightRadius = morphCornerRadius
         }
 
         path.addArc(tangent1End: NSMakePoint(minx, miny), tangent2End: NSMakePoint(midx, miny), radius: bottomLeftRadius)
@@ -225,11 +316,14 @@ open class GeneralRowContainerView : Control, MorphCornerProviding {
     
     open override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
+        updateGradientFrames(bounds)
     }
-    
+
     open func change(size: NSSize, animated: Bool, corners: GeneralViewItemCorners) {
+        let previous = gradientLayer.map { $0.presentation()?.frame ?? $0.frame }
         super._change(size: size, animated: animated, animated, duration: 0.18)
         setCorners(corners, animated: animated, frame: NSMakeRect(0, 0, size.width, size.height))
+        updateGradientFrames(NSMakeRect(0, 0, size.width, size.height), from: animated ? previous : nil)
     }
     
     open override func scrollWheel(with event: NSEvent) {
@@ -237,7 +331,7 @@ open class GeneralRowContainerView : Control, MorphCornerProviding {
     }
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -311,7 +405,7 @@ open class GeneralRowView: TableRowView,ViewDisplayDelegate {
     }
 
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

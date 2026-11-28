@@ -1,6 +1,7 @@
 import Cocoa
 import TGUIKit
 import Postbox
+import GeneralRows
 import Localization
 import TelegramTheme
 
@@ -10,29 +11,33 @@ public class PeerMediaEmptyRowItem: TableRowItem {
     public let textLayout:TextViewLayout
     public let tags:MessageTags?
     public let image:CGImage
-    public init(_ initialSize:NSSize, tags:MessageTags?) {
+    let customTheme: GeneralRowItem.Theme?
+
+    public init(_ initialSize:NSSize, tags:MessageTags?, customTheme: GeneralRowItem.Theme? = nil) {
         self.tags = tags
-        let attr:NSAttributedString
+        self.customTheme = customTheme
+        let text: String
+        let icon: CGImage
         if let tags = tags {
             if tags.contains(.file) {
-                image = theme.icons.mediaEmptyFiles
-                attr = .initialize(string: strings().peerMediaSharedFilesEmptyList1, color: theme.colors.grayText, font: .normal(.header))
+                icon = theme.icons.mediaEmptyFiles
+                text = strings().peerMediaSharedFilesEmptyList1
             } else if tags.contains(.music) || tags.contains(.voiceOrInstantVideo) {
-                image = theme.icons.mediaEmptyMusic
-                attr = .initialize(string: tags.contains(.voiceOrInstantVideo) ? strings().peerMediaSharedVoiceEmptyList : strings().peerMediaSharedMusicEmptyList, color: theme.colors.grayText, font: .normal(.header))
+                icon = theme.icons.mediaEmptyMusic
+                text = tags.contains(.voiceOrInstantVideo) ? strings().peerMediaSharedVoiceEmptyList : strings().peerMediaSharedMusicEmptyList
             } else if tags.contains(.webPage) {
-                image = theme.icons.mediaEmptyLinks
-                attr = .initialize(string: strings().peerMediaSharedLinksEmptyList, color: theme.colors.grayText, font: .normal(.header))
+                icon = theme.icons.mediaEmptyLinks
+                text = strings().peerMediaSharedLinksEmptyList
             } else {
-                image = theme.icons.mediaEmptyShared
-                attr = .initialize(string: strings().peerMediaSharedMediaEmptyList, color: theme.colors.grayText, font: .normal(.header))
+                icon = theme.icons.mediaEmptyShared
+                text = strings().peerMediaSharedMediaEmptyList
             }
         } else {
-            image = theme.icons.mediaEmptyShared
-            attr = .initialize(string: strings().peerMediaShareMediaSavedMessages, color: theme.colors.grayText, font: .normal(.header))
+            icon = theme.icons.mediaEmptyShared
+            text = strings().peerMediaShareMediaSavedMessages
         }
-        
-        textLayout = TextViewLayout(attr, alignment: .center)
+        image = customTheme.map { icon.highlight(color: $0.grayTextColor) } ?? icon
+        textLayout = TextViewLayout(.initialize(string: text, color: customTheme?.grayTextColor ?? theme.colors.grayText, font: .normal(.header)), alignment: .center)
         super.init(initialSize)
     }
     
@@ -53,7 +58,7 @@ public class PeerMediaEmptyRowItem: TableRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 }
 
@@ -69,7 +74,7 @@ public class PeerMediaEmptyRowView : TableRowView {
     }
     
     public override var backdorColor: NSColor {
-        return theme.colors.listBackground
+        return (item as? PeerMediaEmptyRowItem)?.customTheme == nil ? theme.colors.listBackground : .clear
     }
     
     public override func updateColors() {
@@ -96,7 +101,7 @@ public class PeerMediaEmptyRowView : TableRowView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

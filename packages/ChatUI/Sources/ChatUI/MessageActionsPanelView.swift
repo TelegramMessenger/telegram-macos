@@ -39,6 +39,16 @@ public class MessageActionsPanelView: Control, Notifable {
     /// in a chat with a custom palette would render counts/icons against
     /// the app theme colours.
     private var currentChatTheme: TelegramPresentationTheme?
+    private var surfaceColors: (background: NSColor, foreground: NSColor, secondary: NSColor)?
+
+    public func setSurfaceColors(_ colors: (background: NSColor, foreground: NSColor, secondary: NSColor)?) {
+        surfaceColors = colors
+        if let state = chatInteraction?.presentation, state.selectionState != nil {
+            notify(with: state, oldValue: state, animated: false)
+        } else {
+            updateLocalizationAndTheme(theme: currentChatTheme ?? theme)
+        }
+    }
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -136,7 +146,7 @@ public class MessageActionsPanelView: Control, Notifable {
         ghost.updateLayout(size: frame.size, transition: transition)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -176,7 +186,9 @@ public class MessageActionsPanelView: Control, Notifable {
         let activeTheme = currentChatTheme ?? theme
 
         let text = count == 0 ? strings().messageActionsPanelEmptySelected : strings().messageActionsPanelSelectedCountOther(count)
-        let color = (!canForward && !canDelete) || count == 0 ? activeTheme.colors.grayText : activeTheme.colors.text
+        let color = (!canForward && !canDelete) || count == 0
+            ? surfaceColors?.secondary ?? activeTheme.colors.grayText
+            : surfaceColors?.foreground ?? activeTheme.colors.text
         let layout = TextViewLayout(.initialize(string: text, color: color, font: .medium(.title)), maximumNumberOfLines: 1, truncationType: .middle)
 
         updateLocalizationAndTheme(theme: activeTheme)
@@ -237,8 +249,9 @@ public class MessageActionsPanelView: Control, Notifable {
         let theme = (theme as! TelegramPresentationTheme)
         self.currentChatTheme = theme
 
-        deleteButton.set(image: TelegramThemeHooks.shared.image(.iconMessageActionPanelDelete).precomposed(theme.colors.text), for: .Normal)
-        forwardButton.set(image: TelegramThemeHooks.shared.image(.iconMessageActionPanelForward).precomposed(theme.colors.text), for: .Normal)
+        let ink = surfaceColors?.foreground ?? theme.colors.text
+        deleteButton.set(image: TelegramThemeHooks.shared.image(.iconMessageActionPanelDelete).precomposed(ink), for: .Normal)
+        forwardButton.set(image: TelegramThemeHooks.shared.image(.iconMessageActionPanelForward).precomposed(ink), for: .Normal)
 
         deleteButton.setGlassEffect(size: NSMakeSize(40, 40), tintColor: theme.colors.background.withAlphaComponent(0.4))
         forwardButton.setGlassEffect(size: NSMakeSize(40, 40), tintColor: theme.colors.background.withAlphaComponent(0.4))
@@ -268,10 +281,12 @@ public class MessageActionsPanelView: Control, Notifable {
         // `deleteButton` / `forwardButton` internal glass needs the same
         // tint via `glassTintColor` since those pills are still visible on
         // the legacy (pre-glassContainer) path.
-        let chatGlassTint = theme.colors.background.withAlphaComponent(0.4)
+        let chatGlassTint = (surfaceColors?.background ?? theme.colors.background).withAlphaComponent(0.4)
         deleteGhost?.customTint = chatGlassTint
         countGhost?.customTint = chatGlassTint
         forwardGhost?.customTint = chatGlassTint
+        deleteButton.glassForegroundColor = surfaceColors?.foreground
+        forwardButton.glassForegroundColor = surfaceColors?.foreground
         deleteButton.glassTintColor = chatGlassTint
         forwardButton.glassTintColor = chatGlassTint
     }

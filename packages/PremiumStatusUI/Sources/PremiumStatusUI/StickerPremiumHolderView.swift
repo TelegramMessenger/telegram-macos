@@ -57,7 +57,7 @@ public final class StickerPremiumHolderView: NSVisualEffectView {
             imageView.centerY(x: textView.frame.maxX + 10)
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -141,7 +141,7 @@ public final class StickerPremiumHolderView: NSVisualEffectView {
         stickerView.setFrameSize(size)
         
         let signal: Signal<LottieAnimation?, NoError> = context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> map { data in
-            if data.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+            if data.complete, let data = data.read() {
                 return LottieAnimation(compressed: data, key: .init(key: .bundle("_sticker_premium_\(file.fileId)"), size: size, backingScale: Int(System.backingScale), mirror: true), cachePurpose: .temporaryLZ4(.effect), playPolicy: .loop)
             } else {
                 return nil
@@ -162,7 +162,7 @@ public final class StickerPremiumHolderView: NSVisualEffectView {
             stickerEffectView.setFrameSize(animationSize)
             
             let signal: Signal<LottieAnimation?, NoError> = context.account.postbox.mediaBox.resourceData(effect.resource) |> filter { $0.complete } |> take(1) |> map { data in
-                if data.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+                if data.complete, let data = data.read() {
                     return LottieAnimation(compressed: data, key: .init(key: .bundle("_premium_\(file.fileId)"), size: animationSize, backingScale: Int(System.backingScale), mirror: true), cachePurpose: .temporaryLZ4(.effect), playPolicy: .loop)
                 } else {
                     return nil
@@ -188,7 +188,7 @@ public final class StickerPremiumHolderView: NSVisualEffectView {
         return true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

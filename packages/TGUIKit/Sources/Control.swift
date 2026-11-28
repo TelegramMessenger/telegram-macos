@@ -589,15 +589,26 @@ open class Control: View {
 
     public var isAccessibilityDecorative: Bool = false
 
+    public private(set) var explicitAccessibilityLabel: String?
+    public private(set) var explicitAccessibilityValue: Any?
+
+    open override func setAccessibilityLabel(_ accessibilityLabel: String?) {
+        explicitAccessibilityLabel = accessibilityLabel
+    }
+
+    open override func setAccessibilityValue(_ accessibilityValue: Any?) {
+        explicitAccessibilityValue = accessibilityValue
+    }
+
     open var accessibilityDefaultLabel: String? {
         return nil
     }
 
     open override func isAccessibilityElement() -> Bool {
-        guard TGUIKitAccessibility.isEnabled, !isAccessibilityDecorative, !isHidden else {
+        guard TGUIKitAccessibility.isEnabled, !isAccessibilityDecorative, !TGUIKitAccessibility.isVisuallyHidden(self) else {
             return false
         }
-        if let label = super.accessibilityLabel(), !label.isEmpty {
+        if let label = explicitAccessibilityLabel, !label.isEmpty {
             return true
         }
         return hasHandlers || contextMenu != nil
@@ -608,6 +619,54 @@ open class Control: View {
             return super.accessibilityRole()
         }
         return containsAccessibleControls ? .group : .button
+    }
+
+    private static let accessibilityContentRoles: Set<NSAccessibility.Role> = [.staticText, .image]
+
+    private var accessibilityLeafContent: [String]? {
+        guard TGUIKitAccessibility.isEnabled, isAccessibilityElement(), !containsAccessibleControls, let label = accessibilityLabel(), !label.isEmpty else {
+            return nil
+        }
+        let children = NSAccessibility.unignoredChildren(from: subviews)
+        var texts: [String] = []
+        for child in children {
+            guard let element = child as? NSAccessibilityElementProtocol & NSAccessibilityProtocol, let role = element.accessibilityRole(), Control.accessibilityContentRoles.contains(role) else {
+                return nil
+            }
+            let text = (element.accessibilityValue() as? String) ?? element.accessibilityLabel() ?? ""
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty, trimmed != label, !label.contains(trimmed), !texts.contains(trimmed) {
+                texts.append(trimmed)
+            }
+        }
+        return texts
+    }
+
+    open override func accessibilityChildren() -> [Any]? {
+        if accessibilityLeafContent != nil {
+            return []
+        }
+        guard TGUIKitAccessibility.isEnabled, isAccessibilityElement(), let children = super.accessibilityChildren() else {
+            return super.accessibilityChildren()
+        }
+        return TGUIKitAccessibility.removingRepeatedText(children, spoken: [accessibilityLabel(), explicitAccessibilityValue as? String])
+    }
+
+    open override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        if accessibilityLeafContent != nil {
+            return self
+        }
+        return super.accessibilityHitTest(point)
+    }
+
+    open override func accessibilityValue() -> Any? {
+        if let value = explicitAccessibilityValue {
+            return value
+        }
+        if let texts = accessibilityLeafContent, !texts.isEmpty {
+            return texts.joined(separator: ", ")
+        }
+        return nil
     }
 
     public var containsAccessibleControls: Bool {
@@ -624,8 +683,24 @@ open class Control: View {
         return false
     }
 
+    private var accessibilityTextContent: String? {
+        guard !containsAccessibleControls else {
+            return nil
+        }
+        var texts: [String] = []
+        for child in NSAccessibility.unignoredChildren(from: subviews) {
+            guard let element = child as? NSAccessibilityProtocol, let role = element.accessibilityRole(), Control.accessibilityContentRoles.contains(role) else {
+                return nil
+            }
+            if role == .staticText, let text = ((element.accessibilityValue() as? String) ?? element.accessibilityLabel())?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+                texts.append(text)
+            }
+        }
+        return texts.isEmpty ? nil : texts.joined(separator: ", ")
+    }
+
     open override func accessibilityLabel() -> String? {
-        if let label = super.accessibilityLabel(), !label.isEmpty {
+        if let label = explicitAccessibilityLabel, !label.isEmpty {
             return label
         }
         if let tooltip = appTooltip, !tooltip.isEmpty {
@@ -634,7 +709,16 @@ open class Control: View {
         if let tooltip = toolTip, !tooltip.isEmpty {
             return tooltip
         }
-        return accessibilityDefaultLabel
+        if let label = accessibilityDefaultLabel {
+            return label
+        }
+        if hasHandlers, let text = accessibilityTextContent {
+            return text
+        }
+        if contextMenu != nil, !hasHandlers {
+            return localizedString("VoiceOver.Common.More")
+        }
+        return nil
     }
 
     open override func isAccessibilityEnabled() -> Bool {
@@ -652,6 +736,9 @@ open class Control: View {
         if !hasHandlers, contextMenu != nil {
             return accessibilityPerformShowMenu()
         }
+        accessibilityPressEvent = accessibilityCenterEvent()
+        accessibilityPressTime = CFAbsoluteTimeGetCurrent()
+        defer { accessibilityPressEvent = nil }
         send(event: .Down)
         send(event: .Up)
         send(event: .SingleClick)
@@ -659,12 +746,30 @@ open class Control: View {
         return true
     }
 
-    open override func accessibilityPerformShowMenu() -> Bool {
-        guard let menu = contextMenu?(), let window = window else {
-            return false
+    private var accessibilityPressEvent: NSEvent?
+    private var accessibilityPressTime: CFAbsoluteTime = 0
+
+    public var wasRecentlyPressedByAccessibility: Bool {
+        return CFAbsoluteTimeGetCurrent() - accessibilityPressTime < 1.0
+    }
+
+    public var interactionEvent: NSEvent? {
+        return accessibilityPressEvent ?? NSApp.currentEvent
+    }
+
+    private func accessibilityCenterEvent() -> NSEvent? {
+        guard let window = window else {
+            return nil
         }
         let point = convert(NSMakePoint(bounds.midX, bounds.midY), to: nil)
-        guard let event = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
+        return NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+    }
+
+    open override func accessibilityPerformShowMenu() -> Bool {
+        guard let menu = contextMenu?() else {
+            return false
+        }
+        guard let event = accessibilityCenterEvent() else {
             return false
         }
         AppMenu.show(menu: menu, event: event, for: self)
@@ -672,12 +777,16 @@ open class Control: View {
     }
    
     open func showContextMenu() {
-        if let menu = self.contextMenu?(), let event = NSApp.currentEvent {
+        if let menu = self.contextMenu?(), let event = Control.currentInteractionEvent {
             AppMenu.show(menu: menu, event: event, for: self)
         }
     }
     
     public private(set) static weak var currentEventSource: Control?
+
+    public static var currentInteractionEvent: NSEvent? {
+        return currentEventSource?.accessibilityPressEvent ?? NSApp.currentEvent
+    }
 
     public func send(event:ControlEvent) -> Void {
         let previousSource = Control.currentEventSource

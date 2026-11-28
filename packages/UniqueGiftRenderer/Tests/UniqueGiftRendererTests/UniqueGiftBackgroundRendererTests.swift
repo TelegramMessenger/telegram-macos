@@ -96,6 +96,18 @@ final class UniqueGiftBackgroundRendererTests: XCTestCase {
         assertColor(patterned.pixel(114, 114), (untouched.r, untouched.g, untouched.b), tolerance: 0)
     }
 
+    func testPatternOnlyItemLeavesTheBackdropToTheGlassBelow() {
+        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 114.0, height: 114.0), giftCenterY: 57.0, cornerRadius: 16.0, patternOnly: true)
+        let bitmap = Bitmap(image: UniqueGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: makeCircleGlyph(), scale: 2.0)!)
+        XCTAssertEqual(bitmap.pixel(114, 114).a, 0)
+        XCTAssertEqual(bitmap.pixel(4, 220).a, 0)
+        let item = geometry.patternItems()[0]
+        let glyph = bitmap.pixel(Int(item.frame.midX * 2.0), Int(item.frame.midY * 2.0))
+        XCTAssertGreaterThan(glyph.a, 0)
+        XCTAssertLessThan(glyph.a, 255)
+        XCTAssertNotEqual(geometry, UniqueGiftBackgroundGeometry.item(size: CGSize(width: 114.0, height: 114.0), giftCenterY: 57.0, cornerRadius: 16.0))
+    }
+
     func testGlyphsAreDrawnUpright() {
         let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 200.0, height: 200.0), giftCenterY: 100.0, cornerRadius: 0.0)
         let plain = Bitmap(image: UniqueGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: nil, scale: 1.0)!)
@@ -147,6 +159,69 @@ final class UniqueGiftBackgroundRendererTests: XCTestCase {
         XCTAssertNil(cache.cachedImage(for: old))
         XCTAssertNil(cache.cachedImage(for: fresh))
         XCTAssertEqual(cache.byteCount, 0)
+    }
+
+    func testCacheDropsUnusedEntriesEarlyButKeepsDisplayedOnes() {
+        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 40.0, height: 40.0), giftCenterY: 20.0, cornerRadius: 0.0)
+        let cache = UniqueGiftBackgroundCache(byteLimit: 1024 * 1024, idleTimeout: 300.0, unusedIdleTimeout: 60.0)
+        let shown = UniqueGiftBackgroundKey(geometry: geometry, colors: UniqueGiftColors(centerRGB: 0x808080, edgeRGB: 1, patternRGB: 0), glyphId: nil, scale: 1.0)
+        let hidden = UniqueGiftBackgroundKey(geometry: geometry, colors: UniqueGiftColors(centerRGB: 0x808080, edgeRGB: 2, patternRGB: 0), glyphId: nil, scale: 1.0)
+        func cached(_ key: UniqueGiftBackgroundKey) -> Bool {
+            return autoreleasepool { cache.cachedImage(for: key) != nil }
+        }
+        final class Holder {
+            var image: CGImage?
+        }
+        let holder = Holder()
+        autoreleasepool {
+            holder.image = cache.image(for: shown, glyph: nil)
+            _ = cache.image(for: hidden, glyph: nil)
+        }
+        cache.sweepIdleEntries(now: CFAbsoluteTimeGetCurrent() + 59.0)
+        XCTAssertTrue(cached(hidden))
+        cache.sweepIdleEntries(now: CFAbsoluteTimeGetCurrent() + 61.0)
+        XCTAssertFalse(cached(hidden))
+        XCTAssertTrue(cached(shown))
+        cache.sweepIdleEntries(now: CFAbsoluteTimeGetCurrent() + 299.0)
+        XCTAssertTrue(cached(shown))
+        holder.image = nil
+        cache.sweepIdleEntries(now: CFAbsoluteTimeGetCurrent() + 61.0)
+        XCTAssertFalse(cached(shown))
+        XCTAssertEqual(cache.byteCount, 0)
+    }
+
+    func testCacheKeepsAnEntryALocalVariableHolds() {
+        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 40.0, height: 40.0), giftCenterY: 20.0, cornerRadius: 0.0)
+        let cache = UniqueGiftBackgroundCache(byteLimit: 1024 * 1024, idleTimeout: 300.0, unusedIdleTimeout: 60.0)
+        let key = UniqueGiftBackgroundKey(geometry: geometry, colors: colors, glyphId: nil, scale: 1.0)
+        let held = autoreleasepool { cache.image(for: key, glyph: nil) }
+        cache.sweepIdleEntries(now: CFAbsoluteTimeGetCurrent() + 61.0)
+        XCTAssertTrue(autoreleasepool { cache.cachedImage(for: key) != nil })
+        withExtendedLifetime(held) {}
+        cache.sweepIdleEntries(now: CFAbsoluteTimeGetCurrent() + 301.0)
+        XCTAssertTrue(autoreleasepool { cache.cachedImage(for: key) == nil })
+    }
+
+    func testSoleOwnerProbeMatchesACacheOnlyEntry() {
+        XCTAssertGreaterThan(UniqueGiftBackgroundCache.soleOwnerRetainCount, 0)
+        XCTAssertLessThan(UniqueGiftBackgroundCache.soleOwnerRetainCount, 4)
+    }
+
+    func testPatternedImageReplacesItsGlyphlessPlaceholder() {
+        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 60.0, height: 60.0), giftCenterY: 30.0, cornerRadius: 0.0)
+        let cache = UniqueGiftBackgroundCache(byteLimit: 1024 * 1024)
+        let placeholder = UniqueGiftBackgroundKey(geometry: geometry, colors: colors, glyphId: nil, scale: 1.0)
+        let full = UniqueGiftBackgroundKey(geometry: geometry, colors: colors, glyphId: 7, scale: 1.0)
+        let other = UniqueGiftBackgroundKey(geometry: geometry, colors: UniqueGiftColors(centerRGB: 0x808080, edgeRGB: 3, patternRGB: 0), glyphId: nil, scale: 1.0)
+        let placeholderImage = cache.image(for: placeholder, glyph: nil)!
+        XCTAssertNotNil(cache.image(for: other, glyph: nil))
+        let bytes = placeholderImage.bytesPerRow * placeholderImage.height
+        XCTAssertEqual(cache.byteCount, bytes * 2)
+        XCTAssertNotNil(cache.image(for: full, glyph: makeCircleGlyph()))
+        XCTAssertNil(cache.cachedImage(for: placeholder))
+        XCTAssertNotNil(cache.cachedImage(for: full))
+        XCTAssertNotNil(cache.cachedImage(for: other))
+        XCTAssertEqual(cache.byteCount, bytes * 2)
     }
 
     func testGrayGlyphMaskRendersTheSameAsTheTemplate() {

@@ -92,17 +92,26 @@ public final class ChatListFilterVisibilityItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return sidebar ? leftViewLayout.attributedString.string : topViewLayout.attributedString.string
+        return strings().chatListFilterTabBarHeader
     }
 
     public override var accessibilityValue: String? {
-        return strings().voiceOverCommonSelected
+        return sidebar ? TGUIKitAccessibility.spokenText(leftViewLayout.attributedString) : TGUIKitAccessibility.spokenText(topViewLayout.attributedString)
     }
 }
 
 private final class VisibilityContainerView : Control {
     private let imageView: ImageView = ImageView()
     private let textView: TextView = TextView()
+    private var selected: Bool = false
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return TGUIKitAccessibility.isEnabled ? .radioButton : super.accessibilityRole()
+    }
+
+    override func accessibilityValue() -> Any? {
+        return TGUIKitAccessibility.isEnabled ? NSNumber(value: selected ? 1 : 0) : super.accessibilityValue()
+    }
 
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -121,8 +130,8 @@ private final class VisibilityContainerView : Control {
         imageView.image = image
         imageView.sizeToFit()
         textView.update(text)
-        setAccessibilityLabel(text.attributedString.string)
-        setAccessibilityValue(selected ? strings().voiceOverCommonSelected : strings().voiceOverCommonNotSelected)
+        self.selected = selected
+        setAccessibilityLabel(TGUIKitAccessibility.spokenText(text.attributedString))
 
         imageView.layer?.cornerRadius = 8
         imageView.layer?.borderWidth = selected ? 2 : 0
@@ -135,7 +144,7 @@ private final class VisibilityContainerView : Control {
         textView.centerX(y: imageView.frame.maxY + 10)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -148,11 +157,11 @@ private final class ChatlistFilterVisibilityView : GeneralContainableRowView {
 
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        addSubview(leftItem)
         addSubview(topItem)
+        addSubview(leftItem)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

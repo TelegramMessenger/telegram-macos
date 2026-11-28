@@ -32,12 +32,12 @@ func chatTranslationSettingsMenu(chatInteraction: ChatInteraction, translate: Ch
     let menu = ContextMenu(betterInside: true)
     var items: [ContextMenuItem] = []
 
-    if translate.paywall {
-        items.append(ContextMenuItem(strings().chatTranslateMenuHide, handler: { [weak chatInteraction] in
-            chatInteraction?.hideTranslation()
-        }, itemImage: MenuAnimation.menu_clear_history.value))
+    let hide = ContextMenuItem(strings().chatTranslateMenuHide, handler: { [weak chatInteraction] in
+        chatInteraction?.hideTranslation()
+    }, itemImage: MenuAnimation.menu_clear_history.value)
 
-        menu.items = items
+    if translate.paywall {
+        menu.items = [hide]
         return menu
     }
 
@@ -97,9 +97,7 @@ func chatTranslationSettingsMenu(chatInteraction: ChatInteraction, translate: Ch
         }, itemImage: MenuAnimation.menu_restrict.value))
     }
 
-    items.append(ContextMenuItem(strings().chatTranslateMenuHide, handler: { [weak chatInteraction] in
-        chatInteraction?.hideTranslation()
-    }, itemImage: MenuAnimation.menu_clear_history.value))
+    items.append(hide)
 
     items.append(ContextSeparatorItem())
 

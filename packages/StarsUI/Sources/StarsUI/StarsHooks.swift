@@ -14,6 +14,7 @@ import ChatModeTypes
 public enum StarsStickerPlayback {
     case standard
     case previewFrames
+    case lastFrame
     case onceEnd
     case loopHidden
 }
@@ -56,8 +57,24 @@ public struct StarsHooks {
     public let makeAvatarMenuItem: (any AccountContextProtocol, Peer) -> ContextMenuItem?
     public let openTonBalance: (any AccountContextProtocol, Int64?) -> Void
     public let giftTransferBlockchainOption: (any AccountContextProtocol, Window, StarGift.UniqueGift, StarGiftReference, ProfileGiftsContext) -> (title: String, icon: NSImage, action: () -> Void)?
+    public var onchainGiftOwnerAddressLayout: ((String) -> NSAttributedString?)?
+    public var canManageOnchainGift: ((any AccountContextProtocol, StarGift.UniqueGift) -> Bool)?
+    public var canMakeOnchainGiftOffer: ((any AccountContextProtocol, StarGift.UniqueGift) -> Bool)?
+    public var marketplaceGramBalance: ((any AccountContextProtocol) -> Signal<Int64, NoError>?)?
+    public var openMarketplaceWallet: ((any AccountContextProtocol, Window) -> Void)?
+    public var onchainGiftOfferBalance: ((any AccountContextProtocol) -> Signal<Int64?, NoError>)?
+    public var depositForOnchainGiftOffer: ((any AccountContextProtocol, Window, Int64) -> Void)?
+    public var sendOnchainGiftOffer: ((any AccountContextProtocol, Window, StarGift.UniqueGift, Int64, Int32, StarGiftOnchainOfferFundingForm?) -> Void)?
+    public var resolveOnchainGiftOffer: ((any AccountContextProtocol, MessageId, StarGiftOnchainOfferDecision) -> Void)?
+    public var performOnchainGiftAction: ((any AccountContextProtocol, Window, StarGift.UniqueGift, StarGiftOnchainSaleAction, @escaping (@escaping () -> Void) -> Void, @escaping (StarGiftOnchainSaleError) -> Void) -> Void)?
     public let giftMoveToGiftsAction: (any AccountContextProtocol, Window, StarGift.UniqueGift) -> (() -> Void)?
+    public var restrictGiftResaleToStars = false
     public var giftTransferBlockchainOptionWithContext: ((any AccountContextProtocol, Window, StarGift.UniqueGift, StarGiftReference, ProfileGiftsContext, AnalyticsContext) -> (title: String, icon: NSImage, action: () -> Void)?)?
+
+    public func allowsGiftResaleListing(_ gift: StarGift.UniqueGift) -> Bool {
+        guard restrictGiftResaleToStars else { return true }
+        return !gift.usesOnchainSale && !gift.resellForTonOnly && (gift.resell(.stars)?.amount ?? .zero) > .zero
+    }
 
     public func giftTransferBlockchainOptionObserved(_ context: any AccountContextProtocol, _ window: Window, _ gift: StarGift.UniqueGift, _ reference: StarGiftReference, _ giftsContext: ProfileGiftsContext, analyticsContext: AnalyticsContext) -> (title: String, icon: NSImage, action: () -> Void)? {
         if let giftTransferBlockchainOptionWithContext {

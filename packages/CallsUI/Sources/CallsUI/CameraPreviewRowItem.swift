@@ -91,7 +91,7 @@ private final class CameraPreviewRowView : GeneralContainableRowView {
         progressIndicator.center()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

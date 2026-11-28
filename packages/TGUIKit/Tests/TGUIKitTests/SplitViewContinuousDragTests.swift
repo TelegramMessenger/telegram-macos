@@ -203,14 +203,14 @@ final class SplitViewContinuousDragTests: XCTestCase {
         try fixture.send(.leftMouseUp, x: 380)
     }
 
-    func testExpansionDoesNotEmitIntermediateNoneLayout() throws {
+    func testExpansionNotifiesDelegateOnce() throws {
         let fixture = try ContinuousDragFixture()
         fixture.split.needMinimisize()
         fixture.split.layout()
         fixture.delegate.states.removeAll()
         fixture.split.needFullsize()
         fixture.split.layout()
-        XCTAssertFalse(fixture.delegate.states.contains(.none))
+        XCTAssertEqual(fixture.delegate.states, [.dual])
         XCTAssertEqual(fixture.split.state, .dual)
         XCTAssertTrue(fixture.overlay.window === fixture.window)
     }

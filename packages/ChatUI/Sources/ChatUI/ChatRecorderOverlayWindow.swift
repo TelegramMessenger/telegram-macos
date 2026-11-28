@@ -177,7 +177,7 @@ public final class ChatRecorderLockControl : View {
         transition.updateFrame(view: lockingView, frame: NSMakeRect(animX, animY, animSize.width, animSize.height))
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -205,7 +205,7 @@ public class ChatRecorderRoundButton : ImageButton {
         }
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -232,7 +232,7 @@ public final class ChatRecorderSingleTimeControl : ChatRecorderRoundButton {
         return NSImage(named: isSelected ? "Icon_OnceView_Filled" : "Icon_OnceView")!.precomposed(theme.colors.text)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -279,7 +279,7 @@ public final class ChatRecorderPauseControl : ChatRecorderRoundButton {
         }
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -294,7 +294,7 @@ public final class ChatRecorderTranscribeControl : ChatRecorderRoundButton {
         return NSImage(named: "Icon_ChannelFeature_VoiceToText")?.precomposed(theme.colors.text)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -342,9 +342,9 @@ public class ChatRecorderOverlayView : Control {
 
     private static let glyphSize = NSMakeSize(30, 30)
 
-    private static let linesGlyph: CGImage = generateImage(glyphSize, rotatedContext: { size, context in
+    private static var linesGlyph: CGImage { generateImage(glyphSize, rotatedContext: { size, context in
         context.clear(size.bounds)
-        context.setStrokeColor(NSColor.white.cgColor)
+        context.setStrokeColor(theme.colors.underSelectedColor.cgColor)
         context.setLineWidth(2.5)
         context.setLineCap(.round)
         let widths: [CGFloat] = [20, 20, 12]
@@ -355,7 +355,7 @@ public class ChatRecorderOverlayView : Control {
             context.addLine(to: CGPoint(x: left + width, y: y))
         }
         context.strokePath()
-    })!
+    })! }
 
     private func layoutTranscribeGlyphs() {
         let size = ChatRecorderOverlayView.glyphSize
@@ -506,7 +506,7 @@ public class ChatRecorderOverlayView : Control {
         blobView.setColor(color, animated: true)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

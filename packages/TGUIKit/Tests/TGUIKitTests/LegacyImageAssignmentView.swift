@@ -128,7 +128,7 @@ open class LegacyImageAssignmentView: NSView {
         layerContentsRedrawPolicy = .never
     }
 
-    required public init?(coder aDecoder: NSCoder) {
+    required public convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

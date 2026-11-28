@@ -207,9 +207,10 @@ private final class WalletWordCountRowView: GeneralRowView {
 
         addSubview(trackView)
         addSubview(segmentControl.view)
+        segmentControl.accessibilityName = strings().voiceOverSegmentRecoveryPhraseLength
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

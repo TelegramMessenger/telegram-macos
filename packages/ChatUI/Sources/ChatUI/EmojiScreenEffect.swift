@@ -212,7 +212,7 @@ public final class EmojiScreenEffect {
                 
                 if let animation = messageEffect.effectAnimation?._parse() {
                     signal = context.account.postbox.mediaBox.resourceData(animation.resource) |> filter { $0.complete } |> take(1) |> map { data in
-                        if data.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+                        if data.complete, let data = data.read() {
                             return (LottieAnimation(compressed: data, key: .init(key: .bundle("_prem_effect_\(animation.fileId.id)"), size: animationSize, backingScale: Int(System.backingScale), mirror: mirror), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd), animation.stickerText ?? "")
                         } else {
                             return nil
@@ -222,7 +222,7 @@ public final class EmojiScreenEffect {
                 } else {
                     if let effect = messageEffect.effectSticker._parse().premiumEffect {
                         signal = context.account.postbox.mediaBox.resourceData(effect.resource) |> filter { $0.complete } |> take(1) |> map { data in
-                            if data.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+                            if data.complete, let data = data.read() {
                                 return (LottieAnimation(compressed: data, key: .init(key: .bundle("_prem_effect_\(file.fileId.id)"), size: animationSize, backingScale: Int(System.backingScale), mirror: mirror), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd), file.stickerText ?? "")
                             } else {
                                 return nil
@@ -241,7 +241,7 @@ public final class EmojiScreenEffect {
                      if let message = message, let file = message.anyMedia as? TelegramMediaFile {
                          if let effect = file.premiumEffect {
                              return context.account.postbox.mediaBox.resourceData(effect.resource) |> filter { $0.complete } |> take(1) |> map { data in
-                                 if data.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+                                 if data.complete, let data = data.read() {
                                      return (LottieAnimation(compressed: data, key: .init(key: .bundle("_prem_effect_\(file.fileId.id)"), size: animationSize, backingScale: Int(System.backingScale), mirror: mirror), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd), file.stickerText ?? "")
                                  } else {
                                      return nil
@@ -306,7 +306,7 @@ public final class EmojiScreenEffect {
                     return .single(nil)
                 }
             } |> map { resource in
-                if let resource = resource, let data = try? Data(contentsOf: URL(fileURLWithPath: resource.path)) {
+                if let resource = resource, let data = resource.read() {
                     return LottieAnimation(compressed: data, key: .init(key: .bundle("_reaction_\(isLarge ? "l" : "e")_\(value)"), size: animationSize, backingScale: Int(System.backingScale), mirror: mirror), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd)
                 } else {
                     return nil
@@ -346,7 +346,7 @@ public final class EmojiScreenEffect {
                     return .complete()
                 }
             } |> map { data in
-                if let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+                if let data = data.read() {
                     return LottieAnimation(compressed: data, key: .init(key: .bundle("_reaction_\(isLarge ? "l" : "e")_\(value)"), size: animationSize, backingScale: Int(System.backingScale), mirror: mirror), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd)
                 } else {
                     return nil
@@ -373,8 +373,8 @@ public final class EmojiScreenEffect {
                     return nil
                 }
             } |> map { resource in
-                if let resource, let data = try? Data(contentsOf: URL(fileURLWithPath: resource.path)) {
-                    return LottieAnimation(compressed: data, key: .init(key: .bundle("_reaction_e_\(resource.path.hashValue)"), size: animationSize, backingScale: Int(System.backingScale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd)
+                if let resource, let data = resource.read() {
+                    return LottieAnimation(compressed: data, key: .init(key: .bundle("_reaction_e_\(resource.storagePath.hashValue)"), size: animationSize, backingScale: Int(System.backingScale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd)
                 } else {
                     return nil
                 }
@@ -419,7 +419,7 @@ public final class EmojiScreenEffect {
                 return .single(nil)
             }
         } |> map { data in
-            if let data, let content = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+            if let data, let content = data.read() {
                 return LottieAnimation(compressed: content, key: .init(key: .bundle("_reaction_c_\(value)"), size: animationSize, backingScale: Int(System.backingScale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd)
             } else {
                 return nil

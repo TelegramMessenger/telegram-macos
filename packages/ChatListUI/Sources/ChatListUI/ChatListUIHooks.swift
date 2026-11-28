@@ -49,6 +49,46 @@ public struct ChatListCrashReportCard {
     }
 }
 
+public struct ChatListAIAssistantItem: Equatable {
+    public let peer: EnginePeer
+    public let preview: String
+    public let timestamp: Int32
+    public let isOnline: Bool
+    public let unread: Int
+    public let unreadPeers: Set<PeerId>
+    public let showsRow: Bool
+
+    public init(peer: EnginePeer, preview: String, timestamp: Int32, isOnline: Bool, unread: Int = 0, unreadPeers: Set<PeerId> = [], showsRow: Bool = true) {
+        self.unreadPeers = unreadPeers
+        self.showsRow = showsRow
+        self.peer = peer
+        self.preview = preview
+        self.timestamp = timestamp
+        self.isOnline = isOnline
+        self.unread = unread
+    }
+}
+
+public struct ChatListAIChatItem: Equatable {
+    public let id: Int32
+    public let peer: EnginePeer
+    public let title: String
+    public let preview: String
+    public let timestamp: Int32
+    public let unread: Int
+    public let pinned: Int32?
+
+    public init(id: Int32, peer: EnginePeer, title: String, preview: String, timestamp: Int32, unread: Int, pinned: Int32? = nil) {
+        self.pinned = pinned
+        self.id = id
+        self.peer = peer
+        self.title = title
+        self.preview = preview
+        self.timestamp = timestamp
+        self.unread = unread
+    }
+}
+
 public enum ChatListInAppLink {
     case followResolvedName(link: String, username: String, postId: Int32?, forceProfile: Bool, context: any AccountContextProtocol, action: ChatInitialAction?, callback: (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)
     case other
@@ -93,6 +133,16 @@ public struct ChatListUIHooks {
     public let makeTabAllBadgeNode: (any AccountContextProtocol) -> Node
     public let makeSearchAdAboutController: (any AccountContextProtocol) -> ModalViewController
     public let navigateToChatWithCallback: (NavigationViewController?, any AccountContextProtocol, ChatLocation, ChatMode, ChatFocusTarget?, ChatInitialAction?, Atomic<ChatLocationContextHolder?>?, Bool, ViewControllerStyle?, @escaping (ViewController) -> Void) -> Void
+    public var aiAssistant: (any AccountContextProtocol) -> Signal<ChatListAIAssistantItem?, NoError> = { _ in .single(nil) }
+    public var openAIAssistant: (any AccountContextProtocol) -> Void = { _ in }
+    public var aiAssistantMenuItems: (any AccountContextProtocol) -> [ContextMenuItem] = { _ in [] }
+    public var aiChats: (any AccountContextProtocol) -> Signal<[ChatListAIChatItem], NoError> = { _ in .single([]) }
+    public var openAIChat: (any AccountContextProtocol, Int32) -> Void = { _, _ in }
+    public var hideAIChat: (any AccountContextProtocol, Int32) -> Void = { _, _ in }
+    public var pinAIChat: (any AccountContextProtocol, Int32, Bool) -> Void = { _, _, _ in }
+    public var markAIChatRead: (any AccountContextProtocol, Int32) -> Void = { _, _ in }
+    public var openAIChatProfile: (any AccountContextProtocol, Int32) -> Void = { _, _ in }
+    public var openedAIChat: (any AccountContextProtocol, PeerId) -> Int32? = { _, _ in nil }
     public var navigateToChatWithContext: ((NavigationViewController?, any AccountContextProtocol, ChatLocation, ChatMode, ChatFocusTarget?, ChatInitialAction?, Atomic<ChatLocationContextHolder?>?, Bool, ViewControllerStyle?, AnalyticsContext, @escaping (ViewController) -> Void) -> Void)?
 
     public func navigateToChatObserved(_ navigation: NavigationViewController?, _ context: any AccountContextProtocol, _ chatLocation: ChatLocation, _ mode: ChatMode, _ focusTarget: ChatFocusTarget?, _ initialAction: ChatInitialAction?, _ holder: Atomic<ChatLocationContextHolder?>?, _ additional: Bool, _ style: ViewControllerStyle?, analyticsContext: AnalyticsContext?, callback: @escaping (ViewController) -> Void) {

@@ -37,16 +37,22 @@ public class PeerMediaFileRowItem: PeerMediaRowItem {
         let file = message.file!
         self.file = file
         
-        nameLayout = TextViewLayout(.initialize(string: file.fileName ?? "Unknown", color: theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1, truncationType: .end)
+        nameLayout = TextViewLayout(.initialize(string: file.fileName ?? "Unknown", color: customTheme?.textColor ?? theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1, truncationType: .end)
         
         let dateFormatter = DateSelectorUtil.mediaFileDate
         
         let dateString = dateFormatter.string(from: Date(timeIntervalSince1970: Double(TimeInterval(message.timestamp) - interface.interactionContext.timeDifference)))
         
-        actionLayout = TextViewLayout(NSAttributedString.initialize(string: "\(dataSizeString(file.size ?? 0, formatting: DataSizeStringFormatting.current)) • \(dateString)",color: theme.colors.grayText, font: NSFont.normal(12.5)), maximumNumberOfLines: 1, truncationType: .end, alwaysStaticItems: true)
+        actionLayout = TextViewLayout(NSAttributedString.initialize(string: "\(dataSizeString(file.size ?? 0, formatting: DataSizeStringFormatting.current)) • \(dateString)",color: customTheme?.grayTextColor ?? theme.colors.grayText, font: NSFont.normal(12.5)), maximumNumberOfLines: 1, truncationType: .end, alwaysStaticItems: true)
         
         let localAction = NSMutableAttributedString()
-        let range = localAction.append(string: strings().contextShowInFinder, color: theme.colors.link, font: .normal(.text))
+        let linkColor: NSColor
+        if case .recentDownloaded = galleryType {
+            linkColor = theme.colors.link
+        } else {
+            linkColor = customTheme?.grayTextColor ?? theme.colors.link
+        }
+        let range = localAction.append(string: strings().contextShowInFinder, color: linkColor, font: .normal(.text))
         localAction.add(link: LinkHooks.shared.callbackLink("finder", { _ in
             showInFinder(file, account: interface.interactionContext.account)
         }), for: range)
@@ -92,15 +98,19 @@ public class PeerMediaFileRowItem: PeerMediaRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return nameLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(nameLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return actionLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(actionLayout.attributedString)
     }
 
     public override var accessibilityIncludesChildren: Bool {
         return false
+    }
+
+    public override var accessibilityRole: NSAccessibility.Role? {
+        return .button
     }
 
     public override func accessibilityPerformPress() -> Bool {
@@ -168,7 +178,7 @@ public class PeerMediaFileRowView : PeerMediaRowView {
     
     public func open() -> Void {
         if let item = item as? PeerMediaFileRowItem, let file = item.file {
-            if file.isGraphicFile {
+            if file.isGraphicFile, lockdownFileRule(file) == .allow {
                 item.gallery(item.message, item.galleryType)
             } else {
                PeerMediaUIHooks.shared.showQuickLookPreview(item.interface.interactionContext, file, item.message.chatStableId, item.table)
@@ -191,18 +201,22 @@ public class PeerMediaFileRowView : PeerMediaRowView {
                         delete()
                     }
                     cancel()
-                } else {
+                } else if lockdownFileRule(file) == .allow {
                     open()
                 }
             case .Remote:
-                if isControl {
+                if isControl || lockdownFileRule(file) != .allow {
                     fetch(userInitiated: true)
                 } else {
                     open()
                 }
             case .Paused:
                 if item.galleryType == .recentDownloaded {
-                    toggleInteractiveFetchPaused(context: item.context, file: file, isPaused: false)
+                    if lockdownFileRule(file) != .allow {
+                        fetch(userInitiated: true)
+                    } else {
+                        toggleInteractiveFetchPaused(context: item.context, file: file, isPaused: false)
+                    }
                 } else {
                     cancel()
                 }
@@ -256,7 +270,7 @@ public class PeerMediaFileRowView : PeerMediaRowView {
     deinit {
         statusDisposable.dispose()
     }
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -284,8 +298,14 @@ public class PeerMediaFileRowView : PeerMediaRowView {
 
             
             nameView.update(item.nameLayout, origin: NSMakePoint(item.contentInset.left, item.contentInset.top + 2))
-            if actionView.textLayout == nil {
-                actionView.update(item.actionLayout, origin: NSMakePoint(item.contentInset.left, item.contentSize.height - item.actionLayout.layoutSize.height - item.contentInset.bottom - 2))
+            if actionView.textLayout == nil || previous?.customTheme != item.customTheme {
+                let layout: TextViewLayout
+                if previous?.message.id == item.message.id, case .Local? = fetchStatus {
+                    layout = item.actionLayoutLocal
+                } else {
+                    layout = item.actionLayout
+                }
+                actionView.update(layout, origin: NSMakePoint(item.contentInset.left, item.contentSize.height - layout.layoutSize.height - item.contentInset.bottom - 2))
             }
 
             let updateIconImageSignal:Signal<ImageDataTransformation,NoError>
@@ -329,6 +349,9 @@ public class PeerMediaFileRowView : PeerMediaRowView {
                 })
             }
            
+            let downloadTint = item.profileControlTheme?.accentColor
+            let startIcon = downloadTint.map { theme.icons.peerMediaDownloadFileStart.highlight(color: $0) } ?? theme.icons.peerMediaDownloadFileStart
+            let pauseIcon = downloadTint.map { theme.icons.peerMediaDownloadFilePause.highlight(color: $0) } ?? theme.icons.peerMediaDownloadFilePause
             let animated:Atomic<Bool> = Atomic(value:false)
             
             if let updatedStatusSignal = updatedStatusSignal {
@@ -362,7 +385,7 @@ public class PeerMediaFileRowView : PeerMediaRowView {
                                     strongSelf.downloadProgressView?.cornerRadius = 2.0
                                     strongSelf.containerView.addSubview(strongSelf.downloadProgressView!)
                                 }
-                                strongSelf.downloadProgressView?.style = ControlStyle(foregroundColor:theme.colors.accent)
+                                strongSelf.downloadProgressView?.style = ControlStyle(foregroundColor: downloadTint ?? theme.colors.accent)
                                 strongSelf.needsLayout = true
                             }
                         }
@@ -398,7 +421,7 @@ public class PeerMediaFileRowView : PeerMediaRowView {
                         case .Remote, .Paused:
                             deinitProgressControl()
                             initStatusControlIfNeeded()
-                            strongSelf.downloadStatusControl?.image = theme.icons.peerMediaDownloadFileStart
+                            strongSelf.downloadStatusControl?.image = startIcon
                             strongSelf.actionView.update(item.actionLayout)
                             break
                         case let .Fetching(_, progress):
@@ -409,7 +432,7 @@ public class PeerMediaFileRowView : PeerMediaRowView {
                             
                             strongSelf.downloadProgressView?.set(progress: CGFloat(progress), animated: animated)
                             
-                            strongSelf.downloadStatusControl?.image = theme.icons.peerMediaDownloadFilePause
+                            strongSelf.downloadStatusControl?.image = pauseIcon
                             
                             break
                         }

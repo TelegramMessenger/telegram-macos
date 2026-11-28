@@ -20,7 +20,7 @@ private final class DrawLayer: SimpleLayer {
         super.init()
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -76,6 +76,22 @@ open class TextViewLabel: View {
         }
     }
     
+    open override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateDrawingScale()
+    }
+
+    open override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        updateDrawingScale()
+    }
+
+    private func updateDrawingScale() {
+        guard let scale = window?.backingScaleFactor, drawLayer.contentsScale != scale else { return }
+        drawLayer.contentsScale = scale
+        drawLayer.setNeedsDisplay()
+    }
+
     open override func layout() {
         super.layout()
         if drawLayer.frame != bounds {
@@ -117,7 +133,7 @@ open class TextViewLabel: View {
         self.layer?.addSublayer(drawLayer)
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

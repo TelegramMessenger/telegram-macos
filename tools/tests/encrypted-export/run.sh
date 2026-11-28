@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+PACKAGE="$ROOT/packages/ChatExportUI"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/encrypted-export.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$WORK/Sources" "$WORK/Tests"
+ln -s "$PACKAGE/Sources/ExportArchive" "$WORK/Sources/ExportArchive"
+ln -s "$PACKAGE/Tests/ExportArchiveTests" "$WORK/Tests/ExportArchiveTests"
+cat > "$WORK/Package.swift" <<'MANIFEST'
+// swift-tools-version:5.5
+import PackageDescription
+let package = Package(
+    name: "EncryptedExportTests",
+    platforms: [.macOS(.v10_13)],
+    targets: [
+        .target(name: "ExportArchive", path: "Sources/ExportArchive"),
+        .testTarget(name: "ExportArchiveTests", dependencies: ["ExportArchive"], path: "Tests/ExportArchiveTests"),
+    ]
+)
+MANIFEST
+cd "$WORK"
+export TGX_DECRYPTOR="$ROOT/tools/tests/encrypted-export/decrypt_export.py"
+swift test "$@"

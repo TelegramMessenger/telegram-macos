@@ -87,7 +87,7 @@ private final class TimeRangeSelectorView : GeneralContainableRowView {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -113,6 +113,8 @@ private final class TimeRangeSelectorView : GeneralContainableRowView {
         
         self.fromView.selected = item.from
         self.toView.selected = item.to
+        self.fromView.setAccessibilityLabel(item.fromString)
+        self.toView.setAccessibilityLabel(item.toString)
         
         fromLabel.attributedString = .initialize(string: item.fromString, color: theme.colors.text, font: .medium(.text))
         toLabel.attributedString = .initialize(string: item.toString, color: theme.colors.text, font: .medium(.text))

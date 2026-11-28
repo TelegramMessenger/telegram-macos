@@ -181,6 +181,9 @@ private struct RequestingFramesContext {
 
 private final class AudioPlayerRendererContext {
     let audioStreamDescription: AudioStreamBasicDescription
+    let audioFeatureTap: MediaPlayerAudioFeatureTap?
+    private var primedAudioFeaturesActivation = -1
+    private var restartAudioFeatures = true
     let bufferSizeInSeconds: Int = 5
     let lowWaterSizeInSeconds: Int = 2
     
@@ -217,7 +220,7 @@ private final class AudioPlayerRendererContext {
         }
     }
     
-    init(controlTimebase: CMTimebase, playAndRecord: Bool, forceAudioToSpeaker: Bool, baseRate: Double, volume: Float, updatedRate: @escaping () -> Void, audioPaused: @escaping () -> Void) {
+    init(controlTimebase: CMTimebase, playAndRecord: Bool, forceAudioToSpeaker: Bool, baseRate: Double, volume: Float, audioFeatureTap: MediaPlayerAudioFeatureTap?, updatedRate: @escaping () -> Void, audioPaused: @escaping () -> Void) {
         assert(audioPlayerRendererQueue.isCurrent())
         
         self.forceAudioToSpeaker = forceAudioToSpeaker
@@ -229,6 +232,7 @@ private final class AudioPlayerRendererContext {
         self.volume = volume
         self.playAndRecord = playAndRecord
         
+        self.audioFeatureTap = audioFeatureTap
         self.audioStreamDescription = audioRendererNativeStreamDescription()
         
         let bufferSize = Int(self.audioStreamDescription.mSampleRate) * self.bufferSizeInSeconds * Int(self.audioStreamDescription.mBytesPerFrame)
@@ -353,6 +357,7 @@ private final class AudioPlayerRendererContext {
     
     fileprivate func flushBuffers(at timestamp: CMTime, completion: () -> Void) {
         assert(audioPlayerRendererQueue.isCurrent())
+        restartAudioFeatures = true
         
         self.bufferContext.with { context in
             context.buffer.clear()
@@ -565,6 +570,27 @@ private final class AudioPlayerRendererContext {
         }
     }
     
+    func primeAudioFeatures() {
+        assert(audioPlayerRendererQueue.isCurrent())
+        guard let tap = audioFeatureTap, tap.isActive else { return }
+        let activation = tap.activation
+        guard primedAudioFeaturesActivation != activation else { return }
+        primedAudioFeaturesActivation = activation
+        restartAudioFeatures = true
+
+        let (span, end, overflow) = bufferContext.with { context in
+            (context.buffer.tailSpan(), context.bufferMaxChannelSampleIndex, context.overflowData)
+        }
+        if let bytes = span.bytes, span.count > 0 {
+            tap.feed(Data(bytes: bytes, count: span.count), sampleIndex: end - Int64(span.count / 4), restart: true)
+            restartAudioFeatures = false
+        }
+        if !overflow.isEmpty {
+            tap.feed(overflow, sampleIndex: end, restart: restartAudioFeatures)
+            restartAudioFeatures = false
+        }
+    }
+
     func checkBuffer() {
         assert(audioPlayerRendererQueue.isCurrent())
         
@@ -585,23 +611,21 @@ private final class AudioPlayerRendererContext {
                 break
             }
             
-            let overflowTakenLength = self.bufferContext.with { context -> Int in
+            let overflow = self.bufferContext.with { context -> (Data, Int64)? in
                 let takeLength = min(context.overflowData.count, bytesToRequest)
-                if takeLength != 0 {
-                    if takeLength == context.overflowData.count {
-                        let data = context.overflowData
-                        context.overflowData = Data()
-                        self.enqueueSamples(data, sampleIndex: context.overflowDataMaxChannelSampleIndex - Int64(data.count / (2 * 2)))
-                    } else {
-                        let data = context.overflowData.subdata(in: 0 ..< takeLength)
-                        self.enqueueSamples(data, sampleIndex: context.overflowDataMaxChannelSampleIndex - Int64(context.overflowData.count / (2 * 2)))
-                        context.overflowData.replaceSubrange(0 ..< takeLength, with: Data())
-                    }
+                guard takeLength > 0 else { return nil }
+                let start = context.overflowDataMaxChannelSampleIndex - Int64(context.overflowData.count / 4)
+                if takeLength == context.overflowData.count {
+                    let data = context.overflowData
+                    context.overflowData = Data()
+                    return (data, start)
                 }
-                return takeLength
+                let data = context.overflowData.subdata(in: 0 ..< takeLength)
+                context.overflowData.removeSubrange(0 ..< takeLength)
+                return (data, start)
             }
-            
-            if overflowTakenLength != 0 {
+            if let (data, sampleIndex) = overflow {
+                self.enqueueSamples(data, sampleIndex: sampleIndex)
                 continue
             }
             
@@ -623,13 +647,25 @@ private final class AudioPlayerRendererContext {
                                     bufferSampleIndex = CMTimeConvertScale(pts, timescale: 44100, method: .roundAwayFromZero).value
                                 }
                                 
+                                self.primeAudioFeatures()
                                 let bytes = malloc(takeLength)!
                                 CMBlockBufferCopyDataBytes(dataBuffer, atOffset: 0, dataLength: takeLength, destination: bytes)
-                                self.enqueueSamples(Data(bytesNoCopy: bytes.assumingMemoryBound(to: UInt8.self), count: takeLength, deallocator: .free), sampleIndex: bufferSampleIndex)
+                                let samples = Data(bytesNoCopy: bytes, count: takeLength, deallocator: .free)
+                                if let tap = self.audioFeatureTap, tap.isActive {
+                                    tap.feed(samples, sampleIndex: bufferSampleIndex, restart: self.restartAudioFeatures)
+                                    self.restartAudioFeatures = false
+                                    if takeLength < dataLength {
+                                        let tail = malloc(dataLength - takeLength)!
+                                        CMBlockBufferCopyDataBytes(dataBuffer, atOffset: takeLength, dataLength: dataLength - takeLength, destination: tail)
+                                        tap.feed(Data(bytesNoCopy: tail, count: dataLength - takeLength, deallocator: .free), sampleIndex: bufferSampleIndex + Int64(takeLength / 4))
+                                    }
+                                }
+                                self.enqueueSamples(samples, sampleIndex: bufferSampleIndex)
                                 
                                 if takeLength < dataLength {
                                     self.bufferContext.with { context in
                                         let copyOffset = context.overflowData.count
+                                        context.overflowDataMaxChannelSampleIndex = bufferSampleIndex + Int64(dataLength / 4)
                                         context.overflowData.count += dataLength - takeLength
                                         context.overflowData.withUnsafeMutableBytes { (bytes: UnsafeMutablePointer<UInt8>) -> Void in
                                             CMBlockBufferCopyDataBytes(dataBuffer, atOffset: takeLength, dataLength: dataLength - takeLength, destination: bytes.advanced(by: copyOffset))
@@ -801,7 +837,9 @@ final class MediaPlayerAudioRenderer {
     
     let audioTimebase: CMTimebase
     
-    init(playAndRecord: Bool, forceAudioToSpeaker: Bool, baseRate: Double, volume: Float, updatedRate: @escaping () -> Void, audioPaused: @escaping () -> Void) {
+    private let audioFeatureTap: MediaPlayerAudioFeatureTap?
+
+    init(playAndRecord: Bool, forceAudioToSpeaker: Bool, baseRate: Double, volume: Float, audioFeatureTap: MediaPlayerAudioFeatureTap?, updatedRate: @escaping () -> Void, audioPaused: @escaping () -> Void) {
         
         
         audioPlayerRendererQueue.sync{}
@@ -836,9 +874,10 @@ final class MediaPlayerAudioRenderer {
       //  AudioAddress.outputDevice
         
         self.audioTimebase = timebase
+        self.audioFeatureTap = audioFeatureTap
         CMTimebaseSetRate(self.audioTimebase, rate: baseRate)
         audioPlayerRendererQueue.async {
-            let context = AudioPlayerRendererContext(controlTimebase: timebase, playAndRecord: playAndRecord, forceAudioToSpeaker: forceAudioToSpeaker, baseRate: baseRate, volume: volume, updatedRate: updatedRate, audioPaused: audioPaused)
+            let context = AudioPlayerRendererContext(controlTimebase: timebase, playAndRecord: playAndRecord, forceAudioToSpeaker: forceAudioToSpeaker, baseRate: baseRate, volume: volume, audioFeatureTap: audioFeatureTap, updatedRate: updatedRate, audioPaused: audioPaused)
             self.contextRef = Unmanaged.passRetained(context)
             context.setVolume(volume)
         }
@@ -859,7 +898,7 @@ final class MediaPlayerAudioRenderer {
             
             let context = self.contextRef!.takeRetainedValue()
             
-            let newContext = AudioPlayerRendererContext(controlTimebase: context.controlTimebase, playAndRecord: false, forceAudioToSpeaker: false, baseRate: context.baseRate, volume: context.volume, updatedRate: context.updatedRate, audioPaused: context.audioPaused)
+            let newContext = AudioPlayerRendererContext(controlTimebase: context.controlTimebase, playAndRecord: false, forceAudioToSpeaker: false, baseRate: context.baseRate, volume: context.volume, audioFeatureTap: self.audioFeatureTap, updatedRate: context.updatedRate, audioPaused: context.audioPaused)
             
             self.contextRef = Unmanaged.passRetained(newContext)
         }
@@ -938,6 +977,12 @@ final class MediaPlayerAudioRenderer {
         }
     }
     
+    func primeAudioFeatures() {
+        audioPlayerRendererQueue.async { [weak self] in
+            self?.contextRef?.takeUnretainedValue().primeAudioFeatures()
+        }
+    }
+
     func beginRequestingFrames(queue: DispatchQueue, takeFrame: @escaping () -> MediaTrackFrameResult) {
         audioPlayerRendererQueue.async {
             if let contextRef = self.contextRef {

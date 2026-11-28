@@ -48,6 +48,11 @@ public final class AppMenuAnimatedImage : LottiePlayerView, AppMenuItemImageDraw
     
     
     private let disposable = MetaDisposable()
+
+    public var indicatesChecked: Bool {
+        return sticker == .menu_check_selected
+    }
+
     public init(_ sticker: LocalAnimatedSticker, _ color: NSColor?, _ item: ContextMenuItem) {
         self.sticker = sticker
         self.item = item
@@ -85,7 +90,7 @@ public final class AppMenuAnimatedImage : LottiePlayerView, AppMenuItemImageDraw
         disposable.dispose()
     }
     
-    public required init?(coder decoder: NSCoder) {
+    public required convenience init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -143,7 +148,7 @@ public final class AppMenuAnimatedRemoteImage : LottiePlayerView, AppMenuItemIma
         let signal = sticker.context.account.postbox.mediaBox.resourceData(sticker.file.resource, attemptSynchronously: true) |> deliverOnMainQueue
         
         disposable.set(signal.start(next: { [weak self] data in
-            if data.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+            if data.complete, let data = data.read() {
                 self?.apply(data)
             } else {
                 if let data = self?.sticker.thumb.data {
@@ -173,7 +178,7 @@ public final class AppMenuAnimatedRemoteImage : LottiePlayerView, AppMenuItemIma
         disposable.dispose()
     }
     
-    public required init?(coder decoder: NSCoder) {
+    public required convenience init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

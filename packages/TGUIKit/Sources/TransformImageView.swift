@@ -1,6 +1,19 @@
 import Cocoa
 import AVFoundation
 import SwiftSignalKit
+import ImageDecodeXPC
+
+public func deliverOnImageDisplayQueue<T, E>(_ signal: Signal<T, E>) -> Signal<T, E> {
+    return Signal { subscriber in
+        return signal.start(next: { value in
+            ImageDecodeMainDelivery.shared.deliver { subscriber.putNext(value) }
+        }, error: { error in
+            ImageDecodeMainDelivery.shared.deliver { subscriber.putError(error) }
+        }, completed: {
+            ImageDecodeMainDelivery.shared.deliver { subscriber.putCompletion() }
+        })
+    }
+}
 
 private let threadPool = ThreadPool(threadCount: 2, threadPriority: 0.3)
 
@@ -43,7 +56,62 @@ private final class ImageRenderState {
         os_unfair_lock_unlock(&lock)
         return result
     }
+
+    func skipsRender(of arguments: TransformImageArguments, complete: Bool) -> Bool {
+        guard complete else { return false }
+        os_unfair_lock_lock(&lock)
+        let result = !cancelled && alreadyRendered == arguments
+        os_unfair_lock_unlock(&lock)
+        return result
+    }
 }
+
+private final class ImageSourceCompletion {
+    private var lock = os_unfair_lock()
+    private var completed = false
+    private var emissions = 0
+    private var lastReloadable = false
+
+    func noteEmission(reloadable: Bool) -> Int {
+        os_unfair_lock_lock(&lock)
+        emissions += 1
+        lastReloadable = reloadable
+        let result = emissions
+        os_unfair_lock_unlock(&lock)
+        return result
+    }
+
+    func complete() -> Bool {
+        os_unfair_lock_lock(&lock)
+        completed = true
+        let result = lastReloadable
+        os_unfair_lock_unlock(&lock)
+        return result
+    }
+
+    func isFinal(_ emission: Int) -> Bool {
+        os_unfair_lock_lock(&lock)
+        let result = completed && emission == emissions
+        os_unfair_lock_unlock(&lock)
+        return result
+    }
+}
+
+private struct ImageRenderOutput {
+    let result: TransformImageResult?
+    let arguments: TransformImageArguments
+    let releasable: Bool
+    let emission: Int
+}
+
+private struct ImageDataSource {
+    let signal: Signal<ImageDataTransformation, NoError>
+    let cacheImage: (TransformImageResult) -> Void
+    let isProtected: Bool
+    let animate: Bool
+}
+
+private let reloadQueue = Queue(name: "org.telegram.TransformImage.reload", qos: .userInitiated)
 
 public class CaptureProtectedContentLayer: AVSampleBufferDisplayLayer {
     public override func action(forKey event: String) -> CAAction? {
@@ -66,7 +134,12 @@ final class TransformImageRenderer {
     private var renderState: ImageRenderState?
     var animatesAlphaOnFirstTransition: Bool = false
     private let argumentsPromise = ValuePromise<TransformImageArguments>(ignoreRepeated: true)
+    private var currentArguments: TransformImageArguments?
+    private var activeSource: (source: ImageDataSource, completion: ImageSourceCompletion)?
+    private var deliveredRender: (arguments: TransformImageArguments, releasable: Bool, emission: Int)?
+    private var releasedSource: (source: ImageDataSource, arguments: TransformImageArguments)?
     private(set) var isFullyLoaded: Bool = false
+    private var contentFilter = presentation.contentFilter
     var ignoreFullyLoad: Bool = false
     private var first: Bool = true
     private(set) var image: CGImage? = nil
@@ -115,6 +188,9 @@ final class TransformImageRenderer {
     private func invalidateSignal() -> UInt64 {
         signalVersion &+= 1
         let version = signalVersion
+        activeSource = nil
+        deliveredRender = nil
+        releasedSource = nil
         let previousRenderState = renderState
         renderState = nil
         previousRenderState?.cancel()
@@ -139,7 +215,7 @@ final class TransformImageRenderer {
     func setSignal(signal: Signal<TransformImageResult?, NoError>, clearInstantly: Bool, animate: Bool) {
         let version = invalidateSignal()
         guard version == signalVersion else { return }
-        let subscription = (signal |> deliverOnMainQueue).start(next: { [weak self] result in
+        let subscription = (signal |> deliverOnImageDisplayQueue).start(next: { [weak self] result in
             guard let self, version == self.signalVersion, let host = self.host else { return }
             let hasImage = self.image != nil
             self.isFullyLoaded = result?.highQuality ?? false
@@ -169,58 +245,117 @@ final class TransformImageRenderer {
         }
         guard version == signalVersion else { return }
 
-        if isFullyLoaded && !ignoreFullyLoad {
+        let filter = presentation.contentFilter
+        let sameContentMode = filter == contentFilter
+        if isFullyLoaded && !ignoreFullyLoad && sameContentMode {
             isFullyLoaded = false
             return
         }
+        contentFilter = filter
+        start(ImageDataSource(signal: signal, cacheImage: cacheImage, isProtected: isProtected, animate: animate), version: version, startQueue: nil, synchronousLoad: synchronousLoad, alreadyRendered: sameContentMode ? alreadyRendered : nil)
+    }
 
-        var combine = combineLatest(signal, argumentsPromise.get())
-
-        if !synchronousLoad {
-            combine = combine |> deliverOn(threadPool)
+    private func start(_ source: ImageDataSource, version: UInt64, startQueue: Queue?, synchronousLoad: Bool, alreadyRendered: TransformImageArguments?) {
+        let isProtected = source.isProtected
+        let cacheImage = source.cacheImage
+        let animate = source.animate
+        let completion = ImageSourceCompletion()
+        activeSource = (source, completion)
+        var signal = source.signal |> map { data -> (ImageDataTransformation, Int) in
+            return (data, completion.noteEmission(reloadable: data.reloadable))
+        } |> afterCompleted { [weak self] in
+            guard completion.complete() else { return }
+            Queue.mainQueue().async {
+                self?.releaseDataIfRendered(version: version)
+            }
+        }
+        if let startQueue {
+            signal = signal |> runOn(startQueue)
         }
 
         let renderState = ImageRenderState(alreadyRendered: alreadyRendered)
         self.renderState = renderState
-        let result = combine |> map { data, arguments -> TransformImageResult? in
+
+        let combine = combineLatest(signal, argumentsPromise.get()) |> mapToSignal { tagged, arguments -> Signal<(ImageDataTransformation, Int, TransformImageArguments), NoError> in
+            let (data, emission) = tagged
+            guard let prepare = data.prepare, !renderState.skipsRender(of: arguments, complete: data.data.fullSizeComplete) else { return .single((data, emission, arguments)) }
+            return Signal { subscriber in
+                prepare(arguments, data.data) {
+                    subscriber.putNext((data, emission, arguments))
+                    subscriber.putCompletion()
+                }
+                return EmptyDisposable
+            }
+        }
+
+        let render: (ImageDataTransformation, Int, TransformImageArguments) -> ImageRenderOutput = { data, emission, arguments in
+            let releasable = data.reloadable && data.data.fullSizeComplete
             let state = renderState.takeRendered()
-            guard !state.cancelled else { return nil }
+            guard !state.cancelled else { return ImageRenderOutput(result: nil, arguments: arguments, releasable: false, emission: emission) }
             if let rendered = state.alreadyRendered, rendered == arguments, data.data.fullSizeComplete {
                 renderState.restoreRendered(rendered)
-                return nil
+                return ImageRenderOutput(result: nil, arguments: arguments, releasable: releasable, emission: emission)
             }
-            let context = data.execute(arguments, data.data)
-            guard context == nil || !renderState.isCancelled else { return nil }
-            let image = context?.generateDisplayImage()
-            if isProtected, image != nil, renderState.isCancelled {
-                return nil
+            let result: TransformImageResult? = ImageDecodeRedraw.perform {
+                guard let context = data.execute(arguments, data.data), !renderState.isCancelled else { return nil }
+                context.isContent = true
+                let image = context.generateDisplayImage()
+                if isProtected, image != nil, renderState.isCancelled {
+                    return nil
+                }
+                return TransformImageResult(image, context.isHighQuality, isProtected ? image?.cmSampleBuffer : nil)
             }
-            return TransformImageResult(image, context?.isHighQuality ?? false, isProtected ? image?.cmSampleBuffer : nil)
-        } |> deliverOnMainQueue
+            return ImageRenderOutput(result: result, arguments: arguments, releasable: releasable && result?.highQuality == true && result?.image != nil, emission: emission)
+        }
+        let result = combine |> mapToQueue { data, emission, arguments -> Signal<ImageRenderOutput, NoError> in
+            if synchronousLoad && Thread.isMainThread {
+                let attempt = ImageDecodeCacheLookup.perform { render(data, emission, arguments) }
+                if !attempt.missed {
+                    return .single(attempt.value)
+                }
+            }
+            return .single((data, emission, arguments)) |> deliverOn(threadPool) |> map { render($0, $1, $2) }
+        } |> deliverOnImageDisplayQueue
 
-        let subscription = result.start(next: { [weak self] result in
-            guard let self, version == self.signalVersion, let result, let host = self.host else { return }
-            let animateFirst = self.image == nil && self.animatesAlphaOnFirstTransition
-            let animateContents = !self.first && animate
-            self.first = false
-            self.updateImage(result.image, sampleBuffer: result.sampleBuffer, trackDisplay: false)
-            guard version == self.signalVersion else { return }
-            if animateFirst {
-                host.transformImageHostLayer?.animateAlpha(from: 0, to: 1, duration: 0.2)
-            }
-            if animateContents {
-                host.transformImageHostLayer?.animateContents()
-            }
-            cacheImage(result)
-            if version == self.signalVersion {
+        let subscription = result.start(next: { [weak self] output in
+            guard let self, version == self.signalVersion else { return }
+            if let result = output.result, let host = self.host {
+                let animateFirst = self.image == nil && self.animatesAlphaOnFirstTransition
+                let animateContents = !self.first && animate
+                self.first = false
+                self.updateImage(result.image, sampleBuffer: result.sampleBuffer, trackDisplay: false)
+                guard version == self.signalVersion else { return }
+                if animateFirst {
+                    host.transformImageHostLayer?.animateAlpha(from: 0, to: 1, duration: 0.2)
+                }
+                if animateContents {
+                    host.transformImageHostLayer?.animateContents()
+                }
+                cacheImage(result)
+                guard version == self.signalVersion else { return }
                 self.noteImageDisplayed()
             }
+            guard version == self.signalVersion else { return }
+            self.deliveredRender = (output.arguments, output.releasable, output.emission)
+            self.releaseDataIfRendered(version: version)
         })
         installSignal(subscription, version: version)
     }
 
+    private func releaseDataIfRendered(version: UInt64) {
+        guard version == signalVersion, let active = activeSource, let delivered = deliveredRender, delivered.releasable, active.completion.isFinal(delivered.emission), let arguments = currentArguments, delivered.arguments == arguments else { return }
+        _ = invalidateSignal()
+        releasedSource = (active.source, arguments)
+    }
+
     func set(arguments: TransformImageArguments) {
+        currentArguments = arguments
         argumentsPromise.set(arguments)
+        if let released = releasedSource, released.arguments != arguments {
+            let version = invalidateSignal()
+            guard version == signalVersion else { return }
+            start(released.source, version: version, startQueue: reloadQueue, synchronousLoad: false, alreadyRendered: nil)
+        }
     }
 }
 
@@ -344,7 +479,7 @@ open class TransformImageView: NSView, TransformImageRenderHost {
         layerContentsRedrawPolicy = .never
     }
     
-    required public init?(coder aDecoder: NSCoder) {
+    required public convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -465,7 +600,7 @@ public final class TransformImageLayer: SimpleLayer, TransformImageRenderHost {
         super.init(layer: layer)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

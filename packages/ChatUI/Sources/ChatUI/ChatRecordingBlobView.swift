@@ -5,15 +5,15 @@ import SceneEffects
 final class ChatRecordingBlobView: View {
     var isFlat: Bool {
         get {
-            return self.shapesLayer.isFlat
+            return self.shapesLayer?.isFlat ?? false
         } set {
-            self.shapesLayer.isFlat = newValue
+            self.shapesLayer?.isFlat = newValue
         }
     }
 
     var isDarkAppearance: Bool = false {
         didSet {
-            self.shapesLayer.isDarkAppearance = self.isDarkAppearance
+            self.shapesLayer?.isDarkAppearance = self.isDarkAppearance
         }
     }
 
@@ -21,7 +21,7 @@ final class ChatRecordingBlobView: View {
         return self.bounds.width * CGFloat(ChatRecordingBlobAppearance.centreScale)
     }
 
-    private let shapesLayer: LiquidGlassShapesLayer
+    private let shapesLayer: LiquidGlassShapesLayer?
     private let outerBlob: ChatRecordingBlobMotion
     private let middleBlob: ChatRecordingBlobMotion
     private var presence: ChatRecordingBlobPresence
@@ -30,7 +30,7 @@ final class ChatRecordingBlobView: View {
     private var isRecording = false
 
     required init(frame frameRect: NSRect) {
-        self.shapesLayer = LiquidGlassShapesLayer(colors: (.white, .white))
+        self.shapesLayer = LiquidGlassShapesLayer.isAvailable ? LiquidGlassShapesLayer(colors: (.white, .white)) : nil
         self.outerBlob = ChatRecordingBlobMotion(parameters: ChatRecordingBlobAppearance.waveMotion)
         self.middleBlob = ChatRecordingBlobMotion(parameters: ChatRecordingBlobAppearance.waveMotion)
         self.presence = ChatRecordingBlobPresence(value: ChatRecordingBlobAppearance.restingPresence, easing: ChatRecordingBlobAppearance.easing)
@@ -40,13 +40,15 @@ final class ChatRecordingBlobView: View {
         self.isEventLess = true
         self.backgroundColor = .clear
         self.layer?.masksToBounds = false
-        self.shapesLayer.source = self
-        self.shapesLayer.releasesSurfacesWhenHidden = true
-        self.layer?.addSublayer(self.shapesLayer)
+        self.shapesLayer?.source = self
+        self.shapesLayer?.releasesSurfacesWhenHidden = true
+        if let shapesLayer = self.shapesLayer {
+            self.layer?.addSublayer(shapesLayer)
+        }
         self.updateShapesFrame()
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -58,7 +60,7 @@ final class ChatRecordingBlobView: View {
     }
 
     func setColor(_ color: NSColor, animated: Bool) {
-        self.shapesLayer.updateColors((color, color), animated: animated)
+        self.shapesLayer?.updateColors((color, color), animated: animated)
     }
 
     func startAnimating() {
@@ -67,7 +69,7 @@ final class ChatRecordingBlobView: View {
         }
         self.isRecording = true
         self.presence.animate(to: 1.0, duration: ChatRecordingBlobAppearance.presenceInDuration)
-        self.shapesLayer.isAnimating = true
+        self.shapesLayer?.isAnimating = true
     }
 
     func stopAnimating() {
@@ -78,7 +80,7 @@ final class ChatRecordingBlobView: View {
         let canAdvance = self.window != nil
         self.presence.animate(to: ChatRecordingBlobAppearance.restingPresence, duration: ChatRecordingBlobAppearance.presenceOutDuration, canAdvance: canAdvance)
         if !canAdvance {
-            self.shapesLayer.isAnimating = false
+            self.shapesLayer?.isAnimating = false
         }
     }
 
@@ -87,9 +89,9 @@ final class ChatRecordingBlobView: View {
 
         if self.window == nil && !self.isRecording {
             self.presence.settle(at: ChatRecordingBlobAppearance.restingPresence)
-            self.shapesLayer.isAnimating = false
+            self.shapesLayer?.isAnimating = false
         }
-        self.shapesLayer.isInWindow = self.window != nil
+        self.shapesLayer?.isInWindow = self.window != nil
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -105,9 +107,9 @@ final class ChatRecordingBlobView: View {
     private func updateShapesFrame() {
         let overflow = ChatRecordingBlobAppearance.overflow(side: self.bounds.width)
         let shapesFrame = self.bounds.insetBy(dx: -overflow, dy: -overflow)
-        if self.shapesLayer.frame != shapesFrame {
-            self.shapesLayer.frame = shapesFrame
-            self.shapesLayer.updateLayout()
+        if self.shapesLayer?.frame != shapesFrame {
+            self.shapesLayer?.frame = shapesFrame
+            self.shapesLayer?.updateLayout()
         }
     }
 }
@@ -120,7 +122,7 @@ extension ChatRecordingBlobView: LiquidGlassShapesSource {
         self.middleBlob.advance(by: deltaTime)
         self.presence.advance(by: Double(deltaTime))
         if !self.isRecording && self.presence.isSettled {
-            self.shapesLayer.isAnimating = false
+            self.shapesLayer?.isAnimating = false
         }
     }
 

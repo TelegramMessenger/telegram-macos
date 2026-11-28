@@ -30,6 +30,20 @@ public struct AboutFeatureConfiguration {
         }
     }
 
+    public struct Toggle {
+        let icon: CGImage?
+        let title: String
+        let description: String?
+        let isOn: Bool
+
+        public init(icon: CGImage?, title: String, description: String? = nil, isOn: Bool = false) {
+            self.icon = icon
+            self.title = title
+            self.description = description
+            self.isOn = isOn
+        }
+    }
+
     let headerImage: CGImage?
     let headerSticker: LocalAnimatedSticker?
     let headerBackgroundColor: NSColor
@@ -41,6 +55,9 @@ public struct AboutFeatureConfiguration {
     let descriptionLinkCallback: ((String) -> Void)?
     let footerLinkCallback: ((String) -> Bool)?
     let buttonCallback: (() -> Void)?
+    let toggle: Toggle?
+    let cancelTitle: String?
+    let confirmCallback: ((Bool) -> Void)?
 
     public init(
         headerImage: CGImage? = nil,
@@ -53,7 +70,10 @@ public struct AboutFeatureConfiguration {
         buttonTitle: String,
         descriptionLinkCallback: ((String) -> Void)? = nil,
         footerLinkCallback: ((String) -> Bool)? = nil,
-        buttonCallback: (() -> Void)? = nil
+        buttonCallback: (() -> Void)? = nil,
+        toggle: Toggle? = nil,
+        cancelTitle: String? = nil,
+        confirmCallback: ((Bool) -> Void)? = nil
     ) {
         self.headerImage = headerImage
         self.headerSticker = headerSticker
@@ -66,6 +86,9 @@ public struct AboutFeatureConfiguration {
         self.descriptionLinkCallback = descriptionLinkCallback
         self.footerLinkCallback = footerLinkCallback
         self.buttonCallback = buttonCallback
+        self.toggle = toggle
+        self.cancelTitle = cancelTitle
+        self.confirmCallback = confirmCallback
     }
 }
 
@@ -99,7 +122,10 @@ private extension AboutFeatureConfiguration {
                     defer { presentation.end() }
                     callback()
                 }
-            }
+            },
+            toggle: toggle,
+            cancelTitle: cancelTitle,
+            confirmCallback: guarded(confirmCallback)
         )
     }
 }
@@ -156,7 +182,7 @@ private final class AboutFeatureHeaderView: GeneralRowView {
         dismiss.setAccessibilityLabel(strings().voiceOverCommonClose)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -191,8 +217,17 @@ private final class AboutFeatureHeaderView: GeneralRowView {
 
         backgroundView.backgroundColor = item.headerBackgroundColor
 
-        dismiss.set(image: theme.icons.glass_close, for: .Normal)
-        dismiss.setGlassEffect(size: NSMakeSize(36, 36))
+        let headerTint = item.headerBackgroundColor
+        dismiss.autohighlight = false
+        if headerTint.alphaComponent == 0 {
+            dismiss.set(image: theme.icons.glass_close, for: .Normal)
+            dismiss.setGlassEffect(size: NSMakeSize(36, 36))
+        } else {
+            let iconColor: NSColor = headerTint.lightness > 0.8 ? .black : .white
+            dismiss.set(image: TelegramThemeHooks.shared.image(.iconPipClose).precomposed(iconColor), for: .Normal)
+            dismiss.setGlassEffect(size: NSMakeSize(36, 36), tintColor: headerTint, forceAppearance: .forceLight)
+            dismiss.glassTintColor = headerTint
+        }
         dismiss.sizeToFit(.zero, NSMakeSize(36, 36), thatFit: true)
 
         dismiss.removeAllHandlers()
@@ -270,7 +305,7 @@ private final class AboutFeatureFeaturesItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return features.map { $0.titleLayout.attributedString.string }.joined(separator: ", ")
+        return features.map { TGUIKitAccessibility.spokenText($0.titleLayout.attributedString) }.joined(separator: ", ")
     }
 
     override var height: CGFloat {
@@ -303,7 +338,7 @@ private final class AboutFeatureFeaturesView: GeneralContainableRowView {
             titleView.isSelectable = false
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -329,7 +364,7 @@ private final class AboutFeatureFeaturesView: GeneralContainableRowView {
         addSubview(featuresView)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -377,19 +412,21 @@ private final class Arguments {
     let context: any AccountContextProtocol
     let dismiss: () -> Void
     let configuration: AboutFeatureConfiguration
+    let toggle: () -> Void
 
-    init(context: any AccountContextProtocol, dismiss: @escaping () -> Void, configuration: AboutFeatureConfiguration) {
+    init(context: any AccountContextProtocol, dismiss: @escaping () -> Void, configuration: AboutFeatureConfiguration, toggle: @escaping () -> Void) {
         self.context = context
         self.dismiss = dismiss
         self.configuration = configuration
+        self.toggle = toggle
     }
 }
 
 private struct State: Equatable {
-    static func == (lhs: State, rhs: State) -> Bool {
-        return true
-    }
+    var toggleOn: Bool = false
 }
+
+private let _id_toggle = InputDataIdentifier("_id_toggle")
 
 private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     var entries: [InputDataEntry] = []
@@ -399,7 +436,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
 
     let config = arguments.configuration
 
-    entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: .init("header"), equatable: .init(state), comparable: nil, item: { initialSize, stableId in
+    entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: .init("header"), equatable: .init(config.title), comparable: nil, item: { initialSize, stableId in
         return AboutFeatureHeaderItem(initialSize, stableId: stableId, context: arguments.context, headerImage: config.headerImage, headerSticker: config.headerSticker, headerBackgroundColor: config.headerBackgroundColor, title: config.title, dismiss: arguments.dismiss)
     }))
     index += 1
@@ -419,9 +456,17 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     sectionId += 1
 
     if !config.features.isEmpty {
-        entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: .init("features"), equatable: .init(state), comparable: nil, item: { initialSize, stableId in
+        entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: .init("features"), equatable: .init(config.features.map { $0.title }), comparable: nil, item: { initialSize, stableId in
             return AboutFeatureFeaturesItem(initialSize, stableId: stableId, features: config.features, dismiss: arguments.dismiss)
         }))
+        index += 1
+
+        entries.append(.sectionId(sectionId, type: .customModern(15)))
+        sectionId += 1
+    }
+
+    if let toggle = config.toggle {
+        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_toggle, data: .init(name: toggle.title, color: theme.colors.text, icon: toggle.icon, type: .switchable(state.toggleOn), viewType: .singleItem, description: toggle.description, action: arguments.toggle, autoswitch: false)))
         index += 1
 
         entries.append(.sectionId(sectionId, type: .customModern(15)))
@@ -451,20 +496,24 @@ public func AboutFeatureModalController(context: any AccountContextProtocol, con
     let configuration = configuration.preservingAnalyticsContext(origin)
     let actionsDisposable = DisposableSet()
 
-    let initialState = State()
+    let initialState = State(toggleOn: configuration.toggle?.isOn ?? false)
 
     let statePromise = ValuePromise(initialState, ignoreRepeated: true)
     let stateValue = Atomic(value: initialState)
     let updateState: ((State) -> State) -> Void = { f in
         statePromise.set(stateValue.modify(f))
     }
-    _ = updateState
-
     var close: (() -> Void)? = nil
 
     let arguments = Arguments(context: context, dismiss: {
         close?()
-    }, configuration: configuration)
+    }, configuration: configuration, toggle: {
+        updateState { current in
+            var current = current
+            current.toggleOn.toggle()
+            return current
+        }
+    })
 
     let signal = origin.preservingPresentation(statePromise.get() |> deliverOnPrepareQueue) |> map { state in
         let presentation = origin.beginPresentation()
@@ -493,8 +542,16 @@ public func AboutFeatureModalController(context: any AccountContextProtocol, con
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
         configuration.buttonCallback?()
-        _ = controller?.returnKeyAction()
-    }, singleButton: true)
+        if let confirm = configuration.confirmCallback {
+            let toggleOn = stateValue.with { $0.toggleOn }
+            close?()
+            confirm(toggleOn)
+        } else {
+            _ = controller?.returnKeyAction()
+        }
+    }, cancelTitle: configuration.cancelTitle, cancel: configuration.cancelTitle == nil ? nil : {
+        close?()
+    }, singleButton: configuration.cancelTitle == nil)
 
     let modalController = InputDataModalController(controller, modalInteractions: modalInteractions)
     modalController.analyticsContext = origin
@@ -607,7 +664,7 @@ public func showDisableSharingModal(context: any AccountContextProtocol, peerId:
     showModal(with: controller, for: context.window)
     if !isPremium {
         controller.modal?.interactions?.updateDone { button in
-            let lockIcon = TelegramThemeHooks.shared.image(.iconPremiumLock).precomposed(.white)
+            let lockIcon = TelegramThemeHooks.shared.image(.iconPremiumLock).precomposed(theme.colors.underSelectedColor)
             button.set(image: lockIcon, for: .Normal)
             button.autohighlight = false
             button.buttonImageInset = -5

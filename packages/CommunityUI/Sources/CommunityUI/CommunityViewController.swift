@@ -214,16 +214,16 @@ private final class CommunityChatRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
         var parts: [String] = []
         if let messageLayout {
-            parts.append(messageLayout.attributedString.string)
+            parts.append(TGUIKitAccessibility.spokenText(messageLayout.attributedString))
         }
         if let dateLayout {
-            parts.append(dateLayout.attributedString.string)
+            parts.append(TGUIKitAccessibility.spokenText(dateLayout.attributedString))
         }
         if isMuted {
             parts.append(strings().voiceOverCommonMuted)
@@ -292,7 +292,7 @@ private final class CommunityChatRowView: GeneralContainableRowView {
         }, for: .Click)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

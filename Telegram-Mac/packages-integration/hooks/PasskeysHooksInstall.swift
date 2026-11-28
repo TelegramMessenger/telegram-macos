@@ -5,6 +5,7 @@ import TelegramCore
 import SwiftSignalKit
 import LocalAnimations
 import PasskeysUI
+import TelegramMediaUtils
 
 extension MediaAnimatedStickerView: @retroactive PasskeysStickerView {
     public func updateSticker(animation: LocalAnimatedSticker, size: NSSize, context: any AccountContextProtocol, table: TableView?, animated: Bool) {
@@ -27,7 +28,9 @@ func installPasskeysUIHooks() {
             return
         }
         let link = inApp(for: url.nsstring, context: context, openInfo: { peerId, _, _, action in
-            context.bindings.rootNavigation().push(ChatController(context: context, chatLocation: .peer(peerId), initialAction: action))
+            confirmLockdownChatNavigation(context: context, peerId: peerId) {
+                context.bindings.rootNavigation().push(ChatController(context: context, chatLocation: .peer(peerId), initialAction: action))
+            }
         })
         execute(inapp: link) }
     ))

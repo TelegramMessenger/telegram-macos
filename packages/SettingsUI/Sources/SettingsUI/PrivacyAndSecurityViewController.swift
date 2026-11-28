@@ -24,6 +24,7 @@ public enum PrivacyAndSecurityEntryTag: ItemListItemTag {
     case topPeers
     case cloudDraft
     case autoArchive
+    case lockdown
     public func isEqual(to other: ItemListItemTag) -> Bool {
         if let other = other as? PrivacyAndSecurityEntryTag, self == other {
             return true
@@ -42,6 +43,8 @@ public enum PrivacyAndSecurityEntryTag: ItemListItemTag {
             return PrivacyAndSecurityEntry.clearCloudDrafts(sectionId: 0, viewType: .singleItem).stableId
         case .autoArchive:
             return PrivacyAndSecurityEntry.autoArchiveToggle(sectionId: 0, value: false, viewType: .singleItem).stableId
+        case .lockdown:
+            return PrivacyAndSecurityEntry.lockdownSettings(sectionId: 0, viewType: .singleItem).stableId
         }
     }
 }
@@ -74,8 +77,10 @@ private final class PrivacyAndSecurityControllerArguments {
     let toggleSensitiveContent:(Bool)->Void
     let toggleSecretChatWebPreview: (Bool)->Void
     let toggleAutoArchive: (Bool)->Void
+    var openLockdown: () -> Void = {}
     let setupLoginEmail:(String?)->Void
-    init(context: any AccountContextProtocol, openBlockedUsers: @escaping () -> Void, openLastSeenPrivacy: @escaping () -> Void, openGroupsPrivacy: @escaping () -> Void, openVoiceCallPrivacy: @escaping () -> Void, openBioPrivacy: @escaping()->Void, openBirthdayPrivacy:@escaping()->Void, openProfilePhotoPrivacy: @escaping () -> Void, openForwardPrivacy: @escaping () -> Void, openPhoneNumberPrivacy: @escaping() -> Void, openVoicePrivacy: @escaping() -> Void, openMessagesPrivacy: @escaping()->Void, openPasscode: @escaping () -> Void, openPasskey:@escaping([TelegramPasskey])->Void, openTwoStepVerification: @escaping (TwoStepVeriticationAccessConfiguration?) -> Void, openActiveSessions: @escaping ([RecentAccountSession]?) -> Void, openWebAuthorizations: @escaping() -> Void, setupAccountAutoremove: @escaping () -> Void, setupGlobalAutoremove: @escaping()->Void, openProxySettings:@escaping() ->Void, togglePeerSuggestions:@escaping(Bool)->Void, clearCloudDrafts: @escaping() -> Void, toggleSensitiveContent: @escaping(Bool)->Void, toggleSecretChatWebPreview: @escaping(Bool)->Void, toggleAutoArchive: @escaping(Bool)->Void, openGiftsPrivacy:@escaping()->Void, openSavedMusicPrivacy:@escaping()->Void, setupLoginEmail:@escaping(String?)->Void) {
+    let openHiddenChats:()->Void
+    init(context: any AccountContextProtocol, openBlockedUsers: @escaping () -> Void, openLastSeenPrivacy: @escaping () -> Void, openGroupsPrivacy: @escaping () -> Void, openVoiceCallPrivacy: @escaping () -> Void, openBioPrivacy: @escaping()->Void, openBirthdayPrivacy:@escaping()->Void, openProfilePhotoPrivacy: @escaping () -> Void, openForwardPrivacy: @escaping () -> Void, openPhoneNumberPrivacy: @escaping() -> Void, openVoicePrivacy: @escaping() -> Void, openMessagesPrivacy: @escaping()->Void, openPasscode: @escaping () -> Void, openPasskey:@escaping([TelegramPasskey])->Void, openTwoStepVerification: @escaping (TwoStepVeriticationAccessConfiguration?) -> Void, openActiveSessions: @escaping ([RecentAccountSession]?) -> Void, openWebAuthorizations: @escaping() -> Void, setupAccountAutoremove: @escaping () -> Void, setupGlobalAutoremove: @escaping()->Void, openProxySettings:@escaping() ->Void, togglePeerSuggestions:@escaping(Bool)->Void, clearCloudDrafts: @escaping() -> Void, toggleSensitiveContent: @escaping(Bool)->Void, toggleSecretChatWebPreview: @escaping(Bool)->Void, toggleAutoArchive: @escaping(Bool)->Void, openGiftsPrivacy:@escaping()->Void, openSavedMusicPrivacy:@escaping()->Void, setupLoginEmail:@escaping(String?)->Void, openHiddenChats: @escaping()->Void) {
         self.context = context
         self.openBlockedUsers = openBlockedUsers
         self.openLastSeenPrivacy = openLastSeenPrivacy
@@ -104,15 +109,55 @@ private final class PrivacyAndSecurityControllerArguments {
         self.openGiftsPrivacy = openGiftsPrivacy
         self.openSavedMusicPrivacy = openSavedMusicPrivacy
         self.setupLoginEmail = setupLoginEmail
+        self.openHiddenChats = openHiddenChats
     }
 }
 
+
+public enum HiddenChatsSettingsHook {
+    public static var open: ((any AccountContextProtocol) -> Void)?
+    public static var isPrivate: ((any AccountContextProtocol) -> Signal<Bool, NoError>)?
+    public static var leave: ((any AccountContextProtocol) -> Void)?
+}
+
+private let hiddenChatsSettingsIcon: CGImage = {
+    let side: CGFloat = 24
+    return generateImage(NSMakeSize(side, side), contextGenerator: { size, ctx in
+        ctx.clear(CGRect(origin: CGPoint(), size: size))
+        ctx.addPath(CGPath(roundedRect: CGRect(origin: CGPoint(), size: size), cornerWidth: 6, cornerHeight: 6, transform: nil))
+        ctx.setFillColor(NSColor(red: 0x58 / 255.0, green: 0x56 / 255.0, blue: 0xD6 / 255.0, alpha: 1).cgColor)
+        ctx.fillPath()
+        guard #available(macOS 11.0, *), let base = NSImage(systemSymbolName: "eye.slash.fill", accessibilityDescription: nil) else {
+            return
+        }
+        let symbol = base.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)) ?? base
+        let scale: CGFloat = 4
+        let glyphSide = size.width * scale
+        guard let glyphContext = CGContext(data: nil, width: Int(glyphSide), height: Int(glyphSide), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return
+        }
+        glyphContext.scaleBy(x: scale, y: scale)
+        let symbolSize = symbol.size
+        let rect = NSRect(x: (size.width - symbolSize.width) / 2, y: (size.height - symbolSize.height) / 2, width: symbolSize.width, height: symbolSize.height)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: glyphContext, flipped: false)
+        symbol.draw(in: rect)
+        NSGraphicsContext.restoreGraphicsState()
+        glyphContext.setBlendMode(.sourceIn)
+        glyphContext.setFillColor(NSColor.white.cgColor)
+        glyphContext.fill(CGRect(origin: CGPoint(), size: size))
+        if let glyph = glyphContext.makeImage() {
+            ctx.draw(glyph, in: CGRect(origin: CGPoint(), size: size))
+        }
+    }, scale: System.backingScale)!
+}()
 
 private enum PrivacyAndSecurityEntry: Comparable, Identifiable {
     case privacyHeader(sectionId:Int)
     case twoStepVerification(sectionId:Int, configuration: TwoStepVeriticationAccessConfiguration?, viewType: GeneralViewType)
     case passkeys(sectionId:Int, passkeys: [TelegramPasskey], viewType: GeneralViewType)
     case passcode(sectionId:Int, enabled: Bool, viewType: GeneralViewType)
+    case hiddenChats(sectionId:Int, viewType: GeneralViewType)
     case blockedPeers(sectionId:Int, Int?, viewType: GeneralViewType)
     case phoneNumberPrivacy(sectionId: Int, String, viewType: GeneralViewType)
     case lastSeenPrivacy(sectionId: Int, String, viewType: GeneralViewType)
@@ -153,6 +198,10 @@ private enum PrivacyAndSecurityEntry: Comparable, Identifiable {
     case secretChatWebPreviewHeader(sectionId: Int)
     case secretChatWebPreviewToggle(sectionId: Int, value: Bool?, viewType: GeneralViewType)
     case secretChatWebPreviewDesc(sectionId: Int)
+
+    case lockdownHeader(sectionId: Int)
+    case lockdownSettings(sectionId: Int, viewType: GeneralViewType)
+    case lockdownDesc(sectionId: Int)
     
     case section(sectionId:Int)
 
@@ -189,6 +238,8 @@ private enum PrivacyAndSecurityEntry: Comparable, Identifiable {
         case let .securityHeader(sectionId):
             return sectionId
         case let .passcode(sectionId, _, _):
+            return sectionId
+        case let .hiddenChats(sectionId, _):
             return sectionId
         case let .passkeys(sectionId, _, _):
             return sectionId
@@ -243,6 +294,12 @@ private enum PrivacyAndSecurityEntry: Comparable, Identifiable {
         case let .secretChatWebPreviewToggle(sectionId, _, _):
             return sectionId
         case let .secretChatWebPreviewDesc(sectionId):
+            return sectionId
+        case let .lockdownHeader(sectionId):
+            return sectionId
+        case let .lockdownSettings(sectionId, _):
+            return sectionId
+        case let .lockdownDesc(sectionId):
             return sectionId
         case let .section(sectionId):
             return sectionId
@@ -338,6 +395,14 @@ private enum PrivacyAndSecurityEntry: Comparable, Identifiable {
             return 41
         case .secretChatWebPreviewDesc:
             return 42
+        case .lockdownHeader:
+            return 43
+        case .lockdownSettings:
+            return 44
+        case .lockdownDesc:
+            return 45
+        case .hiddenChats:
+            return 46
         case let .section(sectionId):
             return (sectionId + 1) * 1000 - sectionId
         }
@@ -347,9 +412,11 @@ private enum PrivacyAndSecurityEntry: Comparable, Identifiable {
     private var stableIndex:Int {
         switch self {
         case let .section(sectionId):
-            return (sectionId + 1) * 1000 - sectionId
+            return ((sectionId + 1) * 1000 - sectionId) * 2
+        case let .hiddenChats(sectionId, _):
+            return ((sectionId * 1000) + PrivacyAndSecurityEntry.passcode(sectionId: sectionId, enabled: false, viewType: .innerItem).stableId) * 2 + 1
         default:
-            return (sectionId * 1000) + stableId
+            return ((sectionId * 1000) + stableId) * 2
         }
 
     }
@@ -422,6 +489,10 @@ private enum PrivacyAndSecurityEntry: Comparable, Identifiable {
             })
         case .securityHeader:
             return GeneralTextRowItem(initialSize, stableId: stableId, text: strings().privacySettingsSecurityHeader, viewType: .textTopItem)
+        case let .hiddenChats(_, viewType):
+            return GeneralInteractedRowItem(initialSize, stableId: stableId, name: "Hidden Chats", icon: hiddenChatsSettingsIcon, type: .next, viewType: viewType, action: { //TODOLANG
+                arguments.openHiddenChats()
+            })
         case let .passcode(_, enabled, viewType):
             let desc = enabled ? strings().privacyAndSecurityItemOn : strings().privacyAndSecurityItemOff
             return GeneralInteractedRowItem(initialSize, stableId: stableId, name: strings().privacySettingsPasscode, icon: theme.icons.privacySettings_passcode, type: .nextContext(desc), viewType: viewType, action: {
@@ -533,6 +604,12 @@ private enum PrivacyAndSecurityEntry: Comparable, Identifiable {
             }, autoswitch: true)
         case .secretChatWebPreviewDesc:
             return GeneralTextRowItem(initialSize, stableId: stableId, text: strings().privacyAndSecuritySecretChatWebPreviewDesc, viewType: .textBottomItem)
+        case .lockdownHeader:
+            return GeneralTextRowItem(initialSize, stableId: stableId, text: strings().privacyAndSecurityViewControllerLockdownHeader, viewType: .textTopItem)
+        case let .lockdownSettings(_, viewType):
+            return GeneralInteractedRowItem(initialSize, stableId: stableId, name: strings().privacyAndSecurityViewControllerLockdownMode, type: .next, viewType: viewType, action: arguments.openLockdown)
+        case .lockdownDesc:
+            return GeneralTextRowItem(initialSize, stableId: stableId, text: strings().privacyAndSecurityViewControllerLockdownDescription, viewType: .textBottomItem)
         case .section:
             return GeneralRowItem(initialSize, height: 20, stableId: stableId, viewType: .separator)
         }
@@ -618,6 +695,7 @@ private func entries(state: PrivacyAndSecurityControllerState, contentConfigurat
 
     
     entries.append(.passcode(sectionId: sectionId, enabled: hasPasscode, viewType: .innerItem))
+    entries.append(.hiddenChats(sectionId: sectionId, viewType: .innerItem))
 
 
     entries.append(.blockedPeers(sectionId: sectionId, blockedState.totalCount, viewType: .innerItem))
@@ -797,6 +875,13 @@ private func entries(state: PrivacyAndSecurityControllerState, contentConfigurat
         entries.append(.secretChatWebPreviewToggle(sectionId: sectionId, value: value, viewType: .singleItem))
         entries.append(.secretChatWebPreviewDesc(sectionId: sectionId))
     }
+
+    entries.append(.section(sectionId: sectionId))
+    sectionId += 1
+
+    entries.append(.lockdownHeader(sectionId: sectionId))
+    entries.append(.lockdownSettings(sectionId: sectionId, viewType: .singleItem))
+    entries.append(.lockdownDesc(sectionId: sectionId))
 
     entries.append(.section(sectionId: sectionId))
     sectionId += 1
@@ -1171,7 +1256,7 @@ open class PrivacyAndSecurityViewController<Context: AccountContextProtocol>: Ta
                         
                         if let index = strongSelf.genericView.index(hash: stableId) {
                             if let view = (strongSelf.genericView.viewNecessary(at: index) as? GeneralInteractedRowView)?.textView {
-                                if let event = NSApp.currentEvent {
+                                if let event = Control.currentInteractionEvent {
                                     let menu = ContextMenu()
                                     for item in items {
                                         menu.addItem(item)
@@ -1303,8 +1388,16 @@ open class PrivacyAndSecurityViewController<Context: AccountContextProtocol>: Ta
             } else {
                 setup()
             }
+        }, openHiddenChats: { [weak self] in
+            if let context = self?.context {
+                HiddenChatsSettingsHook.open?(context)
+            }
         })
 
+
+        arguments.openLockdown = { [weak self] in
+            self?.navigationController?.push(LockdownSettingsController(context: context))
+        }
 
         let previous:Atomic<[AppearanceWrapperEntry<PrivacyAndSecurityEntry>]> = Atomic(value: [])
         let initialSize = self.atomicSize
@@ -1402,4 +1495,3 @@ open class PrivacyAndSecurityViewController<Context: AccountContextProtocol>: Ta
         self.privacySettingsPromise.set(.single(initialSettings) |> then(thenSignal))
     }
 }
-

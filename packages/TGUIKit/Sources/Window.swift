@@ -336,6 +336,12 @@ open class Window: NSWindow {
 
 
     public func applyChrome(_ mode: ChromeMode) {
+        let previousFrame = self.frame
+        defer {
+            if !isFullScreen, self.frame != previousFrame {
+                self.setFrame(previousFrame, display: false)
+            }
+        }
         switch mode {
         case .compact:
             self.toolbar = nil
@@ -586,6 +592,20 @@ open class Window: NSWindow {
     }
     
     
+    private func capturesKeys(_ event: NSEvent) -> Bool {
+        guard !event.modifierFlags.contains(.command), !event.modifierFlags.contains(.control) else {
+            return false
+        }
+        var responder: NSResponder? = firstResponder
+        while let current = responder {
+            if current is WindowInputCapture {
+                return true
+            }
+            responder = (current as? NSView)?.superview
+        }
+        return false
+    }
+
     public func applyResponderIfNeeded(_ event: NSEvent? = nil) ->Void {
         if event != nil, let editor = firstResponder as? NSTextView, editor.isEditable {
             return
@@ -852,6 +872,10 @@ open class Window: NSWindow {
             super.sendEvent(event)
             return
         }
+        if eventType == .keyDown, capturesKeys(event) {
+            super.sendEvent(event)
+            return
+        }
         if sheets.isEmpty {
             if eventType == .keyDown {
                 
@@ -1101,9 +1125,8 @@ open class Window: NSWindow {
 
     public override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask, backing bufferingType: NSWindow.BackingStoreType, defer flag: Bool) {
         super.init(contentRect: contentRect, styleMask: style, backing: bufferingType, defer: flag)
-        
-        
-        
+        WindowColorSpace.apply(to: self)
+
         self.acceptsMouseMovedEvents = true
         occlusionStateValue.set(self.occlusionState)
         isOpaque = true
@@ -1160,6 +1183,9 @@ open class Window: NSWindow {
     }
 
     private var isInTitlebarDoubleClickZoom: Bool {
+        guard let application = NSApp, let event = application.currentEvent, event.type == .leftMouseDown || event.type == .leftMouseUp, event.clickCount >= 2 else {
+            return false
+        }
         for symbol in Thread.callStackSymbols {
             if symbol.contains("_zoomToScreen") || symbol.contains("_handlePossibleDoubleClickForEvent") {
                 return true
@@ -1179,4 +1205,20 @@ private func findInteractiveControlAncestor(of view: NSView?) -> Control? {
         current = value.superview
     }
     return nil
+}
+
+public protocol WindowInputCapture: AnyObject {
+}
+
+public extension NSView {
+    var capturesWindowInput: Bool {
+        var view: NSView? = self
+        while let current = view {
+            if current is WindowInputCapture {
+                return true
+            }
+            view = current.superview
+        }
+        return false
+    }
 }

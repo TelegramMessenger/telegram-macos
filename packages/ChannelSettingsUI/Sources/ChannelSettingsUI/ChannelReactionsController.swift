@@ -102,7 +102,7 @@ private final class ReactionsRowView: GeneralContainableRowView {
         
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -548,7 +548,8 @@ public func ChannelReactionsController<Context: AccountContextProtocol>(context:
     var getControl:(()->Control?)? = nil
 
     
-    let arguments = Arguments(context: context, interactions: textInteractions, toggleEnabled: {
+    let arguments = Arguments(context: context, interactions: textInteractions, toggleEnabled: { [weak emojis] in
+        emojis?.closePopover()
         updateState { current in
             var current = current
             current.enabled = !current.enabled
@@ -562,7 +563,7 @@ public func ChannelReactionsController<Context: AccountContextProtocol>(context:
     }, addReactions: { [weak emojis] control in
         let control = control ?? getControl?()
         if let emojis = emojis, let control = control {
-            showPopover(for: control, with: emojis, edge: .maxY, inset: NSMakePoint(-325, -200))
+            showPopover(for: control, with: emojis, edge: .maxY, inset: NSMakePoint(-325, -200), static: true, closeOnMouseExit: false)
         }
     }, updateState: { state in
         textInteractions.update { _ in
@@ -642,6 +643,15 @@ public func ChannelReactionsController<Context: AccountContextProtocol>(context:
     controller.analyticsScreen = .peerInfoReactions
     
     controller.contextObject = emojis
+    controller.returnKeyInvocation = { [weak emojis] _, event in
+        if event.type == .keyDown, emojis?.popover?.isShown == true {
+            return .invokeEvent
+        }
+        return .default
+    }
+    controller.willDisappear = { [weak emojis] _ in
+        emojis?.closePopover()
+    }
     
     
     controller.onDeinit = {

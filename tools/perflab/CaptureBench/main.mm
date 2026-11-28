@@ -22,10 +22,14 @@
 #import "tgcalls/platform/darwin/ScreenCaptureKitCapturer.h"
 #import "base/RTCVideoFrameBuffer.h"
 #import "base/RTCI420Buffer.h"
+#import "components/video_frame_buffer/RTCCVPixelBuffer.h"
+#include "rtc_base/time_utils.h"
 #include "modules/video_coding/codecs/h264/include/h264.h"
 #include "api/video/i420_buffer.h"
 #include "api/video_codecs/video_encoder.h"
 #include "rtc_base/logging.h"
+#include "sdk/objc/native/src/objc_frame_buffer.h"
+#include <mach/task_info.h>
 
 static double cpuSeconds() {
     struct rusage usage;
@@ -76,6 +80,161 @@ static int gpuUtilization() {
     return [[output substringFromIndex:range.location + range.length] intValue];
 }
 
+static double footprintMB() {
+    task_vm_info_data_t info;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS) {
+        return 0;
+    }
+    return info.phys_footprint / 1048576.0;
+}
+
+static NSString *footprintCategories() {
+    NSString *output = runCommand(@"/usr/bin/footprint", @[[NSString stringWithFormat:@"%d", getpid()]]);
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    for (NSString *category in @[@"IOSurface", @"Malloc Large", @"Malloc Medium", @"Malloc Small", @"IOAccelerator (graphics)", @"CoreAnimation"]) {
+        for (NSString *line in [output componentsSeparatedByString:@"\n"]) {
+            NSString *trimmed = [line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            if ([trimmed hasSuffix:[@"    " stringByAppendingString:category]] || [trimmed hasSuffix:[@" " stringByAppendingString:category]]) {
+                NSArray<NSString *> *tokens = [trimmed componentsSeparatedByString:@" "];
+                NSMutableArray<NSString *> *values = [NSMutableArray array];
+                for (NSString *token in tokens) {
+                    if (token.length > 0) {
+                        [values addObject:token];
+                    }
+                }
+                if (values.count >= 2) {
+                    NSString *dirty = [NSString stringWithFormat:@"%@%@", values[0], values[1]];
+                    if ([category hasPrefix:@"IOAccelerator"]) {
+                        if (![trimmed hasSuffix:@"(graphics)"]) {
+                            continue;
+                        }
+                    }
+                    [parts addObject:[NSString stringWithFormat:@"\"%@\":\"%@\"", category, dirty]];
+                }
+                break;
+            }
+        }
+    }
+    return [parts componentsJoinedByString:@","];
+}
+
+class CallLikeEncoder;
+static std::shared_ptr<CallLikeEncoder> currentCallEncoder;
+
+class CallLikeEncoder : public webrtc::EncodedImageCallback {
+public:
+    CallLikeEncoder() : _queue(dispatch_queue_create("CaptureBench.callEncode", DISPATCH_QUEUE_SERIAL)) {
+    }
+    ~CallLikeEncoder() override {
+        stop();
+    }
+    Result OnEncodedImage(const webrtc::EncodedImage &image, const webrtc::CodecSpecificInfo *info) override {
+        encodedBytes += image.size();
+        encodedFrames++;
+        return Result(Result::OK);
+    }
+    void encode(rtc::scoped_refptr<webrtc::VideoFrameBuffer> buffer, int64_t timestampUs) {
+        bool expected = false;
+        if (!_busy.compare_exchange_strong(expected, true)) {
+            droppedFrames++;
+            return;
+        }
+        inputFrames++;
+        dispatch_async(_queue, ^{
+            if (_stopped) {
+                _busy = false;
+                return;
+            }
+            rtc::scoped_refptr<webrtc::I420BufferInterface> i420 = buffer->ToI420();
+            int width = i420->width();
+            int height = i420->height();
+            if (!_full || width != _width || height != _height) {
+                release();
+                _width = width;
+                _height = height;
+                _half = create(((width / 2) & ~1), ((height / 2) & ~1), 100);
+                _full = create(width, height, 1000);
+            }
+            std::vector<webrtc::VideoFrameType> types{_keyframeSent ? webrtc::VideoFrameType::kVideoFrameDelta : webrtc::VideoFrameType::kVideoFrameKey};
+            _keyframeSent = true;
+            rtc::scoped_refptr<webrtc::VideoFrameBuffer> halfBuffer = i420->Scale((width / 2) & ~1, (height / 2) & ~1);
+            webrtc::VideoFrame halfFrame = webrtc::VideoFrame::Builder().set_video_frame_buffer(halfBuffer).set_timestamp_rtp((uint32_t)(timestampUs / 1000 * 90)).set_timestamp_us(timestampUs).build();
+            _half->Encode(halfFrame, &types);
+            webrtc::VideoFrame fullFrame = webrtc::VideoFrame::Builder().set_video_frame_buffer(i420).set_timestamp_rtp((uint32_t)(timestampUs / 1000 * 90)).set_timestamp_us(timestampUs).build();
+            _full->Encode(fullFrame, &types);
+            _busy = false;
+        });
+    }
+    void stop() {
+        dispatch_sync(_queue, ^{
+            _stopped = true;
+            release();
+        });
+    }
+    std::atomic<int> inputFrames{0};
+    std::atomic<int> droppedFrames{0};
+    std::atomic<int> encodedFrames{0};
+    std::atomic<int64_t> encodedBytes{0};
+    void reset() {
+        inputFrames = 0;
+        droppedFrames = 0;
+        encodedFrames = 0;
+        encodedBytes = 0;
+    }
+private:
+    std::unique_ptr<webrtc::VideoEncoder> create(int width, int height, int maxKbps) {
+        webrtc::VideoCodec codec;
+        codec.codecType = webrtc::kVideoCodecH264;
+        codec.width = width;
+        codec.height = height;
+        codec.startBitrate = maxKbps * 3 / 4;
+        codec.minBitrate = maxKbps / 2;
+        codec.maxBitrate = maxKbps;
+        codec.maxFramerate = 25;
+        codec.qpMax = 51;
+        codec.mode = webrtc::VideoCodecMode::kScreensharing;
+        codec.SetFrameDropEnabled(true);
+        *codec.H264() = webrtc::VideoEncoder::GetDefaultH264Settings();
+        codec.numberOfSimulcastStreams = 1;
+        codec.simulcastStream[0].width = width;
+        codec.simulcastStream[0].height = height;
+        codec.simulcastStream[0].maxFramerate = 25;
+        codec.simulcastStream[0].numberOfTemporalLayers = 1;
+        codec.simulcastStream[0].maxBitrate = maxKbps;
+        codec.simulcastStream[0].targetBitrate = maxKbps * 3 / 4;
+        codec.simulcastStream[0].minBitrate = maxKbps / 2;
+        codec.simulcastStream[0].qpMax = 51;
+        codec.simulcastStream[0].active = true;
+        std::unique_ptr<webrtc::VideoEncoder> encoder = webrtc::H264Encoder::Create();
+        encoder->RegisterEncodeCompleteCallback(this);
+        webrtc::VideoEncoder::Settings settings(webrtc::VideoEncoder::Capabilities(false), 1, 1200);
+        encoder->InitEncode(&codec, settings);
+        webrtc::VideoBitrateAllocation allocation;
+        allocation.SetBitrate(0, 0, maxKbps * 1000);
+        encoder->SetRates(webrtc::VideoEncoder::RateControlParameters(allocation, 25.0));
+        return encoder;
+    }
+    void release() {
+        if (_half) {
+            _half->Release();
+            _half.reset();
+        }
+        if (_full) {
+            _full->Release();
+            _full.reset();
+        }
+    }
+    dispatch_queue_t _queue;
+    std::atomic<bool> _busy{false};
+    bool _stopped = false;
+    bool _keyframeSent = false;
+    int _width = 0;
+    int _height = 0;
+    std::unique_ptr<webrtc::VideoEncoder> _half;
+    std::unique_ptr<webrtc::VideoEncoder> _full;
+};
+
 struct FrameStats {
     std::atomic<int> frames{0};
     std::atomic<int> width{0};
@@ -103,6 +262,9 @@ public:
     explicit CountingSink(std::shared_ptr<FrameStats> stats) : _stats(std::move(stats)) {
     }
     void OnFrame(const webrtc::VideoFrame &frame) override {
+        if (const auto encoder = currentCallEncoder) {
+            encoder->encode(frame.video_frame_buffer(), frame.timestamp_us());
+        }
         _stats->frames++;
         _stats->width = frame.width();
         _stats->height = frame.height();
@@ -325,7 +487,9 @@ API_AVAILABLE(macos(12.3))
         }
         tgcalls::DesktopCaptureSourceData data{{1920, 1080}, 25, true};
         _capturer = [[ScreenCaptureKitCapturer alloc] initWithSource:*selected data:data frameReceived:^(RTC_OBJC_TYPE(RTCVideoFrame) *frame) {
-            id<RTC_OBJC_TYPE(RTCI420Buffer)> i420 = [frame.buffer toI420];
+            if (const auto encoder = currentCallEncoder) {
+                encoder->encode(rtc::make_ref_counted<webrtc::ObjCFrameBuffer>(frame.buffer), frame.timeStampNs / 1000);
+            }
             if (stats->width != frame.width || stats->height != frame.height) {
                 NSLog(@"CaptureBench: tg capturer frame size %dx%d", (int)frame.width, (int)frame.height);
             }
@@ -333,6 +497,7 @@ API_AVAILABLE(macos(12.3))
             stats->width = frame.width;
             stats->height = frame.height;
             if (stats->keepLast) {
+                id<RTC_OBJC_TYPE(RTCI420Buffer)> i420 = [frame.buffer toI420];
                 storeI420(stats.get(), i420.width, i420.height, i420.dataY, i420.strideY, i420.dataU, i420.strideU, i420.dataV, i420.strideV);
             }
         }];
@@ -529,6 +694,199 @@ private:
         }
     });
     rtc::LogMessage::RemoveLogToStream(_logCounter.get());
+}
+
+@end
+
+@interface SynthSCKPipeline : NSObject <BenchPipeline>
+- (instancetype)initWithStats:(std::shared_ptr<FrameStats>)stats width:(int)width height:(int)height;
+@end
+
+@implementation SynthSCKPipeline {
+    std::shared_ptr<FrameStats> _stats;
+    dispatch_queue_t _queue;
+    dispatch_source_t _timer;
+    CVPixelBufferPoolRef _pool;
+    int _width;
+    int _height;
+    int _tick;
+    NSMutableArray *_inFlight;
+}
+
+- (instancetype)initWithStats:(std::shared_ptr<FrameStats>)stats width:(int)width height:(int)height {
+    self = [super init];
+    if (self != nil) {
+        _stats = stats;
+        double scale = MIN(1.0, MIN(1920.0 / MAX(width, height), 1080.0 / MIN(width, height)));
+        _width = ((int)floor(width * scale)) & ~1;
+        _height = ((int)floor(height * scale)) & ~1;
+        _queue = dispatch_queue_create("CaptureBench.synth", DISPATCH_QUEUE_SERIAL);
+        _inFlight = [NSMutableArray array];
+        NSDictionary *attributes = @{
+            (id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange),
+            (id)kCVPixelBufferWidthKey: @(_width),
+            (id)kCVPixelBufferHeightKey: @(_height),
+            (id)kCVPixelBufferIOSurfacePropertiesKey: @{}
+        };
+        CVPixelBufferPoolCreate(kCFAllocatorDefault, (__bridge CFDictionaryRef)@{(id)kCVPixelBufferPoolMinimumBufferCountKey: @5}, (__bridge CFDictionaryRef)attributes, &_pool);
+    }
+    return self;
+}
+
+- (void)dealloc {
+    if (_pool != NULL) {
+        CVPixelBufferPoolRelease(_pool);
+    }
+}
+
+- (void)start {
+    _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, _queue);
+    dispatch_source_set_timer(_timer, DISPATCH_TIME_NOW, NSEC_PER_SEC / 25, NSEC_PER_SEC / 500);
+    __weak SynthSCKPipeline *weakSelf = self;
+    dispatch_source_set_event_handler(_timer, ^{
+        [weakSelf produce];
+    });
+    dispatch_resume(_timer);
+}
+
+- (void)produce {
+    CVPixelBufferRef pixelBuffer = NULL;
+    if (CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, _pool, &pixelBuffer) != kCVReturnSuccess) {
+        return;
+    }
+    CVPixelBufferLockBaseAddress(pixelBuffer, 0);
+    uint8_t *y = (uint8_t *)CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0);
+    size_t strideY = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0);
+    uint8_t *uv = (uint8_t *)CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1);
+    size_t strideUV = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1);
+    _tick += 1;
+    for (int row = 0; row < _height; row++) {
+        uint8_t *line = y + row * strideY;
+        for (int x = 0; x < _width; x++) {
+            line[x] = (uint8_t)(16 + ((x + row + _tick * 7) % 200) * (((x / 64 + row / 64 + _tick / 5) & 1) ? 1 : 0));
+        }
+    }
+    for (int row = 0; row < _height / 2; row++) {
+        memset(uv + row * strideUV, 128 + (row + _tick) % 40, _width);
+    }
+    CVPixelBufferUnlockBaseAddress(pixelBuffer, 0);
+    RTC_OBJC_TYPE(RTCCVPixelBuffer) *buffer = [[RTC_OBJC_TYPE(RTCCVPixelBuffer) alloc] initWithPixelBuffer:pixelBuffer];
+    CVPixelBufferRelease(pixelBuffer);
+    if (const auto encoder = currentCallEncoder) {
+        encoder->encode(rtc::make_ref_counted<webrtc::ObjCFrameBuffer>(buffer), rtc::TimeMicros());
+    }
+    _stats->frames++;
+    _stats->width = _width;
+    _stats->height = _height;
+}
+
+- (void)stop {
+    dispatch_sync(_queue, ^{
+        if (self->_timer != nil) {
+            dispatch_source_cancel(self->_timer);
+            self->_timer = nil;
+        }
+    });
+}
+
+@end
+
+@interface SynthLegacyPipeline : NSObject <BenchPipeline>
+- (instancetype)initWithStats:(std::shared_ptr<FrameStats>)stats width:(int)width height:(int)height optimized:(BOOL)optimized;
+@end
+
+@implementation SynthLegacyPipeline {
+    std::shared_ptr<FrameStats> _stats;
+    dispatch_source_t _timer;
+    int _width;
+    int _height;
+    int _tick;
+    BOOL _optimized;
+    std::vector<uint8_t> _queueFrames[2];
+    std::vector<uint8_t> _scratch;
+    rtc::scoped_refptr<webrtc::I420Buffer> _i420;
+}
+
+- (instancetype)initWithStats:(std::shared_ptr<FrameStats>)stats width:(int)width height:(int)height optimized:(BOOL)optimized {
+    self = [super init];
+    if (self != nil) {
+        _stats = stats;
+        _width = width;
+        _height = height;
+        _optimized = optimized;
+    }
+    return self;
+}
+
+- (void)start {
+    _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(_timer, DISPATCH_TIME_NOW, NSEC_PER_SEC / 25, NSEC_PER_SEC / 500);
+    __weak SynthLegacyPipeline *weakSelf = self;
+    dispatch_source_set_event_handler(_timer, ^{
+        [weakSelf produce];
+    });
+    dispatch_resume(_timer);
+}
+
+- (void)produce {
+    _tick += 1;
+    std::vector<uint8_t> &frame = _queueFrames[_tick & 1];
+    std::vector<uint8_t> &previous = _queueFrames[(_tick + 1) & 1];
+    size_t stride = (size_t)_width * 4;
+    if (frame.size() != stride * _height) {
+        frame.resize(stride * _height);
+    }
+    if (previous.size() == frame.size()) {
+        memcpy(frame.data(), previous.data(), frame.size());
+    }
+    int band = (_tick * 16) % _height;
+    for (int row = band; row < MIN(_height, band + 200); row++) {
+        uint32_t *line = (uint32_t *)(frame.data() + row * stride);
+        for (int x = 0; x < _width; x++) {
+            line[x] = 0xff000000u | (uint32_t)((x * 3 + row + _tick) & 0xff) << 8 | (uint32_t)((x / 32 + _tick) & 0xff);
+        }
+    }
+    int fittedWidth = (_width >= 3840 || _height >= 2160) ? _width / 2 : _width;
+    int fittedHeight = (_width >= 3840 || _height >= 2160) ? _height / 2 : _height;
+    fittedWidth -= fittedWidth % 4;
+    fittedHeight -= fittedHeight % 4;
+    const uint8_t *source = frame.data();
+    int sourceStride = (int)stride;
+    std::unique_ptr<uint8_t[]> perFrame;
+    uint8_t *output = nullptr;
+    int outputStride = fittedWidth * 4;
+    if (_optimized) {
+        if (fittedWidth != _width || fittedHeight != _height) {
+            _scratch.resize((size_t)outputStride * fittedHeight);
+            output = _scratch.data();
+            libyuv::ARGBScale(source, sourceStride, _width, _height, output, outputStride, fittedWidth, fittedHeight, libyuv::kFilterBilinear);
+            source = output;
+            sourceStride = outputStride;
+        }
+    } else {
+        perFrame.reset(new uint8_t[(size_t)outputStride * fittedHeight]);
+        output = perFrame.get();
+        libyuv::ARGBScale(source, sourceStride, _width, _height, output, outputStride, fittedWidth, fittedHeight, libyuv::kFilterBilinear);
+        source = output;
+        sourceStride = outputStride;
+    }
+    if (!_i420 || _i420->width() != fittedWidth || _i420->height() != fittedHeight) {
+        _i420 = webrtc::I420Buffer::Create(fittedWidth, fittedHeight);
+    }
+    libyuv::ARGBToI420(source, sourceStride, _i420->MutableDataY(), _i420->StrideY(), _i420->MutableDataU(), _i420->StrideU(), _i420->MutableDataV(), _i420->StrideV(), fittedWidth, fittedHeight);
+    if (const auto encoder = currentCallEncoder) {
+        encoder->encode(_i420, rtc::TimeMicros());
+    }
+    _stats->frames++;
+    _stats->width = fittedWidth;
+    _stats->height = fittedHeight;
+}
+
+- (void)stop {
+    if (_timer != nil) {
+        dispatch_source_cancel(_timer);
+        _timer = nil;
+    }
 }
 
 @end
@@ -735,6 +1093,10 @@ static NSString *compareKeptFrames() {
         [self.busyWindow orderFrontRegardless];
     }
     NSString *windowTitle = captureWindow ? @"CaptureBenchHost" : nil;
+    double baselineMB = footprintMB();
+    if ([parts containsObject:@"enc"]) {
+        currentCallEncoder = std::make_shared<CallLikeEncoder>();
+    }
     if ([kind isEqualToString:@"legacy"]) {
         self.pipeline = [[LegacyPipeline alloc] initWithStats:stats windowTitle:windowTitle];
     } else if ([kind isEqualToString:@"sck"]) {
@@ -744,6 +1106,16 @@ static NSString *compareKeptFrames() {
     } else if ([kind isEqualToString:@"tgsck"]) {
         if (@available(macOS 12.3, *)) {
             self.pipeline = [[TGSCKPipeline alloc] initWithStats:stats windowTitle:windowTitle];
+        }
+    } else if ([kind hasPrefix:@"synthsck"] || [kind hasPrefix:@"synthlegacy"] || [kind hasPrefix:@"synthfixed"]) {
+        NSString *sizeString = parts.count > 1 ? parts[1] : @"3024x1964";
+        NSArray<NSString *> *dimensions = [sizeString componentsSeparatedByString:@"x"];
+        int width = dimensions.firstObject.intValue;
+        int height = dimensions.lastObject.intValue;
+        if ([kind hasPrefix:@"synthsck"]) {
+            self.pipeline = [[SynthSCKPipeline alloc] initWithStats:stats width:width height:height];
+        } else {
+            self.pipeline = [[SynthLegacyPipeline alloc] initWithStats:stats width:width height:height optimized:[kind hasPrefix:@"synthfixed"]];
         }
     } else if ([kind hasPrefix:@"thumb"]) {
         if (@available(macOS 12.3, *)) {
@@ -766,6 +1138,24 @@ static NSString *compareKeptFrames() {
         CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
         __block std::vector<int> gpu;
         __block BOOL sampling = YES;
+        __block double memorySum = 0;
+        __block double memoryMax = 0;
+        __block int memorySamples = 0;
+        std::shared_ptr<CallLikeEncoder> callEncoder = currentCallEncoder;
+        if (callEncoder) {
+            callEncoder->reset();
+        }
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            while (sampling) {
+                double value = footprintMB();
+                dispatch_sync(dispatch_get_main_queue(), ^{
+                    memorySum += value;
+                    memoryMax = MAX(memoryMax, value);
+                    memorySamples += 1;
+                });
+                usleep(100000);
+            }
+        });
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
             while (sampling) {
                 int value = gpuUtilization();
@@ -790,14 +1180,25 @@ static NSString *compareKeptFrames() {
                 line = [NSString stringWithFormat:@"%@,\"encoderInputFps\":%.1f,\"encodedFps\":%.1f,\"skippedPercent\":%.1f,\"kbps\":%.1f,\"skipWarnings\":%d,\"openH264Logs\":%d}", [line substringToIndex:line.length - 1], input / duration, encoded / duration, input > 0 ? (input - encoded) * 100.0 / input : 0, encoderStats->encodedBytes.load() * 8.0 / 1000.0 / duration, encoderStats->skipWarnings.load(), encoderStats->openH264Messages.load()];
                 currentEncoderStats = nullptr;
             }
-            printf("%s\n", line.UTF8String);
-            fflush(stdout);
-            [self.results addObject:line];
+            if (callEncoder) {
+                int input = callEncoder->inputFrames.load();
+                line = [NSString stringWithFormat:@"%@,\"callEncoderInputFps\":%.1f,\"callEncoderDroppedFps\":%.1f,\"callEncodedFps\":%.1f,\"callKbps\":%.1f}", [line substringToIndex:line.length - 1], input / duration, callEncoder->droppedFrames.load() / duration, callEncoder->encodedFrames.load() / 2.0 / duration, callEncoder->encodedBytes.load() * 8.0 / 1000.0 / duration];
+            }
+            NSString *categories = footprintCategories();
+            line = [NSString stringWithFormat:@"%@,\"baselineMB\":%.1f,\"avgMB\":%.1f,\"maxMB\":%.1f,%@}", [line substringToIndex:line.length - 1], baselineMB, memorySamples > 0 ? memorySum / memorySamples : 0, memoryMax, categories];
             [self.pipeline stop];
             self.pipeline = nil;
+            if (callEncoder) {
+                callEncoder->stop();
+            }
+            currentCallEncoder = nullptr;
             [self.busyWindow orderOut:nil];
             self.busyWindow = nil;
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+                NSString *finalLine = [NSString stringWithFormat:@"%@,\"afterStopMB\":%.1f}", [line substringToIndex:line.length - 1], footprintMB()];
+                printf("%s\n", finalLine.UTF8String);
+                fflush(stdout);
+                [self.results addObject:finalLine];
                 [self next];
             });
         });

@@ -18,6 +18,7 @@ import ShortPeerRow
 import FoundationUtils
 import SystemPermissions
 import AppAnalytics
+import HiddenChats
 
 final class StorageUsageArguments<Context: AccountContextProtocol> {
     let context: Context
@@ -165,6 +166,7 @@ public struct StorageUsageUIState : Equatable {
     
     var ignorePeerIds:Set<PeerId> = Set()
     var ignoreMsgIds:Set<EngineMessage.Id> = Set()
+    var visibility: HiddenChatsVisibility = .unfiltered
 
     var collection: StorageUsageCollection = .peers
     
@@ -181,7 +183,7 @@ public struct StorageUsageUIState : Equatable {
     var messages: [EngineMessage.Id: EngineMessage] {
         get {
             _messages.filter {
-                !ignoreMsgIds.contains($0.key)
+                !ignoreMsgIds.contains($0.key) && visibility.isVisible($0.key.peerId)
             }
         }
         set {
@@ -207,7 +209,7 @@ public struct StorageUsageUIState : Equatable {
     var peers: [PeerId: AllStorageUsageStats.PeerStats] {
         if let allStats = allStats {
             return allStats.peers.filter {
-                !ignorePeerIds.contains($0.key)
+                !ignorePeerIds.contains($0.key) && visibility.isVisible($0.key)
             }
         }
         return [:]
@@ -957,7 +959,7 @@ public final class StorageUsageView : View {
             updateLocalizationAndTheme(theme: theme)
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -1048,7 +1050,7 @@ public final class StorageUsageView : View {
         updateLayout(size: frame.size, transition: transition)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -1430,17 +1432,18 @@ open class StorageUsageController<Context: AccountContextProtocol>: EditableView
         }
         
         
-        let signal = combineLatest(queue: prepareQueue, cacheSettingsPromise.get(), accountSpecificCacheSettingsAndPeers, statsPromise.get(), appearanceSignal)
+        let signal = combineLatest(queue: prepareQueue, cacheSettingsPromise.get(), accountSpecificCacheSettingsAndPeers, statsPromise.get(), appearanceSignal, HiddenChatsContext.context(for: context.account).visibility)
         
         self.onDeinit = {
             actionDisposables.dispose()
         }
         
-        actionDisposables.add(signal.start(next: { cacheSettings, accountSpecificCacheSettings, allStats, appearance in
+        actionDisposables.add(signal.start(next: { cacheSettings, accountSpecificCacheSettings, allStats, appearance, visibility in
             _ = updateState { current in
                 var current = current
+                current.visibility = visibility
                 current.cacheSettings = cacheSettings
-                current.accountSpecificCacheSettings = accountSpecificCacheSettings
+                current.accountSpecificCacheSettings = accountSpecificCacheSettings.filter { visibility.isVisible($0.peer.peer.id) }
                 current.allStats = allStats
                 if let allStats = allStats {
                     if let peerId = current.peerId {

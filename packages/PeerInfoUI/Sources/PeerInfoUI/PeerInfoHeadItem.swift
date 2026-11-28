@@ -1,4 +1,6 @@
+import ImageDecodeXPC
 import Cocoa
+import Accelerate
 import ComponentsUI
 import TGUIKit
 import UniqueGiftBackground
@@ -51,19 +53,24 @@ private func actionItems<Context: AccountContextProtocol>(item: PeerInfoHeadItem
         }
     }
     
-    var rowItemsCount: Int = 1
-    
-    let isColorfull = item.nameColor != nil
-    let actionItemInset = ActionItem.actionItemInsetWidth(isColorfull: isColorfull)
-    while width - (ActionItem.actionItemWidth + actionItemInset) > ((ActionItem.actionItemWidth * CGFloat(rowItemsCount)) + (CGFloat(rowItemsCount - 1) * actionItemInset)) {
-        rowItemsCount += 1
+    func notificationIcon(isMuted: Bool) -> CGImage {
+        let showsMuted = item.usesProfileLayout ? isMuted : !isMuted
+        return showsMuted ? theme.icons.profile_mute : theme.icons.profile_unmute
     }
-    rowItemsCount = min(rowItemsCount, 4)
+
+    let rowItemsCount: Int
+    if item.usesProfileLayout {
+        rowItemsCount = min(5, max(1, Int((item.profileBandWidth - 32) / ActionButton.profileCircleSize)))
+    } else {
+        let inset = ActionItem.actionItemInsetWidth(isColorfull: item.nameColor != nil)
+        let pitch = ActionItem.actionItemWidth + inset
+        rowItemsCount = min(4, max(1, Int(ceil((width + inset) / pitch)) - 1))
+    }
 
 
 
     if let peer = item.peer as? TelegramUser, let arguments = item.arguments as? UserInfoArguments<Context>, peer.id != item.context.peerId {
-        if !(item.peerView.peers[item.peerView.peerId] is TelegramSecretChat) {
+        if !(item.peerView.peers[item.peerView.peerId] is TelegramSecretChat), !item.arguments.openedFromChat {
             items.append(ActionItem(text: strings().peerInfoActionMessage, color: item.accentColor, image: theme.icons.profile_message, animation: .menu_show_message, action: arguments.sendMessage))
         }
         if peer.canCall, !isServicePeer(peer) && !peer.rawDisplayTitle.isEmpty {
@@ -98,7 +105,7 @@ private func actionItems<Context: AccountContextProtocol>(item: PeerInfoHeadItem
         }
         if peer.id != item.context.peerId {
             let value = item.peerView.notificationSettings?.isRemovedFromTotalUnreadCount(default: item.mutedByDefault) ?? false
-            items.append(ActionItem(text: value ? strings().peerInfoActionUnmute : strings().peerInfoActionMute, color: item.accentColor, image: value ? theme.icons.profile_unmute : theme.icons.profile_mute, animation: .menu_mute, action: {
+            items.append(ActionItem(text: value ? strings().peerInfoActionUnmute : strings().peerInfoActionMute, color: item.accentColor, image: notificationIcon(isMuted: value), animation: .menu_mute, action: {
                 arguments.toggleNotifications(value)
             }))
         }
@@ -226,7 +233,7 @@ private func actionItems<Context: AccountContextProtocol>(item: PeerInfoHeadItem
             }))
         }
         if let value = item.peerView.notificationSettings?.isRemovedFromTotalUnreadCount(default: item.mutedByDefault) {
-            items.append(ActionItem(text: value ? strings().peerInfoActionUnmute : strings().peerInfoActionMute, color: item.accentColor, image: value ? theme.icons.profile_unmute : theme.icons.profile_mute, animation: value ? .menu_unmuted : .menu_mute, action: {
+            items.append(ActionItem(text: value ? strings().peerInfoActionUnmute : strings().peerInfoActionMute, color: item.accentColor, image: notificationIcon(isMuted: value), animation: value ? .menu_unmuted : .menu_mute, action: {
                 arguments.toggleNotifications(value)
             }))
         }
@@ -324,7 +331,7 @@ private func actionItems<Context: AccountContextProtocol>(item: PeerInfoHeadItem
         }
         
         if let value = item.peerView.notificationSettings?.isRemovedFromTotalUnreadCount(default: item.mutedByDefault) {
-            items.append(ActionItem(text: value ? strings().peerInfoActionUnmute : strings().peerInfoActionMute, color: item.accentColor, image: value ? theme.icons.profile_unmute : theme.icons.profile_mute, animation: value ? .menu_unmuted : .menu_mute, action: {
+            items.append(ActionItem(text: value ? strings().peerInfoActionUnmute : strings().peerInfoActionMute, color: item.accentColor, image: notificationIcon(isMuted: value), animation: value ? .menu_unmuted : .menu_mute, action: {
                 arguments.toggleNotifications(value)
             }))
         }
@@ -397,7 +404,7 @@ private func actionItems<Context: AccountContextProtocol>(item: PeerInfoHeadItem
         
         let value = data.notificationSettings.isMuted
         
-        items.append(ActionItem(text: value ? strings().peerInfoActionUnmute : strings().peerInfoActionMute, color: item.accentColor, image: value ? theme.icons.profile_unmute : theme.icons.profile_mute, animation: .menu_mute, action: {
+        items.append(ActionItem(text: value ? strings().peerInfoActionUnmute : strings().peerInfoActionMute, color: item.accentColor, image: notificationIcon(isMuted: value), animation: .menu_mute, action: {
             arguments.toggleNotifications(value)
         }))
         
@@ -406,30 +413,72 @@ private func actionItems<Context: AccountContextProtocol>(item: PeerInfoHeadItem
 
     }
     
-    if let cachedData = item.peerView.cachedData as? CachedChannelData, item.threadId == nil {
-        let disabledTranslation = cachedData.flags.contains(.translationHidden)
-        let canTranslate = item.context.sharedContext.baseSettings.translateChats
-        
-        if canTranslate && disabledTranslation {
-            let item = ActionItem(text: strings().peerInfoTranslate, color: item.accentColor, image: theme.icons.profile_translate, animation: .menu_translate, action: { [weak item] in
-                if let arguments = item?.arguments as? GroupInfoArguments<Context> {
-                    arguments.enableTranslate()
-                } else if let arguments = item?.arguments as? ChannelInfoArguments<Context> {
-                    arguments.enableTranslate()
-                }
-            })
-            if let index = items.firstIndex(where: { $0.destruct }) {
-                items.insert(item, at: index)
-            } else {
-                items.append(item)
-            }
+    let translationHidden: Bool
+    switch item.peerView.cachedData {
+    case let data as CachedUserData:
+        translationHidden = data.flags.contains(.translationHidden)
+    case let data as CachedGroupData:
+        translationHidden = data.flags.contains(.translationHidden)
+    case let data as CachedChannelData:
+        translationHidden = data.flags.contains(.translationHidden)
+    default:
+        translationHidden = false
+    }
+
+    if translationHidden, item.threadId == nil, item.peerView.peerId.namespace != Namespaces.Peer.SecretChat,
+       item.context.sharedContext.baseSettings.translateChats {
+        let action = ActionItem(text: strings().peerInfoTranslate, color: item.accentColor, image: theme.icons.profile_translate, animation: .menu_translate, action: { [weak item] in
+            item?.arguments.enableTranslate()
+        })
+        if let index = items.firstIndex(where: { $0.destruct }) {
+            items.insert(action, at: index)
+        } else {
+            items.append(action)
         }
     }
-    
-    if items.count > rowItemsCount {
+
+    var primaryCount = rowItemsCount
+    if item.usesProfileLayout, let peer = item.peer, peer.id != item.context.peerId {
+        let hasChatSearch = item.arguments.openedFromChat || peer is TelegramGroup || peer is TelegramChannel
+        if hasChatSearch {
+            items.append(ActionItem(text: strings().contextMenuSearch, color: item.accentColor, image: theme.icons.profile_search, animation: .menu_search, action: item.arguments.searchChat))
+        }
+
+        var order: [LocalAnimatedSticker]
+        if peer is TelegramUser {
+            order = [.menu_show_message, .menu_call, .menu_video_call, .menu_mute, .menu_search]
+            if peer.isBot, (item.peerView.cachedData as? CachedUserData)?.isBlocked == false {
+                order.append(.menu_restrict)
+            }
+        } else {
+            order = [.menu_video_chat, .menu_call, .menu_show_message, .menu_mute, .menu_unmuted, .menu_search]
+            if let channel = peer as? TelegramChannel {
+                if channel.isChannel, channel.linkedMonoforumId == nil {
+                    order.removeAll(where: { $0 == .menu_show_message })
+                    order.insert(.menu_show_message, at: 4)
+                }
+                if channel.adminRights == nil, !channel.flags.contains(.isCreator) {
+                    order.append(.menu_leave)
+                }
+            }
+        }
+
+        var ordered: [ActionItem] = []
+        for key in order {
+            if let index = items.firstIndex(where: { $0.animation == key }) {
+                ordered.append(items.remove(at: index))
+            }
+        }
+        primaryCount = min(ordered.count, items.isEmpty && ordered.count <= rowItemsCount ? rowItemsCount : rowItemsCount - 1)
+        items.insert(contentsOf: ordered, at: 0)
+    } else if items.count > rowItemsCount {
+        primaryCount = rowItemsCount - 1
+    }
+
+    if items.count > primaryCount {
         var subItems:[SubActionItem] = []
         let analyticsScreen: AnalyticsScreen = item.threadId != nil ? .peerInfoTopic : .peerInfo
-        while items.count > rowItemsCount - 1 {
+        while items.count > primaryCount {
             let item = items.removeLast()
             let action: () -> Void
             if let analyticsItem = analyticsItems[ObjectIdentifier(item)] {
@@ -465,17 +514,70 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
     }
 
     override var height: CGFloat {
-        if !editing && isAvatarExpanded {
-            return expandedAvatarHeight + expandedAvatarInsets
+        if usesProfileLayout {
+            let cardTop = profileHeaderStack.actionsY + (peer?.id == context.peerId ? 20 : 99)
+            return cardTop + inset.top + inset.bottom - PeerInfoView<Context>.profileSectionSpacing
         }
-        return collapsedHeight
+        if usesProfileEditLayout {
+            return collapsedAvatarTop + photoDimension + inset.top + inset.bottom + 8
+        }
+        return legacyHeight
     }
 
-    private var expandedAvatarInsets: CGFloat {
-        return inset.top + inset.bottom + (hasProfileStrip ? PeerInfoMusicView.height(colorful: nameColor != nil) : 0)
+    var usesProfileLayout: Bool {
+        return !editing && threadId == nil
     }
 
-    private var collapsedHeight: CGFloat {
+    var usesProfileEditLayout: Bool {
+        return editing && threadId == nil && Self.usesContactEditor(for: peerView)
+    }
+
+    var usesProfileCover: Bool {
+        return usesProfileLayout || usesProfileEditLayout
+    }
+
+    static func usesContactEditor(for view: PeerView) -> Bool {
+        return view.peerIsContact && (peerViewMainPeer(view) as? TelegramUser)?.isBot == false
+    }
+
+    fileprivate var collapsedAvatarTop: CGFloat {
+        return usesProfileCover ? PeerInfoView<Context>.navigationHeight / 2 - 10 - inset.top : 20
+    }
+
+    fileprivate var profileBandWidth: CGFloat {
+        return min(width, 706)
+    }
+
+    private var collapsedProfileStatusCenterY: CGFloat {
+        return PeerInfoView<Context>.navigationHeight / 2 + 165 + profileNameExtraHeight - inset.top
+    }
+
+    var profileHeaderStack: PeerInfoHeaderStack {
+        return PeerInfoHeaderStack(
+            collapsedStatusCenterY: collapsedProfileStatusCenterY,
+            expandedPhotoHeight: isAvatarExpanded ? expandedAvatarHeight : nil,
+            extraNameHeight: profileNameExtraHeight,
+            hasMusic: hasProfileStrip,
+            hasBalance: walletBalance != nil
+        )
+    }
+
+    private var profileNameExtraHeight: CGFloat {
+        return nameLayout.numberOfLines > 1 ? 22 : 0
+    }
+
+    var canPinProfileIdentity: Bool {
+        return usesProfileLayout && !isAvatarExpanded
+    }
+
+    var profileMorphAvatar: (view: NSView, cornerRadius: CGFloat)? {
+        guard canPinProfileIdentity, let avatar = (view as? PeerInfoHeadView<Context>)?.morphAvatar else {
+            return nil
+        }
+        return (avatar, isForum ? avatar.frame.height / 3 : avatar.frame.height / 2)
+    }
+
+    private var legacyHeight: CGFloat {
         let insets = self.viewType.innerInset
         var height: CGFloat = 0
         
@@ -510,7 +612,7 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
     
     var peerColor: NSColor {
         if let nameColor = nameColor, threadId == nil, !editing {
-            return context.peerNameColors.getProfile(nameColor).main
+            return context.peerNameColors.getProfile(nameColor).filtered(theme.contentFilter).main
         } else {
             return NSColor(0xffffff, 0)
         }
@@ -522,9 +624,9 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
             switch emojiStatus.content {
             case let .starGift(_, _, _, _, _, _, _, patternColor, _):
                 if backgroundGradient.last!.lightness >= 0.2 {
-                    return .init(UInt32(patternColor)).withAlphaComponent(0.5)
+                    return theme.contentFilter.apply(NSColor(UInt32(patternColor))).withAlphaComponent(0.5)
                 } else {
-                    return .init(UInt32(patternColor))
+                    return theme.contentFilter.apply(NSColor(UInt32(patternColor)))
                 }
             default:
                 break
@@ -533,8 +635,8 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
         
         let color: NSColor
         
-        if let nameColor = nameColor, threadId == nil, !editing {
-            color = context.peerNameColors.getProfile(nameColor).main
+        if let nameColor = nameColor, usesProfileCover {
+            color = context.peerNameColors.getProfile(nameColor).filtered(theme.contentFilter).main
         } else {
             color = theme.colors.text
         }
@@ -545,17 +647,21 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
         }
     }
     var backgroundGradient: [NSColor] {
+        return Self.profileGradient(for: peer, context: context, includesNameColor: usesProfileCover, dark: theme.colors.isDark)
+    }
+
+    static func profileGradient(for peer: Peer?, context: Context, includesNameColor: Bool = true, dark: Bool = false) -> [NSColor] {
         if let emojiStatus = peer?.emojiStatus {
             switch emojiStatus.content {
             case let .starGift(_, _, _, _, _, innerColor, outerColor, _, _):
-                return [NSColor(UInt32(innerColor)), NSColor(UInt32(outerColor))]
+                return [theme.contentFilter.apply(NSColor(UInt32(innerColor))), theme.contentFilter.apply(NSColor(UInt32(outerColor)))]
             default:
                 break
             }
         }
-        if let nameColor = nameColor, threadId == nil, !editing {
-            let colors = context.peerNameColors.getProfile(nameColor)
-            return [colors.main, colors.secondary ?? colors.main].compactMap { $0 }
+        if includesNameColor, let nameColor = nameColor(peer) {
+            let colors = context.peerNameColors.getProfile(nameColor, dark: dark, fallbackToRawColor: false).filtered(theme.contentFilter)
+            return [colors.secondary ?? colors.main, colors.main]
         } else {
             return [NSColor(0xffffff, 0), NSColor(0xffffff, 0)]
         }
@@ -565,7 +671,7 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
         if let emojiStatus = peer?.emojiStatus, case .starGift = emojiStatus.content {
             return false
         }
-        return nameColor != nil && threadId == nil && !editing
+        return nameColor != nil && usesProfileCover
     }
     
     var hasBackgroundGradient: Bool {
@@ -577,7 +683,7 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
                 break
             }
         }
-        if nameColor != nil, threadId == nil, !editing {
+        if nameColor != nil, usesProfileCover {
             return true
         } else {
             return false
@@ -590,11 +696,11 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
         }
         let base: NSColor
         if let emojiStatus = peer?.emojiStatus, case let .starGift(_, _, _, _, _, innerColor, outerColor, _, _) = emojiStatus.content {
-            let inner = NSColor(rgb: UInt32(bitPattern: innerColor))
-            let outer = NSColor(rgb: UInt32(bitPattern: outerColor))
+            let inner = theme.contentFilter.apply(NSColor(rgb: UInt32(bitPattern: innerColor)))
+            let outer = theme.contentFilter.apply(NSColor(rgb: UInt32(bitPattern: outerColor)))
             base = outer.interpolateTo(inner, fraction: 0.1) ?? outer
         } else {
-            base = context.peerNameColors.getProfile(nameColor).main
+            base = context.peerNameColors.getProfile(nameColor).filtered(theme.contentFilter).main
         }
         return profileButtonColor(over: base, isDark: theme.colors.isDark)
     }
@@ -609,7 +715,7 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
         if let emojiStatus = peer?.emojiStatus, case .starGift = emojiStatus.content {
             return actionColor
         }
-        let colors = context.peerNameColors.getProfile(nameColor)
+        let colors = context.peerNameColors.getProfile(nameColor).filtered(theme.contentFilter)
         let outer = colors.secondary ?? colors.main
         return profileButtonColor(over: outer.interpolateTo(colors.main, fraction: 0.1) ?? outer, isDark: theme.colors.isDark)
     }
@@ -628,9 +734,9 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
     var giftTooltipColor: NSColor {
         let main: NSColor
         if let emojiStatus = peer?.emojiStatus, case let .starGift(_, _, _, _, _, innerColor, _, _, _) = emojiStatus.content {
-            main = NSColor(rgb: UInt32(bitPattern: innerColor))
+            main = theme.contentFilter.apply(NSColor(rgb: UInt32(bitPattern: innerColor)))
         } else if let nameColor = nameColor {
-            main = context.peerNameColors.getProfile(nameColor).main
+            main = context.peerNameColors.getProfile(nameColor).filtered(theme.contentFilter).main
         } else {
             return actionColor
         }
@@ -640,9 +746,8 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
     }
     
     var accentColor: NSColor {
-        if let nameColor = nameColor, threadId == nil {
-            let textColor = context.peerNameColors.getProfile(nameColor).main.lightness > 0.8 ? NSColor(0x000000) : NSColor(0xffffff)
-            return textColor
+        if nameColor != nil, threadId == nil {
+            return .white
         } else {
             return theme.colors.accent
         }
@@ -670,17 +775,18 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
         return peer?.profileColor
     }
     static func textColor(_ peer: Peer?, threadId: Int64?, context: Context) -> NSColor {
-        if let nameColor = PeerInfoHeadItem.nameColor(peer), threadId == nil {
-            let textColor = context.peerNameColors.getProfile(nameColor).main.lightness > 0.8 ? NSColor(0x000000) : NSColor(0xffffff)
-            return textColor
+        if PeerInfoHeadItem.nameColor(peer) != nil, threadId == nil {
+            return .white
         } else {
             return theme.colors.text
         }
     }
     static func grayTextColor(_ peer: Peer?, threadId: Int64?, context: Context) -> NSColor {
-        if let nameColor = PeerInfoHeadItem.nameColor(peer), threadId == nil {
-            let textColor = context.peerNameColors.getProfile(nameColor).main.lightness > 0.8 ? NSColor(0x000000) : NSColor(0xffffff)
-            return textColor.withAlphaComponent(0.4)
+        if PeerInfoHeadItem.nameColor(peer) != nil, threadId == nil {
+            if let emojiStatus = peer?.emojiStatus, case let .starGift(_, _, _, _, _, _, _, _, textColor) = emojiStatus.content {
+                return theme.contentFilter.apply(NSColor(rgb: UInt32(bitPattern: textColor))).withAlphaComponent(0.75)
+            }
+            return NSColor.white.withAlphaComponent(0.6)
         } else {
             if threadId != nil {
                 return theme.colors.accent
@@ -727,9 +833,13 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
     
     var result:PeerStatusStringResult {
         didSet {
-            nameLayout = TextViewLayout(result.title, maximumNumberOfLines: 1)
-            nameLayout.interactions = LinkHooks.shared.globalLinkExecutor()
-            statusLayout = TextViewLayout(result.status, maximumNumberOfLines: 1, alwaysStaticItems: true)
+            if !oldValue.title.isEqual(to: result.title) {
+                nameLayout = TextViewLayout(result.title, maximumNumberOfLines: !editing && threadId == nil ? 2 : 1, alignment: .center)
+                nameLayout.interactions = LinkHooks.shared.globalLinkExecutor()
+            }
+            if !oldValue.status.isEqual(to: result.status) {
+                statusLayout = TextViewLayout(result.status, maximumNumberOfLines: 1, alwaysStaticItems: true)
+            }
         }
     }
     
@@ -773,7 +883,7 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
         return !editing && threadId == nil && !isTopic && peer?.largeProfileImage != nil && (stories?.items.isEmpty ?? true)
     }
 
-    fileprivate var isAvatarExpanded: Bool {
+    var isAvatarExpanded: Bool {
         get {
             return arguments.isAvatarExpanded && canExpandAvatar
         }
@@ -787,7 +897,7 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
         if let tableHeight = table?.frame.height, tableHeight > 0 {
             height = min(height, floor(tableHeight * 0.6))
         }
-        return max(height, collapsedHeight - expandedAvatarInsets)
+        return max(height, collapsedProfileStatusCenterY + 39)
     }
 
     fileprivate var effectiveNameLayout: TextViewLayout {
@@ -795,10 +905,10 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
     }
 
     fileprivate var effectiveStatusLayout: TextViewLayout {
-        return isAvatarExpanded ? overlayTextLayout(statusLayout, color: NSColor.white.withAlphaComponent(0.8), alwaysStaticItems: true) : statusLayout
+        return isAvatarExpanded && !colorfulProfile ? overlayTextLayout(statusLayout, color: NSColor.white.withAlphaComponent(0.8), alwaysStaticItems: true) : statusLayout
     }
-    init(_ initialSize:NSSize, stableId:AnyHashable, context: Context, arguments: PeerInfoArguments<Context>, peerView:PeerView, threadData: MessageHistoryThreadData?, threadId: Int64?, stories: PeerExpiringStoryListContext.State? = nil, viewType: GeneralViewType, editing: Bool, updatingPhotoState:PeerInfoUpdatingPhotoState? = nil, updatePhoto:@escaping(NSImage?, Control?)->Void = { _, _ in }, giftsContext: ProfileGiftsContext? = nil, threadPeer: EnginePeer? = nil, savedMusic: ProfileSavedMusicContext.State? = nil, profileSavedMusic: ProfileSavedMusicContext? = nil, mutedByDefault: Bool = false) {
-        var peer = peerViewMainPeer(peerView)
+    init(_ initialSize:NSSize, stableId:AnyHashable, context: Context, arguments: PeerInfoArguments<Context>, peerView:PeerView, threadData: MessageHistoryThreadData?, threadId: Int64?, stories: PeerExpiringStoryListContext.State? = nil, viewType: GeneralViewType, editing: Bool, updatingPhotoState:PeerInfoUpdatingPhotoState? = nil, updatePhoto:@escaping(NSImage?, Control?)->Void = { _, _ in }, giftsContext: ProfileGiftsContext? = nil, threadPeer: EnginePeer? = nil, savedMusic: ProfileSavedMusicContext.State? = nil, profileSavedMusic: ProfileSavedMusicContext? = nil, isAgent: Bool = false, mutedByDefault: Bool = false) {
+        var peer = peerInfoMainPeer(peerView, context: context)
         let hideEmojiStatus = (peerView.cachedData as? CachedUserData)?.isSuspiciousPeer == true
         self.hideEmojiStatus = hideEmojiStatus
         if hideEmojiStatus, let user = peer as? TelegramUser {
@@ -825,11 +935,10 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
         self.updatingPhotoState = updatingPhotoState
         self.updatePhoto = updatePhoto
         
-        if !editing {
-            self.musicFile = (peerView.cachedData as? CachedUserData)?.savedMusic
-        } else {
-            self.musicFile = nil
-        }
+        let cachedMusic = (peerView.cachedData as? CachedUserData)?.savedMusic
+        self.musicFile = !editing && profileSavedMusic != nil
+            ? savedMusic?.files.first ?? (savedMusic == nil || savedMusic?.dataState == .loading ? cachedMusic : nil)
+            : nil
 
         if #available(macOS 10.15, *), !editing, threadId == nil, peer is TelegramUser, peerView.peerId.namespace == Namespaces.Peer.CloudUser,
            let walletHooks = PeerInfoUIHooks.shared.wallet as? PeerInfoWalletHooks, walletHooks.hasWallet(context),
@@ -845,7 +954,7 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
             
             let colors: AvatarStoryIndicatorComponent.ActiveColors
             if let profileColor = peer?.profileColor {
-                let color = context.peerNameColors.getProfile(profileColor)
+                let color = context.peerNameColors.getProfile(profileColor).filtered(theme.contentFilter)
                 let values: [NSColor] = [color.main.lighter(), color.secondary ?? color.main.lighter().withAlphaComponent(0.8)]
                 colors = .init(basic: values, close: values, stream: [NSColor(rgb: 0xFF3777), NSColor(rgb: 0xFF2D55)])
             } else {
@@ -897,6 +1006,9 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
         
         
         
+        if isAgent {
+            result = result.withUpdatedStatus(strings().peerInfoHeadItemAI)
+        }
         if let threadData = threadData {
             if let peer = peerViewMonoforumMainPeer(peerView), let threadPeer {
                 result = result
@@ -915,12 +1027,13 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
         self.result = result
         
         
-        nameLayout = TextViewLayout(result.title, maximumNumberOfLines: 1)
+        nameLayout = TextViewLayout(result.title, maximumNumberOfLines: !editing && threadId == nil ? 2 : 1, alignment: .center)
         statusLayout = TextViewLayout(result.status, maximumNumberOfLines: 1, alignment: threadData != nil ? .center : .left, alwaysStaticItems: true)
         
         
         super.init(initialSize, stableId: stableId, viewType: viewType, inset: NSEdgeInsets(left: 8, right: 8, top: 8))
         
+        _ = self.makeSize(initialSize.width, oldWidth: 0)
         
         if let cachedData = peerView.cachedData as? CachedChannelData, threadData == nil, let peer = peer, peer.isGroup || peer.isSupergroup || peer.isGigagroup {
             let onlineMemberCount: Signal<(total: Int32?, recent: Int32)?, NoError>
@@ -939,11 +1052,10 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
                     self.result = result
                     _ = self.makeSize(self.width, oldWidth: 0)
                     self.noteHeightOfRow(animated: true)
+                    (self.table?.superview as? PeerInfoView<Context>)?.refreshProfileIdentity(for: self)
                 }
             }))
         }
-        
-        _ = self.makeSize(initialSize.width, oldWidth: 0)
         
         
         if let peer = peer, threadData == nil, peer.hasVideo {
@@ -1053,7 +1165,7 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        let name = nameLayout.attributedString.string
+        let name = TGUIKitAccessibility.spokenText(nameLayout.attributedString)
         if !name.isEmpty {
             return name
         }
@@ -1061,7 +1173,7 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
     }
     
     override var accessibilityValue: String? {
-        let status = statusLayout.attributedString.string
+        let status = TGUIKitAccessibility.spokenText(statusLayout.attributedString)
         return status.isEmpty ? nil : status
     }
     
@@ -1073,15 +1185,15 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
         let success = super.makeSize(width, oldWidth: oldWidth)
         
         self.items = editing ? [] : actionItems(item: self, width: blockWidth, theme: theme)
-        var textWidth = blockWidth - viewType.innerInset.right - viewType.innerInset.left - 10
+        var textWidth = usesProfileLayout ? min(profileBandWidth, blockWidth + 16) - 48 : blockWidth - viewType.innerInset.right - viewType.innerInset.left - 10
         if let peer = peer, let controlSize = PremiumStatusControl.controlSize(peer, true, left: false) {
             textWidth -= (controlSize.width + 5)
         }
         if let peer = peer, let controlSize = PremiumStatusControl.controlSize(peer, true, left: true) {
             textWidth -= (controlSize.width + 5)
         }
-        nameLayout.measure(width: textWidth)
-        statusLayout.measure(width: textWidth)
+        nameLayout.measure(width: max(1, textWidth))
+        statusLayout.measure(width: max(1, textWidth))
         
         if let _ = threadData {
             statusLayout.generateAutoBlock(backgroundColor: theme.colors.accent.withAlphaComponent(0.2))
@@ -1136,68 +1248,148 @@ class PeerInfoHeadItem<Context: AccountContextProtocol>: GeneralRowItem {
 
 
 
-private func overlayTextLayout(_ layout: TextViewLayout, color: NSColor, alwaysStaticItems: Bool = false) -> TextViewLayout {
+private func overlayTextLayout(_ layout: TextViewLayout, color: NSColor, alignment: NSTextAlignment = .left, alwaysStaticItems: Bool = false) -> TextViewLayout {
     let attributed = NSMutableAttributedString(attributedString: layout.attributedString)
     attributed.addAttribute(.foregroundColor, value: color, range: NSMakeRange(0, attributed.length))
-    let result = TextViewLayout(attributed, maximumNumberOfLines: layout.maximumNumberOfLines, alwaysStaticItems: alwaysStaticItems)
+    let result = TextViewLayout(attributed, maximumNumberOfLines: layout.maximumNumberOfLines, alignment: alignment, alwaysStaticItems: alwaysStaticItems)
     result.interactions = layout.interactions
     result.measure(width: layout.layoutSize.width + 1)
     return result
 }
 
-private let expandedPhotoBlurContext = CIContext(options: nil)
-
 private func expandedPhotoBlur(path: String) -> CGImage? {
-    guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else {
+    guard let data = MediaBoxContent.read(path: path), let source = remoteImageSourceCreateWithData(data as CFData, nil) else {
         return nil
     }
     let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 320]
-    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary), image.width > 10 else {
+    guard let image = remoteImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary), image.width > 10 else {
         return nil
     }
-    let input = CIImage(cgImage: image)
-    let extent = input.extent.insetBy(dx: -input.extent.width * 0.5, dy: 0)
-    let blurred = input.clampedToExtent().applyingGaussianBlur(sigma: Double(image.width) / 24).cropped(to: extent)
-    return expandedPhotoBlurContext.createCGImage(blurred, from: extent)
+    return expandedPhotoBlur(image)
 }
 
-private final class ExpandedAvatarShadeView: View {
-    private let gradient = CAGradientLayer()
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        gradient.colors = [NSColor.black.withAlphaComponent(0).cgColor, NSColor.black.withAlphaComponent(0.6).cgColor]
-        layer?.addSublayer(gradient)
-    }
+func expandedPhotoBlurHeight(for photoHeight: CGFloat) -> CGFloat {
+    return photoHeight + ceil(photoHeight * 0.14)
+}
 
-    override func layout() {
-        super.layout()
-        gradient.frame = bounds
+func expandedPhotoBlur(_ image: CGImage) -> CGImage? {
+    let width = image.width
+    let height = image.height
+    let outputWidth = width * 2
+    let outputHeight = Int(expandedPhotoBlurHeight(for: CGFloat(height)))
+    guard width > 0, height > 0, let linear = CGColorSpace(name: CGColorSpace.extendedLinearSRGB), let sRGB = CGColorSpace(name: CGColorSpace.sRGB) else {
+        return nil
     }
+    let pixelBytes = 16
+    let rowBytes = outputWidth * pixelBytes
+    let floatInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+    guard let canvas = CGContext(data: nil, width: outputWidth, height: outputHeight, bitsPerComponent: 32, bytesPerRow: rowBytes, space: linear, bitmapInfo: floatInfo), let raw = canvas.data else {
+        return nil
+    }
+    let left = width / 2
+    canvas.setBlendMode(.copy)
+    canvas.draw(image, in: CGRect(x: left, y: outputHeight - height, width: width, height: height))
+    let data = raw.assumingMemoryBound(to: UInt8.self)
+    for row in 0 ..< height {
+        let line = data + row * rowBytes
+        for x in 0 ..< left {
+            memcpy(line + x * pixelBytes, line + left * pixelBytes, pixelBytes)
+        }
+        for x in (left + width) ..< outputWidth {
+            memcpy(line + x * pixelBytes, line + (left + width - 1) * pixelBytes, pixelBytes)
+        }
+    }
+    for row in height ..< outputHeight {
+        memcpy(data + row * rowBytes, data + (height - 1) * rowBytes, rowBytes)
+    }
+    guard expandedPhotoGaussianBlur(raw, width: outputWidth, height: outputHeight, rowBytes: rowBytes, sigma: Double(width) / 24), let blurred = canvas.makeImage() else {
+        return nil
+    }
+    guard let result = CGContext(data: nil, width: outputWidth, height: outputHeight, bitsPerComponent: 8, bytesPerRow: outputWidth * 4, space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+        return nil
+    }
+    result.setBlendMode(.copy)
+    result.draw(blurred, in: CGRect(x: 0, y: 0, width: outputWidth, height: outputHeight))
+    return result.makeImage()
+}
 
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+private func expandedPhotoGaussianBlur(_ data: UnsafeMutableRawPointer, width: Int, height: Int, rowBytes: Int, sigma: Double) -> Bool {
+    let radius = max(1, Int(ceil(sigma * 3)))
+    var kernel = (-radius ... radius).map { Float(exp(-Double($0 * $0) / (2 * sigma * sigma))) }
+    let total = kernel.reduce(0, +)
+    kernel = kernel.map { $0 / total }
+    guard let scratch = malloc(rowBytes * height) else {
+        return false
     }
+    defer {
+        free(scratch)
+    }
+    var source = vImage_Buffer(data: data, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: rowBytes)
+    var target = vImage_Buffer(data: scratch, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: rowBytes)
+    let flags = vImage_Flags(kvImageEdgeExtend)
+    let background: [Float] = [0, 0, 0, 0]
+    guard vImageConvolve_ARGBFFFF(&source, &target, nil, 0, 0, kernel, 1, UInt32(kernel.count), background, flags) == kvImageNoError else {
+        return false
+    }
+    return vImageConvolve_ARGBFFFF(&target, &source, nil, 0, 0, kernel, UInt32(kernel.count), 1, background, flags) == kvImageNoError
+}
+
+func expandedPhotoFade(sharp: Bool) -> CAGradientLayer {
+    let mask = CAGradientLayer()
+    mask.startPoint = CGPoint(x: 0.5, y: 0)
+    mask.endPoint = CGPoint(x: 0.5, y: 1)
+    mask.locations = sharp ? [0, 0.66, 0.94, 1] : [0, 0.71, 0.90, 1]
+    let opacity: [CGFloat] = sharp ? [1, 1, 0, 0] : [1, 1, 0.7, 0]
+    mask.colors = opacity.map { NSColor.white.withAlphaComponent($0).cgColor }
+    return mask
 }
 
 private final class NameContainer : View {
     let nameView = TextView()
     var statusControl: PremiumStatusControl?
     var leftStatusControl: PremiumStatusControl?
+    private let leftBadge = View(frame: .zero)
+    private let rightBadge = View(frame: .zero)
+    private weak var displayedItem: TableRowItem?
+    private var badgePeer: Peer?
+    private var badgeColor: NSColor?
+    private var badgeStateText: String?
+    private var hidesEmojiStatus = false
+    var badgeScale: CGFloat = 1 {
+        didSet {
+            if badgeScale != oldValue { needsLayout = true }
+        }
+    }
+
+    var badgeWidth: CGFloat {
+        return ((leftStatusControl.map { $0.frame.width + 2 } ?? 0) + (statusControl.map { $0.frame.width + 5 } ?? 0)) * badgeScale
+    }
+
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         addSubview(nameView)
+        for badge in [leftBadge, rightBadge] {
+            badge.isEventLess = true
+            badge.layer?.masksToBounds = false
+            badge.autoresizesSubviews = false
+            addSubview(badge)
+        }
         layer?.masksToBounds = false
     }
     
     func update<Context: AccountContextProtocol>(_ item: PeerInfoHeadItem<Context>, animated: Bool) {
-        self.nameView.update(item.effectiveNameLayout)
-        let context = item.context
-        
+        displayedItem = item
+        let samePeer = item.peer.map { badgePeer?.isEqual($0) == true } ?? (badgePeer == nil)
+        guard !samePeer || badgeColor != item.accentColor || badgeStateText != item.stateText || hidesEmojiStatus != item.hideEmojiStatus else { return }
+        badgePeer = item.peer
+        badgeColor = item.accentColor
+        badgeStateText = item.stateText
+        hidesEmojiStatus = item.hideEmojiStatus
         if let peer = item.peer {
             let control = PremiumStatusControl.control(peer, account: item.context.account, inlinePacksContext: item.context.inlinePacksContext, left: false, isSelected: false, isBig: true, color: item.accentColor, cached: self.statusControl, animated: animated, autoupdate: !item.hideEmojiStatus)
             if let control = control {
                 self.statusControl = control
-                self.addSubview(control)
+                if control.superview !== rightBadge { rightBadge.addSubview(control) }
             } else if let view = self.statusControl {
                 performSubviewRemoval(view, animated: animated)
                 self.statusControl = nil
@@ -1211,7 +1403,7 @@ private final class NameContainer : View {
             let control = PremiumStatusControl.control(peer, account: item.context.account, inlinePacksContext: item.context.inlinePacksContext, left: true, isSelected: false, isBig: true, color: item.accentColor, cached: self.leftStatusControl, animated: animated)
             if let control = control {
                 self.leftStatusControl = control
-                self.addSubview(control)
+                if control.superview !== leftBadge { leftBadge.addSubview(control) }
             } else if let view = self.leftStatusControl {
                 performSubviewRemoval(view, animated: animated)
                 self.leftStatusControl = nil
@@ -1228,7 +1420,9 @@ private final class NameContainer : View {
             control.removeAllHandlers()
             
             
-            control.set(handler: { control in
+            control.set(handler: { [weak self] control in
+                guard let item = self?.displayedItem as? PeerInfoHeadItem<Context> else { return }
+                let context = item.context
                 if let emojiStatus = item.peer?.emojiStatus {
                     switch emojiStatus.content {
                     case let .starGift(_, _, _, slug, _, _, _, _, _):
@@ -1253,6 +1447,7 @@ private final class NameContainer : View {
                 }
             }, for: .Click)
         } else {
+            statusControl?.removeAllHandlers()
             statusControl?.scaleOnClick = false
             statusControl?.userInteractionEnabled = false
         }
@@ -1262,482 +1457,1204 @@ private final class NameContainer : View {
     
     override func layout() {
         super.layout()
+        func placeBadge(_ control: PremiumStatusControl, in host: View, x: CGFloat) {
+            let size = control.frame.size
+            let visibleSize = NSSize(width: size.width * badgeScale, height: size.height * badgeScale)
+            host.frame = NSRect(x: x, y: floorToScreenPixels(backingScaleFactor, (bounds.height - visibleSize.height) / 2) - 1,
+                                width: visibleSize.width, height: visibleSize.height)
+            host.setBoundsSize(size)
+            control.setFrameOrigin(.zero)
+        }
         var offset: CGFloat = 0
         if let control = leftStatusControl {
-            control.centerY(x: 0, addition: -1)
-            offset += control.frame.width + 2
+            placeBadge(control, in: leftBadge, x: 0)
+            offset = leftBadge.frame.maxX + 2 * badgeScale
         }
         nameView.centerY(x: offset)
-        var inset: CGFloat = nameView.frame.maxX + 5
         if let control = statusControl {
-            control.centerY(x: inset, addition: -1)
-            inset = control.frame.maxX + 8
+            placeBadge(control, in: rightBadge, x: nameView.frame.maxX + 5 * badgeScale)
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
 
-private var shadowImage: CGImage? = {
-    return generateImage(CGSize(width: 44.0, height: 44.0), rotatedContext: { size, context in
-        context.clear(CGRect(origin: .zero, size: size))
-        
-        var locations: [CGFloat] = [0.0, 0.3, 1.0]
-        let colors: [CGColor] = [NSColor(rgb: 0xffffff, alpha: 0.65).cgColor, NSColor(rgb: 0xffffff, alpha: 0.65).cgColor, NSColor(rgb: 0xffffff, alpha: 0.0).cgColor]
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
-        context.drawRadialGradient(gradient, startCenter: CGPoint(x: size.width / 2.0, y: size.height / 2.0), startRadius: 0.0, endCenter: CGPoint(x: size.width / 2.0, y: size.height / 2.0), endRadius: size.width / 2.0, options: .drawsAfterEndLocation)
-    })
-}()
+final class PeerInfoHeaderIdentityView: View {
+    private let nameView = NameContainer(frame: .zero)
+    private let statusContainer = View()
+    private let statusView = TextView()
+    private var outgoingSubtitle: TextView?
+    private var ratingView: PeerRatingView?
+    private var displayedRating: TelegramStarRating?
+    private var ratingColor: NSColor?
+    private var showStatusView: TextButton?
+    private weak var displayedItem: TableRowItem?
+    private var nameLayout: TextViewLayout?
+    private var statusLayout: TextViewLayout?
+    private var nameSize: NSSize = .zero
+    private var statusSize: NSSize = .zero
+    private var expandedPhoto = false
+    private var inlineName: TextViewLayout?
+    private var inlineStatus: TextViewLayout?
+    private var inlineNameSize: NSSize = .zero
+    private var inlineStatusColor: NSColor = .white
+    private var titleStyle: TitleStyle?
+    private var statusStyle: StatusStyle?
+    var forwardScroll: ((NSEvent) -> Void)?
 
+    private struct TitleStyle: Equatable {
+        let fontSize: CGFloat
+        let width: CGFloat
+        let color: NSColor?
+    }
 
-private class GiftIconLayer: SimpleLayer {
-    private let context: any AccountContextProtocol
-    let gift: ProfileGiftsContext.State.StarGift
-    private let size: CGSize
-    var glowing: Bool {
-        didSet {
-            self.shadowLayer.opacity = self.glowing ? 1.0 : 0.0
-            
-            let color: NSColor
-            if self.glowing {
-                color = .white
-            } else if let layerTintColor = self.shadowLayer.layerTintColor {
-                color = NSColor(cgColor: layerTintColor) ?? .white
-            } else {
-                color = .white
-            }
-            
-            let side = floor(self.size.width * 1.25)
-            let starsFrame = CGSize(width: side, height: side).centered(in: CGRect(origin: .zero, size: self.size))
-            self.starsLayer.frame = starsFrame
-            self.starsLayer.update(color: color, size: starsFrame.size)
-        }
+    private struct StatusStyle: Equatable {
+        let mediaSubtitle: ProfileMediaSubtitle?
+        let color: NSColor?
     }
-    
-    let shadowLayer = SimpleLayer()
-    let starsLayer = StarsEffectLayer()
-    let animationLayer: InlineStickerItemLayer
-    
-    override init(layer: Any) {
-        guard let layer = layer as? GiftIconLayer else {
-            fatalError()
-        }
-                
-        let context = layer.context
-        let gift = layer.gift
-        let size = layer.size
-        let glowing = layer.glowing
-        
-        var file: TelegramMediaFile?
-        var color: NSColor = .white
-        switch gift.gift {
-        case let .generic(gift):
-            file = gift.file
-        case let .unique(gift):
-            for attribute in gift.attributes {
-                if case let .model(_, fileValue, _, _) = attribute {
-                    file = fileValue
-                } else if case let .backdrop(_, _, innerColor, _, _, _, _) = attribute {
-                    color = NSColor(rgb: UInt32(bitPattern: innerColor))
-                }
-            }
-        }
-        
-       
-        
-        self.animationLayer = .init(account: context.account, file: file!, size: size, playPolicy: .playCount(1))
-        
-        
-        self.shadowLayer.contents = shadowImage
-        self.shadowLayer.layerTintColor = color.cgColor
-        self.shadowLayer.opacity = glowing ? 1.0 : 0.0
-        
-        self.context = context
-        self.gift = gift
-        self.size = size
-        self.glowing = glowing
-        
-        super.init()
-        
-        let side = floor(size.width * 1.25)
-        let starsFrame = CGSize(width: side, height: side).centered(in: CGRect(origin: .zero, size: size))
-        self.starsLayer.frame = starsFrame
-        self.starsLayer.update(color: glowing ? .white : color, size: starsFrame.size)
-        
-        self.addSublayer(self.shadowLayer)
-        self.addSublayer(self.starsLayer)
-        self.addSublayer(self.animationLayer)
-    }
-    
-    init(
-        context: any AccountContextProtocol,
-        gift: ProfileGiftsContext.State.StarGift,
-        size: CGSize,
-        glowing: Bool
-    ) {
-        self.context = context
-        self.gift = gift
-        self.size = size
-        self.glowing = glowing
-        
-        var file: TelegramMediaFile?
-        var color: NSColor = .white
-        switch gift.gift {
-        case let .generic(gift):
-            file = gift.file
-        case let .unique(gift):
-            for attribute in gift.attributes {
-                if case let .model(_, fileValue, _, _) = attribute {
-                    file = fileValue
-                } else if case let .backdrop(_, _, innerColor, _, _, _, _) = attribute {
-                    color = NSColor(rgb: UInt32(bitPattern: innerColor))
-                }
-            }
-        }
-        
-        self.animationLayer = .init(account: context.account, file: file!, size: size, playPolicy: .playCount(1))
 
-        
-        self.shadowLayer.contents = shadowImage
-        self.shadowLayer.layerTintColor = color.cgColor
-        self.shadowLayer.opacity = glowing ? 1.0 : 0.0
-        
-        super.init()
-        
-        let side = floor(size.width * 1.25)
-        let starsFrame = CGSize(width: side, height: side).centered(in: CGRect(origin: .zero, size: size))
-        self.starsLayer.frame = starsFrame
-        self.starsLayer.update(color: glowing ? .white : color, size: starsFrame.size)
-        
-        self.addSublayer(self.shadowLayer)
-        self.addSublayer(self.starsLayer)
-        self.addSublayer(self.animationLayer)
+    private static let navigationTitleHeight: CGFloat = {
+        let text = NSAttributedString.initialize(string: "A", color: .black, font: .medium(.title))
+        let layout = TextViewLayout(text, maximumNumberOfLines: 1)
+        layout.measure(width: 64)
+        return layout.layoutSize.height
+    }()
+
+    var nameHeight: CGFloat { inlineNameSize.height }
+    var statusHeight: CGFloat { statusContentSize(ratingFraction: 1).height }
+
+    private func statusContentSize(ratingFraction: CGFloat, showsStatusAction: Bool = true) -> NSSize {
+        let text = statusView.frame.size
+        let action = showsStatusAction ? showStatusView?.frame.size ?? .zero : .zero
+        let rating = ratingView?.smallSize ?? .zero
+        let height = max(text.height, action.height)
+        let ratingHeight = height + max(0, rating.height - height) * ratingFraction
+        let width = text.width + (action.width > 0 ? action.width + 4 : 0) + ratingInset(fraction: ratingFraction)
+        return NSSize(width: width, height: ratingHeight)
     }
-    
+
+    private func ratingInset(fraction: CGFloat) -> CGFloat {
+        return ratingView.map { ($0.smallSize.width + 3) * fraction } ?? 0
+    }
+
+    required init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        isEventLess = true
+        layer?.masksToBounds = false
+        autoresizesSubviews = false
+        statusContainer.isEventLess = true
+        statusContainer.layer?.masksToBounds = false
+        statusContainer.addSubview(statusView)
+        addSubview(nameView)
+        addSubview(statusContainer)
+    }
+
     required init?(coder: NSCoder) {
-        preconditionFailure()
+        fatalError("init(coder:) has not been implemented")
     }
-    
-    override func layoutSublayers() {
-        self.shadowLayer.frame = CGRect(origin: .zero, size: self.bounds.size).insetBy(dx: -4.0, dy: -4.0)
-        self.animationLayer.frame = CGRect(origin: .zero, size: self.bounds.size)
+
+    override func scrollWheel(with event: NSEvent) {
+        if let forwardScroll {
+            forwardScroll(event)
+        } else {
+            super.scrollWheel(with: event)
+        }
     }
-    
-    func startAnimations(index: Int) {
-        let beginTime = Double(index) * 1.5
-        
-        if self.animation(forKey: "hover") == nil {
-            let upDistance = CGFloat.random(in: 1.0 ..< 2.0)
-            let downDistance = CGFloat.random(in: 1.0 ..< 2.0)
-            let hoverDuration = TimeInterval.random(in: 3.5 ..< 4.5)
-            
-            let hoverAnimation = CABasicAnimation(keyPath: "transform.translation.y")
-            hoverAnimation.duration = hoverDuration
-            hoverAnimation.fromValue = -upDistance
-            hoverAnimation.toValue = downDistance
-            hoverAnimation.autoreverses = true
-            hoverAnimation.repeatCount = .infinity
-            hoverAnimation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            hoverAnimation.beginTime = beginTime
-            hoverAnimation.isAdditive = true
-            self.add(hoverAnimation, forKey: "hover")
+
+    func badgeFrame(in view: NSView) -> NSRect? {
+        guard let control = nameView.statusControl else { return nil }
+        return view.convert(control.bounds, from: control)
+    }
+
+    func matchesProfileSubtitle(_ subtitle: ProfileMediaSubtitle?) -> Bool {
+        guard let subtitle else { return false }
+        return subtitle.text.string == inlineStatus?.attributedString.string
+    }
+
+    func update<Context>(_ item: PeerInfoHeadItem<Context>, animated: Bool) {
+        let itemChanged = displayedItem !== item
+        if itemChanged {
+            displayedItem = item
+            nameView.update(item, animated: animated)
+            statusView.isSelectable = item.threadId == nil
+            statusView.scaleOnClick = item.threadId != nil
+            statusView.removeAllHandlers()
+            if item.isTopic {
+                statusView.set(handler: { [weak item] _ in
+                    item?.openNavigationTopics()
+                }, for: .Click)
+            }
+            updateStatusControls(item, animated: animated)
         }
-        
-        if self.animationLayer.animation(forKey: "wiggle") == nil {
-            let fromRotationAngle = CGFloat.random(in: 0.025 ..< 0.05)
-            let toRotationAngle = CGFloat.random(in: 0.025 ..< 0.05)
-            let wiggleDuration = TimeInterval.random(in: 2.0 ..< 3.0)
-            
-            let wiggleAnimation = CABasicAnimation(keyPath: "transform.rotation.z")
-            wiggleAnimation.duration = wiggleDuration
-            wiggleAnimation.fromValue = -fromRotationAngle
-            wiggleAnimation.toValue = toRotationAngle
-            wiggleAnimation.autoreverses = true
-            wiggleAnimation.repeatCount = .infinity
-            wiggleAnimation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            wiggleAnimation.beginTime = beginTime
-            wiggleAnimation.isAdditive = true
-            self.animationLayer.add(wiggleAnimation, forKey: "wiggle")
+        inlineNameSize = item.nameSize
+        inlineStatusColor = item.grayTextColor
+        let expandedChanged = expandedPhoto != item.isAvatarExpanded
+        expandedPhoto = item.isAvatarExpanded
+        if expandedChanged || nameSize != item.nameLayout.layoutSize
+            || nameLayout?.attributedString.isEqual(to: item.nameLayout.attributedString) != true {
+            nameLayout = item.nameLayout
+            nameSize = item.nameLayout.layoutSize
+            inlineName = item.effectiveNameLayout
+            let previousStyle = titleStyle
+            titleStyle = nil
+            if let previousStyle {
+                applyTitleStyle(previousStyle)
+            } else {
+                nameView.nameView.update(inlineName)
+                nameView.needsLayout = true
+            }
         }
-        
-        if self.shadowLayer.animation(forKey: "glow") == nil {
-            let glowDuration = TimeInterval.random(in: 2.0 ..< 3.0)
-            
-            let glowAnimation = CABasicAnimation(keyPath: "transform.scale")
-            glowAnimation.duration = glowDuration
-            glowAnimation.fromValue = 1.0
-            glowAnimation.toValue = 1.2
-            glowAnimation.autoreverses = true
-            glowAnimation.repeatCount = .infinity
-            glowAnimation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            glowAnimation.beginTime = beginTime
-            self.shadowLayer.add(glowAnimation, forKey: "glow")
+        if expandedChanged || statusSize != item.statusLayout.layoutSize
+            || statusLayout?.attributedString.isEqual(to: item.statusLayout.attributedString) != true {
+            statusLayout = item.statusLayout
+            statusSize = item.statusLayout.layoutSize
+            inlineStatus = item.effectiveStatusLayout
+            if statusStyle?.mediaSubtitle == nil {
+                let previousStyle = statusStyle
+                statusStyle = nil
+                if let previousStyle {
+                    applyStatusStyle(previousStyle)
+                } else {
+                    statusView.update(inlineStatus)
+                }
+            }
+        }
+    }
+
+    private func applyTitleStyle(_ style: TitleStyle?) {
+        guard titleStyle != style else { return }
+        titleStyle = style
+        if let style, let inlineName {
+            let text = NSMutableAttributedString(attributedString: inlineName.attributedString)
+            let range = NSRange(location: 0, length: text.length)
+            text.addAttribute(.font, value: NSFont.medium(style.fontSize), range: range)
+            if let color = style.color {
+                text.addAttribute(.foregroundColor, value: color, range: range)
+            }
+            let layout = TextViewLayout(text, maximumNumberOfLines: 1, alignment: .center)
+            layout.interactions = inlineName.interactions
+            layout.measure(width: style.width)
+            nameView.nameView.update(layout)
+        } else {
+            nameView.nameView.update(inlineName)
+        }
+        nameView.needsLayout = true
+    }
+
+    private func applyStatusStyle(_ style: StatusStyle) {
+        guard statusStyle != style else { return }
+        statusStyle = style
+        if let mediaSubtitle = style.mediaSubtitle {
+            let text = NSMutableAttributedString(attributedString: mediaSubtitle.text)
+            if let color = style.color {
+                text.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: text.length))
+            }
+            let layout = TextViewLayout(text, maximumNumberOfLines: 1, alwaysStaticItems: true)
+            layout.measure(width: .greatestFiniteMagnitude)
+            statusView.update(layout)
+        } else if let color = style.color, let inlineStatus {
+            statusView.update(overlayTextLayout(inlineStatus, color: color, alwaysStaticItems: true))
+        } else {
+            statusView.update(inlineStatus)
+        }
+    }
+
+    func cancelSubtitleSlide() {
+        let outgoing = outgoingSubtitle
+        outgoingSubtitle = nil
+        outgoing?.removeFromSuperview()
+        statusView.layer?.removeAnimation(forKey: "profileSubtitleSlide")
+        statusView.layer?.removeAnimation(forKey: "profileSubtitleOpacity")
+    }
+
+    private func animateSubtitleChange(from layout: TextViewLayout, direction: CGFloat) {
+        cancelSubtitleSlide()
+        let outgoing = TextView()
+        outgoing.isEventLess = true
+        outgoing.update(layout)
+        statusContainer.addSubview(outgoing)
+        outgoingSubtitle = outgoing
+
+        let curve = CAMediaTimingFunction(controlPoints: 0.380, 0.700, 0.125, 1)
+        func slide(_ view: TextView, from: CGFloat, to: CGFloat) {
+            guard let layer = view.layer else { return }
+            let animation = layer.makeAnimation(from: NSNumber(value: Double(from)), to: NSNumber(value: Double(to)),
+                                                keyPath: "transform.translation.x", timingFunction: .easeOut,
+                                                duration: 0.4, mediaTimingFunction: curve, additive: true)
+            layer.add(animation, forKey: "profileSubtitleSlide")
+        }
+        slide(outgoing, from: 0, to: -direction * 100)
+        slide(statusView, from: direction * 100, to: 0)
+        outgoing.layer?.animateAlpha(from: 1, to: 0, duration: 0.3, timingFunction: .easeInEaseOut, removeOnCompletion: false) { [weak self, weak outgoing] _ in
+            guard let self, let outgoing, self.outgoingSubtitle === outgoing else { return }
+            self.outgoingSubtitle = nil
+            outgoing.removeFromSuperview()
+        }
+        if let layer = statusView.layer {
+            let animation = layer.makeAnimation(from: NSNumber(value: 0), to: NSNumber(value: 1), keyPath: "opacity",
+                                                timingFunction: .easeInEaseOut, duration: 0.3)
+            layer.add(animation, forKey: "profileSubtitleOpacity")
+        }
+    }
+
+    @discardableResult
+    func place(centerX: CGFloat, nameCenterY: CGFloat, statusCenterY: CGFloat, navigation: NSRect? = nil,
+               availableWidth: CGFloat = .greatestFiniteMagnitude, colored: Bool = false,
+               mediaSubtitle: ProfileMediaSubtitle? = nil, subtitleOpacity: CGFloat = 1, subtitleOffsetY: CGFloat = 0,
+               animateSubtitleSlide: Bool = false, transition: ContainedViewLayoutTransition) -> Bool {
+        let titleTop = nameCenterY - inlineNameSize.height / 2
+        let statusTextHeight = inlineStatus?.attributedString.length == 0 ? 0 : (inlineStatus?.layoutSize.height ?? 0)
+        let placement = PeerInfoHeaderStack.titlePlacement(inlineTop: titleTop, navigation: navigation,
+                                                           titleHeight: Self.navigationTitleHeight, statusHeight: statusTextHeight,
+                                                           backingScale: backingScaleFactor)
+        let progress = placement.progress
+        let fontSize = FontSize.huge + (FontSize.title - FontSize.huge) * progress
+        nameView.badgeScale = fontSize / FontSize.huge
+        let widthLimit = max(1, min(ceil(inlineNameSize.width), floor(availableWidth - nameView.badgeWidth)))
+        applyTitleStyle(progress > 0 ? TitleStyle(fontSize: fontSize, width: widthLimit,
+                                                  color: placement.pinned ? (colored ? .white : theme.colors.text) : nil) : nil)
+        let statusColor = placement.pinned ? (colored ? inlineStatusColor : theme.colors.grayText) : nil
+        let previousSubtitle = statusStyle?.mediaSubtitle
+        let previousLayout = statusView.textLayout
+        if previousSubtitle != nil && (!animateSubtitleSlide || mediaSubtitle == nil) {
+            cancelSubtitleSlide()
+        }
+        applyStatusStyle(StatusStyle(mediaSubtitle: mediaSubtitle, color: statusColor))
+        if animateSubtitleSlide, let mediaSubtitle, let previousSubtitle, let previousLayout,
+           let previous = previousSubtitle.tabIndex, let current = mediaSubtitle.tabIndex,
+           previousSubtitle.tabId != mediaSubtitle.tabId, previous != current,
+           previousSubtitle.text.string != mediaSubtitle.text.string {
+            animateSubtitleChange(from: previousLayout, direction: current > previous ? 1 : -1)
+        }
+        if statusView.alphaValue != subtitleOpacity { statusView.alphaValue = subtitleOpacity }
+
+        let name = progress > 0 ? NSSize(width: nameView.nameView.frame.width + nameView.badgeWidth,
+                                        height: max(nameView.nameView.frame.height, inlineNameSize.height * (1 - progress) + Self.navigationTitleHeight * progress)) : inlineNameSize
+        let ratingFraction = 1 - progress
+        let statusOffset = ratingInset(fraction: ratingFraction)
+        let showsStatusAction = mediaSubtitle == nil
+        let status = statusContentSize(ratingFraction: ratingFraction, showsStatusAction: showsStatusAction)
+        let inlineStatusY = statusCenterY - status.height / 2
+        let centeredStatusInset = round((status.height - statusView.frame.height) / 2)
+        let compactStatusY = placement.top + Self.navigationTitleHeight + PeerInfoHeaderStack.navigationTitleSpacing - centeredStatusInset
+        let statusY = inlineStatusY + (compactStatusY - inlineStatusY) * progress
+        let top = min(placement.top, statusY)
+        let height = max(placement.top + name.height, statusY + status.height) - top
+        let width = max(name.width, status.width)
+        func place(_ view: NSView, _ frame: NSRect) {
+            if frame != view.frame {
+                transition.updateFrame(view: view, frame: frame)
+            }
+        }
+        let left = floorToScreenPixels(backingScaleFactor, centerX - width / 2)
+        func centeredX(_ childWidth: CGFloat) -> CGFloat {
+            return floorToScreenPixels(backingScaleFactor, centerX - childWidth / 2) - left
+        }
+        place(self, NSRect(x: left, y: top, width: width, height: height))
+        place(nameView, NSRect(x: centeredX(name.width), y: placement.top - top, width: name.width, height: name.height))
+        place(statusContainer, NSRect(x: centeredX(status.width), y: statusY - top, width: status.width, height: status.height))
+        place(statusView, statusView.centerFrameY(x: statusOffset).offsetBy(dx: 0, dy: subtitleOffsetY))
+        if let outgoingSubtitle {
+            let origin = centeredX(outgoingSubtitle.frame.width) - statusContainer.frame.minX
+            place(outgoingSubtitle, outgoingSubtitle.centerFrameY(x: origin))
+        }
+        if let rating = ratingView {
+            let hidden = ratingFraction == 0
+            let interactive = ratingFraction == 1
+            if rating.alphaValue != ratingFraction { rating.alphaValue = ratingFraction }
+            if rating.isHidden != hidden { rating.isHidden = hidden }
+            if rating.userInteractionEnabled != interactive { rating.userInteractionEnabled = interactive }
+            place(rating, rating.centerFrameY(x: statusOffset - rating.smallSize.width - 3))
+        }
+        if let button = showStatusView {
+            if button.isHidden == showsStatusAction { button.isHidden = !showsStatusAction }
+            let interactive = showsStatusAction && subtitleOpacity == 1
+            if button.userInteractionEnabled != interactive { button.userInteractionEnabled = interactive }
+            if showsStatusAction {
+                if button.alphaValue != subtitleOpacity { button.alphaValue = subtitleOpacity }
+                place(button, button.centerFrameY(x: statusView.frame.maxX + 4))
+            }
+        }
+        return placement.pinned
+    }
+
+    private func updateStatusControls<Context>(_ item: PeerInfoHeadItem<Context>, animated: Bool) {
+        if let rating = item.rating, !item.editing {
+            let current: PeerRatingView
+            if let view = self.ratingView {
+                current = view
+            } else {
+                current = PeerRatingView(frame: .zero)
+                self.ratingView = current
+                statusContainer.addSubview(current)
+            }
+            let textColor = item.colorfulProfile ? item.backgroundGradient[0] : NSColor(0x000000)
+            if displayedRating != rating || ratingColor != textColor {
+                displayedRating = rating
+                ratingColor = textColor
+                current.set(data: rating, context: item.context, borderColor: NSColor(0xffffff), bgColor: NSColor(0xffffff), textColor: textColor, animated: animated)
+                current.change(size: current.smallSize, animated: animated)
+                current.updateLayout(size: current.smallSize, transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
+                current.setSingle(handler: { [weak self] _ in
+                    (self?.displayedItem as? PeerInfoHeadItem<Context>)?.previewRatig()
+                }, for: .Click)
+            }
+
+        } else if let view = self.ratingView {
+            performSubviewRemoval(view, animated: animated)
+            self.ratingView = nil
+            displayedRating = nil
+            ratingColor = nil
+        }
+        if item.statusIsHidden {
+            let current: TextButton
+            if let view = self.showStatusView {
+                current = view
+            } else {
+                current = TextButton()
+                current.set(font: .medium(.small), for: .Normal)
+                current.scaleOnClick = true
+                statusContainer.addSubview(current)
+                self.showStatusView = current
+            }
+            current.set(color: item.accentColor, for: .Normal)
+            current.set(background: item.accentColor.withAlphaComponent(0.2), for: .Normal)
+            current.set(text: strings().peerStatusShow, for: .Normal)
+            current.sizeToFit(NSMakeSize(5, 5))
+            current.layer?.cornerRadius = current.frame.height * 0.5
+            current.removeAllHandlers()
+            current.set(handler: { [weak item] _ in
+                item?.showStatusUnlocker()
+            }, for: .Click)
+        } else if let view = showStatusView {
+            performSubviewRemoval(view, animated: animated)
+            self.showStatusView = nil
         }
     }
 }
 
+final class ProfileGiftBubbleLayer: SimpleLayer {
+    static let diameter: CGFloat = 60
+
+    static func deformation(_ moment: ProfileOrbitMoment, time: Double, reduceMotion: Bool) -> CGAffineTransform {
+        let pull = hypot(moment.pull.width, moment.pull.height)
+        let angle = pull > 0.01 ? atan2(moment.pull.height, moment.pull.width) : 0
+        let stretch = 0.28 * tanh(pull / max(moment.radius * 0.55, 1))
+        let wobble = reduceMotion ? 0 : 0.015 * sin(time * 2)
+        return CGAffineTransform(rotationAngle: angle)
+            .scaledBy(x: 1 + stretch - moment.squash.width * 0.15 + wobble, y: 1 - stretch * 0.40 - moment.squash.height * 0.15 - wobble)
+            .rotated(by: -angle)
+    }
+
+    init(tint: NSColor) {
+        super.init()
+        let size = Self.diameter
+        bounds = CGRect(x: 0, y: 0, width: size, height: size)
+        cornerRadius = size / 2
+        masksToBounds = true
+
+        let fill = SimpleGradientLayer()
+        fill.frame = bounds
+        fill.type = .radial
+        fill.startPoint = CGPoint(x: 0.46, y: 0.43)
+        fill.endPoint = CGPoint(x: 0.98, y: 0.94)
+        fill.colors = [.clear, tint.withAlphaComponent(0.13), tint.withAlphaComponent(0.52), tint.withAlphaComponent(0.38)].map(\.cgColor)
+        fill.locations = [0, 0.57, 0.82, 1]
+        addSublayer(fill)
+
+        let rim = SimpleGradientLayer()
+        rim.frame = bounds
+        rim.startPoint = CGPoint(x: 0.2, y: 0.1)
+        rim.endPoint = CGPoint(x: 0.8, y: 0.9)
+        rim.colors = [NSColor.white.withAlphaComponent(0.57), tint.withAlphaComponent(0.36), NSColor.white.withAlphaComponent(0.22)].map(\.cgColor)
+        let outline = SimpleShapeLayer()
+        outline.frame = bounds
+        outline.path = CGPath(ellipseIn: bounds.insetBy(dx: 0.8, dy: 0.8), transform: nil)
+        outline.fillColor = NSColor.clear.cgColor
+        outline.strokeColor = NSColor.white.cgColor
+        outline.lineWidth = 1.6
+        rim.mask = outline
+        addSublayer(rim)
+
+        let specular = SimpleGradientLayer()
+        specular.frame = CGRect(x: 8, y: 7, width: 22, height: 15)
+        specular.type = .radial
+        specular.startPoint = CGPoint(x: 0.5, y: 0.5)
+        specular.endPoint = CGPoint(x: 1, y: 1)
+        specular.colors = [NSColor.white.withAlphaComponent(0.52).cgColor, NSColor.clear.cgColor]
+        specular.setAffineTransform(CGAffineTransform(rotationAngle: -.pi / 6))
+        addSublayer(specular)
+    }
+
+    override init(layer: Any) {
+        super.init(layer: layer)
+    }
+
+    required convenience init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
+private final class GiftIconLayer: SimpleLayer {
+    private static let glint = generateImage(CGSize(width: 12, height: 12), contextGenerator: { size, context in
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: center.x, y: 0))
+        for point in [
+            CGPoint(x: center.x + 1, y: center.y - 1), CGPoint(x: size.width, y: center.y),
+            CGPoint(x: center.x + 1, y: center.y + 1), CGPoint(x: center.x, y: size.height),
+            CGPoint(x: center.x - 1, y: center.y + 1), CGPoint(x: 0, y: center.y),
+            CGPoint(x: center.x - 1, y: center.y - 1),
+        ] {
+            path.addLine(to: point)
+        }
+        path.closeSubpath()
+        context.setFillColor(NSColor.white.cgColor)
+        context.addPath(path)
+        context.fillPath()
+    })
+
+    var gift: ProfileGiftsContext.State.StarGift
+    private let bubble: ProfileGiftBubbleLayer?
+    private let glass: ProfileGiftGlass?
+    private let sticker: InlineStickerItemLayer
+    private var patternLayer: InlineStickerItemLayer?
+    var symbolDidLoad: (() -> Void)?
+    private let globe: ProfileGiftSparkles
+    private let rearGlints: [SimpleLayer]
+    private let frontGlints: [SimpleLayer]
+    let lightColor: SIMD3<Float>
+    var orbitPosition: CGPoint = .zero
+
+    init?(context: any AccountContextProtocol, gift: ProfileGiftsContext.State.StarGift) {
+        guard let unique = gift.gift.unique else { return nil }
+        var model: TelegramMediaFile?
+        var pattern: TelegramMediaFile?
+        var tint = NSColor.white
+        for attribute in unique.attributes {
+            if case let .model(_, file, _, _) = attribute {
+                model = file
+            } else if case let .pattern(_, file, _) = attribute {
+                pattern = file
+            } else if case let .backdrop(_, _, innerColor, _, _, _, _) = attribute {
+                tint = theme.contentFilter.apply(NSColor(rgb: UInt32(bitPattern: innerColor)))
+            }
+        }
+        guard let model else { return nil }
+        let glass = ProfileGiftGlass(tint: tint)
+        self.gift = gift
+        let light = tint.usingColorSpace(.sRGB) ?? .white
+        self.lightColor = SIMD3(Float(light.redComponent), Float(light.greenComponent), Float(light.blueComponent))
+        self.glass = glass
+        self.bubble = glass == nil ? ProfileGiftBubbleLayer(tint: tint) : nil
+        let stickerSize: CGFloat = glass == nil ? 32 : 64
+        self.sticker = InlineStickerItemLayer(account: context.account, file: model, size: CGSize(width: stickerSize, height: stickerSize), playPolicy: .playCount(1))
+        self.globe = ProfileGiftSparkles(count: glass == nil ? 12 : 16, seed: UInt64(bitPattern: unique.id))
+        self.rearGlints = glass == nil ? (0 ..< 12).map { _ in SimpleLayer() } : []
+        self.frontGlints = glass == nil ? (0 ..< 12).map { _ in SimpleLayer() } : []
+        super.init()
+
+        let side = ProfileGiftBubbleLayer.diameter
+        bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        if let glass {
+            sticker.contentsGravity = .resizeAspect
+            glass.attach(to: self, sticker: sticker)
+            if let pattern {
+                patternLayer = InlineStickerItemLayer(account: context.account, file: pattern, size: CGSize(width: 64, height: 64), playPolicy: .framesCount(1), contentDidUpdate: { [weak self, weak glass] image in
+                    if glass?.setSymbol(image) == true {
+                        self?.symbolDidLoad?()
+                    }
+                })
+            }
+            return
+        }
+        if let bubble {
+            bubble.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            addSublayer(bubble)
+        }
+        for glint in rearGlints {
+            glint.contents = Self.glint
+            addSublayer(glint)
+        }
+        sticker.frame = CGSize(width: 32, height: 32).centered(in: bounds)
+        addSublayer(sticker)
+        for glint in frontGlints {
+            glint.contents = Self.glint
+            addSublayer(glint)
+        }
+    }
+
+    override init(layer: Any) {
+        let original = layer as! GiftIconLayer
+        self.gift = original.gift
+        self.lightColor = original.lightColor
+        self.bubble = original.bubble
+        self.glass = original.glass
+        self.sticker = original.sticker
+        self.globe = original.globe
+        self.rearGlints = original.rearGlints
+        self.frontGlints = original.frontGlints
+        super.init(layer: layer)
+    }
+
+    required convenience init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func attach(to view: View) {
+        sticker.superview = view
+        view.layer?.addSublayer(self)
+    }
+
+    func hideDrop() {
+        opacity = 0
+        if sticker.isPlayable == true { sticker.isPlayable = false }
+        glass?.release()
+    }
+
+    private func updateStickerPlayback(held: Bool, reduceMotion: Bool) {
+        if held && !reduceMotion {
+            if sticker.isPlayable != true {
+                sticker.stopped = false
+                sticker.isPlayable = true
+            } else if sticker.stopped {
+                sticker.playAgain()
+            }
+        } else if sticker.isPlayable == true && (reduceMotion || sticker.playerState != .playing) {
+            sticker.isPlayable = false
+        }
+    }
+
+    func topClearance(_ moment: ProfileOrbitMoment, radius: CGFloat, time: Double, reduceMotion: Bool) -> CGFloat {
+        if glass != nil {
+            return ProfileGiftGlass.topClearance(radius: radius, moment: moment)
+        }
+        let transform = ProfileGiftBubbleLayer.deformation(moment, time: time, reduceMotion: reduceMotion)
+        return radius * hypot(transform.b, transform.d) + 2
+    }
+
+    func update(_ moment: ProfileOrbitMoment, radius: CGFloat, scale: CGFloat, opacity: CGFloat, dt: Double, now: Double, reduceMotion: Bool, showsLens: Bool, host: NSView) {
+        let dim = glass == nil ? 0.08 * min(max(-moment.z / 100, 0), 1) : 0
+        self.opacity = Float(opacity * (1 - dim))
+        updateStickerPlayback(held: moment.isPlaying, reduceMotion: reduceMotion)
+
+        if let glass {
+            bounds = CGRect(x: 0, y: 0, width: radius * 2, height: radius * 2)
+            let time = reduceMotion ? 0 : now
+            let grow = min(max(moment.grow, 0), 1)
+            if !reduceMotion {
+                globe.step(dt: dt, center: position, radius: radius, grow: grow)
+            }
+            let stars = globe.packed(radius: radius, time: time, grow: grow, beat: moment.beat)
+            let pull = ProfileGiftGlass.liquidPull(moment.pull, radius: radius, orbitRadius: moment.radius)
+            let size = radius * 0.95 * (1 + 0.2 * grow)
+            let driftX: CGFloat = reduceMotion ? 0 : radius * 0.07 * sin(time * 0.43)
+            let driftY: CGFloat = reduceMotion ? 0 : radius * (0.06 * sin(time * 0.61 + 1) + 0.03 * sin(time * 1.1))
+            sticker.bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            sticker.position = CGPoint(x: radius + pull.width * 0.45 + driftX, y: radius + pull.height * 0.45 + driftY)
+            sticker.setAffineTransform(CGAffineTransform(rotationAngle: 5 * .pi / 180 * sin(time * 0.5)))
+            let rasterOffset = ProfileGiftGlass.rasterOffset(at: position, in: host, scale: scale)
+            glass.update(radius: radius, scale: scale, time: time, moment: moment, stars: stars,
+                         showsLens: showsLens, rasterOffset: rasterOffset)
+            return
+        }
+
+        let visualScale = radius / (ProfileGiftBubbleLayer.diameter / 2)
+        setAffineTransform(CGAffineTransform(scaleX: visualScale, y: visualScale))
+        let radius = ProfileGiftBubbleLayer.diameter / 2
+        bubble?.setAffineTransform(ProfileGiftBubbleLayer.deformation(moment, time: now, reduceMotion: reduceMotion))
+        let lean = reduceMotion ? 0 : -0.22 * tanh(moment.pull.width / max(moment.radius, 1))
+        sticker.setAffineTransform(CGAffineTransform(rotationAngle: lean))
+
+        if !reduceMotion {
+            globe.step(dt: dt, center: position, radius: moment.radius, grow: moment.grow)
+        }
+        let points = globe.packed(radius: radius, time: reduceMotion ? 0 : now, grow: moment.grow, beat: moment.beat)
+        var rearCount = 0
+        var frontCount = 0
+        for index in stride(from: 0, to: points.count, by: 8) {
+            let front = points[index + 7] > 0
+            let glint: SimpleLayer
+            if front {
+                glint = frontGlints[frontCount]
+                frontCount += 1
+            } else {
+                glint = rearGlints[rearCount]
+                rearCount += 1
+            }
+            let size = CGFloat(points[index + 2]) * 1.45
+            glint.isHidden = false
+            let offset = CGPoint(x: CGFloat(points[index]), y: CGFloat(points[index + 1]))
+            let limit = min(1, (radius - size / 2) / max(hypot(offset.x, offset.y), 1))
+            glint.position = CGPoint(x: radius + offset.x * limit, y: radius + offset.y * limit)
+            glint.bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            glint.opacity = points[index + 5] * (front ? 0.67 : 0.48)
+            glint.setAffineTransform(CGAffineTransform(rotationAngle: atan2(CGFloat(points[index + 4]), CGFloat(points[index + 3]))))
+        }
+        for glint in rearGlints.dropFirst(rearCount) { glint.isHidden = true }
+        for glint in frontGlints.dropFirst(frontCount) { glint.isHidden = true }
+    }
+}
 
 private let giftStatusCoverIntroDelay: Double = 0.2
 private let giftStatusTooltipDelay: Double = 0.5
 
-private final class SpawnGiftsView: View {
-    
-    
-    
+final class SpawnGiftsView: View {
+    private final class GiftMorphSource: View, MorphCornerProviding, MorphHoldObserving, MorphLiveLandingSource {
+        weak var owner: SpawnGiftsView?
+        weak var gift: GiftIconLayer?
+        private var giftId = ""
+
+        var morphCornerRadius: CGFloat { min(bounds.width, bounds.height) / 2 }
+        var morphLandingLayer: CALayer? { gift }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        func resolve(gift: GiftIconLayer, id: String) -> NSView? {
+            guard let owner, owner.canInteract, owner.layers[id] === gift, gift.opacity > 0.3,
+                  owner.heldGift == nil || owner.heldGift === gift,
+                  owner.orbit.satellites.contains(where: { $0.id == id && !$0.leaving }) else { return nil }
+            let host = owner.displayHost(for: gift.zPosition)
+            guard gift.superlayer === host.layer else { return nil }
+            self.gift = gift
+            giftId = id
+            frame = gift.frame
+            if superview !== host {
+                host.addSubview(self)
+            }
+            return self
+        }
+
+        func morphHoldDidChange(_ isHeld: Bool) {
+            if let owner {
+                gift?.isHidden = isHeld || !owner.orbit.satellites.contains(where: { $0.id == giftId && !$0.leaving })
+                owner.heldGift = isHeld ? gift : nil
+                owner.orbit.cruise = isHeld || owner.orbit.reduceMotion ? 0 : 0.35
+                owner.refresh()
+            } else {
+                gift?.isHidden = isHeld
+            }
+            if !isHeld {
+                removeFromSuperview()
+            }
+        }
+    }
+
+    private final class Foreground: View {
+        weak var owner: SpawnGiftsView?
+
+        required init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            layer?.isOpaque = false
+            layer?.masksToBounds = true
+            if #available(macOS 10.15, *) {
+                layer?.cornerCurve = .continuous
+            }
+        }
+
+        required convenience init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard !isHiddenOrHasHiddenAncestor, let owner, owner.canInteract,
+                  bounds.contains(convert(point, from: superview)),
+                  owner.grabPoint(at: owner.convert(point, from: superview), in: self) != nil else { return nil }
+            return self
+        }
+
+        override func mouseDown(with event: NSEvent) { owner?.mouseDown(with: event) }
+        override func mouseDragged(with event: NSEvent) { owner?.mouseDragged(with: event) }
+        override func mouseUp(with event: NSEvent) { owner?.mouseUp(with: event) }
+
+        override func scrollWheel(with event: NSEvent) {
+            owner?.viewportTable?.scrollWheel(with: event)
+        }
+    }
+
+    private let foreground = Foreground(frame: .zero)
+    private let giftMorphSource = GiftMorphSource(frame: .zero)
+    private weak var viewportTable: TableView?
+
+    private let orbit = ProfileOrbit(ids: [], keepsHeldGiftCentered: true)
+    private let avatarRim: ProfileGiftDropLayer? = ProfileGiftDropLayer.isAvailable ? ProfileGiftDropLayer(pass: .rim) : nil
+    private weak var avatar: Control?
+    var musicLighting: ((CGFloat, CGRect, ProfileOrbitPulse, [Float]) -> Void)?
+    var hasColoredProfile = false
     private var giftsDisposable: Disposable?
-    private var gifts: [ProfileGiftsContext.State.StarGift] = []
-    private var appliedGiftIds: [Int64] = []
-
-    private var iconPositions: [PositionGenerator.Position] = []
-    private let seed = UInt(Date().timeIntervalSince1970)
-    
-    private var iconLayers: [AnyHashable: GiftIconLayer] = [:]
-
+    private var giftsContext: ProfileGiftsContext?
     private var context: (any AccountContextProtocol)?
     private var peer: EnginePeer?
-    private var giftsContext: ProfileGiftsContext?
-    
-    var avatarFrame: CGRect = .zero
-    var exclusionRects: [CGRect] = []
-    private var appliedSize: NSSize = .zero
+    private var layers: [String: GiftIconLayer] = [:]
+    private weak var heldGift: GiftIconLayer?
+    private var displayLink: SharedDisplayLinkDriver.Link?
+    private var transitionFraction: CGFloat = 1
     private var scheduledAnimateIn = false
+    private var pointer: ProfileGiftDrag?
+    private let music = ProfileGiftMusic()
+    private let musicSubscription = MetaDisposable()
+    private var musicPeerId: PeerId?
+
+    var avatarFrame: CGRect = .zero
+
+    private var orbitScale: CGFloat {
+        min(1, max(0.25, (bounds.width - 16) / 408))
+    }
+
+    var motionBounds: CGRect {
+        guard foreground.superview != nil else { return .zero }
+        return convert(foreground.bounds, from: foreground)
+    }
+
+    func updateViewport(in table: TableView?) {
+        guard let table, let container = table.superview, isDescendant(of: table) else {
+            if viewportTable != nil || foreground.superview != nil {
+                viewportTable = nil
+                foreground.removeFromSuperview()
+                refresh()
+            }
+            return
+        }
+        viewportTable = table
+        if foreground.superview !== container {
+            foreground.removeFromSuperview()
+            container.addSubview(foreground, positioned: .above, relativeTo: table)
+        }
+        syncViewport(with: table)
+    }
+
+    private func syncViewport(with table: TableView) {
+        if foreground.frame != table.frame {
+            foreground.frame = table.frame
+        }
+        let cornerRadius = table.layer?.cornerRadius ?? 0
+        if foreground.layer?.cornerRadius != cornerRadius {
+            foreground.layer?.cornerRadius = cornerRadius
+        }
+    }
+
+    func displayPosition(_ position: CGPoint, in host: View, viewport: CGRect, clearance: CGFloat) -> CGPoint {
+        let viewportTop = host === self ? max(viewport.minY, bounds.minY) : viewport.minY
+        let minimumY = viewportTop + min(clearance, viewport.height / 2)
+        let rolloff: CGFloat = 8
+        let overlap = max(0, rolloff - abs(position.y - minimumY))
+        return CGPoint(x: position.x, y: max(position.y, minimumY) + overlap * overlap / (4 * rolloff))
+    }
+
+    func displayHost(for depth: CGFloat) -> View {
+        return depth < 0 ? self : foreground
+    }
+
+    private var showsGiftBubbles: Bool {
+        window != nil && !isHiddenOrHasHiddenAncestor && transitionFraction < 1 &&
+            !scheduledAnimateIn && !avatarFrame.isEmpty && !motionBounds.isEmpty
+    }
+
+    private var canInteract: Bool {
+        showsGiftBubbles && transitionFraction < 0.05 && layers.values.contains { $0.opacity > 0.3 }
+    }
 
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        
+        layer?.masksToBounds = false
+        foreground.owner = self
+        giftMorphSource.owner = self
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(updateMotionPreference), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        let center = NotificationCenter.default
+        for name in [NSApplication.didHideNotification, NSApplication.didUnhideNotification,
+                     NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
+            center.addObserver(self, selector: #selector(refreshMusicVisibility), name: name, object: nil)
+        }
+        updateMotionPreference()
     }
-    
-    override func mouseDown(with event: NSEvent) {
-      //  super.mouseDown(with: event)
-        
-        let location = self.convert(event.locationInWindow, from: nil)
-        
-        guard let peer else {
-            return
-        }
-        
-        for (_, iconLayer) in self.iconLayers {
-            if iconLayer.frame.contains(location), let window = window as? Window {
-                if let context = self.context, let unique = iconLayer.gift.gift.unique {
-                    let gift = iconLayer.gift
-                    let purpose = Star_TransactionPurpose.starGift(
-                        gift: gift.gift,
-                        convertStars: gift.convertStars,
-                        text: gift.text,
-                        entities: gift.entities,
-                        nameHidden: gift.nameHidden,
-                        savedToProfile: gift.savedToProfile,
-                        converted: false,
-                        fromProfile: true,
-                        upgraded: false,
-                        prepaidUpgradeHash: gift.prepaidUpgradeHash,
-                        transferStars: gift.transferStars,
-                        canExportDate: gift.canExportDate,
-                        reference: gift.reference,
-                        sender: gift.fromPeer,
-                        saverId: nil,
-                        canTransferDate: gift.canTransferDate,
-                        canResaleDate: gift.canResaleDate,
-                        dropOriginalDetailsStars: gift.dropOriginalDetailsStars,
-                        canUpgrade: gift.canUpgrade,
-                        number: gift.number,
-                        isRefunded: gift.isRefunded,
-                        canCraftAt: gift.canCraftAt,
-                        craftChancePermille: unique.craftChancePermille,
-                        upgradeStars: gift.upgradeStars
-                    )
-                    showModal(with: StarGift_Nft_Controller(context: context, gift: gift.gift, source: .quickLook(peer, unique), purpose: purpose, giftsContext: self.giftsContext, pinnedInfo: gift.reference.flatMap { .init(pinnedInfo: gift.pinnedToTop, reference: $0) }), for: window)
-                }
-            }
-        }
 
-        
+    @objc private func refreshMusicVisibility() {
+        refresh()
     }
-    
-    override var isFlipped: Bool {
-        return true
-    }
-    
-    required init?(coder: NSCoder) {
+
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
-    
-    func update(context: any AccountContextProtocol, giftsContext: ProfileGiftsContext, peer: EnginePeer?, transition: ContainedViewLayoutTransition, avatarTransitionFraction: CGFloat) {
-        
-        
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        refresh()
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        refresh()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        refresh()
+    }
+
+    @objc private func updateMotionPreference() {
+        let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        orbit.reduceMotion = reduced
+        orbit.cruise = reduced || heldGift != nil ? 0 : 0.35
+        refresh()
+    }
+
+    func attachAvatarRim(to avatar: Control) {
+        self.avatar = avatar
+        guard let avatarRim else { return }
+        avatarRim.zPosition = 1
+        avatarRim.isHidden = true
+        avatar.layer?.addSublayer(avatarRim)
+    }
+
+    private func orbitPoint(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: (point.x - avatarFrame.midX) / orbitScale, y: (point.y - avatarFrame.midY) / orbitScale)
+    }
+
+    private func grabPoint(at local: CGPoint, in host: View) -> CGPoint? {
+        let targetPoint = host.convert(local, from: self)
+        let overAvatar = hypot(local.x - avatarFrame.midX, local.y - avatarFrame.midY) < avatarFrame.width / 2
+        let hit = layers.compactMap { id, layer -> (String, GiftIconLayer, CALayer)? in
+            let displayed = layer.presentation() ?? layer
+            guard layer.superlayer === host.layer, !displayed.isHidden, displayed.opacity > 0.3,
+                  !overAvatar || displayed.zPosition > 0 else { return nil }
+            let distance = hypot(targetPoint.x - displayed.position.x, targetPoint.y - displayed.position.y)
+            return distance < displayed.frame.width * 0.55 ? (id, layer, displayed) : nil
+        }.max { $0.2.zPosition < $1.2.zPosition }
+        guard let (id, layer, displayed) = hit else { return nil }
+        let target = CGPoint(x: layer.orbitPosition.x + (targetPoint.x - displayed.position.x) / orbitScale,
+                             y: layer.orbitPosition.y + (targetPoint.y - displayed.position.y) / orbitScale)
+        if orbit.hitTest(target) == id { return target }
+        return orbit.hitTest(layer.orbitPosition) == id ? layer.orbitPosition : nil
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        let local = convert(point, from: superview)
+        if canInteract, motionBounds.contains(local) {
+            if grabPoint(at: local, in: self) != nil { return self }
+            let spinArea = CGRect(x: avatarFrame.midX - 204 * orbitScale, y: bounds.minY, width: 408 * orbitScale, height: avatarFrame.maxY)
+            if hit === self, spinArea.contains(local) { return self }
+        }
+        return hit === self ? nil : hit
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard canInteract, !event.modifierFlags.contains(.control) else { return }
+        let local = convert(event.locationInWindow, from: nil)
+        let point = orbitPoint(local)
+        pointer = ProfileGiftDrag(at: point, time: event.timestamp)
+        let target = grabPoint(at: local, in: foreground) ?? grabPoint(at: local, in: self)
+            ?? CGPoint(x: orbit.bounds.maxX + 200, y: orbit.bounds.minY)
+        _ = orbit.drag(translation: .zero, from: target, now: CACurrentMediaTime())
+        refresh()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard canInteract, var pointer else { return }
+        let point = orbitPoint(convert(event.locationInWindow, from: nil))
+        let translation = CGSize(width: point.x - pointer.start.x, height: point.y - pointer.start.y)
+        _ = pointer.record(point, at: event.timestamp)
+        pointer.dragged = pointer.dragged || hypot(translation.width, translation.height) >= 8
+        self.pointer = pointer
+        _ = orbit.drag(translation: translation, from: pointer.start, now: CACurrentMediaTime())
+        refresh()
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard var pointer else { return }
+        self.pointer = nil
+        let local = convert(event.locationInWindow, from: nil)
+        let point = orbitPoint(local)
+        let translation = CGSize(width: point.x - pointer.start.x, height: point.y - pointer.start.y)
+        let velocity = pointer.record(point, at: event.timestamp)
+        let outcome = orbit.release(translation: translation, velocity: velocity, now: CACurrentMediaTime(), wasDragged: pointer.dragged)
+        refresh()
+        if !pointer.dragged, motionBounds.contains(local), case let .tapped(id)? = outcome, let layer = layers[id] {
+            openGift(layer)
+        }
+    }
+
+    func update(context: any AccountContextProtocol, giftsContext: ProfileGiftsContext, peer: EnginePeer, avatarTransitionFraction: CGFloat) {
+        transitionFraction = avatarTransitionFraction
+        if self.context !== context {
+            stopMusic()
+        }
         self.context = context
-        self.peer = peer
-        self.giftsContext = giftsContext
-        
-        guard let peerId = self.peer?.id else {
-            return
-        }
-        
-        let iconSize = CGSize(width: 32.0, height: 32.0)
-        let layoutItemSize = CGSize(width: 40.0, height: 40.0)
-        
-        let avatarCenter = CGPoint(x: self.avatarFrame.midX, y: self.avatarFrame.midY)
-        
-        let giftIds = self.gifts.compactMap { gift in
-            if case let .unique(gift) = gift.gift, peer?.effectiveProfileColor != nil {
-                return gift.id
-            } else {
-                return nil
-            }
-        }
-        
-        if giftIds.isEmpty {
-            self.appliedGiftIds = giftIds
-        } else if frame.width > 0, frame.height > 0, !self.avatarFrame.isEmpty {
-            if self.iconPositions.isEmpty || self.appliedGiftIds != giftIds || self.appliedSize != frame.size {
-                let positionGenerator = PositionGenerator(
-                    containerSize: frame.size,
-                    centerFrame: self.avatarFrame,
-                    exclusionZones: self.exclusionRects,
-                    minimumDistance: 42.0,
-                    edgePadding: 8.0,
-                    seed: self.seed
-                )
-                self.iconPositions = positionGenerator.generatePositions(count: 12, itemSize: layoutItemSize)
-                self.appliedSize = frame.size
-            }
-            self.appliedGiftIds = giftIds
-        }
-        
-        
-        if self.giftsDisposable == nil {
-            self.giftsDisposable = combineLatest(
+        if self.giftsContext !== giftsContext || self.peer?.id != peer.id {
+            giftsDisposable?.dispose()
+            orbit.cancelTouch()
+            pointer = nil
+            self.giftsContext = giftsContext
+            self.peer = peer
+            let peerId = peer.id
+            giftsDisposable = combineLatest(
                 queue: Queue.mainQueue(),
                 giftsContext.state,
                 context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
                 |> map { peer -> Int64? in
-                    if case let .user(user) = peer, case let .starGift(id, _, _, _, _, _, _, _, _) = user.emojiStatus?.content {
+                    if case let .starGift(id, _, _, _, _, _, _, _, _) = peer?._asPeer().emojiStatus?.content {
                         return id
                     }
                     return nil
                 }
                 |> distinctUntilChanged
             ).start(next: { [weak self] state, giftStatusId in
-                guard let self else {
-                    return
-                }
-                
-                let pinnedGifts = state.gifts.filter { gift in
-                    if gift.pinnedToTop {
-                        if case let .unique(uniqueGift) = gift.gift {
-                            return uniqueGift.id != giftStatusId
-                        }
-                    }
-                    return false
-                }
-                self.gifts = pinnedGifts
-                self.update(context: context, giftsContext: giftsContext, peer: peer, transition: transition, avatarTransitionFraction: avatarTransitionFraction)
+                self?.updateGifts(state.gifts, excluding: giftStatusId)
             })
         }
-        
-        var validIds = Set<AnyHashable>()
-        var index = 0
-        for gift in self.gifts.prefix(12) {
-            guard index < self.iconPositions.count else {
-                break
-            }
-            let id: AnyHashable
-            if case let .unique(uniqueGift) = gift.gift {
-                id = uniqueGift.slug
-            } else {
-                id = index
-            }
-            validIds.insert(id)
-            
-            var iconTransition = transition
-            let iconPosition = self.iconPositions[index]
-            let iconLayer: GiftIconLayer
-            if let current = self.iconLayers[id] {
-                iconLayer = current
-            } else {
-                iconTransition = .immediate
-                iconLayer = GiftIconLayer(context: context, gift: gift, size: iconSize, glowing: true)
-                self.iconLayers[id] = iconLayer
-                self.layer?.addSublayer(iconLayer)
-                
-                if !self.scheduledAnimateIn {
-                    iconLayer.animateAlpha(from: 0.0, to: 1.0, duration: 0.2)
-                    iconLayer.animateScale(from: 0.01, to: 1.0, duration: 0.2)
-                }
-                
-                iconLayer.startAnimations(index: index)
-            }
-            iconLayer.glowing = true
-            
-            let itemDistanceFraction = max(0.0, min(0.5, (iconPosition.distance - self.avatarFrame.width / 2.0) / 144.0))
-            let itemScaleFraction = patternScaleValueAt(fraction: min(1.0, avatarTransitionFraction * 1.33), t: itemDistanceFraction, reverse: false)
+        refresh()
+    }
 
-            func interpolatePosition(from: PositionGenerator.Position, to: PositionGenerator.Position, t: CGFloat) -> PositionGenerator.Position {
-                let clampedT = max(0, min(1, t))
-                
-                let interpolatedDistance = from.distance + (to.distance - from.distance) * clampedT
-                let interpolatedAngle = from.angle + (to.angle - from.angle) * clampedT
-                
-                return PositionGenerator.Position(distance: interpolatedDistance, angle: interpolatedAngle, scale: from.scale)
-            }
-            
-            let centerPosition = PositionGenerator.Position(distance: 0.0, angle: iconPosition.angle, scale: iconPosition.scale)
-            let effectivePosition = interpolatePosition(from: iconPosition, to: centerPosition, t: itemScaleFraction)
-            
-            let relative = effectivePosition.relativeCartesian
-            let absolutePosition = CGPoint(x: avatarCenter.x + relative.x, y: avatarCenter.y + relative.y)
-
-            iconLayer.bounds = CGRect(origin: .zero, size: iconSize)
-            iconLayer.position = absolutePosition
-            iconTransition.updateTransformScale(layer: iconLayer, scale: iconPosition.scale * (1.0 - itemScaleFraction))
-            iconTransition.updateAlpha(layer: iconLayer, alpha: self.scheduledAnimateIn ? 0 : 1.0 - itemScaleFraction)
-            
-            index += 1
-        }
-        
-        var removeIds: [AnyHashable] = []
-        for (id, layer) in self.iconLayers {
-            if !validIds.contains(id) {
-                removeIds.append(id)
-                layer.animateScale(from: 1.0, to: 0.01, duration: 0.25, removeOnCompletion: false)
-                layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.25, removeOnCompletion: false, completion: { _ in
-                    layer.removeFromSuperlayer()
-                })
-            }
-        }
-        for id in removeIds {
-            self.iconLayers.removeValue(forKey: id)
-        }
-        
-        needsDisplay = true
-           
-    }
-    
-    func willAnimateIn() {
-        self.scheduledAnimateIn = true
-        for (_, layer) in self.iconLayers {
-            layer.opacity = 0
-        }
-    }
-    
-    func animateIn() {
-        self.scheduledAnimateIn = false
-        let avatarCenter = CGPoint(x: self.avatarFrame.midX, y: self.avatarFrame.midY)
-        for (_, layer) in self.iconLayers {
-            layer.opacity = 1
-            layer.animatePosition(from: avatarCenter, to: layer.position, duration: 0.4, timingFunction: .spring)
-        }
-    }
-    
-    deinit {
+    func resetGifts() {
+        guard giftsContext != nil else { return }
+        transitionFraction = 1
         giftsDisposable?.dispose()
+        giftsDisposable = nil
+        giftsContext = nil
+        context = nil
+        peer = nil
+        orbit.cancelTouch()
+        orbit.setIds([])
+        for layer in layers.values { layer.removeFromSuperlayer() }
+        layers.removeAll()
+        refresh()
+    }
+
+    private func updateGifts(_ gifts: [ProfileGiftsContext.State.StarGift], excluding statusId: Int64?) {
+        guard let context else { return }
+        var ids: [String] = []
+        var seen = Set<String>()
+        for gift in gifts where gift.pinnedToTop {
+            guard let unique = gift.gift.unique, unique.id != statusId, seen.insert(unique.slug).inserted else { continue }
+            let id = unique.slug
+            if let existing = layers[id] {
+                existing.gift = gift
+                if existing !== heldGift {
+                    existing.isHidden = false
+                }
+            } else {
+                guard let layer = GiftIconLayer(context: context, gift: gift) else { continue }
+                layer.opacity = 0
+                layer.symbolDidLoad = { [weak self] in self?.refresh() }
+                layer.attach(to: self)
+                layers[id] = layer
+            }
+            ids.append(id)
+            if ids.count == 12 { break }
+        }
+        orbit.setIds(ids)
+        if !orbit.hasTouch { pointer = nil }
+        if !showsGiftBubbles {
+            for id in Set(layers.keys).subtracting(seen) {
+                layers.removeValue(forKey: id)?.removeFromSuperlayer()
+            }
+        }
+        refresh()
+    }
+
+    private func stopMusic() {
+        guard musicPeerId != nil else { return }
+        musicPeerId = nil
+        musicSubscription.set(nil)
+        music.reset()
+    }
+
+    private func updateMusicSubscription() {
+        guard showsGiftBubbles, !layers.isEmpty, !orbit.reduceMotion, !NSApp.isHidden,
+              window?.isMiniaturized == false, let context, let peer else {
+            stopMusic()
+            return
+        }
+        guard musicPeerId != peer.id else { return }
+        stopMusic()
+        musicPeerId = peer.id
+        let subscription = MetaDisposable()
+        musicSubscription.set(subscription)
+        subscription.set((PeerInfoUIHooks.shared.profileMusicPlayback(context, peer.id)
+        |> distinctUntilChanged(isEqual: { $0 === $1 })
+        |> deliverOnMainQueue).start(next: { [weak self] player in
+            self?.music.setPlayer(player)
+        }))
+    }
+
+    private func refresh() {
+        updateMusicSubscription()
+        if !showsGiftBubbles || transitionFraction >= 0.05 {
+            if orbit.hasTouch { orbit.cancelTouch() }
+            pointer = nil
+        }
+        render(dt: 0)
+        if showsGiftBubbles && (heldGift != nil || orbit.isMoving) {
+            if displayLink == nil {
+                displayLink = SharedDisplayLinkDriver.shared.add { [weak self] dt in
+                    guard let self else { return }
+                    self.render(dt: Double(dt))
+                    if !self.showsGiftBubbles || (self.heldGift == nil && !self.orbit.isMoving) { self.stopDisplayLink() }
+                }
+            }
+        } else {
+            stopDisplayLink()
+        }
+    }
+
+    private func render(dt: Double) {
+        if let table = viewportTable {
+            syncViewport(with: table)
+        }
+        guard showsGiftBubbles else {
+            for layer in layers.values { layer.hideDrop() }
+            hideAvatarRim()
+            avatar?.layer?.sublayerTransform = CATransform3DIdentity
+            musicLighting?(0, .zero, .silence, [])
+            return
+        }
+        let scale = orbitScale
+        let area = motionBounds
+        let origin = orbitPoint(area.origin)
+        orbit.bounds = CGRect(x: origin.x, y: origin.y, width: area.width / scale, height: area.height / scale)
+        orbit.center = .zero
+        orbit.avatarRadius = avatarFrame.width / (2 * scale)
+        let now = CACurrentMediaTime()
+        let pulse = music.step(dt: dt, now: now)
+        let fade = max(0, min(1, 2 * (1 - transitionFraction)))
+        let groove = min(max(CGFloat(music.club), 0), 1) * fade * fade * (3 - 2 * fade)
+        let night = hasColoredProfile ? groove : 0
+        let beatScale = 1 + 0.05 * pulse.ripple(delay: 0) * groove
+        avatar?.layer?.sublayerTransform = CATransform3DMakeScale(beatScale, beatScale, 1)
+        var orbitPulse = pulse
+        orbitPulse.on *= groove
+        let orbitStep = heldGift?.isHidden == false ? 0 : dt
+        let moments = orbit.step(dt: orbitStep, now: now, pulse: orbitPulse)
+        let backingScale = window?.backingScaleFactor ?? System.backingScale
+        let showsLens = !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        let rimFrame = avatarFrame.insetBy(dx: -7, dy: -7)
+        var lights: [Float] = []
+        lights.reserveCapacity(moments.count * 7)
+        let parent = viewportTable?.superview
+        var clubLights: [Float] = []
+        for var moment in moments {
+            guard let layer = layers[moment.id] else { continue }
+            let distance = hypot(moment.position.x, moment.position.y) * scale
+            let delay = max(0, min(0.5, (distance - avatarFrame.width / 2) / 144))
+            let suck = patternScaleValueAt(fraction: min(1, transitionFraction * 1.33), t: delay, reverse: false)
+            let visible = (1 - suck) * (1 - suck)
+            let orbitPosition = CGPoint(x: avatarFrame.midX + moment.position.x * scale * (1 - suck), y: avatarFrame.midY + moment.position.y * scale * (1 - suck))
+            let radius = moment.radius * scale * (1 - 0.7 * suck)
+            let clearance = layer.topClearance(moment, radius: radius, time: now, reduceMotion: orbit.reduceMotion)
+            let host = displayHost(for: moment.z)
+            let position = displayPosition(orbitPosition, in: host, viewport: area, clearance: clearance)
+            if layer.superlayer !== host.layer {
+                layer.removeFromSuperlayer()
+                layer.attach(to: host)
+            }
+            layer.position = host.convert(position, from: self)
+            layer.orbitPosition = moment.position
+            layer.zPosition = moment.z
+            if visible > 0.01, radius > 0.5 {
+                let glow = moment.glow
+                moment.glow = glow * (1 + 1.3 * night) + 0.25 * night
+                layer.update(moment, radius: radius, scale: backingScale, opacity: visible, dt: dt, now: now,
+                             reduceMotion: orbit.reduceMotion, showsLens: showsLens, host: host)
+                let color = layer.lightColor
+                let strength = Float(visible * (moment.z < 0 ? 0.55 : 1))
+                lights.append(contentsOf: [Float(position.x - rimFrame.minX), Float(position.y - rimFrame.minY), Float(radius), color.x, color.y, color.z, strength])
+                if night > 0.001, let parent {
+                    let center = parent.convert(position, from: self)
+                    clubLights.append(contentsOf: [Float(center.x), Float(center.y), Float(radius * visible), color.x, color.y, color.z, Float(glow)])
+                }
+            } else {
+                layer.hideDrop()
+            }
+        }
+        if lights.isEmpty {
+            hideAvatarRim()
+        } else {
+            avatarRim?.isHidden = false
+            avatarRim?.opacity = Float(1 - transitionFraction)
+            avatarRim?.updateRim(frame: rimFrame.offsetBy(dx: -avatarFrame.minX, dy: -avatarFrame.minY), radius: avatarFrame.width / 2, scale: backingScale, lights: lights)
+        }
+        if let parent {
+            musicLighting?(night, parent.convert(avatarFrame, from: self), pulse, clubLights)
+        }
+        let validIds = Set(moments.map(\.id))
+        for id in Set(layers.keys).subtracting(validIds) {
+            layers.removeValue(forKey: id)?.removeFromSuperlayer()
+        }
+    }
+
+    private func hideAvatarRim() {
+        avatarRim?.isHidden = true
+        avatarRim?.clear()
+    }
+
+    private func openGift(_ iconLayer: GiftIconLayer) {
+        guard let context, let peer, let window = window as? Window, let unique = iconLayer.gift.gift.unique else { return }
+        let gift = iconLayer.gift
+        let purpose = Star_TransactionPurpose.starGift(
+            gift: gift.gift,
+            convertStars: gift.convertStars,
+            text: gift.text,
+            entities: gift.entities,
+            nameHidden: gift.nameHidden,
+            savedToProfile: gift.savedToProfile,
+            converted: false,
+            fromProfile: true,
+            upgraded: false,
+            prepaidUpgradeHash: gift.prepaidUpgradeHash,
+            transferStars: gift.transferStars,
+            canExportDate: gift.canExportDate,
+            reference: gift.reference,
+            sender: gift.fromPeer,
+            saverId: nil,
+            canTransferDate: gift.canTransferDate,
+            canResaleDate: gift.canResaleDate,
+            dropOriginalDetailsStars: gift.dropOriginalDetailsStars,
+            canUpgrade: gift.canUpgrade,
+            number: gift.number,
+            isRefunded: gift.isRefunded,
+            canCraftAt: gift.canCraftAt,
+            craftChancePermille: unique.craftChancePermille,
+            upgradeStars: gift.upgradeStars
+        )
+        showModal(with: StarGift_Nft_Controller(context: context, gift: gift.gift, source: .quickLook(peer, unique), purpose: purpose, giftsContext: self.giftsContext, pinnedInfo: gift.reference.flatMap { .init(pinnedInfo: gift.pinnedToTop, reference: $0) }), for: window, morphSource: { [weak self, weak iconLayer] in
+            guard let iconLayer else { return nil }
+            return self?.giftMorphSource.resolve(gift: iconLayer, id: unique.slug)
+        })
+    }
+
+    func willAnimateIn() {
+        scheduledAnimateIn = true
+        refresh()
+    }
+
+    func animateIn() {
+        scheduledAnimateIn = false
+        refresh()
+        guard !orbit.reduceMotion else { return }
+        let center = CGPoint(x: avatarFrame.midX, y: avatarFrame.midY)
+        for layer in layers.values {
+            let host = displayHost(for: layer.zPosition)
+            layer.animatePosition(from: host.convert(center, from: self), to: layer.position, duration: 0.30, additive: false)
+        }
+    }
+
+    private func stopDisplayLink() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    deinit {
+        stopDisplayLink()
+        giftsDisposable?.dispose()
+        musicSubscription.dispose()
+        NotificationCenter.default.removeObserver(self)
+        giftMorphSource.removeFromSuperview()
+        foreground.removeFromSuperview()
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
     }
 }
-
 
 private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralContainableRowView {
     private let photoContainer = Control(frame: NSMakeRect(0, 20, 120, 120))
@@ -1748,12 +2665,10 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
     private var collapsingClipView: View?
     private var expandedBlurView: View?
     private let expandedBlurDisposable = MetaDisposable()
-    private var expandedShadeView: ExpandedAvatarShadeView?
     private var liveStreamView: ImageView?
     private var photoVideoView: MediaPlayerView?
     private var photoVideoPlayer: MediaPlayer?
     
-    private var ratingView: PeerRatingView?
    
     private var musicView: PeerInfoMusicView?
     private var preloadedWalletCard: WalletCard?
@@ -1766,11 +2681,7 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
     private var uniqueBackgroundContent: UniqueGiftBackgroundContent?
     private let spawnGiftsView: SpawnGiftsView = .init(frame: .zero)
     
-    private let nameView = NameContainer(frame: .zero)
-    private let statusView = TextView()
-    
-    private let statusContainer = View()
-    private var showStatusView: TextButton?
+    private let inlineIdentity = PeerInfoHeaderIdentityView(frame: .zero)
     
 
     private let actionsView = View()
@@ -1782,6 +2693,7 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
     private var listener: TableScrollListener!
     
     
+    private var photoImportGeneration: UInt64 = 0
     private var activeDragging: Bool = false {
         didSet {
             self.item?.noteHeightOfRow(animated: true)
@@ -1794,17 +2706,19 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
             return
         }
         self.backgroundView.gradient = item.backgroundGradient
+        self.backgroundView.usesProfileGradient = item.usesProfileLayout
     }
  
 
     
     override var backdorColor: NSColor {
-        guard let item = item as? PeerInfoHeadItem<Context> else {
-            return super.backdorColor
-        }
-        return item.editing ? .clear : .clear
+        return item is PeerInfoHeadItem<Context> ? .clear : super.backdorColor
     }
     
+    var morphAvatar: NSView? {
+        return photoView.isHidden ? nil : photoContainer
+    }
+
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         
@@ -1818,18 +2732,17 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
         
         photoContainer.layer?.masksToBounds = false
         actionsView.layer?.masksToBounds = false
-        statusContainer.layer?.masksToBounds = false
 
         addSubview(spawnGiftsView)
-
-        
-        addSubview(photoContainer)
-        addSubview(nameView)
+        spawnGiftsView.addSubview(photoContainer)
+        spawnGiftsView.attachAvatarRim(to: photoContainer)
+        spawnGiftsView.musicLighting = { [weak self] night, avatar, pulse, lights in
+            guard let item = self?.item as? PeerInfoHeadItem<Context>,
+                  let view = item.table?.superview as? PeerInfoView<Context> else { return }
+            view.setProfileMusicLighting(night: night, avatar: avatar, pulse: pulse, lights: lights)
+        }
+        addSubview(inlineIdentity)
         addSubview(actionsView)
-        
-        
-        statusContainer.addSubview(statusView)
-        addSubview(statusContainer)
         
         
         
@@ -1846,12 +2759,8 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
             if let item = self?.item as? PeerInfoHeadItem<Context> {
                 if let stories = item.stories, !stories.items.isEmpty {
                     item.openPeerStory()
-                } else if !item.isAvatarExpanded, item.canExpandAvatar, (item.table?.documentOffset.y ?? 0) <= 30 {
-                    self?.setAvatarExpanded(true)
-                } else {
-                    if let peer = item.peer, let _ = peer.largeProfileImage, self?.topicPhotoView == nil {
-                        showPhotosGallery(context: item.context, peerId: peer.id, firstStableId: item.stableId, item.table, nil)
-                    }
+                } else if let peer = item.peer, peer.largeProfileImage != nil, self?.topicPhotoView == nil {
+                    showPhotosGallery(context: item.context, peerId: peer.id, firstStableId: item.stableId, item.table, nil)
                 }
             }
         }, for: .Click)
@@ -1925,6 +2834,8 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
             if self.expandedClipView == nil {
                 let clipView = View(frame: photoContainer.bounds)
                 clipView.layer?.masksToBounds = true
+                clipView.layer?.mask = expandedPhotoFade(sharp: true)
+                photoContainer.layer?.mask = expandedPhotoFade(sharp: false)
                 let blurView = View(frame: photoContainer.bounds)
                 blurView.isEventLess = true
                 blurView.layer?.contentsGravity = .resize
@@ -1971,10 +2882,10 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
                         |> take(1)
                         |> mapToSignal { data -> Signal<CGImage?, NoError> in
                             return Signal { subscriber in
-                                subscriber.putNext(expandedPhotoBlur(path: data.path))
+                                subscriber.putNext(expandedPhotoBlur(path: data.storagePath))
                                 subscriber.putCompletion()
                                 return EmptyDisposable
-                            } |> runOn(.concurrentDefaultQueue())
+                            } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
                         }
                         |> deliverOnMainQueue
                     expandedBlurDisposable.set(signal.start(next: { [weak blurView] blurred in
@@ -1984,17 +2895,10 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
                     expandedBlurDisposable.set(nil)
                 }
             }
-            if self.expandedShadeView == nil {
-                let shadeView = ExpandedAvatarShadeView(frame: .zero)
-                shadeView.isEventLess = true
-                photoContainer.addSubview(shadeView)
-                self.expandedShadeView = shadeView
-                if animated {
-                    shadeView.layer?.animateAlpha(from: 0, to: 1, duration: 0.25)
-                }
-            }
         } else {
+            photoContainer.layer?.mask = nil
             if let clipView = self.expandedClipView {
+                clipView.layer?.mask = nil
                 self.expandedClipView = nil
                 self.expandedPhotoView = nil
                 if animated {
@@ -2016,18 +2920,19 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
                 performSubviewRemoval(view, animated: false)
                 self.expandedBlurView = nil
             }
-            if let view = self.expandedShadeView {
-                performSubviewRemoval(view, animated: false)
-                self.expandedShadeView = nil
-            }
         }
         photoVideoView?.isHidden = expanded
         updatePlayerIfNeeded()
         emojiSpawn?.isHidden = expanded
-        spawnGiftsView.isHidden = expanded
+    }
+
+    private func profilePatternHost(for item: PeerInfoHeadItem<Context>) -> View? {
+        guard item.usesProfileCover else { return nil }
+        return (item.table?.superview as? PeerInfoView<Context>)?.profilePatternView
     }
 
     private func updateSpawnerFraction() {
+        spawnGiftsView.updateViewport(in: (item as? PeerInfoHeadItem<Context>)?.table)
         if let item = self.item as? PeerInfoHeadItem<Context>, let table = item.table {
             if item.isAvatarExpanded, !isTogglingAvatar, !table.liveScrolling, table.documentOffset.y > 30 {
                 setAvatarExpanded(false)
@@ -2038,10 +2943,17 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
             let position = table.scrollPosition().current
             let y = position.rect.minY - table.frame.height
             let clamp = min(max(0, y), item.height)
-            let fraction = min(1, (clamp / item.height) + 0.3)
             let photoFraction = min(1, (clamp / item.height))
 
-            self.emojiSpawn?.fraction = fraction
+            if let emojiSpawn {
+                if let page = table.superview as? PeerInfoView<Context>,
+                   emojiSpawn.superview === page.profilePatternView,
+                   isDescendant(of: table) {
+                    emojiSpawn.updateProfilePattern(around: photoContainer, scrollOffset: table.liveDocumentOffset.y, headerHeight: item.height)
+                } else {
+                    emojiSpawn.fraction = min(1, photoFraction + 0.3)
+                }
+            }
             self.uniqueBackground?.patternTransitionFraction = photoFraction
             
             var scale = 1 + avatarPullProgress * 0.15
@@ -2053,53 +2965,45 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
             tr = CATransform3DScale(tr, scale, scale, 1)
             tr = CATransform3DTranslate(tr, -photoContainer.frame.width / 2, -photoContainer.frame.height / 2, 0)
             photoContainer.layer?.transform = scale == 1 ? CATransform3DIdentity : tr
+
             if let peer = item.peer, let giftsContext = item.giftsContext {
-                spawnGiftsView.update(context: item.context, giftsContext: giftsContext, peer: .init(peer), transition: .immediate, avatarTransitionFraction: photoFraction)
+                let scroll = max(0, table.documentOffset.y)
+                let dropFraction = item.editing || item.isAvatarExpanded || peer.isBot ? 1 : min(1, scroll / 97.2)
+                spawnGiftsView.hasColoredProfile = item.colorfulProfile
+                spawnGiftsView.update(context: item.context, giftsContext: giftsContext, peer: .init(peer), avatarTransitionFraction: dropFraction)
+            } else {
+                spawnGiftsView.resetGifts()
             }
-            
+        } else {
+            spawnGiftsView.resetGifts()
         }
     }
     
     override public func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        if activeDragging {
-            activeDragging = false
-            if let item = item as? PeerInfoHeadItem<Context> {
-                if let tiff = sender.draggingPasteboard.data(forType: .tiff), let image = NSImage(data: tiff) {
-                    item.updatePhoto(image, self.photoEditableView)
-                    return true
-                } else {
-                    let list = sender.draggingPasteboard.propertyList(forType: .kFilenames) as? [String]
-                    if  let list = list {
-                        if let first = list.first, let image = NSImage(contentsOfFile: first) {
-                            item.updatePhoto(image, self.photoEditableView)
-                            return true
-                        }
-                    }
-                }
-            }
+        guard activeDragging, let item = item as? PeerInfoHeadItem<Context> else { return false }
+        activeDragging = false
+        photoImportGeneration &+= 1
+        let generation = photoImportGeneration
+        isolatedImage(pasteboard: sender.draggingPasteboard) { [weak self, weak item] image in
+            guard let self, let item, self.window != nil, self.item === item, self.photoImportGeneration == generation, let image else { return }
+            item.updatePhoto(image, self.photoEditableView)
         }
-         return false
+        return true
     }
-    
+
     override public func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         if let item = item as? PeerInfoHeadItem<Context>, !item.editing, let peer = item.peer, peer.groupAccess.canEditGroupInfo {
-            if let tiff = sender.draggingPasteboard.data(forType: .tiff), let _ = NSImage(data: tiff) {
+            if sender.draggingPasteboard.availableType(from: [.tiff, .png]) != nil {
                 activeDragging = true
-            } else {
-                let list = sender.draggingPasteboard.propertyList(forType: .kFilenames) as? [String]
-                if let list = list {
-                    let list = list.filter { path -> Bool in
-                        if let size = fs(path) {
-                            return size <= 5 * 1024 * 1024
-                        }
-                        return false
-                    }
-                    activeDragging = list.count == 1 && NSImage(contentsOfFile: list[0]) != nil
-                } else {
-                    activeDragging = false
+            } else if let list = sender.draggingPasteboard.propertyList(forType: .kFilenames) as? [String] {
+                let files = list.filter { path in
+                    guard let size = fs(path) else { return false }
+                    return size <= 5 * 1024 * 1024
                 }
+                activeDragging = files.count == 1 && isImportableImageFile(URL(fileURLWithPath: files[0]))
+            } else {
+                activeDragging = false
             }
-            
         } else {
             activeDragging = false
         }
@@ -2307,6 +3211,12 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
 
     override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
+        let table = item?.table
+        if let table, emojiSpawn != nil, isDescendant(of: table) {
+            updateSpawnerFraction()
+        } else {
+            spawnGiftsView.updateViewport(in: table)
+        }
         updateListeners()
         updatePlayerIfNeeded()
         updateAnimatableContent()
@@ -2336,6 +3246,7 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
         removeNotificationListeners()
         removeAvatarGestureObservers()
         expandedBlurDisposable.dispose()
+        emojiSpawn?.removeFromSuperview()
     }
     
     
@@ -2352,11 +3263,8 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
             containerView.setCorners([], animated: transition.isAnimated, frame: containerView.frame)
         }
         
-        let statusContainerSize: NSSize
-        statusContainerSize = NSMakeSize(statusContainer.subviewsWidthSize.width + 4, statusContainer.subviewsWidthSize.height)
-        
-
-        transition.updateFrame(view: backgroundView, frame: NSRect(x: 0, y: -110, width: containerView.frame.width, height: containerView.frame.height + 110))
+        let backgroundTop: CGFloat = (item as? PeerInfoHeadItem<Context>)?.usesProfileLayout == true ? -containerView.frame.minY : -110
+        transition.updateFrame(view: backgroundView, frame: NSRect(x: 0, y: backgroundTop, width: containerView.frame.width, height: containerView.frame.height - backgroundTop))
         backgroundView.updateLayout(size: backgroundView.frame.size, transition: transition)
         
         transition.updateFrame(view: spawnGiftsView, frame: NSRect(origin: .zero, size: containerView.frame.size))
@@ -2368,22 +3276,27 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
         if actionsLayoutWidth != containerView.frame.width {
             layoutActionItems(item.items, animated: false)
         }
-        let collapsedPhotoFrame = NSMakeRect(floorToScreenPixels(backingScaleFactor, (containerView.frame.width - 120) / 2), 20, 120, 120)
-        let photoContainerFrame: NSRect
-        if item.isAvatarExpanded {
-            photoContainerFrame = NSMakeRect(0, 0, containerView.frame.width, item.expandedAvatarHeight)
-        } else {
-            photoContainerFrame = collapsedPhotoFrame
-        }
+        let collapsedPhotoFrame = NSMakeRect(floorToScreenPixels(backingScaleFactor, (containerView.frame.width - 120) / 2), item.collapsedAvatarTop, 120, 120)
+        let photoSize = item.isAvatarExpanded ? NSSize(width: containerView.frame.width, height: item.expandedAvatarHeight) : collapsedPhotoFrame.size
+        let photoContainerFrame = item.isAvatarExpanded
+            ? NSRect(x: 0, y: 0, width: photoSize.width, height: expandedPhotoBlurHeight(for: photoSize.height))
+            : collapsedPhotoFrame
         transition.updateFrame(view: photoContainer, frame: photoContainerFrame)
+        if let mask = photoContainer.layer?.mask {
+            transition.updateFrame(layer: mask, frame: photoContainerFrame.size.bounds)
+        }
         let photoDimensions = item.peer?.largeProfileImage?.dimensions.size ?? NSMakeSize(640, 640)
         if let clipView = expandedClipView {
-            let size = photoContainerFrame.size
+            let size = photoSize
             let fitted = photoDimensions.aspectFitted(size)
             let frame = NSMakeRect(floorToScreenPixels(backingScaleFactor, (size.width - fitted.width) / 2), floorToScreenPixels(backingScaleFactor, (size.height - fitted.height) / 2), fitted.width, fitted.height)
             transition.updateFrame(view: clipView, frame: frame)
+            if let mask = clipView.layer?.mask {
+                transition.updateFrame(layer: mask, frame: fitted.bounds)
+            }
             if let view = expandedBlurView {
-                transition.updateFrame(view: view, frame: frame.insetBy(dx: -fitted.width * 0.5, dy: 0))
+                let blurWidth = max(size.width, fitted.width * 2)
+                transition.updateFrame(view: view, frame: NSRect(x: (size.width - blurWidth) / 2, y: 0, width: blurWidth, height: photoContainerFrame.height))
             }
             if let photoView = expandedPhotoView {
                 transition.updateFrame(view: photoView, frame: fitted.bounds)
@@ -2398,63 +3311,52 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
                 photoView.set(arguments: TransformImageArguments(corners: ImageCorners(), imageSize: bounds.size, boundingSize: bounds.size, intrinsicInsets: NSEdgeInsets()))
             }
         }
-        if let view = expandedShadeView {
-            let shadeHeight = min(200, photoContainerFrame.height)
-            transition.updateFrame(view: view, frame: NSMakeRect(0, photoContainerFrame.height - shadeHeight, photoContainerFrame.width, shadeHeight))
-        }
         if let uniqueBackground, let content = uniqueBackgroundContent {
             let backgroundFrame = NSRect(x: 0, y: -110, width: containerView.frame.width, height: containerView.frame.height + 110)
             transition.updateFrame(view: uniqueBackground, frame: backgroundFrame)
             let avatarCenter = NSMakePoint(backgroundFrame.width / 2, collapsedPhotoFrame.midY - backgroundFrame.minY)
             uniqueBackground.update(context: item.context, content: content, style: .profile(avatarCenter: avatarCenter, avatarSize: collapsedPhotoFrame.width, defaultHeight: containerView.frame.height, gradientCenter: NSMakePoint(0.5, 0.45)))
         }
-        transition.updateFrame(view: photoView, frame: photoView.centerFrame())
+        transition.updateFrame(view: photoView, frame: photoView.frame.size.centered(in: photoSize.bounds))
         if let editable = photoEditableView {
             transition.updateFrame(view: editable, frame: editable.centerFrame())
         }
         
         if let liveStreamView {
-            transition.updateFrame(view: liveStreamView, frame: liveStreamView.centerFrameX(y: photoContainer.frame.height - floorToScreenPixels(liveStreamView.frame.height * 0.7)))
+            transition.updateFrame(view: liveStreamView, frame: liveStreamView.centerFrameX(y: photoSize.height - floorToScreenPixels(liveStreamView.frame.height * 0.7)))
         }
 
         if let emoji = emojiSpawn {
-            transition.updateFrame(view: emoji, frame: emoji.centerFrameX(y: 20))
+            if let host = profilePatternHost(for: item) {
+                emoji.placeProfilePattern(in: host, transition: transition)
+            } else {
+                if emoji.superview !== containerView {
+                    emoji.removeFromSuperview()
+                    addSubview(emoji, positioned: .above, relativeTo: backgroundView)
+                }
+                emoji.patternCenter = nil
+                transition.updateFrame(view: emoji, frame: emoji.centerFrameX(y: 20))
+            }
         }
 
-        if item.isTopic {
-            transition.updateFrame(view: nameView, frame: nameView.centerFrameX(y: photoContainer.frame.maxY - 12))
-            let statusContainerFrame = CGRect(
-                x: floor((containerView.frame.width - statusContainerSize.width) / 2),
-                       y: nameView.frame.maxY + 4,
-                       width: statusContainerSize.width,
-                       height: statusContainerSize.height
-                   )
-            transition.updateFrame(view: statusContainer, frame: statusContainerFrame)
-        } else if item.isAvatarExpanded {
-            let left: CGFloat = 16
-            let textBottom = item.items.isEmpty ? photoContainerFrame.height - 14 : photoContainerFrame.height - 16 - actionsView.frame.height - 10
-            let statusContainerFrame = CGRect(
-                x: left,
-                y: textBottom - statusContainerSize.height,
-                width: statusContainerSize.width,
-                height: statusContainerSize.height
-            )
-            transition.updateFrame(view: statusContainer, frame: statusContainerFrame)
-            transition.updateFrame(view: nameView, frame: CGRect(origin: NSMakePoint(left, statusContainerFrame.minY - nameView.frame.height), size: nameView.frame.size))
-        } else {
-            transition.updateFrame(view: nameView, frame: nameView.centerFrameX(y: photoContainer.frame.maxY + item.viewType.innerInset.top))
-            let statusContainerFrame = CGRect(
-                        x: floor((containerView.frame.width - statusContainerSize.width) / 2),
-                        y: nameView.frame.maxY,
-                        width: statusContainerSize.width,
-                        height: statusContainerSize.height
-                    )
-            transition.updateFrame(view: statusContainer, frame: statusContainerFrame)
+        let profileStack = item.profileHeaderStack
+        if !inlineIdentity.isHidden {
+            let nameCenterY: CGFloat
+            let statusCenterY: CGFloat
+            if item.usesProfileLayout {
+                nameCenterY = profileStack.nameCenterY
+                statusCenterY = profileStack.statusCenterY
+            } else {
+                let nameTop = item.isTopic ? photoContainer.frame.maxY - 12 : photoContainer.frame.maxY + item.viewType.innerInset.top
+                nameCenterY = nameTop + inlineIdentity.nameHeight / 2
+                statusCenterY = nameTop + inlineIdentity.nameHeight + (item.isTopic ? 4 : 0) + inlineIdentity.statusHeight / 2
+            }
+            inlineIdentity.place(centerX: containerView.bounds.midX, nameCenterY: nameCenterY, statusCenterY: statusCenterY, transition: transition)
         }
 
         let actionsY: CGFloat
-        if item.isAvatarExpanded {
-            actionsY = photoContainerFrame.height - actionsView.frame.height - 16
+        if item.usesProfileLayout {
+            actionsY = profileStack.actionsY
         } else {
             actionsY = containerView.frame.height - actionsView.frame.height - (item.nameColor != nil ? 16 : 0) - (item.hasProfileStrip ? PeerInfoMusicView.height(colorful: item.colorfulProfile) + (item.nameColor == nil ? 16 : -4) : 0)
         }
@@ -2467,33 +3369,26 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
             transition.updateFrame(view: photo, frame: frame)
         }
 
-        if let showStatus = showStatusView {
-            transition.updateFrame(view: showStatus, frame: showStatus.centerFrameY(x: statusView.frame.maxX + 4))
-        }
-
-        var statusOffset: CGFloat = 0
-        if let rating = ratingView {
-            transition.updateFrame(view: rating, frame: rating.centerFrameY(x: 0))
-            statusOffset = rating.smallSize.width + 3
-        }
-        
         if let balanceView {
             let size = balanceView.size
             let frame: NSRect
-            if item.isAvatarExpanded {
-                frame = NSMakeRect(containerView.frame.width - 16 - size.width, statusContainer.frame.midY - size.height / 2, size.width, size.height)
+            if item.usesProfileLayout {
+                frame = NSMakeRect(floor((containerView.frame.width - size.width) / 2), profileStack.balanceY, size.width, size.height)
             } else {
-                frame = NSMakeRect(floor((containerView.frame.width - size.width) / 2), statusContainer.frame.maxY + PeerInfoBalanceView.spacing, size.width, size.height)
+                frame = NSMakeRect(floor((containerView.frame.width - size.width) / 2), inlineIdentity.frame.maxY + PeerInfoBalanceView.spacing, size.width, size.height)
             }
             let balanceTransition: ContainedViewLayoutTransition = balanceView.frame.isEmpty ? .immediate : transition
             balanceTransition.updateFrame(view: balanceView, frame: frame)
         }
         if let musicView {
             let stripHeight = PeerInfoMusicView.height(colorful: item.colorfulProfile)
-            transition.updateFrame(view: musicView, frame: NSMakeRect(0, containerView.frame.height - stripHeight, containerView.frame.width, stripHeight))
+            if item.usesProfileLayout {
+                let width = min(PeerInfoCardAppearance.cardWidth(for: min(containerView.frame.width, item.profileBandWidth)), musicView.contentWidth)
+                musicView.place(in: NSMakeRect(floor((containerView.frame.width - width) / 2), profileStack.musicY, width, PeerInfoMusicView.height(colorful: true)), transition: transition)
+            } else {
+                transition.updateFrame(view: musicView, frame: NSMakeRect(0, containerView.frame.height - stripHeight, containerView.frame.width, stripHeight))
+            }
         }
-
-        transition.updateFrame(view: statusView, frame: statusView.centerFrameY(x: statusOffset))
 
         updateSpawnGiftsGeometry()
         layoutGiftTooltip()
@@ -2519,10 +3414,11 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
     }
     
     private var giftTooltipAnchor: NSRect? {
-        guard let control = nameView.statusControl else {
-            return nil
-        }
-        return containerView.convert(control.frame, from: nameView)
+        guard let item = self.item as? PeerInfoHeadItem<Context> else { return nil }
+        let identity = item.canPinProfileIdentity
+            ? (item.table?.superview as? PeerInfoView<Context>)?.profileIdentity ?? inlineIdentity
+            : inlineIdentity
+        return identity.badgeFrame(in: containerView)
     }
     
     private func showGiftTooltip() {
@@ -2546,32 +3442,12 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
             return
         }
         
-        var exclusionRects: [CGRect] = []
-        
-        let titleWidth = max(140.0, nameView.frame.width, balanceView?.frame.width ?? 0) + 42.0
-        let titleTop = min(nameView.frame.minY, photoContainer.frame.maxY + 6.0)
-        let titleBottom = max(nameView.frame.maxY, statusContainer.frame.maxY, balanceView?.frame.maxY ?? 0)
-        if titleBottom > titleTop {
-            exclusionRects.append(CGRect(x: floor((size.width - titleWidth) / 2), y: titleTop, width: titleWidth, height: titleBottom - titleTop))
-        }
-        
-        var bottomY = actionsView.frame.minY
-        if let musicView {
-            bottomY = min(bottomY, musicView.frame.minY)
-        }
-        bottomY = max(0, bottomY - 6.0)
-        if size.height > bottomY {
-            exclusionRects.append(CGRect(x: 0, y: bottomY, width: size.width, height: size.height - bottomY))
-        }
-        
         spawnGiftsView.avatarFrame = photoContainer.frame
-        spawnGiftsView.exclusionRects = exclusionRects
-        
         updateSpawnerFraction()
     }
 
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -2593,9 +3469,6 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
         actionsLayoutWidth = containerView.frame.width
         
         if !items.isEmpty, let rowItem = self.item as? PeerInfoHeadItem<Context> {
-            let maxActionSize: NSSize = items.max(by: { $0.size.height < $1.size.height })!.size
-            
-            
             while actionsView.subviews.count > items.count {
                 actionsView.subviews.removeLast()
             }
@@ -2603,21 +3476,41 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
                 actionsView.addSubview(ActionButton(frame: .zero))
             }
             
-            let inset: CGFloat = 0
+            let gaps = CGFloat(items.count - 1)
+            let actionItemWidth: CGFloat
+            let actionItemInset: CGFloat
+            let rowHeight: CGFloat
+            if rowItem.usesProfileLayout {
+                let circle = ActionButton.profileCircleSize
+                let preferredGap: CGFloat = items.count <= 3 ? 42 : items.count == 4 ? 30 : 21
+                let availableGap = (rowItem.profileBandWidth - 32 - CGFloat(items.count) * circle) / max(1, gaps)
+                let pitch = circle + min(preferredGap, max(0, availableGap))
+                actionItemWidth = min(74, pitch)
+                actionItemInset = pitch - actionItemWidth
+                rowHeight = ActionButton.profileHeight
+            } else {
+                actionItemWidth = _actionItemWidth(items)
+                actionItemInset = ActionItem.actionItemInsetWidth(isColorfull: rowItem.nameColor != nil)
+                rowHeight = items.map(\.size.height).max() ?? 0
+            }
+            actionsView.change(size: NSMakeSize(actionItemWidth * CGFloat(items.count) + gaps * actionItemInset, rowHeight), animated: animated)
 
-            let actionItemWidth = _actionItemWidth(items)
-            let actionItemInset = ActionItem.actionItemInsetWidth(isColorfull: rowItem.nameColor != nil)
-
-            actionsView.change(size: NSMakeSize(actionItemWidth * CGFloat(items.count) + CGFloat(items.count - 1) * actionItemInset, maxActionSize.height), animated: animated)
-
-            var x: CGFloat = inset
-            let useGlass = System.liquidGlass && (rowItem.nameColor != nil || rowItem.isAvatarExpanded) && rowItem.threadId == nil && !rowItem.editing
-            let buttonColor = rowItem.isAvatarExpanded ? NSColor.black.withAlphaComponent(0.3) : rowItem.actionColor
+            var x: CGFloat = 0
+            let useGlass = System.liquidGlass && rowItem.usesProfileLayout && rowItem.colorfulProfile
+            let buttonColor = rowItem.actionColor
+            let profileStack = rowItem.profileHeaderStack
 
             for (i, item) in items.enumerated() {
                 let view = actionsView.subviews[i] as! ActionButton
-                let item = rowItem.isAvatarExpanded ? ActionItem(text: item.text, color: .white, image: item.image, animation: item.animation, destruct: item.destruct, action: item.action, subItems: item.subItems) : item
-                view.updateAndLayout(item: item, bgColor: buttonColor, useGlass: useGlass)
+                let profileInk: NSColor? = rowItem.usesProfileLayout ? rowItem.textColor : nil
+                let tint: NSColor?
+                if rowItem.colorfulProfile {
+                    let y = profileStack.actionsY + rowItem.inset.top + ActionButton.profileCircleSize / 2
+                    tint = PeerInfoCardAppearance.controlTint(backgroundView.profileGradientColor(at: y))
+                } else {
+                    tint = nil
+                }
+                view.updateAndLayout(item: item, bgColor: buttonColor, useGlass: useGlass, profileInk: profileInk, profileColumnWidth: actionItemWidth, profileTint: tint)
                 if item.subItems?.isEmpty == false, let menu = view.contextMenu {
                     let screen: AnalyticsScreen = rowItem.threadId != nil ? .peerInfoTopic : .peerInfo
                     view.contextMenu = {
@@ -2626,7 +3519,7 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
                         return menu()
                     }
                 }
-                view.setFrameSize(NSMakeSize(actionItemWidth, maxActionSize.height))
+                view.setFrameSize(NSMakeSize(actionItemWidth, rowHeight))
                 view.change(pos: NSMakePoint(x, 0), animated: false)
                 x += actionItemWidth + actionItemInset
             }
@@ -2650,8 +3543,6 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
             item.arguments.isAvatarExpanded = false
         }
         
-        spawnGiftsView.change(opacity: item.editing ? 0 : 1, animated: animated)
-        
         item.table?.addScroll(listener: listener)
         
         if let monoforum = peerViewMonoforumMainPeer(item.peerView), let peer = item.effectivePeer, item.threadPeer == nil {
@@ -2664,7 +3555,7 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
         updatePhoto(item, animated: animated)
         
         updateCollapsedPhotoVisibility()
-        photoContainer.setAccessibilityLabel(strings().voiceOverCommonPhotoOf(item.effectivePeer?.displayTitle ?? item.nameLayout.attributedString.string))
+        photoContainer.setAccessibilityLabel(strings().voiceOverCommonPhotoOf(item.effectivePeer?.displayTitle ?? TGUIKitAccessibility.spokenText(item.nameLayout.attributedString)))
 
         if !item.photos.isEmpty {
             
@@ -2738,7 +3629,7 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
         }
         
 
-        let uniqueContent = !item.editing && item.colorfulProfile ? item.peer?.emojiStatus.flatMap(UniqueGiftBackgroundContent.init(emojiStatus:)) : nil
+        let uniqueContent = !item.usesProfileLayout && !item.editing && item.colorfulProfile ? item.peer?.emojiStatus.flatMap(UniqueGiftBackgroundContent.init(emojiStatus:)) : nil
         if let uniqueContent {
             if self.uniqueBackground == nil {
                 let current = UniqueGiftBackgroundView(frame: backgroundView.frame)
@@ -2752,7 +3643,7 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
             self.uniqueBackgroundContent = nil
         }
 
-        if uniqueContent == nil, let emoji = item.peer?.profileBackgroundEmojiId, !item.editing, item.hasBackgroundGradient {
+        if uniqueContent == nil, !item.editing, let emoji = item.peer?.profileBackgroundEmojiId, item.hasBackgroundGradient {
             let current: PeerInfoSpawnEmojiView
             if let view = self.emojiSpawn {
                 current = view
@@ -2761,37 +3652,17 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
                 rect.origin.y = 0
                 current = PeerInfoSpawnEmojiView(frame: rect)
                 self.emojiSpawn = current
+                current.isEventLess = true
                 addSubview(current, positioned: .above, relativeTo: backgroundView)
             }
             
             current.darkensCover = item.patternDarkensCover
-            current.set(fileId: emoji, color: item.profileEmojiColor, context: item.context, animated: animated)
+            let host = profilePatternHost(for: item)
+            let animateGlyphs = animated && (host == nil || current.superview === host)
+            current.set(fileId: emoji, color: item.profileEmojiColor, context: item.context, animated: animateGlyphs)
         } else if let view = self.emojiSpawn {
             performSubviewRemoval(view, animated: animated)
             self.emojiSpawn = nil
-        }
-        
-        if let rating = item.rating, !item.editing {
-            let current: PeerRatingView
-            if let view = self.ratingView {
-                current = view
-            } else {
-                current = PeerRatingView(frame: .zero)
-                self.ratingView = current
-                statusContainer.addSubview(current)
-            }
-            current.set(data: rating, context: item.context, borderColor: NSColor(0xffffff), bgColor: NSColor(0xffffff), textColor: item.colorfulProfile ? item.backgroundGradient[0] : NSColor(0x000000), animated: animated)
-            
-            current.change(size: current.smallSize, animated: animated)
-            current.updateLayout(size: current.smallSize, transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
-            
-            current.setSingle(handler: { [weak item] _ in
-                item?.previewRatig()
-            }, for: .Click)
-            
-        } else if let view = self.ratingView {
-            performSubviewRemoval(view, animated: animated)
-            self.ratingView = nil
         }
         
         if let musicFile = item.musicFile, !item.editing {
@@ -2800,17 +3671,20 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
                 current = view
             } else {
                 let musicHeight = PeerInfoMusicView.height(colorful: item.colorfulProfile)
-                current = PeerInfoMusicView(frame: NSMakeRect(0, item.height - musicHeight, frame.width, musicHeight))
+                let initialFrame = item.usesProfileLayout ? .zero : NSMakeRect(0, item.height - musicHeight, frame.width, musicHeight)
+                current = PeerInfoMusicView(frame: initialFrame)
                 self.musicView = current
                 self.addSubview(current)
             }
             let colorfullText = PeerInfoHeadItem<Context>.textColor(item.peer, threadId: item.threadId, context: item.context)
             
-            let primaryColor = item.colorfulProfile ? colorfullText : theme.colors.accent
-            let secondaryColor = item.colorfulProfile ? colorfullText.withAlphaComponent(0.75) : theme.colors.grayText
-            let backgroundColor = item.colorfulProfile ? item.actionColor : .clear
-            
-            current.update(file: musicFile, primaryText: primaryColor, secondaryText: secondaryColor, backgroundColor: backgroundColor, colorfull: item.colorfulProfile, context: item.context)
+            let compact = item.usesProfileLayout
+            let overPhoto = item.isAvatarExpanded
+            let primaryColor = overPhoto ? NSColor.white : (compact || item.colorfulProfile ? colorfullText : theme.colors.accent)
+            let secondaryColor = overPhoto || item.colorfulProfile ? primaryColor.withAlphaComponent(0.75) : theme.colors.grayText
+            let musicY = item.profileHeaderStack.musicY + item.inset.top + PeerInfoMusicView.height(colorful: true) / 2
+            let fill = compact && item.colorfulProfile ? backgroundView.profileGradientColor(at: musicY).withAlphaComponent(0.55) : theme.colors.background
+            current.update(file: musicFile, primaryText: primaryColor, secondaryText: secondaryColor, backgroundColor: fill, colorfull: item.colorfulProfile, compact: compact, overPhoto: overPhoto)
                         
             current.control.setSingle(handler: { [weak item] _ in
                 item?.openProfileMusic()
@@ -2837,11 +3711,13 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
                     current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
                 }
             }
-            if item.isAvatarExpanded {
-                current.update(balance: walletBalance, textColor: .white, iconColor: .white, backgroundColor: NSColor.black.withAlphaComponent(0.3), colorfull: true, useGlass: System.liquidGlass)
-            } else {
-                current.update(balance: walletBalance, textColor: item.textColor, iconColor: item.colorfulProfile ? item.textColor : theme.colors.accent, backgroundColor: item.actionColor, colorfull: item.colorfulProfile, useGlass: System.liquidGlass && item.nameColor != nil && item.threadId == nil && !item.editing)
-            }
+            let overPhoto = item.isAvatarExpanded
+            let textColor = overPhoto ? NSColor.white : item.textColor
+            let iconColor = overPhoto || item.colorfulProfile ? textColor : theme.colors.accent
+            let balanceY = item.profileHeaderStack.balanceY + item.inset.top + PeerInfoBalanceView.height / 2
+            let fill = item.colorfulProfile ? backgroundView.profileGradientColor(at: balanceY).withAlphaComponent(0.55) : theme.colors.background
+            current.update(balance: walletBalance, textColor: textColor, iconColor: iconColor, backgroundColor: fill,
+                           colorfull: item.colorfulProfile || overPhoto, useGlass: item.usesProfileLayout, overPhoto: overPhoto)
 
             current.control.setSingle(handler: { [weak item, weak current] _ in
                 item?.openWalletBalance(morphSource: { [weak current] in current?.control })
@@ -2874,32 +3750,15 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
         
         updateExpandedPhoto(item, animated: animated)
 
-        nameView.change(size: item.nameSize, animated: animated)
-        nameView.update(item, animated: animated)
-        runGiftStatusIntroIfNeeded(item)
-        
-        nameView.change(opacity: item.editing ? 0 : 1, animated: animated)
-        statusContainer.change(opacity: item.editing ? 0 : 1, animated: animated)
-        
-        backgroundView.change(opacity: item.editing || !item.colorfulProfile || uniqueBackground != nil ? 0 : 1, animated: animated)
-
-        statusView.update(item.effectiveStatusLayout)
-        statusView.isSelectable = item.threadId == nil
-        statusView.scaleOnClick = item.threadId != nil
-        
-        
-        
-        statusView.removeAllHandlers()
-        if item.isTopic {
-            statusView.set(handler: { [weak item] _ in
-                if let item = item {
-                    item.openNavigationTopics()
-                }
-            }, for: .Click)
+        inlineIdentity.isHidden = item.canPinProfileIdentity && item.table?.superview is PeerInfoView<Context>
+        if !inlineIdentity.isHidden {
+            inlineIdentity.update(item, animated: animated)
+            inlineIdentity.change(opacity: item.editing ? 0 : 1, animated: animated)
         }
-        
-        
-        
+        runGiftStatusIntroIfNeeded(item)
+
+        backgroundView.change(opacity: !item.usesProfileLayout && !item.editing && item.colorfulProfile && uniqueBackground == nil ? 1 : 0, animated: animated)
+
         layoutActionItems(item.items, animated: animated)
         
         
@@ -2947,33 +3806,6 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
         }
         
 
-        if item.statusIsHidden {
-            let current: TextButton
-            if let view = self.showStatusView {
-                current = view
-            } else {
-                current = TextButton()
-                current.set(font: .medium(.small), for: .Normal)
-                current.scaleOnClick = true
-                statusContainer.addSubview(current)
-                self.showStatusView = current
-            }
-            current.set(color: item.accentColor, for: .Normal)
-            current.set(background: item.accentColor.withAlphaComponent(0.2), for: .Normal)
-            current.set(text: strings().peerStatusShow, for: .Normal)
-            current.sizeToFit(NSMakeSize(5, 5))
-            current.layer?.cornerRadius = current.frame.height * 0.5
-            current.removeAllHandlers()
-            current.set(handler: { [weak item] _ in
-                item?.showStatusUnlocker()
-            }, for: .Click)
-        } else if let view = showStatusView {
-            performSubviewRemoval(view, animated: animated)
-            self.showStatusView = nil
-        }
-        
-        
-        
         self.updateLayout(size: NSMakeSize(frame.width, item.height), transition: transition)
         
         updateListeners()
@@ -3011,7 +3843,7 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
         if visible, let item = self.item as? PeerInfoHeadItem<Context>, item.editing {
             return
         }
-        let views: [View?] = [expandedShadeView, nameView, statusContainer, actionsView, balanceView]
+        let views: [View?] = [inlineIdentity, musicView, actionsView, balanceView]
         for view in views.compactMap({ $0 }) where view.layer?.opacity != (visible ? 1 : 0) {
             view.change(opacity: visible ? 1 : 0, animated: animated)
         }
@@ -3113,8 +3945,4 @@ private final class PeerInfoHeadView<Context: AccountContextProtocol> : GeneralC
         SetOpenStoryDisposable(self.photoView.pushLoadingStatus(signal: signal))
     }
     
-    override func mouseDown(with event: NSEvent) {
-        super.mouseDown(with: event)
-        self.spawnGiftsView.mouseDown(with: event)
-    }
 }

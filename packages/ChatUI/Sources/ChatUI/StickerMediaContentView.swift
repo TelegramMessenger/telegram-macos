@@ -16,6 +16,7 @@ import Localization
 import ColorPalette
 import MessageUtils
 import FoundationUtils
+import AlertsUI
 
 
 public class StickerMediaContentView: ChatMediaContentView {
@@ -39,7 +40,7 @@ public class StickerMediaContentView: ChatMediaContentView {
             self.layer?.cornerRadius = frameRect.height / 2
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -70,7 +71,7 @@ public class StickerMediaContentView: ChatMediaContentView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -160,6 +161,12 @@ public class StickerMediaContentView: ChatMediaContentView {
     private var suggestOpenPremiumPack: Bool = false
     
     public override func executeInteraction(_ isControl: Bool) {
+        if let parent, LockdownContentPolicy.restricts(parent) {
+            if let context {
+                confirmLockdownMediaReveal(parent, for: context.window, scope: .extended)
+            }
+            return
+        }
         if let window = window as? Window, let context = self.context, let media = media as? TelegramMediaFile, let peerId = parent?.id.peerId {
             
             if suggestOpenPremiumPack, let reference = media.stickerReference {
@@ -228,7 +235,9 @@ public class StickerMediaContentView: ChatMediaContentView {
         let file = media as! TelegramMediaFile
         
         var contentClass: ChatMediaContentView.Type
-        if file.isAnimatedSticker || (!file.isChatStaticSticker && file.mimeType == "image/webp") || file.isWebm {
+        if let parent, LockdownContentPolicy.restricts(parent) {
+            contentClass = LockdownStickerPlaceholderView.self
+        } else if file.isAnimatedSticker || (!file.isChatStaticSticker && file.mimeType == "image/webp") || file.isWebm {
             contentClass = MediaAnimatedStickerView.self
         } else if file.isVideoSticker {
             contentClass = VideoStickerContentView.self

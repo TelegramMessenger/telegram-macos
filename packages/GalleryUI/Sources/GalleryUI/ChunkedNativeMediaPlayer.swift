@@ -33,7 +33,7 @@ public final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
         mediaPlayerView.preventsCapture = preventsCapture
         self.mediaPlayerView = mediaPlayerView
         self.mediaPlayer = ChunkMediaPlayerV2(
-            params: ChunkMediaPlayerV2.MediaDataReaderParams(useV2Reader: true),
+            params: ChunkMediaPlayerV2.MediaDataReaderParams(useV2Reader: true, appliesContentFilter: false),
             source: .directFetch(ChunkMediaPlayerV2.SourceDescription.ResourceDescription(
                 postbox: postbox,
                 size: reference.media.size ?? 0,
@@ -68,7 +68,7 @@ public final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
         fatalError("init(frame:) has not been implemented")
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

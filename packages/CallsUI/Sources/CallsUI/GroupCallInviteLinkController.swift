@@ -74,11 +74,11 @@ private final class HeaderItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return infoLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(infoLayout.attributedString)
     }
     
     public override func viewClass() -> AnyClass {
@@ -133,7 +133,7 @@ private final class HeaderItemView: GeneralRowView {
         return item.presentation.colors.background
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -225,7 +225,7 @@ private class OrView : View {
     
     public weak var item: ButtonsRowItem?
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -266,7 +266,7 @@ private final class ButtonsRowView: GeneralRowView {
         joinView.isSelectable = false
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -390,9 +390,11 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     }))
     
     entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: .init("link"), equatable: .init(state), comparable: nil, item: { initialSize, stableId in
-        return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: .singleItem, text: state.link, font: .normal(.text), centerViewAlignment: false, rightAction: .init(image: generate(arguments.presentation.colors.grayIcon), action: { view in
+        let linkText = String(decoding: (state.link).utf16.prefix(16_384), as: UTF16.self)
+        let linkLayout = TextViewLayout(NSAttributedString(string: linkText, attributes: [.font: NSFont.normal(.text), .foregroundColor: arguments.presentation.colors.text]), maximumNumberOfLines: 1, alwaysStaticItems: false)
+        return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: .singleItem, text: "", font: .normal(.text), centerViewAlignment: false, rightAction: .init(image: generate(arguments.presentation.colors.grayIcon), action: { view in
             
-            guard let event = NSApp.currentEvent else {
+            guard let event = Control.currentInteractionEvent else {
                 return
             }
             let menu = ContextMenu(presentation: AppMenu.Presentation.current(arguments.presentation.colors))
@@ -406,7 +408,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             
             AppMenu.show(menu: menu, event: event, for: view)
             
-        }, accessibilityLabel: strings().voiceOverCommonMore), singleLine: true, customTheme: .initialize(arguments.presentation, background: arguments.presentation.colors.listBackground))
+        }, accessibilityLabel: strings().voiceOverCommonMore), singleLine: true, customTheme: .initialize(arguments.presentation, background: arguments.presentation.colors.listBackground), textLayout: linkLayout)
     }))
     
     entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: .init("h1"), equatable: nil, comparable: nil, item: { initialSize, stableId in
@@ -468,7 +470,9 @@ public func GroupCallInviteLinkController(context: any AccountContextProtocol, s
         copyToClipboard(initialState.link)
         showModalText(for: window, text: strings().shareLinkCopied)
     }, shareLink: {
-        
+        if callActionBlockedByPasscodeLock(window) {
+            return
+        }
         let initialState = stateValue.with { $0 }
         
         showModal(with: GroupCallUIHooks.shared.makeShareLinkModal(context, initialState.link, presentation, []), for: window)

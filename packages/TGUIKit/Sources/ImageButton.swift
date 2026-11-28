@@ -78,6 +78,14 @@ open class ImageButton: Button {
         }
     }
 
+    public var glassForegroundColor: NSColor? {
+        didSet {
+            if glassForegroundColor != oldValue {
+                _applyEffectiveGlassTint(animated: false, duration: 0.25)
+            }
+        }
+    }
+
     private func _applyEffectiveGlassTint(animated: Bool, duration: TimeInterval) {
         let effective: NSColor? = _intendedGlassTint
         if animated {
@@ -87,7 +95,7 @@ open class ImageButton: Button {
         }
         let override: NSColor?
         if let effective {
-            override = effective.lightness > 0.8 ? NSColor.black : NSColor.white
+            override = glassForegroundColor ?? (effective.lightness > 0.8 ? .black : .white)
         } else {
             override = nil
         }

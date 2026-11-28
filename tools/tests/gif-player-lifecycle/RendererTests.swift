@@ -15,6 +15,7 @@ extension CGPath {
 }
 func assertOnMainThread() { precondition(Thread.isMainThread) }
 func link(path: String?, ext: String) -> String? { path }
+func mediaBoxAsset(path: String, pathExtension: String) -> AVURLAsset { AVURLAsset(url: URL(fileURLWithPath: path)) }
 var rejectTimebaseCreation = false
 func createTimebase() -> Unmanaged<CMTimebase>? {
     if rejectTimebaseCreation { return nil }
@@ -25,8 +26,26 @@ func createTimebase() -> Unmanaged<CMTimebase>? {
 class ControlledAssetReader: AVAssetReader {
     static var rejectStart = false
     var failed = false
+    private let cancellation = NSCondition()
+    private var cancellationFinished = false
     override var status: AVAssetReader.Status { failed ? .failed : super.status }
     override func startReading() -> Bool { Self.rejectStart ? false : super.startReading() }
+    override func cancelReading() {
+        super.cancelReading()
+        cancellation.lock()
+        cancellationFinished = true
+        cancellation.broadcast()
+        cancellation.unlock()
+    }
+    func waitForCancellation() -> Bool {
+        cancellation.lock()
+        defer { cancellation.unlock() }
+        let deadline = Date().addingTimeInterval(5)
+        while !cancellationFinished {
+            if !cancellation.wait(until: deadline) { return false }
+        }
+        return true
+    }
 }
 class ControlledSampleBufferDisplayLayer: AVSampleBufferDisplayLayer {
     var callback: (() -> Void)?
@@ -57,6 +76,7 @@ __SOURCE__
 final class RendererTests: XCTestCase {
     static var directory: URL!
     static var video: URL!
+    static var unavailableReason: String?
     var timers: [CFRunLoopTimer] = []
     var readers: [AVAssetReader] = []
     var layers: [ControlledSampleBufferDisplayLayer] = []
@@ -66,38 +86,30 @@ final class RendererTests: XCTestCase {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try! FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         video = directory.appendingPathComponent("sample.mp4")
-        let writer = try! AVAssetWriter(outputURL: video, fileType: .mp4)
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 32, AVVideoHeightKey: 32])
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32ARGB, kCVPixelBufferWidthKey as String: 32, kCVPixelBufferHeightKey as String: 32])
-        writer.add(input)
-        precondition(writer.startWriting())
-        writer.startSession(atSourceTime: .zero)
-        for index in 0..<15 {
-            let deadline = Date().addingTimeInterval(5)
-            while !input.isReadyForMoreMediaData && Date() < deadline { Thread.sleep(forTimeInterval: 0.001) }
-            precondition(input.isReadyForMoreMediaData)
-            var pixel: CVPixelBuffer?
-            CVPixelBufferCreate(kCFAllocatorDefault, 32, 32, kCVPixelFormatType_32ARGB, nil, &pixel)
-            CVPixelBufferLockBaseAddress(pixel!, [])
-            memset(CVPixelBufferGetBaseAddress(pixel!), Int32(index), CVPixelBufferGetDataSize(pixel!))
-            CVPixelBufferUnlockBaseAddress(pixel!, [])
-            precondition(adaptor.append(pixel!, withPresentationTime: CMTime(value: Int64(index), timescale: 30)))
+        try! FileManager.default.copyItem(at: URL(fileURLWithPath: __VIDEO_FIXTURE__), to: video)
+        let asset = AVURLAsset(url: video)
+        guard let track = asset.tracks(withMediaType: .video).first, let reader = try? AVAssetReader(asset: asset) else {
+            unavailableReason = "AVFoundation cannot open the video fixture"
+            return
         }
-        input.markAsFinished()
-        let done = DispatchSemaphore(value: 0)
-        writer.finishWriting { done.signal() }
-        precondition(done.wait(timeout: .now() + 10) == .success)
-        precondition(writer.status == .completed)
+        reader.add(AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]))
+        if !reader.startReading() {
+            unavailableReason = "AVFoundation decoder unavailable: \(String(describing: reader.error))"
+        }
+        reader.cancelReading()
     }
     override class func tearDown() {
         try? FileManager.default.removeItem(at: directory)
         super.tearDown()
     }
+    override func setUpWithError() throws {
+        if let reason = Self.unavailableReason { throw XCTSkip(reason) }
+    }
     override func tearDown() {
         sampleBufferQueue.sync {}
         layers.forEach { $0.stopRequestingMediaData(); $0.controlTimebase = nil }
         timers.forEach { CFRunLoopTimerInvalidate($0) }
-        readers.forEach { $0.cancelReading() }
+        readers.forEach { XCTAssertTrue(($0 as? ControlledAssetReader)?.waitForCancellation() == true, "Player cancellation did not finish") }
         layers.removeAll(); readers.removeAll(); timers.removeAll()
         ControlledAssetReader.rejectStart = false
         rejectTimebaseCreation = false

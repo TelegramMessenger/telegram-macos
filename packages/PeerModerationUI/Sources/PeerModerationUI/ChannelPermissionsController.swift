@@ -344,9 +344,11 @@ private func entries(state: State, arguments: Arguments) -> [InputDataEntry] {
                                             TelegramThemeHooks.shared.image(.iconBoostIndicatorMultiple).precomposed(theme.colors.grayText, flipVertical: true),
                                             TelegramThemeHooks.shared.image(.iconBoostIndicatorMultiple).precomposed(theme.colors.grayText, flipVertical: true),
                                             TelegramThemeHooks.shared.image(.iconBoostIndicatorMultiple).precomposed(theme.colors.grayText, flipVertical: true)]
-                    return SelectSizeRowItem(initialSize, stableId: stableId, current: boost, sizes: list, hasMarkers: false, titles: titles, titlesImages: images, viewType: .lastItem, selectAction: { index in
+                    let item = SelectSizeRowItem(initialSize, stableId: stableId, current: boost, sizes: list, hasMarkers: false, titles: titles, titlesImages: images, viewType: .lastItem, selectAction: { index in
                        arguments.updateBoostNeed(list[index])
                     })
+                    item.accessibilityName = strings().voiceOverPermissionsBoostsRequired
+                    return item
                 }))
                 infoText = strings().channelPermissionRestrictBoostersActive
             } else {

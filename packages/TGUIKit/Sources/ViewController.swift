@@ -4,50 +4,107 @@ import AppKit
 import ColorPalette
 
 public final class BackgroundGradientView : View {
+    private static let interpolationStops: Int = 9
+
     public var values:(top: NSColor?, bottom: NSColor?, rotation: Int32?)? {
         didSet {
-            needsDisplay = true
+            updateColors()
+            updatePoints()
         }
     }
-    
+
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         noWayToRemoveFromSuperview = true
     }
-    
-    required public init?(coder: NSCoder) {
+
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
+
+    override public func makeBackingLayer() -> CALayer {
+        return CAGradientLayer()
+    }
+
     override public var isFlipped: Bool {
         return false
     }
-    
+
     override public func layout() {
         super.layout()
-        let values = self.values
-        self.values = values
+        updatePoints()
     }
-    
-    override public func draw(_ layer: CALayer, in ctx: CGContext) {
-        super.draw(layer, in: ctx)
-        if let values = self.values {
-            
-            let colors = Array([values.top, values.bottom].compactMap { $0?.cgColor }.reversed())
-            
-            guard !colors.isEmpty else {
-                return
-            }
-            
-            let gradient = CGGradient.evenlySpaced(colors)!
-            
-            ctx.saveGState()
-            ctx.translateBy(x: frame.width / 2.0, y: frame.height / 2.0)
-            ctx.rotate(by: CGFloat(values.rotation ?? 0) * CGFloat.pi / -180.0)
-            ctx.translateBy(x: -frame.width / 2.0, y: -frame.height / 2.0)
-            ctx.drawLinearGradient(gradient, start: CGPoint(x: 0.0, y: 0.0), end: CGPoint(x: 0.0, y: frame.height), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-            ctx.restoreGState()
+
+    private var gradientLayer: CAGradientLayer? {
+        return self.layer as? CAGradientLayer
+    }
+
+    private func updateColors() {
+        guard let gradientLayer = self.gradientLayer else {
+            return
         }
-        
+        let colors = [values?.bottom, values?.top].compactMap { $0?.cgColor }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer {
+            CATransaction.commit()
+        }
+        guard let first = colors.first, let last = colors.last else {
+            gradientLayer.colors = nil
+            gradientLayer.locations = nil
+            return
+        }
+        let space = CGColorSpaceCreateDeviceRGB()
+        guard let from = first.converted(to: space, intent: .defaultIntent, options: nil)?.components, from.count == 4,
+              let to = last.converted(to: space, intent: .defaultIntent, options: nil)?.components, to.count == 4 else {
+            gradientLayer.colors = [first, last]
+            gradientLayer.locations = nil
+            return
+        }
+        let count = BackgroundGradientView.interpolationStops
+        var stops: [CGColor] = []
+        var locations: [NSNumber] = []
+        for index in 0 ..< count {
+            let fraction = CGFloat(index) / CGFloat(count - 1)
+            var components = (0 ..< 4).map { from[$0] + (to[$0] - from[$0]) * fraction }
+            if let color = CGColor(colorSpace: space, components: &components) {
+                stops.append(color)
+                locations.append(NSNumber(value: Double(fraction)))
+            }
+        }
+        if stops.count == count {
+            gradientLayer.colors = stops
+            gradientLayer.locations = locations
+        } else {
+            gradientLayer.colors = [first, last]
+            gradientLayer.locations = nil
+        }
+    }
+
+    private func updatePoints() {
+        guard let gradientLayer = self.gradientLayer else {
+            return
+        }
+        let size = self.bounds.size
+        guard size.width > 0, size.height > 0 else {
+            return
+        }
+        let angle = CGFloat(values?.rotation ?? 0) * CGFloat.pi / 180.0
+        let x = size.width * sin(angle) / size.height
+        let y = cos(angle)
+        let length = x * x + y * y
+        let dx = x / length / 2.0
+        let dy = y / length / 2.0
+        let start = CGPoint(x: 0.5 - dx, y: 0.5 - dy)
+        let end = CGPoint(x: 0.5 + dx, y: 0.5 + dy)
+        if gradientLayer.startPoint == start, gradientLayer.endPoint == end {
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        gradientLayer.startPoint = start
+        gradientLayer.endPoint = end
+        CATransaction.commit()
     }
 }
 
@@ -288,7 +345,7 @@ open class BackgroundView: View {
         return true
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -836,6 +893,10 @@ open class ViewController : NSObject {
         self.navigationHeaderOverflow = overflow
     }
 
+    open var extendsBehindNavigationHeaders: Bool { false }
+    open var navigationBackdrop: NSView? { nil }
+    open var prefersImmediateStackReplacement: Bool { false }
+
     open var absorbsNavigationHeaderOverflow: Bool {
         return false
     }
@@ -846,6 +907,11 @@ open class ViewController : NSObject {
     
     open var defaultBarTitle:String {
         return localizedString(self.className)
+    }
+
+    open var agentScreen: AgentScreen {
+        let title = defaultBarTitle
+        return AgentScreen(kind: AgentScreen.kind(of: self), title: title == localizedString(className) ? nil : title, visibleText: isLoaded() ? AgentScreen.visibleTexts(in: view) : [])
     }
     open var defaultBarStatus:String? {
         return nil
@@ -1033,7 +1099,7 @@ open class ViewController : NSObject {
     }
     
     open func backKeyAction() -> KeyHandlerResult {
-        if let event = NSApp.currentEvent, event.modifierFlags.contains(.shift), let textView = window?.firstResponder as? TextView, let layout = textView.textLayout, layout.selectedRange.range.max != 0 {
+        if let event = Control.currentInteractionEvent, event.modifierFlags.contains(.shift), let textView = window?.firstResponder as? TextView, let layout = textView.textLayout, layout.selectedRange.range.max != 0 {
             layout.selectPrevChar()
             textView.needsDisplay = true
             return .invoked
@@ -1042,7 +1108,7 @@ open class ViewController : NSObject {
     }
     
     open func nextKeyAction() -> KeyHandlerResult {
-        if let event = NSApp.currentEvent, event.modifierFlags.contains(.shift), let textView = window?.firstResponder as? TextView, let layout = textView.textLayout, layout.selectedRange.range.max != 0 {
+        if let event = Control.currentInteractionEvent, event.modifierFlags.contains(.shift), let textView = window?.firstResponder as? TextView, let layout = textView.textLayout, layout.selectedRange.range.max != 0 {
             layout.selectNextChar()
             textView.needsDisplay = true
             return .invoked
@@ -1216,7 +1282,9 @@ public struct ModalHeaderData {
     public let isCloseButton: Bool
     public let attributedTitle: NSAttributedString?
     public let titleLinkHandler: ((Any) -> Void)?
-    public init(title: String? = nil, subtitle: String? = nil, image: CGImage? = nil, handler: (()->Void)? = nil, contextMenu:(()->[ContextMenuItem])? = nil, isCloseButton: Bool = true, attributedTitle: NSAttributedString? = nil, titleLinkHandler: ((Any) -> Void)? = nil) {
+    public let accessibilityLabel: String?
+    public init(title: String? = nil, subtitle: String? = nil, image: CGImage? = nil, handler: (()->Void)? = nil, contextMenu:(()->[ContextMenuItem])? = nil, isCloseButton: Bool = true, attributedTitle: NSAttributedString? = nil, titleLinkHandler: ((Any) -> Void)? = nil, accessibilityLabel: String? = nil) {
+        self.accessibilityLabel = accessibilityLabel
         self.title = title
         self.image = image
         self.subtitle = subtitle
@@ -1363,6 +1431,10 @@ open class ModalViewController : ViewController, ModalControllerHelper {
     open func close(animationType: ModalAnimationCloseBehaviour = .common) {
         modal?.close(animationType: animationType)
     }
+
+    open func modalBackgroundClick() {
+        if closable { close() }
+    }
     
     open var handleEvents:Bool {
         return true
@@ -1398,6 +1470,10 @@ open class ModalController : ModalViewController {
         self.controller = controller
         super.init(frame: controller._frameRect)
         bar = .init(height: 0)
+    }
+
+    open override var agentScreen: AgentScreen {
+        return controller.agentScreen
     }
 
     open override var handleEvents: Bool {

@@ -77,9 +77,6 @@ private final class LineLayer : SimpleLayer {
         if value == nil {
             self.disposable = signal.start(next: { [weak self] image in
                 self?.content.contents = image
-                if let image = image {
-                    cacheEmoji(image, emoji: emoji.string, scale: System.backingScale)
-                }
             })
         }
     }
@@ -93,7 +90,7 @@ private final class LineLayer : SimpleLayer {
     let emoji: NSAttributedString
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -182,14 +179,14 @@ public class EBlockRowView: TableRowView {
     
     func emoji(at point: NSPoint) -> NSAttributedString? {
         let point = content.convert(point, from: self)
-        guard content.bounds.contains(point), let item = item as? EBlockItem, let key = lines.first(where: { $0.value.frame.contains(point) })?.key else {
+        guard content.bounds.contains(point), let item = item as? EBlockItem, let index = EBlockRowView.geometry(item).index(at: point) else {
             return nil
         }
-        let symbols = item.lineAttr.flatMap { $0 }
-        guard symbols.indices.contains(key.index) else {
-            return nil
-        }
-        return symbols[key.index]
+        return item.symbols[index]
+    }
+
+    static func geometry(_ item: EBlockItem) -> EmojiBlockGeometry {
+        return EmojiBlockGeometry(perLine: item.lineAttr.first?.count ?? 1, count: item.symbols.count)
     }
     
     private var itemUnderMouse: (LineLayer, NSAttributedString)? {
@@ -243,7 +240,7 @@ public class EBlockRowView: TableRowView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -274,39 +271,24 @@ public class EBlockRowView: TableRowView {
     }
     
     public func updateLines(item: EBlockItem, animated: Bool) {
-        
-        var validIds: [LineLayer.Key] = []
-        var point: NSPoint = NSMakePoint(10, 0)
-        var index: Int = 0
-        for line in item.lineAttr {
-            for symbol in line {
-                let id = LineLayer.Key(value: symbol.string.hashValue, index: index)
-                let view: LineLayer
-                if let current = self.lines[id] {
-                    view = current
-                } else {
-                    view = LineLayer(emoji: symbol)
-                    self.lines[id] = view
-                    self.content.layer?.addSublayer(view)
-                    
-                    if animated {
-                       // view.animateScale(from: 0.1, to: 1, duration: 0.3, timingFunction: .spring)
-                       // view.animateAlpha(from: 0, to: 1, duration: 0.2)
-                    }
-                }
-                let size = NSMakeSize(xAdd, yAdd)
-                view.frame = CGRect(origin: point, size: size)
-                view.setSelection(order: item.selectedOrders[emojiSelectionKey(symbol.string)], color: item.selectionColor ?? theme.colors.text, accent: theme.colors.accent, animated: animated)
-                point.x += xAdd
-                
-                validIds.append(id)
-                index += 1
+        self.virtualLayers = EntertainmentVirtualRowLayers.isEnabled
+        self.updateClipFrameObserver()
+        let count = item.symbols.count
+        let computed = self.layerPlan(for: item)
+        let plan = computed ?? (self.virtualLayers ? .empty : .full(count: count))
+        let geometry = EBlockRowView.geometry(item)
+
+        var validIds = Set<LineLayer.Key>()
+        for (index, symbol) in item.symbols.enumerated() {
+            let id = LineLayer.Key(value: symbol.string.hashValue, index: index)
+            let materialize = plan.create.contains(index) || (plan.keep.contains(index) && self.lines[id] != nil)
+            guard materialize else {
+                continue
             }
-            point.y += yAdd
-            point.x = 10
+            self.applyCell(id: id, symbol: symbol, frame: geometry.frame(index), item: item, animated: animated)
+            validIds.insert(id)
         }
-        
-        
+
         var removeKeys: [LineLayer.Key] = []
         for (key, itemLayer) in self.lines {
             if !validIds.contains(key) {
@@ -317,7 +299,145 @@ public class EBlockRowView: TableRowView {
         for key in removeKeys {
             self.lines.removeValue(forKey: key)
         }
+        if self.virtualLayers, computed != nil {
+            self.layerWindow.didApply(plan)
+        } else {
+            self.layerWindow.reset()
+        }
     }
-    
-    
+
+    private func applyCell(id: LineLayer.Key, symbol: NSAttributedString, frame: CGRect, item: EBlockItem, animated: Bool) {
+        let view: LineLayer
+        if let current = self.lines[id] {
+            view = current
+        } else {
+            view = LineLayer(emoji: symbol)
+            self.lines[id] = view
+            self.content.layer?.addSublayer(view)
+        }
+        view.frame = frame
+        view.setSelection(order: item.selectedOrders[emojiSelectionKey(symbol.string)], color: item.selectionColor ?? theme.colors.text, accent: theme.colors.accent, animated: animated)
+    }
+
+    private var virtualLayers: Bool = false
+    private var layerWindow = PanelLayerWindowState()
+    private let clipFrameObserver = PanelClipFrameObserver()
+
+    private func layerPlan(for item: EBlockItem) -> PanelLayerWindowPlan? {
+        guard self.virtualLayers else {
+            return .full(count: item.symbols.count)
+        }
+        guard self.window != nil else {
+            return nil
+        }
+        guard let scrollView = self.enclosingScrollView else {
+            return .full(count: item.symbols.count)
+        }
+        let clipView = scrollView.contentView
+        let bounds = clipView.bounds
+        let clipRect = self.content.convert(bounds, from: clipView)
+        let presented = scrollView.documentView.map { self.content.convert($0.visibleRect, from: $0) }
+        let direction = self.layerWindow.observe(offset: bounds.minY, threshold: bounds.height * 0.1)
+        return EntertainmentVirtualRowLayers.policy.plan(grid: EBlockRowView.geometry(item).grid, viewport: PanelLayerViewport(clip: clipRect, presented: presented), direction: direction)
+    }
+
+    private func updateClipFrameObserver() {
+        if self.virtualLayers, self.window != nil {
+            self.clipFrameObserver.update(self.enclosingScrollView?.contentView, handler: { [weak self] in
+                self?.updateAnimatableContent()
+            })
+        } else {
+            self.clipFrameObserver.remove()
+        }
+    }
+
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        self.updateClipFrameObserver()
+    }
+
+    public override func updateAnimatableContent() {
+        guard self.virtualLayers, let item = self.item as? EBlockItem, let plan = self.layerPlan(for: item) else {
+            return
+        }
+        switch self.layerWindow.decide(plan) {
+        case .none:
+            break
+        case .applyNow:
+            self.applyLayerWindow(plan, item: item)
+        case .schedule:
+            DispatchQueue.main.async { [weak self] in
+                self?.flushLayerWindow()
+            }
+        }
+    }
+
+    private func flushLayerWindow() {
+        self.layerWindow.didFlush()
+        guard self.virtualLayers, let item = self.item as? EBlockItem, let plan = self.layerPlan(for: item), self.layerWindow.needsApply(plan) else {
+            return
+        }
+        self.applyLayerWindow(plan, item: item)
+    }
+
+    private func applyLayerWindow(_ plan: PanelLayerWindowPlan, item: EBlockItem) {
+        var removeKeys: [LineLayer.Key] = []
+        for (key, itemLayer) in self.lines where !plan.keep.contains(key.index) {
+            removeKeys.append(key)
+            itemLayer.removeFromSuperlayer()
+        }
+        for key in removeKeys {
+            self.lines.removeValue(forKey: key)
+        }
+        let symbols = item.symbols
+        let geometry = EBlockRowView.geometry(item)
+        for index in plan.create where index < symbols.count {
+            let symbol = symbols[index]
+            let id = LineLayer.Key(value: symbol.string.hashValue, index: index)
+            if self.lines[id] == nil {
+                self.applyCell(id: id, symbol: symbol, frame: geometry.frame(index), item: item, animated: false)
+            }
+        }
+        self.layerWindow.didApply(plan)
+    }
 }
+
+extension EBlockRowView: EmojiesPurgeableRowView {
+    func purgeContent() {
+        for (_, line) in self.lines {
+            line.removeFromSuperlayer()
+        }
+        self.lines.removeAll()
+        self.layerWindow.reset()
+    }
+}
+
+#if DEBUG
+extension EBlockRowView: PanelLayerWindowLabRow {
+    var labLiveLayers: Int {
+        return self.lines.count
+    }
+    var labCellCount: Int {
+        return (self.item as? EBlockItem)?.symbols.count ?? 0
+    }
+    func labVisibleCoverage() -> (cells: Int, missing: Int) {
+        guard let item = self.item as? EBlockItem, self.window != nil, let clipView = self.enclosingScrollView?.contentView else {
+            return (0, 0)
+        }
+        let visibleRect = self.content.bounds.intersection(self.content.convert(clipView.bounds, from: clipView))
+        guard !visibleRect.isEmpty else {
+            return (0, 0)
+        }
+        let geometry = EBlockRowView.geometry(item)
+        var cells = 0
+        var missing = 0
+        for (index, symbol) in item.symbols.enumerated() where geometry.frame(index).intersects(visibleRect) {
+            cells += 1
+            if self.lines[LineLayer.Key(value: symbol.string.hashValue, index: index)]?.superlayer == nil {
+                missing += 1
+            }
+        }
+        return (cells, missing)
+    }
+}
+#endif

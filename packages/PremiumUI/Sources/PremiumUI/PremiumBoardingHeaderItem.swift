@@ -52,6 +52,7 @@ public final class PremiumBoardingHeaderItem : GeneralRowItem {
         self.presentation = presentation
         self.sceneType = sceneType
         
+        let markdownValues = MarkdownTemplateValues()
         let title: NSAttributedString
         var info = NSMutableAttributedString()
         
@@ -82,11 +83,11 @@ public final class PremiumBoardingHeaderItem : GeneralRowItem {
                 if case let .gift(from, _, days, _, _) = source {
                     let text: String
                     if from == context.peerId {
-                        text = strings().premiumBoardingPeerGiftYouTitleUpdated(peer.displayTitle, "\(timeIntervalString(Int(days) * 60 * 60 * 24))")
+                        text = strings().premiumBoardingPeerGiftYouTitleUpdated(markdownValues.insert(peer.displayTitle), "\(timeIntervalString(Int(days) * 60 * 60 * 24))")
                     } else {
-                        text = strings().premiumBoardingPeerGiftTitleUpdated(peer.displayTitle, "\(timeIntervalString(Int(days) * 60 * 60 * 24))")
+                        text = strings().premiumBoardingPeerGiftTitleUpdated(markdownValues.insert(peer.displayTitle), "\(timeIntervalString(Int(days) * 60 * 60 * 24))")
                     }
-                    title = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.header), textColor: presentation.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: presentation.colors.text), link: MarkdownAttributeSet(font: .medium(.header), textColor: presentation.colors.peerAvatarVioletBottom), linkAttribute: { contents in
+                    title = markdownValues.render(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.header), textColor: presentation.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: presentation.colors.text), link: MarkdownAttributeSet(font: .medium(.header), textColor: presentation.colors.peerAvatarVioletBottom), linkAttribute: { contents in
                         return (NSAttributedString.Key.link.rawValue, contents)
                     }))
                 } else if let status = emojiStatus {
@@ -95,7 +96,7 @@ public final class PremiumBoardingHeaderItem : GeneralRowItem {
                         let packName: String = info.title
                         let packFile: TelegramMediaFile = status.items.first?.file._parse() ?? status.file
                         
-                        let attr = parseMarkdownIntoAttributedString(strings().premiumBoardingPeerStatusCustomTitle(peer.displayTitle, packName), attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.header), textColor: presentation.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: presentation.colors.text), link: MarkdownAttributeSet(font: .medium(.header), textColor: presentation.colors.peerAvatarVioletBottom), linkAttribute: { contents in
+                        let attr = markdownValues.render(strings().premiumBoardingPeerStatusCustomTitle(markdownValues.insert(peer.displayTitle), markdownValues.insert(packName)), attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.header), textColor: presentation.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: presentation.colors.text), link: MarkdownAttributeSet(font: .medium(.header), textColor: presentation.colors.peerAvatarVioletBottom), linkAttribute: { contents in
                             return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink("", { _ in
                                 PremiumHooks.shared.showStickerPackPreviewObserved(context, info.shortName, analyticsContext: analyticsContext)
                             }))
@@ -111,7 +112,7 @@ public final class PremiumBoardingHeaderItem : GeneralRowItem {
                         title = .initialize(string: strings().premiumBoardingPeerStatusDefaultTitle(peer.displayTitle), color: presentation.colors.text, font: .medium(.header))
                     }
                 } else {
-                    title = parseMarkdownIntoAttributedString(strings().premiumBoardingPeerTitle(peer.displayTitle), attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.header), textColor: presentation.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: presentation.colors.text), link: MarkdownAttributeSet(font: .medium(.header), textColor: presentation.colors.peerAvatarVioletBottom), linkAttribute: { contents in
+                    title = markdownValues.render(strings().premiumBoardingPeerTitle(markdownValues.insert(peer.displayTitle)), attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.header), textColor: presentation.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: presentation.colors.text), link: MarkdownAttributeSet(font: .medium(.header), textColor: presentation.colors.peerAvatarVioletBottom), linkAttribute: { contents in
                         return (NSAttributedString.Key.link.rawValue, contents)
                     }))
                 }
@@ -183,11 +184,11 @@ public final class PremiumBoardingHeaderItem : GeneralRowItem {
     
     
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return infoLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(infoLayout.attributedString)
     }
 
     public override func viewClass() -> AnyClass {
@@ -238,7 +239,7 @@ private final class PremiumBoardingHeaderView : TableRowView {
     }
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

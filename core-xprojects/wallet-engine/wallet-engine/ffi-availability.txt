@@ -15,6 +15,7 @@ fileprivate struct FfiConverterOptionBool: FfiConverterRustBuffer {
 fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
 fileprivate struct FfiConverterOptionInt32: FfiConverterRustBuffer {
 fileprivate struct FfiConverterOptionInt64: FfiConverterRustBuffer {
+fileprivate struct FfiConverterOptionSequenceTypeSendMessage: FfiConverterRustBuffer {
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 fileprivate struct FfiConverterOptionTypeAccountSnapshot: FfiConverterRustBuffer {
 fileprivate struct FfiConverterOptionTypeActivityCursor: FfiConverterRustBuffer {
@@ -46,6 +47,7 @@ fileprivate struct FfiConverterSequenceTypeSendEmulationTransaction: FfiConverte
 fileprivate struct FfiConverterSequenceTypeSendMessage: FfiConverterRustBuffer {
 fileprivate struct FfiConverterSequenceTypeTonAddressString: FfiConverterRustBuffer {
 fileprivate struct FfiConverterSequenceTypeTonConnectIncomingRequest: FfiConverterRustBuffer {
+fileprivate struct FfiConverterSequenceTypeTonConnectSignDataCellField: FfiConverterRustBuffer {
 fileprivate struct FfiConverterString: FfiConverter {
 fileprivate struct UniffiCallbackInterfaceWalletHttpHost {
 fileprivate struct UniffiCallbackInterfaceWalletPlatformHost {
@@ -335,6 +337,12 @@ public func FfiConverterTypeTonConnectSessionPhase_lift(_ buf: RustBuffer) throw
 public func FfiConverterTypeTonConnectSessionPhase_lower(_ value: TonConnectSessionPhase) -> RustBuffer {
 public func FfiConverterTypeTonConnectSession_lift(_ handle: UInt64) throws -> TonConnectSession {
 public func FfiConverterTypeTonConnectSession_lower(_ value: TonConnectSession) -> UInt64 {
+public func FfiConverterTypeTonConnectSignDataCellDecoding_lift(_ buf: RustBuffer) throws -> TonConnectSignDataCellDecoding {
+public func FfiConverterTypeTonConnectSignDataCellDecoding_lower(_ value: TonConnectSignDataCellDecoding) -> RustBuffer {
+public func FfiConverterTypeTonConnectSignDataCellFailure_lift(_ buf: RustBuffer) throws -> TonConnectSignDataCellFailure {
+public func FfiConverterTypeTonConnectSignDataCellFailure_lower(_ value: TonConnectSignDataCellFailure) -> RustBuffer {
+public func FfiConverterTypeTonConnectSignDataCellField_lift(_ buf: RustBuffer) throws -> TonConnectSignDataCellField {
+public func FfiConverterTypeTonConnectSignDataCellField_lower(_ value: TonConnectSignDataCellField) -> RustBuffer {
 public func FfiConverterTypeTonConnectSignDataPayload_lift(_ buf: RustBuffer) throws -> TonConnectSignDataPayload {
 public func FfiConverterTypeTonConnectSignDataPayload_lower(_ value: TonConnectSignDataPayload) -> RustBuffer {
 public func FfiConverterTypeTonConnectSignDataRequest_lift(_ buf: RustBuffer) throws -> TonConnectSignDataRequest {
@@ -375,7 +383,9 @@ public func FfiConverterTypeWalletStatuslessHost_lift(_ handle: UInt64) throws -
 public func FfiConverterTypeWalletStatuslessHost_lower(_ value: WalletStatuslessHost) -> UInt64 {
 public func FfiConverterTypeWalletUpdate_lift(_ buf: RustBuffer) throws -> WalletUpdate {
 public func FfiConverterTypeWalletUpdate_lower(_ value: WalletUpdate) -> RustBuffer {
+public func buildContractStateInit(code: Data, data: Data) -> Boc?  {
 public func convertTonAddress(value: String, format: TonAddressFormat)throws  -> String  {
+public func decodeTonConnectSignDataCell(schema: String, cell: Data, testnet: Bool) -> TonConnectSignDataCellDecoding  {
 public func detectMnemonicSchemes(words: [String]) -> [MnemonicScheme]  {
 public func isValidTonAddress(value: String) -> Bool  {
 public func mnemonicWordlist() -> [String]  {
@@ -495,6 +505,9 @@ public struct FfiConverterTypeTonConnectSession: FfiConverter {
 public struct FfiConverterTypeTonConnectSessionConfig: FfiConverterRustBuffer {
 public struct FfiConverterTypeTonConnectSessionError: FfiConverterRustBuffer {
 public struct FfiConverterTypeTonConnectSessionPhase: FfiConverterRustBuffer {
+public struct FfiConverterTypeTonConnectSignDataCellDecoding: FfiConverterRustBuffer {
+public struct FfiConverterTypeTonConnectSignDataCellFailure: FfiConverterRustBuffer {
+public struct FfiConverterTypeTonConnectSignDataCellField: FfiConverterRustBuffer {
 public struct FfiConverterTypeTonConnectSignDataPayload: FfiConverterRustBuffer {
 public struct FfiConverterTypeTonConnectSignDataRequest: FfiConverterRustBuffer {
 public struct FfiConverterTypeTonConnectSignDataSignRequest: FfiConverterRustBuffer {
