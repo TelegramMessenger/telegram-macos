@@ -302,6 +302,38 @@ private enum FocusIntentTests {
         precondition(matchingChats.map(\.id) == ["1:42", "2:42"])
     }
 
+    private static func testChatSearchPreservesOrderAndFirstDuplicate() async throws {
+        let catalog = FocusFilterCatalog(
+            accounts: [.init(id: 2, title: "Équipe", telegramUserId: 7102),
+                       .init(id: 1, title: "Personal"),
+                       .init(id: 2, title: "Discarded account")],
+            chats: [
+                .init(id: .init(accountId: 2, peerId: 9), title: "Café", telegramChatId: -4209),
+                .init(id: .init(accountId: 1, peerId: 1), title: "Café", telegramChatId: 4201),
+                .init(id: .init(accountId: 2, peerId: 9), title: "Discarded chat", telegramChatId: 314),
+                .init(id: .init(accountId: 2, peerId: 3), title: "Новости"),
+                .init(id: .init(accountId: 7, peerId: 8), title: "Orphan")
+            ]
+        )
+        let query = FocusChatQuery(catalogProvider: { catalog })
+        let all = try await query.suggestedEntities()
+        precondition(all.map(\.id) == ["2:9", "1:1", "2:3", "7:8"])
+        for (search, expected) in [
+            ("  CaFe  ", ["2:9", "1:1"]), ("420", ["2:9", "1:1"]),
+            ("equipe", ["2:9", "2:3"]), ("7102", ["2:9", "2:3"]), ("ново", ["2:3"]),
+            (String(localized: "Unavailable account"), ["7:8"]),
+            ("Discarded", []), ("314", []), ("   ", all.map(\.id))
+        ] {
+            let matches = try await query.entities(matching: search)
+            precondition(matches.map(\.id) == expected, "Unexpected ordered results for \(search)")
+            for chat in matches {
+                let suggested = all.first { $0.id == chat.id }!
+                precondition(chat.title == suggested.title && chat.accountTitle == suggested.accountTitle
+                             && chat.telegramChatId == suggested.telegramChatId)
+            }
+        }
+    }
+
     private static func testEmptySearchAndLargeCatalog() async throws {
         let catalog = FocusFilterCatalog(
             accounts: [.init(id: 1, title: "Account", telegramUserId: 101)],
@@ -484,6 +516,7 @@ private enum FocusIntentTests {
         try await testTelegramChatIdentifiers()
         try await testTelegramAccountIdentifiers()
         try await testLegacyAccountIdentifiers()
+        try await testChatSearchPreservesOrderAndFirstDuplicate()
         try await testEmptySearchAndLargeCatalog()
         try await testUniqueSelections()
         let catalog = FocusFilterCatalog(

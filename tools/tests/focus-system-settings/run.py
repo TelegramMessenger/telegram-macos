@@ -88,15 +88,17 @@ def main():
             '-destination', 'platform=macOS', '-parallel-testing-enabled', 'NO',
             '-resultBundlePath', str(output / 'SystemSettings.xcresult'),
             '-test-timeouts-enabled', 'YES', '-default-test-execution-time-allowance', '120',
-            '-maximum-test-execution-time-allowance', '180',
-        ], output / 'ui-tests.log', check=False, timeout=900)
+            '-maximum-test-execution-time-allowance', '300',
+        ], output / 'ui-tests.log', check=False, timeout=1080)
     finally:
         try:
             collect_diagnostics(output, manifest)
         except subprocess.TimeoutExpired as error:
             print(f'Diagnostic collection timed out: {error.cmd[0]}')
         command([LAUNCH_SERVICES, '-u', str(application)], output / 'registration.log', check=False)
-    print('\n'.join((output / 'ui-tests.log').read_text().splitlines()[-120:]))
+    log_lines = (output / 'ui-tests.log').read_text().splitlines()
+    print('\n'.join(line for line in log_lines if 'FOCUS_UI_STEP' in line))
+    print('\n'.join(log_lines[-120:]))
     summary = json.loads(subprocess.check_output([
         'xcrun', 'xcresulttool', 'get', 'test-results', 'summary',
         '--path', str(output / 'SystemSettings.xcresult'),
@@ -105,10 +107,10 @@ def main():
     print(json.dumps(summary, indent=2))
     if result is None or result.returncode:
         raise SystemExit(result.returncode if result else 1)
-    expected = {'totalTestCount': 7, 'passedTests': 7, 'failedTests': 0, 'skippedTests': 0, 'expectedFailures': 0}
+    expected = {'totalTestCount': 8, 'passedTests': 8, 'failedTests': 0, 'skippedTests': 0, 'expectedFailures': 0}
     if any(summary.get(key) != value for key, value in expected.items()):
-        raise RuntimeError(f'Expected seven executed passing UI tests: {summary}')
-    print('PASS: all seven real System Settings Focus editor integration tests completed.')
+        raise RuntimeError(f'Expected eight executed passing UI tests: {summary}')
+    print('PASS: all eight real System Settings Focus editor integration tests completed.')
 
 
 if __name__ == '__main__':

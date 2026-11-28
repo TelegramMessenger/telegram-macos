@@ -93,8 +93,57 @@ final class SystemSettingsTests: XCTestCase {
         }
     }
 
-    func testSavedSystemFilterSummaryAndRestoredSelections() throws {
-        executionTimeAllowance = 180
+    func testSavedFilterRestoresSelectionsAfterRelaunch() throws {
+        executionTimeAllowance = 300
+        let name = try saveFixtureFilter()
+        print("FOCUS_UI_STEP Relaunching System Settings for \(name)")
+        settings.terminate()
+        host.activate()
+        host.buttons["lock"].click()
+        assertHostState("Locked")
+        unlock()
+        try openFocusSettings()
+        openFixtureFocus(name)
+        XCTAssertTrue(savedFilterButton.waitForExistence(timeout: 15), settings.debugDescription)
+        print("FOCUS_UI_STEP Reopening saved filter in \(name)")
+        savedFilterButton.click()
+        for parameter in parameters {
+            assertSelectedItem(try XCTUnwrap(titles[parameter]), for: parameter)
+        }
+        record(settings, name: "Restored system filter selections")
+        print("FOCUS_UI_STEP Verified restored account, folder and chat")
+    }
+
+    func testSavedFilterSummaryAfterLock() throws {
+        executionTimeAllowance = 240
+        let name = try saveFixtureFilter()
+        record(settings, name: "Saved system filter summary before lock")
+        lockWhileEditing()
+        defer { unlock() }
+        print("FOCUS_UI_STEP Waiting ten seconds with the saved summary open in \(name)")
+        Thread.sleep(forTimeInterval: 10)
+        print("FOCUS_UI_STEP Reading locked Focus window snapshot")
+        let window = try settings.windows["main"].snapshot()
+        XCTAssertEqual(window.title, name)
+        var elements: [any XCUIElementSnapshot] = [window]
+        var foundFilter = false
+        var disclosed: [String] = []
+        while let element = elements.popLast() {
+            if element.elementType == .button && element.label.hasPrefix("Filter Telegram") {
+                foundFilter = true
+            }
+            let value = element.value as? String ?? (element.value as? NSNumber)?.stringValue ?? ""
+            for text in [element.label, value] where privateDetailsText.contains(where: { text.contains($0) }) {
+                disclosed.append(text)
+            }
+            elements.append(contentsOf: element.children)
+        }
+        XCTAssertTrue(foundFilter, "The saved filter row disappeared while its summary was being checked.")
+        XCTAssertTrue(disclosed.isEmpty, "The saved filter summary retained a catalog name or ID: \(disclosed)")
+        print("FOCUS_UI_STEP Inspected the saved summary after lock")
+    }
+
+    private func saveFixtureFilter() throws -> String {
         unlock()
         let name = "Telegram CI " + String(UUID().uuidString.prefix(8))
         try openFocusSettings()
@@ -114,32 +163,16 @@ final class SystemSettingsTests: XCTestCase {
         try selectAllFixtureItems()
         let add = settings.sheets.buttons.matching(textPredicate("Add")).firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 10) && add.isEnabled, settings.debugDescription)
+        print("FOCUS_UI_STEP Saving all three selections in \(name)")
         add.click()
         waitForSheetsToClose()
         XCTAssertTrue(savedFilterButton.waitForExistence(timeout: 15), settings.debugDescription)
-        record(settings, name: "Saved system filter summary before lock")
-        lockWhileEditing()
-        let details = privateDetails(in: settings.windows["main"])
-        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: details)
-        let result = XCTWaiter.wait(for: [hidden], timeout: 10)
-        continueAfterFailure = true
-        XCTAssertTrue(savedFilterButton.exists, "The saved filter row disappeared while its summary was being checked.")
-        XCTAssertEqual(result, .completed, "The saved filter summary retained a catalog name or ID.\n\(settings.debugDescription)")
-        continueAfterFailure = false
-        settings.terminate()
-        unlock()
-        try openFocusSettings()
-        openFixtureFocus(name)
-        XCTAssertTrue(savedFilterButton.waitForExistence(timeout: 15), settings.debugDescription)
-        savedFilterButton.click()
-        for parameter in parameters {
-            assertSelectedItem(try XCTUnwrap(titles[parameter]), for: parameter)
-        }
-        record(settings, name: "Restored system filter selections")
+        print("FOCUS_UI_STEP Filter saved in \(name)")
+        return name
     }
 
     private var savedFilterButton: XCUIElement {
-        settings.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Telegram Focus CI", "Filter Telegram", "Filter Chats and Notifications")).firstMatch
+        settings.windows["main"].buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Filter Telegram")).firstMatch
     }
 
     private func openFixtureFocus(_ name: String) {
@@ -296,9 +329,10 @@ final class SystemSettingsTests: XCTestCase {
         NSPredicate(format: "label == %@ OR value == %@", title, title)
     }
 
+    private var privateDetailsText: [String] { Array(titles.values) + ["1042", "1043", "1044"] }
+
     private func privateDetails(in container: XCUIElement) -> XCUIElement {
-        let privateDetails = Array(titles.values) + ["1042", "1043", "1044"]
-        let predicates = privateDetails.map { NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", $0, $0) }
+        let predicates = privateDetailsText.map { NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", $0, $0) }
         return container.descendants(matching: .any).matching(NSCompoundPredicate(orPredicateWithSubpredicates: predicates)).firstMatch
     }
 

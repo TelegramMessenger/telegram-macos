@@ -34,6 +34,11 @@ on:
       - 'submodules/telegram-ios'
       - 'tools/tests/focus-*/**'
   workflow_dispatch:
+    inputs:
+      full_build:
+        description: Build the complete unsigned Telegram Debug app
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -43,6 +48,102 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  full-build-request:
+    name: Check full build request
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.full_build) ||
+      (github.event_name == 'pull_request' && github.event.repository.fork &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.request.outputs.enabled }}
+    steps:
+      - name: Check out the PR head commit
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: .github/workflows
+          persist-credentials: false
+      - name: Read opt-in
+        id: request
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            trailer=$(git log -1 --format='%(trailers:key=Focus-Full-Build,valueonly)')
+            if [[ "$trailer" == true ]]; then
+              echo 'enabled=true' >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+  full-app-build:
+    name: Full unsigned Telegram Debug build
+    needs: full-build-request
+    if: needs.full-build-request.outputs.enabled == 'true'
+    runs-on: macos-26
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      RESULTS_DIR: ${{ github.workspace }}/focus-full-build-results
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - name: Check out the requested revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Record environment and disk space
+        run: |
+          mkdir -p "$RESULTS_DIR"
+          { git rev-parse HEAD; sw_vers; xcodebuild -version; df -h "$GITHUB_WORKSPACE"; } | tee "$RESULTS_DIR/environment.log"
+      - name: Prepare Rust, native dependencies and submodules
+        run: |
+          {
+            export PATH="$HOME/.cargo/bin:$PATH"
+            if ! command -v rustup >/dev/null; then
+              brew install rustup
+              rustup_bin="$(brew --prefix rustup)/bin"
+              export PATH="$rustup_bin:$PATH"
+              echo "$rustup_bin" >> "$GITHUB_PATH"
+              rustup default stable
+            fi
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            rustup --version
+            bash scripts/setup_build_env.sh
+            if [[ "$(xcodebuild -version | awk '$1 == "Xcode" {print int($2)}')" == 27 ]]; then
+              bash scripts/xcode27.sh apply
+            fi
+            df -h "$GITHUB_WORKSPACE"
+          } 2>&1 | tee "$RESULTS_DIR/setup.log"
+      - name: Build native libraries and generate sources
+        run: |
+          CMAKE_POLICY_VERSION_MINIMUM=3.5 bash scripts/configure_frameworks.sh 2>&1 | tee "$RESULTS_DIR/frameworks.log"
+          df -h "$GITHUB_WORKSPACE" | tee -a "$RESULTS_DIR/frameworks.log"
+      - name: Build unsigned app and verify embedded versions
+        run: |
+          xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/Telegram-Debug" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RESULTS_DIR/app.log"
+          app="$RUNNER_TEMP/Telegram-Debug/Build/Products/Debug/Telegram.app"
+          python3 tools/bundle_version.py verify Telegram-Mac/common.xcconfig \
+            "$app/Contents/Info.plist" "$app/Contents/Extensions/FocusIntents.appex/Contents/Info.plist" \
+            "$app/Contents/PlugIns/TelegramShare.appex/Contents/Info.plist" 2>&1 | tee "$RESULTS_DIR/versions.log"
+      - name: Record final disk space
+        if: always()
+        run: |
+          mkdir -p "$RESULTS_DIR"
+          df -h "$GITHUB_WORKSPACE" | tee "$RESULTS_DIR/disk.log"
+      - name: Upload full build logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: focus-full-debug-build-logs
+          path: ${{ env.RESULTS_DIR }}/*.log
+          retention-days: 7
+
   native-tests:
     name: Focus native tests (macOS)
     runs-on: macos-26

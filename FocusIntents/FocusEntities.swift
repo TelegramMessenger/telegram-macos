@@ -211,22 +211,13 @@ struct FocusChatQuery: EntityStringQuery {
 
     func suggestedEntities() async throws -> [FocusChatEntity] {
         try FocusIntentStorage.withRequest {
-            try catalogAccess.browse { $0.chats }
+            try catalogAccess.browse { $0.chats(matching: "") }
         }
     }
 
     func entities(matching string: String) async throws -> [FocusChatEntity] {
         try FocusIntentStorage.withRequest {
-            try catalogAccess.browse { catalog in
-                let search = string.trimmingCharacters(in: .whitespacesAndNewlines)
-                let entities = catalog.chats
-                guard !search.isEmpty else { return entities }
-                return entities.filter {
-                    $0.title.localizedStandardContains(search)
-                    || $0.telegramChatId.map { String($0).localizedStandardContains(search) } == true
-                    || $0.accountTitle.localizedStandardContains(search)
-                }
-            }
+            try catalogAccess.browse { $0.chats(matching: string.trimmingCharacters(in: .whitespacesAndNewlines)) }
         }
     }
 }
@@ -307,10 +298,24 @@ private struct FocusEntityCatalog {
         })
     }
 
-    var chats: [FocusChatEntity] {
-        uniqueEntities(catalog.chats.map {
-            FocusChatEntity(id: $0.id.rawValue, title: $0.title, accountTitle: accountTitle($0.id.accountId), telegramChatId: $0.telegramChatId)
-        })
+    func chats(matching search: String) -> [FocusChatEntity] {
+        var accountLabels: [Int64: (title: String, matches: Bool)] = [:]
+        func label(for accountId: Int64) -> (title: String, matches: Bool) {
+            if let cached = accountLabels[accountId] { return cached }
+            let title = accountTitle(accountId)
+            let label = (title, search.isEmpty || title.localizedStandardContains(search))
+            accountLabels[accountId] = label
+            return label
+        }
+
+        var seen = Set<FocusChatIdentifier>()
+        return catalog.chats.compactMap { chat in
+            guard seen.insert(chat.id).inserted else { return nil }
+            let account = label(for: chat.id.accountId)
+            guard account.matches || chat.title.localizedStandardContains(search)
+                    || chat.telegramChatId.map({ String($0).localizedStandardContains(search) }) == true else { return nil }
+            return FocusChatEntity(id: chat.id.rawValue, title: chat.title, accountTitle: account.title, telegramChatId: chat.telegramChatId)
+        }
     }
 
     func chats(for identifiers: [String]) -> [FocusChatEntity] {

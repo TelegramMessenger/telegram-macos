@@ -144,6 +144,27 @@ From the command line:
 xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug build
 ```
 
+After completing steps 1–3, you can build the unsigned Debug app and check the
+release version and build number in the host and both embedded extensions.
+
+```sh
+derived_data=$(mktemp -d)
+xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug \
+  -derivedDataPath "$derived_data" CODE_SIGNING_ALLOWED=NO build
+app="$derived_data/Build/Products/Debug/Telegram.app"
+python3 tools/bundle_version.py verify Telegram-Mac/common.xcconfig \
+  "$app/Contents/Info.plist" \
+  "$app/Contents/Extensions/FocusIntents.appex/Contents/Info.plist" \
+  "$app/Contents/PlugIns/TelegramShare.appex/Contents/Info.plist"
+```
+
+The Focus macOS tests workflow can run the same full build on demand. For a
+same-repository pull request in a fork, add `Focus-Full-Build: true` as a Git
+trailer on the head commit when the PR touches a Focus workflow path. For manual
+workflow runs, select **Build the complete unsigned Telegram Debug app**. GitHub
+enables manual runs once the workflow is present on the default branch. The
+`focus-full-debug-build-logs` artifact contains build and disk-usage logs.
+
 The Telegram and TelegramShare targets specify macOS 10.13. The FocusIntents target
 requires macOS 13.0. The local Xcode 27 preparation raises Telegram and TelegramShare
 to 12.0 and keeps FocusIntents at 13.0. Swift packages are
