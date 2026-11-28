@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import plistlib
 import subprocess
+import sys
 import tempfile
 
 
@@ -41,6 +42,16 @@ def validate_production_target(objects, target_id, target):
                  and objects[item].get("dstPath") == "$(EXTENSIONS_FOLDER_PATH)"]
     assert any(objects[item]["fileRef"] == target["productReference"]
                for phase in embedding for item in phase["files"])
+
+
+def validate_version_inheritance(objects):
+    for target in objects.values():
+        if target.get("isa") != "PBXNativeTarget" or target.get("name") not in {"Telegram", "FocusIntents", "TelegramShare"}:
+            continue
+        for key in objects[target["buildConfigurationList"]]["buildConfigurations"]:
+            config = objects[key]
+            overrides = {"MARKETING_VERSION", "CURRENT_PROJECT_VERSION"}.intersection(config["buildSettings"])
+            assert not overrides, f"{target['name']} {config['name']} overrides shared version settings: {overrides}"
 
 
 def locate_source_paths(objects, main_group, root):
@@ -122,6 +133,7 @@ def extract_extension_project(project, root):
     production_project = objects[project["rootObject"]]
     target_id, target = find_extension_target(objects)
     validate_production_target(objects, target_id, target)
+    validate_version_inheritance(objects)
     paths = locate_source_paths(objects, production_project["mainGroup"], root)
     selected = extract_reachable_objects(objects, target_id)
     resolve_build_paths(selected, paths, root)
@@ -161,6 +173,13 @@ def build_extension(fixture, output, configuration):
         print("\n".join(log.read_text().splitlines()[-60:]))
         raise SystemExit(result.returncode)
     return output / "DerivedData/Build/Products" / configuration / "FocusIntents.appex"
+
+
+def validate_bundle_versions(root, *products):
+    subprocess.run([
+        sys.executable, str(root / "tools/bundle_version.py"), "verify", str(root / "Telegram-Mac/common.xcconfig"),
+        *(str(product / "Contents/Info.plist") for product in products)
+    ], check=True)
 
 
 def validate_extension_info(product, configuration):
@@ -239,6 +258,7 @@ def main():
     fixture = write_fixture_project(project, root, output)
     product = build_extension(fixture, output, args.configuration)
     validate_extension(product, args.configuration)
+    validate_bundle_versions(root, product)
     print(f"PASS: {args.configuration} extension and App Intents metadata: {product}")
 
 

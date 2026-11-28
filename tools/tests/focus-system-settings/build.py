@@ -34,10 +34,12 @@ def add_object(objects, suffix, contents):
     return key
 
 
-def add_configuration(objects, suffix, settings):
+def add_configuration(objects, suffix, settings, base_configuration=None):
     configuration = add_object(objects, suffix + '1', {
         'isa': 'XCBuildConfiguration', 'name': 'Debug', 'buildSettings': settings,
     })
+    if base_configuration is not None:
+        objects[configuration]['baseConfigurationReference'] = base_configuration
     return add_object(objects, suffix + '2', {
         'isa': 'XCConfigurationList', 'buildConfigurations': [configuration],
         'defaultConfigurationIsVisible': '0', 'defaultConfigurationName': 'Debug',
@@ -90,7 +92,7 @@ def add_host(objects, extension_id, extension, fixtures, output):
     info = write_plist(output / 'Host-Info.plist', {
         'CFBundleIdentifier': HOST_IDENTIFIER, 'CFBundleExecutable': HOST_NAME,
         'CFBundleName': HOST_NAME, 'CFBundleDisplayName': HOST_NAME,
-        'CFBundleVersion': '1', 'CFBundleShortVersionString': '1.0',
+        'CFBundleVersion': '$(CURRENT_PROJECT_VERSION)', 'CFBundleShortVersionString': '$(MARKETING_VERSION)',
         'CFBundlePackageType': 'APPL', 'NSPrincipalClass': 'NSApplication',
         'LSMinimumSystemVersion': '13.0', 'NSHighResolutionCapable': True,
         'FocusAppGroup': GROUP, 'SOURCE': 'DEBUG',
@@ -98,7 +100,9 @@ def add_host(objects, extension_id, extension, fixtures, output):
     entitlements = write_plist(output / 'Host.entitlements', {'com.apple.security.application-groups': [GROUP]})
     settings = signed_settings(HOST_IDENTIFIER, HOST_NAME, info)
     settings.update({'CODE_SIGN_ENTITLEMENTS': entitlements, 'PRODUCT_MODULE_NAME': 'FocusSettingsHost'})
-    configurations = add_configuration(objects, '101', settings)
+    debug = next(objects[key] for key in objects[extension['buildConfigurationList']]['buildConfigurations']
+                 if objects[key]['name'] == 'Debug')
+    configurations = add_configuration(objects, '101', settings, debug['baseConfigurationReference'])
     sources = add_source_phase(objects, '102', fixtures / 'Host.swift')
     frameworks = []
     for index, dependency in enumerate(extension['packageProductDependencies']):
@@ -230,7 +234,10 @@ def build(project, output):
     app = products / 'Debug' / (HOST_NAME + '.app')
     extension = app / 'Contents/Extensions/FocusIntents.appex'
     subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True)
-    load_extension_builder(Path(__file__).resolve().parents[3]).validate_intent_metadata(extension)
+    root = Path(__file__).resolve().parents[3]
+    builder = load_extension_builder(root)
+    builder.validate_bundle_versions(root, app, extension)
+    builder.validate_intent_metadata(extension)
     manifest = {'project': str(project), 'scheme': SCHEME, 'app': str(app), 'extension': str(extension),
                 'xctestrun': str(runs[0]), 'bundle_id': HOST_IDENTIFIER, 'app_group': GROUP}
     (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')

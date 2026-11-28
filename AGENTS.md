@@ -75,5 +75,5 @@ Only the modules you will touch most. Find anything else with `grep -rn "func Na
 A beta build starts when `beta` is pushed to `origin`.
 1. Commit all pending work on `beta`, including any submodule bumps (`submodules/telegram-ios` carries the Rust engine)
 2. Merge the feature branches being shipped into `beta`, e.g. `git merge origin/sam/new-wallet`
-3. Bump the build number: increment `CFBundleVersion` in `Telegram-Mac/Info.plist` and `TelegramShare/Info.plist`, commit as `Bump the build number to <N>`
+3. Bump the build number: run `sh tools/bump_build_number.sh` to increment `CURRENT_PROJECT_VERSION` in `Telegram-Mac/common.xcconfig`, commit as `Bump the build number to <N>`
 4. `git push origin beta`
