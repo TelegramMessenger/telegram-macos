@@ -119,6 +119,25 @@ class X86LoadingTests(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual((binaries, executables), (9, 4))
 
+    def test_main_executable_using_swift_monitor_from_network_framework_fails(self):
+        self.make_app()
+        network_path = "/System/Library/Frameworks/Network.framework/Versions/A/Network"
+        network_fixture = self.objects / "Network"
+        declaration = 'void monitor_metadata(void) __asm("_$s7Network13NWPathMonitorCMa");\n'
+        library_source = self.objects / "network.c"
+        library_source.write_text(declaration + "void monitor_metadata(void) {}\n")
+        executable_source = self.objects / "main.c"
+        executable_source.write_text(declaration + "int main(void) { monitor_metadata(); return 0; }\n")
+        clang = ["xcrun", "clang", "-target", "x86_64-apple-macos10.13"]
+        subprocess.run(clang + [
+            "-dynamiclib", "-install_name", network_path, str(library_source), "-o", str(network_fixture),
+        ], check=True, capture_output=True)
+        executable = self.contents / "MacOS/Telegram"
+        for flags in (["-Wl,-weak_library," + str(network_fixture)], ["-Wl,-no_fixup_chains", str(network_fixture)]):
+            with self.subTest(flags=flags):
+                subprocess.run(clang + [str(executable_source), *flags, "-o", str(executable)], check=True, capture_output=True)
+                self.assertProblem("Contents/MacOS/Telegram", "Swift NWPathMonitor", "macOS Ventura")
+
     def test_framework_built_for_a_newer_macos_fails(self):
         self.make_app()
         self.shared_core(minimum="12.0")

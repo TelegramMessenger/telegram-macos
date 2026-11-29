@@ -3,6 +3,7 @@
 import os
 import plistlib
 import struct
+import subprocess
 import sys
 from collections import deque
 from pathlib import Path
@@ -11,6 +12,7 @@ from pathlib import Path
 MINIMUM_MACOS = (10, 13, 0)
 SYSTEM_SWIFT_MACOS = (10, 14, 4)
 SYSTEM_SWIFT_FOLDER = "/usr/lib/swift/"
+SWIFT_NETWORK_MONITOR_METADATA = "_$s7Network13NWPathMonitorCMa"
 
 FAT_MAGIC = 0xCAFEBABE
 FAT_MAGIC_64 = 0xCAFEBABF
@@ -256,10 +258,18 @@ class Checker:
             raise ValueError(f"{self.app} has no x86_64 main executable {name}")
         return path
 
+    def check_main_network_imports(self, path):
+        imports = subprocess.check_output(["xcrun", "nm", "-arch", "x86_64", "-m", "-u", path], text=True)
+        for line in imports.splitlines():
+            if line.split()[-3:] == [SWIFT_NETWORK_MONITOR_METADATA, "(from", "Network)"]:
+                self.problems.append(f"{self.name(path)} imports Swift NWPathMonitor metadata from Network.framework, which lacks that export on macOS Ventura")
+                return
+
     def run(self):
         if not self.images:
             raise ValueError(f"no Mach-O binaries found in {self.app}")
         main = self.main_executable()
+        self.check_main_network_imports(main)
         for image in self.images.values():
             self.check_image(image)
         executables = [path for path, image in self.images.items() if image.file_type == MH_EXECUTE and image.has_x86_64]
@@ -293,12 +303,12 @@ def main():
         sys.exit("usage: verify-x86_64-loading.py <app bundle>")
     try:
         problems, binaries, executables = check(sys.argv[1])
-    except (OSError, ValueError, struct.error) as error:
+    except (OSError, ValueError, struct.error, subprocess.CalledProcessError) as error:
         sys.exit(f"error: {error}")
     if problems:
         for problem in problems:
             print(f"error: {problem}", file=sys.stderr)
-        sys.exit(f"error: {sys.argv[1]} would not load on an Intel Mac with macOS {version_text(MINIMUM_MACOS)}")
+        sys.exit(f"error: {sys.argv[1]} failed Intel macOS compatibility checks (minimum macOS {version_text(MINIMUM_MACOS)})")
     print(f"x86_64 loading on macOS {version_text(MINIMUM_MACOS)} verified: {binaries} Mach-O binaries, {executables} executables")
 
 

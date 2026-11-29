@@ -350,7 +350,45 @@ struct DatabaseKeyMigrationReport: Equatable {
     var skipped: [String: DatabaseKeyMigrationSkip]
 }
 
+final class DatabaseKeyMigrationExitGuard {
+    static let shared = DatabaseKeyMigrationExitGuard()
+
+    private let lock = NSLock()
+    private var running = 0
+    private var terminating = false
+
+    func enter() {
+        lock.lock()
+        if terminating {
+            lock.unlock()
+            DispatchSemaphore(value: 0).wait()
+        }
+        running += 1
+        lock.unlock()
+    }
+
+    func leave() {
+        lock.lock()
+        running -= 1
+        lock.unlock()
+    }
+
+    func applicationWillTerminate() {
+        lock.lock()
+        terminating = true
+        let migrating = running > 0
+        lock.unlock()
+        if migrating {
+            _exit(0)
+        }
+    }
+}
+
 func migrateDatabaseKeyDatabases(rootPath: String, encryptionParameters: ValueBoxEncryptionParameters, now: Date = Date(), availableSpace: (String) -> Int64? = databaseKeyAvailableSpace(path:), progress: @escaping (Float) -> Void = { _ in }) -> DatabaseKeyMigrationReport {
+    DatabaseKeyMigrationExitGuard.shared.enter()
+    defer {
+        DatabaseKeyMigrationExitGuard.shared.leave()
+    }
     guard encryptionParameters.previous != nil else {
         return DatabaseKeyMigrationReport(complete: true, results: [:], skipped: [:])
     }
@@ -542,6 +580,10 @@ final class DatabaseKeyRotationFinisher {
     }
 
     private func attempt() -> DatabaseKeyRotationAttempt {
+        DatabaseKeyMigrationExitGuard.shared.enter()
+        defer {
+            DatabaseKeyMigrationExitGuard.shared.leave()
+        }
         if isFinished {
             return .alreadyFinished
         }

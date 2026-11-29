@@ -2137,6 +2137,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             clearCrashMarker(folder: containerUrl)
         }
         
+        DatabaseKeyMigrationExitGuard.shared.applicationWillTerminate()
         holdPostboxQueueUntilExit()
         
         if let sharedContext = self.sharedApplicationContextValue?.sharedContext, sharedContext.getCrossAccountCallSession() != nil || sharedContext.getCrossAccountGroupCall() != nil {
