@@ -140,17 +140,18 @@ public final class SpeechModels: @unchecked Sendable {
         queue.async { [self] in
             self.keyboardLanguages = keyboardLanguages
             guard self.monitor == nil else { return }
-            let monitor = NWPathMonitor()
+            let monitor = nw_path_monitor_create()
             self.monitor = monitor
-            monitor.pathUpdateHandler = { [weak self] path in
+            nw_path_monitor_set_update_handler(monitor) { [weak self] path in
                 guard let self = self else { return }
-                let connected = path.status == .satisfied
+                let connected = nw_path_get_status(path) == nw_path_status_satisfied
                 self.connected = connected
-                self.wifi = connected && !path.isExpensive && !path.isConstrained
+                self.wifi = connected && !nw_path_is_expensive(path) && !nw_path_is_constrained(path)
                 self.recheckDownloads()
                 self.refreshIfNeeded()
             }
-            monitor.start(queue: self.queue)
+            nw_path_monitor_set_queue(monitor, self.queue)
+            nw_path_monitor_start(monitor)
             self.scheduleRefresh()
         }
         accountDisposable.set(accounts.start(next: { [weak self] account in
