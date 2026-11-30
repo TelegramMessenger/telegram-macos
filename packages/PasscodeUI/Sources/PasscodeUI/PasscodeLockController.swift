@@ -104,7 +104,11 @@ public final class PasscodeField : NSSecureTextField {
     
     public override func becomeFirstResponder() -> Bool {
         (self.delegate as? PasscodeLockView)?.controlTextDidEndEditing(Notification(name: NSControl.textDidChangeNotification))
-        return super.becomeFirstResponder()
+        let result = super.becomeFirstResponder()
+        if result {
+            currentEditor()?.selectedRange = NSMakeRange(currentEditor()?.string.length ?? 0, 0)
+        }
+        return result
     }
 }
 
