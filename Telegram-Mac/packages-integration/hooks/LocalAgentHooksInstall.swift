@@ -1086,7 +1086,7 @@ func installLocalAgentHooks() {
 }
 
 func agentTextTransform(_ peerId: PeerId, _ event: LocalAgentAppHook.Event, _ text: String) -> Signal<String, NoError>? {
-    guard peerId.namespace != Namespaces.Peer.SecretChat, !(peerId.namespace == Namespaces.Peer.CloudUser && peerId.id._internalGetInt64Value() == 777000) else {
+    guard AIAssistantService.shared.isAvailable, peerId.namespace != Namespaces.Peer.SecretChat, !(peerId.namespace == Namespaces.Peer.CloudUser && peerId.id._internalGetInt64Value() == 777000) else {
         return nil
     }
     let chat = peerId.toInt64()
@@ -1774,6 +1774,9 @@ private func postAIAssistantCallEnded(peerId: PeerId?, title: String, payload: [
 }
 
 func observeAIAssistantCall(_ session: PCallSession) {
+    guard AIAssistantService.shared.isAvailable else {
+        return
+    }
     let key = "call-\(ObjectIdentifier(session).hashValue)"
     guard aiAssistantCallObservers[key] == nil else {
         return
@@ -1855,6 +1858,9 @@ private final class AIAssistantSpeakerFeed {
 }
 
 func observeAIAssistantGroupCall(_ value: GroupCallContext?) {
+    guard AIAssistantService.shared.isAvailable else {
+        return
+    }
     let key = value.map { "group-\(ObjectIdentifier($0.call as AnyObject).hashValue)" }
     if let previous = aiAssistantGroupCallKey, previous != key {
         AIAssistantCallListener.callEnded(key: previous)

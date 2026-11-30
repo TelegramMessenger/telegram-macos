@@ -2098,6 +2098,8 @@ In the dedicated Harness build, the Settings row "Dictator" opens the Dictator p
 
 Regular Telegram builds skip the Dictator hooks and account services while retaining the saved pairing. Contacts visibility follows the user's Contacts tab preference.
 
+Stable and App Store builds can never include Dictator. `build-mac.sh` refuses `TELEGRAM_EXTRA_CONDITION=HARNESS` for them, `DictatorAvailability.swift` fails to compile with `HARNESS` plus `STABLE` or `APP_STORE`, and under `STABLE` or `APP_STORE` `LocalAgentClient` finds no socket, reports Dictator unavailable and refuses every request. The duck rig socket is found the same way, so it is cut off too. The call and poll observers, the Dictator crash card and the "Ask Telegram Agent" shortcut exist only when `DictatorAvailability.isIncluded`.
+
 **States (`task`):** `idle`, `checking` (loading the update list of the Dictator channel), `downloading(percent)`, `installing` (unpacking, checking and moving on `workQueue`), `quitting` (waiting up to 60 s for Dictator to quit), `removing` (moving it to the Trash). `notice` keeps the last outcome: up to date, an available build, a local build, installed, updated, uninstalled, or a failure message. `app` is re-read from LaunchServices when Telegram becomes active and when Dictator launches or quits.
 
 **Invariants:**

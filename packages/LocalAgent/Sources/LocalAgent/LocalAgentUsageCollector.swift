@@ -57,7 +57,7 @@ public final class LocalAgentUsageCollector {
     private var observers: [NSObjectProtocol] = []
     private var flushing = false
 
-    public init(isLearning: @escaping () -> Bool = { AIAssistantService.shared.currentConnection.status?.learnUsage == true }, makeClient: @escaping () -> LocalAgentClient = { LocalAgentClient() }, passcodeGate: LocalAgentPasscodeGate = .shared) {
+    public init(isLearning: @escaping () -> Bool = { AIAssistantService.shared.isAvailable && AIAssistantService.shared.currentConnection.status?.learnUsage == true }, makeClient: @escaping () -> LocalAgentClient = { LocalAgentClient() }, passcodeGate: LocalAgentPasscodeGate = .shared) {
         self.isLearning = isLearning
         self.makeClient = makeClient
         self.passcodeGate = passcodeGate

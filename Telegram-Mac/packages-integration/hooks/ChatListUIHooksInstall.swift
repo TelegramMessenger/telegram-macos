@@ -8,6 +8,7 @@ import SwiftSignalKit
 import ChatListUI
 import CrashReports
 import ApiCredentials
+import LocalAgent
 
 extension FWDNavigationAction: @retroactive ChatListForwardAction {
 
@@ -161,7 +162,7 @@ func installChatListUIHooks() {
     }, formatPhoneNumber: { context, number in
         return formatPhoneNumber(context: context.concrete, number: number)
     }, crashReportCard: { context in
-        return combineLatest(crashReportStore.reports, harnessCrashReportStore.reports) |> deliverOnMainQueue |> map { reports, harnessReports -> ChatListCrashReportCard? in
+        return combineLatest(crashReportStore.reports, DictatorAvailability.isIncluded ? harnessCrashReportStore.reports : Signal<[CrashReport], NoError>.single([])) |> deliverOnMainQueue |> map { reports, harnessReports -> ChatListCrashReportCard? in
             if let newest = reports.first {
                 let title = reports.count == 1 ? strings().crashReportCardTitle : strings().crashReportCardTitleTimesOther(reports.count)
                 let caption = strings().crashReportCaption(newest.appVersion, newest.buildVersion, crashReportSource)

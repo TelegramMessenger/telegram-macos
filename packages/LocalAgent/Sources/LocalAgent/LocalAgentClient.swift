@@ -159,6 +159,9 @@ public struct LocalAgentClient {
     }
 
     public static var socketCandidates: [String] {
+        guard DictatorAvailability.canReachDictator else {
+            return []
+        }
         if let home = harnessHomeOverride {
             return [(home as NSString).appendingPathComponent("agent.sock")]
         }
@@ -187,7 +190,7 @@ public struct LocalAgentClient {
     }
 
     public var isAvailable: Bool {
-        LocalAgentClient.isSocket(socketPath)
+        DictatorAvailability.canReachDictator && LocalAgentClient.isSocket(socketPath)
     }
 
     static func peer(of fd: Int32, satisfies requirement: String) -> Bool {
@@ -1046,6 +1049,9 @@ public struct LocalAgentClient {
     }
 
     func transmit(method: String, path: String, json: [String: Any]?, timeout seconds: Int, isAuthorized: (() -> Bool)?, onStream: ((Data) -> Void)?, onSent: (() -> Void)?) -> Result<(Int, [String: Any]), LocalAgentError> {
+        guard DictatorAvailability.canReachDictator else {
+            return .failure(.unavailable)
+        }
         let operationAccess = LocalAgentOperationAccess.current
         var allowed = { (isAuthorized?() ?? true) && (operationAccess?.isValid ?? true) }
         guard allowed() else {

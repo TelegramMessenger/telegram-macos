@@ -4,6 +4,13 @@ set -euo pipefail
 
 BUILD_CONFIGURATION="$1"
 
+case "${BUILD_CONFIGURATION}:${TELEGRAM_EXTRA_CONDITION:-}" in
+    Stable:HARNESS|AppStore:HARNESS|Appstore:HARNESS)
+        echo "Dictator (HARNESS) can't be built into ${BUILD_CONFIGURATION}" >&2
+        exit 1
+        ;;
+esac
+
 PWDPATH=$PWD
 
 CPPATH="${TELEGRAM_BUILD_ROOT:-$HOME}/build-${BUILD_CONFIGURATION}"

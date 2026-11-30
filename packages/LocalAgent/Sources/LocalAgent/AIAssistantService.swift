@@ -78,13 +78,7 @@ public enum AIAssistantConnection: Equatable {
 }
 
 public final class AIAssistantService {
-    public static let shared: AIAssistantService = {
-        #if HARNESS
-        return AIAssistantService()
-        #else
-        return AIAssistantService(isAvailable: false)
-        #endif
-    }()
+    public static let shared = AIAssistantService(isAvailable: DictatorAvailability.isIncluded)
 
     public static let harnessBundleIdentifier = "org.telegram.agent-harness"
     private static let enabledKey = "aiAssistant.enabled"

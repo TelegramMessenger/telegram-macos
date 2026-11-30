@@ -34,6 +34,7 @@ private func performAgentAction(_ action: String, params: [String: Any]) async t
     }
 }
 
+#if HARNESS
 @available(macOS 13.0, *)
 struct AskTelegramAgentIntent: AppIntent {
     static var title: LocalizedStringResource = "Ask Telegram Agent" //TODOLANG
@@ -59,6 +60,7 @@ struct AskTelegramAgentIntent: AppIntent {
         return .result(value: reply, dialog: "\(reply)")
     }
 }
+#endif
 
 @available(macOS 13.0, *)
 struct OpenTelegramChatIntent: AppIntent {
@@ -142,8 +144,14 @@ struct SendTelegramMessageIntent: AppIntent {
 
 @available(macOS 13.0, *)
 struct TelegramAgentShortcuts: AppShortcutsProvider {
+    #if HARNESS
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AskTelegramAgentIntent(), phrases: ["Ask \(.applicationName) agent"])
         AppShortcut(intent: TelegramUnreadCountIntent(), phrases: ["How many unread messages in \(.applicationName)"])
     }
+    #else
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: TelegramUnreadCountIntent(), phrases: ["How many unread messages in \(.applicationName)"])
+    }
+    #endif
 }
