@@ -2386,7 +2386,7 @@ public class ChatServiceItem: ChatRowItem {
                     if authorId == context.peerId {
                         text = strings().notificationPaidMessageRefundYou(starsString, toPeer?.compactDisplayTitle ?? authorName)
                     } else {
-                        text = strings().notificationPaidMessageRefund(toPeer?.compactDisplayTitle ?? authorName, starsString)
+                        text = strings().notificationPaidMessageRefund(authorName, starsString)
                     }
                     
                     let _ = attributedString.append(string: text, color: grayTextColor, font: NSFont.normal(theme.fontSize))
