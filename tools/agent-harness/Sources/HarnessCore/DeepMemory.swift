@@ -4,6 +4,7 @@ extension HarnessPlugins {
     public static let memoryId = "memory"
     public static let memoryPort: UInt32 = 8888
     static let hindsightPackage = "hindsight-api-slim[local-onnx]==1.1.0"
+    static let hindsightHTTPPackage = "httpx2==2.16.2"
     static let memoryReranker = "ms-marco-MultiBERT-L-12"
     static let memoryEmbedding = "intfloat/multilingual-e5-small"
 
@@ -120,9 +121,9 @@ extension HarnessPlugins {
             uv=$(command -v uv || true)
             if [ -z "$uv" ] && python3 -m venv /tmp/harness-uv >>"$LOG" 2>&1 && /tmp/harness-uv/bin/pip install --no-cache-dir --disable-pip-version-check uv >>"$LOG" 2>&1; then uv=/tmp/harness-uv/bin/uv; fi
             if [ -n "$uv" ]; then
-              UV_CACHE_DIR=/tmp/harness-uv-cache "$uv" pip install --python /opt/harness-hindsight/bin/python --compile-bytecode \(GuestScripts.shellQuote(hindsightPackage)) flashrank >>"$LOG" 2>&1 || fail "pip install hindsight"
+              UV_CACHE_DIR=/tmp/harness-uv-cache "$uv" pip install --python /opt/harness-hindsight/bin/python --compile-bytecode \(GuestScripts.shellQuote(hindsightPackage)) \(GuestScripts.shellQuote(hindsightHTTPPackage)) flashrank >>"$LOG" 2>&1 || fail "pip install hindsight"
             else
-              /opt/harness-hindsight/bin/pip install --no-cache-dir --disable-pip-version-check \(GuestScripts.shellQuote(hindsightPackage)) flashrank >>"$LOG" 2>&1 || fail "pip install hindsight"
+              /opt/harness-hindsight/bin/pip install --no-cache-dir --disable-pip-version-check \(GuestScripts.shellQuote(hindsightPackage)) \(GuestScripts.shellQuote(hindsightHTTPPackage)) flashrank >>"$LOG" 2>&1 || fail "pip install hindsight"
             fi
             rm -rf /tmp/harness-uv /tmp/harness-uv-cache
             [ -x /opt/harness-hindsight/bin/hindsight-api ] || fail "hindsight-api is missing"

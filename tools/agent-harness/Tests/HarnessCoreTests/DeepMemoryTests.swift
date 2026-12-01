@@ -457,6 +457,11 @@ final class DeepMemoryTests: XCTestCase {
         let plugin = HarnessPlugins.plugin(id: HarnessPlugins.memoryId)
         XCTAssertNotNil(plugin)
         XCTAssertTrue(plugin?.installScript.contains("hindsight-api-slim[local-onnx]==") == true)
+        let installCommands = plugin?.installScript.split(separator: "\n").filter { $0.contains("pip install") && $0.contains("/opt/harness-hindsight") } ?? []
+        XCTAssertEqual(installCommands.count, 2)
+        for command in installCommands {
+            XCTAssertTrue(command.contains("'httpx2==2.16.2'"))
+        }
         XCTAssertTrue(plugin?.installScript.contains("HINDSIGHT_API_MCP_ENABLED=false") == true)
         XCTAssertTrue(plugin?.installScript.contains("HINDSIGHT_API_HOST=127.0.0.1") == true)
         XCTAssertTrue(plugin?.installScript.contains("HINDSIGHT_API_LLM_MODEL=\(AgentLane.fast.route)") == true)
