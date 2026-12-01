@@ -56,6 +56,99 @@ private let walletTransactionCollectibleImageSize = NSMakeSize(40, 40)
 private let walletTransactionCollectibleChipHeight: CGFloat = 44
 
 @available(macOS 10.15, *)
+func walletOnchainGiftActionTitle(_ action: WalletOnchainGiftAction, direction: WalletContext.Transaction.Direction) -> String {
+    switch action {
+    case .buy: return action.isSoldLot(direction: direction) ? "Sold" : strings().walletTransactionRowItemPurchased //TODOLANG
+    case .list: return strings().walletTransactionRowItemPutOnSale
+    case let .changePrice(oldPrice, newPrice):
+        let newValue = formatTonAmountText(newPrice, maxDecimalPositions: nil)
+        if oldPrice != nil {
+            return "Repriced to \(newValue) Gram" //TODOLANG
+        }
+        return strings().walletTransactionRowItemPutOnSaleFor(newValue)
+    case .delist: return strings().walletTransactionRowItemRemovedFromSale
+    case .offerCreate: return strings().walletTransactionRowItemOfferSent
+    case .offerAccept: return strings().walletTransactionRowItemOfferAccepted
+    case .offerCancel: return strings().walletTransactionRowItemOfferCancelled
+    case .offerDecline: return strings().walletTransactionRowItemOfferDeclined
+    case .offerExpire: return strings().walletTransactionRowItemOfferExpired
+    }
+}
+
+@available(macOS 10.15, *)
+func walletOnchainGiftActionStatus(_ action: WalletOnchainGiftAction, direction: WalletContext.Transaction.Direction) -> String {
+    if case let .changePrice(oldPrice, _) = action {
+        return oldPrice == nil ? strings().walletTransactionRowItemPutOnSale : "Repriced" //TODOLANG
+    }
+    return walletOnchainGiftActionTitle(action, direction: direction)
+}
+
+@available(macOS 10.15, *)
+func walletOnchainGiftAvatarStyle(_ action: WalletOnchainGiftAction, direction: WalletContext.Transaction.Direction) -> (direction: WalletContext.Transaction.Direction, showsExchange: Bool) {
+    switch action {
+    case .buy:
+        return (action.isSoldLot(direction: direction) ? .incoming : .outgoing, true)
+    case let .offerAccept(_, isBuyer, _, _):
+        return (isBuyer ? .outgoing : .incoming, true)
+    case .list, .changePrice, .offerCreate:
+        return (.outgoing, false)
+    case .delist, .offerCancel, .offerDecline, .offerExpire:
+        return (.incoming, false)
+    }
+}
+
+struct WalletOnchainGiftOfferDetails: Equatable {
+    let counterpartyTitle: String
+    let counterpartyAddress: String?
+    private(set) var price: Int64? = nil
+    private(set) var serviceFee: Int64? = nil
+    private(set) var fine: Int64? = nil
+    private(set) var expiresAt: Int32? = nil
+
+    @available(macOS 10.15, *)
+    init?(_ action: WalletOnchainGiftAction, giftOwner: StarGift.UniqueGift.Owner?, walletAddress: String?) {
+        guard let offer = action.offer else {
+            return nil
+        }
+        switch action {
+        case let .offerCreate(_, _, _, _, expiresAt):
+            self.counterpartyTitle = strings().walletTransactionControllerRecipient
+            self.expiresAt = expiresAt
+        case let .offerAccept(_, isBuyer, price, serviceFee):
+            self.counterpartyTitle = isBuyer ? strings().walletTransactionControllerSeller : strings().walletTransactionControllerBuyer
+            self.price = price
+            self.serviceFee = serviceFee > 0 ? serviceFee : nil
+        case let .offerCancel(_, _, _, fine):
+            self.counterpartyTitle = strings().walletTransactionControllerRecipient
+            self.fine = fine
+        case .offerDecline, .offerExpire:
+            self.counterpartyTitle = strings().walletTransactionControllerSeller
+        case .buy, .list, .delist, .changePrice:
+            return nil
+        }
+        if let counterpartyAddress = offer.counterpartyAddress, !counterpartyAddress.isEmpty {
+            self.counterpartyAddress = counterpartyAddress
+        } else if case .offerAccept = action {
+            self.counterpartyAddress = nil
+        } else if case let .address(ownerAddress) = giftOwner, !ownerAddress.isEmpty,
+                  !WalletContext.isSelfTransfer(recipient: ownerAddress, walletAddress: walletAddress) {
+            self.counterpartyAddress = ownerAddress
+        } else {
+            self.counterpartyAddress = nil
+        }
+    }
+
+    var serviceFeePercentText: String? {
+        guard let serviceFee, let price, price > 0 else {
+            return nil
+        }
+        let percent = Double(serviceFee) * 100.0 / Double(price)
+        let text = abs(percent - percent.rounded()) < 0.05 ? "\(Int(percent.rounded()))" : String(format: "%.1f", percent)
+        return "(\(text.replacingOccurrences(of: ".", with: walletDecimalSeparator))%)"
+    }
+}
+
+@available(macOS 10.15, *)
 private func walletTransactionCollectibleKindText(_ kind: WalletContext.Transaction.CollectibleTransfer.Kind) -> String {
     switch kind {
     case .gift:
@@ -143,7 +236,7 @@ private func walletTransactionServiceImage(symbol: CGImage?, symbolSize: NSSize?
 }
 
 @available(macOS 10.15, *)
-func walletTransactionAvatarImage(direction: WalletContext.Transaction.Direction) -> CGImage? {
+func walletTransactionAvatarImage(direction: WalletContext.Transaction.Direction, showsExchange: Bool = false) -> CGImage? {
     guard direction != .unknown else {
         return nil
     }
@@ -172,7 +265,32 @@ func walletTransactionAvatarImage(direction: WalletContext.Transaction.Direction
             ctx.fill(NSMakeRect(0, 0, size.width, size.height))
         }
 
-        if let arrow {
+        if showsExchange {
+            let center = NSMakePoint(size.width / 2, size.height / 2)
+            ctx.saveGState()
+            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+            ctx.setFillColor(NSColor.white.cgColor)
+            ctx.fillEllipse(in: NSMakeRect(center.x - 11, center.y - 11, 22, 22))
+            ctx.setBlendMode(.destinationOut)
+            ctx.setStrokeColor(NSColor.white.cgColor)
+            ctx.setLineWidth(1.6)
+            ctx.setLineCap(.round)
+            ctx.setLineJoin(.round)
+            for direction: CGFloat in [-1, 1] {
+                let x = center.x + direction * 3.75
+                let tip = center.y + direction * 4.4
+                let shoulder = tip - direction * 2.5
+                ctx.move(to: NSMakePoint(x, center.y - direction * 4.4))
+                ctx.addLine(to: NSMakePoint(x, tip))
+                ctx.move(to: NSMakePoint(x - 2.5, shoulder))
+                ctx.addLine(to: NSMakePoint(x, tip))
+                ctx.addLine(to: NSMakePoint(x + 2.5, shoulder))
+            }
+            ctx.strokePath()
+            ctx.setBlendMode(.normal)
+            ctx.endTransparencyLayer()
+            ctx.restoreGState()
+        } else if let arrow {
             let arrowSize = NSMakeSize(28, 28)
             ctx.draw(arrow, in: NSMakeRect(
                 floor((size.width - arrowSize.width) / 2.0),
@@ -270,6 +388,11 @@ final class WalletTransactionRowItem: GeneralRowItem {
     fileprivate let dateLayout: TextViewLayout
     fileprivate let sendingLayout: TextViewLayout
     fileprivate let amountLayout: TextViewLayout
+    fileprivate let giftCountLayout: TextViewLayout?
+    fileprivate let giftCountIcon: CGImage?
+    fileprivate let leadsWithGrams: Bool
+    fileprivate let usesGiftLayout: Bool
+    private let showsCurrencyAmount: Bool
     fileprivate let avatarImage: CGImage?
     fileprivate let peerId: PeerId?
     fileprivate let amountIcon: CGImage?
@@ -293,7 +416,34 @@ final class WalletTransactionRowItem: GeneralRowItem {
         self.transferAnimation = transferAnimation
         self.isPending = transaction.status == .pending && transaction.kind != .keyChange && transferAnimation == nil
         self.isFailed = transaction.status == .failed
-        let displayedDirection: WalletContext.Transaction.Direction = transaction.isSelfTransfer(walletAddress: walletAddress) ? .incoming : transaction.direction
+        let giftAction = transaction.onchainGiftAction
+        let showsGiftPriceChange: Bool
+        if case .changePrice = giftAction {
+            showsGiftPriceChange = true
+        } else {
+            showsGiftPriceChange = false
+        }
+        let offer = giftAction?.offer
+        let displayedDirection: WalletContext.Transaction.Direction
+        if offer != nil {
+            displayedDirection = transaction.amount == 0 ? .unknown : (transaction.amount > 0 ? .incoming : .outgoing)
+        } else {
+            displayedDirection = transaction.isSelfTransfer(walletAddress: walletAddress) ? .incoming : transaction.direction
+        }
+        let usesGiftLayout = transaction.kind == .transfer && transaction.status == .completed
+            && transaction.collectible?.kind == .gift && (giftAction != nil || displayedDirection != .unknown)
+        self.usesGiftLayout = usesGiftLayout
+        let itemDirection: WalletContext.Transaction.Direction
+        switch giftAction {
+        case .buy, .delist:
+            itemDirection = .incoming
+        case .list, .changePrice(oldPrice: nil, newPrice: _):
+            itemDirection = .outgoing
+        case .changePrice:
+            itemDirection = .unknown
+        case .offerCreate, .offerAccept, .offerCancel, .offerDecline, .offerExpire, nil:
+            itemDirection = displayedDirection
+        }
 
         let titleText: String
         var titleAddress: String? = nil
@@ -315,7 +465,7 @@ final class WalletTransactionRowItem: GeneralRowItem {
         case .telegramGift:
             titleText = strings().walletTransactionRowItemTelegram
         case .unsupported:
-            titleText = strings().walletTransactionRowItemUnknownAddress
+            titleText = giftAction != nil ? strings().walletTransactionRowItemTelegram : strings().walletTransactionRowItemUnknownAddress
         }
         self.titleLayout = TextViewLayout(.initialize(string: titleText, color: theme.colors.text, font: .medium(.title)), maximumNumberOfLines: 1)
         self.titleAddress = titleAddress
@@ -364,6 +514,12 @@ final class WalletTransactionRowItem: GeneralRowItem {
             case .unknown: break
             }
         }
+        if let giftAction {
+            subtitleText = transaction.collectible == nil ? walletOnchainGiftActionTitle(giftAction, direction: transaction.direction) : strings().walletTransactionRowItemOnChainGift
+            if transaction.amount == 0 {
+                amountPrefix = ""
+            }
+        }
         if transaction.kind == .keyChange {
             subtitleText = strings().walletTransactionRowItemKeyUpdate
             amountPrefix = "–"
@@ -377,23 +533,41 @@ final class WalletTransactionRowItem: GeneralRowItem {
         }
         let subtitleColor: NSColor = self.isFailed ? theme.colors.redUI : theme.colors.text
         let displayedSubtitleText = self.isFailed ? strings().walletTransactionRowItemFailed : subtitleText
-        self.subtitleLayout = TextViewLayout(.initialize(string: displayedSubtitleText, color: subtitleColor, font: .normal(.text)), maximumNumberOfLines: 1)
+        self.subtitleLayout = TextViewLayout(.initialize(string: displayedSubtitleText, color: subtitleColor, font: .normal(.text)), maximumNumberOfLines: showsGiftPriceChange ? 0 : 1)
 
         let dateText = walletTransactionDateText(transaction.timestamp, environment: environment)
         self.dateLayout = TextViewLayout(.initialize(string: dateText, color: theme.colors.grayText, font: .normal(.text)), maximumNumberOfLines: 1)
         self.sendingLayout = TextViewLayout(.initialize(string: strings().walletTransactionRowItemSending, color: theme.colors.grayText, font: .normal(.text)), maximumNumberOfLines: 1)
 
+        let showsGiftCount: Bool
+        switch giftAction {
+        case .buy, .offerAccept: showsGiftCount = usesGiftLayout
+        default: showsGiftCount = false
+        }
+        let collectibleIncoming = giftAction?.isSoldLot(direction: transaction.direction) != true && giftAction?.movedCollectibleDirection == .incoming
+        self.leadsWithGrams = showsGiftCount && !collectibleIncoming
+
         let amountText: String
-        if transaction.collectible != nil {
-            amountText = displayedDirection == .incoming ? strings().walletTransactionRowItemIncomingItem : strings().walletTransactionRowItemOutgoingItem
-            amountColor = displayedDirection == .incoming ? amountColor : theme.colors.grayText
+        let isRepricing = showsGiftPriceChange && itemDirection == .unknown
+        self.showsCurrencyAmount = offer != nil || transaction.collectible == nil || (giftAction != nil && (!usesGiftLayout || giftAction == .buy || isRepricing))
+        if isRepricing || (showsGiftCount && transaction.amount == 0) {
+            amountText = ""
+            self.amountIcon = nil
+        } else if !showsCurrencyAmount {
+            let direction = usesGiftLayout ? itemDirection : displayedDirection
+            amountText = direction == .incoming ? strings().walletTransactionRowItemIncomingItem : strings().walletTransactionRowItemOutgoingItem
+            if usesGiftLayout {
+                amountColor = direction == .incoming ? theme.colors.greenUI : theme.colors.text
+            } else if direction != .incoming {
+                amountColor = theme.colors.grayText
+            }
             self.amountIcon = NSImage(named: "Wallet_TransactionCollectible")?.precomposed(amountColor)
         } else {
             let isKeyChange = transaction.kind == .keyChange
             let absoluteAmount = isKeyChange ? abs(transaction.amount) + transaction.fee : abs(transaction.amount)
             switch transaction.currency {
             case .ton:
-                amountText = amountPrefix + formatTonAmountText(absoluteAmount, maxDecimalPositions: isKeyChange ? 5 : 3)
+                amountText = amountPrefix + formatTonAmountText(absoluteAmount, maxDecimalPositions: transaction.onchainGiftAction != nil ? nil : (isKeyChange ? 5 : 3))
                 self.amountIcon = self.isPending ? walletTransactionPendingGramIcon() : NSImage(named: "Wallet_TransactionGram")?.precomposed(self.isFailed ? theme.colors.redUI : nil)
             case .usdt:
                 amountText = amountPrefix + formatWalletTokenAmountText(absoluteAmount, decimalDigits: 6, showPlus: false, maxDecimalPositions: 2)
@@ -401,11 +575,31 @@ final class WalletTransactionRowItem: GeneralRowItem {
             }
         }
         self.amountLayout = TextViewLayout(tonAmountAttributedString(amountText, integralFont: .semibold(15), fractionalFont: .semibold(12), color: amountColor), maximumNumberOfLines: 1)
+        if showsGiftCount {
+            let color = collectibleIncoming ? theme.colors.greenUI : theme.colors.text
+            self.giftCountLayout = TextViewLayout(.initialize(string: collectibleIncoming ? strings().walletTransactionRowItemIncomingItem : strings().walletTransactionRowItemOutgoingItem, color: color, font: .semibold(15)), maximumNumberOfLines: 1)
+            self.giftCountIcon = NSImage(named: "Wallet_TransactionCollectible")?.precomposed(color)
+        } else {
+            self.giftCountLayout = nil
+            self.giftCountIcon = nil
+        }
 
         if let collectible = transaction.collectible {
             let collectibleName = collectible.name.isEmpty ? walletTransactionCollectibleKindText(collectible.kind) : collectible.name
-            self.collectibleTitleLayout = TextViewLayout(.initialize(string: collectibleName, color: theme.colors.text, font: .semibold(14)), maximumNumberOfLines: 1)
-            self.collectibleSubtitleLayout = TextViewLayout(.initialize(string: walletTransactionCollectibleKindText(collectible.kind), color: theme.colors.grayText, font: .normal(13)), maximumNumberOfLines: 1)
+            self.collectibleTitleLayout = TextViewLayout(.initialize(string: collectibleName, color: theme.colors.text, font: usesGiftLayout ? .normal(13) : .semibold(14)), maximumNumberOfLines: 1)
+            let subtitle: String
+            if let giftAction {
+                subtitle = walletOnchainGiftActionTitle(giftAction, direction: transaction.direction)
+            } else if usesGiftLayout {
+                if case .telegramGift(true) = transaction.peer {
+                    subtitle = subtitleText
+                } else {
+                    subtitle = itemDirection == .incoming ? strings().walletTransactionRowItemReceived : strings().walletTransactionRowItemSent
+                }
+            } else {
+                subtitle = walletTransactionCollectibleKindText(collectible.kind)
+            }
+            self.collectibleSubtitleLayout = TextViewLayout(.initialize(string: subtitle, color: usesGiftLayout ? theme.colors.text : theme.colors.grayText, font: usesGiftLayout ? .semibold(13) : .normal(13)), maximumNumberOfLines: showsGiftPriceChange ? 0 : 1)
             self.collectibleImage = walletCollectibleWebFile(collectible.thumbnail ?? collectible.image)
         } else {
             self.collectibleTitleLayout = nil
@@ -421,15 +615,27 @@ final class WalletTransactionRowItem: GeneralRowItem {
             self.avatarImage = onrampImage
         } else {
             self.peerId = peerId
-            self.avatarImage = walletTransactionAvatarImage(direction: displayedDirection)
+            let avatar = giftAction.map { walletOnchainGiftAvatarStyle($0, direction: transaction.direction) } ?? (direction: displayedDirection, showsExchange: false)
+            self.avatarImage = walletTransactionAvatarImage(direction: avatar.direction, showsExchange: avatar.showsExchange)
         }
 
         super.init(initialSize, stableId: stableId, viewType: viewType)
     }
 
+    fileprivate var giftHeaderHeight: CGFloat {
+        return max(titleLayout.layoutSize.height, titleAddress == nil ? 0 : walletTransactionAddressTitleContentSize.height * addressTitleScale)
+    }
+
+    fileprivate var collectibleChipHeight: CGFloat {
+        return max(walletTransactionCollectibleChipHeight, 28 + (collectibleSubtitleLayout?.layoutSize.height ?? 0))
+    }
+
     override var height: CGFloat {
+        if usesGiftLayout {
+            return 7 + giftHeaderHeight + 7 + collectibleChipHeight + 5 + dateLayout.layoutSize.height + 9
+        }
         if transaction.collectible != nil {
-            return 132
+            return 132 + collectibleChipHeight - walletTransactionCollectibleChipHeight
         }
         let height = 7 + titleLayout.layoutSize.height + 2 + subtitleLayout.layoutSize.height + 3 + dateLayout.layoutSize.height + 7
         return max(58, height)
@@ -439,11 +645,12 @@ final class WalletTransactionRowItem: GeneralRowItem {
         _ = super.makeSize(width, oldWidth: oldWidth)
 
         amountLayout.measure(width: .greatestFiniteMagnitude)
+        giftCountLayout?.measure(width: .greatestFiniteMagnitude)
 
         let leftInset = viewType.innerInset.left
         let rightInset = viewType.innerInset.right
         let amountIconSpacing: CGFloat = transaction.collectible == nil ? 3 : 1
-        let amountZone = amountLayout.layoutSize.width + amountIconSpacing + 18
+        let amountZone = max(amountLayout.layoutSize.width, giftCountLayout?.layoutSize.width ?? 0) + amountIconSpacing + 18
         let textWidth = blockWidth - leftInset - 40 - 10 - rightInset
 
         let titleWidth = max(0, textWidth - amountZone - 12)
@@ -451,8 +658,9 @@ final class WalletTransactionRowItem: GeneralRowItem {
         if let titleAddress {
             addressTitleScale = min(walletTransactionAddressTitleScale, titleWidth / walletTransactionAddressTitleContentSize.width)
             let font = NSFont.monospacedSystemFont(ofSize: 16 * addressTitleScale, weight: .semibold)
-            addressTitleLayouts = walletTransactionAddressTitleGroups(titleAddress).map { group in
-                let layout = TextViewLayout(.initialize(string: group, color: theme.colors.text, font: font), maximumNumberOfLines: 1)
+            addressTitleLayouts = walletTransactionAddressTitleGroups(titleAddress).enumerated().map { index, group in
+                let color = usesGiftLayout && index == 1 ? theme.colors.grayText : theme.colors.text
+                let layout = TextViewLayout(.initialize(string: group, color: color, font: font), maximumNumberOfLines: 1)
                 layout.measure(width: .greatestFiniteMagnitude)
                 return layout
             }
@@ -461,10 +669,11 @@ final class WalletTransactionRowItem: GeneralRowItem {
         dateLayout.measure(width: textWidth)
         sendingLayout.measure(width: textWidth)
         if let collectibleTitleLayout, let collectibleSubtitleLayout {
-            let collectibleTextWidth = max(0, textWidth - 50 - 8)
+            let chipWidth = textWidth - (giftCountLayout == nil ? 0 : amountZone + 8)
+            let collectibleTextWidth = max(0, chipWidth - 50 - 8)
             collectibleTitleLayout.measure(width: collectibleTextWidth)
             collectibleSubtitleLayout.measure(width: collectibleTextWidth)
-            collectibleContentWidth = min(max(0, textWidth), 50 + max(collectibleTitleLayout.layoutSize.width, collectibleSubtitleLayout.layoutSize.width) + 10)
+            collectibleContentWidth = min(max(0, chipWidth), 50 + max(collectibleTitleLayout.layoutSize.width, collectibleSubtitleLayout.layoutSize.width) + 10)
         } else {
             collectibleContentWidth = 0
         }
@@ -477,13 +686,13 @@ final class WalletTransactionRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        let title = titleLayout.attributedString.string
+        let title = TGUIKitAccessibility.spokenText(titleLayout.attributedString)
         return title.isEmpty ? nil : title
     }
 
     override var accessibilityValue: String? {
-        var amount = amountLayout.attributedString.string
-        if transaction.collectible == nil {
+        var amount = TGUIKitAccessibility.spokenText(amountLayout.attributedString)
+        if showsCurrencyAmount && !amount.isEmpty {
             switch transaction.currency {
             case .ton:
                 amount = walletTonAccessibilityText(amount)
@@ -491,9 +700,16 @@ final class WalletTransactionRowItem: GeneralRowItem {
                 amount += " " + strings().walletTransactionAmountRowItemUsdt
             }
         }
-        let status = isPending ? sendingLayout.attributedString.string : dateLayout.attributedString.string
-        let parts = [subtitleLayout.attributedString.string, amount, collectibleTitleLayout?.attributedString.string, status].compactMap { $0 }.filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+        let status = isPending ? TGUIKitAccessibility.spokenText(sendingLayout.attributedString) : TGUIKitAccessibility.spokenText(dateLayout.attributedString)
+        let parts: [String?]
+        if usesGiftLayout {
+            let counts = [giftCountLayout.map { TGUIKitAccessibility.spokenText($0.attributedString) }, amount]
+            parts = (leadsWithGrams ? Array(counts.reversed()) : counts) + [collectibleTitleLayout.map { TGUIKitAccessibility.spokenText($0.attributedString) }, collectibleSubtitleLayout.map { TGUIKitAccessibility.spokenText($0.attributedString) }, status]
+        } else {
+            parts = [TGUIKitAccessibility.spokenText(subtitleLayout.attributedString), amount, collectibleTitleLayout.map { TGUIKitAccessibility.spokenText($0.attributedString) }, status]
+        }
+        let values = parts.compactMap { $0 }.filter { !$0.isEmpty }
+        return values.isEmpty ? nil : values.joined(separator: ", ")
     }
 
     override var accessibilityRole: NSAccessibility.Role? {
@@ -518,11 +734,15 @@ final class WalletTransactionRowView: GeneralContainableRowView {
     private let dateView = TextView()
     private let amountView = TextView()
     private let amountIconView = ImageView(frame: NSMakeRect(0, 0, 18, 18))
+    private let giftCountView = TextView()
+    private let giftCountIconView = ImageView(frame: NSMakeRect(0, 0, 18, 18))
     private let collectibleBackgroundView = View()
     private let collectibleImagePlaceholderView = View(frame: NSMakeRect(0, 0, 40, 40))
     private let collectibleImageView = TransformImageView(frame: NSMakeRect(0, 0, 40, 40))
+    private let collectibleArtworkView = ImageView(frame: NSMakeRect(0, 0, 40, 40))
     private let collectibleTitleView = TextView()
     private let collectibleSubtitleView = TextView()
+    private let collectibleArtworkDisposable = MetaDisposable()
     private let collectibleImageFetchDisposable = MetaDisposable()
     private let peerDisposable = MetaDisposable()
     private var peerAvatarView: WalletUIAvatarView?
@@ -542,11 +762,17 @@ final class WalletTransactionRowView: GeneralContainableRowView {
 
         amountIconView.contentGravity = .resizeAspect
         amountIconView.isAccessibilityDecorative = true
+        giftCountIconView.contentGravity = .resizeAspect
+        giftCountIconView.isAccessibilityDecorative = true
         avatarView.isAccessibilityDecorative = true
+        collectibleArtworkView.layer?.cornerRadius = 8
+        collectibleArtworkView.layer?.masksToBounds = true
+        collectibleArtworkView.isEventLess = true
+        collectibleArtworkView.isAccessibilityDecorative = true
         collectibleBackgroundView.layer?.cornerRadius = 10
         collectibleImagePlaceholderView.layer?.cornerRadius = 8
 
-        for textView in [titleView, subtitleView, dateView, amountView, collectibleTitleView, collectibleSubtitleView] {
+        for textView in [titleView, subtitleView, dateView, amountView, giftCountView, collectibleTitleView, collectibleSubtitleView] {
             textView.userInteractionEnabled = false
             textView.isSelectable = false
         }
@@ -559,9 +785,12 @@ final class WalletTransactionRowView: GeneralContainableRowView {
         addSubview(dateView)
         addSubview(amountView)
         addSubview(amountIconView)
+        addSubview(giftCountView)
+        addSubview(giftCountIconView)
         addSubview(collectibleBackgroundView)
         addSubview(collectibleImagePlaceholderView)
         addSubview(collectibleImageView)
+        addSubview(collectibleArtworkView)
         addSubview(collectibleTitleView)
         addSubview(collectibleSubtitleView)
 
@@ -584,11 +813,12 @@ final class WalletTransactionRowView: GeneralContainableRowView {
     }
 
     deinit {
+        collectibleArtworkDisposable.dispose()
         collectibleImageFetchDisposable.dispose()
         peerDisposable.dispose()
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -678,8 +908,15 @@ final class WalletTransactionRowView: GeneralContainableRowView {
             addressTitleView = nil
         }
         subtitleView.update(item.subtitleLayout)
+        subtitleView.isHidden = item.usesGiftLayout
         dateView.update(item.dateLayout)
         amountView.update(item.amountLayout)
+        giftCountView.isHidden = item.giftCountLayout == nil
+        if let layout = item.giftCountLayout {
+            giftCountView.update(layout)
+        }
+        giftCountIconView.image = item.giftCountIcon
+        giftCountIconView.isHidden = item.giftCountIcon == nil
         amountIconView.image = item.amountIcon
         amountIconView.isHidden = item.amountIcon == nil
         if animated, let amountIconState, amountIconState.id == item.stableId, amountIconState.isPending != item.isPending {
@@ -706,6 +943,21 @@ final class WalletTransactionRowView: GeneralContainableRowView {
             collectibleImageView.set(arguments: TransformImageArguments(corners: ImageCorners(radius: 8), imageSize: walletTransactionCollectibleImageSize, boundingSize: walletTransactionCollectibleImageSize, intrinsicInsets: NSEdgeInsetsZero))
         } else {
             collectibleImageView.isHidden = true
+        }
+
+        collectibleArtworkDisposable.set(nil)
+        collectibleArtworkView.image = nil
+        collectibleArtworkView.isHidden = true
+        if let collectible = item.transaction.collectible, collectible.kind == .gift {
+            collectibleArtworkDisposable.set((WalletCollectibleArtworks.shared.artwork(walletTransactionDisplayCollectible(collectible), context: item.context)
+            |> deliverOnMainQueue).start(next: { [weak self, weak item] artwork in
+                guard let self, let item, self.item === item else {
+                    return
+                }
+                let image = walletCollectibleCellImage(artwork, side: walletTransactionCollectibleImageSize.width, silhouette: false)
+                self.collectibleArtworkView.image = image
+                self.collectibleArtworkView.isHidden = image == nil
+            }))
         }
 
         if item.isPending, item.avatarImage != nil || item.peerId != nil {
@@ -867,15 +1119,29 @@ final class WalletTransactionRowView: GeneralContainableRowView {
         let amountIconX = containerView.frame.width - rightInset - amountIconView.frame.width
         let amountIconSpacing: CGFloat = item.transaction.collectible == nil ? 3 : 1
         let amountX = amountIconX - amountIconSpacing - amountView.frame.width
-        let amountY = 7 + floorToScreenPixels(backingScaleFactor, (titleView.frame.height - amountView.frame.height) / 2)
+        let amountY: CGFloat
+        if item.giftCountLayout != nil {
+            let topY = 7 + floorToScreenPixels(backingScaleFactor, (titleView.frame.height - giftCountView.frame.height) / 2)
+            let giftCountY = item.leadsWithGrams ? topY + amountView.frame.height + 2 : topY
+            giftCountView.setFrameOrigin(NSMakePoint(amountIconX - amountIconSpacing - giftCountView.frame.width, giftCountY))
+            giftCountIconView.setFrameOrigin(NSMakePoint(amountIconX, giftCountY + floorToScreenPixels(backingScaleFactor, (giftCountView.frame.height - giftCountIconView.frame.height) / 2)))
+            amountY = item.leadsWithGrams ? topY : giftCountView.frame.maxY + 2
+        } else {
+            amountY = 7 + floorToScreenPixels(backingScaleFactor, (titleView.frame.height - amountView.frame.height) / 2)
+        }
         amountView.setFrameOrigin(NSMakePoint(amountX, amountY))
         amountIconView.setFrameOrigin(NSMakePoint(amountIconX, amountY + floorToScreenPixels(backingScaleFactor, (amountView.frame.height - amountIconView.frame.height) / 2) - 2))
 
         if item.transaction.collectible != nil {
-            let collectibleFrame = NSMakeRect(textX, dateView.frame.maxY + 8, item.collectibleContentWidth, walletTransactionCollectibleChipHeight)
+            let collectibleY = item.usesGiftLayout ? 7 + item.giftHeaderHeight + 7 : dateView.frame.maxY + 8
+            let collectibleFrame = NSMakeRect(textX, collectibleY, item.collectibleContentWidth, item.collectibleChipHeight)
             collectibleBackgroundView.frame = collectibleFrame
+            if item.usesGiftLayout {
+                dateView.setFrameOrigin(NSMakePoint(textX, collectibleFrame.maxY + 5))
+            }
             collectibleImagePlaceholderView.setFrameOrigin(NSMakePoint(collectibleFrame.minX + 2, collectibleFrame.minY + 2))
             collectibleImageView.frame = collectibleImagePlaceholderView.frame
+            collectibleArtworkView.frame = collectibleImagePlaceholderView.frame
 
             let collectibleTextX = collectibleFrame.minX + 50
             collectibleTitleView.setFrameOrigin(NSMakePoint(collectibleTextX, collectibleFrame.minY + 5 + 1 / backingScaleFactor))
@@ -910,7 +1176,7 @@ private final class WalletTransactionAddressTitleView: View {
         }
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

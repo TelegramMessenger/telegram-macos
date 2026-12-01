@@ -437,7 +437,7 @@ public class ChannelCommentsBubbleControl: CommentsBasicControl {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -682,7 +682,7 @@ public final class ChannelCommentsSmallControl : CommentsBasicControl {
         if imageView.frame.origin != origin { imageView.frame.origin = origin }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

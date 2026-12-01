@@ -3,6 +3,7 @@ import TGUIKit
 import TelegramTheme
 import TelegramContext
 import GeneralRows
+import Localization
 
 func walletDetailsAddressDisplaysAction(availableWidth: CGFloat, addressLineCount: Int) -> Bool {
     return availableWidth > 0 && addressLineCount <= 3
@@ -20,8 +21,9 @@ public final class WalletDetailsTableRowItem: GeneralRowItem {
         public let onClick: (() -> Void)?
         public let action: (title: String, handler: () -> Void)?
         public let isLoading: Bool
+        public let isStruckThrough: Bool
 
-        public init(label: String, value: String, isAddress: Bool = false, icon: CGImage? = nil, secondaryValue: String? = nil, badge: (text: String, color: NSColor?)? = nil, valueColor: NSColor? = nil, onClick: (() -> Void)? = nil, action: (title: String, handler: () -> Void)? = nil, isLoading: Bool = false) {
+        public init(label: String, value: String, isAddress: Bool = false, icon: CGImage? = nil, secondaryValue: String? = nil, badge: (text: String, color: NSColor?)? = nil, valueColor: NSColor? = nil, onClick: (() -> Void)? = nil, action: (title: String, handler: () -> Void)? = nil, isLoading: Bool = false, isStruckThrough: Bool = false) {
             self.label = label
             self.value = value
             self.isAddress = isAddress
@@ -32,6 +34,14 @@ public final class WalletDetailsTableRowItem: GeneralRowItem {
             self.onClick = onClick
             self.action = action
             self.isLoading = isLoading
+            self.isStruckThrough = isStruckThrough
+        }
+
+        fileprivate func accessibilityActionName(_ title: String) -> String {
+            if title.rangeOfCharacter(from: .alphanumerics) == nil {
+                return "\(label) \(strings().voiceOverCommonInfo)"
+            }
+            return title.capitalizingFirstLetter()
         }
     }
 
@@ -68,7 +78,11 @@ public final class WalletDetailsTableRowItem: GeneralRowItem {
             if row.isAddress {
                 self.valueLayout = TextViewLayout(walletAddressGrid(row.value, font: .code(.text)))
             } else {
-                self.valueLayout = TextViewLayout(.initialize(string: row.value, color: row.valueColor ?? theme.colors.text, font: .normal(.text)))
+                let value = NSMutableAttributedString(attributedString: .initialize(string: row.value, color: row.valueColor ?? theme.colors.text, font: .normal(.text)))
+                if row.isStruckThrough {
+                    value.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: NSMakeRange(0, value.length))
+                }
+                self.valueLayout = TextViewLayout(value)
             }
             if let secondaryValue = row.secondaryValue {
                 self.secondaryLayout = TextViewLayout(.initialize(string: secondaryValue, color: theme.colors.grayText, font: .normal(.text)), maximumNumberOfLines: 1)
@@ -103,8 +117,10 @@ public final class WalletDetailsTableRowItem: GeneralRowItem {
     fileprivate let measuredRows: [MeasuredRow]
     fileprivate private(set) var labelColumnWidth: CGFloat = 0
     var intro: WalletOpenIntro?
+    fileprivate let isGiftReceipt: Bool
 
-    public init(_ initialSize: NSSize, stableId: AnyHashable, rows: [Row], viewType: GeneralViewType) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable, rows: [Row], viewType: GeneralViewType, isGiftReceipt: Bool = false) {
+        self.isGiftReceipt = isGiftReceipt
         self.measuredRows = rows.map { MeasuredRow(row: $0) }
         super.init(initialSize, stableId: stableId, viewType: viewType)
     }
@@ -119,6 +135,7 @@ public final class WalletDetailsTableRowItem: GeneralRowItem {
         }
         labelColumnWidth = min(160, maxLabelWidth + WalletDetailsTableRowItem.horizontalPadding * 2)
 
+        let verticalPadding: CGFloat = isGiftReceipt ? 9 : Self.verticalPadding
         for measured in measuredRows {
             var availableWidth = blockWidth - labelColumnWidth - WalletDetailsTableRowItem.horizontalPadding * 2
             if measured.row.icon != nil {
@@ -159,7 +176,7 @@ public final class WalletDetailsTableRowItem: GeneralRowItem {
             if measured.row.isLoading {
                 contentHeight = max(contentHeight, WalletDetailsTableRowItem.placeholderSize.height)
             }
-            measured.height = max(measured.labelLayout.layoutSize.height, contentHeight) + WalletDetailsTableRowItem.verticalPadding * 2
+            measured.height = max(measured.labelLayout.layoutSize.height, contentHeight) + verticalPadding * 2
         }
 
         return true
@@ -174,19 +191,54 @@ public final class WalletDetailsTableRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        let labels = measuredRows.map { $0.row.label }.filter { !$0.isEmpty }
-        return labels.isEmpty ? nil : labels.joined(separator: ", ")
+        return measuredRows.isEmpty ? nil : strings().voiceOverWalletDetails
+    }
+
+    public override var accessibilityValue: String? {
+        let pairs = measuredRows.compactMap { measured -> String? in
+            let row = measured.row
+            var parts: [String] = []
+            if row.isLoading {
+                parts.append(strings().voiceOverCommonLoading)
+            } else if !row.value.isEmpty {
+                parts.append(row.value)
+            }
+            if let secondaryValue = row.secondaryValue, !secondaryValue.isEmpty {
+                parts.append(secondaryValue)
+            }
+            if let badge = row.badge, !badge.text.isEmpty {
+                parts.append(badge.text)
+            }
+            guard !parts.isEmpty else {
+                return row.label.isEmpty ? nil : row.label
+            }
+            let value = parts.joined(separator: " ")
+            return row.label.isEmpty ? value : "\(row.label): \(value)"
+        }
+        return pairs.isEmpty ? nil : pairs.joined(separator: ", ")
+    }
+
+    public override var accessibilityIncludesChildren: Bool {
+        return false
     }
 
     public override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
-        let actions = measuredRows.compactMap { measured -> NSAccessibilityCustomAction? in
-            guard let onClick = measured.row.onClick else {
-                return nil
+        var actions: [NSAccessibilityCustomAction] = []
+        for measured in measuredRows {
+            let row = measured.row
+            if let onClick = row.onClick {
+                actions.append(NSAccessibilityCustomAction(name: row.label, handler: {
+                    onClick()
+                    return true
+                }))
             }
-            return NSAccessibilityCustomAction(name: measured.row.label, handler: {
-                onClick()
-                return true
-            })
+            if let action = row.action {
+                let handler = action.handler
+                actions.append(NSAccessibilityCustomAction(name: row.accessibilityActionName(action.title), handler: {
+                    handler()
+                    return true
+                }))
+            }
         }
         return actions.isEmpty ? nil : actions
     }
@@ -230,7 +282,7 @@ private final class WalletDetailsTableRowView: GeneralContainableRowView, Wallet
         }, for: .Click)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -257,9 +309,23 @@ private final class WalletDetailsTableRowView: GeneralContainableRowView, Wallet
         return theme.colors.isDark ? theme.colors.text.withAlphaComponent(0.1) : theme.colors.grayForeground
     }
 
+    override var backdorColor: NSColor {
+        if (item as? WalletDetailsTableRowItem)?.isGiftReceipt == true {
+            let palette = theme.colors
+            return palette.background.blended(withFraction: palette.isDark ? 0.06 : 0.022, of: palette.text) ?? palette.listBackground
+        }
+        return super.backdorColor
+    }
+
     public override func updateColors() {
         super.updateColors()
-        labelColumnBackground.backgroundColor = theme.colors.isDark ? theme.colors.grayBackground : theme.colors.listBackground
+        let palette = theme.colors
+        let labelBackground = palette.isDark ? palette.grayBackground : palette.listBackground
+        if (item as? WalletDetailsTableRowItem)?.isGiftReceipt == true {
+            labelColumnBackground.backgroundColor = palette.background.blended(withFraction: palette.isDark ? 0.12 : 0.055, of: palette.text) ?? labelBackground
+        } else {
+            labelColumnBackground.backgroundColor = labelBackground
+        }
         verticalSeparator.backgroundColor = lineColor
         containerView.layer?.borderColor = lineColor.cgColor
         for rowView in rowViews {
@@ -337,7 +403,7 @@ private final class WalletDetailsTableRowView: GeneralContainableRowView, Wallet
                 actionView.backgroundColor = walletClassicAccent.withAlphaComponent(0.1)
                 actionView.layer?.cornerRadius = measured.actionSize.height / 2
                 actionView.scaleOnClick = true
-                actionView.setAccessibilityLabel(action.title)
+                actionView.setAccessibilityLabel(measured.row.accessibilityActionName(action.title))
                 let actionTextView = TextView()
                 actionTextView.userInteractionEnabled = false
                 actionTextView.isSelectable = false

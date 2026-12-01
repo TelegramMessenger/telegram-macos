@@ -11,13 +11,18 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import InAppSettings
+import HiddenChats
 
 private func readAllInFilter(_ filter: ChatListFilter?, context: any AccountContextProtocol, environment: SidebarUIEnvironment) {
     let _ = (environment.filterPredicates
     |> take(1)
     |> mapToSignal { predicateForFilter -> Signal<Never, NoError> in
-        guard let filterPredicate = predicateForFilter(filter) else {
+        guard var filterPredicate = predicateForFilter(filter) else {
             return .complete()
+        }
+        let visibility = HiddenChatsContext.context(for: context.account).current
+        if !visibility.isPrivate {
+            filterPredicate.excludePeerIds.formUnion(visibility.hiddenPeerIds)
         }
         var items: [(groupId: EngineChatList.Group, filterPredicate: ChatListFilterPredicate?)] = [(.root, filterPredicate)]
         for groupId in filterPredicate.includeAdditionalPeerGroupIds {
@@ -37,11 +42,13 @@ public func filterContextMenuItems(_ filter: ChatListFilter, unreadCount: Int?, 
             context.bindings.rootNavigation().push(ChatListFiltersListController(context: context, environment: environment))
         case .addChats:
             guard let current = data else { return }
-            environment.selectPeers(defaultSelectedIds: Set(current.includePeers.peers), categories: [], limit: 100, limitReachedText: strings().chatListFilterIncludeLimitReached, callback: { peerIds in
+            let pickerVisibility = HiddenChatsContext.context(for: context.account).current
+            environment.selectPeers(defaultSelectedIds: Set(current.includePeers.peers.filter { pickerVisibility.allowsActivity(from: $0) }), categories: [], limit: 100, limitReachedText: strings().chatListFilterIncludeLimitReached, callback: { peerIds in
                 return context.engine.peers.updateChatListFiltersInteractively({ filters in
                     var filters = filters
                     guard var updated = data else { return filters }
-                    updated = sidebarMenuAddingPeers(updated, peerIds: peerIds)
+                    let visibility = HiddenChatsContext.context(for: context.account).current
+                    updated = sidebarMenuAddingPeers(updated, peerIds: peerIds, keepsUnlisted: { !visibility.isVisible($0) })
                     data = updated
                     let filter = filter.withUpdatedData(updated)
                     if let index = filters.firstIndex(where: { $0.sidebarId == filter.sidebarId }) {
@@ -129,7 +136,7 @@ public final class LeftSidebarView: LiquidGlassView {
         needsLayout = true
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

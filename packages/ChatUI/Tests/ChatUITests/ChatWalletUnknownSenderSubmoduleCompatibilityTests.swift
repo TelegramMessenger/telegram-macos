@@ -44,7 +44,7 @@ final class ChatWalletUnknownSenderSubmoduleCompatibilityTests: XCTestCase {
     func testUnknownSenderTextsMatchSubmoduleStrings() throws {
         let strings = try submoduleStrings()
         let mac = try macStrings()
-        let item = try block(chatServiceItem, from: "case let .gramTransfer(amount, peerAddress, transactionId, comment, commentEncrypted):", to: "case let .suggestedPostSuccess(amount):")
+        let item = try block(chatServiceItem, from: "case let .gramTransfer(amount, peerAddress, transactionId, comment, commentEncrypted, onrampProviderName):", to: "case let .suggestedPostSuccess(amount):")
 
         XCTAssertEqual(item.components(separatedBy: "text = strings().chatServiceItemGramTransferUnknown(amountText)").count - 1, 1)
         let chatText = try XCTUnwrap(mac["Chat.ServiceItem.GramTransferUnknown"])
@@ -59,7 +59,7 @@ final class ChatWalletUnknownSenderSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertEqual(mac["Chat.ServiceItem.UnknownUser"]?.uppercased(), strings["Notification.GramTransfer.UnknownUser"])
 
         let textUtils = try source("packages/MessageTextUtils/Sources/MessageTextUtils/TextUtils.swift")
-        let listItem = try block(textUtils, from: "case let .gramTransfer(amount, _, _, _, _):", to: "case let .walletTonConnectRequest(")
+        let listItem = try block(textUtils, from: "case let .gramTransfer(amount, _, _, _, _, _):", to: "case let .walletTonConnectRequest(")
         XCTAssertEqual(listItem.components(separatedBy: "text = strings().chatServiceGramTransferUnknown(amountText)").count - 1, 1)
         XCTAssertEqual(mac["Chat.Service.GramTransferUnknown"]?.replacingOccurrences(of: "%1$@", with: "%@"), strings["Notification.GramTransferUnknown"])
     }
@@ -116,7 +116,7 @@ final class ChatWalletUnknownSenderSubmoduleCompatibilityTests: XCTestCase {
         let wellKnown = try source("packages/TelegramUtils/Sources/TelegramUtils/WellKnownPeerIds.swift")
         XCTAssertTrue(wellKnown.contains("public let servicePeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(777000))"))
 
-        let item = collapsed(try block(chatServiceItem, from: "case let .gramTransfer(amount, peerAddress, transactionId, comment, commentEncrypted):", to: "case let .suggestedPostSuccess(amount):"))
+        let item = collapsed(try block(chatServiceItem, from: "case let .gramTransfer(amount, peerAddress, transactionId, comment, commentEncrypted, onrampProviderName):", to: "case let .suggestedPostSuccess(amount):"))
         for line in [
             "let isUnknownSender = message.id.peerId == servicePeerId",
             "if isIncoming && isUnknownSender { text = strings().chatServiceItemGramTransferUnknown(amountText) } else if isIncoming { text = strings().chatServiceItemGramTransfer(peerName, amountText) } else { text = strings().chatServiceItemGramTransferYou(peerName, amountText) }"

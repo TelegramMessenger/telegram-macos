@@ -28,6 +28,7 @@ public struct PhoneCallUIHooks {
     public let makeGroupCallInviteLinkController: (any AccountContextProtocol, EngineCreatedGroupCall, TelegramPresentationTheme) -> ModalViewController
     public let requestOrJoinConferenceCall: (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<ConferenceCallJoinResult, NoError>
     public let applyGroupCallResult: (any SharedAccountContextProtocol, any GroupCallContextProtocol) -> Void
+    public let isPasscodeLocked: () -> Bool
 
     public init(callScreenHost: @escaping (any SharedAccountContextProtocol) -> (any PhoneCallScreenHost)?,
                 getCrossAccountCallSession: @escaping (any SharedAccountContextProtocol) -> PCallSession?,
@@ -37,7 +38,8 @@ public struct PhoneCallUIHooks {
                 groupCallMinFullScreenSize: @escaping () -> NSSize,
                 makeGroupCallInviteLinkController: @escaping (any AccountContextProtocol, EngineCreatedGroupCall, TelegramPresentationTheme) -> ModalViewController,
                 requestOrJoinConferenceCall: @escaping (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<ConferenceCallJoinResult, NoError>,
-                applyGroupCallResult: @escaping (any SharedAccountContextProtocol, any GroupCallContextProtocol) -> Void) {
+                applyGroupCallResult: @escaping (any SharedAccountContextProtocol, any GroupCallContextProtocol) -> Void,
+                isPasscodeLocked: @escaping () -> Bool) {
         self.callScreenHost = callScreenHost
         self.getCrossAccountCallSession = getCrossAccountCallSession
         self.getCrossAccountGroupCall = getCrossAccountGroupCall
@@ -47,6 +49,7 @@ public struct PhoneCallUIHooks {
         self.makeGroupCallInviteLinkController = makeGroupCallInviteLinkController
         self.requestOrJoinConferenceCall = requestOrJoinConferenceCall
         self.applyGroupCallResult = applyGroupCallResult
+        self.isPasscodeLocked = isPasscodeLocked
     }
 
     private static var _shared: PhoneCallUIHooks?
@@ -85,5 +88,7 @@ public struct PhoneCallUIHooks {
     }, requestOrJoinConferenceCall: { _, _, _ in
         .single(.fail)
     }, applyGroupCallResult: { _, _ in
+    }, isPasscodeLocked: {
+        false
     })
 }

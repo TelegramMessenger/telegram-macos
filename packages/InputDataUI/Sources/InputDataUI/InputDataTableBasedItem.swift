@@ -32,25 +32,30 @@ public final class InputDataTableBasedItem : GeneralRowItem {
             public var rightView: ((NSView?)->NSView?)?
             public var rightToCorner: Bool = false
             public var badge: Badge?
+            public var accessibilityName: String?
+            public var accessibilityValue: String?
 
-            public init(name: TextViewLayout, leftView: ((NSView?) -> NSView)? = nil, rightView: ((NSView?) -> NSView?)? = nil, rightToCorner: Bool = false, badge: Badge? = nil) {
+            public init(name: TextViewLayout, leftView: ((NSView?) -> NSView)? = nil, rightView: ((NSView?) -> NSView?)? = nil, rightToCorner: Bool = false, badge: Badge? = nil, accessibilityValue: String? = nil) {
                 self.name = name
                 self.leftView = leftView
                 self.rightView = rightView
                 self.rightToCorner = rightToCorner
                 self.badge = badge
+                self.accessibilityValue = accessibilityValue
             }
         }
         public let left: TextViewLayout?
         public let right: Right
+        private let minimumHeight: CGFloat
 
-        public init(left: TextViewLayout?, right: Right) {
+        public init(left: TextViewLayout?, right: Right, minimumHeight: CGFloat = 0) {
             self.left = left
             self.right = right
+            self.minimumHeight = minimumHeight
         }
         
         public var height: CGFloat {
-            return (left?.layoutSize.height ?? 16) + 8 + right.name.layoutSize.height
+            return max(minimumHeight, (left?.layoutSize.height ?? 16) + 8 + right.name.layoutSize.height)
         }
         
         public static let leftViewReserved: CGFloat = 25
@@ -124,8 +129,8 @@ public final class InputDataTableBasedItem : GeneralRowItem {
 
     public override var accessibilityLabel: String? {
         let lines: [String] = rows.compactMap { row in
-            let right = row.right.name.attributedString.string
-            if let left = row.left?.attributedString.string, !left.isEmpty {
+            let right = row.right.accessibilityValue ?? row.right.accessibilityName ?? TGUIKitAccessibility.spokenText(row.right.name.attributedString)
+            if let left = row.left.map({ TGUIKitAccessibility.spokenText($0.attributedString) }), !left.isEmpty {
                 return right.isEmpty ? left : "\(left): \(right)"
             }
             return right.isEmpty ? nil : right
@@ -150,7 +155,7 @@ final class InputDataTableBasedItemView: TableRowView {
                 self.scaleOnClick = true
             }
             
-            required init?(coder: NSCoder) {
+            required convenience init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
             }
             
@@ -210,7 +215,7 @@ final class InputDataTableBasedItemView: TableRowView {
 
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -259,6 +264,14 @@ final class InputDataTableBasedItemView: TableRowView {
                 }
                 let size = current.set(badge: badge)
                 current.setFrameSize(size)
+                let leftTitle = row.left.map(\.attributedString).map(TGUIKitAccessibility.spokenText)
+                if let tooltip = badge.tooltipText, !tooltip.isEmpty {
+                    current.setAccessibilityLabel(tooltip)
+                } else if let leftTitle, !leftTitle.isEmpty {
+                    current.setAccessibilityLabel("\(leftTitle), \(badge.text)")
+                } else {
+                    current.setAccessibilityLabel(badge.text)
+                }
             } else if let rightBadge {
                 performSubviewRemoval(rightBadge, animated: false)
                 self.rightBadge = nil
@@ -326,7 +339,7 @@ final class InputDataTableBasedItemView: TableRowView {
         layoutRows(item.rows)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

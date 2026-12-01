@@ -26,12 +26,16 @@ public class PeerMediaRowItem: GeneralRowItem {
         return contentSize.height + viewType.innerInset.top + viewType.innerInset.bottom + inset.top + inset.bottom
     }
     
-    private var entry:PeerMediaSharedEntry
+    let entry: PeerMediaSharedEntry
     public let message:Message
     public let interface:ChatInteraction
     public let automaticDownload: AutomaticMediaDownloadSettings
     public let context: any AccountContextProtocol
     public let galleryType: GalleryAppearType
+    var profileControlTheme: GeneralRowItem.Theme? {
+        if case .recentDownloaded = galleryType { return nil }
+        return customTheme
+    }
     public let gallery: (Message, GalleryAppearType)->Void
     public init(_ initialSize:NSSize, _ interface:ChatInteraction, _ object: PeerMediaSharedEntry, galleryType: GalleryAppearType = .history, gallery: @escaping(Message, GalleryAppearType)->Void, viewType: GeneralViewType = .legacy, inset: NSEdgeInsets = NSEdgeInsetsZero, customTheme: GeneralRowItem.Theme? = nil) {
         self.entry = object
@@ -182,7 +186,7 @@ public class PeerMediaRowView : GeneralContainableRowView, Notifable {
             self.backgroundColor = item.viewType.rowBackground
         }
         self.containerView.backgroundColor = backdorColor
-        self.borderView.backgroundColor = theme.colors.border.cgColor
+        self.borderView.backgroundColor = (item.customTheme?.borderColor ?? theme.colors.border).cgColor
     }
 
     public override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
@@ -281,12 +285,15 @@ public class PeerMediaRowView : GeneralContainableRowView, Notifable {
             contentView.change(pos: to, animated: animated)
 
             if selectingMode {
+                let unselected = item.profileControlTheme?.unselectedImage ?? theme.icons.chatToggleUnselected
+                let selected = item.profileControlTheme?.selectedImage ?? theme.icons.chatToggleSelected
                 if selectingControl == nil {
-                    selectingControl = SelectingControl(unselectedImage: theme.icons.chatToggleUnselected, selectedImage: theme.icons.chatToggleSelected)
+                    selectingControl = SelectingControl(unselectedImage: unselected, selectedImage: selected)
                     containerView.addSubview(selectingControl!)
                     selectingControl!.centerY(x: -22)
                     selectingControl?.change(pos: NSMakePoint(item.viewType.innerInset.left, selectingControl!.frame.minY), animated: animated)
                 }
+                selectingControl?.update(unselectedImage: unselected, selectedImage: selected, selected: item.interface.presentation.isSelectedMessageId(item.message.id), animated: animated)
             } else {
                 if let selectingControl = selectingControl {
                     let point = NSMakePoint(-22, selectingControl.frame.minY)
@@ -296,11 +303,10 @@ public class PeerMediaRowView : GeneralContainableRowView, Notifable {
                     })
                 }
             }
-            selectingControl?.set(selected: item.interface.presentation.isSelectedMessageId(item.message.id), animated: animated)
         }
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

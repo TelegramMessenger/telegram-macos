@@ -29,8 +29,8 @@ public class ContextCommandRowItem: TableRowItem {
         title = TextViewLayout(.initialize(string: "/" + command.command.text, color: theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1, truncationType: .end)
         desc = TextViewLayout(.initialize(string: command.command.description, color: theme.colors.grayText, font: .normal(.text)), maximumNumberOfLines: 1, truncationType: .end)
         
-        titleSelected = TextViewLayout(.initialize(string: "/" + command.command.text, color: theme.colors.underSelectedColor, font: .medium(.text)), maximumNumberOfLines: 1, truncationType: .end)
-        descSelected = TextViewLayout(.initialize(string: command.command.description, color: theme.colors.underSelectedColor, font: .normal(.text)), maximumNumberOfLines: 1, truncationType: .end)
+        titleSelected = TextViewLayout(.initialize(string: "/" + command.command.text, color: theme.colors.listSelectionText, font: .medium(.text)), maximumNumberOfLines: 1, truncationType: .end)
+        descSelected = TextViewLayout(.initialize(string: command.command.description, color: theme.colors.listSelectionGrayText, font: .normal(.text)), maximumNumberOfLines: 1, truncationType: .end)
         super.init(initialSize)
         _ = makeSize(initialSize.width, oldWidth: initialSize.width)
     }
@@ -44,11 +44,11 @@ public class ContextCommandRowItem: TableRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        let text = desc.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(desc.attributedString)
         return text.isEmpty ? nil : text
     }
 
@@ -101,13 +101,13 @@ class ContextCommandRowView : TableRowView {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     override var backdorColor: NSColor {
         if let item = item {
-            return item.isSelected ? theme.colors.accentSelect : .clear
+            return item.isSelected ? theme.colors.listSelectionBackground : .clear
         } else {
             return .clear
         }

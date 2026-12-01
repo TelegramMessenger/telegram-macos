@@ -17,8 +17,18 @@ import ColorPalette
 import MessageUtils
 import FoundationUtils
 import ChatHistoryModel
+import ChatModeTypes
 
 public final class StarsSendActionView : Control {
+    private var chatTheme: TelegramPresentationTheme?
+    private var theme: TelegramPresentationTheme {
+        return chatInputResolvedTheme(chatTheme)
+    }
+
+    public override func updateLocalizationAndTheme(theme: PresentationTheme) {
+        self.chatTheme = theme as? TelegramPresentationTheme
+        super.updateLocalizationAndTheme(theme: theme)
+    }
     private static let horizontalInset: CGFloat = 8
     private static let contentSpacing: CGFloat = 4
 
@@ -38,7 +48,7 @@ public final class StarsSendActionView : Control {
 
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -71,6 +81,10 @@ public final class StarsSendActionView : Control {
 }
 
 public class ChatInputActionsView: View, Notifable {
+    private var chatTheme: TelegramPresentationTheme?
+    private var theme: TelegramPresentationTheme {
+        return chatInputResolvedTheme(chatTheme)
+    }
 
     public let chatInteraction:ChatInteraction
     private let muteChannelMessages:ImageButton = ChatAccessibleImageButton()
@@ -78,6 +92,9 @@ public class ChatInputActionsView: View, Notifable {
     private let keyboard:ImageButton = ImageButton()
     private let gift:ImageButton = ImageButton()
     private let suggestPost:ImageButton = ImageButton()
+    private let shortcuts:ImageButton = ImageButton()
+    private var shortcutsToggle: ChatCustomActionChipsToggle?
+    private let shortcutsDisposable = MetaDisposable()
 
     public var scheduled:ImageButton?
     private var secretTimer:ImageButton?
@@ -108,6 +125,28 @@ public class ChatInputActionsView: View, Notifable {
 
         muteChannelMessages.isHidden = true
         suggestPost.isHidden = true
+        shortcuts.isHidden = true
+        shortcuts.autohighlight = false
+        shortcuts.scaleOnClick = true
+        shortcuts.setAccessibilityLabel(strings().chatInputActionsViewShortcuts)
+        shortcuts.set(handler: { [weak self] control in
+            self?.shortcutsToggle?.tap(control)
+        }, for: .Click)
+        shortcuts.contextMenu = { [weak self] in
+            guard let self, let items = self.shortcutsToggle?.menu(self.shortcuts), !items.isEmpty else {
+                return nil
+            }
+            let menu = ContextMenu()
+            for item in items {
+                menu.addItem(item)
+            }
+            return menu
+        }
+        if let contents = chatInteraction.mode.customChatContents {
+            shortcutsDisposable.set((contents.actionChipsToggle |> deliverOnMainQueue).start(next: { [weak self] toggle in
+                self?.updateShortcuts(toggle, animated: true)
+            }))
+        }
 
         muteChannelMessages.autohighlight = false
         gift.autohighlight = false
@@ -120,6 +159,7 @@ public class ChatInputActionsView: View, Notifable {
             if let chatInteraction = self?.chatInteraction {
                 FastSettings.toggleChannelMessagesMuted(chatInteraction.peerId)
                 let isMuted = FastSettings.isChannelMessagesMuted(chatInteraction.peerId)
+                let theme = chatInputResolvedTheme(self?.chatTheme)
                 self?.muteChannelMessages.set(image: !isMuted ? theme.icons.inputChannelMute : theme.icons.inputChannelUnmute, for: .Normal)
                 _ = self?.muteChannelMessages.sizeToFit()
                 self?.needsLayout = true
@@ -152,8 +192,9 @@ public class ChatInputActionsView: View, Notifable {
     }
 
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
+        self.chatTheme = theme as? TelegramPresentationTheme
         super.updateLocalizationAndTheme(theme: theme)
-        for button in [keyboard, muteChannelMessages, gift, suggestPost] where button.superview == nil {
+        for button in [keyboard, muteChannelMessages, gift, suggestPost, shortcuts] where button.superview == nil {
             button.updateLocalizationAndTheme(theme: theme)
         }
         let theme = (theme as! TelegramPresentationTheme)
@@ -174,8 +215,26 @@ public class ChatInputActionsView: View, Notifable {
         _ = suggestPost.sizeToFit()
 
         updateSecretTimerImage(chatInteraction.presentation)
+        updateShortcutsImage()
 
         scheduled?.set(image: theme.icons.chatInputScheduled, for: .Normal)
+    }
+
+    private func updateShortcuts(_ toggle: ChatCustomActionChipsToggle?, animated: Bool) {
+        let previous = shortcutsToggle
+        shortcutsToggle = toggle
+        if previous?.isShown != toggle?.isShown {
+            updateShortcutsImage()
+        }
+        shortcuts.toolTip = toggle?.isShown == true ? strings().chatInputActionsViewHideShortcuts : strings().chatInputActionsViewShowShortcuts
+        setExtraButton(shortcuts, hidden: toggle == nil, animated: animated)
+        updateLayout(size: frame.size, transition: animated && window != nil ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
+    }
+
+    private func updateShortcutsImage() {
+        let color = shortcutsToggle?.isShown == true ? theme.colors.accent : theme.colors.text
+        shortcuts.set(image: ChatInputChipsView.symbol("square.grid.2x2", color: color, size: 19, weight: .regular) ?? theme.icons.chatActiveReplyMarkup, for: .Normal)
+        shortcuts.setFrameSize(ChatInputActionsView.extraButtonSize, ChatInputActionsView.extraButtonSize)
     }
 
     private func updateSecretTimerImage(_ value: ChatPresentationInterfaceState) {
@@ -206,9 +265,23 @@ public class ChatInputActionsView: View, Notifable {
         return ChatInputUIHooks.shared.makeEntertainmentsPopover(chatInteraction)
     }
 
+    private var usesEntertainmentPopover: Bool {
+        return chatInteraction.mode.customChatContents != nil
+    }
+
+    private var hidesEntertainment: Bool {
+        return chatInteraction.mode.customChatContents?.kind.isAIAssistant == true
+    }
+
+    private var entertainmentWidth: CGFloat {
+        return hidesEntertainment ? -ChatInputActionsView.assistantTightening : entertaiments.frame.width
+    }
+
+    private static let assistantTightening: CGFloat = 8
+
     private func addHoverObserver() {
         entertaiments.set(handler: { [weak self] _ in
-            guard let self, !ChatInputUIHooks.shared.isEntertainmentSidebarVisible(self.window) else { return }
+            guard let self, self.usesEntertainmentPopover || !ChatInputUIHooks.shared.isEntertainmentSidebarVisible(self.window) else { return }
             self.showEntertainment()
         }, for: .LongOver)
     }
@@ -224,7 +297,7 @@ public class ChatInputActionsView: View, Notifable {
     private func addClickObserver() {
         entertaiments.set(handler: { [weak self] _ in
             guard let self else { return }
-            if ChatInputUIHooks.shared.isEntertainmentSidebarAvailable(self.window) {
+            if !self.usesEntertainmentPopover, ChatInputUIHooks.shared.isEntertainmentSidebarAvailable(self.window) {
                 self.entertaiments.popover?.animates = false
                 self.entertaiments.popover?.hide()
                 self.chatInteraction.toggleSidebar()
@@ -242,6 +315,18 @@ public class ChatInputActionsView: View, Notifable {
         })})})
     }
 
+    public override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let frameOf: (Any) -> NSRect = { ($0 as? NSAccessibilityProtocol)?.accessibilityFrame() ?? .zero }
+        return NSAccessibility.unignoredChildren(from: subviews).enumerated().sorted { lhs, rhs in
+            let left = frameOf(lhs.element).minX
+            let right = frameOf(rhs.element).minX
+            return left == right ? lhs.offset < rhs.offset : left < right
+        }.map(\.element)
+    }
+    
     public override func layout() {
         super.layout()
         self.updateLayout(size: self.frame.size, transition: .immediate)
@@ -255,7 +340,7 @@ public class ChatInputActionsView: View, Notifable {
     }
 
     deinit {
-
+        shortcutsDisposable.dispose()
     }
 
     public func notify(with value: Any, oldValue: Any, animated: Bool) {
@@ -267,7 +352,7 @@ public class ChatInputActionsView: View, Notifable {
                         let timer = ChatAccessibleImageButton()
                         timer.accessibilityLabelProvider = { [weak self] in
                             if let timeout = self?.chatInteraction.presentation.messageSecretTimeout?.timeout?.effectiveValue {
-                                return strings().voiceOverSelfDestructTimerOn(shortTimeIntervalString(value: timeout))
+                                return strings().voiceOverSelfDestructTimerOn(autoremoveLocalized(Int(timeout)))
                             }
                             return strings().voiceOverSelfDestructTimerOff
                         }
@@ -306,12 +391,13 @@ public class ChatInputActionsView: View, Notifable {
                     setExtraButton(muteChannelMessages, hidden: !peer.isChannel || !peer.canSendMessage(value.chatMode.isThreadMode) || !value.effectiveInput.inputText.isEmpty || value.interfaceState.editState != nil, animated: animated)
                 }
 
+                entertaiments.isHidden = hidesEntertainment
                 entertaiments.apply(state: .Normal)
-                entertaiments.isSelected = ChatInputUIHooks.shared.isEntertainmentSidebarVisible(self.window)
+                entertaiments.isSelected = !usesEntertainmentPopover && ChatInputUIHooks.shared.isEntertainmentSidebarVisible(self.window)
 
                 setExtraButton(keyboard, hidden: !value.isKeyboardActive, animated: animated)
                 let inputIsEmpty = value.effectiveInput.inputText.isEmpty
-                setExtraButton(gift, hidden: !value.hasGift || !inputIsEmpty, animated: animated)
+                setExtraButton(gift, hidden: !value.hasGift || !inputIsEmpty || chatInteraction.mode.customChatContents != nil, animated: animated)
                 setExtraButton(suggestPost, hidden: !value.allowPostSuggestion || value.interfaceState.suggestPost != nil, animated: animated)
 
                 if let keyboardMessage = value.keyboardButtonsMessage {
@@ -375,17 +461,17 @@ public class ChatInputActionsView: View, Notifable {
     }
 
     private var extraButtons: [ImageButton] {
-        return [keyboard, muteChannelMessages, gift, suggestPost, scheduled, secretTimer].compactMap { $0 }
+        return [shortcuts, keyboard, muteChannelMessages, gift, suggestPost, scheduled, secretTimer].compactMap { $0 }
     }
 
     public var visibleWidth: CGFloat {
         let shown = extraButtons.reduce(0) { $1.controlIsHidden ? $0 : $0 + 1 }
-        return entertaiments.frame.width + CGFloat(shown) * ChatInputActionsView.extraButtonSize
+        return max(0, entertainmentWidth + CGFloat(shown) * ChatInputActionsView.extraButtonSize)
     }
 
     public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         let bottomY = size.height - entertaiments.frame.height
-        var x = size.width - entertaiments.frame.width
+        var x = size.width - entertainmentWidth
 
         transition.updateFrame(view: entertaiments, frame: NSMakeRect(x, bottomY, entertaiments.frame.width, entertaiments.frame.height))
 
@@ -440,7 +526,7 @@ public class ChatInputActionsView: View, Notifable {
         return items
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

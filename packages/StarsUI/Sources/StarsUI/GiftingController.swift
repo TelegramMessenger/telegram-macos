@@ -51,17 +51,17 @@ private final class HeaderTextRowItem : GeneralRowItem {
             }
         }
 
-        public func infoText(_ peer: EnginePeer) -> String {
+        public func infoText(_ name: String) -> String {
             switch self {
             case .premium:
-                return strings().giftingPremiumInfo(peer._asPeer().displayTitle)
+                return strings().giftingPremiumInfo(name)
             case let .stars(selfGift, filter):
                 if filter == .resale || filter == .myGifts {
                     return strings().giftingStarGiftInfoCollectibles
                 } else {
                     return selfGift
                         ? strings().giftOptionsGiftSelfText
-                        : strings().giftingStarGiftInfo(peer._asPeer().displayTitle)
+                        : strings().giftingStarGiftInfo(name)
                 }
             }
         }
@@ -74,7 +74,8 @@ private final class HeaderTextRowItem : GeneralRowItem {
         self.context = context
         
         self.headerLayout = .init(.initialize(string: type.headerText, color: theme.colors.text, font: .medium(.header)), maximumNumberOfLines: 1, alignment: .center)
-        let info = parseMarkdownIntoAttributedString(type.infoText(peer), attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.accentIcon), linkAttribute: { contents in
+        let values = MarkdownTemplateValues()
+        let info = values.render(type.infoText(values.insert(peer._asPeer().displayTitle)), attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.accentIcon), linkAttribute: { contents in
             return (NSAttributedString.Key.link.rawValue, contents)
         }))
         
@@ -105,11 +106,11 @@ private final class HeaderTextRowItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return infoLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(infoLayout.attributedString)
     }
 
     public override func viewClass() -> AnyClass {
@@ -129,7 +130,7 @@ private final class HeaderTextRowView : GeneralRowView {
         infoView.isSelectable = false
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -208,7 +209,7 @@ private final class HeaderRowView : TableRowView {
         avatars.centerX(y: -30)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -252,250 +253,87 @@ private final class HeaderRowView : TableRowView {
     }
 }
 
-private final class FilterRowItem : GeneralRowItem {
-    fileprivate let item: StarGiftFilterRowItem.Item
-    fileprivate let layout: TextViewLayout
-    fileprivate let context: (any AccountContextProtocol)
-    fileprivate let arguments: Arguments
-    public init(_ initialSize: NSSize, stableId: AnyHashable, item: StarGiftFilterRowItem.Item, arguments: Arguments) {
-        self.item = item
-        self.layout = .init(item.text, maximumNumberOfLines: 1)
-        self.layout.measure(width: .greatestFiniteMagnitude)
-        self.context = arguments.context
-        self.arguments = arguments
-        super.init(initialSize)
-    }
-    public override var accessibilityLabel: String? {
-        switch item.value {
-        case let .stars(amount):
-            return strings().starListItemCountOther(Int(amount))
-        default:
-            return layout.attributedString.string.replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-    }
+private final class StarGiftFilterRowItem: GeneralRowItem {
+    let filters: [State.StarGiftFilter]
+    let selected: State.StarGiftFilter
+    let arguments: Arguments
 
-    public override var accessibilityRole: NSAccessibility.Role? {
-        return .radioButton
-    }
-
-    public override var accessibilityToggleState: Bool? {
-        return item.selected
-    }
-
-    public override var accessibilityIncludesChildren: Bool {
-        return false
-    }
-
-    public override func accessibilityPerformPress() -> Bool {
-        arguments.selectFilter(item.value)
-        return true
-    }
-
-    public override func viewClass() -> AnyClass {
-        return FilterRowView.self
-    }
-    
-    public override var height: CGFloat {
-        return self.layout.layoutSize.width + 24
-    }
-    public override var width: CGFloat {
-        return 40
-    }
-}
-
-private final class FilterRowView : HorizontalRowView {
-    private let textView: InteractiveTextView = InteractiveTextView()
-    private var selectedView: View?
-    public required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(textView)
-        textView.scaleOnClick = true
-        textView.userInteractionEnabled = true
-    }
-    
-    public override var backdorColor: NSColor {
-        return .clear
-    }
-    
-    public required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    public override func set(item: TableRowItem, animated: Bool) {
-        super.set(item: item, animated: animated)
-        
-        guard let item = item as? FilterRowItem else {
-            return
-        }
-        
-        self.textView.set(text: item.layout, context: item.context)
-        self.textView.center()
-        
-        self.textView.setSingle(handler: { [weak item] _ in
-            if let item = item {
-                item.arguments.selectFilter(item.item.value)
-            }
-        }, for: .Click)
-        
-        if item.item.selected {
-            let current: View
-            let isNew: Bool
-            if let view = self.selectedView {
-                current = view
-                isNew = false
-            } else {
-                current = View()
-                addSubview(current, positioned: .below, relativeTo: textView)
-                self.selectedView = current
-                isNew = true
-            }
-            current.backgroundColor = theme.colors.listGrayText.withAlphaComponent(0.2)
-            current.frame = textView.frame.insetBy(dx: -10, dy: -5)
-            current.layer?.cornerRadius = current.frame.height / 2
-            if isNew, animated {
-                current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
-                current.layer?.animateScaleSpring(from: 0.1, to: 1, duration: 0.2)
-            }
-        } else if let selectedView {
-            performSubviewRemoval(selectedView, animated: animated)
-            self.selectedView = nil
-        }
-    }
-    
-    public override func layout() {
-        super.layout()
-        self.textView.center()
-    }
-}
-
-private final class StarGiftFilterRowItem : GeneralRowItem {
-    
-    public struct Item : Comparable, Identifiable {
-        public let value: State.StarGiftFilter
-        public let index: Int
-        public let selected: Bool
-        
-        public var stableId: AnyHashable {
-            return value
-        }
-        public static func < (lhs: Item, rhs: Item) -> Bool {
-            return lhs.index < rhs.index
-        }
-        
-        public func makeItem(_ size: NSSize, arguments: Arguments) -> TableRowItem {
-            switch self.value {
-            case .emptyLeft, .emptyRight:
-                return GeneralRowItem(size, height: 15, stableId: stableId, backgroundColor: .clear)
-            default:
-                return FilterRowItem(size, stableId: stableId, item: self, arguments: arguments)
-            }
-        }
-        
-        public var text: NSAttributedString {
-            let attr = NSMutableAttributedString()
-            switch self.value {
-            case .all:
-                attr.append(string: strings().giftingStarGiftAll, color: selected ? theme.colors.darkGrayText : theme.colors.listGrayText, font: .normal(.text))
-            case .myGifts:
-                attr.append(string: strings().giftingMyGifts, color: selected ? theme.colors.darkGrayText : theme.colors.listGrayText, font: .normal(.text))
-            case .limited:
-                attr.append(string: strings().giftingStarGiftLimited, color: selected ? theme.colors.darkGrayText : theme.colors.listGrayText, font: .normal(.text))
-            case .available:
-                attr.append(string: strings().giftingStarGiftInStock, color: selected ? theme.colors.darkGrayText : theme.colors.listGrayText, font: .normal(.text))
-            case .stars(let int64):
-                attr.append(string: "\(clown_space)\(int64)", color: selected ? theme.colors.darkGrayText : theme.colors.listGrayText, font: .normal(.text))
-                attr.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_new.file), for: clown)
-            case .resale:
-                attr.append(
-                    string: strings().giftingStarGiftLabelCollectibles,
-                    color: selected ? theme.colors.darkGrayText : theme.colors.listGrayText,
-                    font: .normal(.text)
-                )
-                attr.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_new.file), for: clown)
-            default:
-                break
-            }
-            return attr
-        }
-        public init(value: State.StarGiftFilter, index: Int, selected: Bool) {
-            self.value = value
-            self.index = index
-            self.selected = selected
-        }
-    }
-    
-    fileprivate let items: [Item]
-    fileprivate let selected: State.StarGiftFilter
-    fileprivate let context: (any AccountContextProtocol)
-    fileprivate let arguments: Arguments
-    public init(_ initialSize: NSSize, stableId: AnyHashable, context: (any AccountContextProtocol), filters: [State.StarGiftFilter], selected: State.StarGiftFilter, arguments: Arguments) {
-        var items: [Item] = []
-        for (i, filter) in filters.enumerated() {
-            items.append(.init(value: filter, index: i, selected: filter == selected))
-        }
-        self.items = items
-        self.context = context
+    init(_ initialSize: NSSize, stableId: AnyHashable, filters: [State.StarGiftFilter], selected: State.StarGiftFilter, arguments: Arguments) {
+        self.filters = filters
         self.selected = selected
         self.arguments = arguments
-        super.init(initialSize, stableId: stableId)
+        super.init(initialSize, height: GlassTabsView.height, stableId: stableId)
     }
-    
-    public override var height: CGFloat {
-        return 40
-    }
-    
-    public override var accessibilityLabel: String? {
+
+    override var accessibilityLabel: String? {
         return strings().voiceOverCommonFilter
     }
 
-    public override func viewClass() -> AnyClass {
+    override var accessibilityRole: NSAccessibility.Role? {
+        return .tabGroup
+    }
+
+    override func viewClass() -> AnyClass {
         return StarGiftFilterRowView.self
     }
 }
 
-private final class StarGiftFilterRowView : GeneralRowView {
-    private let tableView = HorizontalTableView(frame: .zero)
-    public required init(frame frameRect: NSRect) {
+private final class StarGiftFilterRowView: GeneralRowView {
+    private let tabsView = GlassTabsView(frame: .zero)
+    private static let horizontalInset: CGFloat = 15
+
+    required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        addSubview(tableView)
-        tableView.getBackgroundColor = {
-            .clear
+        layer?.masksToBounds = false
+        addSubview(tabsView)
+        tabsView.didSelect = { [weak self] id in
+            guard let item = self?.item as? StarGiftFilterRowItem, let filter = item.filters.first(where: { $0.tabId == id }) else {
+                return
+            }
+            item.arguments.selectFilter(filter)
         }
     }
-    
-    public override var backdorColor: NSColor {
-        return .clear
-    }
-    
-    public required init?(coder: NSCoder) {
+
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
-    private var items: [StarGiftFilterRowItem.Item] = []
-    
-    public override func set(item: TableRowItem, animated: Bool) {
+
+    override var backdorColor: NSColor {
+        return .clear
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        return false
+    }
+
+    override func updateColors() {
+        super.updateColors()
+        tabsView.groupAccessibilityLabel = strings().voiceOverCommonFilter
+        tabsView.updateLocalizationAndTheme(theme: theme)
+    }
+
+    override func set(item: TableRowItem, animated: Bool) {
         super.set(item: item, animated: animated)
-        
         guard let item = item as? StarGiftFilterRowItem else {
             return
         }
-        _ = item.context
-        let items = item.items
-        let arguments = item.arguments
-        
-        applyMergedRows(tableView, current: &self.items, items: items, animated: animated, makeItem: { item in
-            return item.makeItem(bounds.size, arguments: arguments)
-        })
-        
-        needsLayout = true
+        tabsView.update(tabs: item.filters.map { $0.tab }, selected: item.selected.tabId, account: item.arguments.context.account, animated: animated)
+        updateLayout(size: bounds.size, transition: animated ? .animated(duration: 0.4, curve: .spring) : .immediate)
     }
-    
-    public override func layout() {
+
+    override func layout() {
         super.layout()
-        tableView.frame = focus(NSMakeSize(tableView.listHeight, bounds.height))
+        updateLayout(size: bounds.size, transition: .immediate)
+    }
+
+    override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+        super.updateLayout(size: size, transition: transition)
+        let tabsSize = tabsView.size(fitting: max(0, size.width - Self.horizontalInset * 2))
+        let x = floorToScreenPixels(backingScaleFactor, (size.width - tabsSize.width) / 2)
+        let y = floorToScreenPixels(backingScaleFactor, (size.height - tabsSize.height) / 2)
+        tabsView.apply(frame: NSRect(origin: NSPoint(x: x, y: y), size: tabsSize), transition: transition)
     }
 }
-
 
 private final class Arguments {
     public let context: (any AccountContextProtocol)
@@ -523,14 +361,41 @@ private final class Arguments {
 private struct State : Equatable {
     
     public enum StarGiftFilter : Hashable {
-        case emptyLeft
-        case emptyRight
         case all
         case myGifts
         case limited
         case available
         case resale
         case stars(Int64)
+
+        var tabId: Int64 {
+            switch self {
+            case .all: return -1
+            case .myGifts: return -2
+            case .limited: return -3
+            case .available: return -4
+            case .resale: return -5
+            case let .stars(amount): return amount
+            }
+        }
+
+        var tab: GlassTabsView.Tab {
+            switch self {
+            case .all:
+                return .init(id: tabId, title: strings().giftingStarGiftAll)
+            case .myGifts:
+                return .init(id: tabId, title: strings().giftingMyGifts)
+            case .limited:
+                return .init(id: tabId, title: strings().giftingStarGiftLimited)
+            case .available:
+                return .init(id: tabId, title: strings().giftingStarGiftInStock)
+            case .resale:
+                return .init(id: tabId, title: strings().giftingStarGiftLabelCollectibles)
+            case let .stars(amount):
+                let icon = GlassTabsView.Icon(id: tabId, file: LocalAnimatedSticker.star_currency_new.file)
+                return .init(id: tabId, title: String(amount), icons: [icon], accessibilityTitle: strings().starListItemCountOther(Int(amount)))
+            }
+        }
     }
     
     public var products: [PremiumGiftProduct] = []
@@ -538,7 +403,7 @@ private struct State : Equatable {
     public var premiumConfiguration: PremiumPromoConfiguration = .defaultValue
     public var peer: EnginePeer?
     
-    public var starFilters: [StarGiftFilter] = [.emptyLeft, .all, .myGifts, .limited, .available, .emptyRight]
+    public var starFilters: [StarGiftFilter] = [.all, .myGifts, .limited, .available]
     public var selectedStarFilter: StarGiftFilter = .all
     
     public var starGifts: [PeerStarGift] = []
@@ -630,7 +495,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
                 
                 
                 entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_premium_gifts, equatable: .init(state), comparable: nil, item: { initialSize, stableId in
-                    return GiftOptionsRowItem(initialSize, stableId: stableId, context: arguments.context, options: paymentOptions.map { .initialize($0) }, insets: .init(left: 10, right: 10), callback: { option, _ in
+                    return GiftOptionsRowItem(initialSize, stableId: stableId, context: arguments.context, options: paymentOptions.map { .initialize($0) }, insets: .init(left: 8, right: 8), isGiftingCatalog: true, callback: { option, _ in
                         if let option = option.nativePayment {
                             arguments.giftPremium(option)
                         }
@@ -657,8 +522,6 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
                 return list.filter({ !$0.limited || $0.native.generic?.soldOut == nil })
             case .resale:
                 return list.filter({ $0.native.generic?.hasResaleAvailability == true })
-            default:
-                return list
             }
         }
         let chunks = filtered(state.starGifts, state.selectedStarFilter).chunks(3)
@@ -675,7 +538,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         sectionId += 1
         
         entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_star_filters, equatable: .init(state), comparable: nil, item: { initialSize, stableId in
-            return StarGiftFilterRowItem(initialSize, stableId: stableId, context: arguments.context, filters: state.starFilters, selected: state.selectedStarFilter, arguments: arguments)
+            return StarGiftFilterRowItem(initialSize, stableId: stableId, filters: state.starFilters, selected: state.selectedStarFilter, arguments: arguments)
         }))
         
         
@@ -687,7 +550,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             for (i, chunk) in chunks.enumerated() {
                 if !chunk.isEmpty {
                     entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_stars_gifts(i), equatable: .init(chunk), comparable: nil, item: { initialSize, stableId in
-                        return GiftOptionsRowItem(initialSize, stableId: stableId, context: arguments.context, options: chunk.map { .initialize($0) }, insets: .init(left: 10, right: 10), callback: { option, _ in
+                        return GiftOptionsRowItem(initialSize, stableId: stableId, context: arguments.context, options: chunk.map { .initialize($0) }, insets: .init(left: 8, right: 8), isGiftingCatalog: true, callback: { option, _ in
                             if let option = option.nativeStarGift {
                                 arguments.openGift(option)
                             }
@@ -707,7 +570,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             for (i, chunk) in chunks.enumerated() {
                 if !chunk.isEmpty {
                     entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_stars_gifts(i), equatable: .init(chunk), comparable: nil, item: { initialSize, stableId in
-                        return GiftOptionsRowItem(initialSize, stableId: stableId, context: arguments.context, options: chunk.map { .initialize($0, context: arguments.context, transfrarable: true) }, insets: .init(left: 10, right: 10), callback: { option, _ in
+                        return GiftOptionsRowItem(initialSize, stableId: stableId, context: arguments.context, options: chunk.map { .initialize($0, context: arguments.context, transfrarable: true) }, insets: .init(left: 8, right: 8), isGiftingCatalog: true, callback: { option, _ in
                             if let gift = option.nativeProfileGift {
                                 arguments.transfer(gift)
                             }
@@ -982,8 +845,12 @@ public func GiftingController(context: (any AccountContextProtocol), peerId: Pee
                     open()
                 case .failed:
                     alert(for: window, info: strings().unknownError)
-                case let .unavailable(text, _):
-                    alert(for: window, info: text)
+                case let .unavailable(text, entities):
+                    var data = ModalAlertData(title: strings().giftingControllerGiftLocked, info: "")
+                    data.attributedInfo = StarsHooks.shared.applyMessageEntities(entities, text, context, theme.fontSize, { peerId, _, _, _ in
+                        StarsHooks.shared.openChatIfNotCurrent(context, peerId)
+                    }, theme.colors.darkGrayText, theme.colors.isDark, false)
+                    showModalAlert(for: window, data: data, completion: { _ in })
                 }
             })
         } else {
@@ -1043,8 +910,14 @@ public func GiftingController(context: (any AccountContextProtocol), peerId: Pee
         }), width: 340, showCloseButton: true)
         
         showModalAlert(for: window, data: data, completion: { result in
-            _ = giftsContext.transferStarGift(prepaid: convertStars == nil, reference: reference, peerId: peerId).startStandalone()
-            _ = showModalSuccess(for: context.window, icon: theme.icons.successModalProgress, delay: 1.5).start()
+            _ = starGiftTransferOutcome(giftsContext.transferStarGift(prepaid: convertStars == nil, reference: reference, peerId: peerId)).startStandalone(next: { outcome in
+                switch outcome {
+                case .transferred:
+                    _ = showModalSuccess(for: context.window, icon: theme.icons.successModalProgress, delay: 1.5).start()
+                case let .failed(error):
+                    presentStarGiftTransferFailure(error, window: context.window)
+                }
+            })
             close?()
         })
         
@@ -1071,7 +944,7 @@ public func GiftingController(context: (any AccountContextProtocol), peerId: Pee
         controller.tableView.clipView.layer?.masksToBounds = false
     }
 
-    let modalController = InputDataModalController(controller, size: NSMakeSize(380, 0))
+    let modalController = InputDataModalController(controller, size: NSMakeSize(400, 0))
     modalController.fullSizeList = true
     
     

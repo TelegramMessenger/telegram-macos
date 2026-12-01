@@ -400,6 +400,7 @@ public func RequestJoinMemberListController(context: any AccountContextProtocol,
     
     let controller = InputDataController(dataSignal: signal, title: strings().requestJoinListTitle, removeAfterDisappear: false, customRightButton: { [weak manager] controller in
         let bar = ImageBarView(controller: controller, theme.icons.chatActions)
+        bar.button.setAccessibilityLabel(strings().voiceOverCommonMore)
         bar.button.contextMenu = {
             
             let state = stateValue.with { $0 }

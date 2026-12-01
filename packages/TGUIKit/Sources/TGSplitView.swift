@@ -18,7 +18,7 @@ fileprivate class SplitMinimisizeView : Control {
         userInteractionEnabled = false
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -134,9 +134,6 @@ fileprivate class SplitMinimisizeView : Control {
         }
     }
 
-    override func draw(_ layer: CALayer, in ctx: CGContext) {
-        super.draw(layer, in: ctx)
-    }
 }
 
 public struct SplitProportion {
@@ -171,10 +168,23 @@ public protocol SplitViewDelegate : AnyObject {
 }
 
 
+private final class SplitContainerView: View {
+    weak var split: SplitView?
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled, let split else {
+            return super.accessibilityChildren()
+        }
+        let panes = split._controllers.compactMap { $0.value?.view }.filter { $0.superview === self }
+        let rest = subviews.filter { view in !panes.contains { $0 === view } }
+        return NSAccessibility.unignoredChildren(from: panes + rest)
+    }
+}
+
 public class SplitView : View {
 
     private let minimisizeOverlay:SplitMinimisizeView = SplitMinimisizeView()
-    private let container:View
+    private let container:SplitContainerView
     private var forceNotice:Bool = false
     public var state: SplitViewState = .none {
         didSet {
@@ -512,8 +522,9 @@ public class SplitView : View {
 
 
     required public init(frame frameRect: NSRect)  {
-        container = View(frame: NSMakeRect(0,0,frameRect.width, frameRect.height))
+        container = SplitContainerView(frame: NSMakeRect(0,0,frameRect.width, frameRect.height))
         super.init(frame: frameRect);
+        container.split = self
         self.layer?.masksToBounds = false
         self.autoresizesSubviews = true
         self.autoresizingMask = [.width, .height]
@@ -543,7 +554,7 @@ public class SplitView : View {
         trailingReplacementAnimator?.invalidate()
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -780,8 +791,9 @@ public class SplitView : View {
     public func needFullsize() {
         self.mustMinimisize = false
         self.isAutoMinimisize = false
-        self.state = self.nextLayout
-        self.forceNotice = true
+        let nextState = self.nextLayout
+        self.forceNotice = self.state == nextState
+        self.state = nextState
         self.needsLayout = true
     }
 

@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Foundation
 import Cocoa
 import TGUIKit
@@ -110,7 +111,7 @@ private final class WallpaperView : View {
         }, for: .Normal)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -118,7 +119,7 @@ private final class WallpaperView : View {
         
         self.callback = callback
         self.wallpaper = wallpaper
-        overlay.setAccessibilityLabel(wallpaper.theme == nil ? strings().channelWallpaperNoWallpaper : (wallpaper.emoticon.id.isEmpty ? strings().voiceOverCommonWallpaper : wallpaper.emoticon.id))
+        overlay.setAccessibilityLabel(wallpaper.theme == nil ? strings().channelWallpaperNoWallpaper.replacingOccurrences(of: "\n", with: " ") : (wallpaper.emoticon.id.isEmpty ? strings().voiceOverCommonWallpaper : "\(strings().voiceOverCommonWallpaper), \(wallpaper.emoticon.id)"))
         overlay.setAccessibilityValue(selected ? strings().voiceOverCommonSelected : nil)
         
         if selected {
@@ -187,6 +188,7 @@ private final class WallpaperView : View {
                 current = TextView(frame: NSMakeRect(0, 0, 30, 30))
                 current.userInteractionEnabled = false
                 current.isSelectable = false
+                current.isAccessibilityDecorative = true
                 self.addSubview(current, positioned: .below, relativeTo: overlay)
                 self.noText = current
             }
@@ -224,7 +226,7 @@ private final class WallpaperGridView : GeneralContainableRowView {
         addSubview(wallpapers)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -319,6 +321,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
 public func ChannelWallpapersController(context: any AccountContextProtocol, peerId: PeerId, isGroup: Bool, boostLevel: Int32, selected: (Bool, TelegramWallpaper?), callback: @escaping(TelegramWallpaper?)->Void) -> InputDataModalController {
 
     let actionsDisposable = DisposableSet()
+    let importDisposable = MetaDisposable()
 
     let initialState = State(boostLevel: boostLevel)
     
@@ -329,7 +332,9 @@ public func ChannelWallpapersController(context: any AccountContextProtocol, pee
     let updateState: ((State) -> State) -> Void = { f in
         statePromise.set(stateValue.modify (f))
     }
-    let animatedEmojiStickers = context.diceCache.animatedEmojies
+    let themesAndEmoticons = context.chatThemes |> mapToSignal { themes in
+        return context.diceCache.animatedEmojies(for: Set(themes.map { $0.0.id })) |> map { (themes, $0) }
+    }
     
     let empty: ChannelWallpaper = .init(emoticon: .emoticon("❌"), wallpaper: nil, theme: nil, stickerItem: nil)
     
@@ -343,7 +348,8 @@ public func ChannelWallpapersController(context: any AccountContextProtocol, pee
         |> take(1)
     }
     
-    actionsDisposable.add(combineLatest(context.chatThemes, animatedEmojiStickers, wallpaper).start(next: { themes, emoticons, installed in
+    actionsDisposable.add(combineLatest(themesAndEmoticons, wallpaper).start(next: { themesAndEmoticons, installed in
+        let (themes, emoticons) = themesAndEmoticons
         updateState { current in
             var current = current
             var wallpapers: [ChannelWallpaper] = []
@@ -394,65 +400,77 @@ public func ChannelWallpapersController(context: any AccountContextProtocol, pee
     }, custom: {
         filePanel(with: photoExts, allowMultiple: false, for: context.window, completion: { paths in
             if let path = paths?.first {
-                let size = fs(path)
-                if let size = size, size < 10 * 1024 * 1024, let image = NSImage(contentsOf: URL(fileURLWithPath: path))?.cgImage(forProposedRect: nil, context: nil, hints: nil), image.size.width > 500 && image.size.height > 500 {
-                    
-                    let options = NSMutableDictionary()
-                    options.setValue(90 as NSNumber, forKey: kCGImageDestinationImageMaxPixelSize as String)
-                    var representations: [TelegramMediaImageRepresentation] = []
-                    let colorQuality: Float = 0.1
-                    options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-                    let mutableData: CFMutableData = NSMutableData() as CFMutableData
-                    
-                    if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, nil) {
-                        CGImageDestinationAddImage(colorDestination, image, options as CFDictionary)
-                        if CGImageDestinationFinalize(colorDestination) {
-                            let thumdResource = LocalFileMediaResource(fileId: arc4random64())
-                            context.account.postbox.mediaBox.storeResourceData(thumdResource.id, data: mutableData as Data)
-                            representations.append(TelegramMediaImageRepresentation(dimensions: PixelDimensions(image.size.aspectFitted(NSMakeSize(90, 90))), resource: thumdResource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
-                        }
+                let load = Signal<(CGImage, Data, CGSize)?, NoError> { subscriber in
+                    let result: (CGImage, Data, CGSize)?
+                    if let size = fs(path), size < 10 * 1024 * 1024,
+                       let data = isolatedImageData(contentsOf: URL(fileURLWithPath: path)), data.count < 10 * 1024 * 1024,
+                       let image = isolatedImportCGImage(data: data, maxPixelSize: ImageDecodeLimits.maximumSide, preservingSourceColorSpace: true),
+                       let pixelSize = isolatedImportPixelSize(data: data),
+                       pixelSize.width > 500 && pixelSize.height > 500 {
+                        result = (image, data, pixelSize)
+                    } else {
+                        result = nil
                     }
+                    subscriber.putNext(result)
+                    subscriber.putCompletion()
+                    return EmptyDisposable
+                } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> deliverOnMainQueue
+                importDisposable.set(load.start(next: { result in
+                    if let (image, data, pixelSize) = result {
                     
-                    let data = try? Data(contentsOf: URL(fileURLWithPath: path))
-                    guard let data = data else {
-                        return
-                    }
-                    let resource = LocalFileMediaResource(fileId: arc4random64(), size: Int64(data.count))
-                    context.account.postbox.mediaBox.storeResourceData(resource.id, data: data)
+                        let options = NSMutableDictionary()
+                        options.setValue(90 as NSNumber, forKey: kCGImageDestinationImageMaxPixelSize as String)
+                        var representations: [TelegramMediaImageRepresentation] = []
+                        let colorQuality: Float = 0.1
+                        options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
+                        let mutableData: CFMutableData = NSMutableData() as CFMutableData
                     
-                    representations.append(TelegramMediaImageRepresentation(dimensions: PixelDimensions(image.size), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
-                    
-                    showModal(with: WallpaperPreviewController(context, wallpaper: .image(representations, settings: WallpaperSettings()), source: .custom(stateValue.with { $0.selected?.wallpaper }), onComplete: { wallpaper in
-                        
-                        
-                        let signal: Signal<Wallpaper?, NoError>
-                        if let wallpaper = wallpaper {
-                            signal = moveWallpaperToCache(postbox: context.account.postbox, wallpaper: .init(wallpaper)) |> map(Optional.init)
-                        } else {
-                            signal = .single(nil)
-                        }
-                        
-                        _ = signal.startStandalone(next: { _ in
-                            updateState { current in
-                                var current = current
-                                if let wallpaper = wallpaper {
-                                    let theme = WallpaperHooks.shared.generateTheme(theme.colors, nil, theme.bubbled, theme.fontSize, .init(wallpaper: .init(wallpaper), associated: nil), itemSize)
-                                    current.wallpapers[0] = .init(emoticon: .emoticon(""), wallpaper: wallpaper, theme: theme, stickerItem: nil)
-                                } else {
-                                    current.wallpapers[0] = empty
-                                }
-                                current.selected = current.wallpapers[0]
-                                return current
+                        if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, nil) {
+                            CGImageDestinationAddImage(colorDestination, image, options as CFDictionary)
+                            if CGImageDestinationFinalize(colorDestination) {
+                                let thumdResource = LocalFileMediaResource(fileId: arc4random64())
+                                context.account.postbox.mediaBox.storeResourceData(thumdResource.id, data: mutableData as Data)
+                                representations.append(TelegramMediaImageRepresentation(dimensions: PixelDimensions(image.size.aspectFitted(NSMakeSize(90, 90))), resource: thumdResource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
                             }
-                        })
-                        
-                        
-                        
-                    }), for: context.window)
+                        }
                     
-                } else {
-                    alert(for: context.window, header: appName, info: strings().appearanceCustomBackgroundFileError)
-                }
+                        let resource = LocalFileMediaResource(fileId: arc4random64(), size: Int64(data.count))
+                        context.account.postbox.mediaBox.storeResourceData(resource.id, data: data)
+                    
+                        representations.append(TelegramMediaImageRepresentation(dimensions: PixelDimensions(pixelSize), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
+                    
+                        showModal(with: WallpaperPreviewController(context, wallpaper: .image(representations, settings: WallpaperSettings()), source: .custom(stateValue.with { $0.selected?.wallpaper }), onComplete: { wallpaper in
+                        
+                        
+                            let signal: Signal<Wallpaper?, NoError>
+                            if let wallpaper = wallpaper {
+                                signal = moveWallpaperToCache(postbox: context.account.postbox, wallpaper: .init(wallpaper)) |> map(Optional.init)
+                            } else {
+                                signal = .single(nil)
+                            }
+                        
+                            _ = signal.startStandalone(next: { _ in
+                                updateState { current in
+                                    var current = current
+                                    if let wallpaper = wallpaper {
+                                        let theme = WallpaperHooks.shared.generateTheme(theme.colors, nil, theme.bubbled, theme.fontSize, .init(wallpaper: .init(wallpaper), associated: nil), itemSize)
+                                        current.wallpapers[0] = .init(emoticon: .emoticon(""), wallpaper: wallpaper, theme: theme, stickerItem: nil)
+                                    } else {
+                                        current.wallpapers[0] = empty
+                                    }
+                                    current.selected = current.wallpapers[0]
+                                    return current
+                                }
+                            })
+                        
+                        
+                        
+                        }), for: context.window)
+                    
+                    } else {
+                        alert(for: context.window, header: appName, info: strings().appearanceCustomBackgroundFileError)
+                    }
+                }))
             }
         })
     })
@@ -470,8 +488,13 @@ public func ChannelWallpapersController(context: any AccountContextProtocol, pee
         return.none
     }
     
+    controller.willDisappear = { _ in
+        importDisposable.set(nil)
+    }
+
     controller.onDeinit = {
         actionsDisposable.dispose()
+        importDisposable.dispose()
     }
 
     let modalInteractions = ModalInteractions(acceptTitle: strings().modalApply, accept: { [weak controller] in

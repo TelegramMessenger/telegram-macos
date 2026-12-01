@@ -26,7 +26,7 @@ open class ContextShowPeersHolderItem: GeneralRowItem {
     }
 
     open override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     open override var accessibilityRole: NSAccessibility.Role? {
@@ -70,7 +70,7 @@ private final class ContextShowPeersHolderView : TableRowView {
         self.textView.update(item.textLayout)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

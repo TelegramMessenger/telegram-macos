@@ -1,6 +1,6 @@
 import Cocoa
 
-private let defaultFont:NSFont = .normal(.text)
+private var defaultFont: NSFont { .normal(.text) }
 
 private final class TextNodeLine {
     let line: CTLine

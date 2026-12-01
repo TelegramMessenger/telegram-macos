@@ -3,7 +3,7 @@ import Postbox
 import TelegramCore
 @testable import HTMLBubbles
 
-final class HTMLDocumentBubblesTests: XCTestCase {
+final class HTMLDocumentBubblesTests: NovaTestCase {
     private let botId: Int64 = 8736535756
 
     private func peerId(_ id: Int64, namespace: PeerId.Namespace = Namespaces.Peer.CloudUser) -> PeerId {

@@ -46,11 +46,11 @@ public final class SearchStoryFoundItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
     
     public override var accessibilityValue: String? {
-        return infoLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(infoLayout.attributedString)
     }
     
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -118,7 +118,7 @@ private final class SearchStoryFoundView: GeneralContainableRowView {
         overlay.frame = bounds
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

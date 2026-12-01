@@ -806,7 +806,7 @@ public struct TextViewCutout: Equatable {
     }
 }
 
-private let defaultFont:NSFont = .normal(.text)
+private var defaultFont: NSFont { .normal(.text) }
 
 public final class TextViewLayout : Equatable {
     
@@ -1374,11 +1374,14 @@ public final class TextViewLayout : Equatable {
                     coreTextLine = originalLine
                 } else {
                     
-                    let lastIndex = attributedString.length - lastLineCharacterIndex
+                    var truncationIndex = lastLineCharacterIndex
+                    if truncatingColor == nil, lineBreakWidth > 0, lineBreakWidth.isFinite {
+                        truncationIndex += max(CTTypesetterSuggestClusterBreak(typesetter, lastLineCharacterIndex, Double(lineBreakWidth)), 1) - 1
+                    }
                     
                     var truncationTokenAttributes: [NSAttributedString.Key : Any] = [:]
                     truncationTokenAttributes[NSAttributedString.Key(kCTFontAttributeName as String)] = font
-                    truncationTokenAttributes[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = truncatingColor ?? attributedString.attribute(.foregroundColor, at: min(lastIndex, attributedString.length - 1), effectiveRange: nil) as? NSColor ?? NSColor.black
+                    truncationTokenAttributes[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = truncatingColor ?? self.truncationTokenColor(near: truncationIndex)
                     
                     let tokenString = "\u{2026}"
                     let truncatedTokenString = NSAttributedString(string: tokenString, attributes: truncationTokenAttributes)
@@ -1860,6 +1863,45 @@ public final class TextViewLayout : Equatable {
         let length = max(min(range.length, attributedString.length - location), 0)
         selectedRange.range = NSMakeRange(location, length)
     }
+    var drawsSeveralGlyphColors: Bool {
+        if !spoilers.isEmpty || maxGlyphDrawCount != nil {
+            return false
+        }
+        let colorKey = NSAttributedString.Key.foregroundColor.rawValue as NSString
+        let coreTextColorKey = kCTForegroundColorAttributeName as NSString
+        let fontKey = kCTFontAttributeName as NSString
+        var firstColor: CGColor?
+        var hasFirstColor = false
+        for line in lines {
+            let runs = CTLineGetGlyphRuns(line.line)
+            for index in 0 ..< CFArrayGetCount(runs) {
+                let run = unsafeBitCast(CFArrayGetValueAtIndex(runs, index), to: CTRun.self)
+                let attributes = CTRunGetAttributes(run) as NSDictionary
+                var color: CGColor?
+                if let value = attributes[colorKey] ?? attributes[coreTextColorKey] {
+                    if let value = value as? NSColor {
+                        color = value.cgColor
+                    } else if CFGetTypeID(value as CFTypeRef) == CGColor.typeID {
+                        color = (value as! CGColor)
+                    }
+                }
+                if let color, color.alpha == 0 {
+                    continue
+                }
+                if let value = attributes[fontKey], CFGetTypeID(value as CFTypeRef) == CTFontGetTypeID(), CTFontGetSymbolicTraits(value as! CTFont).contains(.traitColorGlyphs) {
+                    return true
+                }
+                if !hasFirstColor {
+                    firstColor = color
+                    hasFirstColor = true
+                } else if firstColor != color {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     public func fitToLines(_ count: Int) {
         if lines.count > count {
             let lines = Array(lines.prefix(count))
@@ -2099,6 +2141,40 @@ public final class TextViewLayout : Equatable {
         return result
     }
 
+    private func truncationTokenColor(near index: Int) -> NSColor {
+        let source = self.attributedString
+        let length = source.length
+        guard length > 0 else {
+            return NSColor.black
+        }
+        func visibleColor(at location: Int, range: inout NSRange) -> NSColor? {
+            let attributes = source.attributes(at: location, effectiveRange: &range)
+            if attributes[TextInputAttributes.embedded] != nil {
+                return nil
+            }
+            let color = attributes[.foregroundColor] as? NSColor ?? NSColor.black
+            return color.alphaComponent > 0 ? color : nil
+        }
+        let start = min(max(index, 0), length - 1)
+        var location = start
+        while location >= 0 {
+            var range = NSRange()
+            if let color = visibleColor(at: location, range: &range) {
+                return color
+            }
+            location = range.location - 1
+        }
+        location = start + 1
+        while location < length {
+            var range = NSRange()
+            if let color = visibleColor(at: location, range: &range) {
+                return color
+            }
+            location = NSMaxRange(range)
+        }
+        return NSColor.black
+    }
+
     func spoilerRects(_ checkRevealed: Bool = true) -> [(CGRect, Spoiler)] {
         var result: [(CGRect, Spoiler)] = []
         enumerateSpoilerRects(checkRevealed) { rect, spoiler in
@@ -2191,6 +2267,39 @@ public final class TextViewLayout : Equatable {
             penOffset -= 20 + 4 * 2
         }
         return penOffset + line.frame.minX
+    }
+
+    public var accessibilityLinks: [(link: Any, range: NSRange, text: String)] {
+        var result: [(link: Any, range: NSRange, text: String)] = []
+        let string = attributedString
+        string.enumerateAttribute(.link, in: string.range, options: []) { value, range, _ in
+            guard let value = value else {
+                return
+            }
+            let text = TGUIKitAccessibility.trimmingTrailingChevron(string.attributedSubstring(from: range).string)
+            if !text.isEmpty {
+                result.append((link: value, range: range, text: text))
+            }
+        }
+        return result
+    }
+
+    public func linkFrame(_ range: NSRange) -> NSRect? {
+        var frame: NSRect?
+        for line in lines {
+            guard let intersection = range.intersection(line.range), intersection.length > 0 else {
+                continue
+            }
+            var descent: CGFloat = 0
+            var leading: CGFloat = 0
+            _ = CTLineGetTypographicBounds(line.line, nil, &descent, &leading)
+            let penOffset = self.penOffset(for: line)
+            let startOffset = CTLineGetOffsetForStringIndex(line.line, intersection.location, nil)
+            let endOffset = CTLineGetOffsetForStringIndex(line.line, intersection.location + intersection.length, nil)
+            let rect = NSMakeRect(min(startOffset, endOffset) + penOffset, line.frame.minY - line.frame.height + 2, abs(endOffset - startOffset), line.frame.height + ceil(descent - leading))
+            frame = frame.map { $0.union(rect) } ?? rect
+        }
+        return frame
     }
 
     public func isOutsideText(_ point: NSPoint, line index: Int) -> Bool {
@@ -2823,6 +2932,9 @@ public final class TextViewLayer: SimpleLayer {
         }
     }
     fileprivate var drawer: ((CGContext) -> Void)?
+    fileprivate var drawerLayout: (() -> TextViewLayout?)?
+    private static var automaticContentsFormat: CALayerContentsFormat?
+    private var assignedContentsFormat: CALayerContentsFormat?
 
     public override init() {
         super.init()
@@ -2831,6 +2943,7 @@ public final class TextViewLayer: SimpleLayer {
     public override init(layer: Any) {
         super.init(layer: layer)
         if let layer = layer as? TextViewLayer {
+            assignedContentsFormat = layer.assignedContentsFormat
             contentsScale = layer.contentsScale
             textLayout = layer.textLayout
             textSize = layer.textSize
@@ -2840,7 +2953,7 @@ public final class TextViewLayer: SimpleLayer {
         }
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -2854,6 +2967,38 @@ public final class TextViewLayer: SimpleLayer {
             textSize = .zero
         }
         setNeedsDisplay()
+    }
+
+    public override func display() {
+        updateContentsFormat()
+        super.display()
+        if assignedContentsFormat == nil, TextViewLayer.automaticContentsFormat == nil, contentsFormat != .RGBA8Uint {
+            TextViewLayer.automaticContentsFormat = contentsFormat
+        }
+    }
+
+    private func updateContentsFormat() {
+        let automatic = TextViewLayer.automaticContentsFormat
+        if let assigned = assignedContentsFormat {
+            guard contentsFormat == assigned else {
+                return
+            }
+        } else if contentsFormat != .RGBA8Uint && contentsFormat != automatic {
+            return
+        }
+        let layout = drawerLayout != nil ? drawerLayout?() : textLayout
+        let target: CALayerContentsFormat?
+        if layout?.drawsSeveralGlyphColors == true {
+            target = .RGBA8Uint
+        } else if assignedContentsFormat != nil {
+            target = automatic
+        } else {
+            target = nil
+        }
+        if let target, target != assignedContentsFormat {
+            contentsFormat = target
+            assignedContentsFormat = target
+        }
     }
 
     public override func draw(in ctx: CGContext) {
@@ -3125,6 +3270,9 @@ open class TextView: Control, NSViewToolTipOwner, ViewDisplayDelegate {
                 return
             }
             self.draw(self.drawLayer, in: ctx)
+        }
+        self.drawLayer.drawerLayout = { [weak self] in
+            return self?.textLayout
         }
         
         if let currentEmbeddedContainer { self.layer?.addSublayer(currentEmbeddedContainer) }
@@ -3933,6 +4081,9 @@ open class TextView: Control, NSViewToolTipOwner, ViewDisplayDelegate {
         self.currentEmbeddedContainer?.frame = bounds
         self.drawLayer.frame = bounds
         self.drawLayer.bounds = bounds.insetBy(dx: -2, dy: -3)
+        if let mask = self.drawLayer.mask as? TextShimmerMaskLayer {
+            mask.frame = self.drawLayer.bounds
+        }
         self.updateInks(self.textLayout)
     }
     
@@ -3957,18 +4108,27 @@ open class TextView: Control, NSViewToolTipOwner, ViewDisplayDelegate {
     
     public var isAccessibilitySensitive: Bool = false
 
+    public var accessibilityPrefix: String?
+
     private var accessibilityText: String? {
-        guard let text = textLayout?.attributedString.string, !text.isEmpty else {
+        guard let attributed = textLayout?.attributedString else {
+            return nil
+        }
+        let text = TGUIKitAccessibility.trimmingTrailingChevron(TGUIKitAccessibility.spokenText(attributed))
+        guard !text.isEmpty else {
             return nil
         }
         if isAccessibilitySensitive, !NSWorkspace.shared.isVoiceOverEnabled {
             return nil
         }
+        if let prefix = accessibilityPrefix, !prefix.isEmpty {
+            return prefix + ", " + text
+        }
         return text
     }
 
     public override func isAccessibilityElement() -> Bool {
-        guard TGUIKitAccessibility.isEnabled, !isAccessibilityDecorative, !isHidden else {
+        guard TGUIKitAccessibility.isEnabled, !isAccessibilityDecorative, !TGUIKitAccessibility.isVisuallyHidden(self) else {
             return false
         }
         return accessibilityText != nil
@@ -3978,12 +4138,44 @@ open class TextView: Control, NSViewToolTipOwner, ViewDisplayDelegate {
         return TGUIKitAccessibility.isEnabled ? .staticText : super.accessibilityRole()
     }
 
+    public override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if selector == #selector(accessibilityPerformPress) {
+            return !TGUIKitAccessibility.isEnabled || userInteractionEnabled
+        }
+        return super.isAccessibilitySelectorAllowed(selector)
+    }
+
     public override func accessibilityLabel() -> String? {
         return nil
     }
 
     public override func accessibilityValue() -> Any? {
         return accessibilityText
+    }
+
+    private var accessibilityLinkCache: (layout: TextViewLayout, elements: [TextViewLinkAccessibilityElement])?
+
+    public var accessibilityExposesLinks: Bool = true
+
+    public var accessibilityLinkElements: [TextViewLinkAccessibilityElement] {
+        guard TGUIKitAccessibility.isEnabled, accessibilityExposesLinks, let layout = textLayout, userInteractionEnabled else {
+            return []
+        }
+        if let cache = accessibilityLinkCache, cache.layout === layout {
+            return cache.elements
+        }
+        let elements = layout.accessibilityLinks.map { TextViewLinkAccessibilityElement(textView: self, layout: layout, link: $0.link, range: $0.range, text: $0.text) }
+        accessibilityLinkCache = (layout, elements)
+        return elements
+    }
+
+    public override func accessibilityChildren() -> [Any]? {
+        let links = accessibilityLinkElements
+        guard !links.isEmpty else {
+            return super.accessibilityChildren()
+        }
+        links.forEach { $0.isLiftedToParent = false }
+        return (super.accessibilityChildren() ?? []) + links
     }
 
 //    public override var isOpaque: Bool {
@@ -4076,7 +4268,7 @@ open class TextView: Control, NSViewToolTipOwner, ViewDisplayDelegate {
     }
  
     
-    required public init?(coder aDecoder: NSCoder) {
+    required public convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -4121,7 +4313,53 @@ open class TextView: Control, NSViewToolTipOwner, ViewDisplayDelegate {
 }
 
 
+private final class TextShimmerMaskLayer: CAGradientLayer {
+    static let animationKey = "textShimmer"
+
+    override init() {
+        super.init()
+        colors = [NSColor.black.withAlphaComponent(0.35).cgColor, NSColor.black.cgColor, NSColor.black.withAlphaComponent(0.35).cgColor]
+        startPoint = CGPoint(x: 0, y: 0.5)
+        endPoint = CGPoint(x: 1, y: 0.5)
+        locations = [0, 0.15, 0.3]
+    }
+
+    override init(layer: Any) {
+        super.init(layer: layer)
+    }
+
+    required convenience init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func startIfNeeded() {
+        guard animation(forKey: TextShimmerMaskLayer.animationKey) == nil else {
+            return
+        }
+        let animation = CABasicAnimation(keyPath: "locations")
+        animation.fromValue = [-0.6, -0.3, 0.0]
+        animation.toValue = [1.0, 1.3, 1.6]
+        animation.duration = 1.6
+        animation.repeatCount = .infinity
+        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        add(animation, forKey: TextShimmerMaskLayer.animationKey)
+    }
+}
+
 public extension TextView {
+    func setIsTextShimmering(_ value: Bool) {
+        if value {
+            let mask = (drawLayer.mask as? TextShimmerMaskLayer) ?? TextShimmerMaskLayer()
+            mask.frame = drawLayer.bounds
+            if drawLayer.mask !== mask {
+                drawLayer.mask = mask
+            }
+            mask.startIfNeeded()
+        } else if drawLayer.mask is TextShimmerMaskLayer {
+            drawLayer.mask = nil
+        }
+    }
+
     func setIsShimmering(_ value: Bool, animated: Bool) {
         if value, let blockImage = textLayout?.maskBlockImage.1 {
             let size = blockImage.size
@@ -4174,5 +4412,59 @@ public extension TextView {
     }
     func reloadAnimation() {
         self.shimmerEffect?.reloadAnimation()
+    }
+}
+
+public final class TextViewLinkAccessibilityElement: NSAccessibilityElement {
+    private weak var textView: TextView?
+    private weak var layout: TextViewLayout?
+    private let link: Any
+    private let range: NSRange
+    public let text: String
+
+    init(textView: TextView, layout: TextViewLayout, link: Any, range: NSRange, text: String) {
+        self.textView = textView
+        self.layout = layout
+        self.link = link
+        self.range = range
+        self.text = text
+        super.init()
+    }
+
+    public override func isAccessibilityElement() -> Bool {
+        return true
+    }
+
+    public override func accessibilityRole() -> NSAccessibility.Role? {
+        return .link
+    }
+
+    public override func accessibilityLabel() -> String? {
+        return text
+    }
+
+    var isLiftedToParent: Bool = false
+
+    public override func accessibilityParent() -> Any? {
+        return isLiftedToParent ? textView?.accessibilityParent() : textView
+    }
+
+    public override func accessibilityFrame() -> NSRect {
+        guard let textView = textView, let layout = layout, let frame = layout.linkFrame(range) else {
+            return .zero
+        }
+        return NSAccessibility.screenRect(fromView: textView, rect: frame)
+    }
+
+    public override func isAccessibilityEnabled() -> Bool {
+        return textView?.isEnabled ?? false
+    }
+
+    public override func accessibilityPerformPress() -> Bool {
+        guard let textView = textView, let layout = layout, textView.textLayout === layout else {
+            return false
+        }
+        layout.interactions.processURL(link)
+        return true
     }
 }

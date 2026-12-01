@@ -14,6 +14,7 @@ import AlertsUI
 import CommunityUI
 import SelectPeersUI
 import ChatUI
+import HiddenChats
 
 private struct CommunityChildPreview: Equatable {
     var messages: [Message]
@@ -86,6 +87,7 @@ private struct CommunityListState: Equatable {
     var previews: [PeerId: CommunityChildPreview] = [:]
     var hasLoadedLinkedPeerData: Bool = false
     var peersLimit: Int32 = 100
+    var hiddenPeerIds: Set<PeerId> = []
     var isAdmin: Bool { return (community?.adminRights != nil || community?.flags.contains(.isCreator) == true)  }
     var canAddChats: Bool {
         if (cachedData?.linkedPeers.count ?? 0) >= Int(peersLimit) { return false }
@@ -178,7 +180,7 @@ private func communityListEntries(_ state: CommunityListState) -> [CommunityList
     guard let cachedData = state.cachedData else {
         return entries
     }
-    let resolved: [EnginePeer] = cachedData.linkedPeers.compactMap { state.peers[$0.peerId] }
+    let resolved: [EnginePeer] = cachedData.linkedPeers.filter { !state.hiddenPeerIds.contains($0.peerId) }.compactMap { state.peers[$0.peerId] }
     var hiddenById: [PeerId: Bool] = [:]
     var canViewHistoryById: [PeerId: Bool] = [:]
     for linkedPeer in cachedData.linkedPeers {
@@ -273,6 +275,8 @@ open class CommunityListController<Context: AccountContextProtocol>: PeersListCo
         super.init(context, followGlobal: true, mode: .community(communityId), searchOptions: [.chats, .messages])
     }
 
+    private let hiddenChatsDisposable = MetaDisposable()
+
     private func updateState(_ f: (CommunityListState) -> CommunityListState) {
         statePromise.set(communityStateValue.modify(f))
     }
@@ -288,6 +292,10 @@ open class CommunityListController<Context: AccountContextProtocol>: PeersListCo
         let communityId = self.communityId
 
         updateState { var c = $0; c.peersLimit = context.appConfiguration.getGeneralValue("community_peers_limit", orElse: 100); return c }
+        self.hiddenChatsDisposable.set((HiddenChatsContext.context(for: context.account).visibility |> deliverOnMainQueue).start(next: { [weak self] visibility in
+            let hidden = visibility.hiddenPeerIds.subtracting(visibility.privatePeerIds ?? [])
+            self?.updateState { var c = $0; c.hiddenPeerIds = hidden; return c }
+        }))
 
         self.setCenterTitle(self.defaultBarTitle)
 
@@ -450,7 +458,7 @@ open class CommunityListController<Context: AccountContextProtocol>: PeersListCo
         addChatButton.setAccessibilityLabel(strings().communityListAddChatToCommunity)
         button.set(color: theme.colors.underSelectedColor, for: .Normal)
         button.set(background: .clear, for: .Normal)
-        button.set(image: generateCommunityAddChatIcon(), for: .Normal)
+        button.set(image: generateCommunityAddChatIcon(theme.colors.underSelectedColor), for: .Normal)
         button.direction = .left
         button.buttonImageInset = 8
         button.autohighlight = false
@@ -554,6 +562,7 @@ open class CommunityListController<Context: AccountContextProtocol>: PeersListCo
 
     deinit {
         disposable.dispose()
+        hiddenChatsDisposable.dispose()
     }
 }
 
@@ -580,7 +589,7 @@ private final class CommunityPendingRowItem: GeneralRowItem {
         return CommunityPendingRowView.self
     }
     override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
     override var accessibilityValue: String? {
         return "\(count)"
@@ -621,7 +630,7 @@ private final class CommunityPendingRowView: TableRowView {
             if let item = self?.item as? CommunityPendingRowItem { item.pendingAction() }
         }, for: .Click)
     }
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     override var backdorColor: NSColor {
@@ -650,11 +659,11 @@ private final class CommunityPendingRowView: TableRowView {
     }
 }
 
-private func generateCommunityAddChatIcon() -> CGImage {
+private func generateCommunityAddChatIcon(_ color: NSColor) -> CGImage {
     let size = NSMakeSize(22, 22)
     return generateImage(size, contextGenerator: { size, ctx in
         ctx.clear(CGRect(origin: .zero, size: size))
-        ctx.setFillColor(NSColor.white.cgColor)
+        ctx.setFillColor(color.cgColor)
         ctx.fillEllipse(in: CGRect(origin: .zero, size: size))
         ctx.setBlendMode(.clear)
         ctx.setLineWidth(3)

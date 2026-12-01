@@ -99,6 +99,25 @@ private struct State : Equatable {
     }
     
     var entries:[AnyHashable : Entries] = [:]
+
+    var hasData: Bool = true
+
+    var hasCurrentContent: Bool {
+        if let search = self.search {
+            return !search.isLoading
+        }
+        return self.entries[self.tab.stableId] != nil
+    }
+
+    func released() -> State {
+        var state = State()
+        state.tab = self.tab
+        state.hasData = false
+        if let search = self.search {
+            state.search = Search(request: search.request, nextOffset: nil, items: [])
+        }
+        return state
+    }
 }
 
 private final class Arguments {
@@ -200,7 +219,8 @@ private func entries(_ state: State, arguments: Arguments, mediaArguments: Enter
         let values = value.map { $0.row }
         let collections = value.map { $0.collection }
         
-        let items = makeMediaEnties(values, peer: PeerReference(arguments.context.myPeer!)!, isSavedGifs: true, initialSize: NSMakeSize(350, 100))
+        let peer = arguments.context.myPeer.flatMap { PeerReference($0) } ?? .user(id: arguments.context.peerId.id._internalGetInt64Value(), accessHash: 0)
+        let items = makeMediaEnties(values, peer: peer, isSavedGifs: true, initialSize: NSMakeSize(350, 100))
         
         for (i, entry) in items.enumerated() {
             struct Tuple : Equatable {
@@ -266,8 +286,16 @@ public final class GifKeyboardView : View {
             }
         }
     }
-    private let headerBlurFilter = PickerHeaderBlur()
     
+    public override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let header: [NSView] = [tabs, searchContainer, searchStatusView]
+        let rest = subviews.filter { view in !header.contains(where: { $0 === view }) }
+        return NSAccessibility.unignoredChildren(from: header + rest)
+    }
+
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         
@@ -349,24 +377,16 @@ public final class GifKeyboardView : View {
         transition.updateFrame(view: borderView, frame: NSMakeRect(0, tabs.frame.maxY, size.width, .borderSize))
         borderView.isHidden = usesMenuPanel
 
-        let headerInset: CGFloat = usesMenuPanel && !TelegramUtilsHooks.shared.isLite(.blur) ? 46 : 0
-        let tableY = headerInset > 0 ? max(0, tabs.frame.maxY - headerInset) : tabs.frame.maxY
-        let topInset = headerInset > 0 ? tabs.frame.maxY - tableY : 0
-        if tableView.contentInsets.top != topInset {
-            var insets = tableView.contentInsets
-            insets.top = topInset
-            tableView.contentInsets = insets
-        }
+        let tableY = tabs.frame.maxY
 
-        let searchDest = max(0, min((tableView.firstItem?.frame.minY ?? 0) + (tableView.clipView.destination?.y ?? tableView.documentOffset.y) + topInset, 46))
+        let searchDest = max(0, min((tableView.firstItem?.frame.minY ?? 0) + (tableView.clipView.destination?.y ?? tableView.documentOffset.y), 46))
                 
         transition.updateFrame(view: searchContainer, frame: NSMakeRect(0, min(max(tabs.frame.maxY - searchDest, 0), tabs.frame.maxY), size.width, 46))
         transition.updateFrame(view: searchView, frame: searchContainer.focus(NSMakeSize(size.width - 16, 30)))
         transition.updateFrame(view: searchFrost, frame: searchView.frame)
         transition.updateFrame(view: searchBorder, frame: NSMakeRect(0, searchContainer.frame.height - .borderSize, size.width, .borderSize))
         
-        transition.updateFrame(view: tableView, frame: NSMakeRect(0, tableY, size.width, headerInset > 0 ? size.height - tableY : size.height))
-        _ = headerBlurFilter.update(tableView, enabled: headerInset > 0, height: 46 - tableView.frame.minY)
+        transition.updateFrame(view: tableView, frame: NSMakeRect(0, tableY, size.width, max(0, size.height - tableY)))
 
         transition.updateFrame(view: searchStatusView, frame: NSMakeRect(0, searchContainer.frame.maxY, size.width, max(0, size.height - searchContainer.frame.maxY - 56)))
 
@@ -410,19 +430,20 @@ public final class GifKeyboardView : View {
     }
 
     private func applyChromeTint() {
-        let tint = pickerChromeColor(isGlass, theme: presentation ?? theme)
-        let frosted = isGlass && !TelegramUtilsHooks.shared.isLite(.blur)
+        let activeTheme = presentation ?? theme
+        let tint = pickerChromeColor(isGlass, theme: activeTheme)
+        let selectionColor = isGlass ? pickerSelectionColor(theme: activeTheme) : nil
         packsView.enumerateItems(with: { item in
-            if let item = item as? GifKeyboardTabRowItem, item.tint != tint || item.frosted != frosted {
+            if let item = item as? GifKeyboardTabRowItem, item.tint != tint || item.selectionColor != selectionColor {
                 item.tint = tint
-                item.frosted = frosted
+                item.selectionColor = selectionColor
                 item.redraw()
             }
             return true
         })
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     private var searchState: SearchState? = nil
@@ -446,6 +467,44 @@ public final class GifKeyboardView : View {
         self.packsView.merge(with: packs)
         applyChromeTint()
     }
+
+    fileprivate func scrollAnchor() -> PanelScrollAnchor? {
+        let visible = self.tableView.visibleRows()
+        guard visible.length > 0 else {
+            return nil
+        }
+        let rows = (visible.location ..< visible.location + visible.length).compactMap { index -> (stableId: AnyHashable, minY: CGFloat, maxY: CGFloat)? in
+            let item = self.tableView.item(at: index)
+            if item is GeneralRowItem {
+                return nil
+            }
+            let rect = self.tableView.rectOf(index: index)
+            return (stableId: item.stableId, minY: rect.minY, maxY: rect.maxY)
+        }
+        return PanelScrollAnchor.atContentTop(rows: rows, documentOffset: self.tableView.documentOffset.y, topInset: self.tableView.contentInsets.top)
+    }
+
+    fileprivate func restoreScroll(_ anchor: PanelScrollAnchor) {
+        self.tableView.scroll(to: .top(id: anchor.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: anchor.offset))
+    }
+
+    fileprivate func releaseContent() {
+        let tables: [TableView] = [self.tableView, self.packsView]
+        for table in tables {
+            table.enumerateViews(with: { view in
+                if let view = view as? EmojiesPurgeableRowView {
+                    view.purgeContent()
+                } else if !(view.item is GeneralRowItem) {
+                    for subview in view.subviews {
+                        subview.removeFromSuperview()
+                    }
+                }
+                return true
+            })
+            table.removeAll(animation: .none)
+            table.scroll(to: .up(false))
+        }
+    }
 }
 
 public final class GifKeyboardController<Context: AccountContextProtocol> : TelegramGenericViewController<GifKeyboardView, Context> {
@@ -454,6 +513,11 @@ public final class GifKeyboardController<Context: AccountContextProtocol> : Tele
     }
     
     private let disposable = MetaDisposable()
+    private let dataDisposable = MetaDisposable()
+    private let searchDisposable = MetaDisposable()
+    private let dataLifecycle = EmojiesDataLifecycle()
+    private let pendingScrollRestore = PanelPendingScrollRestore()
+    private var restoreGuardOffset: CGFloat = 0
     
     private var interactions: EntertainmentInteractions?
     private weak var chatInteraction: (any ChatInteractionProtocol)?
@@ -480,12 +544,18 @@ public final class GifKeyboardController<Context: AccountContextProtocol> : Tele
     
     deinit {
         disposable.dispose()
+        dataDisposable.dispose()
+        searchDisposable.dispose()
+        dataLifecycle.invalidate()
     }
     
 
     
     private func updateSearchState(_ state: SearchState) {
         let changed = self.searchState.request.trimmingCharacters(in: .whitespacesAndNewlines) != state.request.trimmingCharacters(in: .whitespacesAndNewlines)
+        if changed || state.state != self.searchState.state {
+            self.pendingScrollRestore.cancel()
+        }
         self.searchState = state
         if changed && !state.request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             self.makeSearchCommand?(.loading)
@@ -507,6 +577,48 @@ public final class GifKeyboardController<Context: AccountContextProtocol> : Tele
         super.viewWillAppear(animated)
         if let chatInteraction = chatInteraction {
             genericView.updateRestricion(chatInteraction.presentationPeer, cachedData: chatInteraction.presentationCachedData, animated: false)
+        }
+        dataLifecycle.willAppear()
+    }
+
+    public override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        dataLifecycle.willDisappear()
+    }
+
+    func releaseDataNow() {
+        dataLifecycle.releaseNow()
+    }
+
+    func prepareReleasedData() {
+        guard self.isLoaded() else {
+            return
+        }
+        dataLifecycle.prepare(onStage: { _ in })
+    }
+
+    func whenDataRebuilt(_ f: @escaping () -> Void) {
+        dataLifecycle.whenRebuilt(f)
+    }
+
+    var isDataReleased: Bool {
+        return dataLifecycle.isReleased
+    }
+
+    func dataHostWillAppear() {
+        dataLifecycle.hostWillAppear()
+    }
+
+    func dataHostWillDisappear() {
+        dataLifecycle.hostWillDisappear()
+    }
+
+    private func scrollDidChange() {
+        guard self.dataLifecycle.isVisible, self.pendingScrollRestore.anchor != nil else {
+            return
+        }
+        if self.genericView.tableView.documentOffset.y != self.restoreGuardOffset {
+            self.pendingScrollRestore.cancel()
         }
     }
     public override func viewDidAppear(_ animated: Bool) {
@@ -532,9 +644,9 @@ public final class GifKeyboardController<Context: AccountContextProtocol> : Tele
         
         let context = self.context
         let mode = self.mode
-        let actionsDisposable = DisposableSet()
-        let disposableDict = DisposableDict<AnyHashable>()
-        actionsDisposable.add(disposableDict)
+        var disposableDict = DisposableDict<AnyHashable>()
+        let searchDisposable = self.searchDisposable
+        searchDisposable.set(disposableDict)
         let initialSize = self.atomicSize
 
         
@@ -626,6 +738,7 @@ public final class GifKeyboardController<Context: AccountContextProtocol> : Tele
         
         
         let arguments = Arguments(context: context, selectTab: { [weak self] tab in
+            self?.pendingScrollRestore.cancel()
             updateState { current in
                 var current = current
                 current.tab = tab
@@ -748,6 +861,7 @@ public final class GifKeyboardController<Context: AccountContextProtocol> : Tele
         }
         
         let signal:Signal<(sections: InputDataSignalValue, packs: InputDataSignalValue, state: State), NoError> = statePromise.get()
+        |> filter { $0.hasData }
         |> deliverOnPrepareQueue
         |> map { state in
             let sections = InputDataSignalValue(entries: entries(state, arguments: arguments, mediaArguments: mediaArguments))
@@ -786,10 +900,25 @@ public final class GifKeyboardController<Context: AccountContextProtocol> : Tele
         } |> deliverOnMainQueue
         
         
-        self.disposable.set(transition.start(next: { [weak self] sections, packs, state in
-            self?.genericView.update(sections: sections, packs: packs, searchStatus: .resolve(isSearching: state.search != nil, isLoading: state.search?.isLoading ?? false, hasResults: !(state.search?.items.isEmpty ?? true)))
-            self?.readyOnce()
-        }))
+        let applyTransition: ((sections: TableUpdateTransition, packs: TableUpdateTransition, state: State)) -> Void = { [weak self] value in
+            guard let self else {
+                return
+            }
+            let state = value.state
+            self.genericView.update(sections: value.sections, packs: value.packs, searchStatus: .resolve(isSearching: state.search != nil, isLoading: state.search?.isLoading ?? false, hasResults: !(state.search?.items.isEmpty ?? true)))
+            let tableView = self.genericView.tableView
+            if let anchor = self.pendingScrollRestore.take(contentArrived: state.hasCurrentContent, contains: { tableView.item(stableId: $0) != nil }) {
+                self.genericView.restoreScroll(anchor)
+            }
+            self.restoreGuardOffset = tableView.documentOffset.y
+            self.readyOnce()
+            self.dataLifecycle.didApplyTransition()
+        }
+        
+        let transitionDisposable = self.disposable
+        let startTransition: () -> Void = {
+            transitionDisposable.set(transition.start(next: applyTransition))
+        }
         
         let recent: Signal<[State.Entry], NoError> = context.account.postbox.combinedView(keys: [.orderedItemList(id: Namespaces.OrderedItemList.CloudRecentGifs)]) |> map { view in
             
@@ -821,34 +950,39 @@ public final class GifKeyboardController<Context: AccountContextProtocol> : Tele
             }
         }
         
-        actionsDisposable.add(combineLatest(recent, tabs).start(next: { recent, tabs in
-            updateState { current in
-                var current = current
-                current.entries[State.TabEntryId.recent.stableId] = State.Entries(items: recent, nextOffset: nil)
+        let dataDisposable = self.dataDisposable
+        let startData: () -> Void = {
+            dataDisposable.set(combineLatest(recent, tabs).start(next: { recent, tabs in
+                updateState { current in
+                    var current = current
+                    current.hasData = true
+                    current.entries[State.TabEntryId.recent.stableId] = State.Entries(items: recent, nextOffset: nil)
                 
-                var tabsEntries: [State.TabEntryId] = []
-                if !recent.isEmpty {
-                    tabsEntries.append(.recent)
+                    var tabsEntries: [State.TabEntryId] = []
+                    if !recent.isEmpty {
+                        tabsEntries.append(.recent)
+                    }
+                    tabsEntries.append(.trending)
+                    for tab in tabs {
+                        tabsEntries.append(.recommended(tab))
+                    }
+                    if recent.isEmpty && current.tab == .recent {
+                        current.tab = .trending
+                    }
+                    current.tabs = tabsEntries
+                    return current
                 }
-                tabsEntries.append(.trending)
-                for tab in tabs {
-                    tabsEntries.append(.recommended(tab))
-                }
-                if recent.isEmpty && current.tab == .recent {
-                    current.tab = .trending
-                }
-                current.tabs = tabsEntries
-                return current
-            }
-        }))
-        
-        self.onDeinit = {
-            actionsDisposable.dispose()
-            _ = previousSections.swap([])
-            _ = previousPacks.swap([])
+            }))
         }
         
-        genericView.tableView.setScrollHandler { position in
+        genericView.tableView.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
+            self?.scrollDidChange()
+        }))
+        
+        genericView.tableView.setScrollHandler { [weak self] position in
+            guard let self, self.dataLifecycle.isVisible else {
+                return
+            }
             switch position.direction {
             case .bottom:
                 let state = stateValue.with { $0 }
@@ -868,7 +1002,49 @@ public final class GifKeyboardController<Context: AccountContextProtocol> : Tele
             }
         }
         
-        makeSearch(.trending, "", "")
+        let loadContent: () -> Void = {
+            makeSearch(.trending, "", "")
+            let state = stateValue.with { $0 }
+            if case .recommended = state.tab, let search = state.tab.search {
+                makeSearch(state.tab, search, "")
+            }
+            if let search = state.search {
+                makeSearch(nil, search.request, "")
+            }
+        }
+        
+        let resetSearches: () -> Void = {
+            searchRequests = PanelSearchRequestTracker<AnyHashable>()
+            let dict = DisposableDict<AnyHashable>()
+            disposableDict = dict
+            searchDisposable.set(dict)
+        }
+        
+        let releaseData: () -> Void = { [weak self] in
+            let anchor = self?.genericView.scrollAnchor()
+            transitionDisposable.set(nil)
+            dataDisposable.set(nil)
+            resetSearches()
+            _ = previousSections.swap([])
+            _ = previousPacks.swap([])
+            _ = onMainQueue.swap(true)
+            updateState { $0.released() }
+            guard let self else {
+                return
+            }
+            self.pendingScrollRestore.set(anchor)
+            self.genericView.releaseContent()
+            self.restoreGuardOffset = self.genericView.tableView.documentOffset.y
+        }
+        
+        let startPipeline: () -> Void = {
+            startTransition()
+            startData()
+            loadContent()
+        }
+        
+        self.dataLifecycle.attach(release: releaseData, rebuild: startPipeline)
+        startPipeline()
         
     }
     
@@ -883,6 +1059,7 @@ public final class GifKeyboardController<Context: AccountContextProtocol> : Tele
     
     public override func scrollup(force: Bool = false) {
         super.scrollup(force: force)
+        self.pendingScrollRestore.cancel()
         self.makeSearchCommand?(.close)
         self.genericView.tableView.scroll(to: .up(true))
     }

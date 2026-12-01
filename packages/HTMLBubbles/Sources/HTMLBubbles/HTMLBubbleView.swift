@@ -1,21 +1,8 @@
 import Cocoa
 import TGUIKit
 import TelegramTheme
-import LiteHTML
-import HTMLScript
-import HTML3D
 import SwiftSignalKit
-import KeyboardKey
-import TwidgetRenderer
-
-private struct HTMLTextPosition: Comparable {
-    let fragment: Int
-    let offset: Int
-
-    static func < (lhs: HTMLTextPosition, rhs: HTMLTextPosition) -> Bool {
-        return lhs.fragment != rhs.fragment ? lhs.fragment < rhs.fragment : lhs.offset < rhs.offset
-    }
-}
+import Localization
 
 public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollConsuming {
     public static let scrollIndicatorInset: CGFloat = 8
@@ -29,14 +16,6 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
     private let renderQueue = DispatchQueue(label: "org.telegram.HTMLBubbleView", qos: .userInitiated, target: HTMLBubbleRenderer.queue)
     private var rendering = false
     private var renderAgain = false
-    private var trackingArea: NSTrackingArea?
-    private var hoverPoint: CGPoint?
-    private var pointer = false
-    private var lastVisible = false
-    private var fragments: [LHTextFragment] = []
-    private var fragmentsKey: String?
-    private var selection: (anchor: HTMLTextPosition, focus: HTMLTextPosition)?
-    private let selectionLayer = CAShapeLayer()
     private let contentLayer = CALayer()
     private let tilesLayer = CALayer()
     private var currentTiles: [HTMLBubbleTile] = []
@@ -51,23 +30,12 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
     }()
     private var currentSize: CGSize = .zero
     private var activeTransition: HTMLBubbleTransition?
-    private lazy var magicStage: MagicMoveStage = {
-        let stage = MagicMoveStage(host: tilesLayer)
-        stage.onFinish = { [weak self] in
-            self?.finishMagicMove()
-        }
-        return stage
-    }()
     private let indicatorLayer = CALayer()
     private var contentExtent: CGFloat = 0
     private var scrollX: CGFloat = 0
     private var appliedVersion: Int = -1
     private let statsOverlay = HTMLBubbleStatsOverlay()
     private var statsTimer: SwiftSignalKit.Timer?
-    private var sceneLayer: CAMetalLayer?
-    private weak var sceneSession: HTML3DSession?
-    private var sceneRect: CGRect = .null
-    private weak var sceneWindow: Window?
 
     public var onContentChanged: ((_ size: NSSize, _ animated: Bool) -> Void)?
 
@@ -85,9 +53,7 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         backgroundColor = .clear
         layer?.isOpaque = false
         layer?.masksToBounds = true
-        selectionLayer.zPosition = 2
         contentLayer.addSublayer(tilesLayer)
-        contentLayer.addSublayer(selectionLayer)
         layer?.addSublayer(contentLayer)
         indicatorLayer.cornerRadius = 1.5
         indicatorLayer.isHidden = true
@@ -95,7 +61,7 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         layer?.addSublayer(statsOverlay.layer)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -174,30 +140,35 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
             if crossfade, window != nil, let snapshot = self.state?.captureTwidgetSnapshot() {
                 beginCrossfade(from: snapshot)
             }
+            if let previous = self.state {
+                NotificationCenter.default.removeObserver(self, name: HTMLBubbleView.twidgetReleased, object: previous)
+            }
             detach()
             self.state = state
-            state.visibility = self
+            if !state.engine.usesWidgetSandbox {
+                state.visibility = self
+            } else if window != nil {
+                NotificationCenter.default.addObserver(self, selector: #selector(twidgetReleasedNotification(_:)), name: HTMLBubbleView.twidgetReleased, object: state)
+            }
             observer = state.addObserver { [weak self] in
                 self?.contentDidChange()
             }
             currentKey = nil
             appliedVersion = -1
             removeTiles()
-            clearSelection()
-            fragments = []
-            fragmentsKey = nil
             scrollX = 0
             contentExtent = 0
             statsOverlay.reset()
         }
-        if self.maxWidth != maxWidth || self.bubbleAppearance != appearance {
-            clearSelection()
-        }
         if state.engine.usesWidgetSandbox {
             bubbleAppearance = appearance
             self.maxWidth = maxWidth
-            attachTwidget()
-            updateVisibility(force: true)
+            if canOwnTwidget {
+                attachTwidget()
+            } else {
+                attachTwidgetSpace()
+            }
+            updateVisibility()
             return
         }
         detachTwidget()
@@ -206,21 +177,18 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         let key = state.renderKey(width: maxWidth, appearance: appearance, scale: backingScale)
         if let rendering = rendering, rendering.key == key {
             apply(rendering, transition: nil)
-            if state.scene3D != nil {
-                updateScene(rendering.document?.bounds(matching: "[data-3d]") ?? .null)
-            }
         } else if currentKey != key {
             scheduleRender()
         }
-        updateVisibility(force: true)
+        updateVisibility()
     }
 
     private func detach() {
-        removeScene()
         if let state = state {
             if state.twidgetHostChangedOwner === self {
                 state.twidgetHostChanged = nil
                 state.twidgetHostChangedOwner = nil
+                NotificationCenter.default.post(name: HTMLBubbleView.twidgetReleased, object: state)
             }
             if let observer = observer {
                 state.removeObserver(observer)
@@ -259,6 +227,9 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
                 self.window?.makeFirstResponder(self)
             }
         }
+        if let previous = state.twidgetHostChangedOwner as? HTMLBubbleView, previous !== self, previous.state === state, previous.isDisplayed {
+            previous.freezeTwidget(state.captureTwidgetSnapshot())
+        }
         state.twidgetHostChangedOwner = self
         state.visibility = self
         state.twidgetHostChanged = { [weak self] in
@@ -267,6 +238,59 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         attachTwidgetSpace()
         bubble.slot.setNeedsUpdate()
         attachTwidgetHost()
+    }
+
+    private var isDisplayed: Bool {
+        return window != nil && !isHiddenOrHasHiddenAncestor
+    }
+
+    private var canOwnTwidget: Bool {
+        guard let state = state, let owner = state.twidgetHostChangedOwner as? HTMLBubbleView, owner !== self, owner.state === state else {
+            return true
+        }
+        return isDisplayed || !owner.isDisplayed
+    }
+
+    static let twidgetReleased = Notification.Name("HTMLBubbleView.twidgetReleased")
+
+    private func freezeTwidget(_ snapshot: HTMLTwidgetSnapshot?) {
+        guard let snapshot else {
+            return
+        }
+        if twidgetContainer.superview !== self {
+            addSubview(twidgetContainer)
+        }
+        twidgetContainer.frame = contentBounds
+        twidgetView = twidgetContainer
+        if twidgetSnapshotLayer.superlayer == nil {
+            twidgetSnapshotLayer.anchorPoint = .zero
+            twidgetContainer.layer?.addSublayer(twidgetSnapshotLayer)
+        }
+        twidgetSnapshotLayer.frame = twidgetContainer.bounds
+        snapshot.install(in: twidgetSnapshotLayer)
+        shownTwidgetSnapshot = snapshot
+    }
+
+    private func releaseTwidgetIfHidden() {
+        guard let state = state, state.twidgetHostChangedOwner === self, !isDisplayed else {
+            return
+        }
+        NotificationCenter.default.post(name: HTMLBubbleView.twidgetReleased, object: state)
+    }
+
+    @objc private func twidgetReleasedNotification(_ notification: Notification) {
+        reclaimTwidget()
+    }
+
+    private func reclaimTwidget() {
+        guard let state = state, state.engine.usesWidgetSandbox, isDisplayed, state.twidgetHostChangedOwner !== self, canOwnTwidget else {
+            return
+        }
+        attachTwidget()
+    }
+
+    func isTwidgetShown(outside scrollView: NSScrollView) -> Bool {
+        return isDisplayed && enclosingScrollView !== scrollView
     }
 
     private func attachTwidgetSpace() {
@@ -374,32 +398,9 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         return !visibleRect.isEmpty
     }
 
-    private var visibilityRecheckScheduled = false
-
-    private func updateVisibility(force: Bool) {
+    private func updateVisibility() {
         if state?.engine.usesWidgetSandbox == true {
             state?.twidgetNeedsUpdate()
-            return
-        }
-        let visible = isHTMLBubbleVisible
-        if !visible, window != nil, !visibilityRecheckScheduled {
-            visibilityRecheckScheduled = true
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else {
-                    return
-                }
-                self.visibilityRecheckScheduled = false
-                if self.isHTMLBubbleVisible {
-                    self.updateVisibility(force: false)
-                }
-            }
-        }
-        if !visible {
-            endScenePlay()
-        }
-        if force || visible != lastVisible {
-            lastVisible = visible
-            state?.visibilityChanged()
         }
     }
 
@@ -407,17 +408,18 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         super.viewDidMoveToWindow()
         if window == nil {
             finishTransition()
-            endScenePlay()
         }
         NotificationCenter.default.removeObserver(self)
+        releaseTwidgetIfHidden()
         updateStatsTimer()
         if let window = window {
             NotificationCenter.default.addObserver(self, selector: #selector(statsOverlayNotification(_:)), name: HTMLBubbleStatsOverlay.didChangeNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(serviceStateNotification(_:)), name: TwidgetRemoteRendering.serviceStateChanged, object: nil)
             NotificationCenter.default.addObserver(self, selector: #selector(visibilityNotification(_:)), name: NSWindow.didChangeOcclusionStateNotification, object: window)
-            NotificationCenter.default.addObserver(self, selector: #selector(screenNotification(_:)), name: NSWindow.didChangeScreenNotification, object: window)
-            updateScriptDisplay()
-            if state?.engine.usesWidgetSandbox == true {
+            if let state, state.engine.usesWidgetSandbox {
+                NotificationCenter.default.addObserver(self, selector: #selector(twidgetReleasedNotification(_:)), name: HTMLBubbleView.twidgetReleased, object: state)
                 attachTwidgetSpace()
+                reclaimTwidget()
             }
             if let clip = enclosingScrollView?.contentView {
                 NotificationCenter.default.addObserver(self, selector: #selector(visibilityNotification(_:)), name: NSView.boundsDidChangeNotification, object: clip)
@@ -426,7 +428,12 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
                 }
             }
         }
-        updateVisibility(force: true)
+        updateVisibility()
+    }
+
+    public override func viewDidUnhide() {
+        super.viewDidUnhide()
+        reclaimTwidget()
     }
 
     private func updateStatsTimer() {
@@ -466,23 +473,8 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         statsOverlay.update(state: state, bitmapBytes: bitmapBytes, bounds: bounds, scale: backingScale)
     }
 
-    @objc private func screenNotification(_ notification: Notification) {
-        updateScriptDisplay()
-    }
-
-    private func updateScriptDisplay() {
-        guard state?.isScripted == true, let number = window?.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
-            return
-        }
-        HTMLScript.setDisplay(CGDirectDisplayID(number.uint32Value))
-    }
-
     @objc private func visibilityNotification(_ notification: Notification) {
-        if state?.engine.usesWidgetSandbox == true {
-            state?.twidgetNeedsUpdate()
-            return
-        }
-        updateVisibility(force: false)
+        updateVisibility()
     }
 
     public override func viewDidChangeBackingProperties() {
@@ -504,25 +496,12 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         let width = maxWidth
         let scale = backingScale
         let colorSpace = window?.colorSpace?.cgColorSpace
-        let hoverPoint = self.hoverPoint
         let applied = appliedVersion
         let previousTiles = currentTiles
         let previousSize = currentSize
         let previous = currentRendering
-        let presented = magicStage.isActive ? magicStage.presentedFrames() : [:]
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         renderQueue.async { [weak self] in
-            var magicCapture: HTMLBubbleMagicMove.Capture?
-            if applied >= 0, !reduceMotion, state.engine == .litehtml || state.engine == .litehtmlBefore, state.transition(after: applied, upTo: Int.max) == "move", let old = previous?.document {
-                magicCapture = HTMLBubbleMagicMove.capture(old, presented: presented, scale: scale)
-            }
-            if let hoverPoint = hoverPoint {
-                let document = state.document(for: appearance)
-                _ = document.layout(withMaxWidth: width)
-                _ = document.mouseMoved(hoverPoint)
-            }
             let result = HTMLBubbleRenderer.render(state: state, appearance: appearance, width: width, scale: scale, colorSpace: colorSpace, previous: previous)
-            let sceneRect = state.scene3D?.isSupported == true ? (result.document?.bounds(matching: "[data-3d]") ?? .null) : .null
             var pending: HTMLBubbleView.PendingTransition?
             if applied >= 0, !previousTiles.isEmpty, let kind = state.transition(after: applied, upTo: result.version), var top = HTMLBubbleDiff.firstChange(old: previousTiles, new: result.tiles) {
                 var bottom: CGFloat = 0
@@ -535,17 +514,11 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
                     if let pinnedBottom = pins.bottom {
                         bottom = pinnedBottom
                         pinned = true
-                    } else if let list = result.displayList ?? result.document?.displayList(maxWidth: width, scale: scale), let previousList = previous?.displayList ?? previous?.document?.displayList(maxWidth: width, scale: scale) {
-                        bottom = list.unchangedBottom(since: previousList, previousHeight: previousSize.height, height: result.size.height, below: top)
                     } else {
                         bottom = HTMLBubbleDiff.unchangedBottom(old: previousTiles, oldHeight: previousSize.height, new: result.tiles, newHeight: result.size.height, above: top)
                     }
                 }
                 pending = HTMLBubbleView.PendingTransition(kind: kind, top: top, unchangedBottom: bottom, pinned: pinned)
-            }
-            var magicPlan: HTMLBubbleMagicMove.Plan?
-            if let capture = magicCapture, pending?.kind == "move", let document = result.document {
-                magicPlan = HTMLBubbleMagicMove.plan(capture, document: document, width: width, scale: scale, tiles: result.tiles)
             }
             DispatchQueue.main.async {
                 guard let self = self else {
@@ -557,8 +530,7 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
                     if let pending = pending, self.appliedVersion == applied, self.isHTMLBubbleVisible {
                         transition = pending
                     }
-                    self.apply(result, transition: transition, magic: transition != nil ? magicPlan : nil)
-                    self.updateScene(sceneRect)
+                    self.apply(result, transition: transition)
                     let scrollable = result.size.width > width + 0.5
                     let expected = NSMakeSize(min(result.size.width, width), result.size.height + (scrollable ? HTMLBubbleView.scrollIndicatorInset : 0))
                     if expected != self.frame.size {
@@ -595,7 +567,7 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         return (top, bottom)
     }
 
-    private func apply(_ rendering: HTMLBubbleRendering, transition: HTMLBubbleView.PendingTransition?, magic: HTMLBubbleMagicMove.Plan? = nil) {
+    private func apply(_ rendering: HTMLBubbleRendering, transition: HTMLBubbleView.PendingTransition?) {
         currentKey = rendering.key
         appliedVersion = rendering.version
         contentExtent = rendering.size.width
@@ -606,10 +578,6 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         CATransaction.setDisableActions(true)
         if transition != nil || activeTransition.map({ !$0.covers(rendering.size) }) == true {
             finishTransition()
-        }
-        if magicStage.isActive {
-            magicStage.cancel()
-            magicTiles = nil
         }
         while tileLayers.count < rendering.tiles.count {
             let tile = CALayer()
@@ -633,14 +601,7 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         currentSize = rendering.size
         activeTransition?.mirror(rendering.tiles)
         if let transition = transition, !previousTiles.isEmpty {
-            if let magic = magic, magic.baseTiles.count == tileLayers.count {
-                stopReveal()
-                for (tileLayer, tile) in zip(tileLayers, magic.baseTiles) {
-                    tileLayer.contents = tile.contents
-                }
-                magicTiles = rendering.tiles
-                magicStage.play(magic.items, scale: scale)
-            } else if abs(previousSize.height - rendering.size.height) >= 0.5, HTMLBubbleTransition.opensOrCloses(transition.kind) {
+            if abs(previousSize.height - rendering.size.height) >= 0.5, HTMLBubbleTransition.opensOrCloses(transition.kind) {
                 let completion: (HTMLBubbleTransition) -> Void = { [weak self] finished in
                     guard let self = self, self.activeTransition === finished else {
                         return
@@ -655,94 +616,6 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         }
         CATransaction.commit()
         updateScroll()
-    }
-
-    private func updateScene(_ rect: CGRect) {
-        guard let session = state?.scene3D, session.isSupported, !rect.isNull, rect.width >= 1, rect.height >= 1 else {
-            removeScene()
-            return
-        }
-        if sceneSession !== session {
-            removeScene()
-        }
-        guard let layer = sceneLayer ?? session.makeLayer() else {
-            return
-        }
-        if sceneLayer == nil {
-            layer.zPosition = 1
-            contentLayer.insertSublayer(layer, above: tilesLayer)
-            sceneLayer = layer
-            sceneSession = session
-        }
-        let scale = backingScale
-        let radius = session.cornerRadius
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.frame = rect
-        layer.contentsScale = scale
-        let drawableSize = CGSize(width: (rect.width * scale).rounded(), height: (rect.height * scale).rounded())
-        if layer.drawableSize != drawableSize {
-            layer.drawableSize = drawableSize
-        }
-        layer.cornerRadius = radius
-        layer.masksToBounds = radius > 0
-        CATransaction.commit()
-        sceneRect = rect
-        session.attach(layer, size: rect.size, scale: scale)
-    }
-
-    private func removeScene() {
-        endScenePlay()
-        if let layer = sceneLayer {
-            sceneSession?.detach(layer)
-            layer.removeFromSuperlayer()
-        }
-        sceneLayer = nil
-        sceneSession = nil
-        sceneRect = .null
-    }
-
-    private func beginScenePlay() {
-        guard sceneWindow == nil, let window = window as? Window else {
-            return
-        }
-        sceneWindow = window
-        let keys: [(KeyboardKey, String)] = [(.UpArrow, "ArrowUp"), (.DownArrow, "ArrowDown"), (.LeftArrow, "ArrowLeft"), (.RightArrow, "ArrowRight"), (.W, "w"), (.A, "a"), (.S, "s"), (.D, "d"), (.Space, " "), (.Return, "Enter")]
-        for (key, name) in keys {
-            window.set(handler: { [weak self] event in
-                guard let self = self, self.sceneWindow != nil, event.modifierFlags.intersection([.command, .control, .option]).isEmpty else {
-                    return .rejected
-                }
-                if !event.isARepeat {
-                    self.state?.performInput("key", name, 0)
-                }
-                return .invoked
-            }, with: self, for: key, priority: .supreme)
-        }
-        window.set(handler: { [weak self] _ in
-            self?.endScenePlay()
-            return .invoked
-        }, with: self, for: .Escape, priority: .supreme)
-        window.set(mouseHandler: { [weak self] event in
-            guard let self = self, self.sceneWindow != nil else {
-                return .rejected
-            }
-            let point = self.convert(event.locationInWindow, from: nil)
-            if event.window !== self.window || !self.sceneRect.contains(CGPoint(x: point.x + self.scrollX, y: point.y)) {
-                self.endScenePlay()
-            }
-            return .rejected
-        }, with: self, for: .leftMouseDown, priority: .supreme)
-        state?.performInput("focus", 1, 0)
-    }
-
-    private func endScenePlay() {
-        guard let window = sceneWindow else {
-            return
-        }
-        sceneWindow = nil
-        window.removeAllHandlers(for: self)
-        state?.performInput("focus", 0, 0)
     }
 
     private func reveal(kind: String) {
@@ -768,21 +641,6 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         anchor.pin(view, transition: transition)
     }
 
-    private var magicTiles: [HTMLBubbleTile]?
-
-    private func finishMagicMove() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if let tiles = magicTiles, tiles.count == tileLayers.count {
-            for (tileLayer, tile) in zip(tileLayers, tiles) {
-                tileLayer.contents = tile.contents
-            }
-        }
-        magicTiles = nil
-        magicStage.clear()
-        CATransaction.commit()
-    }
-
     private func finishTransition() {
         activeTransition?.finish()
         activeTransition = nil
@@ -792,8 +650,6 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         finishTransition()
-        magicStage.cancel()
-        magicTiles = nil
         for tile in tileLayers {
             tile.removeFromSuperlayer()
         }
@@ -831,18 +687,44 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         CATransaction.commit()
     }
 
+    private lazy var unavailableLabel: NSTextField = {
+        let label = NSTextField(labelWithString: strings().htmlWidgetStoreWidgetUnavailable)
+        label.alignment = .center
+        label.font = .normal(13)
+        label.textColor = .secondaryLabelColor
+        label.isHidden = true
+        return label
+    }()
+
+    @objc private func serviceStateNotification(_ notification: Notification) {
+        updateUnavailableLabel()
+    }
+
+    private func updateUnavailableLabel() {
+        let show = TwidgetRemoteRendering.inServiceBackoff && state?.engine == .twidget && state?.twidgetHost == nil
+        if show, unavailableLabel.superview !== self {
+            addSubview(unavailableLabel)
+        }
+        unavailableLabel.isHidden = !show
+        if show {
+            let height = unavailableLabel.intrinsicContentSize.height
+            unavailableLabel.frame = NSRect(x: 8, y: floor((bounds.height - height) / 2), width: max(bounds.width - 16, 1), height: height)
+        }
+    }
+
     public override func layout() {
         super.layout()
+        updateUnavailableLabel()
         twidgetView?.frame = contentBounds
         if shownTwidgetSnapshot != nil {
             twidgetSnapshotLayer.frame = contentBounds
         }
         updateScroll()
-        updateVisibility(force: false)
+        updateVisibility()
     }
 
     public func consumesHorizontalScroll(atWindowPoint windowPoint: NSPoint) -> Bool {
-        if state?.engine == .twidget, let renderer = state?.twidgetHost?.rendererObject as? LiteHTMLWidgetRenderer {
+        if state?.engine == .twidget, let renderer = state?.twidgetHost?.rendererObject as? TwidgetRendering {
             return renderer.containsHorizontalScrollRegion(at: renderer.view.convert(windowPoint, from: nil))
         }
         return isScrollable && bounds.contains(convert(windowPoint, from: nil))
@@ -858,248 +740,8 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         updateScroll()
     }
 
-    public override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let trackingArea = trackingArea {
-            removeTrackingArea(trackingArea)
-        }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect, .cursorUpdate], owner: self, userInfo: nil)
-        addTrackingArea(area)
-        trackingArea = area
-    }
-
-    private func documentPoint(_ event: NSEvent) -> CGPoint {
-        let point = convert(event.locationInWindow, from: nil)
-        return CGPoint(x: point.x + scrollX, y: point.y)
-    }
-
-    private func perform(_ body: @escaping (LHDocument) -> Bool) {
-        guard let state = state, let appearance = bubbleAppearance else {
-            return
-        }
-        let width = maxWidth
-        renderQueue.async { [weak self] in
-            let document = state.document(for: appearance)
-            _ = document.layout(withMaxWidth: width)
-            let changed = body(document)
-            let pointer = document.cursor == "pointer"
-            DispatchQueue.main.async {
-                guard let self = self, self.state === state else {
-                    return
-                }
-                self.setPointer(pointer)
-                if changed {
-                    self.scheduleRender()
-                }
-            }
-        }
-    }
-
-    private func setPointer(_ pointer: Bool) {
-        self.pointer = pointer
-        if hoverPoint != nil {
-            (pointer ? NSCursor.pointingHand : NSCursor.arrow).set()
-        }
-    }
-
-    public override func cursorUpdate(with event: NSEvent) {
-        (pointer ? NSCursor.pointingHand : NSCursor.arrow).set()
-    }
-
-    public override func mouseMoved(with event: NSEvent) {
-        let point = documentPoint(event)
-        hoverPoint = point
-        perform { $0.mouseMoved(point) }
-    }
-
-    public override func mouseExited(with event: NSEvent) {
-        hoverPoint = nil
-        pointer = false
-        NSCursor.arrow.set()
-        perform { $0.mouseExited() }
-    }
-
-    public override func mouseDown(with event: NSEvent) {
-        let start = documentPoint(event)
-        if sceneLayer != nil, sceneRect.contains(start) {
-            beginScenePlay()
-            state?.performInput("pointer", Double(start.x - sceneRect.minX), Double(start.y - sceneRect.minY))
-            return
-        }
-        if event.clickCount >= 2, !pointer {
-            selectByClick(at: start, clickCount: event.clickCount)
-            return
-        }
-        clearSelection()
-        perform { $0.mouseDown(start) }
-        guard let window = window else {
-            return
-        }
-        var anchor: HTMLTextPosition?
-        var dragging = false
-        while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
-            let point = documentPoint(next)
-            if next.type == .leftMouseUp {
-                if dragging {
-                    perform { $0.mouseExited() }
-                    if hasSelection {
-                        window.makeFirstResponder(self)
-                    }
-                } else {
-                    perform { document in
-                        _ = document.mouseDown(point)
-                        return document.mouseUp(point)
-                    }
-                }
-                break
-            }
-            if !dragging, hypot(point.x - start.x, point.y - start.y) > 4 {
-                dragging = true
-                anchor = position(at: start, in: ensureFragments())
-            }
-            if dragging, let anchor = anchor, let focus = position(at: point, in: fragments) {
-                selection = (anchor, focus)
-                updateSelectionLayer()
-            }
-        }
-    }
-
     public var selectedText: String? {
-        guard let (start, end) = orderedSelection, start != end else {
-            return state?.engine.usesWidgetSandbox == true ? state?.twidgetSelectedText : nil
-        }
-        var result = ""
-        var previous: LHTextFragment?
-        for index in start.fragment ... end.fragment {
-            let fragment = fragments[index]
-            let text = fragment.text as NSString
-            let from = index == start.fragment ? start.offset : 0
-            let to = index == end.fragment ? end.offset : text.length
-            if to <= from {
-                continue
-            }
-            if let previous = previous {
-                if fragment.frame.minY >= previous.frame.maxY - 1 {
-                    result += "\n"
-                } else if fragment.frame.minX - previous.frame.maxX > 0.5 {
-                    result += " "
-                }
-            }
-            result += text.substring(with: NSRange(location: from, length: to - from))
-            previous = fragment
-        }
-        return result.isEmpty ? nil : result
-    }
-
-    private var hasSelection: Bool {
-        return selectedText != nil
-    }
-
-    private var orderedSelection: (HTMLTextPosition, HTMLTextPosition)? {
-        guard let selection = selection, !fragments.isEmpty else {
-            return nil
-        }
-        return selection.anchor < selection.focus ? (selection.anchor, selection.focus) : (selection.focus, selection.anchor)
-    }
-
-    private func selectByClick(at point: CGPoint, clickCount: Int) {
-        let fragments = ensureFragments()
-        guard !fragments.isEmpty else {
-            return
-        }
-        if clickCount == 2, let position = position(at: point, in: fragments) {
-            let length = (fragments[position.fragment].text as NSString).length
-            selection = (HTMLTextPosition(fragment: position.fragment, offset: 0), HTMLTextPosition(fragment: position.fragment, offset: length))
-        } else {
-            let last = fragments.count - 1
-            selection = (HTMLTextPosition(fragment: 0, offset: 0), HTMLTextPosition(fragment: last, offset: (fragments[last].text as NSString).length))
-        }
-        updateSelectionLayer()
-        window?.makeFirstResponder(self)
-    }
-
-    private func ensureFragments() -> [LHTextFragment] {
-        guard let state = state, let appearance = bubbleAppearance else {
-            return []
-        }
-        let key = state.renderKey(width: maxWidth, appearance: appearance, scale: 1)
-        if fragmentsKey == key {
-            return fragments
-        }
-        let width = maxWidth
-        fragments = renderQueue.sync {
-            return state.document(for: appearance).textFragments(maxWidth: width)
-        }
-        fragmentsKey = key
-        return fragments
-    }
-
-    private func position(at point: CGPoint, in fragments: [LHTextFragment]) -> HTMLTextPosition? {
-        guard let last = fragments.last else {
-            return nil
-        }
-        var line: [Int] = []
-        for (index, fragment) in fragments.enumerated() {
-            let frame = fragment.frame
-            if point.y >= frame.minY && point.y <= frame.maxY {
-                if point.x >= frame.minX && point.x <= frame.maxX {
-                    return HTMLTextPosition(fragment: index, offset: Int(fragment.characterIndex(atX: point.x)))
-                }
-                line.append(index)
-            }
-        }
-        if !line.isEmpty {
-            let before = line.filter { fragments[$0].frame.maxX <= point.x }
-            if let index = before.max(by: { fragments[$0].frame.maxX < fragments[$1].frame.maxX }) {
-                return HTMLTextPosition(fragment: index, offset: (fragments[index].text as NSString).length)
-            }
-            if let index = line.min(by: { fragments[$0].frame.minX < fragments[$1].frame.minX }) {
-                return HTMLTextPosition(fragment: index, offset: 0)
-            }
-        }
-        if let index = fragments.firstIndex(where: { $0.frame.minY > point.y }) {
-            return HTMLTextPosition(fragment: index, offset: 0)
-        }
-        return HTMLTextPosition(fragment: fragments.count - 1, offset: (last.text as NSString).length)
-    }
-
-    private func updateSelectionLayer() {
-        var rects: [CGRect] = []
-        if let (start, end) = orderedSelection {
-            for index in start.fragment ... end.fragment {
-                let fragment = fragments[index]
-                let from = index == start.fragment ? start.offset : 0
-                let to = index == end.fragment ? end.offset : (fragment.text as NSString).length
-                if to <= from {
-                    continue
-                }
-                let minX = fragment.x(forCharacterIndex: UInt(from))
-                let maxX = fragment.x(forCharacterIndex: UInt(to))
-                let rect = CGRect(x: minX, y: fragment.frame.minY, width: maxX - minX, height: fragment.frame.height)
-                if let previous = rects.last, abs(previous.midY - rect.midY) < 2, rect.minX > previous.maxX {
-                    rects[rects.count - 1].size.width = rect.minX - previous.minX
-                }
-                rects.append(rect)
-            }
-        }
-        let path = CGMutablePath()
-        for rect in rects {
-            path.addRect(rect)
-        }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        selectionLayer.frame = CGRect(x: 0, y: 0, width: max(contentExtent, bounds.width), height: bounds.height)
-        selectionLayer.fillColor = theme.chat.selectText(bubbleAppearance?.incoming ?? true, true).withAlphaComponent(0.35).cgColor
-        selectionLayer.path = rects.isEmpty ? nil : path
-        CATransaction.commit()
-    }
-
-    private func clearSelection() {
-        guard selection != nil else {
-            return
-        }
-        selection = nil
-        updateSelectionLayer()
+        return state?.twidgetSelectedText
     }
 
     public override var acceptsFirstResponder: Bool {
@@ -1107,13 +749,14 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
     }
 
     public override func resignFirstResponder() -> Bool {
-        clearSelection()
         state?.clearTwidgetSelection()
         return super.resignFirstResponder()
     }
 
+    public var copyProtected = false
+
     @objc public func copy(_ sender: Any?) {
-        if let text = selectedText {
+        if !copyProtected, let text = selectedText {
             copyToClipboard(text)
         }
     }
@@ -1130,7 +773,7 @@ private final class HTMLTwidgetContainer: NSView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        if let event = NSApp.currentEvent, event.type == .scrollWheel {
+        if let event = Control.currentInteractionEvent, event.type == .scrollWheel {
             return frame.contains(point) ? self : nil
         }
         return super.hitTest(point)

@@ -67,6 +67,8 @@ public final class WallpaperPatternPreviewView: View {
         intensityContainerView.addSubview(intensityTextView)
         intensityTextView.userInteractionEnabled = false
         intensityTextView.isSelectable = false
+        intensityTextView.isAccessibilityDecorative = true
+        sliderView.setAccessibilityLabel(strings().chatWPIntensity)
         addSubview(intensityContainerView)
     }
     
@@ -136,9 +138,16 @@ public final class WallpaperPatternPreviewView: View {
         
         documentView.removeAllSubviews()
         var x: CGFloat = 10
+        var patternIndex = 0
         for pattern in patterns {
             let patternView = WallpaperPatternView(frame: NSMakeRect(x, 10, 80, 80))
             patternView.update(with: pattern, isSelected: pattern == selected, account: account, colors: self.colors, rotation: self.rotation)
+            if pattern == nil {
+                patternView.setAccessibilityLabel(strings().chatWPPatternNone)
+            } else {
+                patternIndex += 1
+                patternView.setAccessibilityLabel(strings().voiceOverWallpaperPatternItem(patternIndex))
+            }
             patternView.set(handler: { _ in
                 select(pattern)
             }, for: .Click)
@@ -178,7 +187,7 @@ public final class WallpaperPatternPreviewView: View {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

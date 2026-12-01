@@ -39,12 +39,9 @@ public enum LocalAnimatedSticker : String {
     case police
     case duck_empty
     case ton_logo
-    case bulb
-    case broken_gift
 
     case wallet_word_list
     case wallet_word_check
-    case wallet_success_created
     case wallet_diamond
     
     case diamond
@@ -79,15 +76,14 @@ public enum LocalAnimatedSticker : String {
     case screenoff
     case screenon
     
-    case mic_to_video
-    case video_to_mic
 
     case tab_contacts
     case tab_calls
     case tab_chats
     case tab_settings
+    case tab_news
+    case news_drop
 
-    case group_call_share
     case group_call_minmax
     case group_call_maxmin
     case group_call_stream_empty
@@ -112,7 +108,6 @@ public enum LocalAnimatedSticker : String {
     
     case device_android
     case device_chrome
-    case device_edge
     case device_firefox
     case device_ipad
     case device_iphone
@@ -185,6 +180,7 @@ public enum LocalAnimatedSticker : String {
     case menu_stop_poll
     case menu_leave
     case menu_edit
+    case menu_fragment_list
     case menu_copy_media
     case menu_copy
     case menu_copy_link
@@ -200,9 +196,6 @@ public enum LocalAnimatedSticker : String {
     case menu_remove_gif
     case menu_plus
     case menu_remove_from_favorites
-    case menu_copyright
-    case menu_pornography
-    case menu_violence
     case menu_view_sticker_set
     case menu_show_message
     case menu_promote
@@ -231,7 +224,6 @@ public enum LocalAnimatedSticker : String {
     case menu_reactions
     case menu_music
     case menu_voice
-    case menu_video
     case menu_file
     case menu_open_profile
     case menu_select_multiple
@@ -241,7 +233,6 @@ public enum LocalAnimatedSticker : String {
     case menu_cloud
     case menu_gram
     case menu_globe
-    case menu_unlock
     case menu_poll
     case menu_list
     case menu_location
@@ -273,13 +264,10 @@ public enum LocalAnimatedSticker : String {
     case menu_folder_student
     case menu_folder_telegram
     case menu_folder_unread
-    case menu_folder_virus
     case menu_folder_work
-    case menu_drugs
     case menu_reload
     case menu_webapp_placeholder
     case menu_autodelete_1d
-    case menu_autodelete_1h
     case menu_autodelete_1m
     case menu_autodelete_1w
     case menu_autodelete_never
@@ -294,7 +282,6 @@ public enum LocalAnimatedSticker : String {
     case menu_monogram
     case menu_gift
     case menu_add_member
-    case menu_topics
     case menu_pause
     case menu_play
     case menu_hide
@@ -309,11 +296,7 @@ public enum LocalAnimatedSticker : String {
     case menu_speed
     case menu_success
     case menu_save_to_profile
-    case menu_move_to_contacts
     case menu_stories
-    case menu_download_circle_lock
-    case menu_download_circle
-    case menu_eye_locked
     case menu_eye_slash
     case menu_lighting
     case menu_quote
@@ -322,8 +305,6 @@ public enum LocalAnimatedSticker : String {
     case menu_search
     case menu_eye
     case menu_ban
-    case menu_adult_slash
-    case menu_adult
     case menu_sort_up
     case menu_sort_down
     case menu_verification
@@ -349,31 +330,8 @@ public enum LocalAnimatedSticker : String {
     case menu_article
     case menu_message
     
-    case emoji_category_activities
-    case emoji_category_angry
     case emoji_category_arrow_to_search
-    case emoji_category_away
-    case emoji_category_bath
-    case emoji_category_busy
-    case emoji_category_dislike
-    case emoji_category_food
-    case emoji_category_happy
-    case emoji_category_heart
-    case emoji_category_hi
-    case emoji_category_home
-    case emoji_category_like
-    case emoji_category_neutral
-    case emoji_category_omg
-    case emoji_category_party
-    case emoji_category_recent
-    case emoji_category_sad
     case emoji_category_search_to_arrow
-    case emoji_category_sleep
-    case emoji_category_study
-    case emoji_category_tongue
-    case emoji_category_vacation
-    case emoji_category_what
-    case emoji_category_work
     
     case menu_tag_filter
     case menu_tag_remove
@@ -383,7 +341,6 @@ public enum LocalAnimatedSticker : String {
     case menu_hd_lock
     case menu_sd
     
-    case forum_topic
     
     case custom_reaction
     
@@ -440,13 +397,9 @@ public enum LocalAnimatedSticker : String {
         if let data = LocalAnimatedSticker.cachedData[self.rawValue] {
             return data
         }
-        let path = Bundle.main.path(forResource: self.rawValue, ofType: "tgs")
-        if let path = path {
-            let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped)
-            if let data = data {
-                LocalAnimatedSticker.cachedData[self.rawValue] = data
-                return data
-            }
+        if let data = LocalBundleResources.bytes(name: self.rawValue, ext: "tgs") {
+            LocalAnimatedSticker.cachedData[self.rawValue] = data
+            return data
         }
         return nil
     }

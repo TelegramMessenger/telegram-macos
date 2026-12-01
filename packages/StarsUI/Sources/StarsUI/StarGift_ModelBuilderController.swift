@@ -141,7 +141,7 @@ private final class AttrRowItemView : GeneralRowView {
             layer?.cornerRadius = 14
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -250,7 +250,7 @@ private final class AttrRowItemView : GeneralRowView {
         super.init(frame: frameRect)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -454,7 +454,7 @@ private final class GridRowItemView : GeneralRowView {
         return .clear
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -530,7 +530,7 @@ private final class BuilderTabsView: View {
         }
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -717,7 +717,7 @@ private final class HeaderItem : GeneralRowItem {
         let value = self.backdrops[self.backdropIndex].1
         switch value {
         case let .backdrop(_, _, _, _, patternColor, _, _):
-            return NSColor(UInt32(bitPattern: patternColor))
+            return theme.contentFilter.apply(NSColor(UInt32(bitPattern: patternColor)))
         default:
             fatalError()
         }
@@ -747,11 +747,11 @@ private final class HeaderItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return info.attributedString.string
+        return TGUIKitAccessibility.spokenText(info.attributedString)
     }
 
     public override func viewClass() -> AnyClass {
@@ -801,7 +801,7 @@ private final class HeaderView: GeneralRowView {
             stretchReferenceView = glass
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -815,7 +815,7 @@ private final class HeaderView: GeneralRowView {
             rarity.backgroundColor = NSColor.white.withAlphaComponent(0.3)
             rarity.layer?.borderWidth = 1
             rarity.layer?.borderColor = NSColor.white.withAlphaComponent(0.65).cgColor
-            setAccessibilityLabel("\(item.subtext.attributedString.string): \(item.title.attributedString.string), \(item.rarity.badgeText)")
+            setAccessibilityLabel("\(TGUIKitAccessibility.spokenText(item.subtext.attributedString)): \(TGUIKitAccessibility.spokenText(item.title.attributedString)), \(item.rarity.badgeText)")
             setSingle(handler: { [weak item] _ in item?.action() }, for: .Click)
             needsLayout = true
         }
@@ -849,7 +849,7 @@ private final class HeaderView: GeneralRowView {
         }
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

@@ -131,7 +131,7 @@ public final class SearchGlobalApproveItem : GeneralRowItem {
             if count <= 0 {
                 let balance = context.starsContext.state |> take(1) |> deliverOnMainQueue
                 _ = balance.startStandalone(next: { [weak self] state in
-                    if let state, state.balance.value > price.value {
+                    if let state, state.balance.value >= price.value {
                         self?.approve(query, price)
                     } else {
                         FeatureNavigationHooks.shared.showStarsPurchase(context, context.window, .stars, "global_search", price.value)
@@ -179,11 +179,11 @@ public final class SearchGlobalApproveItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
     
     public override var accessibilityValue: String? {
-        return [infoLayout.attributedString.string, descLayout?.attributedString.string].compactMap { $0 }.joined(separator: "\n")
+        return [TGUIKitAccessibility.spokenText(infoLayout.attributedString), descLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)].compactMap { $0 }.joined(separator: "\n")
     }
 }
 
@@ -195,7 +195,11 @@ private final class SearchGlobalApproveView : GeneralRowView {
     }
     
     fileprivate final class ApproveView : Control {
+        private let glass = LiquidGlassView(frame: .zero, cornerRadius: 23, hasShadow: true, hasBorder: true)
         private let titleView = InteractiveTextView()
+        private let queryView = SearchQueryMorphView(frame: .zero)
+        private var usesQueryView = false
+        private var appearing: Set<ObjectIdentifier> = []
         private var searchView: ImageView?
         private var chevronView: ImageView?
         private var timeoutView: TextView?
@@ -206,22 +210,30 @@ private final class SearchGlobalApproveView : GeneralRowView {
         
         required init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
+            addSubview(glass)
             addSubview(titleView)
+            addSubview(queryView)
             titleView.userInteractionEnabled = false
-            self.layer?.cornerRadius = 10
+            glass.isEventLess = true
+            self.layer?.masksToBounds = false
         }
         
         override var accessibilityDefaultLabel: String? {
-            return titleView.textView.textLayout?.attributedString.string
+            if usesQueryView {
+                return [strings().globalSearchEmptyTitleSearchPrefix, queryView.query].filter { !$0.isEmpty }.joined(separator: " ")
+            }
+            return titleView.textView.textLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
         func update(state: State, enabled: Bool, animated: Bool, context: any AccountContextProtocol) {
-            
-            self.backgroundColor = theme.colors.accent
+            let animated = animated || window != nil
+            var query: String?
+            self.backgroundColor = .clear
+            glass.customTint = theme.colors.accent
             
             let title = NSMutableAttributedString()
 
@@ -246,7 +258,7 @@ private final class SearchGlobalApproveView : GeneralRowView {
                     font: .medium(.header)
                 )
 
-            case let .limited(count, _, query, price, remainingTimestamp):
+            case let .limited(count, _, queryText, price, remainingTimestamp):
 
                
                 if count <= 0, let remainingTimestamp {
@@ -295,17 +307,7 @@ private final class SearchGlobalApproveView : GeneralRowView {
                         self.timeoutView = nil
                     }
 
-                    title.append(
-                        string: strings().globalSearchEmptyTitleSearchPrefix,
-                        color: theme.colors.underSelectedColor,
-                        font: .medium(.header)
-                    )
-                    title.append(string: " ")
-                    title.append(
-                        string: query,
-                        color: theme.colors.underSelectedColor.withAlphaComponent(0.6),
-                        font: .normal(.header)
-                    )
+                    query = queryText
 
                     if !enabled {
                         if let searchView {
@@ -328,6 +330,7 @@ private final class SearchGlobalApproveView : GeneralRowView {
                                 current.isAccessibilityDecorative = true
                                 self.searchView = current
                                 self.addSubview(current)
+                                appearing.insert(ObjectIdentifier(current))
                             }
                             current.image = TelegramThemeHooks.shared.image(.iconGlobalSearch).precomposed(theme.colors.underSelectedColor)
                             current.sizeToFit()
@@ -343,6 +346,7 @@ private final class SearchGlobalApproveView : GeneralRowView {
                                 current.isAccessibilityDecorative = true
                                 self.chevronView = current
                                 self.addSubview(current)
+                                appearing.insert(ObjectIdentifier(current))
                             }
                             current.image = TelegramThemeHooks.shared.image(.iconGlobalSearchChevron).precomposed(theme.colors.underSelectedColor)
                             current.sizeToFit()
@@ -354,48 +358,98 @@ private final class SearchGlobalApproveView : GeneralRowView {
             
             self.isEnabled = enabled
             self.userInteractionEnabled = enabled
-            let titleLayout = TextViewLayout(title, maximumNumberOfLines: 1)
-            self.titleView.set(text: titleLayout, context: context)
+            if let query {
+                let wasUsing = usesQueryView
+                usesQueryView = true
+                titleView.isHidden = true
+                queryView.isHidden = false
+                queryView.update(
+                    prefix: strings().globalSearchEmptyTitleSearchPrefix,
+                    prefixStyle: .init(font: .medium(.header), color: theme.colors.underSelectedColor),
+                    query: query,
+                    queryStyle: .init(font: .normal(.header), color: theme.colors.underSelectedColor.withAlphaComponent(0.6)),
+                    animated: animated && wasUsing
+                )
+            } else {
+                usesQueryView = false
+                titleView.isHidden = false
+                queryView.isHidden = true
+                let titleLayout = TextViewLayout(title, maximumNumberOfLines: 1)
+                self.titleView.set(text: titleLayout, context: context)
+            }
+            if frame.width > 0 {
+                updateLayout(transition: animated ? .animated(duration: 0.3, curve: .spring) : .immediate)
+            }
             needsLayout = true
         }
         
         override func layout() {
             super.layout()
-            self.searchView?.centerY(x: 0)
-            
+            updateLayout(transition: .immediate)
+        }
+
+        private func updateLayout(transition: ContainedViewLayoutTransition) {
+            glass.frame = bounds
+            glass.cornerRadius = frame.height / 2
+
+            let spacing: CGFloat = 5
             var maxWidth: CGFloat = frame.width - 20
             if let searchView {
-                maxWidth -= (searchView.frame.width + 5)
+                maxWidth -= (searchView.frame.width + spacing)
             }
             if let chevronView {
-                maxWidth -= (chevronView.frame.width + 5)
+                maxWidth -= (chevronView.frame.width + spacing)
             }
-            
-            self.titleView.resize(maxWidth)
-            
-            var width: CGFloat = titleView.frame.width
-            if let searchView {
-                width += searchView.frame.width + 5
-                if let chevronView {
-                    width += chevronView.frame.width + 5
-                }
-            }
-            
-            let center = focus(NSMakeSize(width, frame.height))
-            
-            if let searchView {
-                searchView.centerY(x: center.minX)
-                titleView.centerY(x: searchView.frame.maxX + 5)
-                if let chevronView {
-                    chevronView.centerY(x: titleView.frame.maxX + 5)
-                }
+
+            let textSize: NSSize
+            if usesQueryView {
+                textSize = NSMakeSize(min(queryView.contentWidth, max(0, maxWidth)), queryView.viewHeight)
             } else {
-                if let timeoutView {
-                    self.titleView.centerX(y: 6)
-                    timeoutView.centerX(y: frame.height - timeoutView.frame.height - 6)
-                } else {
-                    self.titleView.center()
+                self.titleView.resize(maxWidth)
+                textSize = titleView.frame.size
+            }
+            let textView: NSView = usesQueryView ? queryView : titleView
+
+            var width: CGFloat = textSize.width
+            if let searchView {
+                width += searchView.frame.width + spacing
+                if let chevronView {
+                    width += chevronView.frame.width + spacing
                 }
+            }
+
+            let center = focus(NSMakeSize(width, frame.height))
+            var x = center.minX
+            let place: (NSView, NSRect) -> Void = { [weak self] view, rect in
+                guard let self else {
+                    return
+                }
+                if self.appearing.remove(ObjectIdentifier(view)) != nil {
+                    view.frame = rect
+                    if transition.isAnimated {
+                        view.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
+                        view.layer?.animateScaleSpring(from: 0.5, to: 1, duration: 0.3, bounce: false)
+                    }
+                } else {
+                    transition.updateFrame(view: view, frame: rect)
+                }
+            }
+            if let searchView {
+                place(searchView, NSMakeRect(x, floor((frame.height - searchView.frame.height) / 2), searchView.frame.width, searchView.frame.height))
+                x += searchView.frame.width + spacing
+            }
+            if let timeoutView, !usesQueryView {
+                self.titleView.centerX(y: 6)
+                timeoutView.centerX(y: frame.height - timeoutView.frame.height - 6)
+            } else {
+                transition.updateFrame(view: textView, frame: NSMakeRect(x, floor((frame.height - textSize.height) / 2), textSize.width, textSize.height))
+                if usesQueryView {
+                    queryView.layoutContent(animated: transition.isAnimated)
+                }
+            }
+            x += textSize.width
+            if let chevronView {
+                place(chevronView, NSMakeRect(x + spacing, floor((frame.height - chevronView.frame.height) / 2), chevronView.frame.width, chevronView.frame.height))
             }
         }
     }
@@ -430,14 +484,16 @@ private final class SearchGlobalApproveView : GeneralRowView {
         descView.isAccessibilityDecorative = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     
     override func layout() {
         super.layout()
-        container.center()
+        let insets = (item?.table?.contentInsets).map { $0.top + $0.bottom } ?? 0
+        let available = max(container.frame.height, frame.height - insets)
+        container.setFrameOrigin(NSMakePoint(floorToScreenPixels(backingScaleFactor, (frame.width - container.frame.width) / 2), floorToScreenPixels(backingScaleFactor, (available - container.frame.height) / 2)))
         
         titleView.centerX(y: 0)
         infoView.centerX(y: titleView.frame.maxY + 10)

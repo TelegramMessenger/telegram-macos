@@ -94,6 +94,7 @@ public final class WallpaperAdditionColorView : View, TGModernGrowingDelegate {
         layer?.borderWidth = .borderSize
         layer?.borderColor = theme.colors.border.cgColor
         textView.delegate = self
+        textView.inputView.setAccessibilityLabel(strings().voiceOverWallpaperHexColor)
         textView.setString("#")
         textView.textFont = .normal(.text)
         backgroundColor = theme.colors.background
@@ -120,7 +121,7 @@ public final class WallpaperAdditionColorView : View, TGModernGrowingDelegate {
         transition.updateFrame(view: resetButton, frame: resetButton.centerFrameY(x: frame.width - resetButton.frame.width - 5))
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

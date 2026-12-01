@@ -216,7 +216,7 @@ private final class VideoTimestampView : View {
         self.layer = CornerMaskLayerSimple()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -474,7 +474,7 @@ public class ChatInteractiveContentView: ChatMediaContentView {
         return true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -499,6 +499,7 @@ public class ChatInteractiveContentView: ChatMediaContentView {
             if isSpoiler {
                 parameters?.revealMedia(parent)
             } else {
+                self.reportMediaOpen()
                 parameters?.showMedia(parent)
                 autoplayVideoView?.toggleVolume(false, animated: false)
             }
@@ -1241,6 +1242,7 @@ public class ChatInteractiveContentView: ChatMediaContentView {
                 }, for: .Click)
                 
                 current.userInteractionEnabled = parameters?.canReveal ?? true
+                current.setAccessibilityLabel([self.accessibilityDefaultLabel, strings().textViewTransformSpoiler].compactMap { $0 }.joined(separator: ", "))
                 
                // self.image.layer?.opacity = 0
                 self.autoplayVideoView?.view.layer?.opacity = 0
@@ -1536,7 +1538,7 @@ public class ChatInteractiveContentView: ChatMediaContentView {
                 }
             }  else if let media = media as? TelegramMediaImage, !media.isLocalResource {
                 fetchDisposable.set(chatMessagePhotoInteractiveFetched(account: context.account, imageReference: parent != nil ? ImageMediaReference.message(message: MessageReference(parent!), media: media) : ImageMediaReference.standalone(media: media)).start())
-                if let video = media.video, let parent = parent, !parent.containsSecretMedia {
+                if let video = media.video, let parent = parent, !parent.containsSecretMedia, userInitiated || !LockdownContentPolicy.restrictsAutomaticMedia {
                     livePhotoFetchDisposable.set(messageMediaFileInteractiveFetched(context: context, messageId: parent.id, messageReference: .init(parent), file: video, userInitiated: userInitiated).start())
                 } else {
                     livePhotoFetchDisposable.set(nil)
@@ -1555,6 +1557,11 @@ public class ChatInteractiveContentView: ChatMediaContentView {
     }
 
     public override func preloadStreamblePart() {
+        guard !LockdownContentPolicy.restrictsAutomaticMedia else {
+            preloadedStreamableKey = nil
+            partDisposable.set(nil)
+            return
+        }
         let key = streamablePreloadKey(media: media, parent: parent)
         if let key, key == preloadedStreamableKey {
             return
@@ -1574,7 +1581,7 @@ public class ChatInteractiveContentView: ChatMediaContentView {
                 } else {
                     let reference = FileMediaReference.message(message: MessageReference(parent), media: media)
                                     
-                    let preload = preloadVideoResource(postbox: context.account.postbox, userLocation: .peer(parent.id.peerId), userContentType: .init(file: media), resourceReference: reference.resourceReference(media.resource), duration: 3.0)
+                    let preload = preloadVideoPrefix(postbox: context.account.postbox, userLocation: .peer(parent.id.peerId), userContentType: .init(file: media), resourceReference: reference.resourceReference(media.resource), duration: 3.0)
                     partDisposable.set(preload.start())
                 }
             }

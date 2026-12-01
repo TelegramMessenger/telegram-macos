@@ -24,9 +24,16 @@ public class ChatFileLayoutParameters : ChatMediaGalleryParameters {
     public let downloadLayout: TextViewLayout
     public let uploadingLayout: TextViewLayout
     public let downloadingLayout: TextViewLayout
+    public var hasModelPreview: Bool = false
+    public let isCopyProtected: Bool
+    public static let modelPreviewSpacing: CGFloat = 8
+    public static func modelPreviewHeight(_ width: CGFloat) -> CGFloat {
+        return floor(min(240, width * 0.75))
+    }
     public init(fileName:String, hasThumb: Bool, presentation: ChatMediaPresentation, media: Media, automaticDownload: Bool, isIncoming: Bool, autoplayMedia: AutoplayMediaPreferences, isChatRelated: Bool = false, isCopyProtected: Bool) {
         self.fileName = fileName
         self.hasThumb = hasThumb
+        self.isCopyProtected = isCopyProtected
         
         let file = media as! TelegramMediaFile
         

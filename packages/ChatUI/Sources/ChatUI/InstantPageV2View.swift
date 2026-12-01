@@ -55,7 +55,7 @@ private final class InstantPageV2DetailsChevronLayer: CALayer {
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -111,17 +111,16 @@ private final class InstantPageV2DetailsHeaderView: View {
     private let chevronLayer: InstantPageV2DetailsChevronLayer
     private(set) var isExpanded: Bool
 
-    init(item: InstantPageV2DetailsItem, color: NSColor) {
-        self.chevronLayer = InstantPageV2DetailsChevronLayer(color: color, expanded: item.isExpanded)
-        self.isExpanded = item.isExpanded
-        super.init(frame: item.titleFrame)
+    init(frame: CGRect, color: NSColor, expanded: Bool) {
+        self.chevronLayer = InstantPageV2DetailsChevronLayer(color: color, expanded: expanded)
+        self.isExpanded = expanded
+        super.init(frame: frame)
         self.wantsLayer = true
         self.layer?.backgroundColor = NSColor.clear.cgColor
         self.layer?.addSublayer(self.chevronLayer)
-        self.update(item: item, color: color)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -129,18 +128,11 @@ private final class InstantPageV2DetailsHeaderView: View {
         fatalError("init(frame:) has not been implemented")
     }
 
-    func update(item: InstantPageV2DetailsItem, color: NSColor) {
+    func update(frame: CGRect, color: NSColor, center: CGPoint, expanded: Bool) {
+        self.frame = frame
         self.chevronLayer.color = color
-        let halfWidth = InstantPageV2DetailsChevronLayer.size.width * 0.5
-        let centerX = item.rtl
-            ? (item.titleFrame.width - item.sideInset - halfWidth)
-            : (item.sideInset + halfWidth)
-        let centerY = floorToScreenPixels(
-            System.backingScale,
-            item.titleFrame.midY
-        )
-        self.chevronLayer.position = CGPoint(x: centerX, y: centerY)
-        self.setExpanded(item.isExpanded, animated: false)
+        self.chevronLayer.position = center
+        self.setExpanded(expanded, animated: false)
     }
 
     func setExpanded(_ expanded: Bool, animated: Bool) {
@@ -158,11 +150,13 @@ private final class InstantPageV2RevealSnippetLayer: CALayer {
     let characterIndex: Int
     private var textItem: InstantPageTextItem?
     private var sourceRect: CGRect = .zero
+    private var selectionColor: NSColor?
 
-    init(characterIndex: Int, textItem: InstantPageTextItem, sourceRect: CGRect, contentsScale: CGFloat) {
+    init(characterIndex: Int, textItem: InstantPageTextItem, sourceRect: CGRect, contentsScale: CGFloat, selectionColor: NSColor?) {
         self.characterIndex = characterIndex
         self.textItem = textItem
         self.sourceRect = sourceRect
+        self.selectionColor = selectionColor
         super.init()
         self.contentsScale = contentsScale
         self.bounds = CGRect(origin: .zero, size: sourceRect.size)
@@ -174,13 +168,14 @@ private final class InstantPageV2RevealSnippetLayer: CALayer {
             self.characterIndex = layer.characterIndex
             self.textItem = layer.textItem
             self.sourceRect = layer.sourceRect
+            self.selectionColor = layer.selectionColor
         } else {
             self.characterIndex = 0
         }
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -195,7 +190,7 @@ private final class InstantPageV2RevealSnippetLayer: CALayer {
             x: -textItem.frame.minX - self.sourceRect.minX,
             y: -textItem.frame.minY - self.sourceRect.minY
         )
-        textItem.drawInTile(context: ctx, backingScaleFactor: self.contentsScale)
+        textItem.drawInTile(context: ctx, backingScaleFactor: self.contentsScale, selectionColor: self.selectionColor)
         ctx.restoreGState()
     }
 
@@ -255,6 +250,16 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         }
     }
 
+    private var codeHighlights: [InstantPageCodeHighlight] = [] {
+        didSet {
+            let current = Set(self.codeHighlights.map(ObjectIdentifier.init))
+            for highlight in oldValue where !current.contains(ObjectIdentifier(highlight)) {
+                highlight.removeObserver(owner: self)
+            }
+        }
+    }
+    private var codeHighlightRefreshPending = false
+    private var codeHighlightObserver: NSObjectProtocol?
     private var currentLayout: InstantPageV2Layout?
     private var currentTheme: InstantPageTheme?
     private var quoteHighlightLayer: SimpleLayer?
@@ -283,6 +288,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
 
     private var revealCostMap: InstantPageV2RevealCostMap?
     private var revealCursor: Int?
+    private var draftRevealCursors: [InstantPageV2RevealCostMap.DraftSegmentKey: Int] = [:]
     private var itemReveals: [InstantPageV2ItemReveal]?
 
     private struct RevealTextKey: Hashable {
@@ -384,10 +390,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
     private var hasLocalSelection: Bool = false
     public var canCopy: Bool = true
 
-    /// Snapshot of the chat theme's text-selection color, captured once per layout pass so
-    /// the formula-selection highlight matches the per-line `selectRect` color that
-    /// `InstantPageTextItem.drawInTile` paints (it reads the global `theme.colors.selectText`).
-    public var selectionColor: NSColor = NSColor.selectedTextBackgroundColor
+    public var selectionColor: NSColor?
 
     public var openMedia: ((InstantPageMedia) -> Void)?
     public var openUrl: ((InstantPageUrlItem, _ confirm: Bool) -> Void)?
@@ -462,6 +465,12 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         self.emojiContainer.layerContentsRedrawPolicy = .never
         self.emojiContainer.isEventLess = true
         self.addSubview(self.emojiContainer)
+        self.codeHighlightObserver = NotificationCenter.default.addObserver(forName: instantPageCodeHighlightDidUpdate, object: nil, queue: .main) { [weak self] notification in
+            guard let keys = notification.object as? Set<InstantPageCodeHighlightKey> else {
+                return
+            }
+            self?.refreshCodeHighlights(keys: keys)
+        }
     }
 
     public override func viewDidMoveToWindow() {
@@ -513,6 +522,9 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
     }
 
     deinit {
+        if let codeHighlightObserver {
+            NotificationCenter.default.removeObserver(codeHighlightObserver)
+        }
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -1020,44 +1032,90 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             || self.interactiveTarget(at: point) != nil
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    private func invalidateCodeHighlightPresentation() {
+        for state in self.revealTextStates.values where state.textItem.codeHighlight != nil {
+            for layer in state.activeSnippetLayers.values {
+                layer.setNeedsDisplay()
+            }
+        }
+        self.needsDisplay = true
+    }
+
+    private func refreshCodeHighlights(keys: Set<InstantPageCodeHighlightKey>? = nil) {
+        for highlight in self.codeHighlights where keys?.contains(highlight.key) ?? true {
+            highlight.refresh(owner: self) { [weak self, weak highlight] changed in
+                guard changed, let self, let highlight,
+                      self.codeHighlights.contains(where: { $0 === highlight }),
+                      !self.codeHighlightRefreshPending else {
+                    return
+                }
+                self.codeHighlightRefreshPending = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { [weak self] in
+                    guard let self else {
+                        return
+                    }
+                    self.codeHighlightRefreshPending = false
+                    self.invalidateCodeHighlightPresentation()
+                }
+            }
+        }
     }
 
     public func update(layout: InstantPageV2Layout, theme: InstantPageTheme) {
         self.currentLayout = layout
         self.currentTheme = theme
+        self.codeHighlights = layout.codeHighlights
+        self.refreshCodeHighlights()
         self.synchronizeTableScrollOffsets(with: layout)
         self.reconcileSubviews(layout: layout, theme: theme)
         self.recomputeItemReveals(animated: false)
+        if self.revealCostMap?.draftSegments.isEmpty == false {
+            self.reconcileSpoilerInks(layout: layout, theme: theme)
+        }
         self.needsDisplay = true
     }
 
     /// Set the streaming reveal cost map (nil to disable streaming reveal entirely).
     public func setRevealCostMap(_ map: InstantPageV2RevealCostMap?) {
+        let hadDraftGroups = self.revealCostMap?.draftSegments.isEmpty == false
         self.revealCostMap = map
         if map == nil {
             self.revealCursor = nil
+            self.draftRevealCursors = [:]
         }
         self.recomputeItemReveals(animated: false)
         // The cost map is installed after update(layout:); reconcile once more so a newly inserted
         // thinking host receives the authoritative whole-block reveal state.
         if let layout = self.currentLayout, let theme = self.currentTheme {
             self.reconcileThinkingShimmers(layout: layout, theme: theme)
+            if hadDraftGroups || map?.draftSegments.isEmpty == false {
+                self.reconcileSpoilerInks(layout: layout, theme: theme)
+            }
         }
     }
 
     /// Advance the streaming reveal to `cursor` (in cost/width units), or nil to show everything.
-    public func applyReveal(cursor: Int?) {
+    @discardableResult
+    public func applyReveal(cursor: Int?, draftCursors: [InstantPageV2RevealCostMap.DraftSegmentKey: Int] = [:], animate: Bool = true) -> Bool {
         let animated: Bool
         if let cursor, let previousCursor = self.revealCursor {
-            animated = cursor >= previousCursor
+            animated = animate && cursor >= previousCursor
         } else {
             animated = false
         }
+        let immediateVisibilityChanged = self.revealCostMap?.immediateDraftVisibilityChanged(from: self.draftRevealCursors, to: draftCursors) == true
         self.revealCursor = cursor
+        self.draftRevealCursors = draftCursors
         self.recomputeItemReveals(animated: animated)
+        if immediateVisibilityChanged, let layout = self.currentLayout, let theme = self.currentTheme {
+            self.reconcileSpoilerInks(layout: layout, theme: theme)
+        }
         self.needsDisplay = true
+        return immediateVisibilityChanged
     }
 
     private func recomputeItemReveals(animated: Bool) {
@@ -1080,7 +1138,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             self.updateInlineEmojiReveal(animated: animated)
             return
         }
-        self.itemReveals = map.resolvedReveal(revealedCount: cursor, layout: layout)
+        self.itemReveals = map.resolvedReveal(revealedCount: cursor, layout: layout, draftCursors: self.draftRevealCursors)
         self.updateBlockRevealAnimations(layout: layout, animated: animated)
         self.updateTableEmojiRevealMasks(layout: layout)
         self.updateRevealTextAnimations(layout: layout, animated: animated)
@@ -1105,10 +1163,11 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                   itemIndex < itemReveals.count else {
                 continue
             }
-            if case let .details(_, bodyCostMap, _) = itemReveals[itemIndex] {
+            let animated = animated && !self.isImmediateDraftItem(at: itemIndex)
+            if case let .details(_, bodyCostMap, cursor, _) = itemReveals[itemIndex] {
                 body.applyNestedReveal(
                     costMap: bodyCostMap,
-                    cursor: self.revealCursor,
+                    cursor: cursor,
                     animated: animated
                 )
             } else {
@@ -1216,6 +1275,12 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         }
         for (key, target) in targets {
             if let state = states[key] {
+                if self.isImmediateDraftItem(at: key.topLevelIndex) {
+                    state.targetValue = target
+                    state.fromValue = target
+                    state.startTime = nil
+                    continue
+                }
                 guard state.targetValue != target else { continue }
                 let current = self.revealScalarValue(state, now: now)
                 state.fromValue = current
@@ -1277,7 +1342,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             return 0
         case let .clipText(charCount):
             return max(0, min(textItem.attributedString.length, charCount))
-        case let .details(titleCharacterCount, _, _):
+        case let .details(titleCharacterCount, _, _, _):
             return max(0, min(textItem.attributedString.length, titleCharacterCount))
         }
     }
@@ -1399,6 +1464,12 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             let state: RevealTextState
             if let current = self.revealTextStates[key] {
                 state = current
+                if current.textItem !== target.textItem, self.revealCostMap?.draftSegments.isEmpty == false {
+                    for layer in current.activeSnippetLayers.values {
+                        layer.removeFromSuperlayer()
+                    }
+                    current.activeSnippetLayers.removeAll()
+                }
                 state.textItem = target.textItem
                 state.contentOrigin = target.contentOrigin
                 for layer in state.activeSnippetLayers.values {
@@ -1414,7 +1485,8 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                 continue
             }
 
-            if target.revealedCharacterCount < state.targetCharacterCount || (!animated && target.revealedCharacterCount != state.targetCharacterCount) {
+            if self.isImmediateDraftItem(at: key.topLevelIndex) || target.revealedCharacterCount < state.targetCharacterCount
+                || (!animated && target.revealedCharacterCount != state.targetCharacterCount) {
                 for layer in state.activeSnippetLayers.values {
                     layer.removeFromSuperlayer()
                 }
@@ -1478,7 +1550,8 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                     characterIndex: characterIndex,
                     textItem: textItem,
                     sourceRect: sourceRect,
-                    contentsScale: self.window?.backingScaleFactor ?? System.backingScale
+                    contentsScale: self.window?.backingScaleFactor ?? System.backingScale,
+                    selectionColor: self.selectionColor
                 )
                 snippetLayer.updateFrame(contentOrigin: state.contentOrigin)
                 hostLayer.addSublayer(snippetLayer)
@@ -1531,7 +1604,11 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             } else {
                 isRevealed = true
             }
-            view.setRevealed(isRevealed, animated: animated)
+            let immediate = self.isImmediateDraftItem(at: view.topLevelItemIndex)
+            if immediate {
+                view.layer?.removeAnimation(forKey: "opacity")
+            }
+            view.setRevealed(isRevealed, animated: animated && !immediate)
         }
     }
 
@@ -1586,10 +1663,15 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         }
         for (i, item) in layout.items.enumerated() {
             let hidden = (i < reveals.count) ? isHiddenReveal(reveals[i]) : false
+            let animated = animated && !self.isImmediateDraftItem(at: i)
             switch item {
             case let .details(d):
                 self.detailsHeaders[d.index]?.isHidden = hidden
                 self.detailsBodies[d.index]?.isHidden = hidden
+            case let .blockQuoteDecoration(quote):
+                if let disclosure = quote.disclosure {
+                    self.detailsHeaders[disclosure.index]?.isHidden = hidden
+                }
             case let .mediaImage(m):
                 if let view = self.mediaViews[m.media.index] { self.applyRevealVisibility(to: view, visible: !hidden, animated: animated) }
             case let .mediaVideo(m):
@@ -1847,9 +1929,9 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
     private func tableIndex(at point: NSPoint) -> Int? {
         guard let layout = self.currentLayout else { return nil }
         var idx = 0
-        for item in layout.items {
+        for (itemIndex, item) in layout.items.enumerated() {
             if case let .table(table) = item {
-                if table.frame.contains(point) { return idx }
+                if !self.isHiddenImmediateDraftItem(at: itemIndex), table.frame.contains(point) { return idx }
                 idx += 1
             }
         }
@@ -1889,10 +1971,10 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
     private func tableScrollerRects(_ i: Int) -> (track: NSRect, thumb: NSRect)? {
         guard let layout = self.currentLayout else { return nil }
         var idx = 0
-        for item in layout.items {
+        for (itemIndex, item) in layout.items.enumerated() {
             if case let .table(table) = item {
                 if idx == i {
-                    guard table.isHorizontallyScrollable else { return nil }
+                    guard !self.isHiddenImmediateDraftItem(at: itemIndex), table.isHorizontallyScrollable else { return nil }
                     let trackInset: CGFloat = 4
                     let trackY = table.frame.maxY - v2TableScrollerHeight + trackInset
                     let trackHeight = v2TableScrollerHeight - trackInset * 2
@@ -1948,25 +2030,20 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
     private func reconcileSubviews(layout: InstantPageV2Layout, theme: InstantPageTheme) {
         var activeDetails: Set<Int> = []
         for item in layout.items {
-            if case let .details(d) = item {
+            if case let .blockQuoteDecoration(quote) = item, let disclosure = quote.disclosure {
+                activeDetails.insert(disclosure.index)
+                let size: CGFloat = 22.0
+                let x = quote.rtl ? quote.frame.minX + 2.0 : quote.frame.maxX - size - 2.0
+                let frame = CGRect(x: x, y: quote.frame.minY + 1.0, width: size, height: size)
+                self.updateDetailsHeader(index: disclosure.index, frame: frame, color: quote.color,
+                                         center: CGPoint(x: size * 0.5, y: size * 0.5), expanded: disclosure.isExpanded)
+            } else if case let .details(d) = item {
                 activeDetails.insert(d.index)
-                let header: InstantPageV2DetailsHeaderView
-                if let existing = self.detailsHeaders[d.index] {
-                    header = existing
-                    header.update(item: d, color: theme.textCategories.paragraph.color)
-                } else {
-                    header = InstantPageV2DetailsHeaderView(
-                        item: d,
-                        color: theme.textCategories.paragraph.color
-                    )
-                    self.addSubview(header)
-                    self.detailsHeaders[d.index] = header
-
-                    let tap = NSClickGestureRecognizer(target: self, action: #selector(self.detailsClicked(_:)))
-                    header.addGestureRecognizer(tap)
-                    header.identifier = NSUserInterfaceItemIdentifier(rawValue: "details-\(d.index)")
-                }
-                header.frame = d.titleFrame.offsetBy(dx: d.frame.minX, dy: d.frame.minY)
+                let inset = d.sideInset + InstantPageV2DetailsChevronLayer.size.width * 0.5
+                let center = CGPoint(x: d.rtl ? d.titleFrame.width - inset : inset,
+                                     y: floorToScreenPixels(System.backingScale, d.titleFrame.midY))
+                self.updateDetailsHeader(index: d.index, frame: d.titleFrame.offsetBy(dx: d.frame.minX, dy: d.frame.minY),
+                                         color: theme.textCategories.paragraph.color, center: center, expanded: d.isExpanded)
 
                 if d.isExpanded, let inner = d.innerLayout {
                     let body: InstantPageV2View
@@ -1983,6 +2060,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                     }
                     body.mediaContentConfig = self.mediaContentConfig
                     body.context = self.context
+                    body.selectionColor = self.selectionColor
                     body.buttonTapped = { [weak self] button in self?.buttonTapped?(button) }
                     body.unsupportedTapped = { [weak self] in self?.unsupportedTapped?() }
                     body.frame = CGRect(
@@ -2742,13 +2820,18 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             } else {
                 isRevealed = true
             }
+            let immediate = data.revealKey.map { self.isImmediateDraftItem(at: $0.topLevelIndex) } ?? false
+            if immediate {
+                data.layer.removeAnimation(forKey: "opacity")
+                data.layer.removeAnimation(forKey: "transform.scale")
+            }
             guard data.isRevealed != isRevealed else {
                 continue
             }
             data.isRevealed = isRevealed
             if isRevealed {
                 data.layer.opacity = Float(data.revealedAlpha)
-                if animated && !data.revealWithThinkingHost {
+                if animated && !immediate && !data.revealWithThinkingHost {
                     data.layer.animateAlpha(from: 0.0, to: data.revealedAlpha, duration: 0.2)
                     data.layer.animateScale(from: 0.1, to: 1.0, duration: 0.2)
                 }
@@ -2814,7 +2897,8 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
 
     private func collectSpoilerRects(layout: InstantPageV2Layout, originInView: CGPoint, clipRect: NSRect? = nil) -> [NSRect] {
         var result: [NSRect] = []
-        for item in layout.items {
+        for (itemIndex, item) in layout.items.enumerated() {
+            if clipRect == nil && self.isHiddenImmediateDraftItem(at: itemIndex) { continue }
             switch item {
             case let .text(textItem):
                 let textOrigin = CGPoint(x: originInView.x + textItem.frame.minX,
@@ -2908,6 +2992,20 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         }
     }
 
+    private func updateDetailsHeader(index: Int, frame: CGRect, color: NSColor, center: CGPoint, expanded: Bool) {
+        let header: InstantPageV2DetailsHeaderView
+        if let existing = self.detailsHeaders[index] {
+            header = existing
+        } else {
+            header = InstantPageV2DetailsHeaderView(frame: frame, color: color, expanded: expanded)
+            self.addSubview(header)
+            self.detailsHeaders[index] = header
+            header.identifier = NSUserInterfaceItemIdentifier(rawValue: "details-\(index)")
+            header.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(self.detailsClicked(_:))))
+        }
+        header.update(frame: frame, color: color, center: center, expanded: expanded)
+    }
+
     @objc private func detailsClicked(_ recognizer: NSClickGestureRecognizer) {
         guard let id = recognizer.view?.identifier?.rawValue, id.hasPrefix("details-"),
               let index = Int(id.dropFirst("details-".count)),
@@ -2938,9 +3036,18 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         }
     }
 
+    private func isImmediateDraftItem(at index: Int) -> Bool {
+        return self.revealCostMap?.isImmediateDraftItem(at: index) == true
+    }
+
+    private func isHiddenImmediateDraftItem(at index: Int) -> Bool {
+        guard self.isImmediateDraftItem(at: index), let reveals = self.itemReveals, reveals.indices.contains(index) else { return false }
+        return self.isHiddenReveal(reveals[index])
+    }
+
     private func isHiddenReveal(_ reveal: InstantPageV2ItemReveal) -> Bool {
         if case .hidden = reveal { return true }
-        if case let .details(_, _, isVisible) = reveal { return !isVisible }
+        if case let .details(_, _, _, isVisible) = reveal { return !isVisible }
         return false
     }
 
@@ -2983,7 +3090,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                 x: textItem.frame.minX - textItem.textItem.frame.minX,
                 y: textItem.frame.minY - textItem.textItem.frame.minY
             )
-            textItem.textItem.drawInTile(context: ctx, backingScaleFactor: self.backingScaleFactor)
+            textItem.textItem.drawInTile(context: ctx, backingScaleFactor: self.backingScaleFactor, selectionColor: self.selectionColor)
             ctx.restoreGState()
 
         case let .unsupported(unsupported):
@@ -3066,7 +3173,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                     ctx.clip(to: rects)
                 }
             }
-            block.textItem.drawInTile(context: ctx, backingScaleFactor: self.backingScaleFactor)
+            block.textItem.drawInTile(context: ctx, backingScaleFactor: self.backingScaleFactor, selectionColor: self.selectionColor)
             ctx.restoreGState()
 
         case let .divider(div):
@@ -3149,7 +3256,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
             ctx.fill(barFrame)
             ctx.restoreGState()
 
-            if quote.drawsIcon, let icon = NSImage(named: "Icon_Quote")?.precomposed(flipVertical: false) {
+            if quote.disclosure == nil, quote.drawsIcon, let icon = NSImage(named: "Icon_Quote")?.precomposed(flipVertical: false) {
                 let iconSize = icon.backingSize
                 let iconRect = CGRect(
                     x: quote.rtl ? (quote.frame.minX + 4) : (quote.frame.maxX - 4 - iconSize.width),
@@ -3238,7 +3345,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                     ctx.clip(to: rects)
                 }
             }
-            d.titleTextItem.drawInTile(context: ctx, backingScaleFactor: self.backingScaleFactor)
+            d.titleTextItem.drawInTile(context: ctx, backingScaleFactor: self.backingScaleFactor, selectionColor: self.selectionColor)
             ctx.restoreGState()
 
         case let .table(table):
@@ -3394,7 +3501,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
         case let .formula(formula):
             ctx.saveGState()
             if selectedFormulaIds.contains(ObjectIdentifier(formula.attachment)) {
-                ctx.setFillColor(self.selectionColor.cgColor)
+                ctx.setFillColor((self.selectionColor ?? .selectedTextBackgroundColor).cgColor)
                 ctx.fill(formula.frame)
             }
             ctx.translateBy(x: formula.frame.minX, y: formula.frame.minY)
@@ -3465,7 +3572,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
     public func totalSelectableTextLength() -> Int {
         guard let layout = self.currentLayout else { return 0 }
         var entities: [LogicalEntity] = []
-        collectEntities(layout: layout, originInView: .zero, into: &entities)
+        collectEntities(layout: layout, originInView: .zero, filterHiddenDraftItems: false, into: &entities)
         var seen = Set<ObjectIdentifier>()
         var total = 0
         func countNonWhitespace(_ s: NSAttributedString) -> Int {
@@ -3664,8 +3771,9 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
     /// list of selectable entities — every text line and every block-level formula — in visual
     /// order. Each carries its V2-view-local geometry so the selection algorithm can treat them
     /// as one continuous stream.
-    private func collectEntities(layout: InstantPageV2Layout, originInView: CGPoint, cellContext: CellContext? = nil, includeDetails: Bool = false, into result: inout [LogicalEntity]) {
-        for item in layout.items {
+    private func collectEntities(layout: InstantPageV2Layout, originInView: CGPoint, cellContext: CellContext? = nil, includeDetails: Bool = false, filterHiddenDraftItems: Bool = true, into result: inout [LogicalEntity]) {
+        for (itemIndex, item) in layout.items.enumerated() {
+            if filterHiddenDraftItems && self.isHiddenImmediateDraftItem(at: itemIndex) { continue }
             switch item {
             case let .text(text):
                 let textOrigin = CGPoint(x: originInView.x + text.frame.minX,
@@ -3730,7 +3838,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                 }
                 if details.isExpanded, let inner = details.innerLayout {
                     let bodyOrigin = CGPoint(x: originInView.x + details.frame.minX, y: originInView.y + details.frame.minY + details.titleFrame.maxY)
-                    collectEntities(layout: inner, originInView: bodyOrigin, cellContext: cellContext, includeDetails: true, into: &result)
+                    collectEntities(layout: inner, originInView: bodyOrigin, cellContext: cellContext, includeDetails: true, filterHiddenDraftItems: false, into: &result)
                 }
             case let .table(table):
                 let tableMinX = table.frame.minX - self.scrollOffset(forTopLevel: table)
@@ -3739,7 +3847,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                         x: originInView.x + table.frame.minX + titleFrame.minX,
                         y: originInView.y + table.frame.minY + titleFrame.minY
                     )
-                    collectEntities(layout: titleLayout, originInView: titleOriginInView, cellContext: nil, includeDetails: includeDetails, into: &result)
+                    collectEntities(layout: titleLayout, originInView: titleOriginInView, cellContext: nil, includeDetails: includeDetails, filterHiddenDraftItems: false, into: &result)
                 }
                 let gridOffsetY: CGFloat = table.titleFrame?.height ?? 0
                 for cell in table.cells {
@@ -3753,7 +3861,7 @@ public final class InstantPageV2View: View, NSViewToolTipOwner, HorizontalScroll
                         tableOriginY: table.frame.origin.y,
                         cellRowY: cell.frame.minY
                     )
-                    collectEntities(layout: sub, originInView: cellOriginInView, cellContext: nestedContext, includeDetails: includeDetails, into: &result)
+                    collectEntities(layout: sub, originInView: cellOriginInView, cellContext: nestedContext, includeDetails: includeDetails, filterHiddenDraftItems: false, into: &result)
                 }
             default:
                 break
@@ -3871,7 +3979,7 @@ private final class InstantPageV2SlideMediaView: View {
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
     }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func scrollWheel(with event: NSEvent) {
         self.onScrollWheel?(event)
@@ -3934,7 +4042,7 @@ public final class InstantPageV2SlideshowView: View, HorizontalScrollConsuming {
         self.dotsView.isEventLess = true
         self.addSubview(self.dotsView)
     }
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     deinit {
         self.removeMouseMonitor()

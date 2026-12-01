@@ -1,3 +1,4 @@
+import LockdownMode
 import Foundation
 import AppKit
 
@@ -10,6 +11,7 @@ protocol HTMLMultiplayerDemoSession: AnyObject {
 @available(macOS 10.15, *)
 final class HTMLMultiplayerDemoClient: HTMLMultiplayerDemoSession {
     private let name: String
+    private let openExternalLink: (String) -> Void
     private let endpoint = URL(string: "https://voxel-clash-production.up.railway.app")!
     private let storageKey: String
     private let clientId: String
@@ -30,7 +32,8 @@ final class HTMLMultiplayerDemoClient: HTMLMultiplayerDemoSession {
     private var lastPing: TimeInterval = 0
     private var latency = 0
 
-    init(name: String, accountKey: String) {
+    init(name: String, accountKey: String, openExternalLink: @escaping (String) -> Void) {
+        self.openExternalLink = openExternalLink
         var commanderName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         while commanderName.utf16.count > 24 { commanderName.removeLast() }
         self.name = commanderName.isEmpty ? "Player" : commanderName
@@ -100,7 +103,11 @@ final class HTMLMultiplayerDemoClient: HTMLMultiplayerDemoSession {
             } else { publish(error: "Create or join a match first.") }
         case "openWatch":
             if let links = latest?["links"] as? [String: String], let text = links["watch"], let url = URL(string: text), url.host == endpoint.host {
-                NSWorkspace.shared.open(url)
+                if LockdownMode.effectiveRule(for: .links, scope: .extended) == .allow {
+                    NSWorkspace.shared.open(url)
+                } else {
+                    openExternalLink(url.absoluteString)
+                }
             }
         default:
             guard credential?["role"] != "spectator" else { publish(error: "You are watching this match. Spectators cannot change the game."); return }

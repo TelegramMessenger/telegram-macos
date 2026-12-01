@@ -22,6 +22,7 @@ public struct GroupCallScreenUIHooks {
     public let updateCurrentGroupCallValue: (any SharedAccountContextProtocol, GroupCallContext?) -> Void
     public let showGroupCall: (any SharedAccountContextProtocol, GroupCallContext) -> Void
     public let pushPeerInfo: (NavigationViewController, any AccountContextProtocol, PeerId) -> Void
+    public let isExternalChatOpen: (any AccountContextProtocol) -> Bool
     public let showReactionsWindow: (any AccountContextProtocol, PeerId, @escaping (StickerPackItem, NSRect?) -> Void, (() -> Void)?, TelegramPresentationTheme, String, Window?, NSView & StickerFramesCollector) -> Void
     public let makeVolumeMenuItem: (CGFloat, ((CGFloat, Bool) -> Void)?) -> ContextMenuItem
     public let generateFakeIconReversed: (NSColor, NSColor) -> CGImage
@@ -43,6 +44,7 @@ public struct GroupCallScreenUIHooks {
                 updateCurrentGroupCallValue: @escaping (any SharedAccountContextProtocol, GroupCallContext?) -> Void,
                 showGroupCall: @escaping (any SharedAccountContextProtocol, GroupCallContext) -> Void,
                 pushPeerInfo: @escaping (NavigationViewController, any AccountContextProtocol, PeerId) -> Void,
+                isExternalChatOpen: @escaping (any AccountContextProtocol) -> Bool,
                 showReactionsWindow: @escaping (any AccountContextProtocol, PeerId, @escaping (StickerPackItem, NSRect?) -> Void, (() -> Void)?, TelegramPresentationTheme, String, Window?, NSView & StickerFramesCollector) -> Void,
                 makeVolumeMenuItem: @escaping (CGFloat, ((CGFloat, Bool) -> Void)?) -> ContextMenuItem,
                 generateFakeIconReversed: @escaping (NSColor, NSColor) -> CGImage,
@@ -63,6 +65,7 @@ public struct GroupCallScreenUIHooks {
         self.updateCurrentGroupCallValue = updateCurrentGroupCallValue
         self.showGroupCall = showGroupCall
         self.pushPeerInfo = pushPeerInfo
+        self.isExternalChatOpen = isExternalChatOpen
         self.showReactionsWindow = showReactionsWindow
         self.makeVolumeMenuItem = makeVolumeMenuItem
         self.generateFakeIconReversed = generateFakeIconReversed

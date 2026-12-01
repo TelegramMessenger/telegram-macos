@@ -106,7 +106,7 @@ public class EmptyChatView : View {
         needsLayout = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -161,8 +161,15 @@ open class EmptyChatViewController<Context: AccountContextProtocol>: TelegramGen
         return false
     }
 
-    public override init(_ context: Context) {
-        cards = WidgetController(context)
+    private let hiddenSpace: WidgetHiddenSpaceCard?
+
+    public init(_ context: Context, hiddenSpace: WidgetHiddenSpaceCard? = nil) {
+        self.hiddenSpace = hiddenSpace
+        var leading: [ViewController] = []
+        if let hiddenSpace = hiddenSpace {
+            leading.append(WidgetHiddenSpaceController(context, card: hiddenSpace))
+        }
+        cards = WidgetController(context, leading: leading)
         super.init(context)
         self.bar = NavigationBarStyle(height:0)
         self.insets = NSEdgeInsets()
@@ -241,6 +248,11 @@ open class EmptyChatViewController<Context: AccountContextProtocol>: TelegramGen
         
         self.ready.set(cards.ready.get())
         
+        if self.hiddenSpace != nil {
+            self.genericView.toggleTips(true, animated: false, view: cards.view)
+            self.genericView.toggleTips.isHidden = true
+            return
+        }
         
         self.genericView.toggleTips(FastSettings.emptyTips, animated: false, view: cards.view)
         

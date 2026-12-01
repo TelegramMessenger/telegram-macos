@@ -15,6 +15,7 @@ import AlertsUI
 import SelectPeersUI
 import InlineStickerLayer
 import AppAnalytics
+import HiddenChats
 
 
 
@@ -24,6 +25,8 @@ private final class CollectionRowItem : TableStickItem {
         let value: State.Collection
         let index: Int
         let selected: Bool
+        let textColor: NSColor
+        let selectionFill: NSColor
         
         var stableId: AnyHashable {
             return value.stableId
@@ -33,7 +36,12 @@ private final class CollectionRowItem : TableStickItem {
         }
         
         func makeItem(_ size: NSSize, arguments: Arguments) -> TableRowItem {
-            return StarsHooks.shared.makeFilterChipRow(size, stableId, arguments.context, self.text, self.selected, { arguments.collection(self.value, nil) }, { arguments.collectionContextMenu(self.value) })
+            let item = StarsHooks.shared.makeFilterChipRow(size, stableId, arguments.context, self.text, self.selected, { arguments.collection(self.value, nil) }, { arguments.collectionContextMenu(self.value) })
+            if let chip = item as? FilterChipRowItem {
+                if case .add = value { chip.isAction = true }
+                chip.selectionFill = selectionFill
+            }
+            return item
         }
         
         var text: NSAttributedString {
@@ -42,32 +50,32 @@ private final class CollectionRowItem : TableStickItem {
             case .all:
                 attr.append(
                     string: strings().peerMediaGiftsCollectionAll,
-                    color: theme.colors.text,
+                    color: textColor,
                     font: .medium(.title)
                 )
             case let .collection(value):
                 if let file = value.icon {
                     attr.append(
                         string: "\(clown_space)\(value.title)",
-                        color: theme.colors.text,
+                        color: textColor,
                         font: .medium(.title)
                     )
                     attr.insertEmbedded(.embeddedAnimated(file, playPolicy: .framesCount(1)), for: clown)
                 } else {
                     attr.append(
                         string: value.title,
-                        color: theme.colors.text,
+                        color: textColor,
                         font: .medium(.title)
                     )
                 }
             case .add:
                 attr.append(
                     string: "\(clown_space)\(strings().peerMediaGiftsCollectionAdd)",
-                    color: theme.colors.text,
+                    color: textColor,
                     font: .medium(.title)
                 )
                 attr.insertEmbedded(
-                    .embeddedAnimated(LocalAnimatedSticker.menu_add.file, color: theme.colors.text, playPolicy: .framesCount(1)),
+                    .embeddedAnimated(LocalAnimatedSticker.menu_add.file, color: textColor, playPolicy: .framesCount(1)),
                     for: clown
                 )
             }
@@ -80,10 +88,13 @@ private final class CollectionRowItem : TableStickItem {
     fileprivate let context: (any AccountContextProtocol)?
     fileprivate let arguments: Arguments?
     fileprivate let _stableId: AnyHashable
-    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, filters: [State.Collection], selected: Int32, arguments: Arguments) {
+    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, filters: [State.Collection], selected: Int32, profileLabelColor: NSColor?, arguments: Arguments) {
+        let textColor: NSColor = profileLabelColor == nil ? theme.colors.text : .white
+        let secondaryColor = profileLabelColor ?? theme.colors.listGrayText
+        let selectionFill = secondaryColor.withAlphaComponent(secondaryColor.alphaComponent * 0.15)
         var items: [Item] = []
         for (i, filter) in filters.enumerated() {
-            items.append(.init(value: filter, index: i, selected: filter.stableId == selected))
+            items.append(.init(value: filter, index: i, selected: filter.stableId == selected, textColor: textColor, selectionFill: selectionFill))
         }
         self.items = items
         self.context = context
@@ -152,7 +163,7 @@ private final class CollectionFilterRowView : TableStickView, TableViewDelegate 
 
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -277,6 +288,8 @@ private struct State : Equatable {
         return gift.collectionIds?.contains(collectionId) == true
     }
     
+    var profileCardColor: NSColor?
+    var profileLabelColor: NSColor?
     var perRowCount: Int = 3
     var peer: EnginePeer?
     var starsState: StarsContext.State?
@@ -298,15 +311,21 @@ private struct State : Equatable {
     var onStage: Bool = false
 }
 
-private struct GiftRowState: Equatable {
-    let options: [GiftOptionsRowItem.Option]
+struct GiftRowState: Equatable {
+    let gifts: [ProfileGiftsContext.State.StarGift]
     let perRowCount: Int
+    let profileCardColor: NSColor?
 }
 
 private func _id_stars_gifts(_ index: Int) -> InputDataIdentifier {
     return InputDataIdentifier("_id_stars_gifts_\(index)")
 }
 private let _id_collections = InputDataIdentifier("_id_collections")
+private struct EmptyGiftCollectionAppearance: Equatable {
+    let collection: Int32
+    let profileLabelColor: NSColor?
+}
+
 private let _id_empty = InputDataIdentifier("_id_empty")
 private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     var entries:[InputDataEntry] = []
@@ -338,7 +357,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         }
         
         entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_collections, equatable: .init(state), comparable: nil, item: { initialSize, stableId in
-            return CollectionRowItem(initialSize, stableId: stableId, context: arguments.context, filters: collections, selected: state.selectedCollection, arguments: arguments)
+            return CollectionRowItem(initialSize, stableId: stableId, context: arguments.context, filters: collections, selected: state.selectedCollection, profileLabelColor: state.profileLabelColor, arguments: arguments)
         }))
         
         entries.append(.sectionId(sectionId, type: .customModern(12)))
@@ -347,16 +366,17 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     
     _ = arguments.context.appConfiguration.getGeneralValue("stargifts_collection_gifts_limit", orElse: 500)
 
-    let chunks: [[GiftOptionsRowItem.Option]]
     let collection = state.collections.first(where: { $0.stableId == state.selectedCollection }) ?? .all
-    let list = state.gifts.map { GiftOptionsRowItem.Option.initialize($0, context: arguments.context) }
-    chunks = list.chunks(state.perRowCount)
+    let list = state.gifts
+    let chunks = list.chunks(state.perRowCount)
 
     
     if !chunks.isEmpty {
         for (i, chunk) in chunks.enumerated() {
-            entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_stars_gifts(i), equatable: .init(GiftRowState(options: chunk, perRowCount: state.perRowCount)), comparable: nil, item: { initialSize, stableId in
-                return GiftOptionsRowItem(initialSize, stableId: stableId, context: arguments.context, options: chunk, perRowCount: state.perRowCount, fitToSize: list.count == 1, insets: NSEdgeInsets(left: 5, right: 5), callback: { option, morphSource in
+            entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_stars_gifts(i), equatable: .init(GiftRowState(gifts: chunk, perRowCount: state.perRowCount, profileCardColor: state.profileCardColor)), comparable: nil, item: { initialSize, stableId in
+                let options = chunk.map { GiftOptionsRowItem.Option.initialize($0, context: arguments.context, profileGrid: true) }
+                let sideInset: CGFloat = System.liquidGlass ? 10 : 5
+                return GiftOptionsRowItem(initialSize, stableId: stableId, context: arguments.context, options: options, perRowCount: state.perRowCount, fitToSize: list.count == 1, insets: NSEdgeInsets(left: sideInset, right: sideInset), surfaceBackgroundColor: state.profileCardColor, callback: { option, morphSource in
                     if let value = option.nativeProfileGift {
                         arguments.open(value, morphSource)
                     } else {
@@ -463,7 +483,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
                     index: index,
                     value: .none,
                     identifier: _id_empty,
-                    equatable: .init(state.selectedCollection),
+                    equatable: .init(EmptyGiftCollectionAppearance(collection: state.selectedCollection, profileLabelColor: state.profileLabelColor)),
                     comparable: nil,
                     item: { initialSize, stableId in
                         return SearchEmptyRowItem(
@@ -471,6 +491,9 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
                             stableId: stableId,
                             header: strings().peerMediaGiftsCollectionEmptyHeader,
                             text: strings().peerMediaGiftsCollectionEmptyText,
+                            customTheme: state.profileLabelColor.map {
+                                .init(backgroundColor: .clear, accentColor: $0, textColor: .white, grayTextColor: $0)
+                            },
                             action: .init(
                                 click: {
                                     arguments.addToCollection(collection, nil)
@@ -515,7 +538,7 @@ private class CollectionPanel : View {
     }
 
 
-    func update(collection: State.Collection, arguments: Arguments) {
+    func update(collection: State.Collection, arguments: Arguments, profileColor: NSColor?, profileInk: NSColor?) {
 
         self.arguments = arguments
         self.collection = collection
@@ -523,7 +546,9 @@ private class CollectionPanel : View {
         self.backgroundColor = .clear
 
         self.add.set(font: .medium(.text), for: .Normal)
-        self.add.set(color: theme.colors.text, for: .Normal)
+        self.add.set(color: profileInk ?? theme.colors.text, for: .Normal)
+        self.add.glassForegroundColor = profileInk
+        self.add.glassTintColor = profileColor ?? theme.colors.accent
         self.add.set(text: strings().peerMediaGiftsCollectionPanelAddGifts, for: .Normal)
         self.add.sizeToFit(.zero, NSMakeSize(frame.width - 40, 40), thatFit: true)
 
@@ -535,7 +560,7 @@ private class CollectionPanel : View {
         needsLayout = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -547,12 +572,15 @@ private class CollectionPanel : View {
 
 public class PeerMediaGiftsExternalArguments {
     public let setAlbum:(Int32)->Void
-    public init(setAlbum:@escaping(Int32)->Void) {
+    public let setProfileColors: (NSColor?, NSColor?) -> Void
+
+    public init(setAlbum: @escaping (Int32) -> Void, setProfileColors: @escaping (NSColor?, NSColor?) -> Void = { _, _ in }) {
         self.setAlbum = setAlbum
+        self.setProfileColors = setProfileColors
     }
 }
 
-public func PeerMediaGiftsController(context: any AccountContextProtocol, peerId: PeerId, starGiftsProfile: ProfileGiftsContext? = nil) -> InputDataController {
+public func PeerMediaGiftsController(context: any AccountContextProtocol, peerId: PeerId, starGiftsProfile: ProfileGiftsContext? = nil, isEmbeddedInProfile: Bool = false) -> InputDataController {
 
     let actionsDisposable = DisposableSet()
     let collectionsDisposable = DisposableDict<Int32>()
@@ -778,7 +806,8 @@ public func PeerMediaGiftsController(context: any AccountContextProtocol, peerId
     let arguments = Arguments(context: context, open: { option, morphSource in
 
         let toPeer = stateValue.with { $0.peer }
-        let fromPeer = option.fromPeer
+        let hiddenChats = HiddenChatsContext.context(for: context.account).current
+        let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
         
         guard let toPeer else {
             return
@@ -791,7 +820,7 @@ public func PeerMediaGiftsController(context: any AccountContextProtocol, peerId
         
         switch option.gift {
         case let .unique(gift):
-            showModal(with: StarGift_Nft_Controller(context: context, gift: option.gift, source: .quickLook(toPeer, gift), transaction: transaction, purpose: .starGift(gift: option.gift, convertStars: option.convertStars, text: option.text, entities: option.entities, nameHidden: option.nameHidden, savedToProfile: option.savedToProfile, converted: false, fromProfile: true, upgraded: false, prepaidUpgradeHash: option.prepaidUpgradeHash, transferStars: option.transferStars, canExportDate: option.canExportDate, reference: option.reference, sender: option.fromPeer, saverId: nil, canTransferDate: option.canTransferDate, canResaleDate: option.canResaleDate, dropOriginalDetailsStars: option.dropOriginalDetailsStars, canUpgrade: option.canUpgrade, number: option.number, isRefunded: false, canCraftAt: option.canCraftAt, craftChancePermille: option.gift.unique?.craftChancePermille, upgradeStars: option.upgradeStars), giftsContext: takeContext(), pinnedInfo: option.reference.flatMap { .init(pinnedInfo: option.pinnedToTop, reference: $0) } ), for: context.window, morphSource: morphSource)
+            showModal(with: StarGift_Nft_Controller(context: context, gift: option.gift, source: .quickLook(toPeer, gift), transaction: transaction, purpose: .starGift(gift: option.gift, convertStars: option.convertStars, text: option.text, entities: option.entities, nameHidden: option.nameHidden, savedToProfile: option.savedToProfile, converted: false, fromProfile: true, upgraded: false, prepaidUpgradeHash: option.prepaidUpgradeHash, transferStars: option.transferStars, canExportDate: option.canExportDate, reference: option.reference, sender: fromPeer, saverId: nil, canTransferDate: option.canTransferDate, canResaleDate: option.canResaleDate, dropOriginalDetailsStars: option.dropOriginalDetailsStars, canUpgrade: option.canUpgrade, number: option.number, isRefunded: false, canCraftAt: option.canCraftAt, craftChancePermille: option.gift.unique?.craftChancePermille, upgradeStars: option.upgradeStars), giftsContext: takeContext(), pinnedInfo: option.reference.flatMap { .init(pinnedInfo: option.pinnedToTop, reference: $0) } ), for: context.window, morphSource: morphSource)
         default:
             showModal(with: Star_TransactionScreen(context: context, fromPeerId: peerId, peer: fromPeer, transaction: transaction, purpose: purpose, reference: option.reference, profileContext: takeContext()), for: context.window, morphSource: morphSource)
         }
@@ -833,9 +862,15 @@ public func PeerMediaGiftsController(context: any AccountContextProtocol, peerId
             }
             dismiss()
             if let giftsContext = takeContext() {
-                _ = transferContext.preservingPresentation(giftsContext.transferStarGift(prepaid: transferStars == nil, reference: reference, peerId: peer.id)).startStandalone()
+                _ = transferContext.preservingPresentation(starGiftTransferOutcome(giftsContext.transferStarGift(prepaid: transferStars == nil, reference: reference, peerId: peer.id))).startStandalone(next: { outcome in
+                    switch outcome {
+                    case .transferred:
+                        _ = transferContext.preservingPresentation(showModalSuccess(for: context.window, icon: theme.icons.successModalProgress, delay: 1.5)).start()
+                    case let .failed(error):
+                        presentStarGiftTransferFailure(error, window: context.window)
+                    }
+                })
             }
-            _ = transferContext.preservingPresentation(showModalSuccess(for: context.window, icon: theme.icons.successModalProgress, delay: 1.5)).start()
         })
     }, toggleVisibility: { option in
         if let reference = option.reference {
@@ -987,7 +1022,8 @@ public func PeerMediaGiftsController(context: any AccountContextProtocol, peerId
         }).start()
     })
     
-    let signal = statePromise.get() |> deliverOnPrepareQueue |> map { state in
+    let queue = isEmbeddedInProfile ? Queue.mainQueue() : prepareQueue
+    let signal = statePromise.get() |> deliverOn(queue) |> map { state in
         return InputDataSignalValue(entries: entries(state, arguments: arguments))
     }
     
@@ -1206,7 +1242,7 @@ public func PeerMediaGiftsController(context: any AccountContextProtocol, peerId
                 current.layer?.animatePosition(from: NSMakePoint(0, parent.frame.height), to: current.frame.origin)
             }
 
-            current.update(collection: state.collection, arguments: arguments)
+            current.update(collection: state.collection, arguments: arguments, profileColor: state.profileCardColor, profileInk: state.profileLabelColor)
         } else if let view = panelView, let parent = view.superview {
             performSubviewPosRemoval(view, pos: NSMakePoint(0, parent.frame.height), animated: true)
             panelView = nil
@@ -1218,6 +1254,13 @@ public func PeerMediaGiftsController(context: any AccountContextProtocol, peerId
         updateState { current in
             var current = current
             current.selectedCollection = value
+            return current
+        }
+    }, setProfileColors: { cardColor, labelColor in
+        updateState { current in
+            var current = current
+            current.profileCardColor = cardColor
+            current.profileLabelColor = labelColor
             return current
         }
     })

@@ -34,6 +34,8 @@ public class PeerMediaWebpageRowItem: PeerMediaRowItem {
         var linkLayouts:[TextViewLayout] = []
         
         var links:[NSAttributedString] = []
+        let textColor = customTheme?.textColor ?? theme.colors.text
+        let linkColor = customTheme?.grayTextColor ?? theme.colors.link
 
         for attr in message.attributes {
             if let attr = attr as? TextEntitiesMessageAttribute {
@@ -42,18 +44,18 @@ public class PeerMediaWebpageRowItem: PeerMediaRowItem {
                     case .Email:
                         let attributed = NSMutableAttributedString()
                         let link = message.text.nsstring.substring(with: NSMakeRange(min(entity.range.lowerBound, message.text.length), max(min(entity.range.upperBound - entity.range.lowerBound, message.text.length - entity.range.lowerBound), 0)))
-                        let range = attributed.append(string: link, color: theme.colors.link, font: .normal(.text))
+                        let range = attributed.append(string: link, color: linkColor, font: .normal(.text))
                         attributed.addAttribute(.link, value: ChatHistoryLink.inApp(for: link as NSString, context: interface.interactionContext, peerId: interface.peerId, openInfo: interface.openInfo, applyProxy: interface.applyProxy, confirm: false), range: range)
                         links.append(attributed)
                     case .Url:
                         let attributed = NSMutableAttributedString()
                         let link = message.text.nsstring.substring(with: NSMakeRange(min(entity.range.lowerBound, message.text.length), max(min(entity.range.upperBound - entity.range.lowerBound, message.text.length - entity.range.lowerBound), 0)))
-                        let range = attributed.append(string: link, color: theme.colors.link, font: .normal(.text))
+                        let range = attributed.append(string: link, color: linkColor, font: .normal(.text))
                         attributed.addAttribute(.link, value: ChatHistoryLink.inApp(for: link as NSString, context: interface.interactionContext, peerId: interface.peerId, openInfo: interface.openInfo, applyProxy: interface.applyProxy, confirm: false), range: range)
                         links.append(attributed)
                     case let .TextUrl(url):
                         let attributed = NSMutableAttributedString()
-                        let range = attributed.append(string: url, color: theme.colors.link, font: .normal(.text))
+                        let range = attributed.append(string: url, color: linkColor, font: .normal(.text))
                         attributed.addAttribute(.link, value: ChatHistoryLink.inApp(for: url as NSString, context: interface.interactionContext, peerId:
                             interface.peerId, openInfo: interface.openInfo, applyProxy: interface.applyProxy, confirm: false), range: range)
                         links.append(attributed)
@@ -100,12 +102,12 @@ public class PeerMediaWebpageRowItem: PeerMediaRowItem {
                
                 let attributedText = NSMutableAttributedString()
 
-                let _ = attributedText.append(string: content.title ?? content.websiteName ?? hostName, color: theme.colors.text, font: .medium(.text))
+                let _ = attributedText.append(string: content.title ?? content.websiteName ?? hostName, color: textColor, font: .medium(.text))
                 
                 if let text = content.text {
                     let _ = attributedText.append(string: "\n")
-                    let _ = attributedText.append(string: text, color: theme.colors.text, font: .normal(.short))
-                    ChatHistoryLink.detectLinks(attributedText, type: [.Links], context: interface.interactionContext, openInfo: interface.openInfo)
+                    let _ = attributedText.append(string: text, color: textColor, font: .normal(.short))
+                    ChatHistoryLink.detectLinks(attributedText, type: [.Links], context: interface.interactionContext, color: linkColor, openInfo: interface.openInfo)
                 }
                 
                 textLayout = TextViewLayout(attributedText, maximumNumberOfLines: 3, truncationType: .end)
@@ -122,19 +124,19 @@ public class PeerMediaWebpageRowItem: PeerMediaRowItem {
             
             let attributedText = NSMutableAttributedString()
 
-            let _ = attributedText.append(string: hostName, color: theme.colors.text, font: .medium(.text))
+            let _ = attributedText.append(string: hostName, color: textColor, font: .medium(.text))
             if !hostName.isEmpty {
                 let _ = attributedText.append(string: "\n")
             }
             if message.text != linkLayout.attributedString.string {
-                let _ = attributedText.append(string: message.text, color: theme.colors.text, font: .normal(.short))
+                let _ = attributedText.append(string: message.text, color: textColor, font: .normal(.short))
             }
             textLayout = TextViewLayout(attributedText, maximumNumberOfLines: 3, truncationType: .end)
            
         }
         
         if icon == nil {
-            thumb = generateMediaEmptyLinkThumb(color: theme.colors.listBackground, textColor: theme.colors.listGrayText, host: firstCharacter?.uppercased() ?? "H")
+            thumb = generateMediaEmptyLinkThumb(color: customTheme?.grayForeground ?? theme.colors.listBackground, textColor: customTheme?.grayTextColor ?? theme.colors.listGrayText, host: firstCharacter?.uppercased() ?? "H")
         }
         
         textLayout?.interactions = LinkHooks.shared.globalLinkExecutor()
@@ -236,7 +238,7 @@ public class PeerMediaWebpageRowItem: PeerMediaRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return linkLayouts.first?.attributedString.string ?? textLayout?.attributedString.string ?? strings().voiceOverCommonLink
+        return linkLayouts.first.map(\.attributedString).map(TGUIKitAccessibility.spokenText) ?? textLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText) ?? strings().voiceOverCommonLink
     }
 }
 
@@ -283,7 +285,7 @@ public class PeerMediaWebpageRowView : PeerMediaRowView {
     }
     
     public override func set(item: TableRowItem, animated: Bool) {
-        let previous = self.item as? PeerMediaFileRowItem
+        let previous = self.item as? PeerMediaWebpageRowItem
 
         super.set(item: item,animated:animated)
         textView.backgroundColor = backdorColor
@@ -318,7 +320,7 @@ public class PeerMediaWebpageRowView : PeerMediaRowView {
                     ivImage = ImageView()
                     ivImage?.isAccessibilityDecorative = true
                 }
-                ivImage!.image = theme.icons.chatInstantView
+                ivImage!.image = item.customTheme.map { theme.icons.chatInstantView.highlight(color: $0.grayTextColor) } ?? theme.icons.chatInstantView
                 ivImage!.sizeToFit()
                 addSubview(ivImage!)
             } else {
@@ -335,6 +337,11 @@ public class PeerMediaWebpageRowView : PeerMediaRowView {
             
             
             if let icon = item.icon, let arguments = item.iconArguments {
+                if previous?.message === item.message, previous?.customTheme != item.customTheme,
+                   previous?.iconArguments == arguments, imageView.hasImage {
+                    needsLayout = true
+                    return
+                }
                 imageView.setSignal(signal: cachedMedia(media: icon, arguments: arguments, scale: System.backingScale), clearInstantly: previous?.message.id != item.message.id)
             } else {
                 imageView.clear()
@@ -368,7 +375,7 @@ public class PeerMediaWebpageRowView : PeerMediaRowView {
         self.textView.userInteractionEnabled = !selectingMode
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

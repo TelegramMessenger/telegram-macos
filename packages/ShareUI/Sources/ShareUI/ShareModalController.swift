@@ -2,6 +2,7 @@ import Cocoa
 import TGUIKit
 import SwiftSignalKit
 import TelegramCore
+import HiddenChats
 import Localization
 import Postbox
 import KeyboardKey
@@ -494,7 +495,7 @@ fileprivate class ShareModalView : Control, TokenizedProtocol {
     }
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -833,6 +834,7 @@ public class ShareMessageObject : ShareObject, ShareDeliveryProviding {
     fileprivate let messageIds:[MessageId]
     private let message:Message
     public let link:String?
+    public var onCopyLink: (() -> Void)?
     private let exportLinkDisposable = MetaDisposable()
     
     public override var messagesCount: Int {
@@ -869,12 +871,9 @@ public class ShareMessageObject : ShareObject, ShareDeliveryProviding {
     
     public override func shareLink() {
         if let link = link {
-            exportLinkDisposable.set(context.engine.messages.exportMessageLink(peerId: messageIds[0].peerId, messageId: messageIds[0]).start(next: { valueLink in
-                if let valueLink = valueLink {
-                    copyToClipboard(valueLink)
-                } else {
-                    copyToClipboard(link)
-                }
+            exportLinkDisposable.set(context.engine.messages.exportMessageLink(peerId: messageIds[0].peerId, messageId: messageIds[0]).start(next: { [weak self] valueLink in
+                copyToClipboard(valueLink ?? link)
+                self?.onCopyLink?()
             }))
         }
     }
@@ -966,6 +965,9 @@ public class ShareMessageObject : ShareObject, ShareDeliveryProviding {
     }
     
     public override func possibilityPerformTo(_ peer:Peer) -> Bool {
+        if peer.isSecretChat, message.attributes.contains(where: { $0 is RichTextMessageAttribute }) {
+            return false
+        }
         return message.possibilityForwardTo(peer)
     }
 }
@@ -1167,22 +1169,28 @@ public final class ReplyForwardMessageObject : ShareObject {
                             
                             (navigation.controller as? ChatInterfaceController)?.chatInteraction.update({ $0.withoutSelectionState() })
                             
-                            var existed: Bool = false
+                            var existed = false
                             navigation.enumerateControllers { controller, _ in
                                 if let controller = controller as? ChatInterfaceController, controller.chatInteraction.peerId == peerId {
                                     existed = true
                                 }
                                 return existed
                             }
-                            let newone: ChatInterfaceController
+                            let authorization: Signal<Bool, NoError> = existed ? .single(true) : confirmLockdownChatSignal(context: context, peerId: peerId, scope: .extended)
+                            return authorization
+                            |> castError(String.self)
+                            |> mapToSignal { confirmed -> Signal<Never, String> in
+                                guard confirmed else { return .complete() }
+                                let newone: ChatInterfaceController
                             
-                            if existed {
-                                newone = ShareUIHooks.shared.makeChatController(context, .peer(peerId), initialAction)
-                            } else {
-                                newone = ShareUIHooks.shared.makeChatAdditionController(context, .peer(peerId), initialAction)
+                                if existed {
+                                    newone = ShareUIHooks.shared.makeChatController(context, .peer(peerId), initialAction)
+                                } else {
+                                    newone = ShareUIHooks.shared.makeChatAdditionController(context, .peer(peerId), initialAction)
+                                }
+                                navigation.push(newone)
+                                return newone.ready.get() |> filter {$0} |> take(1) |> ignoreValues |> castError(String.self)
                             }
-                            navigation.push(newone)
-                            return newone.ready.get() |> filter {$0} |> take(1) |> ignoreValues |> castError(String.self)
                         }
                     }
                     return .complete()
@@ -1246,7 +1254,14 @@ public final class ForwardMessagesObject : ShareObject {
         return false
     }
     
+    private var containsRichText: Bool {
+        return messages.contains(where: { $0.attributes.contains(where: { $0 is RichTextMessageAttribute }) })
+    }
+
     public override func possibilityPerformTo(_ peer: Peer) -> Bool {
+        if peer.isSecretChat, containsRichText {
+            return false
+        }
         let canSend = messages.map {
             return peer.canSendMessage(media: $0.media.first)
         }.allSatisfy { $0 }
@@ -1287,6 +1302,11 @@ public final class ForwardMessagesObject : ShareObject {
 
     private func performForward(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext, observedResult: ((ForwardMessagesResult) -> Void)? = nil) -> Signal<Never, String> {
         
+        if containsRichText, peerIds.contains(where: { $0.namespace == Namespaces.Peer.SecretChat }) {
+            observedResult?(.restricted)
+            return .complete()
+        }
+
         if peerIds.count == 1 {
             let context = self.context
             let album = self.album
@@ -1416,24 +1436,35 @@ public final class ForwardMessagesObject : ShareObject {
                                 
                                 (navigation.controller as? ChatInterfaceController)?.chatInteraction.update({ $0.withoutSelectionState() })
                                 
-                                var existed: Bool = false
+                                var existed = false
                                 navigation.enumerateControllers { controller, _ in
                                     if let controller = controller as? ChatInterfaceController, controller.chatInteraction.peerId == peerId {
                                         existed = true
                                     }
                                     return existed
                                 }
-                                let newone: ChatInterfaceController
+                                let authorization: Signal<Bool, NoError> = existed ? .single(true) : confirmLockdownChatSignal(context: context, peerId: peerId, scope: .extended)
+                                return authorization
+                                |> castError(String.self)
+                                |> mapToSignal { confirmed -> Signal<Never, String> in
+                                    guard confirmed else {
+                                        observedResult?(.restricted)
+                                        return .complete()
+                                    }
+                                    let presentation = origin.beginPresentation()
+                                    defer { presentation.end() }
+                                    let newone: ChatInterfaceController
                                 
-                                if existed {
-                                    newone = ShareUIHooks.shared.makeChatController(context, .peer(peerId), initialAction)
-                                } else {
-                                    newone = ShareUIHooks.shared.makeChatAdditionController(context, .peer(peerId), initialAction)
-                                }
-                                newone.inheritAnalyticsContext(origin)
-                                navigation.push(newone)
+                                    if existed {
+                                        newone = ShareUIHooks.shared.makeChatController(context, .peer(peerId), initialAction)
+                                    } else {
+                                        newone = ShareUIHooks.shared.makeChatAdditionController(context, .peer(peerId), initialAction)
+                                    }
+                                    newone.inheritAnalyticsContext(origin)
+                                    navigation.push(newone)
 
-                                return origin.preservingPresentation(newone.ready.get() |> filter {$0} |> take(1) |> beforeNext { _ in observedResult?(.destinationReady) } |> ignoreValues |> castError(String.self))
+                                    return origin.preservingPresentation(newone.ready.get() |> filter {$0} |> take(1) |> beforeNext { _ in observedResult?(.destinationReady) } |> ignoreValues |> castError(String.self))
+                                }
                             }
                         }
                     } else {
@@ -1475,7 +1506,7 @@ public final class ForwardMessagesObject : ShareObject {
                     let origin = analyticsContext.restricting(peerId: peer.id)
                     let presentation = origin.beginPresentation()
                     defer { presentation.end() }
-                    let forward: Signal<[MessageId?], NoError> = Sender.forwardMessages(messageIds: messageIds, context: context, peerId: peerId, replyId: nil, threadId: threadId, silent: FastSettings.isChannelMessagesMuted(peerId) || withoutSound, atDate: date, sendAsPeerId: sendAs)
+                    let forward: Signal<[MessageId?], NoError> = Sender.forwardMessages(messageIds: messageIds, context: context, peerId: peerId, replyId: nil, threadId: threadId, silent: FastSettings.isChannelMessagesMuted(peerId) || withoutSound, atDate: date, sendAsPeerId: sendAs, sendPaidMessageStars: sendPaidMessageStars[peerId])
                     var caption: Signal<[MessageId?], NoError>?
                     if let comment = comment, !comment.inputText.isEmpty, peer.canSendMessage() {
                         let parsingUrlType: ParsingType
@@ -1519,10 +1550,14 @@ public enum SelectablePeersEntryStableId : Hashable {
     case emptySearch
     case separator(ChatListIndex)
     case folders
+    case ai(Int32)
     public func hash(into hasher: inout Hasher) {
         switch self {
         case let .plain(peerId, _):
             hasher.combine(peerId)
+        case let .ai(id):
+            hasher.combine("ai")
+            hasher.combine(id)
         case .separator(let index):
             hasher.combine(index)
         case .emptySearch:
@@ -1540,8 +1575,11 @@ public enum SelectablePeersEntry : Comparable, Identifiable {
     case plain(RenderedPeer, ChatListIndex, PeerStatusStringResult?, Int32?, Bool, Bool)
     case separator(String, ChatListIndex)
     case emptySearch
+    case ai(ShareAITarget, ChatListIndex)
     public var stableId: SelectablePeersEntryStableId {
         switch self {
+        case let .ai(target, _):
+            return .ai(target.id)
         case let .plain(peer, index, _, _, _, _):
             return .plain(peer.peerId, index)
         case let .secretChat(_, peerId, index, _, _, _):
@@ -1557,6 +1595,8 @@ public enum SelectablePeersEntry : Comparable, Identifiable {
     
     public var index:ChatListIndex {
         switch self {
+        case let .ai(_, index):
+            return index
         case let .plain(_, id, _, _, _, _):
             return id
         case let .secretChat(_, _, id, _, _, _):
@@ -1607,16 +1647,93 @@ public func ==(lhs:SelectablePeersEntry, rhs:SelectablePeersEntry) -> Bool {
         } else {
             return false
         }
+    case let .ai(target, index):
+        if case .ai(target, index) = rhs {
+            return true
+        } else {
+            return false
+        }
     }
 }
 
 
 
-fileprivate func prepareEntries(from:[SelectablePeersEntry]?, to:[SelectablePeersEntry], context: any AccountContextProtocol, initialSize:NSSize, animated:Bool, multipleSelection: Bool, selectInteraction:SelectPeerInteraction, share: ShareObject) -> TableUpdateTransition {
+private var shareAIBadges: [UInt32: CGImage] = [:]
+
+private func shareAIBadge(background: NSColor) -> CGImage? {
+    let key = background.argb
+    if let cached = shareAIBadges[key] {
+        return cached
+    }
+    let image = generateImage(NSMakeSize(18, 18), rotatedContext: { size, ctx in
+        let rect = CGRect(origin: .zero, size: size)
+        ctx.clear(rect)
+        ctx.setFillColor(background.cgColor)
+        ctx.fillEllipse(in: rect)
+        let inner = rect.insetBy(dx: 2, dy: 2)
+        ctx.saveGState()
+        ctx.addEllipse(in: inner)
+        ctx.clip()
+        let colors = [NSColor(rgb: 0x8f6bff).cgColor, NSColor(rgb: 0xe85d9a).cgColor] as CFArray
+        if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+            ctx.drawLinearGradient(gradient, start: CGPoint(x: inner.minX, y: inner.maxY), end: CGPoint(x: inner.maxX, y: inner.minY), options: [])
+        }
+        ctx.restoreGState()
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        ctx.setFillColor(NSColor.white.cgColor)
+        ctx.beginPath()
+        for index in 0 ..< 8 {
+            let angle = CGFloat(index) * .pi / 4 - .pi / 2
+            let radius: CGFloat = index % 2 == 0 ? 4.6 : 1.3
+            let point = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
+            if index == 0 {
+                ctx.move(to: point)
+            } else {
+                ctx.addLine(to: point)
+            }
+        }
+        ctx.closePath()
+        ctx.fillPath()
+    })
+    shareAIBadges[key] = image
+    return image
+}
+
+fileprivate func filterHiddenShareEntries(_ entries: [SelectablePeersEntry], _ visibility: HiddenChatsVisibility, query: String) -> [SelectablePeersEntry] {
+    guard visibility.isPrivate || !visibility.hiddenPeerIds.isEmpty else {
+        return entries
+    }
+    return entries.filter { entry in
+        switch entry {
+        case let .plain(peer, _, _, _, _, _):
+            if visibility.allowsActivity(from: peer.peerId) {
+                return true
+            }
+            if let peer = peer.peer {
+                return visibility.showsAsStranger(peer, query: query)
+            }
+            return false
+        case let .secretChat(_, peerId, _, _, _, _):
+            return visibility.allowsActivity(from: peerId)
+        default:
+            return true
+        }
+    }
+}
+
+fileprivate func prepareEntries(previous: Atomic<[SelectablePeersEntry]?>, entries unfilteredTo:[SelectablePeersEntry], query: String = "", context: any AccountContextProtocol, initialSize:NSSize, animated:Bool, multipleSelection: Bool, selectInteraction:SelectPeerInteraction, share: ShareObject, aiAction: @escaping (ShareAITarget) -> Void = { _ in }) -> TableUpdateTransition {
+    let hiddenChats = HiddenChatsContext.context(for: context.account).current
+    let to = filterHiddenShareEntries(unfilteredTo, hiddenChats, query: query)
+    let from = previous.swap(to)
   
     let (deleted,inserted,updated) = proccessEntries(from, right: to, { entry -> TableRowItem in
         
         switch entry {
+        case let .ai(target, _):
+            let theme = share.presentation ?? theme
+            return ShortPeerRowItem(initialSize, peer: target.peer, account: context.account, context: context, peerId: target.peer.id, stableId: entry.stableId, height: 48, photoSize:NSMakeSize(36, 36), titleStyle: ControlStyle(font: .medium(.title), foregroundColor: theme.colors.text), statusStyle: ControlStyle(font: .normal(.text), foregroundColor: theme.colors.grayText), status: target.status, drawCustomSeparator: true, isLookSavedMessage: false, inset:NSEdgeInsets(left: 10, right: 10), drawSeparatorIgnoringInset: true, interactionType: .plain, action: {
+                aiAction(target)
+            }, customTheme: .initialize(theme), photoBadge: target.badge ? shareAIBadge(background: theme.colors.background) : nil)
         case let .plain(renderedPeer, _, presence, autoDeletion, drawSeparator, multiple):
             let theme = share.presentation ?? theme
             
@@ -1663,6 +1780,20 @@ fileprivate func prepareEntries(from:[SelectablePeersEntry]?, to:[SelectablePeer
     
     return TableUpdateTransition(deleted: deleted, inserted: inserted, updated: updated, animated: animated, state: animated ? .none(nil) : .saveVisible(.lower, false), grouping: true, animateVisibleOnly: false)
     
+}
+
+fileprivate func shareAIContent(_ share: ShareObject) -> ShareAIContent? {
+    if let share = share as? ForwardMessagesObject, !share.messageIds.isEmpty {
+        return .messages(share.messageIds)
+    }
+    if let share = share as? ShareMessageObject, !share.messageIds.isEmpty {
+        return .messages(share.messageIds)
+    }
+    if let share = share as? ShareLinkObject {
+        let text = [share.text, share.link].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n")
+        return text.isEmpty ? nil : .text(text)
+    }
+    return nil
 }
 
 fileprivate func canDisplaySharePeer(_ peer: Peer, share: ShareObject) -> Bool {
@@ -1904,6 +2035,16 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
         recipientActivation = activation ?? previous
         defer { recipientActivation = previous }
         return action()
+    }
+
+    private func sendToAI(_ target: ShareAITarget) {
+        guard let content = shareAIContent(share), let send = ShareAITargets.send else {
+            return
+        }
+        let comment = selectInteractions.presentation.comment.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        let context = share.context
+        close()
+        send(context, target.id, content, comment)
     }
 
     private func invoke(activation: AnalyticsForwardPickerJourney.Spec.Activation) -> KeyHandlerResult {
@@ -2438,6 +2579,14 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
         
         let filter = ValuePromise<FilterData>(ignoreRepeated: true)
         let filterValue = Atomic<FilterData>(value: FilterData(filter: .allChats, tabs: [], sidebar: false, request: .Initial(50, nil)))
+        let aiTargetsPromise = Promise<[ShareAITarget]>([])
+        if shareAIContent(share) != nil, let list = ShareAITargets.list {
+            aiTargetsPromise.set(list(context))
+        }
+        let aiTargets = aiTargetsPromise.get()
+        let aiAction: (ShareAITarget) -> Void = { [weak self] target in
+            self?.sendToAI(target)
+        }
         
         let updateFilter:((FilterData)->FilterData)->Void = { [weak self] f in
             let previous = filterValue.with { $0 }
@@ -2452,12 +2601,13 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
         
         if share.hasFolders {
             var first: Bool = true
-            let filterView = chatListFilterPreferences(engine: context.engine) |> deliverOnMainQueue
-            filterDisposable.set(filterView.start(next: { filters in
+            let filterView = combineLatest(chatListFilterPreferences(engine: context.engine), aiTargets |> map { !$0.isEmpty } |> distinctUntilChanged) |> deliverOnMainQueue
+            filterDisposable.set(filterView.start(next: { filters, hasTargets in
+                let tabs = ShareAITargets.tabs(filters.list, hasTargets: hasTargets)
                 updateFilter( { current in
                     var current = current
-                    current = current.withUpdatedTabs(filters.list)
-                    if !first, let updated = filters.list.first(where: { ShareUIHooks.shared.chatListFilterId($0) == ShareUIHooks.shared.chatListFilterId(current.filter) }) {
+                    current = current.withUpdatedTabs(tabs)
+                    if !first, let updated = tabs.first(where: { ShareUIHooks.shared.chatListFilterId($0) == ShareUIHooks.shared.chatListFilterId(current.filter) }) {
                         current = current.withUpdatedFilter(updated)
                     } else {
                         current = current.withUpdatedFilter(.allChats)
@@ -2482,25 +2632,28 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
         }
         
         let chatList: Signal<(EngineChatList, FilterData), NoError> = filter.get() |> mapToSignal { data in
-            let signal = chatListViewForLocation(chatListLocation: .chatList(groupId: .root), location: data.request, filter: data.filter, account: context.account) |> take(1)
+            let signal = chatListViewForLocation(chatListLocation: .chatList(groupId: .root), location: data.request, filter: ShareAITargets.isFolder(data.filter) ? .allChats : data.filter, account: context.account) |> take(1)
             return  signal |> map { view in
                 return (view.list, data)
             }
         }
         
         
-        let list:Signal<TableUpdateTransition, NoError> = combineLatest(queue: prepareQueue, search.get() |> distinctUntilChanged, destinationPeerId.get(), multipleSelection.get(), chatList) |> mapToSignal { query, destinationPeerId, multipleSelection, chatList -> Signal<TableUpdateTransition, NoError> in
+        let list:Signal<TableUpdateTransition, NoError> = combineLatest(queue: prepareQueue, search.get() |> distinctUntilChanged, destinationPeerId.get(), multipleSelection.get(), chatList, aiTargets) |> mapToSignal { query, destinationPeerId, multipleSelection, chatList, aiTargets -> Signal<TableUpdateTransition, NoError> in
             
             if query.request.isEmpty {
                 if !multipleSelection && query.state == .Focus && destinationPeerId == nil {
-                    return combineLatest(context.account.postbox.loadedPeerWithId(context.peerId), context.engine.peers.recentPeers() |> deliverOnPrepareQueue, context.engine.peers.recentlySearchedPeers() |> deliverOnPrepareQueue) |> map { user, rawTop, recent -> TableUpdateTransition in
+                    return combineLatest(context.account.postbox.loadedPeerWithId(context.peerId), context.engine.peers.recentPeers() |> deliverOnPrepareQueue, context.engine.peers.recentlySearchedPeers() |> deliverOnPrepareQueue) |> map { user, rawTop, rawRecent -> TableUpdateTransition in
                         
                         var entries:[SelectablePeersEntry] = []
+                        
+                        let hiddenChats = HiddenChatsContext.context(for: context.account).current
+                        let recent = rawRecent.filter { hiddenChats.allowsActivity(from: $0.peer.peerId) }
                         
                         let top:[Peer]
                         switch rawTop {
                         case let .peers(peers):
-                            top = peers
+                            top = peers.filter { hiddenChats.allowsActivity(from: $0.id) }
                         default:
                             top = []
                         }
@@ -2556,7 +2709,7 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
                         
                         entries.sort(by: <)
                         
-                        return prepareEntries(from: previous.swap(entries), to: entries, context: context, initialSize: initialSize, animated: true, multipleSelection: multipleSelection, selectInteraction:selectInteraction, share: share)
+                        return prepareEntries(previous: previous, entries: entries, context: context, initialSize: initialSize, animated: true, multipleSelection: multipleSelection, selectInteraction:selectInteraction, share: share)
                         
                     } |> take(1)
                 } else {
@@ -2582,6 +2735,16 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
                         var contains:[PeerId:PeerId] = [:]
                         
                         var offset: Int32 = Int32.max
+                        
+                        if ShareAITargets.isFolder(value.1.filter) {
+                            for target in ShareAITargets.matching(aiTargets, query: "") {
+                                entries.append(.ai(target, ChatListIndex(pinningIndex: nil, messageIndex: MessageIndex(id: MessageId(peerId: PeerId(0), namespace: 0, id: offset), timestamp: offset))))
+                                offset -= 1
+                            }
+                            entries.append(.folders(value.1.tabs, value.1.filter))
+                            entries.sort(by: <)
+                            return prepareEntries(previous: previous, entries: entries, context: context, initialSize: initialSize, animated: true, multipleSelection: multipleSelection, selectInteraction:selectInteraction, share: share, aiAction: aiAction)
+                        }
                         
                         if let additionTopItems = share.additionTopItems {
                             var index = ChatListIndex(pinningIndex: 0, messageIndex: MessageIndex(id: MessageId(peerId: PeerId(0), namespace: 0, id: offset), timestamp: offset))
@@ -2636,7 +2799,7 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
                         
                         entries.sort(by: <)
                         
-                        return prepareEntries(from: previous.swap(entries), to: entries, context: context, initialSize: initialSize, animated: true, multipleSelection: multipleSelection, selectInteraction:selectInteraction, share: share)
+                        return prepareEntries(previous: previous, entries: entries, context: context, initialSize: initialSize, animated: true, multipleSelection: multipleSelection, selectInteraction:selectInteraction, share: share)
                     }
                 }
                 
@@ -2657,7 +2820,16 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
                 
                 let remotePeers = Signal<[RenderedPeer], NoError>.single([]) |> then( context.engine.contacts.searchRemotePeers(query: query.request.lowercased()) |> map { $0.0.map {RenderedPeer($0)} + $0.1.map {RenderedPeer($0)} } )
                 
-                return combineLatest(localPeers, remotePeers) |> map {$0 + $1} |> mapToSignal { peers -> Signal<([RenderedPeer], [PeerId: PeerStatusStringResult], Peer), NoError> in
+                return combineLatest(localPeers, remotePeers) |> map { local, remote -> [RenderedPeer] in
+                    let hiddenChats = HiddenChatsContext.context(for: context.account).current
+                    let strangers = remote.filter { rendered in
+                        guard let peer = rendered.peer, hiddenChats.showsAsStranger(peer, query: query.request) else {
+                            return false
+                        }
+                        return canDisplaySharePeer(hiddenChatsStrangerPeer(peer), share: share)
+                    }
+                    return (local + remote).filter { hiddenChats.allowsActivity(from: $0.peerId) } + strangers
+                } |> mapToSignal { peers -> Signal<([RenderedPeer], [PeerId: PeerStatusStringResult], Peer), NoError> in
                     let keys = peers.map {PostboxViewKey.peer(peerId: $0.peerId, components: .all)}
                     return combineLatest(context.account.postbox.combinedView(keys: keys), context.account.postbox.loadedPeerWithId(context.peerId)) |> map { values, selfPeer -> ([RenderedPeer], [PeerId: PeerStatusStringResult], Peer) in
                         
@@ -2680,6 +2852,11 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
                             entries.append(.plain(.init(peer: values.2), ChatListIndex(pinningIndex: 0, messageIndex: index), nil, nil, true, multipleSelection))
                             i -= 1
                             contains[values.2.id] = values.2.id
+                        }
+                        for target in ShareAITargets.isFolder(chatList.1.filter) ? ShareAITargets.matching(aiTargets, query: query.request) : [] {
+                            let index = MessageIndex(id: MessageId(peerId: PeerId(0), namespace: 0, id: i), timestamp: i)
+                            entries.append(.ai(target, ChatListIndex(pinningIndex: 0, messageIndex: index)))
+                            i -= 1
                         }
                         for renderedPeer in values.0 {
                             if let main = renderedPeer.peer {
@@ -2708,7 +2885,7 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
                     
                         entries.sort(by: <)
                     
-                        return prepareEntries(from: previous.swap(entries), to: entries, context: context, initialSize: initialSize, animated: false, multipleSelection: multipleSelection, selectInteraction:selectInteraction, share: share)
+                        return prepareEntries(previous: previous, entries: entries, query: query.request, context: context, initialSize: initialSize, animated: false, multipleSelection: multipleSelection, selectInteraction:selectInteraction, share: share, aiAction: aiAction)
                 }
             } else {
                 return .complete()
@@ -2751,7 +2928,12 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
             
             updatePremiumRequiredDisposable.set(signal.startStrict(next: { [weak self] peerIds in
                 self?.selectInteractions.update {
-                    $0.withUpdatedPremiumRequired(Set(peerIds.map({ $0.key })))
+                    $0.withUpdatedPremiumRequired(Set(peerIds.compactMap { peerId, requirement -> PeerId? in
+                        if case .premium = requirement {
+                            return peerId
+                        }
+                        return nil
+                    }))
                 }
             }))
         }
@@ -2772,7 +2954,7 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
             return genericView.textView.inputView
         }
         
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             if event.type == .keyDown {
                 switch event.keyCode {
                 case KeyboardKey.UpArrow.rawValue:
@@ -2793,7 +2975,7 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
     }
     
     public override func returnKeyAction() -> KeyHandlerResult {
-        if let event = NSApp.currentEvent, !FastSettings.checkSendingAbility(for: event) {
+        if let event = Control.currentInteractionEvent, !FastSettings.checkSendingAbility(for: event) {
             return .rejected
         }
         return invoke(activation: .returnKey)
@@ -2966,8 +3148,21 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
             return
         }
         let comment = contextChatInteraction.presentation.interfaceState.inputState
+        let perform: ([PeerId: StarsAmount]) -> Signal<Bool, String> = { [weak self] sendPaidMessageStars in
+            guard let self, !self.pickerClosed else { return .complete() }
+            return self.performShare(to: [peerId], threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars, analyticsContext: origin, activation: activation)
+        }
         recipientAction.start(context: origin, request: {
-            self.performShare(to: [peerId], threadId: threadId, comment: comment, sendPaidMessageStars: [:], analyticsContext: origin, activation: activation)
+            guard self.share is ShareDeliveryProviding else {
+                return perform([:])
+            }
+            return combineLatest(queue: .mainQueue(), self.sharePaidMessageStars([peerId]), context.starsContext.state |> take(1))
+            |> take(1)
+            |> castError(String.self)
+            |> mapToSignal { [weak self] sendPaidMessageStars, starsState -> Signal<Bool, String> in
+                guard let self, !self.pickerClosed else { return .complete() }
+                return self.confirmSharePayment(sendPaidMessageStars, comment: comment, origin: origin, starsState: starsState, perform: perform)
+            }
         }, next: { [weak self] performed in
             guard let self, !self.pickerClosed, performed else { return }
             self.success = true
@@ -2979,6 +3174,81 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
                 withExtendedLifetime(lifetime) {}
             })
         }, completed: {})
+    }
+
+    private func sharePaidMessageStars(_ ids: [PeerId]) -> Signal<[PeerId: StarsAmount], NoError> {
+        let context = share.context
+        let account = context.account
+        return account.postbox.transaction { transaction -> ([PeerId: StarsAmount], [PeerId]) in
+            var result: [PeerId: StarsAmount] = [:]
+            var unknown: [PeerId] = []
+            for id in ids where id != account.peerId {
+                guard let peer = transaction.getPeer(id) else {
+                    continue
+                }
+                if let channel = peer as? TelegramChannel {
+                    if case .group = channel.info, channel.adminRights == nil, !channel.flags.contains(.isCreator), let stars = channel.sendPaidMessageStars {
+                        result[id] = stars
+                    }
+                } else if case let .stars(stars)? = localRequirementToContact(peer: peer, cachedData: transaction.getPeerCachedData(peerId: id)) {
+                    if let stars {
+                        if stars.value > 0 {
+                            result[id] = stars
+                        }
+                    } else if peer.isPremium {
+                        unknown.append(id)
+                    }
+                }
+            }
+            return (result, unknown)
+        }
+        |> mapToSignal { result, unknown -> Signal<[PeerId: StarsAmount], NoError> in
+            if unknown.isEmpty {
+                return .single(result)
+            }
+            return context.engine.peers.isPremiumRequiredToContact(unknown)
+            |> take(1)
+            |> timeout(15.0, queue: .mainQueue(), alternate: .single([:]))
+            |> map { requirements in
+                var result = result
+                for (id, requirement) in requirements {
+                    if case let .stars(stars) = requirement, stars.value > 0 {
+                        result[id] = stars
+                    }
+                }
+                return result
+            }
+        }
+    }
+
+    private func confirmSharePayment(_ sendPaidMessageStars: [PeerId: StarsAmount], comment: ChatTextInputState, origin: AnalyticsContext, starsState: StarsContext.State?, perform: @escaping ([PeerId: StarsAmount]) -> Signal<Bool, String>) -> Signal<Bool, String> {
+        let share = self.share
+        let context = share.context
+        let payStars = sendPaidMessageStars.values.reduce(Int64(0), { $0 + $1.value })
+        if payStars == 0 { return perform(sendPaidMessageStars) }
+        let messagesCount = (share as? ShareDeliveryProviding)?.outgoingMessageCount(comment: comment) ?? (share.messagesCount + (comment.inputText.isEmpty ? 0 : 1))
+        let starsPrice = payStars * Int64(messagesCount)
+        let amount = strings().starListItemCountOther(Int(starsPrice))
+        let messageCountText = strings().chatPayStarsConfirmMessagesOther(messagesCount)
+        let info = strings().sharePayConfirmText(strings().sharePayConfirmUserCountOther(sendPaidMessageStars.count), amount, messageCountText)
+        self.analyticsShareJourney?.paymentConfirmationOpened()
+        return origin.preservingPresentation(sharePickerConfirmation(context: origin, window: context.window, header: strings().chatPayStarsConfirmTitle, information: info, ok: strings().chatPayStarsConfirmPayOther(messagesCount)))
+        |> afterDisposed { [journey = self.analyticsShareJourney] in journey?.paymentConfirmationEnded() }
+        |> castError(String.self)
+        |> mapToSignal { [weak self] confirmed -> Signal<Bool, String> in
+            guard let self, !self.pickerClosed else { return .single(false) }
+            let presentation = origin.beginPresentation()
+            defer { presentation.end() }
+            self.analyticsShareJourney?.paymentConfirmationResolved(confirmed: confirmed)
+            guard confirmed else { return .single(false) }
+            if (context.starsContext.currentState ?? starsState).map({ $0.balance.value >= starsPrice }) ?? true {
+                return perform(sendPaidMessageStars)
+            }
+            self.analyticsShareJourney?.blocked(.insufficientBalance)
+            self.analyticsShareJourney?.topUpOpened()
+            FeatureNavigationHooks.shared.showStarsPurchaseWithContext(context, context.window, .stars, nil, starsPrice, origin)
+            return .single(false)
+        }
     }
 
     private func invoke() -> KeyHandlerResult {
@@ -3021,7 +3291,7 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
                     }
                 } |> deliverOnMainQueue
 
-                return combineLatest(queue: .mainQueue(), signal, context.starsContext.state |> take(1))
+                return combineLatest(queue: .mainQueue(), signal, context.starsContext.state |> take(1), self.sharePaidMessageStars(Array(ids)))
                 |> take(1)
                 |> castError(String.self)
                 |> mapToSignal { [weak self] values -> Signal<Bool, String> in
@@ -3055,7 +3325,6 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
                     enum ShareFailedTarget {
                         case token
                         case comment
-                        case stars(StarsAmount)
                     }
                     struct ShareFailedReason {
                         let peerId:PeerId
@@ -3085,29 +3354,20 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
                                         failed.append(ShareFailedReason(peerId: peer.id, reason: strings().slowModeMultipleError, target: .token, analyticsBlocker: .pendingMessages))
                                     }
                                 }
-                                if (peer.adminRights == nil && !peer.flags.contains(.isCreator)) {
-                                    if let stars = peer.sendPaidMessageStars, peer.id != account.peerId {
-                                        failed.append(ShareFailedReason(peerId: peer.id, reason: "", target: .stars(stars), analyticsBlocker: nil))
-                                        sendPaidMessageStars[peer.id] = stars
-                                    }
-                                }
 
                             default:
                                 break inner
                             }
                         }
+                        sendPaidMessageStars = values.2
                     }
 
-                    let blockingFailures = failed.filter {
-                        if case .stars = $0.target { return false }
-                        return true
-                    }
-                    if !blockingFailures.isEmpty {
-                        self.genericView.tokenizedView.markAsFailed(blockingFailures.map {
+                    if !failed.isEmpty {
+                        self.genericView.tokenizedView.markAsFailed(failed.map {
                             $0.peerId.toInt64()
                         }, animated: true)
 
-                        let last = blockingFailures.last!
+                        let last = failed.last!
                         if let blocker = last.analyticsBlocker { self.analyticsShareJourney?.blocked(blocker) }
 
                         switch last.target {
@@ -3116,37 +3376,11 @@ public class ShareModalController: ModalViewController, Notifable, TableViewDele
                             tooltip(for: self.genericView.bottomSeparator, text: last.reason)
                         case .token:
                             self.genericView.tokenizedView.addTooltip(for: last.peerId.toInt64(), text: last.reason)
-                        case .stars:
-                            break
                         }
 
                         return .single(false)
                     }
-                    let payStars = sendPaidMessageStars.values.reduce(Int64(0), { $0 + $1.value })
-                    if payStars == 0 { return invoke(sendPaidMessageStars) }
-                    let messagesCount = (share as? ShareDeliveryProviding)?.outgoingMessageCount(comment: input) ?? (share.messagesCount + (input.inputText.isEmpty ? 0 : 1))
-                    let starsPrice = payStars * Int64(messagesCount)
-                    let amount = strings().starListItemCountOther(Int(starsPrice))
-                    let messageCountText = strings().chatPayStarsConfirmMessagesOther(messagesCount)
-                    let info = strings().sharePayConfirmText(strings().sharePayConfirmUserCountOther(sendPaidMessageStars.count), amount, messageCountText)
-                    self.analyticsShareJourney?.paymentConfirmationOpened()
-                    return origin.preservingPresentation(sharePickerConfirmation(context: origin, window: context.window, header: strings().chatPayStarsConfirmTitle, information: info, ok: strings().chatPayStarsConfirmPayOther(messagesCount)))
-                    |> afterDisposed { [journey = self.analyticsShareJourney] in journey?.paymentConfirmationEnded() }
-                    |> castError(String.self)
-                    |> mapToSignal { [weak self] confirmed -> Signal<Bool, String> in
-                        guard let self, !self.pickerClosed else { return .single(false) }
-                        let presentation = origin.beginPresentation()
-                        defer { presentation.end() }
-                        self.analyticsShareJourney?.paymentConfirmationResolved(confirmed: confirmed)
-                        guard confirmed else { return .single(false) }
-                        if let starsState, starsState.balance.value >= starsPrice {
-                            return invoke(sendPaidMessageStars)
-                        }
-                        self.analyticsShareJourney?.blocked(.insufficientBalance)
-                        self.analyticsShareJourney?.topUpOpened()
-                        FeatureNavigationHooks.shared.showStarsPurchaseWithContext(context, context.window, .stars, nil, starsPrice, origin)
-                        return .single(false)
-                    }
+                    return self.confirmSharePayment(sendPaidMessageStars, comment: input, origin: origin, starsState: starsState, perform: invoke)
                 }
             }, next: { [weak self] performed in
                 guard let self, !self.pickerClosed, performed else { return }

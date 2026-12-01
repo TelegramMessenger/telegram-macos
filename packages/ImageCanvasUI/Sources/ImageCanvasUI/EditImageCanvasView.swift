@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import TGUIKit
 import ColorPalette
@@ -9,18 +10,20 @@ final class EditImageCanvasInteraction {
     let pushUndo: () -> Void
     let commitStroke: (EditImageDrawTouch) -> Void
     let showEntityMenu: (Int64, NSEvent, NSView) -> Void
+    let openReaction: (Int64) -> Void
     let beginTextEditing: (Int64) -> Void
     let endTextEditing: (Bool) -> Void
     let textChanged: (String) -> Void
     let addImageSticker: (CGImage) -> Void
     let zoomChanged: () -> Void
 
-    init(state: @escaping () -> EditImageCanvasState, update: @escaping (Bool, (inout EditImageCanvasState) -> Void) -> Void, pushUndo: @escaping () -> Void, commitStroke: @escaping (EditImageDrawTouch) -> Void, showEntityMenu: @escaping (Int64, NSEvent, NSView) -> Void, beginTextEditing: @escaping (Int64) -> Void, endTextEditing: @escaping (Bool) -> Void, textChanged: @escaping (String) -> Void, addImageSticker: @escaping (CGImage) -> Void, zoomChanged: @escaping () -> Void) {
+    init(state: @escaping () -> EditImageCanvasState, update: @escaping (Bool, (inout EditImageCanvasState) -> Void) -> Void, pushUndo: @escaping () -> Void, commitStroke: @escaping (EditImageDrawTouch) -> Void, showEntityMenu: @escaping (Int64, NSEvent, NSView) -> Void, openReaction: @escaping (Int64) -> Void, beginTextEditing: @escaping (Int64) -> Void, endTextEditing: @escaping (Bool) -> Void, textChanged: @escaping (String) -> Void, addImageSticker: @escaping (CGImage) -> Void, zoomChanged: @escaping () -> Void) {
         self.state = state
         self.update = update
         self.pushUndo = pushUndo
         self.commitStroke = commitStroke
         self.showEntityMenu = showEntityMenu
+        self.openReaction = openReaction
         self.beginTextEditing = beginTextEditing
         self.endTextEditing = endTextEditing
         self.textChanged = textChanged
@@ -51,7 +54,7 @@ final class EditImageCanvasDrawView: View {
         isEventLess = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -132,16 +135,17 @@ final class EditImageCanvasEntitiesView: View {
         let ids = Set(frames.keys).union(stickerFrames.keys)
         stickerFrames = frames
         for entity in entities where ids.contains(entity.id) {
-            guard let sticker = entity.sticker else {
+            guard let sticker = entity.canvasStickerArtwork else {
                 continue
             }
             let scale = bounds.width / max(1, entity.referenceSize.width)
-            let rect = CGRect(x: -sticker.baseSize.width / 2.0, y: -sticker.baseSize.height / 2.0, width: sticker.baseSize.width, height: sticker.baseSize.height)
+            let rect = entity.storyWeather?.layout(referenceSize: entity.referenceSize).iconFrame
+                ?? CGRect(x: -sticker.baseSize.width / 2, y: -sticker.baseSize.height / 2, width: sticker.baseSize.width, height: sticker.baseSize.height)
             layer?.setNeedsDisplay(rect.applying(entity.localTransform.concatenating(CGAffineTransform(scaleX: scale, y: scale))).insetBy(dx: -2, dy: -2))
         }
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -191,7 +195,7 @@ final class EditImageCanvasSelectionView: View {
         isEventLess = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -224,7 +228,7 @@ final class EditImageCanvasSelectionView: View {
         case let .vector(vector):
             let mid = editImageCanvasVectorMidPoint(start: vector.start, end: vector.end, mid: vector.mid)
             return [(.vectorStart, toCanvas(vector.start)), (.vectorEnd, toCanvas(vector.end)), (.vectorMid, toCanvas(mid))]
-        case .text, .sticker:
+        case .text, .sticker, .location, .link, .reaction, .weather:
             let rect = selectionRect(entity)
             let transform = canvasTransform(entity)
             return [(.scaleRotate, CGPoint(x: rect.minX, y: rect.midY).applying(transform)), (.scaleRotate, CGPoint(x: rect.maxX, y: rect.midY).applying(transform))]
@@ -296,12 +300,12 @@ final class EditImageCanvasSelectionView: View {
             ctx.restoreGState()
         }
         switch entity.content {
-        case .text, .sticker:
+        case .text, .sticker, .location, .link, .reaction, .weather:
             let rect = selectionRect(entity)
             var transform = canvasTransform(entity)
             let path: CGPath
             let dashCount: CGFloat
-            if case .sticker = entity.content {
+            if entity.sticker != nil || entity.isStoryReaction {
                 path = CGPath(ellipseIn: rect, transform: &transform)
                 dashCount = 10
             } else {
@@ -343,6 +347,13 @@ final class EditImageCanvasTextEditor: NSTextView {
     var onChange: ((String) -> Void)?
     var onCommit: (() -> Void)?
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil, let textStorage = self.textStorage {
+            self.undoManager?.removeAllActions(withTarget: textStorage)
+        }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     override func keyDown(with event: NSEvent) {
         if (event.keyCode == 36 || event.keyCode == 76) && event.modifierFlags.contains(.command) {
             onCommit?()
@@ -367,7 +378,7 @@ final class EditImageCanvasTextEditorBackground: View {
         isEventLess = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -428,6 +439,7 @@ final class EditImageCanvasArea: View {
         super.init(frame: frameRect)
         layer?.masksToBounds = true
         imageView.image = image
+        imageView.setAccessibilityLabel(strings().voiceOverCommonPhoto)
         imageView.background = .white
         imageView.setAccessibilityLabel(strings().voiceOverCommonPhoto)
         contentView.addSubview(imageView)
@@ -446,7 +458,7 @@ final class EditImageCanvasArea: View {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -663,7 +675,7 @@ final class EditImageCanvasArea: View {
         return entitiesView.cache.boxSize(for: text, referenceSize: referenceSize)
     }
 
-    private func hitEntity(at point: NSPoint, state: EditImageCanvasState) -> EditImageCanvasEntity? {
+    func hitEntity(at point: NSPoint, state: EditImageCanvasState) -> EditImageCanvasEntity? {
         let reference = toReference(point)
         let tolerance = 8.0 / max(0.0001, viewScale)
         for entity in state.entities.reversed() {
@@ -996,9 +1008,17 @@ final class EditImageCanvasArea: View {
                 }
                 interaction.commitStroke(touch)
             }
-        case let .move(id, _, _, wasSelected):
-            if !didDrag && wasSelected {
-                interaction.showEntityMenu(id, event, self)
+        case let .move(id, _, original, wasSelected):
+            if !didDrag && original.isStoryReaction {
+                interaction.openReaction(id)
+            } else if !didDrag && wasSelected {
+                if let content = original.nextBadgeStyle() {
+                    interaction.update(true) { state in
+                        state.updateEntity(id) { $0.content = content }
+                    }
+                } else {
+                    interaction.showEntityMenu(id, event, self)
+                }
             }
         default:
             break
@@ -1099,14 +1119,16 @@ final class EditImageCanvasArea: View {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        return NSImage.canInit(with: sender.draggingPasteboard) ? .copy : []
+        return isolatedImagePasteboardHasImage(sender.draggingPasteboard) ? .copy : []
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let image = NSImage(pasteboard: sender.draggingPasteboard), let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            return false
+        guard isolatedImagePasteboardHasImage(sender.draggingPasteboard) else { return false }
+        isolatedImage(pasteboard: sender.draggingPasteboard) { [weak self] image in
+            guard let self, self.window != nil,
+                  let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+            self.interaction?.addImageSticker(cgImage)
         }
-        interaction?.addImageSticker(cgImage)
         return true
     }
 
@@ -1146,7 +1168,7 @@ final class EditImageCanvasSizePreview: View {
         isEventLess = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1172,6 +1194,7 @@ final class EditImageCanvasView: View {
     let colorRow = EditImageCanvasColorRow(frame: NSMakeRect(0, 0, 420, 44))
     let modeRow = EditImageCanvasModeRow(frame: NSMakeRect(0, 0, 420, 40))
     let sizePreview = EditImageCanvasSizePreview(frame: NSMakeRect(0, 0, 300, 300))
+    var storyPreviewFrame: ((CGSize) -> CGRect)?
     private var pickerOverlay: Control?
     private(set) var colorPicker: EditImageCanvasColorPickerView?
     private(set) var eyedropper: EditImageCanvasEyedropperView?
@@ -1211,8 +1234,20 @@ final class EditImageCanvasView: View {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let overlays: [NSView] = [colorPicker, eyedropper].compactMap { $0 }
+        if !overlays.isEmpty {
+            return NSAccessibility.unignoredChildren(from: overlays)
+        }
+        let ordered: [NSView] = [topBar, canvas, sizeSlider, toolsRow, textSettingsRow, colorRow, modeRow]
+        return NSAccessibility.unignoredChildren(from: ordered + subviews.filter { view in !ordered.contains(where: { $0 === view }) })
     }
 
     func update(_ controls: EditImageCanvasControlsState, animated: Bool) {
@@ -1237,6 +1272,23 @@ final class EditImageCanvasView: View {
             sizeSlider.isHidden = true
         }
         colorPicker?.updateColor(state.currentColor)
+    }
+
+    func animateStoryToolsIn() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        layoutSubtreeIfNeeded()
+        let controls: [(NSView, CGPoint)] = [
+            (topBar, CGPoint(x: 0, y: -10)),
+            (sizeSlider, CGPoint(x: -12, y: 0)),
+            (toolsRow, CGPoint(x: 0, y: 20)),
+            (textSettingsRow, CGPoint(x: 0, y: 20)),
+            (colorRow, CGPoint(x: 0, y: 20)),
+            (modeRow, CGPoint(x: 0, y: 20))
+        ]
+        for (view, offset) in controls where !view.isHidden {
+            view.layer?.animatePosition(from: offset, to: .zero, duration: 0.24, additive: true)
+            view.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
+        }
     }
 
     func showSizePreview(_ diameter: CGFloat?) {
@@ -1311,12 +1363,17 @@ final class EditImageCanvasView: View {
         topBar.frame = NSMakeRect(16, topInset, frame.width - 32, 40)
         modeRow.frame = NSMakeRect(x, frame.height - inset - 40, width, 40)
         colorRow.frame = NSMakeRect(x, modeRow.frame.minY - spacing - 44, width, 44)
-        toolsRow.frame = NSMakeRect(x, colorRow.frame.minY - 4 - toolsHeight, width, toolsHeight)
+        toolsRow.frame = NSMakeRect(x, colorRow.frame.minY - spacing - toolsHeight, width, toolsHeight)
         textSettingsRow.frame = NSMakeRect(x, colorRow.frame.minY - spacing - 44, width, 44)
 
-        let canvasTop = topBar.frame.maxY + 8 + 20 * expansion
-        let canvasBottom = toolsRow.frame.minY - 4
-        canvas.frame = NSMakeRect(56, canvasTop, max(1, frame.width - 112), max(1, canvasBottom - canvasTop))
+        if let storyPreviewFrame {
+            canvas.frame = storyPreviewFrame(bounds.size)
+            canvas.layer?.cornerRadius = 19
+        } else {
+            let canvasTop = topBar.frame.maxY + 8 + 20 * expansion
+            let canvasBottom = toolsRow.frame.minY - 4
+            canvas.frame = NSMakeRect(56, canvasTop, max(1, frame.width - 112), max(1, canvasBottom - canvasTop))
+        }
         sizeSlider.setFrameSize(NSMakeSize(30, min(240, canvas.frame.height)))
         sizeSlider.setFrameOrigin(NSMakePoint(14, floor(canvas.frame.midY - sizeSlider.frame.height / 2.0)))
         sizePreview.setFrameOrigin(NSMakePoint(floor(canvas.frame.midX - sizePreview.frame.width / 2.0), floor(canvas.frame.midY - sizePreview.frame.height / 2.0)))

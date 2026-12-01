@@ -174,7 +174,7 @@ private final class LevelRowView : GeneralRowView {
 
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -208,7 +208,7 @@ private final class LevelRowView : GeneralRowView {
             totalView.userInteractionEnabled = false
             totalView.isSelectable = false
         }
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -326,7 +326,7 @@ private final class LevelRowView : GeneralRowView {
         return .clear
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -493,7 +493,7 @@ private final class RowItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        let text = headerLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(headerLayout.attributedString)
         return text.isEmpty ? nil : text
     }
 }
@@ -513,7 +513,7 @@ private final class RowView: GeneralContainableRowView {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

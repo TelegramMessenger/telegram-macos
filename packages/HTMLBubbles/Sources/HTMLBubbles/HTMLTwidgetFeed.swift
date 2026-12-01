@@ -93,7 +93,7 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
         var index = max(0, range.location)
         while index < end {
             let item = table.item(at: index)
-            if let row = item as? HTMLTwidgetRow, (row.htmlTwidgetState.engine == .webKit) == webKit, let slot = row.htmlTwidgetState.twidgetSlot(appearance: row.htmlTwidgetAppearance, width: row.htmlTwidgetWidth, locate: { [weak item, weak table, weak state = row.htmlTwidgetState] in
+            if let row = item as? HTMLTwidgetRow, (row.htmlTwidgetState.engine == .webKit) == webKit, !row.htmlTwidgetState.twidgetShown(outside: table), let slot = row.htmlTwidgetState.twidgetSlot(appearance: row.htmlTwidgetAppearance, width: row.htmlTwidgetWidth, locate: { [weak item, weak table, weak state = row.htmlTwidgetState] in
                 guard let item = item, let table = table else {
                     return nil
                 }

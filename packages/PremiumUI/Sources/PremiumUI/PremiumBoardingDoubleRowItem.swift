@@ -49,11 +49,13 @@ public final class PremiumBoardingDoubleRowItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return info.attributedString.string
+        let free = strings().premiumLimitFree + " " + itemType.defaultLimit(limits)
+        let premium = strings().premiumLimitPremium + " " + itemType.premiumLimit(limits)
+        return [TGUIKitAccessibility.spokenText(info.attributedString), free, premium].joined(separator: ", ")
     }
     
     public override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
@@ -150,7 +152,7 @@ private final class PremiumBoardingDoubleRowView : TableRowView {
             premiumBackground.frame = NSMakeRect(width, 0, width, frame.height)
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -174,6 +176,11 @@ private final class PremiumBoardingDoubleRowView : TableRowView {
         
         lineView.layer?.cornerRadius = 4
     }
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else { return super.accessibilityChildren() }
+        return []
+    }
     
     public override func layout() {
         super.layout()
@@ -182,7 +189,7 @@ private final class PremiumBoardingDoubleRowView : TableRowView {
         lineView.frame = NSMakeRect(20, infoView.frame.maxY + 8, frame.width - 40, 30)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

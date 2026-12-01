@@ -8,7 +8,7 @@ struct FocusFolderChatState {
     private let isMuted: Bool
     private let isUnread: Bool
     private let isContact: Bool
-    private var lastSummary: (calculation: ChatListMessageTagSummaryResultCalculation, hasRemaining: Bool)?
+    private var lastCounter: (kind: MessageCounterKind, hasRemaining: Bool)?
 
     init(transaction: Transaction, peer: Peer, groupId: PeerGroupId, globalSettings: PostboxGlobalNotificationSettings) {
         self.transaction = transaction
@@ -20,8 +20,9 @@ struct FocusFolderChatState {
         isMuted = resolvedIsRemovedFromTotalUnreadCount(globalSettings: globalSettings, peer: peer, peerSettings: transaction.getPeerNotificationSettings(id: notificationSettingsPeerId))
     }
 
-    init?(transaction: Transaction, peerId: PeerId) {
+    init?(transaction: Transaction, peerId: PeerId, hiddenPeerIds: Set<PeerId>) {
         guard let peer = transaction.getPeer(peerId),
+              isPublicFocusPeer(peer, hiddenPeerIds: hiddenPeerIds),
               let (groupId, _) = transaction.getPeerChatListIndex(peerId),
               groupId == .root || groupId == Namespaces.PeerGroup.archive else {
             return nil
@@ -34,26 +35,18 @@ struct FocusFolderChatState {
         if predicate.pinnedPeerIds.contains(peer.id) {
             return true
         }
-        let hasRemaining = messageTagSummary(predicate.messageTagSummary)
-        return predicate.includes(peer: peer, groupId: groupId, isRemovedFromTotalUnreadCount: isMuted, isUnread: isUnread, isContact: isContact, messageTagSummaryResult: hasRemaining)
+        let hasRemaining = hasRemainingMessages(for: predicate.messageCounterKind)
+        return predicate.includes(peer: peer, groupId: groupId, isRemovedFromTotalUnreadCount: isMuted, isUnread: isUnread, isContact: isContact, messageCounterResult: hasRemaining)
     }
 
-    private mutating func messageTagSummary(_ calculation: ChatListMessageTagSummaryResultCalculation?) -> Bool? {
-        guard let calculation else { return nil }
-        if let lastSummary, lastSummary.calculation.readsSameCounts(as: calculation) {
-            return lastSummary.hasRemaining
+    private mutating func hasRemainingMessages(for kind: MessageCounterKind?) -> Bool? {
+        guard let kind else { return nil }
+        if let lastCounter, lastCounter.kind == kind {
+            return lastCounter.hasRemaining
         }
-        let addCount = transaction.getMessageTagSummary(peerId: peer.id, threadId: nil, tagMask: calculation.addCount.tag, namespace: calculation.addCount.namespace, customTag: nil)?.count ?? 0
-        let subtractCount = transaction.getPendingMessageActionsSummary(peerId: peer.id, type: calculation.subtractCount.type, namespace: calculation.subtractCount.namespace) ?? 0
-        let hasRemaining = addCount - subtractCount > 0
-        lastSummary = (calculation, hasRemaining)
+        let key = MessageCounterKey(peerId: peer.id, threadId: nil, kind: kind)
+        let hasRemaining = (transaction.getMessageCounterStats(key)?.count ?? 0) > 0
+        lastCounter = (kind, hasRemaining)
         return hasRemaining
-    }
-}
-
-private extension ChatListMessageTagSummaryResultCalculation {
-    func readsSameCounts(as other: Self) -> Bool {
-        addCount.tag == other.addCount.tag && addCount.namespace == other.addCount.namespace
-            && subtractCount.type == other.subtractCount.type && subtractCount.namespace == other.subtractCount.namespace
     }
 }

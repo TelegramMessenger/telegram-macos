@@ -1,5 +1,6 @@
 import Cocoa
 import TGUIKit
+import Localization
 import TelegramCore
 
 import Postbox
@@ -70,6 +71,30 @@ class MediaGroupPreviewRowItem: TableRowItem {
     override var accessibilityLabel: String? {
         return layout.messages.compactMap { $0.media.first }.map { previewSenderAccessibilityLabel(for: $0) }.joined(separator: ", ")
     }
+
+    override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
+        guard layout.count == 1, let media = layout.messages.first?.media.first, let url = urls.first else {
+            return nil
+        }
+        var actions: [NSAccessibilityCustomAction] = []
+        if media is TelegramMediaImage || canEditPreviewVideo(media) {
+            actions.append(NSAccessibilityCustomAction(name: strings().voiceOverCommonEdit, handler: { [weak self] in
+                self?.edit(url)
+                return self != nil
+            }))
+        }
+        if media is TelegramMediaImage {
+            actions.append(NSAccessibilityCustomAction(name: strings().voiceOverCommonDraw, handler: { [weak self] in
+                self?.paint(url)
+                return self != nil
+            }))
+        }
+        actions.append(NSAccessibilityCustomAction(name: strings().voiceOverCommonDelete, handler: { [weak self] in
+            self?.delete(url)
+            return self != nil
+        }))
+        return actions
+    }
     
 }
 
@@ -105,10 +130,6 @@ class MediaGroupPreviewRowView : TableRowView, ModalPreviewRowViewProtocol {
         return nil
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        
-    }
-    
     override func updateColors() {
         super.updateColors()
         for content in contents {
@@ -216,25 +237,7 @@ class MediaGroupPreviewRowView : TableRowView, ModalPreviewRowViewProtocol {
         var point = convert(event.locationInWindow, from: nil)
         point = NSMakePoint(min(max(0, point.x), frame.width - 10), min(max(0, point.y), frame.height - 10))
         if let index = draggingIndex, let newIndex = item.layout.moveItemIfNeeded(at: index, point: point) {
-            
-            let from = item.urls[index]
-            let to = item.urls[newIndex]
-            let current = contents[index]
-            contents.remove(at: index)
-            contents.insert(current, at: newIndex)
-            item.urls.move(at: index, to: newIndex)
-            item.parameters.move(at: index, to: newIndex)
-
-            _ = item.makeSize(frame.width, oldWidth: 0)
-            item.table?.noteHeightOfRow(item.index, true)
-
-            item.reorder(from, to)
-            
-            set(item: item, animated: true)
-            for i in 0 ..< item.layout.count {
-                let rect = item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y)
-                contents[i].frame = rect
-            }
+            applyMove(from: index, to: newIndex, item: item)
         } else {
             for i in 0 ..< item.layout.count {
                 let rect = item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y)
@@ -246,6 +249,98 @@ class MediaGroupPreviewRowView : TableRowView, ModalPreviewRowViewProtocol {
         startPoint = NSZeroPoint
         updateControl()
     }
+    private func applyMove(from index: Int, to newIndex: Int, item: MediaGroupPreviewRowItem) {
+        let from = item.urls[index]
+        let to = item.urls[newIndex]
+        let current = contents[index]
+        contents.remove(at: index)
+        contents.insert(current, at: newIndex)
+        item.urls.move(at: index, to: newIndex)
+        item.parameters.move(at: index, to: newIndex)
+
+        _ = item.makeSize(frame.width, oldWidth: 0)
+        item.table?.noteHeightOfRow(item.index, true)
+
+        item.reorder(from, to)
+
+        set(item: item, animated: true)
+        for i in 0 ..< item.layout.count {
+            let rect = item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y)
+            contents[i].frame = rect
+        }
+    }
+
+    private func accessibilityMove(url: URL, offset: Int) -> Bool {
+        guard let item = item as? MediaGroupPreviewRowItem, draggingIndex == nil,
+              let index = item.urls.firstIndex(of: url) else {
+            return false
+        }
+        let newIndex = index + offset
+        guard item.urls.indices.contains(newIndex) else {
+            return false
+        }
+        let target = item.layout.frame(at: newIndex)
+        guard item.layout.moveItemIfNeeded(at: index, point: NSMakePoint(target.midX, target.midY)) == newIndex else {
+            return false
+        }
+        applyMove(from: index, to: newIndex, item: item)
+        updateControl()
+        return true
+    }
+
+    private var accessibilityMediaElements: [NSAccessibilityElement] = []
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled, let item = item as? MediaGroupPreviewRowItem, item.layout.count > 1 else {
+            return super.accessibilityChildren()
+        }
+        let count = item.layout.count
+        while accessibilityMediaElements.count > count {
+            accessibilityMediaElements.removeLast()
+        }
+        while accessibilityMediaElements.count < count {
+            accessibilityMediaElements.append(NSAccessibilityElement())
+        }
+        for (i, element) in accessibilityMediaElements.enumerated() {
+            let media = item.layout.messages[i].media[0]
+            let url = item.urls[i]
+            element.setAccessibilityParent(self)
+            element.setAccessibilityRole(.image)
+            element.setAccessibilityLabel(previewSenderAccessibilityLabel(for: media))
+            element.setAccessibilityValue(strings().voiceOverCommonItemOf(i + 1, count))
+            element.setAccessibilityFrameInParentSpace(item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y))
+            var actions: [NSAccessibilityCustomAction] = []
+            if media is TelegramMediaImage || canEditPreviewVideo(media) {
+                actions.append(NSAccessibilityCustomAction(name: strings().voiceOverCommonEdit, handler: { [weak item] in
+                    item?.edit(url)
+                    return item != nil
+                }))
+            }
+            if media is TelegramMediaImage {
+                actions.append(NSAccessibilityCustomAction(name: strings().voiceOverCommonDraw, handler: { [weak item] in
+                    item?.paint(url)
+                    return item != nil
+                }))
+            }
+            if i > 0 {
+                actions.append(NSAccessibilityCustomAction(name: strings().voiceOverCommonMoveEarlier, handler: { [weak self] in
+                    return self?.accessibilityMove(url: url, offset: -1) ?? false
+                }))
+            }
+            if i < count - 1 {
+                actions.append(NSAccessibilityCustomAction(name: strings().voiceOverCommonMoveLater, handler: { [weak self] in
+                    return self?.accessibilityMove(url: url, offset: 1) ?? false
+                }))
+            }
+            actions.append(NSAccessibilityCustomAction(name: strings().voiceOverCommonDelete, handler: { [weak item] in
+                item?.delete(url)
+                return item != nil
+            }))
+            element.setAccessibilityCustomActions(actions)
+        }
+        return accessibilityMediaElements
+    }
+
     private var previous: NSPoint = NSZeroPoint
     override func mouseDragged(with event: NSEvent) {
         guard let item = item as? MediaGroupPreviewRowItem else {return}

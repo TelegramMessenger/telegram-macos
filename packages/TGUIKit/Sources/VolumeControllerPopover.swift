@@ -12,6 +12,10 @@ public class VolumeControllerPopover: GenericViewController<HorizontalSliderCont
         bar = .init(height: 0)
     }
     
+    public override var popoverBackgroundColor: NSColor {
+        return .clear
+    }
+
     public override var isAutoclosePopover: Bool {
         return false
     }

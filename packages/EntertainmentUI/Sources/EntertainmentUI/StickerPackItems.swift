@@ -96,7 +96,7 @@ public class StickerPackRowItem: TableRowItem {
                 let dataSignal: Signal<Data?, NoError> = file |> mapToSignal { file in
                     if let file = file {
                         return context.account.postbox.mediaBox.resourceData(file.resource) |> map {
-                            try? Data(contentsOf: URL(fileURLWithPath: $0.path))
+                            $0.read()
                         }
                     } else {
                         return .single(nil)
@@ -121,7 +121,7 @@ public class StickerPackRowItem: TableRowItem {
                 filePanel(with: [], canChooseDirectories: true, for: context.window, completion: { paths in
                     let dataSignal: Signal<[String?], NoError> = combineLatest(allItems.map {
                         return context.account.postbox.mediaBox.resourceData($0.file._parse().resource) |> mapToSignal { resource in
-                            if let data = try? Data(contentsOf: URL(fileURLWithPath: resource.path)) {
+                            if let data = resource.read() {
                                 return getAnimatedStickerThumb(data: data)
                             } else {
                                 return .single(nil)
@@ -254,7 +254,7 @@ public class RecentPackRowView: HorizontalRowView {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -357,7 +357,7 @@ public class StickerSpecificPackView: HorizontalRowView {
     deinit {
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -417,7 +417,7 @@ private final class StickerPackRowView : HorizontalRowView {
         
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -621,14 +621,10 @@ public class ETabRowView: HorizontalRowView {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    public override func draw(_ layer: CALayer, in ctx: CGContext) {
-        super.draw(layer, in: ctx)
-        
-    }
     public override var backdorColor: NSColor {
         return .clear
     }
@@ -649,5 +645,16 @@ public class ETabRowView: HorizontalRowView {
     
     public func animateAppearance(delay: Double, duration: Double, ignoreCount: Int) {
         image.layer?.animateScaleSpring(from: 0.1, to: 1, duration: duration, delay: delay)
+    }
+}
+
+extension StickerPackRowView: EmojiesPurgeableRowView {
+    func purgeContent() {
+        self.inlineSticker?.removeFromSuperlayer()
+        self.inlineSticker = nil
+        self.lockedView?.removeFromSuperlayer()
+        self.lockedView = nil
+        self.fetchDisposable.set(nil)
+        self.previousColor = nil
     }
 }

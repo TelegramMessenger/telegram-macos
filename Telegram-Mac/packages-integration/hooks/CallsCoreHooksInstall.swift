@@ -23,6 +23,9 @@ func installCallsCoreUIHooks() {
         }, devices: devices, microIsOff: microIsOff)
     }, showCall: { session in
         appDelegate?.sharedApplicationContextValue?.sharedContext.showCall(with: session)
+        observeAIAssistantCall(session)
+    }, removeCall: { session in
+        appDelegate?.sharedApplicationContextValue?.sharedContext.removeCall(session)
     }, accountContext: { recordId in
         return appDelegate?.accountContext(for: recordId)
     }, activeWindow: {

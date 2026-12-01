@@ -44,7 +44,7 @@ public class InputDataDataSelectorRowItem: GeneralRowItem, InputDataRowDataValue
     }
 
     public override var accessibilityLabel: String? {
-        return placeholderLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(placeholderLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
@@ -135,7 +135,7 @@ final class InputDataDataSelectorRowView : GeneralContainableRowView {
         
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

@@ -117,7 +117,7 @@ private final class PhotoOrVideoView: View, SlideViewProtocol {
     }
     
         
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -132,7 +132,7 @@ public final class GroupCallAvatarMenuItem : ContextMenuItem {
         super.init("")
     }
     
-    public required init(coder decoder: NSCoder) {
+    public required convenience init(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
         
@@ -187,7 +187,7 @@ private final class GroupCallAvatarMenuRowView : AppMenuBasicItemView {
         peerPhotosDisposable.dispose()
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

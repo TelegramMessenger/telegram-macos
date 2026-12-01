@@ -298,16 +298,21 @@ TLottieInstance *CreateInstance(NSData *json) {
 }
 
 - (void)renderFrameWithIndex:(int32_t)index into:(uint8_t *)buffer width:(int32_t)width height:(int32_t)height bytesPerRow:(int32_t)bytesPerRow {
+    if (![self renderFrameIfPossibleWithIndex:index into:buffer width:width height:height bytesPerRow:bytesPerRow] && width > 0 && height > 0 && bytesPerRow >= width * 4) {
+        memset(buffer, 0, (size_t)bytesPerRow * (size_t)height);
+    }
+}
+
+- (BOOL)renderFrameIfPossibleWithIndex:(int32_t)index into:(uint8_t *)buffer width:(int32_t)width height:(int32_t)height bytesPerRow:(int32_t)bytesPerRow {
     if (width <= 0 || height <= 0 || bytesPerRow < width * 4) {
-        return;
+        return NO;
     }
     std::lock_guard<std::mutex> lock(_mutex);
     [self applyColorsIfNeeded];
 
     const size_t stride = (size_t)bytesPerRow;
     if (_width <= 0 || _height <= 0) {
-        memset(buffer, 0, stride * (size_t)height);
-        return;
+        return NO;
     }
     const double scale = std::min(width / (double)_width, height / (double)_height);
     const int32_t fitWidth = std::clamp((int32_t)std::lround(_width * scale), 1, width);
@@ -315,16 +320,12 @@ TLottieInstance *CreateInstance(NSData *json) {
 
     if (fitWidth == width && fitHeight == height && stride == (size_t)width * 4) {
         const size_t count = (size_t)width * (size_t)height;
-        if (tlottie_render(_instance, (float)index, (uint32_t)width, (uint32_t)height, (uint32_t *)buffer, count, 1) != TLOTTIE_OK) {
-            memset(buffer, 0, stride * (size_t)height);
-        }
-        return;
+        return tlottie_render(_instance, (float)index, (uint32_t)width, (uint32_t)height, (uint32_t *)buffer, count, 1) == TLOTTIE_OK;
     }
 
     _scratch.resize((size_t)fitWidth * (size_t)fitHeight);
     if (tlottie_render(_instance, (float)index, (uint32_t)fitWidth, (uint32_t)fitHeight, _scratch.data(), _scratch.size(), 1) != TLOTTIE_OK) {
-        memset(buffer, 0, stride * (size_t)height);
-        return;
+        return NO;
     }
     const int32_t skipX = (width - fitWidth) / 2;
     const int32_t skipY = (height - fitHeight) / 2;
@@ -343,6 +344,7 @@ TLottieInstance *CreateInstance(NSData *json) {
             memset(line + (size_t)after * 4, 0, (size_t)(width - after) * 4);
         }
     }
+    return YES;
 }
 
 @end

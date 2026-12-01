@@ -105,7 +105,7 @@ private final class Avatar_PatternListView : TableRowView {
             }, for: .Click)
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -222,7 +222,7 @@ private final class Avatar_PatternListView : TableRowView {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -322,7 +322,7 @@ private final class Avatar_BgColorListView : TableRowView {
             selectedView?.center()
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -387,7 +387,7 @@ private final class Avatar_BgColorListView : TableRowView {
         return .clear
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -444,7 +444,7 @@ final class Avatar_BgListView : View {
         needsLayout = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

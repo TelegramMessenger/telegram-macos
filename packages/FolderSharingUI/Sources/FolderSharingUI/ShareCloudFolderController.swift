@@ -9,6 +9,7 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 import AppAnalytics
+import HiddenChats
 
 
 
@@ -231,9 +232,12 @@ public func ShareCloudFolderController(context: any AccountContextProtocol, envi
 
     var initialSelected: Set<PeerId> = Set()
 
+    let visibility = HiddenChatsContext.context(for: context.account).current
+    let hiddenLinkPeerIds = Set(link?.peerIds ?? []).filter { !visibility.isVisible($0) }
+
     if let data = filter.data {
 
-        let peerIds = ((link?.peerIds ?? []) + data.includePeers.peers).uniqueElements
+        let peerIds = ((link?.peerIds ?? []) + data.includePeers.peers).uniqueElements.filter { visibility.isVisible($0) }
 
         let peers = combineLatest(peerIds.map {  folderSharingPeerView(peerId: $0, postbox: context.account.postbox) }) |> map {
             return $0.compactMap(FolderSharingPeer.init).filter { peer in
@@ -387,7 +391,10 @@ public func ShareCloudFolderController(context: any AccountContextProtocol, envi
     })
 
     controller.validateData = { data in
-        let state = stateValue.with { $0 }
+        var state = stateValue.with { $0 }
+        if !state.selected.isEmpty {
+            state.selected.formUnion(hiddenLinkPeerIds)
+        }
         folderSharingSaveLink(state: state, original: link, edit: { current, selected, success, failure in
             _ = showModalProgress(signal: context.engine.peers.editChatFolderLink(filterId: state.filter.folderSharingId, link: current, title: current.title, peerIds: Array(selected), revoke: false), for: context.window).start(next: success, error: { _ in failure() })
         }, updated: updated, success: environment.showSuccess, failure: {

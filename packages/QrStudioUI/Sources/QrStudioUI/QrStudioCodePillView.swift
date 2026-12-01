@@ -90,8 +90,8 @@ private final class QrStudioPillLabelView: View {
     private static let starSpacing: CGFloat = 3.0
     private static let dotSide: CGFloat = 3.0
     private static let dotSpacing: CGFloat = 5.0
-    private static let titleFont: NSFont = .medium(12.0)
-    private static let detailFont: NSFont = NSFont.monospacedDigitSystemFont(ofSize: 12.0, weight: .regular)
+    private static var titleFont: NSFont { .medium(12.0) }
+    private static var detailFont: NSFont { NSFont.digits(12.0, weight: .regular) }
 
     private let starLayer = SimpleShapeLayer()
     private let titleView = TextView()
@@ -112,7 +112,7 @@ private final class QrStudioPillLabelView: View {
         self.setup()
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -272,7 +272,7 @@ final class QrStudioCodePillView: View {
         self.setup()
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

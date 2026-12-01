@@ -33,7 +33,7 @@ public final class ChartSkeletonView: View {
         self.layer?.addSublayer(self.fillLayer)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

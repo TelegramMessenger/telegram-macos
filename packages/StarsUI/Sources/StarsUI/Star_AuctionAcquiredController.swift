@@ -32,6 +32,7 @@ import InputView
 import InputTextView
 import InlineStickerLayer
 import AppAnalytics
+import HiddenChats
 
 
 private final class Arguments {
@@ -189,7 +190,8 @@ public func Star_AuctionAcquiredController(context: (any AccountContextProtocol)
     let actionsDisposable = DisposableSet()
    
     
-    let initialState = State(gift: gift, list:  gifts.map {
+    let hiddenChats = HiddenChatsContext.context(for: context.account).current
+    let initialState = State(gift: gift, list:  gifts.filter { hiddenChats.allowsActivity(from: $0.peer.id) }.map {
         .init(round: $0.round, recepient: $0.peer, date: $0.date, acceptedBid: .init(amount: $0.bidAmount, place: $0.position))
     })
     

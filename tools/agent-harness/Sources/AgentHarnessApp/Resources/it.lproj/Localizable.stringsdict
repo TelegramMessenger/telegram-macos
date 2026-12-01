@@ -1,0 +1,366 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>homePage.dictator.quit.unexpectedly.times</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Dictator si è chiuso inaspettatamente %1$ld volte</string>
+			<key>many</key>
+			<string>Dictator si è chiuso inaspettatamente %1$ld volte</string>
+			<key>other</key>
+			<string>Dictator si è chiuso inaspettatamente %1$ld volte</string>
+		</dict>
+	</dict>
+	<key>homePage.recovered.from.problems</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%1$ld problemi risolti</string>
+			<key>many</key>
+			<string>%1$ld problemi risolti</string>
+			<key>other</key>
+			<string>%1$ld problemi risolti</string>
+		</dict>
+	</dict>
+	<key>homePage.saved</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%1$ld salvati</string>
+			<key>many</key>
+			<string>%1$ld salvati</string>
+			<key>other</key>
+			<string>%1$ld salvati</string>
+		</dict>
+	</dict>
+	<key>homePage.requested</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%1$ld richiesti</string>
+			<key>many</key>
+			<string>%1$ld richiesti</string>
+			<key>other</key>
+			<string>%1$ld richiesti</string>
+		</dict>
+	</dict>
+	<key>homePage.show.more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Mostra altri %1$ld</string>
+			<key>many</key>
+			<string>Mostra altri %1$ld</string>
+			<key>other</key>
+			<string>Mostra altri %1$ld</string>
+		</dict>
+	</dict>
+	<key>homePage.about.min.left</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>circa %1$ld min rimanenti</string>
+			<key>many</key>
+			<string>circa %1$ld min rimanenti</string>
+			<key>other</key>
+			<string>circa %1$ld min rimanenti</string>
+		</dict>
+	</dict>
+	<key>memoryPage.more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Altri %1$ld</string>
+			<key>many</key>
+			<string>Altri %1$ld</string>
+			<key>other</key>
+			<string>Altri %1$ld</string>
+		</dict>
+	</dict>
+	<key>memoryPage.events.in.the.last.30.days</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string> %1$ld eventi negli ultimi 30 giorni.</string>
+			<key>many</key>
+			<string> %1$ld eventi negli ultimi 30 giorni.</string>
+			<key>other</key>
+			<string> %1$ld eventi negli ultimi 30 giorni.</string>
+		</dict>
+	</dict>
+	<key>pluginsPage.calls.today</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%1$ld chiamate oggi</string>
+			<key>many</key>
+			<string>%1$ld chiamate oggi</string>
+			<key>other</key>
+			<string>%1$ld chiamate oggi</string>
+		</dict>
+	</dict>
+	<key>telegramActivityPage.actions.recorded</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%1$ld azioni registrate</string>
+			<key>many</key>
+			<string>%1$ld azioni registrate</string>
+			<key>other</key>
+			<string>%1$ld azioni registrate</string>
+		</dict>
+	</dict>
+	<key>statusBar.the.agent.asked.for.secrets</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>L’agente ha chiesto %1$ld segreti…</string>
+			<key>many</key>
+			<string>L’agente ha chiesto %1$ld segreti…</string>
+			<key>other</key>
+			<string>L’agente ha chiesto %1$ld segreti…</string>
+		</dict>
+	</dict>
+	<key>telegramActivityPage.earlier</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%1$ld precedenti</string>
+			<key>many</key>
+			<string>%1$ld precedenti</string>
+			<key>other</key>
+			<string>%1$ld precedenti</string>
+		</dict>
+	</dict>
+	<key>harnessController.Memory.memory.review.change</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Revisione memoria: %ld modifica.</string>
+			<key>many</key>
+			<string>Revisione memoria: %ld modifiche.</string>
+			<key>other</key>
+			<string>Revisione memoria: %ld modifiche.</string>
+		</dict>
+	</dict>
+	<key>common.process.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld processo</string>
+			<key>many</key>
+			<string>%ld processi</string>
+			<key>other</key>
+			<string>%ld processi</string>
+		</dict>
+	</dict>
+	<key>home.plugins.installed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld installato</string>
+			<key>many</key>
+			<string>%ld installati</string>
+			<key>other</key>
+			<string>%ld installati</string>
+		</dict>
+	</dict>
+	<key>memory.facts.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld fatto</string>
+			<key>many</key>
+			<string>%ld fatti</string>
+			<key>other</key>
+			<string>%ld fatti</string>
+		</dict>
+	</dict>
+	<key>memory.patterns.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld schema</string>
+			<key>many</key>
+			<string>%ld schemi</string>
+			<key>other</key>
+			<string>%ld schemi</string>
+		</dict>
+	</dict>
+	<key>bot.pairing.wrongCodes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string> · %ld codice errato provato</string>
+			<key>many</key>
+			<string> · %ld codici errati provati</string>
+			<key>other</key>
+			<string> · %ld codici errati provati</string>
+		</dict>
+	</dict>
+	<key>home.plugins.forWork</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%1$ld plugin per %2$@</string>
+			<key>many</key>
+			<string>%1$ld plugin per %2$@</string>
+			<key>other</key>
+			<string>%1$ld plugin per %2$@</string>
+		</dict>
+	</dict>
+	<key>computer.software.added</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Aggiunti: %1$ld · %2$@</string>
+			<key>many</key>
+			<string>Aggiunti: %1$ld · %2$@</string>
+			<key>other</key>
+			<string>Aggiunti: %1$ld · %2$@</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

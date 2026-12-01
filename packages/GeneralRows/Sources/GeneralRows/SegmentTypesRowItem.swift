@@ -1,4 +1,4 @@
-import Foundation
+import Cocoa
 import TGUIKit
 import TelegramTheme
 import ColorPalette
@@ -20,6 +20,10 @@ public final class SegmentTypesRowItem : GeneralRowItem {
     public override var accessibilityLabel: String? {
         return items.first(where: { $0.selected })?.title ?? items.first?.title
     }
+
+    public override var accessibilityRole: NSAccessibility.Role? {
+        return .radioGroup
+    }
 }
 
 private final class SegmentTypesRowView: GeneralContainableRowView {
@@ -36,7 +40,7 @@ private final class SegmentTypesRowView: GeneralContainableRowView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

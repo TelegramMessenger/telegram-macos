@@ -58,6 +58,7 @@ private struct State : Equatable {
 
 private final class TagPreviewRowItem: GeneralRowItem {
     fileprivate let chatItem: TableRowItem
+    let tag: String
     init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, peer: Peer, tag: String, rankType: AdminBadgeType, viewType: GeneralViewType) {
 
         let groupPeerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))
@@ -65,6 +66,7 @@ private final class TagPreviewRowItem: GeneralRowItem {
 
         let chatInteraction = ChatInteraction(chatLocation: .peer(groupPeerId), context: context, isLogInteraction: true, disableSelectAbility: true)
         chatInteraction.inheritedAnalyticsContext = Analytics.shared.unresolvedContext()
+        chatInteraction.isMemberTagPreview = true
 
         let fromUser = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(peer.id.id._internalGetInt64Value() % 7 * 100)), accessHash: nil, firstName: peer.compactDisplayTitle, lastName: "", username: nil, phone: nil, photo: peer.profileImageRepresentations, botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: peer.emojiStatus, usernames: [], storiesHidden: nil, nameColor: peer.nameColor, backgroundEmojiId: peer.backgroundEmojiId, profileColor: peer.profileColor, profileBackgroundEmojiId: peer.profileBackgroundEmojiId, subscriberCount: nil, verificationIconFileId: nil)
 
@@ -74,6 +76,7 @@ private final class TagPreviewRowItem: GeneralRowItem {
 
         let entry: ChatHistoryEntry = .MessageEntry(message, MessageIndex(message), true, theme.bubbled ? .bubble : .list, .Full(rank: rank, rankType: rank != nil ? rankType : .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))
 
+        self.tag = tag
         self.chatItem = ChatRowItem.item(initialSize, from: entry, interaction: chatInteraction, theme: theme)
 
         super.init(initialSize, stableId: stableId, viewType: viewType)
@@ -88,7 +91,7 @@ private final class TagPreviewRowItem: GeneralRowItem {
 
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
         _ = super.makeSize(width, oldWidth: oldWidth)
-        _ = chatItem.makeSize(self.blockWidth + 40, oldWidth: 0)
+        _ = chatItem.makeSize(self.blockWidth, oldWidth: 0)
         return true
     }
 
@@ -124,22 +127,30 @@ private final class TagPreviewRowView: GeneralContainableRowView {
         backgroundView.addSubview(itemsView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     override func set(item: TableRowItem, animated: Bool = false) {
+        let previousTag = (self.item as? TagPreviewRowItem)?.tag
         super.set(item: item, animated: animated)
 
         guard let item = item as? TagPreviewRowItem else { return }
 
-        self.itemsView.removeAllSubviews()
-
-        let y: CGFloat = item.viewType.innerInset.top
-        let vz = item.chatItem.viewClass() as! TableRowView.Type
-        let view = vz.init(frame: NSMakeRect(0, y, self.backgroundView.frame.width, item.chatItem.height))
-        view.set(item: item.chatItem, animated: false)
-        self.itemsView.addSubview(view)
+        let frame = NSMakeRect(0, item.viewType.innerInset.top, item.blockWidth, item.chatItem.height)
+        let viewClass = item.chatItem.viewClass() as! TableRowView.Type
+        let view: TableRowView
+        if let current = itemsView.subviews.first as? TableRowView, current.isKind(of: viewClass) {
+            view = current
+            view.frame = frame
+            view.set(item: item.chatItem, animated: animated && previousTag != item.tag)
+        } else {
+            itemsView.removeAllSubviews()
+            view = viewClass.init(frame: frame)
+            view.set(item: item.chatItem, animated: false)
+            itemsView.addSubview(view)
+        }
+        view.updateLayout(size: frame.size, transition: .immediate)
 
         if let view = view as? ChatRowView {
             view.updateBackground(animated: false, item: view.item, rotated: true)
@@ -155,6 +166,13 @@ private final class TagPreviewRowView: GeneralContainableRowView {
         super.updateLayout(size: size, transition: transition)
         self.backgroundView.frame = containerView.bounds
         itemsView.frame = backgroundView.bounds
+        if let item = item as? TagPreviewRowItem, let chatView = itemsView.subviews.first as? TableRowView {
+            let frame = NSMakeRect(0, item.viewType.innerInset.top, itemsView.bounds.width, item.chatItem.height)
+            if chatView.frame != frame {
+                chatView.frame = frame
+                chatView.updateLayout(size: frame.size, transition: .immediate)
+            }
+        }
     }
 }
 

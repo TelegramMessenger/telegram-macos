@@ -69,6 +69,7 @@ public final class EntertainmentView : View {
     fileprivate static let tabsAreaHeight: CGFloat = 56
 
     static let glassTintAlpha: CGFloat = 0.55
+    static let panelBackingAlpha: CGFloat = 0.6
 
     fileprivate var sectionView: NSView
     private let contentHost = View()
@@ -107,23 +108,37 @@ public final class EntertainmentView : View {
     
     private var premiumView: StickerPremiumHolderView?
     private let tabAccessibilityCells = EntertainmentAccessibilityCells()
+    private let tabAccessibilityGroup = EntertainmentAccessibilityGroupElement()
 
     public override func accessibilityChildren() -> [Any]? {
         guard TGUIKitAccessibility.isEnabled else {
             return super.accessibilityChildren()
         }
-        var children = NSAccessibility.unignoredChildren(from: subviews.filter { $0 !== tabs })
-        let labels = tabs.subviews.compactMap { $0 as? TextView }
+        let otherViews = subviews.filter { $0 !== contentHost && $0 !== menuGlass }
+        var children = NSAccessibility.unignoredChildren(from: contentHost.subviews.filter { $0 !== tabs } + otherViews)
+        let frames = tabs.itemFrames
         var cells: [EntertainmentAccessibilityCell] = []
-        for (index, title) in tabs.titles.enumerated() where index < labels.count && index < tabStates.count {
-            let label = labels[index]
+        for (index, title) in tabs.titles.enumerated() where index < frames.count && index < tabStates.count {
             let state = tabStates[index]
-            let rect = tabs.convert(NSMakeRect(label.frame.minX - 12, 0, label.frame.width + 24, tabs.frame.height), to: self)
-            cells.append(EntertainmentAccessibilityCell(id: AnyHashable(index), label: title, frame: rect, isSelected: state == selectedState, press: { [weak self] in
+            let rect = tabs.convert(frames[index], to: self)
+            cells.append(EntertainmentAccessibilityCell(id: AnyHashable(index), label: title, frame: rect, isSelected: state == selectedState, role: .radioButton, press: { [weak self] in
                 self?.didSelectState?(state)
             }))
         }
-        children.append(contentsOf: tabAccessibilityCells.elements(for: cells, in: self))
+        guard !cells.isEmpty, !tabs.isHidden else {
+            return children
+        }
+        let tabElements = tabAccessibilityCells.elements(for: cells, in: self)
+        tabAccessibilityGroup.view = self
+        tabAccessibilityGroup.frameInView = tabs.convert(tabs.bounds, to: self)
+        tabAccessibilityGroup.setAccessibilityParent(self)
+        tabAccessibilityGroup.setAccessibilityRole(.tabGroup)
+        tabAccessibilityGroup.setAccessibilityLabel(strings().voiceOverEntertainmentTabs)
+        for case let element as NSAccessibilityElement in tabElements {
+            element.setAccessibilityParent(tabAccessibilityGroup)
+        }
+        tabAccessibilityGroup.setAccessibilityChildren(tabElements)
+        children.append(tabAccessibilityGroup)
         return children
     }
 
@@ -131,6 +146,7 @@ public final class EntertainmentView : View {
         self.sectionView = sectionView
         super.init(frame: frame)
         self.addSubview(self.glassView)
+        self.contentHost.layer?.isOpaque = false
         self.contentHost.addSubview(self.sectionView)
         self.contentHost.addSubview(self.edgeView)
         self.contentHost.addSubview(self.tabs)
@@ -138,7 +154,6 @@ public final class EntertainmentView : View {
 
         self.edgeView.direction = .vertical(true)
         self.edgeView.isEventLess = true
-        self.tabs.usesMenuMaterial = !TelegramUtilsHooks.shared.isLite(.blur)
 
         self.glassSettingObserver = NotificationCenter.default.addObserver(forName: systemLiquidGlassDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.installMenuBackground(retheme: true)
@@ -166,7 +181,14 @@ public final class EntertainmentView : View {
                 contentHost.removeFromSuperview()
                 glass.contentView = contentHost
             }
+            contentHost.layer?.cornerRadius = glass.cornerRadius
+            if #available(macOS 10.15, *) {
+                contentHost.layer?.cornerCurve = .continuous
+            }
+            contentHost.backgroundColor = (currentTheme ?? theme).colors.background.withAlphaComponent(Self.panelBackingAlpha)
         } else {
+            contentHost.layer?.cornerRadius = 0
+            contentHost.backgroundColor = .clear
             if #available(macOS 26.0, *), let glass = menuGlass as? NSGlassEffectView, glass.contentView === contentHost {
                 glass.contentView = nil
             }
@@ -207,6 +229,7 @@ public final class EntertainmentView : View {
             }
             blur.layer?.masksToBounds = true
             let veil = View(frame: blur.bounds)
+            veil.layer?.isOpaque = false
             veil.autoresizingMask = [.width, .height]
             blur.addSubview(veil)
             menuVeil = veil
@@ -236,7 +259,6 @@ public final class EntertainmentView : View {
         menuRim?.isHidden = !showsGlassBackground
         menuHairline?.isHidden = !showsGlassBackground
         if retheme {
-            tabs.refreshMenuMaterial()
             updateLocalizationAndTheme(theme: currentTheme ?? theme)
         }
         needsLayout = true
@@ -245,14 +267,16 @@ public final class EntertainmentView : View {
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
         self.currentTheme = theme
+        let panelBacking = theme.colors.background.withAlphaComponent(Self.panelBackingAlpha)
         if contentHost.superview !== self {
             contentHost.updateLocalizationAndTheme(theme: theme)
+            contentHost.backgroundColor = panelBacking
         }
         self.edgeView.shadowBackground = theme.colors.background.withAlphaComponent(0.6)
         self.glassView.customTint = theme.colors.background.withAlphaComponent(EntertainmentView.glassTintAlpha)
         self.glassView.updateLocalizationAndTheme(theme: theme)
         self.menuGlass?.appearance = NSAppearance.themed(isDark: theme.colors.isDark)
-        self.menuVeil?.backgroundColor = .menuFallbackVeil(isDark: theme.colors.isDark)
+        self.menuVeil?.backgroundColor = panelBacking
         self.menuRim?.borderColor = NSColor.white.withAlphaComponent(theme.colors.isDark ? 0.1 : 0.5).cgColor
         self.menuHairline?.borderColor = NSColor.black.withAlphaComponent(theme.colors.isDark ? 0.85 : 0.2).cgColor
         self.updateTabs(animated: false)
@@ -343,7 +367,7 @@ public final class EntertainmentView : View {
         self.premiumView?.frame = bounds
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -397,6 +421,7 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
     
     public func prepareForPresentation() {
         guard !self.isLoaded() else {
+            self.prepareReleasedData(of: self.section.selectedSection.controller)
             return
         }
         DispatchQueue.main.async { [weak self] in
@@ -411,6 +436,24 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
                 self.viewWillDisappear(false)
                 self.viewDidDisappear(false)
             }))
+        }
+    }
+
+    private func prepareReleasedData(of controller: ViewController) {
+        if controller === self.emoji {
+            self.emoji.prepareReleasedData()
+        } else if controller === self.stickers {
+            self.stickers.prepareReleasedData()
+        } else if controller === self.gifs {
+            self.gifs.prepareReleasedData()
+        }
+    }
+
+    private func prepareHiddenSections() {
+        let selected = self.section.selectedSection.controller
+        let controllers: [ViewController] = [self.emoji, self.stickers, self.gifs]
+        for controller in controllers where controller !== selected {
+            self.prepareReleasedData(of: controller)
         }
     }
 
@@ -502,6 +545,7 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
         self.presentation = presentation
         self.emoji = EmojiesController(context, mode: mode == .stories ? .stories : .emoji, presentation: presentation)
         self.emoji.isGlass = true
+        self.emoji.defersFullSetUntilShown = true
         if mode == .common || mode == .stories {
             self.emoji.analyticsScreen = .chatInputEmoji
         }
@@ -575,6 +619,9 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
     
     public override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        emoji.dataHostWillAppear()
+        stickers.dataHostWillAppear()
+        gifs.dataHostWillAppear()
         section.viewWillAppear(animated)
         updateLocalizationAndTheme(theme: presentation ?? theme)
     }
@@ -582,6 +629,9 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
     public override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         section.viewWillDisappear(animated)
+        emoji.dataHostWillDisappear()
+        stickers.dataHostWillDisappear()
+        gifs.dataHostWillDisappear()
         window?.removeAllHandlers(for: self)
     }
 
@@ -601,6 +651,7 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         section.viewDidAppear(animated)
+        prepareHiddenSections()
         
         window?.set(handler: { [weak self] _ -> KeyHandlerResult in
             guard self != nil else {

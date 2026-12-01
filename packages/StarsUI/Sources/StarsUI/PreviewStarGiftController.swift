@@ -1,4 +1,5 @@
 import Cocoa
+import UniqueGiftBackground
 import Foundation
 import TGUIKit
 import TelegramCore
@@ -131,7 +132,7 @@ private final class LimitedRowView : GeneralRowView {
             
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -165,7 +166,7 @@ private final class LimitedRowView : GeneralRowView {
             totalView.userInteractionEnabled = false
             totalView.isSelectable = false
         }
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -258,7 +259,7 @@ private final class LimitedRowView : GeneralRowView {
         return .clear
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -353,7 +354,7 @@ private final class AuctionLimitRowView : GeneralRowView {
             totalView.userInteractionEnabled = false
             totalView.isSelectable = false
         }
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -457,7 +458,7 @@ private final class AuctionLimitRowView : GeneralRowView {
         return .clear
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -497,6 +498,8 @@ private final class AuctionLimitRowView : GeneralRowView {
 }
 
 private var wishMessagePlaceholder: String { strings().starGiftPreviewWishPlaceholder }
+private let wishMessageHorizontalInset: CGFloat = 10
+private let wishMessageTopSpacing: CGFloat = 8
 
 private final class PreviewRowItem : GeneralRowItem {
     public let context: (any AccountContextProtocol)
@@ -508,11 +511,13 @@ private final class PreviewRowItem : GeneralRowItem {
     public let presentation: TelegramPresentationTheme
     public let titleLayout: TextViewLayout
     public let infoLayout: TextViewLayout
+    public let giftMessage: GiftMessage?
+    public let hasDraft: Bool
 
     public let authorLayout: TextViewLayout?
     public let authorPeer: Peer?
     public let openPeerInfo:(PeerId)->Void
-    public init(_ initialSize: NSSize, stableId: AnyHashable, peer: EnginePeer, myPeer: EnginePeer, source: PreviewGiftSource, message: Updated_ChatTextInputState, context: (any AccountContextProtocol), viewType: GeneralViewType, includeUpgrade: Bool, payWithStars: Bool, openPeerInfo:@escaping(PeerId)->Void, author: Peer?) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable, peer: EnginePeer, myPeer: EnginePeer, source: PreviewGiftSource, message: Updated_ChatTextInputState, context: (any AccountContextProtocol), viewType: GeneralViewType, includeUpgrade: Bool, payWithStars: Bool, canComment: Bool, openPeerInfo:@escaping(PeerId)->Void, author: Peer?) {
         self.context = context
         self.peer = peer
         self.source = source
@@ -536,34 +541,52 @@ private final class PreviewRowItem : GeneralRowItem {
         
         self.titleLayout = TextViewLayout(titleAttr, alignment: .center)
 
-        let infoText = NSMutableAttributedString()
-
-        if !message.string.isEmpty {
+        self.hasDraft = !message.string.isEmpty
+        let messageText: NSAttributedString?
+        if message.string.isEmpty {
+            messageText = nil
+        } else {
             let textInputState = message.textInputState()
             let entities = textInputState.messageTextEntities()
-
             let attr = StarsHooks.shared.applyMessageEntities(entities, message.string, context, 13, { _, _, _, _ in }, presentation.chatServiceItemTextColor, theme.colors.isDark, true).mutableCopy() as! NSMutableAttributedString
             InlineStickerItem.apply(to: attr, associatedMedia: textInputState.inlineMedia, entities: entities, isPremium: context.isPremium)
-            infoText.append(attr)
-        } else {
-            switch source {
-            case .starGift(let option):
-                if peer.id == myPeer.id {
-                    infoText.append(string: strings().notificationStarsGiftSubtitleSelf, color: presentation.chatServiceItemTextColor, font: .normal(.text))
-                } else {
-                    if peer._asPeer().isChannel {
-                        infoText.append(string: strings().starsGiftPreviewChannelDisplay(strings().starListItemCountOther(Int(option.native.generic!.convertStars))) , color: presentation.chatServiceItemTextColor, font: .normal(.text))
-                    } else {
-                        infoText.append(string: strings().starsGiftPreviewDisplay(strings().starListItemCountOther(Int(option.native.generic!.convertStars))) , color: presentation.chatServiceItemTextColor, font: .normal(.text))
-                    }
-                }
-            case .premium:
-                infoText.append(string: strings().giftPremiumText, color: presentation.chatServiceItemTextColor, font: .normal(.text))
-            }
+            messageText = attr
         }
 
-        self.infoLayout = .init(infoText, alignment: .center)
-        
+        let infoText = NSMutableAttributedString()
+        switch source {
+        case let .starGift(option):
+            if peer.id == myPeer.id {
+                infoText.append(string: strings().notificationStarsGiftSubtitleSelf, color: presentation.chatServiceItemTextColor, font: .normal(.text))
+            } else {
+                let stars = strings().starListItemCountOther(Int(option.native.generic!.convertStars))
+                let description = peer._asPeer().isChannel ? strings().starsGiftPreviewChannelDisplay(stars) : strings().starsGiftPreviewDisplay(stars)
+                infoText.append(string: description, color: presentation.chatServiceItemTextColor, font: .normal(.text))
+            }
+            if canComment {
+                typealias Metrics = GiftMessage
+                let wishText = messageText ?? NSAttributedString.initialize(string: wishMessagePlaceholder, color: presentation.chatServiceItemTextColor.withAlphaComponent(0.6), font: .normal(.text))
+                let textLayout = TextViewLayout(wishText)
+                let messageWidth = 200 - wishMessageHorizontalInset * 2 - Metrics.avatarSize - Metrics.avatarSpacing - Metrics.tailWidth - Metrics.insets.left - Metrics.insets.right
+                measureBalancedGiftMessage(textLayout, width: messageWidth)
+
+                let minimumTextLayout = TextViewLayout(.initialize(string: "123", color: presentation.chatServiceItemTextColor, font: .normal(.text)))
+                minimumTextLayout.measure(width: .greatestFiniteMagnitude)
+                let minimumBubbleWidth = Metrics.tailWidth + Metrics.insets.left + minimumTextLayout.layoutSize.width + Metrics.insets.right
+                self.giftMessage = GiftMessage(peer: myPeer, text: textLayout, minimumBubbleWidth: minimumBubbleWidth, minimumBubbleHeight: 36)
+            } else {
+                self.giftMessage = nil
+            }
+        case .premium:
+            if let messageText {
+                infoText.append(messageText)
+            } else {
+                infoText.append(string: strings().giftPremiumText, color: presentation.chatServiceItemTextColor, font: .normal(.text))
+            }
+            self.giftMessage = nil
+        }
+        self.infoLayout = TextViewLayout(infoText, alignment: .center)
+
         switch source {
         case .starGift(let option):
             if peer.id == myPeer.id {
@@ -646,16 +669,19 @@ private final class PreviewRowItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        var parts: [String] = [headerLayout.attributedString.string, infoLayout.attributedString.string.replacingOccurrences(of: "\u{FFFC}", with: "")]
+        var parts: [String] = [TGUIKitAccessibility.spokenText(headerLayout.attributedString), TGUIKitAccessibility.spokenText(infoLayout.attributedString).replacingOccurrences(of: "\u{FFFC}", with: "")]
+        if hasDraft, let giftMessage {
+            parts.append(TGUIKitAccessibility.spokenText(giftMessage.text.attributedString).replacingOccurrences(of: "\u{FFFC}", with: ""))
+        }
         if case let .starGift(option) = source, let availability = option.native.generic?.availability {
             parts.append(strings().starTransactionAvailabilityOf(1, Int(availability.total).prettyNumber))
         }
         if let authorLayout {
-            parts.append(authorLayout.attributedString.string)
+            parts.append(TGUIKitAccessibility.spokenText(authorLayout.attributedString))
         }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
@@ -678,10 +704,13 @@ private final class PreviewRowItem : GeneralRowItem {
         height += 100
         height += 15
         height += titleLayout.layoutSize.height
-        height += 2
-        height += infoLayout.layoutSize.height
-        height += 10
-        height += 40
+        height += 2 + infoLayout.layoutSize.height
+        if let giftMessage {
+            height += wishMessageTopSpacing + giftMessage.size.height + GiftMessage.bottomSpacing
+        } else {
+            height += 10
+        }
+        height += 44
         
         if let authorLayout {
             height += authorLayout.layoutSize.height
@@ -706,10 +735,13 @@ private final class PreviewRowView : GeneralContainableRowView {
         private var authorView: TextView?
         private let headerView = InteractiveTextView()
         private let textView = InteractiveTextView()
+        private var messageView: GiftMessageView?
+        private var messageSize: NSSize?
         private var visualEffect: VisualEffect?
-        private var imageView: ImageView?
+        private var imageView: GiftRibbonView?
         
         private let button = TextButton()
+        private var buttonStars: GiftButtonStarsView?
         
         public required init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
@@ -717,13 +749,14 @@ private final class PreviewRowView : GeneralContainableRowView {
             addSubview(headerView)
             addSubview(textView)
             addSubview(button)
-            
+            button.layer?.masksToBounds = true
+
             textView.userInteractionEnabled = false
             
-            layer?.cornerRadius = 10
+            layer?.cornerRadius = 24
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -731,14 +764,42 @@ private final class PreviewRowView : GeneralContainableRowView {
         public func update(item: PreviewRowItem, animated: Bool) {
             headerView.set(text: item.titleLayout, context: item.context)
             textView.set(text: item.infoLayout, context: item.context)
+            if let giftMessage = item.giftMessage {
+                let size = giftMessage.wishPreviewSize
+                messageSize = size
+                let messageView = self.messageView ?? GiftMessageView(frame: size.bounds, isWishPreview: true)
+                if self.messageView == nil {
+                    addSubview(messageView)
+                    self.messageView = messageView
+                }
+                messageView.set(message: giftMessage, context: item.context, animated: animated)
+            } else {
+                messageSize = nil
+                messageView?.removeFromSuperview()
+                messageView = nil
+            }
 
             button.userInteractionEnabled = false
             button.set(font: .medium(.text), for: .Normal)
             button.set(color: item.presentation.chatServiceItemTextColor, for: .Normal)
-            button.set(background: item.shouldBlurService ? item.presentation.blurServiceColor : item.presentation.chatServiceItemColor, for: .Normal)
+            let buttonTint: NSColor = item.presentation.colors.isDark ? .white : .black
+            button.set(background: buttonTint.withAlphaComponent(0.12), for: .Normal)
             button.set(text: item.includeUpgrade ? strings().giftUpgradeUpgrade : strings().chatServiceGiftView, for: .Normal)
-            button.sizeToFit(NSMakeSize(20, 14))
-            button.layer?.cornerRadius = button.frame.height / 2
+            button.sizeToFit(NSMakeSize(38, 0))
+            button.setFrameSize(NSMakeSize(button.frame.width, 34))
+            button.layer?.cornerRadius = 17
+            let showsButtonStars = !item.context.isLite(.animations) && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            if showsButtonStars {
+                if buttonStars == nil {
+                    let stars = GiftButtonStarsView(frame: button.bounds)
+                    button.addSubview(stars, positioned: .below, relativeTo: button.subviews.first)
+                    buttonStars = stars
+                }
+                buttonStars?.frame = button.bounds
+            } else if let stars = buttonStars {
+                stars.removeFromSuperview()
+                buttonStars = nil
+            }
             switch item.source {
             case .starGift(let option):
                 (sticker as? StarsStickerView)?.updateStarsSticker(file: option.media, size: sticker.frame.size, context: item.context, colors: [], playback: .onceEnd, animated: animated)
@@ -773,7 +834,7 @@ private final class PreviewRowView : GeneralContainableRowView {
                 let context = item.context
                 
                 current.setSingle(handler: { [weak item] view in
-                    if let event = NSApp.currentEvent {
+                    if let event = Control.currentInteractionEvent {
                         let data = context.engine.data.subscribe(
                             TelegramEngine.EngineData.Item.Peer.Peer(id: author.id),
                             TelegramEngine.EngineData.Item.Peer.AboutText(id: author.id)
@@ -850,6 +911,8 @@ private final class PreviewRowView : GeneralContainableRowView {
                     addSubview(current, positioned: .below, relativeTo: self.subviews.first)
                 }
                 current.bgColor = item.presentation.blurServiceColor
+                current.layer?.cornerRadius = layer?.cornerRadius ?? 24
+                current.layer?.masksToBounds = true
                 
                 self.backgroundColor = .clear
                 
@@ -864,23 +927,17 @@ private final class PreviewRowView : GeneralContainableRowView {
             switch item.source {
             case .starGift(let option):
                 if let availability = option.native.generic?.availability {
-                    let current: ImageView
+                    let current: GiftRibbonView
                     if let view = self.imageView {
                         current = view
                     } else {
-                        current = ImageView()
-                        current.isAccessibilityDecorative = true
+                        current = GiftRibbonView(frame: GiftRibbonView.cardSize.bounds)
                         addSubview(current)
                         self.imageView = current
                     }
                     
                     let text: String = strings().starTransactionAvailabilityOf(1, Int(availability.total).prettyNumber)
-                    let color = item.presentation.chatServiceItemColor
-                    
-                    let ribbon = generateGradientTintedImage(image: TelegramThemeHooks.shared.image(.giftRibbon).precomposed(), colors: [color.withMultipliedBrightnessBy(1.1), color.withMultipliedBrightnessBy(0.9)], direction: .diagonal)!
-                    
-                    current.image = generateGiftBadgeBackground(background: ribbon, text: text)
-                    current.sizeToFit()
+                    current.update(text: text, colors: GiftRibbonPalette.chatOverlay(isDark: item.presentation.colors.isDark))
                 } else if let view = self.imageView {
                     performSubviewRemoval(view, animated: animated)
                     self.imageView = nil
@@ -894,28 +951,49 @@ private final class PreviewRowView : GeneralContainableRowView {
             
             
             
-            let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.1, curve: .easeOut) : .immediate
-            updateLayout(size: NSMakeSize(frame.width, item.blockHeight), transition: transition)
+            needsLayout = true
         }
 
         public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-            transition.updateFrame(view: sticker, frame: sticker.centerFrameX(y: 5))
+            let bounds = size.bounds
+            let stickerFrame = bounds.focusX(sticker.frame.size, y: 5)
+            transition.updateFrame(view: sticker, frame: stickerFrame)
             if let visualEffect {
                 transition.updateFrame(view: visualEffect, frame: size.bounds)
             }
             if let imageView {
-                transition.updateFrame(view: imageView, frame: NSMakeRect(size.width - imageView.frame.width, 0, imageView.frame.width, imageView.frame.height))
+                transition.updateFrame(view: imageView, frame: GiftRibbonView.cardFrame(in: size))
             }
 
-            transition.updateFrame(view: headerView, frame: headerView.centerFrameX(y: sticker.frame.maxY + 10))
-            var offset: CGFloat = 0
+            let headerFrame = bounds.focusX(headerView.frame.size, y: stickerFrame.maxY + 10)
+            transition.updateFrame(view: headerView, frame: headerFrame)
+            var contentY = headerFrame.maxY
             if let authorView {
-                transition.updateFrame(view: authorView, frame: authorView.centerFrameX(y: headerView.frame.maxY + 5))
-                offset += authorView.frame.height + 2
+                let authorFrame = bounds.focusX(authorView.frame.size, y: contentY + 5)
+                transition.updateFrame(view: authorView, frame: authorFrame)
+                contentY = authorFrame.maxY
             }
 
-            transition.updateFrame(view: textView, frame: textView.centerFrameX(y: headerView.frame.maxY + 2 + offset))
-            transition.updateFrame(view: button, frame: button.centerFrameX(y: textView.frame.maxY + 10))
+            let descriptionFrame = bounds.focusX(textView.frame.size, y: contentY + 2)
+            transition.updateFrame(view: textView, frame: descriptionFrame)
+            var messageTransition = transition
+            if let messageView, let messageSize {
+                if messageView.frame.size != messageSize, window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                    messageTransition = .animated(duration: 0.1, curve: .easeOut)
+                }
+                let x = floorToScreenPixels(System.backingScale, (size.width - messageSize.width) / 2)
+                let messageFrame = CGRect(origin: CGPoint(x: x, y: descriptionFrame.maxY + wishMessageTopSpacing), size: messageSize)
+                messageTransition.updateFrame(view: messageView, frame: messageFrame)
+                messageView.updateLayout(size: messageSize, transition: messageTransition)
+            }
+            let buttonFrame = bounds.focusX(button.frame.size, y: size.height - 10 - button.frame.height)
+            if !messageTransition.isAnimated, button.frame != buttonFrame {
+                button.layer?.removeAnimation(forKey: "position")
+            }
+            messageTransition.updateFrame(view: button, frame: buttonFrame)
+            if let buttonStars {
+                buttonStars.frame = buttonFrame.size.bounds
+            }
         }
 
         public override func layout() {
@@ -942,11 +1020,17 @@ private final class PreviewRowView : GeneralContainableRowView {
         return .clear
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     
+    public override func canAnimateUpdate(_ item: TableRowItem) -> Bool {
+        let previousMessage = (self.item as? PreviewRowItem)?.giftMessage?.text.attributedString
+        let nextMessage = (item as? PreviewRowItem)?.giftMessage?.text.attributedString
+        return previousMessage == nextMessage && super.canAnimateUpdate(item)
+    }
+
     public override func set(item: TableRowItem, animated: Bool = false) {
         super.set(item: item, animated: animated)
         
@@ -1032,6 +1116,17 @@ private struct State : Equatable {
     
 }
 
+private struct PreviewRowContent: Equatable {
+    let peer: EnginePeer
+    let myPeer: EnginePeer
+    let source: PreviewGiftSource
+    let draft: NSAttributedString
+    let canComment: Bool
+    let includeUpgrade: Bool
+    let payWithStars: Bool
+    let author: EnginePeer?
+}
+
 private let _id_preview = InputDataIdentifier("_id_preview")
 private let _id_input = InputDataIdentifier("_id_input")
 private let _id_anonymous = InputDataIdentifier("_id_anonymous")
@@ -1099,8 +1194,9 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     entries.append(.desc(sectionId: sectionId, index: index, text: .plain(strings().starsGiftPreviewCustomize), data: .init(color: theme.colors.listGrayText, viewType: .textTopItem)))
     index += 1
     
-    entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_preview, equatable: .init(state), comparable: nil, item: { initialSize, stableId in
-        return PreviewRowItem(initialSize, stableId: stableId, peer: state.peer, myPeer: state.myPeer, source: state.option, message: state.textState, context: arguments.context, viewType: canComment ? .firstItem : .singleItem, includeUpgrade: state.includeUpgrade, payWithStars: state.payWithStars, openPeerInfo: arguments.openPeerInfo, author: state.authorPeer?._asPeer())
+    let previewContent = PreviewRowContent(peer: state.peer, myPeer: state.myPeer, source: state.option, draft: state.textState.inputText, canComment: canComment, includeUpgrade: state.includeUpgrade, payWithStars: state.payWithStars, author: state.authorPeer)
+    entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_preview, equatable: .init(previewContent), comparable: nil, item: { initialSize, stableId in
+        return PreviewRowItem(initialSize, stableId: stableId, peer: state.peer, myPeer: state.myPeer, source: state.option, message: state.textState, context: arguments.context, viewType: canComment ? .firstItem : .singleItem, includeUpgrade: state.includeUpgrade, payWithStars: state.payWithStars, canComment: canComment, openPeerInfo: arguments.openPeerInfo, author: state.authorPeer?._asPeer())
     }))
     
     
@@ -1174,9 +1270,11 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             
             entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_upgrade, data: .init(name: strings().giftSendUpgrade(strings().starListItemCountOther(Int(upgraded))), color: theme.colors.text, type: .switchable(state.includeUpgrade), viewType: .singleItem, action: arguments.toggleUpgrade)))
 
-            entries.append(.desc(sectionId: sectionId, index: index, text: .markdown(strings().giftSendUpgradeInfo(state.peer._asPeer().displayTitle), linkHandler: { _ in
-                arguments.previewUpgrade(gift)
-            }), data: .init(color: theme.colors.listGrayText, viewType: .textBottomItem)))
+            let values = MarkdownTemplateValues()
+            let upgradeInfo = values.render(strings().giftSendUpgradeInfo(values.insert(state.peer._asPeer().displayTitle)), attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(11.5), textColor: theme.colors.listGrayText), bold: MarkdownAttributeSet(font: .bold(11.5), textColor: theme.colors.listGrayText), link: MarkdownAttributeSet(font: .normal(11.5), textColor: theme.colors.link), linkAttribute: { _ in
+                return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink("", { _ in arguments.previewUpgrade(gift) }))
+            }), transform: { $0.detectBold(with: .bold(11.5)) })
+            entries.append(.desc(sectionId: sectionId, index: index, text: .attributed(upgradeInfo), data: .init(color: theme.colors.listGrayText, detectBold: false, viewType: .textBottomItem)))
             index += 1
 
         }
@@ -1410,8 +1508,10 @@ public func PreviewStarGiftController(context: (any AccountContextProtocol), opt
         showModal(with: Star_AuctionInfoController(context: context, gift: gift), for: window)
     })
     
+    let previousDraft = Atomic(value: initialState.textState.inputText)
     let signal = statePromise.get() |> deliverOnPrepareQueue |> map { state in
-        return InputDataSignalValue(entries: entries(state, arguments: arguments))
+        let draftChanged = previousDraft.swap(state.textState.inputText) != state.textState.inputText
+        return InputDataSignalValue(entries: entries(state, arguments: arguments), animated: !draftChanged)
     }
     
     let controller = InputDataController(dataSignal: signal, title: context.peerId == peer.id ? strings().starGiftPreviewTitleBuy : strings().starGiftPreviewTitle)
@@ -1561,8 +1661,10 @@ public func PreviewStarGiftController(context: (any AccountContextProtocol), opt
     }
     
     
+    let giftPurchase = StarPurchaseSession()
+
     controller.validateData = { [weak auctionContext] _ in
-        
+
         let state = stateValue.with { $0 }
         
         guard let starsState = state.starsState else {
@@ -1594,12 +1696,14 @@ public func PreviewStarGiftController(context: (any AccountContextProtocol), opt
                 }
             }
             
-            var combined = make()
-            for _ in 1 ..< state.count {
-                combined = combined |> then(make())
+            guard let purchase = starGiftPurchaseSignal(count: Int(state.count), session: giftPurchase, make: make) else {
+                return .none
             }
-            
-            _ = showModalProgress(signal: combined |> take(Int(state.count)), for: context.window).start(completed: {
+
+            _ = showModalProgress(signal: purchase, for: context.window).start(error: { _ in
+                starGiftsProfile.reload()
+                alert(for: window, info: strings().unknownError)
+            }, completed: {
                 PlayConfetti(for: window, stars: true)
                 closeAllModals(window: window)
                 
@@ -1699,7 +1803,27 @@ public func PreviewStarGiftController(context: (any AccountContextProtocol), opt
         }
     }
     
-    controller.afterTransaction = { [weak modalInteractions] _ in
+    let inputRowId = InputDataEntryId.custom(_id_input)
+    var focusedInputBottom: CGFloat?
+    controller.beforeTransaction = { controller in
+        let table = controller.tableView
+        if case .starGift = option, let input = table.item(stableId: inputRowId),
+           let responder = input.view?.firstResponder, responder === controller.view.window?.firstResponder {
+            focusedInputBottom = table.rectOf(item: input).maxY
+        } else {
+            focusedInputBottom = nil
+        }
+    }
+    controller.afterTransaction = { [weak modalInteractions, weak modalController] controller in
+        let table = controller.tableView
+        if let preview = table.item(stableId: InputDataEntryId.custom(_id_preview)) as? PreviewRowItem,
+           case .starGift = preview.source, !preview.hasDraft || preview.giftMessage == nil {
+            modalController?.fixedHeight = table.listHeight
+        }
+        if let focusedInputBottom, let input = table.item(stableId: inputRowId),
+           table.rectOf(item: input).maxY > focusedInputBottom {
+            table.scroll(to: .bottom(id: inputRowId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0), toVisible: true)
+        }
         let state = stateValue.with { $0 }
         let okText: String
         var subText: String?

@@ -27,7 +27,7 @@ public final class EmojiStatusStatusRowItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        let text = textLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(textLayout.attributedString)
         return text.isEmpty ? nil : text
     }
     
@@ -49,7 +49,7 @@ private final class EmojiStatusStatusRowView: TableRowView {
         textView.isSelectable = false
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

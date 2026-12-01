@@ -18,7 +18,7 @@ private enum ReadResult {
     case failed
 }
 
-private var sharedData:Atomic<[LottieAnimationEntryKey:WeakReference<TRLotData>]> = Atomic(value: [:])
+private var sharedData:Atomic<[LottieAnimationEntryKey:WeakReference<LottieData>]> = Atomic(value: [:])
 
 private struct FrameDst : Codable {
     let offset: Int
@@ -38,7 +38,7 @@ private struct DstData : Codable {
 }
 
 
-private let version = 70
+private let version = 72
 
 private func decodeDstData(_ data: Data) -> DstData? {
     guard let root = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
@@ -58,7 +58,7 @@ private func decodeDstData(_ data: Data) -> DstData? {
     return DstData(dest: result, fps: Int32(fps), startFrame: Int32(startFrame), endFrame: Int32(endFrame))
 }
 
-final class TRLotData {
+final class LottieData {
     static let transientScratchBufferSize = 80 * 80 * 4
     
     
@@ -92,8 +92,8 @@ final class TRLotData {
     private var encodeScratch: UnsafeMutableRawPointer?
     private var encodeDestination: UnsafeMutablePointer<UInt8>?
     
-    private var readHandle: FileHandle?
-    private var writeHandle: FileHandle?
+    private var reader: MediaBoxFileReader?
+    private var writer: MediaBoxAppendWriter?
     private var isDirty: Bool = false
     private let key: LottieAnimationEntryKey
     fileprivate let queue: Queue
@@ -104,8 +104,7 @@ final class TRLotData {
     }
     fileprivate func readCompressedFrame(frame: Int) -> UnsafeRawBufferPointer? {
         
-        self.writeHandle?.closeFile()
-        self.writeHandle = nil
+        self.writer = nil
         assert(queue.isCurrent())
         
         if !isFinished {
@@ -113,15 +112,15 @@ final class TRLotData {
         }
         
         if let dest = map.dest[frame] {
-            let readHande: FileHandle?
-            if let handle = self.readHandle {
-                readHande = handle
+            let dataReader: MediaBoxFileReader?
+            if let reader = self.reader {
+                dataReader = reader
             } else {
-                readHande = FileHandle(forReadingAtPath: self.dataPath)
-                self.readHandle = readHande
+                dataReader = MediaBoxContent.reader(path: self.dataPath)
+                self.reader = dataReader
             }
             
-            guard let dataHandle = readHande else {
+            guard let dataReader = dataReader else {
                 self.map.dest.removeAll()
                 self.isDirty = true
                 return nil
@@ -135,7 +134,7 @@ final class TRLotData {
                 self.readBufferCapacity = 0
                 return nil
             }
-            let count = pread(dataHandle.fileDescriptor, readBuffer, dest.length, off_t(dest.offset))
+            let count = dataReader.read(readBuffer, count: dest.length, at: Int64(dest.offset))
             if count == dest.length {
                 return UnsafeRawBufferPointer(start: readBuffer, count: dest.length)
             } else {
@@ -148,6 +147,13 @@ final class TRLotData {
         return nil
     }
     
+    fileprivate func forgetFrame(_ frame: Int) {
+        assert(queue.isCurrent())
+        if self.map.dest.removeValue(forKey: frame) != nil {
+            self.isDirty = true
+        }
+    }
+
     fileprivate var decodeScratchBuffer: UnsafeMutableRawPointer? {
         assert(queue.isCurrent())
         if self.decodeScratch == nil {
@@ -179,7 +185,7 @@ final class TRLotData {
             self.isDirty = false
             let data = try? PropertyListEncoder().encode(self.map)
             if let data = data {
-                _ = NSKeyedArchiver.archiveRootObject(data, toFile: self.mapPath)
+                MediaBoxContent.write(NSKeyedArchiver.archivedData(withRootObject: data), to: self.mapPath)
             }
         }
     }
@@ -202,45 +208,18 @@ final class TRLotData {
     }
     
     fileprivate func writeFrame(frame: Int, data:Data) -> WriteResult {
-        self.readHandle?.closeFile()
-        self.readHandle = nil
+        self.reader = nil
         assert(queue.isCurrent())
         if map.dest[frame] == nil {
-            let writeHandle: FileHandle?
-            if let handle = self.writeHandle {
-                writeHandle = handle
+            let dataWriter: MediaBoxAppendWriter?
+            if let writer = self.writer {
+                dataWriter = writer
             } else {
-                writeHandle = FileHandle(forWritingAtPath: self.dataPath)
-                self.writeHandle = writeHandle
+                dataWriter = MediaBoxAppendWriter.open(path: self.dataPath)
+                self.writer = dataWriter
             }
             
-            guard let dataHandle = writeHandle else {
-                return .failed
-            }
-            let fd = dataHandle.fileDescriptor
-            let length = lseek(fd, 0, SEEK_END)
-            if length < 0 {
-                return .failed
-            }
-            let written = data.withUnsafeBytes { buffer -> Int in
-                guard let baseAddress = buffer.baseAddress, buffer.count > 0 else {
-                    return 0
-                }
-                var offset = 0
-                while offset < buffer.count {
-                    let result = Darwin.write(fd, baseAddress.advanced(by: offset), buffer.count - offset)
-                    if result < 0 {
-                        if errno == EINTR {
-                            continue
-                        }
-                        return -1
-                    }
-                    offset += result
-                }
-                return offset
-            }
-            if written != data.count {
-                ftruncate(fd, length)
+            guard let dataWriter = dataWriter, let length = dataWriter.append(data) else {
                 return .failed
             }
             var frames = self.map.dest
@@ -256,33 +235,52 @@ final class TRLotData {
     static var directoryOverride: String?
     
     fileprivate static var directory: String {
-        let path = directoryOverride ?? (ApiEnvironment.containerURL!.path + "/trlottie-animations/")
+        let path = directoryOverride ?? defaultDirectory
         try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true, attributes: nil)
         return path
     }
+
+    fileprivate static var movedLegacyDirectory = false
+
+    fileprivate static let defaultDirectory: String = {
+        let container = ApiEnvironment.containerURL!.path
+        let path = container + "/lottie-animations"
+        let legacy = container + "/trlottie-animations"
+        let fileManager = FileManager.default
+        if fileManager.fileExists(atPath: legacy) {
+            if !fileManager.fileExists(atPath: path), (try? fileManager.moveItem(atPath: legacy, toPath: path)) != nil {
+                movedLegacyDirectory = true
+            } else {
+                DispatchQueue.global(qos: .utility).async {
+                    try? FileManager.default.removeItem(atPath: legacy)
+                }
+            }
+        }
+        return path + "/"
+    }()
     
     
     static func mapPath(_ animation: LottieAnimation, bufferSize: Int) -> String {
 
-        let path = TRLotData.directory + animation.cacheKey
+        let path = LottieData.directory + animation.cacheKey
         
         return path + "-v\(version)-lzfse-bs\(bufferSize)-lt\(animation.liveTime)-map"
     }
     
     static func dataPath(_ animation: LottieAnimation, bufferSize: Int) -> String {
-        let path = TRLotData.directory + animation.cacheKey
+        let path = LottieData.directory + animation.cacheKey
         
         return path + "-v\(version)-lzfse-bs\(bufferSize)-lt\(animation.liveTime)-data"
     }
     
     init(_ animation: LottieAnimation, bufferSize: Int, queue: Queue) {
         self.queue = queue
-        self.mapPath = TRLotData.mapPath(animation, bufferSize: bufferSize)
-        self.dataPath = TRLotData.dataPath(animation, bufferSize: bufferSize)
+        self.mapPath = LottieData.mapPath(animation, bufferSize: bufferSize)
+        self.dataPath = LottieData.dataPath(animation, bufferSize: bufferSize)
         self.key = animation.key
         
         
-        let deferr:(TRLotData)->Void = { data in
+        let deferr:(LottieData)->Void = { data in
             if !FileManager.default.fileExists(atPath: data.mapPath) {
                 FileManager.default.createFile(atPath: data.mapPath, contents: nil, attributes: nil)
             }
@@ -301,7 +299,7 @@ final class TRLotData {
             return
         }
         
-        guard let data = NSKeyedUnarchiver.unarchiveObject(withFile: self.mapPath) as? Data else {
+        guard let data = MediaBoxContent.read(path: self.mapPath).flatMap({ NSKeyedUnarchiver.unarchiveObject(with: $0) as? Data }) else {
             self.map = .init(dest: [:], fps: 0, startFrame: 0, endFrame: 0)
             self.bufferSize = bufferSize
             deferr(self)
@@ -341,14 +339,14 @@ final class TRLotData {
 private let lzfseQueue = Queue(name: "LZFSE BUFFER Queue", qos: DispatchQoS.default)
 
 
-enum TRLotCachedFrame {
+enum LottieCachedFrame {
     case decoded(Data)
     case sameAsPrevious
 }
 
-final class TRLotFileSupplyment {
+final class LottieFileSupplyment {
     fileprivate let bufferSize: Int
-    fileprivate let data:TRLotData
+    fileprivate let data:LottieData
     fileprivate let queue: Queue
     private var lastCompressed: UnsafeMutableRawPointer?
     private var lastCompressedCapacity: Int = 0
@@ -361,12 +359,12 @@ final class TRLotFileSupplyment {
     
     init(_ animation:LottieAnimation, bufferSize: Int, queue: Queue) {
         let key = animation.key
-        let data: TRLotData
+        let data: LottieData
         if let cached = sharedData.with({ $0[key]?.value }) {
             data = cached
         } else {
-            let created = TRLotData(animation, bufferSize: bufferSize, queue: queue)
-            var registered: TRLotData = created
+            let created = LottieData(animation, bufferSize: bufferSize, queue: queue)
+            var registered: LottieData = created
             _ = sharedData.modify { value in
                 var value = value
                 if let existing = value[key]?.value {
@@ -429,12 +427,12 @@ final class TRLotFileSupplyment {
     func addFrame(_ previous: Data?, _ current: (Data, Int32)) {
         queue.async {
             
-            if !self.data.hasAlreadyFrame(Int(current.1)) {
+            if !self.data.hasAlreadyFrame(Int(current.1)), current.0.count >= self.bufferSize {
                 current.0.withUnsafeBytes { pointer in
                     let address = pointer.baseAddress!.assumingMemoryBound(to: UInt8.self)
                     let ui64Address = pointer.baseAddress!.assumingMemoryBound(to: UInt64.self)
                     let dst: UnsafeMutablePointer<UInt8> = self.data.encodeDestinationBuffer
-                    var length:Int = self.bufferSize
+                    var stored: Data?
                     if let previous = previous, enableDifference {
                         let uint64Bs = self.bufferSize / 8
                         let dstDelta: UnsafeMutablePointer<UInt8> = malloc(self.bufferSize)!.assumingMemoryBound(to: UInt8.self)
@@ -456,16 +454,18 @@ final class TRLotFileSupplyment {
                                 return body
                             })
                             
-                            length = compression_encode_buffer(dst, self.bufferSize, ui8, self.bufferSize, nil, COMPRESSION_LZFSE)
+                            stored = LottieFrameCodec.encode(ui8, frameSize: self.bufferSize, into: dst, scratch: nil)
                             dstDelta.deallocate()
                         }
                         
                         
                     } else {
-                        let scratch = self.bufferSize <= TRLotData.transientScratchBufferSize ? nil : self.data.encodeScratchBuffer
-                        length = compression_encode_buffer(dst, self.bufferSize, address, self.bufferSize, scratch, COMPRESSION_LZFSE)
+                        let scratch = self.bufferSize <= LottieData.transientScratchBufferSize ? nil : self.data.encodeScratchBuffer
+                        stored = LottieFrameCodec.encode(address, frameSize: self.bufferSize, into: dst, scratch: scratch)
                     }
-                    let _ = self.data.writeFrame(frame: Int(current.1), data: Data(bytes: dst, count: length))
+                    if let stored = stored {
+                        let _ = self.data.writeFrame(frame: Int(current.1), data: stored)
+                    }
                 }
             }
         }
@@ -481,11 +481,11 @@ final class TRLotFileSupplyment {
         }
     }
     
-    func readFrame(previous: Data?, frame: Int, previousFrame: Int?) -> TRLotCachedFrame? {
+    func readFrame(previous: Data?, frame: Int, previousFrame: Int?) -> LottieCachedFrame? {
         if !self.data.finishedFlag.with({ $0 }) {
             return nil
         }
-        var rendered: TRLotCachedFrame? = nil
+        var rendered: LottieCachedFrame? = nil
         queue.sync {
             
             if self.data.isFinished {
@@ -505,11 +505,13 @@ final class TRLotFileSupplyment {
                         return
                     }
                     let address = malloc(bufferSize)!.assumingMemoryBound(to: UInt8.self)
+                    guard LottieFrameCodec.decode(compressed, frameSize: bufferSize, into: address, scratch: self.data.decodeScratchBuffer) else {
+                        free(address)
+                        self.lastCompressedFrame = nil
+                        self.data.forgetFrame(frame)
+                        return
+                    }
                     do {
-                        let unsafePointer = compressed.baseAddress!.assumingMemoryBound(to: UInt8.self)
-
-                        let _ = compression_decode_buffer(address, bufferSize, unsafePointer, compressed.count, self.data.decodeScratchBuffer, COMPRESSION_LZFSE)
-
                         if let previous = previous, enableDifference {
                             previous.withUnsafeBytes { pointer in
                                 let previousBytes = pointer.baseAddress!.assumingMemoryBound(to: UInt64.self)
@@ -555,11 +557,15 @@ private final class CacheRemovable {
     
     private func clean() {
         
-        let fileURLs = try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: TRLotData.directory), includingPropertiesForKeys: nil, options: .skipsHiddenFiles )
+        let fileURLs = try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: LottieData.directory), includingPropertiesForKeys: nil, options: .skipsHiddenFiles )
         if let fileURLs = fileURLs {
             for url in fileURLs {
                 let path = url.path
                 let name = path.nsstring.lastPathComponent
+                if !name.contains("-v\(version)-") {
+                    try? FileManager.default.removeItem(at: url)
+                    continue
+                }
                 if let index = name.range(of: "-lt", options: .backwards) {
                     let tail = String(name[index.upperBound...])
                     if let until = tail.range(of: "-") {
@@ -585,4 +591,8 @@ public func startLottieCacheCleaner() {
     cleaner.start()
 }
 
-
+@discardableResult
+public func prepareLottieFrameCacheDirectory() -> Bool {
+    try? FileManager.default.createDirectory(atPath: LottieData.defaultDirectory, withIntermediateDirectories: true, attributes: nil)
+    return LottieData.movedLegacyDirectory
+}

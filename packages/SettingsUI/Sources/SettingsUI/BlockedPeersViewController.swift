@@ -18,6 +18,7 @@ import InAppSettings
 import AvatarUI
 import ShortPeerRow
 import LocalAnimations
+import HiddenChats
 
 
 private struct BlockedPeersEditingState: Equatable {
@@ -175,13 +176,13 @@ private enum BlockedPeerEntry: Identifiable, Comparable {
     }
 }
 
-private func blockedPeersControllerEntries(state: BlockedPeersEditingState, blockedState: BlockedPeersContextState) -> [BlockedPeerEntry] {
+private func blockedPeersControllerEntries(state: BlockedPeersEditingState, blockedState: BlockedPeersContextState, hiddenChats: HiddenChatsVisibility) -> [BlockedPeerEntry] {
     
     var entries: [BlockedPeerEntry] = []
     
     var index: Int32 = 0
     var sectionId: Int32 = 0
-    let list = blockedState.peers.filter { $0.peer != nil }
+    let list = blockedState.peers.filter { $0.peer != nil && hiddenChats.allowsActivity(from: $0.peerId) }
     if !list.isEmpty {
         entries.append(.section(sectionId))
         sectionId += 1
@@ -256,10 +257,10 @@ open class BlockedPeersViewController<Context: AccountContextProtocol>: Editable
         let previousEntries:Atomic<[AppearanceWrapperEntry<BlockedPeerEntry>]> = Atomic(value: [])
         
         
-        let signal = combineLatest(statePromise.get(), context.blockedPeersContext.state, appearanceSignal)
+        let signal = combineLatest(statePromise.get(), context.blockedPeersContext.state, appearanceSignal, HiddenChatsContext.context(for: context.account).visibility)
             |> deliverOnMainQueue
-            |> map { state, blockedState, appearance -> TableUpdateTransition in
-                let entries = blockedPeersControllerEntries(state: state, blockedState: blockedState).map{AppearanceWrapperEntry(entry: $0, appearance: appearance)}
+            |> map { state, blockedState, appearance, hiddenChats -> TableUpdateTransition in
+                let entries = blockedPeersControllerEntries(state: state, blockedState: blockedState, hiddenChats: hiddenChats).map{AppearanceWrapperEntry(entry: $0, appearance: appearance)}
                 return prepareTransition(left: previousEntries.swap(entries), right: entries, initialSize: initialSize.modify{$0}, arguments: arguments)
             }
         

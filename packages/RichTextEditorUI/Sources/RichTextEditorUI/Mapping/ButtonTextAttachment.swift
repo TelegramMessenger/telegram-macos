@@ -45,7 +45,7 @@ final class ButtonTextAttachment: NSTextAttachment {
                                                      labelString: labelString, colors: colors)
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) not used") }
 
     private func box() -> CGRect {
         CGRect(x: 0, y: -descent, width: max(1.0, size.width), height: max(1.0, size.height))

@@ -8,6 +8,7 @@ import InputView
 import TelegramTheme
 import TelegramMedia
 import TelegramMediaResources
+import Localization
 
 
 public extension NSMutableAttributedString {
@@ -62,6 +63,9 @@ public extension NSAttributedString {
         let emoji: String = clown
         attr.append(string: emoji)
         attr.addAttribute(TextInputAttributes.embedded, value: InlineStickerItem(source: .attribute(.init(fileId: file.fileId.id, file: file, emoji: emoji, color: color)), playPolicy: playPolicy), range: NSMakeRange(0, emoji.length))
+        if let spoken = file.currencySpokenText {
+            attr.addAttribute(TGUIKitAccessibility.spokenTextAttribute, value: spoken, range: NSMakeRange(0, emoji.length))
+        }
         return attr
     }
 
@@ -87,5 +91,20 @@ public extension NSAttributedString {
             attr.addAttribute(NSAttributedString.Key.link, value: link, range: attr.range)
         }
         return attr
+    }
+}
+
+private extension TelegramMediaFile {
+    var currencySpokenText: String? {
+        guard let name = (resource as? LocalBundleResource)?.name else {
+            return nil
+        }
+        if name.hasPrefix("star_currency") {
+            return strings().voiceOverCommonStars
+        }
+        if name.hasPrefix("ton_logo") {
+            return TON
+        }
+        return nil
     }
 }

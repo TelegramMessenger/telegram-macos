@@ -84,7 +84,7 @@ public class ContextSearchMessageItem: GeneralRowItem {
         
         let titleText:NSMutableAttributedString = NSMutableAttributedString()
         let _ = titleText.append(string: title, color: nameColor, font: .medium(.text))
-        titleText.setSelected(color: theme.colors.underSelectedColor ,range: titleText.range)
+        titleText.setSelected(color: theme.colors.listSelectionText ,range: titleText.range)
         
         self.titleText = titleText
         let messageTitle = NSMutableAttributedString()
@@ -94,19 +94,20 @@ public class ContextSearchMessageItem: GeneralRowItem {
             text = serviceMessageText(message, account: context.account).0
         }
         _ = messageTitle.append(string: text, color: theme.colors.text, font: .normal(.text))
+        let messagePreview = messageTitle.previewPrefix(lines: 1)
         
         let string = text
         _ = findSubstringRanges(in: string.lowercased(), query: searchText.lowercased()).0
         
 
         
-        self.messageLayout = TextViewLayout(messageTitle.trimNewLinesToSpace, maximumNumberOfLines: 1, truncationType: .end, strokeLinks: true)
+        self.messageLayout = TextViewLayout(messagePreview.trimNewLinesToSpace, maximumNumberOfLines: 1, truncationType: .end, strokeLinks: true)
         
         
         
         
-        let selectedAttrText = messageTitle.mutableCopy() as! NSMutableAttributedString
-        selectedAttrText.addAttribute(.foregroundColor, value: NSColor.white, range: selectedAttrText.range)
+        let selectedAttrText = messagePreview.mutableCopy() as! NSMutableAttributedString
+        selectedAttrText.addAttribute(.foregroundColor, value: theme.colors.listSelectionGrayText, range: selectedAttrText.range)
         self.messageSelectedLayout = TextViewLayout(selectedAttrText, maximumNumberOfLines: 1, truncationType: .end, strokeLinks: true)
 
         
@@ -114,7 +115,7 @@ public class ContextSearchMessageItem: GeneralRowItem {
         var time:TimeInterval = TimeInterval(message.timestamp)
         time -= context.timeDifference
         let range = date.append(string: DateUtils.string(forMessageListDate: Int32(time)), color: theme.colors.grayText, font: .normal(.short))
-        date.setSelected(color: theme.colors.underSelectedColor, range: range)
+        date.setSelected(color: theme.colors.listSelectionGrayText, range: range)
         self.date = date.copy() as? NSAttributedString
 
         dateLayout = TextNode.layoutText(maybeNode: nil,  date, nil, 1, .end, NSMakeSize( .greatestFiniteMagnitude, 20), nil, false, .left)
@@ -122,13 +123,13 @@ public class ContextSearchMessageItem: GeneralRowItem {
 
         self.displayTextLayout = TextViewLayout(titleText, maximumNumberOfLines: 1, truncationType: .end, alwaysStaticItems: true)
         let selectedTitleText = titleText.mutableCopy() as! NSMutableAttributedString
-        selectedTitleText.addAttribute(.foregroundColor, value: theme.colors.underSelectedColor, range: selectedTitleText.range)
+        selectedTitleText.addAttribute(.foregroundColor, value: theme.colors.listSelectionText, range: selectedTitleText.range)
         self.displaySelectedTextLayout = TextViewLayout(selectedTitleText, maximumNumberOfLines: 1, truncationType: .end, alwaysStaticItems: true)
 
         let dateCopy = date.copy() as! NSAttributedString
         self.dateTextLayout = TextViewLayout(dateCopy, maximumNumberOfLines: 1, truncationType: .end, alwaysStaticItems: true)
         let selectedDate = date.mutableCopy() as! NSMutableAttributedString
-        selectedDate.addAttribute(.foregroundColor, value: theme.colors.underSelectedColor, range: selectedDate.range)
+        selectedDate.addAttribute(.foregroundColor, value: theme.colors.listSelectionGrayText, range: selectedDate.range)
         self.dateSelectedTextLayout = TextViewLayout(selectedDate, maximumNumberOfLines: 1, truncationType: .end, alwaysStaticItems: true)
 
         self.photo = .PeerAvatar(peer, TelegramUtilsHooks.shared.peerLetters(peer), peer.smallProfileImage, peer.namePeerColor, message, nil, ChatHistoryModelHooks.shared.peerIsForum(peer), nil)
@@ -226,11 +227,11 @@ public class ContextSearchMessageItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return displayTextLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(displayTextLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        let parts = [messageLayout.attributedString.string, dateTextLayout?.attributedString.string].compactMap { $0 }.filter { !$0.isEmpty }
+        let parts = [TGUIKitAccessibility.spokenText(messageLayout.attributedString), dateTextLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
@@ -325,7 +326,7 @@ private class ContextSearchMessageView : GeneralRowView {
         messageText.setFrameOrigin(item.leftInset, frame.height - messageText.frame.height - item.margin - 1)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

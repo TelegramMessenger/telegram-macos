@@ -140,7 +140,7 @@ private struct ComposeKey: Hashable {
     let toLang: String
     let styleId: String
     let emojify: Bool
-    let toneId: String
+    let tone: TelegramComposeAIMessageMode.CloudStyle.Reference?
     var prompt: String = ""
 }
 
@@ -157,6 +157,7 @@ private struct State : Equatable {
     var to: String
     var tone: TranslationTone = .neutral
     var toneId: String = "neutral"
+    var restoredTranslationTone: TelegramComposeAIMessageMode.CloudStyle.Reference?
     var styleId: String = "formal"
     var tones: [TranslationStyleItem] = []
     var styles: [TranslationStyleItem] = []
@@ -178,13 +179,17 @@ private struct State : Equatable {
     var alwaysUse: Bool?
     var restoredStyle: TelegramComposeAIMessageMode.CloudStyle.Reference?
 
+    var translationStyle: TelegramComposeAIMessageMode.CloudStyle.Reference? {
+        return restoredTranslationTone ?? (toneId == "neutral" ? nil : .standard(toneId))
+    }
+
     var alwaysUseSettings: ChatAIEditorSettings? {
         switch mode {
         case .translate:
             guard !to.isEmpty else { return nil }
-            return ChatAIEditorSettings(kind: .translate, language: to, emojify: emojify, style: toneId == "neutral" ? nil : .standard(toneId))
+            return ChatAIEditorSettings(kind: .translate, language: to, emojify: emojify, style: translationStyle)
         case .style:
-            guard styleId != "prompt", let selectedStyle else { return nil }
+            guard styleId != "prompt", selectedStyle != nil || emojify else { return nil }
             return ChatAIEditorSettings(kind: .style, emojify: emojify, style: selectedStyle)
         case .fix:
             return ChatAIEditorSettings(kind: .fix)
@@ -198,14 +203,14 @@ private struct State : Equatable {
 
     var selectedStyle: TelegramComposeAIMessageMode.CloudStyle.Reference? {
         guard !styleId.isEmpty else { return nil }
-        if let style = styles.first(where: { $0.id == styleId })?.reference {
-            return style
+        if let restoredStyle {
+            return restoredStyle
         }
-        return restoredStyle ?? .standard(styleId)
+        return styles.first(where: { $0.id == styleId })?.reference ?? .standard(styleId)
     }
 
     var cacheKey: ComposeKey {
-        return ComposeKey(mode: mode, toLang: to, styleId: styleId, emojify: emojify, toneId: toneId, prompt: styleId == "prompt" ? customPrompt : "")
+        return ComposeKey(mode: mode, toLang: to, styleId: styleId, emojify: emojify, tone: translationStyle, prompt: styleId == "prompt" ? customPrompt : "")
     }
 
     func translatedAttr(context: any AccountContextProtocol) -> NSAttributedString? {
@@ -269,7 +274,7 @@ private final class TranslateTabItemView : Control {
     let title: String
     let icon: NSImage
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -320,7 +325,7 @@ private final class TranslateTabRowView : GeneralRowView {
         addSubview(container)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -466,7 +471,7 @@ private final class StyleEmojiItemView : Control {
         set(handler: { _ in select() }, for: .SingleClick)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -561,7 +566,7 @@ private final class StyleCreateItemView : Control {
         updateTheme()
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -612,7 +617,7 @@ private final class StyleEmojiRowView : GeneralContainableRowView {
         documentView.addSubview(pill)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -868,7 +873,15 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         }
 
         let tones = state.tones
-        let toneName = tones.first(where: { $0.id == state.toneId })?.title ?? tones.first?.title ?? "Neutral"
+        let toneName: String
+        switch state.translationStyle {
+        case let .custom(id, _):
+            toneName = state.styles.first(where: { $0.id == "custom_\(id)" })?.title ?? strings().translateModalControllerSavedStyle
+        case let .slug(slug):
+            toneName = state.styles.first(where: { $0.slug == slug })?.title ?? strings().translateModalControllerSavedStyle
+        case .standard, nil:
+            toneName = tones.first(where: { $0.id == state.toneId })?.title ?? tones.first?.title ?? "Neutral"
+        }
 
         var activeStyles: [TranslationStyleItem] = !state.styles.isEmpty ? state.styles : translationStyles(from: arguments.context)
         if arguments.isRich {
@@ -900,7 +913,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
                 toneMenu: nil
             )
         } else if isTranslateMode {
-            let isDefaultTone = state.toneId == "neutral"
+            let isDefaultTone = state.translationStyle == nil
             let languageWithTone: String
             if !isDefaultTone {
                 languageWithTone = "\(toName) (\(toneName))"
@@ -921,7 +934,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
                     for tone in tones where tone.id != "neutral" {
                         toneSubmenu.addItem(ContextMenuItem(tone.title, handler: {
                             arguments.updateTone(tone.id)
-                        }, state: state.toneId == tone.id ? .on : nil))
+                        }, state: state.toneId == tone.id && (tone.id != "neutral" || isDefaultTone) ? .on : nil))
                     }
                     toneItem.submenu = toneSubmenu
                     items.append(toneItem)
@@ -951,17 +964,9 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             )
         }
         if arguments.isInputMode && state.mode != .fix && !state.limitExceeded {
-            let emojifyDisabled = isStyleMode && state.styleId.isEmpty
             translatedHeader.emojifyLabel = strings().translateEmojify
-            translatedHeader.emojifyEnabled = emojifyDisabled ? false : state.emojify
-            translatedHeader.emojifyDisabled = emojifyDisabled
-            translatedHeader.toggleEmojify = {
-                if emojifyDisabled {
-                    arguments.showStyleTooltip()
-                } else {
-                    arguments.toggleEmojify()
-                }
-            }
+            translatedHeader.emojifyEnabled = state.emojify
+            translatedHeader.toggleEmojify = arguments.toggleEmojify
         }
 
         entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: .init("translated"), equatable: .init(state), comparable: nil, item: { initialSize, stableId in
@@ -1120,14 +1125,25 @@ public func TranslateModalController(context: any AccountContextProtocol, from: 
         defer { presentation.end() }
         let previous = stateValue.with { $0 }
         let next = stateValue.modify(f)
+        statePromise.set(next)
         if let alwaysUsePeerId, let wasEnabled = previous.alwaysUse, let enabled = next.alwaysUse {
-            if enabled, let settings = next.alwaysUseSettings, !wasEnabled || previous.alwaysUseSettings != settings {
-                ChatAIEditorSettings.save(settings, postbox: context.account.postbox, peerId: alwaysUsePeerId)
-            } else if wasEnabled, !enabled {
-                ChatAIEditorSettings.save(nil, postbox: context.account.postbox, peerId: alwaysUsePeerId)
+            let settings = enabled ? next.alwaysUseSettings : nil
+            if (enabled && settings != nil && (!wasEnabled || previous.alwaysUseSettings != settings)) || (wasEnabled && !enabled) {
+                let request = context.engine.messages.setAiComposeChatStyle(peerId: alwaysUsePeerId, style: settings?.cloudStyle)
+                _ = (request |> deliverOnMainQueue).startStandalone(error: { _ in
+                    let current = stateValue.with { $0 }
+                    guard current.alwaysUse == enabled, !enabled || current.alwaysUseSettings == settings else { return }
+                    statePromise.set(stateValue.modify { current in
+                        var current = current
+                        current.alwaysUse = wasEnabled
+                        return current
+                    })
+                    alert(for: context.window, info: strings().unknownError)
+                }, completed: {
+                    ChatAIEditorSettings.save(nil, postbox: context.account.postbox, peerId: alwaysUsePeerId)
+                })
             }
         }
-        statePromise.set(next)
     }
 
     if let messageId {
@@ -1192,6 +1208,9 @@ public func TranslateModalController(context: any AccountContextProtocol, from: 
         updateState { current in
             var current = current
             current.styles = reordered
+            if case let .slug(slug) = current.restoredStyle, let item = reordered.first(where: { $0.slug == slug }) {
+                current.styleId = item.id
+            }
             return current
         }
         if !authorIds.isEmpty {
@@ -1309,14 +1328,10 @@ public func TranslateModalController(context: any AccountContextProtocol, from: 
                 if state.styleId == "prompt" {
                     customPrompt = state.customPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
                 } else if !state.styleId.isEmpty {
-                    if let selected = state.styles.first(where: { $0.id == state.styleId })?.reference {
-                        changeStyle = selected
-                    } else {
-                        changeStyle = .standard(state.styleId)
-                    }
+                    changeStyle = state.selectedStyle
                 }
-            } else if state.mode == .translate && state.toneId != "neutral" {
-                changeStyle = .standard(state.toneId)
+            } else if state.mode == .translate {
+                changeStyle = state.translationStyle
             }
             let emojify = state.mode == .fix ? false : state.emojify
 
@@ -1358,8 +1373,8 @@ public func TranslateModalController(context: any AccountContextProtocol, from: 
             let changeStyle: TelegramComposeAIMessageMode.CloudStyle.Reference?
             if state.mode == .style {
                 changeStyle = state.selectedStyle
-            } else if state.mode == .translate && state.toneId != "neutral" {
-                changeStyle = .standard(state.toneId)
+            } else if state.mode == .translate {
+                changeStyle = state.translationStyle
             } else {
                 changeStyle = nil
             }
@@ -1480,6 +1495,7 @@ public func TranslateModalController(context: any AccountContextProtocol, from: 
         updateState { current in
             var current = current
             current.toneId = tone
+            current.restoredTranslationTone = nil
             current.tone = TranslationTone(rawValue: tone) ?? .neutral
             return current
         }
@@ -1633,7 +1649,7 @@ public func TranslateModalController(context: any AccountContextProtocol, from: 
                 return current
             }
         }
-        actionsDisposable.add((ChatAIEditorSettings.observe(postbox: context.account.postbox, peerId: alwaysUsePeerId)
+        actionsDisposable.add((ChatAIEditorSettings.observe(engine: context.engine, peerId: alwaysUsePeerId)
             |> take(1)
             |> deliverOnMainQueue).start(next: { saved in
                 updateState { current in
@@ -1645,6 +1661,7 @@ public func TranslateModalController(context: any AccountContextProtocol, from: 
                         case .translate:
                             current.mode = .translate
                             current.to = saved.language ?? current.to
+                            current.restoredTranslationTone = saved.style
                             if case let .standard(tone) = saved.style {
                                 current.toneId = tone
                                 current.tone = TranslationTone(rawValue: tone) ?? .neutral
@@ -1657,6 +1674,8 @@ public func TranslateModalController(context: any AccountContextProtocol, from: 
                                 current.styleId = style
                             case let .custom(id, _):
                                 current.styleId = "custom_\(id)"
+                            case let .slug(slug):
+                                current.styleId = current.styles.first(where: { $0.slug == slug })?.id ?? "slug_\(slug)"
                             case nil:
                                 break
                             }
@@ -1796,7 +1815,7 @@ public func TranslateModalController(context: any AccountContextProtocol, from: 
             let presentation = getAnalyticsContext().beginPresentation()
             defer { presentation.end() }
             TranslateUIHooks.shared.showAboutCocoonModalObserved(context, analyticsContext: getAnalyticsContext())
-        })
+        }, accessibilityLabel: strings().voiceOverCommonInfo)
     }
     
     var limitTooltipShown = false

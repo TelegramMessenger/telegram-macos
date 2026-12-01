@@ -300,7 +300,7 @@ public class ChatActivitiesView : View {
         fatalError("init(frame:) has not been implemented")
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -310,6 +310,9 @@ public class ChatActivitiesView : View {
 
 public class ChatActivitiesModel: Node {
 
+    private let fitsAvailableWidth: Bool
+    public private(set) var preferredWidth: CGFloat = 0
+    public private(set) var fullActivityText: String?
     public private(set) var isActive:Bool = false
     private let activityView:ChatActivitiesView
     private let disposable:MetaDisposable = MetaDisposable()
@@ -337,9 +340,9 @@ public class ChatActivitiesModel: Node {
             
 
             if !activities.1.isEmpty {
-                let layout:TextViewLayout
                 var animation:ChatActivityAnimation = .text
                 let text = NSMutableAttributedString()
+                var compactMultiTitle: String?
                 var sameActivity:Bool = true
                 let isFew:Bool = activities.1.count > 1
                 for (_, activity) in activities.1 {
@@ -354,45 +357,47 @@ public class ChatActivitiesModel: Node {
                 }
                 
                 if isFew {
-                    let firstTitle: String = activities.1[0].0.displayTitle
+                    let first = activities.1[0].0
+                    let others = activities.1.count - 1
+                    let format: ((String, Int) -> String)?
                     if sameActivity {
-                        let activity = activities.1[0].1
-                        switch activity {
-                            case .recordingVoice:
-                                animation = .recording
-                            _ = text.append(string:
-                                                strings().peerActivityChatMultiRecordingAudio1(firstTitle, activities.1.count - 1), color: theme.textColor, font: .normal(.text))
+                        switch activities.1[0].1 {
+                        case .recordingVoice:
+                            animation = .recording
+                            format = strings().peerActivityChatMultiRecordingAudio1
                         case .uploadingFile:
-                             animation = .uploading
-                            _ = text.append(string: strings().peerActivityChatMultiSendingFile1(firstTitle, activities.1.count - 1), color: theme.textColor, font: .normal(.text))
+                            animation = .uploading
+                            format = strings().peerActivityChatMultiSendingFile1
                         case .uploadingPhoto:
                             animation = .uploading
-                            _ = text.append(string: strings().peerActivityChatMultiSendingPhoto1(firstTitle, activities.1.count - 1), color: theme.textColor, font: .normal(.text))
+                            format = strings().peerActivityChatMultiSendingPhoto1
                         case .uploadingVideo:
                             animation = .uploading
-                            _ = text.append(string: strings().peerActivityChatMultiSendingVideo1(firstTitle, activities.1.count - 1), color: theme.textColor, font: .normal(.text))
+                            format = strings().peerActivityChatMultiSendingVideo1
                         case .recordingInstantVideo:
                             animation = .recording
-                            _ = text.append(string: strings().peerActivityChatMultiRecordingVideo1(firstTitle, activities.1.count - 1), color: theme.textColor, font: .normal(.text))
+                            format = strings().peerActivityChatMultiRecordingVideo1
                         case .choosingSticker:
                             animation = .choosingSticker
-                            _ = text.append(string: strings().peerActivityChatMultiChoosingSticker1(firstTitle, activities.1.count - 1), color: theme.textColor, font: .normal(.text))
+                            format = strings().peerActivityChatMultiChoosingSticker1
                         case .playingGame:
-                            animation = .text
-                            _ = text.append(string: strings().peerActivityChatMultiPlayingGame1(firstTitle, activities.1.count - 1), color: theme.textColor, font: .normal(.text))
+                            format = strings().peerActivityChatMultiPlayingGame1
                         default:
-                            animation = .text
-                            _ = text.append(string: strings().peerActivityChatMultiTypingText1(firstTitle, activities.1.count - 1), color: theme.textColor, font: .normal(.text))
+                            format = strings().peerActivityChatMultiTypingText1
                         }
                     } else {
-                        animation = .text
-                        if activities.1.count > 2 {
-                            _ = text.append(string: strings().peerActivityChatMultiTypingText1(firstTitle, activities.1.count - 1), color: theme.textColor, font: .normal(.text))
-                        } else {
-                            let names = activities.1.map({$0.0.compactDisplayTitle}).joined(separator: ", ")
-                            _ = text.append(string: names, color: theme.textColor, font: .normal(.text))
-                        }
+                        format = activities.1.count > 2 ? strings().peerActivityChatMultiTypingText1 : nil
                     }
+                    let displayTitle: String
+                    if let format {
+                        displayTitle = format(first.displayTitle, others)
+                        if self.fitsAvailableWidth && first.compactDisplayTitle != first.displayTitle {
+                            compactMultiTitle = format(first.compactDisplayTitle, others)
+                        }
+                    } else {
+                        displayTitle = activities.1.map { $0.0.compactDisplayTitle }.joined(separator: ", ")
+                    }
+                    _ = text.append(string: displayTitle, color: theme.textColor, font: .normal(.text))
                 } else {
                     let activity = activities.1[0].1
                     let peer = activities.1[0].0
@@ -468,10 +473,34 @@ public class ChatActivitiesModel: Node {
                     }
                 }
                 
-                layout = self.activityTextLayout(text, width: width - 30, color: theme.textColor)
-                subscriber.putNext((animation, layout))
+                if self.fitsAvailableWidth {
+                    let indicatorWidth = ChatActivityIndicatorLayer.size(for: animation).width
+                    let naturalWidth = ceil(text.size().width) + 1
+                    self.preferredWidth = naturalWidth + indicatorWidth
+                    self.fullActivityText = text.string
+                    let textWidth = width - indicatorWidth
+                    var layout: TextViewLayout?
+                    if textWidth >= 1 {
+                        if textWidth >= naturalWidth {
+                            layout = self.activityTextLayout(text, width: textWidth, color: theme.textColor)
+                        } else {
+                            let fallback = self.compactActivityText(
+                                compactMultiTitle, activity: !isFew || sameActivity ? activities.1[0].1 : .typingText,
+                                isGroup: isFew, width: textWidth, color: theme.textColor
+                            )
+                            if fallback.size().width < textWidth {
+                                layout = self.activityTextLayout(fallback, width: textWidth, color: theme.textColor)
+                            }
+                        }
+                    }
+                    subscriber.putNext((layout == nil ? .none : animation, layout))
+                } else {
+                    subscriber.putNext((animation, self.activityTextLayout(text, width: width - 30, color: theme.textColor)))
+                }
                 subscriber.putCompletion()
             } else {
+                self.preferredWidth = 0
+                self.fullActivityText = nil
                 self.cachedTextLayout = nil
                 self.cachedTextColor = nil
                 self.cachedSelectionColor = nil
@@ -481,6 +510,29 @@ public class ChatActivitiesModel: Node {
             
             return EmptyDisposable
         } |> deliverOnMainQueue
+    }
+
+    private func compactActivityText(_ multiTitle: String?, activity: PeerInputActivity, isGroup: Bool,
+                                     width: CGFloat, color: NSColor) -> NSAttributedString {
+        if let multiTitle {
+            let text = NSAttributedString.initialize(string: multiTitle, color: color, font: .normal(.text))
+            if text.size().width < width {
+                return text
+            }
+        }
+        let activityText: String
+        switch activity {
+        case .recordingVoice: activityText = strings().peerActivityUserRecordingAudio
+        case .uploadingFile: activityText = strings().peerActivityUserSendingFile
+        case .uploadingVideo: activityText = strings().peerActivityUserSendingVideo
+        case .uploadingPhoto: activityText = strings().peerActivityUserSendingPhoto
+        case .recordingInstantVideo: activityText = strings().peerActivityUserRecordingVideo
+        case .choosingSticker: activityText = strings().peerActivityUserChoosingSticker
+        case let .seeingEmojiInteraction(emoticon) where !isGroup: activityText = strings().peerActivityUserEnjoyingAnimations(emoticon)
+        case .playingGame: activityText = strings().peerActivityUserPlayingGame
+        default: activityText = strings().peerActivityUserTypingText
+        }
+        return .initialize(string: activityText, color: color, font: .normal(.text))
     }
 
     private func activityTextLayout(_ text: NSAttributedString, width: CGFloat, color: NSColor) -> TextViewLayout {
@@ -510,13 +562,16 @@ public class ChatActivitiesModel: Node {
     
     public func clean() {
         disposable.set(nil)
+        preferredWidth = 0
+        fullActivityText = nil
         cachedTextLayout = nil
         cachedTextColor = nil
         cachedSelectionColor = nil
         activityView.stopAnimation()
     }
     
-    public init() {
+    public init(fitsAvailableWidth: Bool = false) {
+        self.fitsAvailableWidth = fitsAvailableWidth
         self.activityView = ChatActivitiesView()
         super.init(activityView)
     }

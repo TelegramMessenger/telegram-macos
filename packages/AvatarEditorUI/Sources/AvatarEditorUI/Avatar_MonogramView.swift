@@ -50,7 +50,7 @@ final class Avatar_MonogramView : View {
         return tableView.item(at: 1).view
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

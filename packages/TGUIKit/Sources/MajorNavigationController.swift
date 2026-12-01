@@ -7,7 +7,7 @@ open class MajorNavigationController: NavigationViewController {
 
     public var alwaysAnimate: Bool = false
     private var majorClass:AnyClass
-    private var defaultEmpty:ViewController
+    public var defaultEmpty:ViewController
     private var listeners:[WeakReference<ViewController>] = []
 
     deinit {
@@ -72,7 +72,8 @@ open class MajorNavigationController: NavigationViewController {
 
                         let isMajorController = controller.className == NSStringFromClass(strongSelf.majorClass)
                         let shouldClearStack = clearStack || isMajorController
-                        let removeAnimateFlag = strongSelf.stackCount == 2 && shouldClearStack && !strongSelf.alwaysAnimate
+                        let removeAnimateFlag = shouldClearStack && !strongSelf.alwaysAnimate
+                            && (strongSelf.stackCount == 2 || strongSelf.controller.prefersImmediateStackReplacement)
 
                         if let index = strongSelf.stack.firstIndex(of: controller) {
                             strongSelf.stack.remove(at: index)

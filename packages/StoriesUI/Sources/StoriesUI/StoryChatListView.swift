@@ -26,6 +26,7 @@ private struct StoryChatListEntry : Equatable, Comparable, Identifiable {
     public let item: EngineStorySubscriptions.Item
     public let name: Name
     public let index: Int
+    public var showsAddBadge = false
     public let appearance: TelegramPresentationTheme
     
     public static func <(lhs: StoryChatListEntry, rhs: StoryChatListEntry) -> Bool {
@@ -33,7 +34,7 @@ private struct StoryChatListEntry : Equatable, Comparable, Identifiable {
     }
     
     public static func ==(lhs: StoryChatListEntry, rhs: StoryChatListEntry) -> Bool {
-        if lhs.item != rhs.item {
+        if lhs.item != rhs.item || lhs.item.hasPending != rhs.item.hasPending || lhs.showsAddBadge != rhs.showsAddBadge {
             return false
         }
         if lhs.name != rhs.name {
@@ -48,6 +49,10 @@ private struct StoryChatListEntry : Equatable, Comparable, Identifiable {
     public var id: PeerId {
         return item.peer.id
     }
+    var opensComposer: Bool {
+        return showsAddBadge && item.storyCount == 0 && !item.hasPending
+    }
+
     public var hasUnseen: Bool {
         return self.item.hasUnseen
     }
@@ -145,13 +150,15 @@ public final class StoryListChatListRowItem : TableRowItem {
     public let context: any AccountContextProtocol
     public let state: EngineStorySubscriptions
     public let isArchive: Bool
+    public let showsAddStory: Bool
     public let open: (StoryInitialIndex?, Bool, Bool)->Void
     public let getInterfaceState: ()->InterfaceState
     public let reveal: ()->Void
-    public init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, isArchive: Bool, state: EngineStorySubscriptions, open:@escaping(StoryInitialIndex?, Bool, Bool)->Void, getInterfaceState: @escaping()->InterfaceState = { return .revealed }, reveal: @escaping()->Void) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, isArchive: Bool, state: EngineStorySubscriptions, showsAddStory: Bool = false, open:@escaping(StoryInitialIndex?, Bool, Bool)->Void, getInterfaceState: @escaping()->InterfaceState = { return .revealed }, reveal: @escaping()->Void) {
         self._stableId = stableId
         self.context = context
         self.isArchive = isArchive
+        self.showsAddStory = showsAddStory && !isArchive
         self.state = state
         self.open = open
         self.reveal = reveal
@@ -160,13 +167,22 @@ public final class StoryListChatListRowItem : TableRowItem {
     }
     
     
-    public var itemsCount: Int {
-        var count: Int = 0
-        if !self.isArchive, let accountItem = self.state.accountItem, accountItem.storyCount > 0 {
-            count += 1
+    fileprivate var displayedAccountItem: EngineStorySubscriptions.Item? {
+        guard !isArchive, let accountItem = state.accountItem, accountItem.storyCount > 0 || showsAddStory else {
+            return nil
         }
-        count += self.state.items.count
-        return count
+        return accountItem
+    }
+
+    public var itemsCount: Int {
+        return state.items.count + (displayedAccountItem == nil ? 0 : 1)
+    }
+
+    public var compactItemsCount: Int {
+        if showsAddStory, let accountItem = displayedAccountItem, accountItem.storyCount == 0, !accountItem.hasPending, !state.items.isEmpty {
+            return state.items.count
+        }
+        return itemsCount
     }
     
     public static var smallSize: NSSize {
@@ -228,11 +244,33 @@ private final class StoryListContainer : Control {
     private var boundsObserver: NSObjectProtocol? = nil
 
     private var item: StoryListChatListRowItem?
+    private let storyUploadDisposable = MetaDisposable()
+    private weak var storyUploadAccount: Account?
+    private var storyUploadProgress: Float?
+
+    override func isAccessibilityElement() -> Bool {
+        return false
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled, let children = super.accessibilityChildren() else {
+            return super.accessibilityChildren()
+        }
+        let frameOf: (Any) -> NSRect = { ($0 as? NSAccessibilityProtocol)?.accessibilityFrame() ?? .zero }
+        return children.enumerated().sorted { lhs, rhs in
+            let left = frameOf(lhs.element).minX
+            let right = frameOf(rhs.element).minX
+            return left == right ? lhs.offset < rhs.offset : left < right
+        }.map(\.element)
+    }
 
     var forwardVerticalScroll: ((NSEvent) -> Void)?
     private var router = StoryStripScrollRouter()
     private var expandedOffset: CGFloat = 0
     private var applyingOffset = false
+    private var composePullLayer: StoryComposePullLayer?
+    private var composePullDistance: CGFloat = 0
+    private var composePullAnimation: DisplayLinkAnimator?
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -274,7 +312,7 @@ private final class StoryListContainer : Control {
         })
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -284,7 +322,11 @@ private final class StoryListContainer : Control {
         guard let forward = self.forwardVerticalScroll else {
             return false
         }
-        switch self.router.route(phase: event.phase, momentumPhase: event.momentumPhase, dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas, expanded: self.progress >= 1, time: event.timestamp) {
+        let canPullToCompose = item?.showsAddStory == true && item?.displayedAccountItem != nil && scrollView.documentOffset.x <= 0.5
+        if event.phase == .mayBegin || event.phase == .began, composePullLayer != nil {
+            updateComposePull(distance: 0)
+        }
+        switch self.router.route(phase: event.phase, momentumPhase: event.momentumPhase, dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas, expanded: self.progress >= 1, time: event.timestamp, composeAtLeadingEdge: canPullToCompose) {
         case .forward:
             forward(event)
             return true
@@ -292,6 +334,16 @@ private final class StoryListContainer : Control {
             return true
         case .native:
             return false
+        case let .composePull(distance, open):
+            if open, let item, item.showsAddStory, let accountItem = item.displayedAccountItem {
+                settleStoriesForComposer(accountPeerId: accountItem.peer.id)
+                let context = item.context
+                showStoryCreator(context: context, window: context.window, source: findItemView(accountItem.peer.id)?.avatarTransitionView)
+            } else {
+                let shouldReturn = open || event.phase == .ended || event.phase == .cancelled
+                updateComposePull(distance: distance, animated: shouldReturn)
+            }
+            return true
         case let .scrollHorizontally(delta):
             let limit = self.documentView.frame.width - self.scrollView.frame.width
             if let x = StoryStripScrollRouter.wheelOffset(current: self.scrollView.documentOffset.x, delta: delta, limit: limit) {
@@ -303,6 +355,84 @@ private final class StoryListContainer : Control {
         }
     }
     
+    private func settleStoriesForComposer(accountPeerId: PeerId) {
+        let documentLayer = documentView.layer
+        let offset = (documentLayer?.presentation() ?? documentLayer)?.sublayerTransform.m41 ?? 0
+
+        CATransaction.begin()
+        defer { CATransaction.commit() }
+        updateComposePull(distance: 0)
+        guard offset > 0, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            return
+        }
+
+        let animation = CABasicAnimation(keyPath: "position.x")
+        animation.fromValue = offset
+        animation.toValue = 0
+        animation.isAdditive = true
+        animation.duration = 0.42
+        animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.46, 0.35, 1)
+
+        for (view, component) in zip(views, components) where view.item?.entry.id != accountPeerId {
+            view.layer?.add(animation, forKey: "storyComposerReturn")
+            component.layer?.add(animation, forKey: "storyComposerReturn")
+        }
+    }
+
+    private func updateComposePull(distance: CGFloat, animated: Bool = false) {
+        if animated, composePullAnimation != nil {
+            return
+        }
+        composePullAnimation = nil
+        if animated, composePullDistance > 0 {
+            composePullAnimation = DisplayLinkAnimator(duration: 0.2, from: composePullDistance, to: distance, timingFunction: CAMediaTimingFunction(name: .easeInEaseOut), update: { [weak self] value in
+                self?.renderComposePull(distance: value)
+            }, completion: { [weak self] in
+                self?.composePullAnimation = nil
+            })
+        } else {
+            renderComposePull(distance: distance)
+        }
+    }
+
+    private func renderComposePull(distance: CGFloat) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+
+        guard distance > 0, let item, item.showsAddStory, let accountItem = item.displayedAccountItem,
+              let avatar = findItemView(accountItem.peer.id), let entry = avatar.item?.entry,
+              let documentLayer = documentView.layer else {
+            composePullDistance = 0
+            documentView.layer?.sublayerTransform = CATransform3DIdentity
+            composePullLayer?.removeFromSuperlayer()
+            composePullLayer = nil
+            return
+        }
+
+        let avatarRect = documentView.convert(avatar.imageView.bounds, from: avatar.imageView)
+        let avatarScale = avatarRect.width / StoryComposePullLayer.avatarDiameter
+        guard avatarScale > 0 else { return }
+
+        let pullLayer: StoryComposePullLayer
+        if let current = composePullLayer {
+            pullLayer = current
+        } else {
+            let seenColor = theme.colors.isDark ? theme.colors.grayText : NSColor(rgb: 0xD8D8E1)
+            let storyColors: (NSColor, NSColor)? = entry.opensComposer ? nil : (seenColor, seenColor)
+            pullLayer = StoryComposePullLayer(avatarScale: avatarScale, backingScale: backingScaleFactor,
+                                              accent: theme.colors.accent, foreground: theme.colors.underSelectedColor,
+                                              text: theme.colors.text, title: strings().storyChatListViewAddStory, storyColors: storyColors)
+            documentLayer.addSublayer(pullLayer)
+            composePullLayer = pullLayer
+        }
+
+        composePullDistance = distance
+        documentLayer.sublayerTransform = CATransform3DMakeTranslation(distance * avatarScale, 0, 0)
+        pullLayer.update(distance: distance, avatarCenter: CGPoint(x: avatarRect.midX, y: avatarRect.midY),
+                         captionCenterY: avatar.frame.minY + avatar.textView.frame.midY, avatarScale: avatarScale)
+    }
+
     private var previousVisibleRange: NSRange? = nil
     private func updateScroll() {
         let previous = self.scrollOffset
@@ -331,6 +461,7 @@ private final class StoryListContainer : Control {
     }
     
     deinit {
+        storyUploadDisposable.dispose()
         if let boundsObserver {
             NotificationCenter.default.removeObserver(boundsObserver)
         }
@@ -402,8 +533,12 @@ private final class StoryListContainer : Control {
 
         self.progress = progress
         self.item = item
+        if composePullLayer != nil, progress < 1 || !item.showsAddStory || item.displayedAccountItem == nil {
+            updateComposePull(distance: 0)
+        }
         
         if !transition.isEmpty {
+            lastAppliedLayout = nil
             var toRemove_v:[AnyHashable : ItemView] = [:]
             var toRemove_c:[AnyHashable : ComponentView] = [:]
 
@@ -521,8 +656,30 @@ private final class StoryListContainer : Control {
             view.layer?.zPosition = CGFloat(i)
         }
         self.userInteractionEnabled = progress != 1.0
+        observeStoryUpload(for: item)
     }
-    
+
+    private func observeStoryUpload(for item: StoryListChatListRowItem) {
+        let account = item.isArchive ? nil : item.context.account
+        let peerId = item.context.peerId
+        if storyUploadAccount !== account {
+            storyUploadAccount = account
+            storyUploadProgress = nil
+            storyUploadDisposable.set(nil)
+            if let account {
+                storyUploadDisposable.set((item.context.engine.messages.allStoriesUploadProgress()
+                |> map { $0[peerId] }
+                |> distinctUntilChanged
+                |> deliverOnMainQueue).start(next: { [weak self, weak account] progress in
+                    guard let self, let account, self.storyUploadAccount === account else { return }
+                    self.storyUploadProgress = progress
+                    self.findItemView(peerId)?.setUploadProgress(progress, animated: true)
+                }))
+            }
+        }
+        findItemView(peerId)?.setUploadProgress(storyUploadProgress, animated: false)
+    }
+
     #if DEBUG
     var debugHorizontalOffset: CGFloat {
         return self.scrollView.contentView.layer?.presentation()?.bounds.origin.x ?? self.scrollView.documentOffset.x
@@ -559,6 +716,9 @@ private final class StoryListContainer : Control {
 
     public var focusRange: NSRange {
         let count = self.item?.itemsCount ?? views.count
+        if let item, item.compactItemsCount < count {
+            return NSMakeRange(1, min(3, item.compactItemsCount))
+        }
         if let itemView = views.first, itemView.item?.peerId == item?.context.peerId {
             if count > 3 {
                 return NSMakeRange(1, 3)
@@ -626,6 +786,11 @@ private final class StoryListContainer : Control {
     }
     
     private func open(_ item: StoryListEntryRowItem) {
+        if item.entry.opensComposer, findItemView(item.peerId)?.uploadProgress == nil {
+            let context = item.context
+            showStoryCreator(context: context, window: context.window, source: findItemView(item.peerId)?.avatarTransitionView)
+            return
+        }
         let peerId = item.entry.id
         item.open(.init(peerId: peerId, id: nil, messageId: nil, takeControl: { [weak self] peerId, _, _ in
             return self?.scrollAndFindItem(peerId, animated: false)
@@ -656,7 +821,7 @@ private final class StoryListContainer : Control {
                     self.scroll(index: index, animated: animated, toVisible: false)
                     self.drawVisibleViews()
                 }
-                return view.isHidden ? nil : view.imageView
+                return view.isHidden ? nil : view.avatarTransitionView
             }
         }
         return nil
@@ -751,6 +916,7 @@ public final class StoryListChatListRowView: TableRowView {
 
     private var lastState: EngineStorySubscriptions?
     private var lastIsArchive: Bool?
+    private var lastShowsAddStory: Bool?
     private weak var lastTheme: TelegramPresentationTheme?
     private var lastMyStoryTitle: String?
     
@@ -782,7 +948,7 @@ public final class StoryListChatListRowView: TableRowView {
     }
 
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -798,21 +964,22 @@ public final class StoryListChatListRowView: TableRowView {
         }
 
         let myStoryTitle = strings().storyListMyStory
-        if let lastState = self.lastState, lastState == item.state, self.lastIsArchive == item.isArchive, self.lastTheme === theme, self.lastMyStoryTitle == myStoryTitle {
+        if let lastState = self.lastState, lastState == item.state, lastState.accountItem?.hasPending == item.state.accountItem?.hasPending, self.lastIsArchive == item.isArchive, lastShowsAddStory == item.showsAddStory, self.lastTheme === theme, self.lastMyStoryTitle == myStoryTitle {
             self.interfaceState = item.getInterfaceState()
             self.interfaceView.set(transition: TableUpdateTransition(deleted: [], inserted: [], updated: [], animated: false, grouping: false, animateVisibleOnly: false), item: item, context: item.context, progress: item.progress, animated: animated)
             return
         }
         self.lastState = item.state
         self.lastIsArchive = item.isArchive
+        self.lastShowsAddStory = item.showsAddStory
         self.lastTheme = theme
         self.lastMyStoryTitle = myStoryTitle
         
         var entries:[StoryChatListEntry] = []
         var index: Int = 0
-        if !item.isArchive, let item = item.state.accountItem, item.storyCount > 0 {
+        if let accountItem = item.displayedAccountItem {
             let name: StoryChatListEntry.Name = .init(text: myStoryTitle, color: theme.colors.text)
-            entries.append(.init(item: item, name: name, index: index, appearance: theme))
+            entries.append(.init(item: accountItem, name: name, index: index, showsAddBadge: item.showsAddStory, appearance: theme))
             index += 1
         }
         
@@ -919,6 +1086,12 @@ private final class StoryListEntryRowItem : TableRowItem {
             }, itemImage: MenuAnimation.menu_eye_slash.value))
         }
         
+        if context.peerId == peerId {
+            items.append(.init(strings().storyChatListViewNewStory, handler: {
+                showStoryCreator(context: context, window: context.window)
+            }, itemImage: MenuAnimation.menu_add.value))
+        }
+
         if context.peerId != peerId {
             if !self.entry.item.peer.isService {
                 let isChannel = self.entry.item.peer._asPeer().isChannel
@@ -953,14 +1126,12 @@ private final class StoryListEntryRowItem : TableRowItem {
             }
         } else {
             items.append(.init(strings().storyListContextSavedStories, handler: {
-                StoriesHooks.shared.pushStoryMedia(context, context.peerId, PeerStoryListContext(account: context.account, peerId: context.peerId, isArchived: false, folderId: nil), true, false)
+                StoriesHooks.shared.pushMyStories(context)
             }, itemImage: MenuAnimation.menu_stories.value))
             
             items.append(.init(strings().storyListContextArchivedStories, handler: {
                 StoriesHooks.shared.pushStoryMedia(context, context.peerId, PeerStoryListContext(account: context.account, peerId: context.peerId, isArchived: true, folderId: nil), true, true)
             }, itemImage: MenuAnimation.menu_archive.value))
-            
-            addStealthMode()
         }
         
 
@@ -987,6 +1158,9 @@ private final class StoryListEntryRowItem : TableRowItem {
     }
 
     public override var accessibilityLabel: String? {
+        if entry.opensComposer {
+            return entry.name.text + strings().storyChatListViewAddStoryAccessibilitySuffix
+        }
         return entry.name.text + ", " + strings().voiceOverCommonStory
     }
 
@@ -999,6 +1173,7 @@ private final class ComponentView : Control {
     private let stateView = AvatarStoryIndicatorComponent.IndicatorView(frame: StoryListChatListRowItem.fullSize.bounds)
     
     private var loadingStatuses = Bag<Disposable>()
+    private var uploadProgress: Float?
 
     fileprivate var item: StoryListEntryRowItem?
     private var progress: CGFloat = 1.0
@@ -1013,7 +1188,7 @@ private final class ComponentView : Control {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1048,12 +1223,19 @@ private final class ComponentView : Control {
             return
         }
         
+        stateView.isHidden = item.entry.opensComposer && uploadProgress == nil
         let stateSize = NSMakeSize(size.width - 6, size.width - 6)
         let stateRect = CGRect(origin: CGPoint(x: (size.width - stateSize.width) / 2, y: 3), size: stateSize)
                 
         transition.updateFrame(view: stateView, frame: stateRect.insetBy(dx: -3, dy: -3))
-        stateView.update(component: item.stateComponent, availableSize: NSMakeSize(size.width - 6, size.width - 6), progress: progress, transition: transition, displayProgress: !self.loadingStatuses.isEmpty)
-        
+        stateView.update(component: item.stateComponent, availableSize: stateSize, progress: progress, transition: transition,
+            displayProgress: !loadingStatuses.isEmpty, uploadProgress: uploadProgress)
+    }
+
+    func setUploadProgress(_ progress: Float?, transition: ContainedViewLayoutTransition) {
+        guard uploadProgress != progress else { return }
+        uploadProgress = progress
+        updateLayout(size: frame.size, transition: transition)
     }
     
 
@@ -1102,16 +1284,36 @@ private final class ComponentView : Control {
 
     private func updateStoryIndicator(transition: ContainedViewLayoutTransition) {
         if let component = stateView.component, let availableSize = stateView.availableSize {
-            stateView.update(component: component, availableSize: availableSize, progress: stateView.progress ?? 1.0, transition: transition, displayProgress: !self.loadingStatuses.isEmpty)
+            stateView.update(component: component, availableSize: availableSize, progress: stateView.progress ?? 1.0, transition: transition,
+                displayProgress: !loadingStatuses.isEmpty, uploadProgress: uploadProgress)
         }
     }
 
 }
 
+final class StoryAvatarMorphView: View, MorphCornerProviding {
+    var morphCornerRadius: CGFloat { 0 }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 private final class ItemView : Control {
+    private let avatarContainer = StoryAvatarMorphView(frame: .zero)
     fileprivate let imageView = AvatarControl(font: .avatar(15))
     fileprivate let smallImageView = AvatarControl(font: .avatar(7))
     fileprivate let textView = TextView()
+    private var addBadge: ImageView?
+    fileprivate private(set) var uploadProgress: Float?
+    fileprivate var avatarTransitionView: NSView {
+        if let addBadge, !addBadge.isHidden { return avatarContainer }
+        return imageView.isHidden ? smallImageView : imageView
+    }
+    private lazy var addBadgeCutout: CAShapeLayer = {
+        let mask = CAShapeLayer()
+        mask.fillRule = .evenOdd
+        mask.fillColor = NSColor.white.cgColor
+        return mask
+    }()
     fileprivate let backgroundView = SimpleLayer()
     fileprivate var item: StoryListEntryRowItem?
     fileprivate var liveTextIndicator: ImageView?
@@ -1137,8 +1339,9 @@ private final class ItemView : Control {
             backgroundView.cornerCurve = .continuous
         }
         self.layer?.addSublayer(backgroundView)
-        self.addSubview(imageView)
-        self.addSubview(smallImageView)
+        addSubview(avatarContainer)
+        avatarContainer.addSubview(imageView)
+        avatarContainer.addSubview(smallImageView)
         textView.userInteractionEnabled = false
         textView.isSelectable = false
         textView.isAccessibilityDecorative = true
@@ -1175,15 +1378,21 @@ private final class ItemView : Control {
     }
 
     override func accessibilityLabel() -> String? {
+        if uploadProgress != nil {
+            return item?.entry.name.text
+        }
         return item?.accessibilityLabel ?? super.accessibilityLabel()
     }
 
     override func accessibilityValue() -> Any? {
+        if let uploadProgress {
+            return NumberFormatter.localizedString(from: NSNumber(value: min(1, max(0, uploadProgress))), number: .percent)
+        }
         return item?.accessibilityValue
     }
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1207,9 +1416,7 @@ private final class ItemView : Control {
         
         
         if previous?.name != item.entry.name {
-            let layout = TextViewLayout(.initialize(string: item.entry.name.text, color: item.entry.name.color, font: .normal(10)), maximumNumberOfLines: 1, truncationType: .end)
-            layout.measure(width: item.itemWidth + 5)
-            textView.update(layout)
+            updateTitle()
         }
         
         if item.entry.item.hasLiveItems {
@@ -1228,7 +1435,7 @@ private final class ItemView : Control {
             current.image = StoriesHooks.shared.generateLiveStreamBadge(9.5, theme.colors.background)
             current.sizeToFit()
             if isNew {
-                current.centerX(y: imageView.frame.maxY - floorToScreenPixels(current.frame.height * 0.7))
+                current.centerX(y: avatarContainer.frame.maxY - floorToScreenPixels(current.frame.height * 0.7))
             }
         } else if let view = liveTextIndicator {
             performSubviewRemoval(view, animated: animated)
@@ -1236,6 +1443,19 @@ private final class ItemView : Control {
         }
         
         self.backgroundView.backgroundColor = theme.colors.background.cgColor
+        backgroundView.isHidden = item.entry.opensComposer
+        if item.entry.opensComposer {
+            let badge = addBadge ?? makeAddBadge()
+            let scale = StoryListChatListRowItem.fullSize.width / StoryComposePullLayer.avatarDiameter
+            if let image = StoryComposePullLayer.badgeImage(avatarScale: scale, backingScale: System.backingScale,
+                                                           fill: theme.colors.accent, foreground: theme.colors.underSelectedColor) {
+                badge.image = image
+            }
+        } else if let addBadge {
+            addBadge.removeFromSuperview()
+            self.addBadge = nil
+            imageView.layer?.mask = nil
+        }
         
         let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate
 
@@ -1247,6 +1467,49 @@ private final class ItemView : Control {
         self.updateLayout(size: self.frame.size, transition: .immediate)
     }
     
+    private func updateTitle() {
+        guard let item else { return }
+        let title = uploadProgress == nil ? item.entry.name.text : strings().storyChatListViewUploading
+        let layout = TextViewLayout(.initialize(string: title, color: item.entry.name.color, font: .normal(10)),
+            maximumNumberOfLines: 1, truncationType: .end)
+        layout.measure(width: item.itemWidth + 5)
+        textView.update(layout)
+    }
+
+    func setUploadProgress(_ progress: Float?, animated: Bool) {
+        let animate = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let transition: ContainedViewLayoutTransition = animate ? .animated(duration: 0.2, curve: .easeInOut) : .immediate
+        component?.setUploadProgress(progress, transition: transition)
+        guard uploadProgress != progress else { return }
+        let wasUploading = uploadProgress != nil
+        uploadProgress = progress
+        guard wasUploading != (progress != nil) else { return }
+        updateTitle()
+        updateLayout(size: frame.size, transition: .immediate)
+        if wasUploading, progress == nil, animate, window != nil, !isHidden, let layer = avatarContainer.layer {
+            let center = CGPoint(x: layer.bounds.width * (0.5 - layer.anchorPoint.x), y: layer.bounds.height * (0.5 - layer.anchorPoint.y))
+            var peak = CATransform3DMakeScale(1.08, 1.08, 1)
+            peak.m41 = center.x * (1 - 1.08)
+            peak.m42 = center.y * (1 - 1.08)
+            let pulse = CAKeyframeAnimation(keyPath: "transform")
+            pulse.values = [NSValue(caTransform3D: CATransform3DIdentity), NSValue(caTransform3D: peak), NSValue(caTransform3D: CATransform3DIdentity)]
+            pulse.keyTimes = [0, NSNumber(value: 0.2 / 0.35), 1]
+            pulse.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 2)
+            pulse.duration = 0.35
+            layer.add(pulse, forKey: "storyUploadComplete")
+            textView.layer?.animateAlpha(from: 0, to: 1, duration: 0.25)
+        }
+    }
+
+    private func makeAddBadge() -> ImageView {
+        let badge = ImageView(frame: .zero)
+        badge.isEventLess = true
+        badge.isAccessibilityDecorative = true
+        avatarContainer.addSubview(badge)
+        addBadge = badge
+        return badge
+    }
+
     private var progress: CGFloat = 1.0
     
     public func set(progress: CGFloat, transition: ContainedViewLayoutTransition) {
@@ -1271,15 +1534,36 @@ private final class ItemView : Control {
         
         
         
-        transition.updateFrame(view: imageView, frame: imageRect)
-        transition.updateFrame(view: smallImageView, frame: imageRect)
+        transition.updateFrame(view: avatarContainer, frame: imageRect)
+        let avatarBounds = CGRect(origin: .zero, size: imageSize)
+        transition.updateFrame(view: imageView, frame: avatarBounds)
+        transition.updateFrame(view: smallImageView, frame: avatarBounds)
+        if let addBadge, uploadProgress != nil {
+            addBadge.isHidden = true
+            imageView.layer?.mask = nil
+        } else if let addBadge {
+            addBadge.isHidden = progress == 0
+            transition.updateAlpha(view: addBadge, alpha: progress)
+            transition.updateFrame(view: addBadge, frame: StoryComposePullLayer.badgeFrame(in: avatarBounds))
+            let cutout = StoryComposePullLayer.badgeCutoutFrame(in: avatarBounds, backingScale: backingScaleFactor)
+            let bounds = imageView.bounds
+            let path = CGMutablePath()
+            path.addEllipse(in: bounds)
+            path.addEllipse(in: imageView.convert(cutout, from: avatarContainer))
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            addBadgeCutout.frame = bounds
+            addBadgeCutout.path = path
+            imageView.layer?.mask = addBadgeCutout
+            CATransaction.commit()
+        }
 
         let inset: CGFloat = item.entry.hasUnseen ? 1.0 : 1.5
         transition.updateFrame(layer: backgroundView, frame: imageRect.insetBy(dx: -inset, dy: -inset))
 
         if let liveTextIndicator {
             transition.updateAlpha(view: liveTextIndicator, alpha: progress)
-            transition.updateFrame(view: liveTextIndicator, frame: liveTextIndicator.centerFrameX(y: imageView.frame.maxY - floorToScreenPixels(liveTextIndicator.frame.height * 0.7)))
+            transition.updateFrame(view: liveTextIndicator, frame: liveTextIndicator.centerFrameX(y: avatarContainer.frame.maxY - floorToScreenPixels(liveTextIndicator.frame.height * 0.7)))
         }
 
         backgroundView.cornerRadius = backgroundView.frame.height / 2
@@ -1294,7 +1578,7 @@ private final class ItemView : Control {
         }
         
         transition.updateTransformScale(layer: textView.layer!, scale: progress)
-        transition.updateFrame(view: textView, frame: textView.centerFrameX(y: floorToScreenPixels(imageView.frame.maxY + 3 + (4.0 * progress)), addition: floorToScreenPixels((textView.frame.width * (1 - progress)) / 2)))
+        transition.updateFrame(view: textView, frame: textView.centerFrameX(y: floorToScreenPixels(avatarContainer.frame.maxY + 3 + (4.0 * progress)), addition: floorToScreenPixels((textView.frame.width * (1 - progress)) / 2)))
         transition.updateAlpha(view: textView, alpha: progress)
         
     }

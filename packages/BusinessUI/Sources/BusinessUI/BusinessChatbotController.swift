@@ -22,6 +22,7 @@ import MapKit
 import FoundationUtils
 import MessageTextUtils
 import AppAnalytics
+import HiddenChats
 
 private final class BusinessBotRowItem : GeneralRowItem {
     let bot: EnginePeer
@@ -50,11 +51,11 @@ private final class BusinessBotRowItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
-        return statusLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(statusLayout.attributedString)
     }
     
     override func viewClass() -> AnyClass {
@@ -87,7 +88,7 @@ private final class BusinessBotRowView: GeneralContainableRowView {
         
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -397,7 +398,9 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     
     if let bot = state.bot {
         entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_input, equatable: .init(state), comparable: nil, item: { initialSize, stableId in
-            return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: .firstItem, text: arguments.context.meUrlPrefix + "\(bot.addressName ?? "")", font: .normal(.text), color: theme.colors.text)
+            let linkText = String(decoding: (arguments.context.meUrlPrefix + "\(bot.addressName ?? "")").utf16.prefix(16_384), as: UTF16.self)
+            let linkLayout = TextViewLayout(NSAttributedString(string: linkText, attributes: [.font: NSFont.normal(.text), .foregroundColor: theme.colors.text]), maximumNumberOfLines: 0, alwaysStaticItems: false)
+            return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: .firstItem, text: "", font: .normal(.text), color: theme.colors.text, textLayout: linkLayout)
         }))
     } else {
         entries.append(.input(sectionId: sectionId, index: 0, value: .string(state.username), error: nil, identifier: _id_input, mode: .plain, data: .init(viewType: state.botsResult == nil ? .singleItem : .singleItem, defaultText: ""), placeholder: nil, inputPlaceholder: strings().businessChatbotsPlaceholder, filter: { $0 }, limit: 60))
@@ -706,7 +709,8 @@ public func BusinessChatbotController(context: (any AccountContextProtocol)) -> 
     
     let includePeers: Signal<[EnginePeer], NoError> = statePromise.get() |> map { $0.includeIds } |> distinctUntilChanged |> mapToSignal { peerIds in
         return context.account.postbox.transaction { transaction -> [EnginePeer] in
-            return peerIds.compactMap {
+            let visibility = HiddenChatsContext.context(for: context.account).current
+            return peerIds.filter { visibility.allowsActivity(from: $0) }.compactMap {
                 transaction.getPeer($0)
             }.map {
                 .init($0)
@@ -724,7 +728,8 @@ public func BusinessChatbotController(context: (any AccountContextProtocol)) -> 
     
     let excludedPeers: Signal<[EnginePeer], NoError> = statePromise.get() |> map { $0.excludeIds } |> distinctUntilChanged |> mapToSignal { peerIds in
         return context.account.postbox.transaction { transaction -> [EnginePeer] in
-            return peerIds.compactMap {
+            let visibility = HiddenChatsContext.context(for: context.account).current
+            return peerIds.filter { visibility.allowsActivity(from: $0) }.compactMap {
                 transaction.getPeer($0)
             }.map {
                 .init($0)
@@ -851,9 +856,9 @@ public func BusinessChatbotController(context: (any AccountContextProtocol)) -> 
         let selected: Set<PeerId>
         switch type {
         case .exclude:
-            selected = stateValue.with { Set($0.excludeIds) }
+            selected = stateValue.with { Set($0.excludeIds.filter { HiddenChatsContext.context(for: context.account).current.allowsActivity(from: $0) }) }
         case .include:
-            selected = stateValue.with { Set($0.includeIds) }
+            selected = stateValue.with { Set($0.includeIds.filter { HiddenChatsContext.context(for: context.account).current.allowsActivity(from: $0) }) }
         }
         
         BusinessHooks.shared.selectChats(context, .init(categories: categories, categoriesTopSeparator: strings().businessMessageSelectPeersChatTypes, categoriesBottomSeparator: strings().businessMessageSelectPeersChats, selected: selected, contacts: stateValue.with { $0.contacts }, limit: 100, limitReachedText: strings().businessSelectPeersLimit, excludePeerIds: Set([context.peerId]), callback: { peerIds in
@@ -862,9 +867,9 @@ public func BusinessChatbotController(context: (any AccountContextProtocol)) -> 
                 var current = current
                 switch type {
                 case .exclude:
-                    current.excludeIds = Array(peerIds)
+                    current.excludeIds = Array(peerIds) + current.excludeIds.filter { !HiddenChatsContext.context(for: context.account).current.allowsActivity(from: $0) && !peerIds.contains($0) }
                 case .include:
-                    current.includeIds = Array(peerIds)
+                    current.includeIds = Array(peerIds) + current.includeIds.filter { !HiddenChatsContext.context(for: context.account).current.allowsActivity(from: $0) && !peerIds.contains($0) }
                 }
                 return current
             }

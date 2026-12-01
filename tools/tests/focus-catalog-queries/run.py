@@ -20,12 +20,13 @@ with tempfile.TemporaryDirectory(prefix='telegram-focus-catalog-queries-') as te
     modules = {
         'FocusFilterCore': sorted((root / 'packages/FocusFilterCore/Sources/FocusFilterCore').glob('*.swift')),
         'AppIntents': [fixtures / 'AppIntentsFixture.swift'],
-        'FocusFilterInfrastructure': [root / 'packages/FocusFilterCore/Sources/FocusFilterInfrastructure' / name for name in ['FocusApplicationLocation.swift', 'FocusCatalogAccess.swift']],
+        'FocusFilterInfrastructure': [root / 'packages/FocusFilterCore/Sources/FocusFilterInfrastructure' / name for name in ['FocusApplicationLocation.swift', 'FocusCatalogAccess.swift', 'FocusFilterFilePersistence.swift']],
     }
     for module, sources in modules.items():
         if not sources:
             raise SystemExit(f'Missing sources for {module}')
-        subprocess.run(shared + [
+        dependencies = ['-I', str(directory), '-L', str(directory), '-lFocusFilterCore'] if module == 'FocusFilterInfrastructure' else []
+        subprocess.run(shared + dependencies + [
             '-emit-module', '-emit-library', '-module-name', module,
             '-emit-module-path', str(directory / f'{module}.swiftmodule'),
             '-o', str(directory / f'lib{module}.so'),

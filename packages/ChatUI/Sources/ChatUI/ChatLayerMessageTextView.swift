@@ -1,6 +1,7 @@
 import Cocoa
 import TGUIKit
 import TelegramContext
+import TelegramUtils
 
 final class ChatLayerMessageTextView: ChatLayerSceneView {
     struct Identity: Hashable {
@@ -10,6 +11,10 @@ final class ChatLayerMessageTextView: ChatLayerSceneView {
 
     let body = ChatLayerMessageTextNode(id: "message-text")
     private var identity: Identity?
+    private var revealId: AnyHashable?
+    private var revealRanges: [NSRange] = []
+    private var revealMask: ChatTextRevealMask?
+    private var revealAnimator: ConstantDisplayLinkAnimator?
     private var bindingVersion: UInt64 = 0
     private var inlineEmoji: [Int: ChatLayerInlineEmoji] = [:]
     private var inlineEmojiObserver: AnimatableContentObserver?
@@ -20,7 +25,7 @@ final class ChatLayerMessageTextView: ChatLayerSceneView {
         layer?.masksToBounds = false
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     static func supports(_ presentation: ChatLayerMessageTextPresentation, hasRevealAction: Bool = false) -> Bool {
         guard !presentation.blocks.isEmpty, presentation.nativeFeatures.isEmpty, !presentation.requiresRevealAction || hasRevealAction else { return false }
@@ -103,6 +108,7 @@ final class ChatLayerMessageTextView: ChatLayerSceneView {
         removedEmoji.values.forEach { $0.detach() }
         guard bindingVersion == version else { return false }
         body.revealBlockAtIndex = nil
+        updateReveal(id: nil, ranges: [])
         cancelInput()
         guard bindingVersion == version else { return false }
         for node in body.textNodes {
@@ -113,6 +119,44 @@ final class ChatLayerMessageTextView: ChatLayerSceneView {
         guard bindingVersion == version else { return false }
         isEventLess = true
         return true
+    }
+
+    func updateReveal(id: AnyHashable?, ranges: [NSRange]) {
+        let reduced = TelegramUtilsHooks.shared.isLite(.animations) || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        revealId = reduced ? nil : id
+        revealRanges = ranges
+        tickReveal()
+    }
+
+    private func tickReveal() {
+        let time = CACurrentMediaTime()
+        guard let id = revealId, let schedule = ChatTextReveal.schedule(id), !schedule.isFinished(at: time), revealRanges.count == body.textNodes.count else {
+            revealAnimator?.isPaused = true
+            revealAnimator = nil
+            if revealMask != nil {
+                body.layer.mask = nil
+                revealMask = nil
+            }
+            return
+        }
+        var blocks: [ChatTextRevealMask.Block] = []
+        for (node, range) in zip(body.textNodes, revealRanges) {
+            guard let layout = node.textLayout else { continue }
+            blocks.append(ChatTextRevealMask.Block(frame: node.frame, layout: layout, location: range.location))
+        }
+        let mask = revealMask ?? ChatTextRevealMask()
+        mask.update(blocks: blocks, size: body.frame.size, schedule: schedule, at: time)
+        if revealMask == nil {
+            revealMask = mask
+            body.layer.mask = mask.layer
+        }
+        if revealAnimator == nil {
+            let animator = ConstantDisplayLinkAnimator(framesPerSecond: .max, update: { [weak self] _ in
+                self?.tickReveal()
+            })
+            animator.isPaused = false
+            revealAnimator = animator
+        }
     }
 
     func updateInlineEmojiVisibility() {

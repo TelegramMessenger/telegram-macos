@@ -60,7 +60,7 @@ private final class Auth_EmailSetupHeaderView : View {
         return self.desc.frame.maxY
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -97,6 +97,7 @@ private final class Auth_EmailSetupInputView : View, NSTextFieldDelegate {
             textField.contentType = .username
         }
         textField.placeholderAttributedString = .initialize(string: strings().authEmailSetupPlaceholder, color: theme.colors.grayText, font: .normal(.text))
+        textField.cell?.setAccessibilityLabel(strings().authEmailSetupPlaceholder)
     }
 
     public func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
@@ -126,7 +127,7 @@ private final class Auth_EmailSetupInputView : View, NSTextFieldDelegate {
         self.textField.textView?.isEditable = !locked
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     public func firstResponder() -> NSResponder? {
@@ -198,7 +199,7 @@ public final class Auth_EmailSetupView: View {
         return input.firstResponder()
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     public func update(locked: Bool, error: AuthorizationSendEmailCodeError?, takeNext: @escaping(String)->Void, takeError:@escaping()->Void) {

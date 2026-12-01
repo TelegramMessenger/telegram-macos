@@ -25,8 +25,6 @@ unread = swift_method("ChatListViewState.swift", "func chatListPeerIsUnread(")
 transaction_unread = swift_method("Postbox.swift", "public func isChatListPeerUnread(")
 chat_list = (postbox / "ChatListView.swift").read_text()
 predicate = chat_list[chat_list.index("public struct ChatListFilterPredicate {"):chat_list.index("\nstruct MutableChatListAdditionalItemEntry:")]
-seed = (postbox / "SeedConfiguration.swift").read_text()
-summaries = seed[seed.index("public struct ChatListMessageTagSummaryResultComponent {"):seed.index("\nfunc resolveChatListMessageTagSummaryResultCalculation(")]
 notification_settings = (postbox / "PeerNotificationSettings.swift").read_text()
 notification_settings = notification_settings[notification_settings.index("public final class PostboxGlobalNotificationSettings {"):]
 mapper = (root / "packages/TelegramUtils/Sources/TelegramUtils/ChatListFilterPredicate.swift").read_text()
@@ -47,7 +45,7 @@ core = sorted((root / "packages/FocusFilterCore/Sources/FocusFilterCore").glob("
 fixture = Path(__file__).with_name("FocusNotificationMembershipTests.swift").read_text()
 fixture = fixture.replace("__POSTBOX_UNREAD__", unread).replace("__TRANSACTION_UNREAD__", transaction_unread)
 fixture = fixture.replace("__PEER_GROUP__", (postbox / "PeerGroup.swift").read_text().replace("import Foundation", ""))
-fixture = fixture.replace("__SUMMARY_TYPES__", summaries).replace("__POSTBOX_PREDICATE__", predicate)
+fixture = fixture.replace("__POSTBOX_PREDICATE__", predicate)
 fixture = fixture.replace("__NOTIFICATION_SETTINGS__", notification_settings).replace("__CANONICAL_FOLDER_MAPPER__", mapper).replace("__LIVE_NOTIFICATION_ADAPTER__", adapter)
 fixture = fixture.replace("__FOLDER_MEMBERSHIP__", membership).replace("__CATALOG_PROJECTION__", catalog)
 

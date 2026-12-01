@@ -16,6 +16,9 @@ struct StoryMorphEndpoint {
         if let control = control as? AvatarStoryControl {
             view = control.avatar
             snapshot = StoryMorphEndpoint.image(control.avatar.imageContents)
+        } else if let control = control as? StoryAvatarMorphView {
+            view = control
+            snapshot = ModalMorphTransition.snapshotImage(control)
         } else if let control = control as? AvatarControl {
             view = control
             snapshot = StoryMorphEndpoint.image(control.imageContents)
@@ -36,7 +39,9 @@ struct StoryMorphEndpoint {
         }
         let scale = rect.width / bounds.width
         let cornerRadius: CGFloat
-        if let snapshot = snapshot {
+        if let provider = view as? MorphCornerProviding {
+            cornerRadius = provider.morphCornerRadius * scale
+        } else if let snapshot = snapshot {
             cornerRadius = StoryMorphImageShape.cornerRadius(of: snapshot, displaySize: rect.size) ?? min(rect.width, rect.height) / 2
         } else {
             cornerRadius = (view.layer?.cornerRadius ?? 0) * scale

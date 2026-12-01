@@ -109,7 +109,7 @@ private class TokenView : Control {
         self.background = _backgroundColor
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -501,12 +501,15 @@ public class TokenizedView: ScrollView, AppearanceViewProtocol, NSTextViewDelega
         let placeholderLayout = TextViewLayout(.initialize(string: localizedString(placeholderKey), color: customTheme().grayTextColor, font: .normal(.title)), maximumNumberOfLines: 1)
         placeholderLayout.measure(width: .greatestFiniteMagnitude)
         placeholder.update(placeholderLayout)
+        placeholder.isAccessibilityDecorative = true
+        input.setAccessibilityLabel(localizedString(placeholderKey))
+        input.setAccessibilityPlaceholderValue(localizedString(placeholderKey))
         placeholder.backgroundColor = customTheme().grayBackground
         placeholder.isSelectable = false
         layoutContainer(animated: false)
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

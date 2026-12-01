@@ -13,14 +13,14 @@ final class SyntaxHighlightTests: XCTestCase {
     /// Records every request the canvas makes and lets a test answer them on demand.
     final class StubHighlighter {
         private(set) var requests: [(language: String, text: String)] = []
-        private var pending: [([RichTextSyntaxToken]) -> Void] = []
+        private var pending: [([RichTextSyntaxToken]?) -> Void] = []
 
-        func provider(_ language: String, _ text: String, _ completion: @escaping ([RichTextSyntaxToken]) -> Void) {
+        func provider(_ language: String, _ text: String, _ completion: @escaping ([RichTextSyntaxToken]?) -> Void) {
             self.requests.append((language, text))
             self.pending.append(completion)
         }
 
-        func answerAll(with tokens: [RichTextSyntaxToken]) {
+        func answerAll(with tokens: [RichTextSyntaxToken]?) {
             let pending = self.pending
             self.pending = []
             for completion in pending { completion(tokens) }
@@ -108,6 +108,23 @@ final class SyntaxHighlightTests: XCTestCase {
         canvas.scheduleSyntaxHighlightPass()
         settle()
         XCTAssertEqual(stub.requests.count, 1)
+    }
+
+    func test_failedAnswerIsNotCachedAndCanRetry() {
+        let stub = StubHighlighter()
+        let canvas = makeCanvas([.code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "let x = 1")]))], stub: stub)
+        settle()
+        XCTAssertEqual(stub.requests.count, 1)
+        stub.answerAll(with: nil)
+        XCTAssertTrue(canvas.syntaxHighlightCacheIsEmptyForTesting)
+        XCTAssertTrue(canvas.inFlightSyntaxHighlightSpecs.isEmpty)
+        canvas.scheduleSyntaxHighlightPass()
+        settle()
+        XCTAssertEqual(stub.requests.count, 2)
+        stub.answerAll(with: [RichTextSyntaxToken(range: NSRange(location: 0, length: 3), color: .red)])
+        XCTAssertFalse(canvas.syntaxHighlightCacheIsEmptyForTesting)
+        let box = canvas.boxes[0] as! CodeBlockBox
+        XCTAssertEqual(box.layout.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, .red)
     }
 
     func test_evictsAnAnswerWhoseCodeBlockIsGone() {

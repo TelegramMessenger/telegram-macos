@@ -44,7 +44,7 @@ final class LegacyStoryViewsView: ShadowView {
         self.textView.centerY(x: self.imageView.frame.maxX + 5)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -90,7 +90,7 @@ final class LegacyStoryPrivacyView: ShadowView {
         self.imageView.centerY(x: frame.width - imageView.frame.width - 5)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

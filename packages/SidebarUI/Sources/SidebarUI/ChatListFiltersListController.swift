@@ -13,6 +13,7 @@ import TelegramCore
 import InAppSettings
 import TGUIKit
 import AppAnalytics
+import HiddenChats
 
 
 private final class ChatListPresetArguments {
@@ -292,11 +293,13 @@ public func ChatListFiltersListController(context: any AccountContextProtocol, e
 
     let filtersWithCounts = combineLatest(
         chatListFilterPreferences(engine: context.engine) |> distinctUntilChanged,
-        environment.filterPredicates
-    ) |> mapToSignal { filters, predicateForFilter -> Signal<([(ChatListFilter, Int)], Bool), NoError> in
+        environment.filterPredicates,
+        HiddenChatsContext.context(for: context.account).visibility
+    ) |> mapToSignal { filters, predicateForFilter, visibility -> Signal<([(ChatListFilter, Int)], Bool), NoError> in
         return context.account.postbox.transaction { transaction -> ([(ChatListFilter, Int)], Bool) in
             return (filters.list.map { filter -> (ChatListFilter, Int) in
-                if let predicate = predicateForFilter(filter) {
+                let counted = visibility.isPrivate ? filter : (visibility.apply(to: filter) ?? filter)
+                if let predicate = predicateForFilter(counted) {
                     return (filter, transaction.getChatCountMatchingPredicate(predicate))
                 } else {
                     return (filter, 0)

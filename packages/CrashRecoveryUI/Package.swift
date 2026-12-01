@@ -4,10 +4,8 @@ import PackageDescription
 
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
-    ("TGUIKit", "../TGUIKit"),
-    ("ColorPalette", "../ColorPalette"),
-    ("KeyboardKey", "../KeyboardKey"),
-    ("Localization", "../Localization"),
+    ("AlertsUI", "../AlertsUI"),
+    ("SharedCore", "../SharedCore"),
 ]
 
 let package = Package(
@@ -17,7 +15,6 @@ let package = Package(
         .library(name: "CrashRecoveryUI", targets: ["CrashRecoveryUI"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -27,7 +24,6 @@ let package = Package(
             name: "CrashRecoveryUI",
             dependencies: [
                 "CrashSignalMarker",
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/CrashRecoveryUI"),
         .target(

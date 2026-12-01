@@ -68,7 +68,7 @@ private final class MapRowItemView : GeneralContainableRowView, MKMapViewDelegat
         }, for: .Click)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

@@ -1,5 +1,4 @@
 import Foundation
-import CoreImage
 import TGUIKit
 import SwiftSignalKit
 import TelegramCore
@@ -23,6 +22,7 @@ import Cocoa
 import InlineStickerLayer
 import AppAnalytics
 import ObjcUtils
+import EmojiData
 
 
 // https://getemoji.com/ to get the latest list
@@ -138,42 +138,10 @@ public func <(lhs:EmojiSegment, rhs:EmojiSegment) -> Bool {
 public let emojiesInstance:[EmojiSegment:[String]] = {
     assertNotOnMainThread()
     var local:[EmojiSegment:[String]] = [EmojiSegment:[String]]()
-    
-    let resource:URL?
-    if #available(OSX 26.4, *) {
-        resource = Bundle.main.url(forResource:"emoji264", withExtension:"txt")
-    } else if #available(OSX 14.4, *) {
-        resource = Bundle.main.url(forResource:"emoji144", withExtension:"txt")
-    } else if #available(OSX 14.0, *) {
-        resource = Bundle.main.url(forResource:"emoji14", withExtension:"txt")
-    } else if #available(OSX 11.1, *) {
-        resource = Bundle.main.url(forResource:"emoji1016", withExtension:"txt")
-    } else if #available(OSX 10.14.1, *) {
-        resource = Bundle.main.url(forResource:"emoji1014", withExtension:"txt")
-    } else {
-        resource = Bundle.main.url(forResource:"emoji", withExtension:"txt")
+    for (segment, content) in zip(EmojiSegment.all, EmojiPanelStore.shared.panel().categories) {
+        local[segment] = content
     }
-    if let resource = resource {
-        
-        var file:String = ""
-        
-        do {
-            file = try String(contentsOf: resource)
-            
-        } catch {
-            print("emoji file not loaded")
-        }
-        
-        let segments = file.components(separatedBy: "\n\n")
-        
-        for (segment, content) in zip(EmojiSegment.all, segments) {
-            local[segment] = content.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
-        }
-        
-    }
-    
     return local
-    
 }()
 
 private func segments(_ emoji: [EmojiSegment : [String]], skinModifiers: [EmojiSkinModifier]) -> [EmojiSegment:[[NSAttributedString]]] {
@@ -243,21 +211,25 @@ private struct State : Equatable {
     struct Section : Equatable {
         var info: StickerPackCollectionInfo
         var items:[StickerPackItem]
-        var dict:[MediaId: StickerPackItem]
         var installed: Bool
         var groupEmojiPack: Bool = false
         var isBig: Bool = false
+        var count: Int? = nil
+        var hasPremium: Bool? = nil
+        var firstItem: StickerPackItem? = nil
+        var windowToken: Int? = nil
+        var windowSource: EmojiPanelWindowRef.Source = .installed
         static func ==(lhs: Section, rhs: Section) -> Bool {
             if lhs.info != rhs.info {
+                return false
+            }
+            if lhs.count != rhs.count || lhs.hasPremium != rhs.hasPremium || lhs.windowToken != rhs.windowToken || lhs.windowSource != rhs.windowSource || lhs.firstItem?.file.fileId != rhs.firstItem?.file.fileId {
                 return false
             }
             if lhs.installed != rhs.installed {
                 return false
             }
             if lhs.items != rhs.items {
-                return false
-            }
-            if lhs.dict.count != rhs.dict.count {
                 return false
             }
             if lhs.groupEmojiPack != rhs.groupEmojiPack {
@@ -375,17 +347,40 @@ private struct State : Equatable {
         if lhs.availableReactions != rhs.availableReactions {
             return false
         }
-        
+        if lhs.hasData != rhs.hasData {
+            return false
+        }
+        if lhs.windowed != rhs.windowed || lhs.windowedGroup != rhs.windowedGroup || lhs.searchLocalItems != rhs.searchLocalItems {
+            return false
+        }
+
         return true
     }
     
+    var windowed: EmojiPanelWindowedContent? = nil
+    var windowedGroup: Section? = nil
+    var searchLocalItems: [StickerPackItem]? = nil
+
     struct ExternalTopic: Equatable {
         let title: String
         let iconColor: Int32
     }
-    
+
     var externalTopic: ExternalTopic = .init(title: "", iconColor: 0)
+
+    var hasData: Bool = false
+
+    func released() -> State {
+        var state = State(sections: [], itemsDict: [:], selectedItems: self.selectedItems, color: self.color)
+        state.emojiState = self.emojiState
+        state.revealed = self.revealed
+        state.selectedEmojiCategory = self.selectedEmojiCategory
+        state.externalTopic = self.externalTopic
+        return state
+    }
 }
+
+private let emojiPanelPrefixItems = 2000
 
 private func _id_section(_ id:Int64, _ index: String = "") -> InputDataIdentifier {
     return .init("_id_section_\(id)_\(index)")
@@ -427,6 +422,78 @@ private func emojiesRowSelection(_ selected: [EmojiesSectionRowItem.SelectedItem
     }
 }
 
+private func emojiPanelPackId(_ stableId: AnyHashable) -> Int64? {
+    guard let id = stableId.base as? InputDataEntryId, let identifier = id.identifier else {
+        return nil
+    }
+    return PanelWindowContent.packId(fromRowIdentifier: identifier.identifier)
+}
+
+private func emojiPanelTransitionMovesRows(_ transition: TableUpdateTransition, in tableView: TableView) -> Bool {
+    if !transition.deleted.isEmpty || !transition.inserted.isEmpty {
+        return true
+    }
+    for (index, item) in transition.updated {
+        guard index < tableView.count else {
+            return true
+        }
+        if tableView.item(at: index).height != item.height {
+            return true
+        }
+    }
+    return false
+}
+
+private func emojiPanelWindowedSections(_ state: State) -> [State.Section] {
+    guard let content = state.windowed else {
+        return state.sections
+    }
+    var sections: [State.Section] = []
+    var used = Set<ItemCollectionId>()
+    if let group = state.windowedGroup {
+        sections.append(group)
+        used.insert(group.info.id)
+    }
+    for pack in content.installed + content.featured where !used.contains(pack.id) {
+        used.insert(pack.id)
+        let slice = content.slices[pack.id].flatMap { $0.token == pack.token ? $0 : nil }
+        let resolved = PanelWindowContent.sectionContent(packCount: pack.count, packToken: pack.token, slice: slice.map { (token: $0.token, count: $0.count, loaded: $0.items.count) })
+        guard resolved.count > 0 else {
+            continue
+        }
+        let hasPremium = slice?.hasPremium ?? pack.hasPremium
+        sections.append(State.Section(info: pack.info, items: Array((slice?.items ?? []).prefix(resolved.loaded)), installed: pack.source == .installed, count: resolved.count, hasPremium: hasPremium, firstItem: pack.firstItem, windowToken: pack.token, windowSource: pack.source))
+    }
+    return sections
+}
+
+private func emojiPanelInitialRefs(_ packs: [EmojiPanelSkeletonPack], anchor: Int64?, mode: EmojiesControllerMode, size: NSSize, revealed: [Int64: Bool], userPremium: Bool, ignorePremium: Bool) -> [EmojiPanelWindowRef] {
+    let start: Int
+    if let anchor, let index = packs.firstIndex(where: { $0.id.id == anchor }) {
+        start = index
+    } else if !EmojiPanelWindowData.hasBuiltinSegments(mode), !packs.isEmpty {
+        start = 0
+    } else {
+        return []
+    }
+    let perLine = EmojiPanelRowGeometry.perLine(width: size.width, cellWidth: 40)
+    var refs: [EmojiPanelWindowRef] = []
+    var heights: [CGFloat] = []
+    var weights: [Int] = []
+    for pack in packs {
+        let isRevealed = revealed[pack.id.id] != nil
+        let collapsible = pack.hasPremium && mode != .channelReactions && !ignorePremium && !userPremium
+        let entries = EmojiPanelRowGeometry.entries(count: pack.count, perLine: perLine, collapsible: collapsible, revealed: isRevealed, statusCap: false)
+        heights.append(EmojiPanelRowGeometry.height(titleHeight: 15, hasUnlock: collapsible, cellHeight: 34, entries: entries, perLine: perLine) + 10)
+        let want = pack.count > 1000 ? nil : EmojiPanelRowGeometry.wantedPrefix(count: pack.count, perLine: perLine, collapsible: collapsible, revealed: isRevealed)
+        let ref = EmojiPanelWindowRef(id: pack.id, source: .installed, token: pack.token, want: want, count: pack.count, prefixable: pack.count <= 1000)
+        refs.append(ref)
+        weights.append(ref.weight)
+    }
+    let indexes = PanelWindowPlanner.initialGroups(heights: heights, weights: weights, start: start, startOffset: 0, screen: max(100, size.height))
+    return indexes.map { refs[$0] }.filter { $0.count > 0 }
+}
+
 private struct EmojiTabsEquatable: Equatable {
     let state: State.EmojiState
     let blackChrome: Bool
@@ -434,6 +501,10 @@ private struct EmojiTabsEquatable: Equatable {
 
 func pickerChromeColor(_ enabled: Bool, theme: PresentationTheme) -> NSColor? {
     return enabled && !theme.colors.isDark ? theme.colors.text : nil
+}
+
+func pickerSelectionColor(theme: PresentationTheme) -> NSColor {
+    return theme.colors.isDark ? NSColor(0x808080, 0.25) : NSColor(0x858e99, 0.20)
 }
 
 func pickerSearchTheme(_ background: NSColor, theme: PresentationTheme, black: Bool) -> SearchTheme {
@@ -500,7 +571,25 @@ private func packEntries(_ state: State, arguments: Arguments, presentation: Tel
         }
     }
     
+    struct PackStripKey: Equatable {
+        let info: StickerPackCollectionInfo
+        let isPremium: Bool
+        let installed: Bool
+        let color: NSColor?
+        let topFileId: MediaId?
+    }
+    
     for (_, section) in state.sections.enumerated() {
+        if state.windowed != nil {
+            let isPremium = (section.hasPremium ?? section.items.contains(where: { $0.file.isPremiumEmoji })) && arguments.mode != .channelReactions && !arguments.ignorePremium
+            let topItem = section.firstItem ?? section.items.first
+            let key = PackStripKey(info: section.info, isPremium: isPremium, installed: section.installed, color: color, topFileId: topItem?.file.fileId)
+            entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_pack(section.info.id.id), equatable: InputDataEquatable(key), comparable: nil, item: { initialSize, stableId in
+                return StickerPackRowItem(initialSize, stableId: stableId, packIndex: 0, isPremium: isPremium, installed: section.installed, color: color, context: arguments.context, info: section.info, topItem: topItem, allItems: section.items, isTopic: arguments.mode == .forumTopic || arguments.mode == .backgroundIcon)
+            }))
+            index += 1
+            continue
+        }
         let isPremium = section.items.contains(where: { $0.file.isPremiumEmoji }) && arguments.mode != .channelReactions && !arguments.ignorePremium
         entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_pack(section.info.id.id), equatable: InputDataEquatable(state), comparable: nil, item: { initialSize, stableId in
             return StickerPackRowItem(initialSize, stableId: stableId, packIndex: 0, isPremium: isPremium, installed: section.installed, color: color, context: arguments.context, info: section.info, topItem: section.items.first, allItems: section.items, isTopic: arguments.mode == .forumTopic || arguments.mode == .backgroundIcon)
@@ -609,10 +698,25 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             for file in state.searchFiles where animatedIds.insert(file.fileId).inserted {
                 animatedEmoji.append(.init(index: .init(index: 0, id: file.fileId.id), file: file, indexKeys: []))
             }
-            for section in state.sections {
-                for item in section.items where item.getStringRepresentationsOfIndexKeys().contains(where: searchIndex.contains) {
+            if state.windowed != nil {
+                for section in state.sections where section.groupEmojiPack {
+                    for item in section.items where item.getStringRepresentationsOfIndexKeys().contains(where: searchIndex.contains) {
+                        if animatedIds.insert(item.file.fileId).inserted {
+                            animatedEmoji.append(item)
+                        }
+                    }
+                }
+                for item in state.searchLocalItems ?? [] {
                     if animatedIds.insert(item.file.fileId).inserted {
                         animatedEmoji.append(item)
+                    }
+                }
+            } else {
+                for section in state.sections {
+                    for item in section.items where item.getStringRepresentationsOfIndexKeys().contains(where: searchIndex.contains) {
+                        if animatedIds.insert(item.file.fileId).inserted {
+                            animatedEmoji.append(item)
+                        }
                     }
                 }
             }
@@ -950,21 +1054,38 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             let items: [StickerPackItem]
             let index: String
             let color: NSColor?
+            var count: Int? = nil
+            var windowRef: EmojiPanelWindowRef? = nil
         }
         
         var tuples:[Tuple] = []
 
-        let chunks = section.items.chunks(1000)
         var string: String = "a"
         
-        for items in chunks {
-            tuples.append(Tuple(section: section, isPremium: state.peer?.peer.isPremium ?? false || arguments.ignorePremium, revealed: state.revealed[section.info.id.id] != nil, selectedItems: emojiesRowSelection(state.selectedItems, in: items), items: items, index: string, color: state.color))
-            string += "a"
+        if let total = section.count, let token = section.windowToken {
+            let revealed = state.revealed[section.info.id.id] != nil
+            let chunks = PanelWindowContent.chunks(total: total, loaded: section.items.count)
+            let ref = EmojiPanelWindowRef(id: section.info.id, source: section.windowSource, token: token, want: nil, count: total, prefixable: chunks.count == 1)
+            for chunk in chunks {
+                let sliced = PanelWindowContent.items(section.items, in: chunk.loaded)
+                if !sliced.consistent {
+                    PanelWindowContent.reportInconsistency("pack \(section.info.id.id) chunk \(chunk.range) loaded \(chunk.loaded) items \(section.items.count) total \(total)")
+                }
+                let items = sliced.items
+                tuples.append(Tuple(section: section, isPremium: state.peer?.peer.isPremium ?? false || arguments.ignorePremium, revealed: revealed, selectedItems: emojiesRowSelection(state.selectedItems, in: items), items: items, index: string, color: state.color, count: chunk.range.count, windowRef: ref))
+                string += "a"
+            }
+        } else {
+            let chunks = section.items.chunks(1000)
+            for items in chunks {
+                tuples.append(Tuple(section: section, isPremium: state.peer?.peer.isPremium ?? false || arguments.ignorePremium, revealed: state.revealed[section.info.id.id] != nil, selectedItems: emojiesRowSelection(state.selectedItems, in: items), items: items, index: string, color: state.color))
+                string += "a"
+            }
         }
                 
         for tuple in tuples {
             entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_section(section.info.id.id, tuple.index), equatable: InputDataEquatable(tuple), comparable: nil, item: { initialSize, stableId in
-                return EmojiesSectionRowItem(initialSize, stableId: stableId, context: arguments.context, revealed: tuple.revealed, installed: tuple.section.installed, info: tuple.index == "a" ? section.info : nil, items: tuple.items, isBig: tuple.section.isBig, groupEmojiPack: tuple.section.groupEmojiPack, mode: arguments.mode.itemMode, selectedItems: tuple.selectedItems, color: tuple.color, callback: arguments.send, largeCallback: arguments.sendLarge, drag: arguments.drag, viewSet: { info in
+                return EmojiesSectionRowItem(initialSize, stableId: stableId, context: arguments.context, revealed: tuple.revealed, installed: tuple.section.installed, info: tuple.index == "a" ? section.info : nil, items: tuple.items, totalCount: tuple.count, hasPremium: tuple.count != nil ? tuple.section.hasPremium : nil, windowRef: tuple.windowRef, isBig: tuple.section.isBig, groupEmojiPack: tuple.section.groupEmojiPack, mode: arguments.mode.itemMode, selectedItems: tuple.selectedItems, color: tuple.color, callback: arguments.send, largeCallback: arguments.sendLarge, drag: arguments.drag, viewSet: { info in
                     arguments.viewSet(info)
                 }, showAllItems: {
                     arguments.showAllItems(section.info.id.id)
@@ -1066,7 +1187,7 @@ public final class BackCategoryControl : Control {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1221,7 +1342,7 @@ public final class AnimatedEmojiesCategories : Control {
             }
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -1430,7 +1551,7 @@ public final class AnimatedEmojiesCategories : Control {
         self.updateLayout(size: frame.size, transition: .immediate)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1445,7 +1566,6 @@ public final class AnimatedEmojiesView : Control {
     private let borderView = View()
     private let tabs = View()
     private let selectionView: View = View(frame: NSMakeRect(0, 0, 36, 36))
-    private var selectionFrost: NSVisualEffectView?
     
     public let searchView = SearchView(frame: .zero)
     fileprivate let searchContainer = View()
@@ -1455,8 +1575,6 @@ public final class AnimatedEmojiesView : Control {
     private let searchBackdrop = View()
     
     private let searchBorder = View()
-    private let headerBlur = PassthroughVisualEffectView()
-    private let headerBlurFilter = PickerHeaderBlur()
     private let searchStatusView = PanelSearchStatusView(frame: .zero)
     private var searchStatus: PanelSearchPresentation = .hidden
     
@@ -1522,6 +1640,15 @@ public final class AnimatedEmojiesView : Control {
         }
     }
     
+    public override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let header: [NSView] = [tabs, searchContainer, searchStatusView]
+        let rest = subviews.filter { view in !header.contains(where: { $0 === view }) }
+        return NSAccessibility.unignoredChildren(from: header + rest)
+    }
+
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         
@@ -1532,10 +1659,6 @@ public final class AnimatedEmojiesView : Control {
             .clear
         }
         addSubview(self.tableView)
-        headerBlur.blendingMode = .withinWindow
-        headerBlur.state = .active
-        headerBlur.material = .menu
-        addSubview(headerBlur)
         
         searchView.isLeftOrientated = true
         searchView.layer?.cornerRadius = 15
@@ -1571,7 +1694,7 @@ public final class AnimatedEmojiesView : Control {
         searchContainer.addSubview(searchBackdrop)
         searchContainer.addSubview(searchBorder)
         searchContainer.addSubview(searchInside)
-        addSubview(searchContainer)
+        tableView.clipView.addSubview(searchContainer, positioned: .above, relativeTo: tableView.documentView)
                 
         tabs.addSubview(selectionView)
         tabs.addSubview(self.packsView)
@@ -1614,30 +1737,37 @@ public final class AnimatedEmojiesView : Control {
         transition.updateFrame(view: tabs, frame: NSMakeRect(0, initial, size.width, 46))
         transition.updateFrame(view: packsView, frame: tabs.focus(NSMakeSize(size.width, 36)))
         transition.updateFrame(view: borderView, frame: NSMakeRect(0, tabs.frame.maxY, size.width, .borderSize))
-        let blursUnderHeader = usesPickerStyle && !TelegramUtilsHooks.shared.isLite(.blur)
-        let headerInset: CGFloat = blursUnderHeader ? 46 : 0
-        let tableY = headerInset > 0 ? max(0, tabs.frame.maxY - headerInset) : tabs.frame.maxY
-        let topInset = headerInset > 0 ? tabs.frame.maxY - tableY : 0
-        if tableView.contentInsets.top != topInset {
-            var insets = tableView.contentInsets
-            insets.top = topInset
-            tableView.contentInsets = insets
+        let searchHeight: CGFloat = 46
+        if let spacer = tableView.firstItem as? GeneralRowItem,
+           (spacer.stableId as? InputDataEntryId)?.identifier?.identifier == "search" {
+            let height = inSearch ? 0 : searchHeight
+            if spacer._height != height {
+                spacer._height = height
+                spacer.noteHeightOfRow()
+            }
         }
-        transition.updateFrame(view: tableView, frame: NSMakeRect(0, tableY, size.width, headerInset > 0 ? size.height - tableY : size.height - initial))
+        let tableY = inSearch ? searchHeight : initial + 46
+        transition.updateFrame(view: tableView, frame: NSMakeRect(0, tableY, size.width, max(0, size.height - tableY)))
+        if self.lastTableWidth != size.width {
+            self.lastTableWidth = size.width
+            self.tableWidthChanged?()
+        }
         
         transition.updateAlpha(view: borderView, alpha: inSearch || usesPickerStyle ? 0 : 1)
 
-        
-        let dest = max(0, min(tableView.rectOf(index: 0).minY + (tableView.clipView.destination?.y ?? tableView.documentOffset.y) + headerInset, 46))
-
-        let searchDest = inSearch ? 0 : dest
-        transition.updateFrame(view: searchContainer, frame: NSMakeRect(0, tabs.frame.maxY, size.width, 46 - min(searchDest, 46)))
-
-        
-        let searchInsideRect: CGRect = CGRect(origin: CGPoint(x: 0, y: searchContainer.frame.height - 46), size: NSMakeSize(size.width, 46))
+        let searchHost: NSView = inSearch ? self : tableView.clipView
+        if searchContainer.superview !== searchHost {
+            if inSearch {
+                addSubview(searchContainer, positioned: .above, relativeTo: tableView)
+            } else {
+                tableView.clipView.addSubview(searchContainer, positioned: .above, relativeTo: tableView.documentView)
+            }
+        }
+        let searchInsideRect = NSMakeRect(0, 0, size.width, searchHeight)
+        transition.updateFrame(view: searchContainer, frame: searchInsideRect)
         transition.updateFrame(view: searchInside, frame: searchInsideRect)
         transition.updateFrame(view: visualEffect, frame: searchInsideRect)
-        transition.updateFrame(view: searchStatusView, frame: NSMakeRect(0, searchContainer.frame.maxY, size.width, max(0, size.height - searchContainer.frame.maxY - 56)))
+        transition.updateFrame(view: searchStatusView, frame: NSMakeRect(0, tableY, size.width, max(0, size.height - tableY - 56)))
 
         
         
@@ -1645,18 +1775,12 @@ public final class AnimatedEmojiesView : Control {
         transition.updateFrame(view: searchFrost, frame: searchView.frame)
         searchFrost.layer?.cornerRadius = 15
         transition.updateFrame(view: searchBorder, frame: NSMakeRect(0, searchContainer.frame.height - .borderSize, size.width, .borderSize))
-        let alpha: CGFloat = inSearch && tableView.documentOffset.y > -headerInset ? 1 : 0
+        let alpha: CGFloat = inSearch && tableView.documentOffset.y > 0 ? 1 : 0
         transition.updateAlpha(view: searchBorder, alpha: alpha)
         if isGlass {
             transition.updateAlpha(view: searchBackdrop, alpha: alpha)
         }
         transition.updateFrame(view: searchBackdrop, frame: searchInsideRect)
-        
-        let blursTableContent = headerBlurFilter.update(tableView, enabled: blursUnderHeader, height: 46 - tableView.frame.minY)
-        headerBlur.isHidden = !blursUnderHeader || blursTableContent
-        if blursUnderHeader && !blursTableContent {
-            transition.updateFrame(view: headerBlur, frame: NSMakeRect(0, 0, size.width, 46))
-        }
         
         if let categories = categories {
             transition.updateFrame(view: categories, frame: categories.centerFrameY(x: searchInside.frame.width - categories.frame.width - searchView.frame.minX))
@@ -1686,7 +1810,6 @@ public final class AnimatedEmojiesView : Control {
         self.searchBorder.backgroundColor = mode.isTransparent ? .clear : isGlass ? theme.colors.grayIcon.withAlphaComponent(0.1) : theme.colors.border
         visualEffect.material = theme.colors.isDark ? .dark : .light
         visualEffect.isHidden = isGlass || mode.isTransparent
-        headerBlur.appearance = NSAppearance.themed(isDark: theme.colors.isDark)
         searchFrost.appearance = NSAppearance.themed(isDark: theme.colors.isDark)
         searchFrost.isHidden = !usesPickerStyle || TelegramUtilsHooks.shared.isLite(.blur)
         if let glassSurface {
@@ -1715,7 +1838,7 @@ public final class AnimatedEmojiesView : Control {
         searchStatusView.updateSearchStatus(searchStatus, kind: .emoji, query: searchView.query, theme: presentation ?? (theme as! TelegramPresentationTheme), clearBackground: usesPickerStyle)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     private var searchState: SearchState? = nil
@@ -1779,6 +1902,7 @@ public final class AnimatedEmojiesView : Control {
         self.context = context
         self.tableView.merge(with: sections)
         self.packsView.merge(with: packs)
+        needsLayout = true
         var hasSearchResults = false
         if state.search != nil {
             tableView.enumerateItems { item in
@@ -1805,7 +1929,48 @@ public final class AnimatedEmojiesView : Control {
             self.tableView.scroll(to: .up(transition.isAnimated))
         }
     }
-    
+
+    fileprivate func scrollAnchor() -> PanelScrollAnchor? {
+        let visible = self.tableView.visibleRows()
+        guard visible.length > 0 else {
+            return nil
+        }
+        let rows = (visible.location ..< visible.location + visible.length).compactMap { index -> (stableId: AnyHashable, minY: CGFloat, maxY: CGFloat)? in
+            let item = self.tableView.item(at: index)
+            if type(of: item) == GeneralRowItem.self {
+                return nil
+            }
+            let rect = self.tableView.rectOf(index: index)
+            return (stableId: item.stableId, minY: rect.minY, maxY: rect.maxY)
+        }
+        return PanelScrollAnchor.atContentTop(rows: rows, documentOffset: self.tableView.documentOffset.y, topInset: self.tableView.contentInsets.top)
+    }
+
+    fileprivate func anchorFits(_ anchor: PanelScrollAnchor) -> Bool {
+        guard let item = self.tableView.item(stableId: anchor.stableId) else {
+            return false
+        }
+        return anchor.offset < self.tableView.rectOf(item: item).height
+    }
+
+    fileprivate func restoreScroll(_ anchor: PanelScrollAnchor) {
+        self.tableView.scroll(to: .top(id: anchor.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: anchor.offset))
+    }
+
+    fileprivate func releaseContent(state: State) {
+        self.state = state
+        self.packsView.resortController = nil
+        for table in [self.tableView, self.packsView] {
+            table.enumerateViews(with: { view in
+                (view as? EmojiesPurgeableRowView)?.purgeContent()
+                return true
+            })
+            table.removeAll(animation: .none)
+            table.scroll(to: .up(false))
+        }
+        self.updateSelectionState(animated: false)
+    }
+
     
     @discardableResult public func moveCategories(_ event: NSEvent?) -> Bool {
         let transition: ContainedViewLayoutTransition = event == nil ? .animated(duration: 0.2, curve: .easeInOut) : .immediate
@@ -1973,37 +2138,20 @@ public final class AnimatedEmojiesView : Control {
         let theme = presentation ?? theme
         
         guard let item = item else {
+            selectionView.isHidden = true
             return
         }
+        selectionView.isHidden = false
         let viewPoint = packsView.rectOf(item: item).origin
         
         let point = packsView.clipView.destination ?? packsView.contentOffset
         let rect = NSMakeRect(viewPoint.y - point.y, 5, item.height, packsView.frame.height)
         
         selectionView.layer?.cornerRadius = item.height == item.width && item.index != 1 ? .cornerRadius : item.width / 2
-        if usesPickerStyle || isGlass, !TelegramUtilsHooks.shared.isLite(.blur) {
-            let frost: NSVisualEffectView
-            if let current = selectionFrost {
-                frost = current
-            } else {
-                frost = PickerFrostView(frame: selectionView.bounds)
-                frost.wantsLayer = true
-                frost.material = .selection
-                frost.blendingMode = .withinWindow
-                frost.state = .active
-                frost.autoresizingMask = [.width, .height]
-                selectionView.addSubview(frost)
-                selectionFrost = frost
-            }
-            frost.appearance = NSAppearance.themed(isDark: theme.colors.isDark)
-            selectionView.background = .clear
-        } else if mode == .reactions || isGlass {
-            selectionFrost?.removeFromSuperview()
-            selectionFrost = nil
-            selectionView.background = theme.colors.vibrant.mixedWith(NSColor(0x000000), alpha: 0.1)
+        if usesPickerStyle || isGlass {
+            let color = pickerSelectionColor(theme: theme)
+            selectionView.background = item is EmojiTabsItem ? color.withAlphaComponent(color.alphaComponent / 2) : color
         } else {
-            selectionFrost?.removeFromSuperview()
-            selectionFrost = nil
             selectionView.background = theme.colors.grayBackground.withAlphaComponent(item.height == item.width ? 1 : 0.9)
         }
         if animated {
@@ -2021,6 +2169,18 @@ public final class AnimatedEmojiesView : Control {
         let stableId = InputDataEntryId.custom(_id_emoji_segment(segment.rawValue))
         tableView.scroll(to: .top(id: stableId, innerId: nil, animated: animated, focus: .init(focus: false), inset: 0))
         updateSelectionState(animated: animated)
+    }
+    
+    var jumpGate: ((AnyHashable, @escaping () -> Void) -> Void)?
+    var tableWidthChanged: (() -> Void)?
+    private var lastTableWidth: CGFloat = 0
+    
+    private func jump(_ stableId: AnyHashable, perform: @escaping () -> Void) {
+        if let jumpGate {
+            jumpGate(stableId, perform)
+        } else {
+            perform()
+        }
     }
     
     public func findSegmentAndScroll(selected: TableRowItem, animated: Bool) -> EmojiSegment? {
@@ -2042,7 +2202,10 @@ public final class AnimatedEmojiesView : Control {
                         stableId = InputDataEntryId.custom(_id_section(collectionId, "a"))
                     }
                     
-                    tableView.scroll(to: .top(id: stableId, innerId: nil, animated: animated, focus: .init(focus: false), inset: 0))
+                    let tableView = self.tableView
+                    self.jump(stableId, perform: {
+                        tableView.scroll(to: .top(id: stableId, innerId: nil, animated: animated, focus: .init(focus: false), inset: 0))
+                    })
                     
                     let packStableId = InputDataEntryId.custom(_id_pack(collectionId))
                     packsView.scroll(to: .center(id: packStableId, innerId: nil, animated: true, focus: .init(focus: false), inset: 0))
@@ -2105,7 +2268,15 @@ public final class AnimatedEmojiesView : Control {
         if let item = item {
             _ = self.packsView.select(item: item)
             self.packsView.scroll(to: .center(id: item.stableId, innerId: nil, animated: animated, focus: .init(focus: false), inset: 0))
-            self.tableView.scroll(to: .top(id: InputDataEntryId.custom(_id_aemoji_block(info.id.id)), innerId: nil, animated: animated, focus: .init(focus: false), inset: 0))
+            let target = AnyHashable(InputDataEntryId.custom(_id_aemoji_block(info.id.id)))
+            let tableView = self.tableView
+            if animated {
+                self.jump(target, perform: {
+                    tableView.scroll(to: .top(id: target, innerId: nil, animated: animated, focus: .init(focus: false), inset: 0))
+                })
+            } else {
+                tableView.scroll(to: .top(id: target, innerId: nil, animated: animated, focus: .init(focus: false), inset: 0))
+            }
             
             updateSelectionState(animated: animated)
 
@@ -2175,11 +2346,35 @@ public final class EmojiesController<Context: AccountContextProtocol> : Telegram
         return localizedString("Telegram.EmojiesController")
     }
     private let disposable = MetaDisposable()
+    private let dataDisposable = MetaDisposable()
+    private let dataLifecycle: EmojiesDataLifecycle
+    private let windowed: Bool
+    private var windowStore: EmojiPanelWindowStore?
+    #if DEBUG
+    var labInjectSync: (() -> Void)?
+    #endif
     
     private var interactions: EntertainmentInteractions?
     private weak var chatInteraction: (any ChatInteractionProtocol)?
     
     private let onStage = ValuePromise<Bool>(ignoreRepeated: true)
+    private let didShow = ValuePromise<Bool>(false, ignoreRepeated: true)
+    private let pendingScrollRestore = PanelPendingScrollRestore()
+    private let windowInitialAnchor = Atomic<Int64?>(value: nil)
+    private let recentResolver = EmojiPanelRecentResolver()
+    private var activeJump: (target: AnyHashable, deadline: Double)?
+    private var activeJumpTarget: AnyHashable? {
+        get {
+            guard let activeJump, CFAbsoluteTimeGetCurrent() < activeJump.deadline else {
+                return nil
+            }
+            return activeJump.target
+        }
+        set {
+            self.activeJump = newValue.map { (target: $0, deadline: CFAbsoluteTimeGetCurrent() + 1.0) }
+        }
+    }
+    public var defersFullSetUntilShown = false
     
     private var groupEmojiPack: Signal<(StickerPackCollectionInfo, [StickerPackItem])?, NoError> = .single(nil)
 
@@ -2311,6 +2506,9 @@ public final class EmojiesController<Context: AccountContextProtocol> : Telegram
         self.selectedItems = selectedItems
         self.color = color
         self.ignorePremium = ignorePremium
+        let windowed = EntertainmentWindowedPanels.isEnabled && EmojiPanelWindowData.supports(mode)
+        self.windowed = windowed
+        self.dataLifecycle = windowed ? EmojiesDataLifecycle(timeout: EntertainmentWindowedPanels.releaseGrace) : EmojiesDataLifecycle()
         super.init(context)
         switch mode {
         case .stories:
@@ -2329,6 +2527,8 @@ public final class EmojiesController<Context: AccountContextProtocol> : Telegram
     
     deinit {
         disposable.dispose()
+        dataDisposable.dispose()
+        dataLifecycle.invalidate()
     }
     
     private func updatePackReorder(_ sections: [State.Section]) {
@@ -2408,15 +2608,26 @@ public final class EmojiesController<Context: AccountContextProtocol> : Telegram
 
         let context = self.context
         let mode = self.mode
-        let actionsDisposable = DisposableSet()
+        let onStage = self.onStage
+        let didShow = self.didShow
+        let windowed = self.windowed
+        let defersFullSet = self.defersFullSetUntilShown && !windowed
+        let dataDisposable = self.dataDisposable
         
         var initialState = State(sections: [], itemsDict: [:], selectedItems: self.selectedItems, color: self.color)
         initialState.blackChrome = mode.isTransparent || self.usesMenuPanel || self.isGlass
         
         let statePromise = ValuePromise<State>(ignoreRepeated: true)
         let stateValue = Atomic(value: initialState)
+        let stateWriter: PanelLockedUpdate? = windowed ? PanelLockedUpdate() : nil
         let updateState: ((State) -> State) -> Void = { f in
-            statePromise.set(stateValue.modify (f))
+            if let stateWriter {
+                stateWriter.perform {
+                    statePromise.set(stateValue.modify (f))
+                }
+            } else {
+                statePromise.set(stateValue.modify (f))
+            }
         }
 
         self.updateState = { f in
@@ -2490,6 +2701,33 @@ public final class EmojiesController<Context: AccountContextProtocol> : Telegram
             self?.closeCurrent?()
         }, installPack: { info, items in
             _ = scrollToOnNextTransaction.swap(info)
+            if windowed {
+                let minimum = items.count
+                let full = EmojiPanelWindowData.fullItems(postbox: context.account.postbox, id: info.id, minimum: minimum) |> mapToSignal { full -> Signal<[StickerPackItem]?, NoError> in
+                    if let full {
+                        return .single(full)
+                    }
+                    return context.engine.stickers.loadedStickerPack(reference: .id(id: info.id.id, accessHash: info.accessHash), forceActualized: false) |> filter { result in
+                        if case .fetching = result {
+                            return false
+                        }
+                        return true
+                    } |> take(1) |> map { result -> [StickerPackItem]? in
+                        if case let .result(_, items, _) = result, !items.isEmpty, items.count >= minimum {
+                            return items
+                        }
+                        return nil
+                    }
+                }
+                let signal = full |> mapToSignal { full -> Signal<AddStickerPackResult?, NoError> in
+                    guard let full else {
+                        return .single(nil)
+                    }
+                    return context.engine.stickers.addStickerPackInteractively(info: info, items: full) |> map(Optional.init)
+                } |> deliverOnMainQueue
+                _ = signal.start()
+                return
+            }
             let signal = context.engine.stickers.addStickerPackInteractively(info: info, items: items) |> deliverOnMainQueue
             _ = signal.start()
         }, clearRecent: {
@@ -2578,7 +2816,7 @@ public final class EmojiesController<Context: AccountContextProtocol> : Telegram
             return .single(.init(values: [], isLoading: true)) |> then(results)
         }
 
-        let combined = statePromise.get()
+        let combined = statePromise.get() |> filter { $0.hasData }
         
         let presentation = self.presentation
         
@@ -2587,6 +2825,7 @@ public final class EmojiesController<Context: AccountContextProtocol> : Telegram
         }
         
         let signal:Signal<(sections: InputDataSignalValue, packs: InputDataSignalValue, state: State), NoError> = combined |> deliverOnPrepareQueue |> map { state in
+            emojiPanelTraceMark("entries")
             let sections = InputDataSignalValue(entries: entries(state, arguments: arguments))
             let packs = InputDataSignalValue(entries: packEntries(state, arguments: arguments, presentation: takePresentation()))
             return (sections: sections, packs: packs, state: state)
@@ -2606,7 +2845,9 @@ public final class EmojiesController<Context: AccountContextProtocol> : Telegram
             
         })
         
-        let transition: Signal<(sections: TableUpdateTransition, packs: TableUpdateTransition, state: State), NoError> = combineLatest(queue: .mainQueue(), appearanceSignal, signal) |> mapToQueue { appearance, state in
+        let pendingScrollRestore = self.pendingScrollRestore
+        let previousSearching = Atomic<Bool>(value: false)
+        let transition: Signal<(sections: TableUpdateTransition, packs: TableUpdateTransition, state: State, keepsVisible: Bool), NoError> = combineLatest(queue: .mainQueue(), appearanceSignal, signal) |> mapToQueue { appearance, state in
             let sectionEntries = state.sections.entries.map { AppearanceWrapperEntry(entry: $0, appearance: appearance) }
             let packEntries = state.packs.entries.map { AppearanceWrapperEntry(entry: $0, appearance: appearance) }
 
@@ -2615,19 +2856,42 @@ public final class EmojiesController<Context: AccountContextProtocol> : Telegram
             
             let initialSize = initialSize.modify { $0 }
             
-            let sectionsTransition = prepareInputDataTransition(left: previousSections.swap(sectionEntries), right: sectionEntries, animated: !onMain, searchState: state.sections.searchState, initialSize: initialSize, arguments: inputArguments, onMainQueue: onMain, animateEverything: false, grouping: true, makeFirstFast: true)
+            let restoring = pendingScrollRestore.anchor != nil
+            let sectionsTransition = prepareInputDataTransition(left: previousSections.swap(sectionEntries), right: sectionEntries, animated: !onMain, searchState: state.sections.searchState, initialSize: initialSize, arguments: inputArguments, onMainQueue: onMain && !restoring, animateEverything: false, grouping: true, makeFirstFast: !restoring)
             
             
             let packsTransition = prepareInputDataTransition(left: previousPacks.swap(packEntries), right: packEntries, animated: !onMain, searchState: state.packs.searchState, initialSize: initialSize, arguments: inputArguments, onMainQueue: onMain, animateEverything: false, grouping: true, makeFirstFast: true)
 
+            let searching = state.state.search != nil
+            let wasSearching = previousSearching.swap(searching)
+            let keepsVisible = windowed && !onMain && !restoring && !searching && !wasSearching
             return combineLatest(sectionsTransition, packsTransition) |> map { values in
-                return (sections: values.0, packs: values.1, state: state.state)
+                return (sections: values.0, packs: values.1, state: state.state, keepsVisible: keepsVisible)
             }
             
         } |> deliverOnMainQueue
-                        
-        disposable.set(transition.start(next: { [weak self] values in
-            self?.genericView.update(sections: values.sections, packs: values.packs, state: values.state, context: context, arguments: arguments, mode: mode)
+        
+        let applyTransition: ((sections: TableUpdateTransition, packs: TableUpdateTransition, state: State, keepsVisible: Bool)) -> Void = { [weak self] values in
+            emojiPanelTraceMark("transition")
+            var sections = values.sections
+            var retarget: AnyHashable?
+            if values.keepsVisible, let tableView = self?.genericView.tableView, emojiPanelTransitionMovesRows(sections, in: tableView) {
+                if !tableView.clipView.isAnimateScrolling {
+                    sections = sections.withUpdatedState(.saveVisible(.upper, false))
+                } else {
+                    retarget = self?.activeJumpTarget
+                }
+            }
+            self?.genericView.update(sections: sections, packs: values.packs, state: values.state, context: context, arguments: arguments, mode: mode)
+            if let retarget, let tableView = self?.genericView.tableView, tableView.item(stableId: retarget) != nil {
+                tableView.scroll(to: .top(id: retarget, innerId: nil, animated: true, focus: .init(focus: false), inset: 0))
+            }
+            if let self {
+                let view = self.genericView
+                if let anchor = self.pendingScrollRestore.take(fits: { view.anchorFits($0) }) {
+                    view.restoreScroll(anchor)
+                }
+            }
             if let selected = self?.externalSelection {
                 self?.updateVisibleSelection(selected)
             }
@@ -2639,6 +2903,7 @@ public final class EmojiesController<Context: AccountContextProtocol> : Telegram
             }
             
             self?.updatePackReorder(values.state.sections)
+            self?.updateWindowLayout()
             var visibleItems:[TableRowItem] = []
             if self?.didSetReady == false {
                 self?.genericView.packsView.enumerateVisibleItems(with: { item in
@@ -2654,7 +2919,14 @@ public final class EmojiesController<Context: AccountContextProtocol> : Telegram
             if !visibleItems.isEmpty {
                 self?.animateAppearance?(visibleItems)
             }
-        }))
+            self?.dataLifecycle.didApplyTransition()
+            emojiPanelTraceMark("applied")
+        }
+        
+        let transitionDisposable = self.disposable
+        let startTransition: () -> Void = {
+            transitionDisposable.set(transition.start(next: applyTransition))
+        }
         
         let updateSearchCommand:()->Void = { [weak self] in
             self?.makeSearchCommand?(.normal)
@@ -2708,8 +2980,22 @@ public final class EmojiesController<Context: AccountContextProtocol> : Telegram
             |> then(.complete() |> delay(1.0, queue: prepareQueue))
             |> then(context.diceCache.channel_statuses)
         default:
+            let waitForFullSet: Signal<ItemCollectionsView, NoError>
+            if defersFullSet {
+                waitForFullSet = didShow.get() |> take(1) |> mapToSignal { shown -> Signal<ItemCollectionsView, NoError> in
+                    if shown {
+                        return .complete() |> delay(1.0, queue: prepareQueue)
+                    } else {
+                        return didShow.get() |> filter { $0 } |> take(1) |> mapToSignal { _ -> Signal<ItemCollectionsView, NoError> in
+                            return .complete()
+                        }
+                    }
+                }
+            } else {
+                waitForFullSet = .complete() |> delay(1.0, queue: prepareQueue)
+            }
             emojies = context.diceCache.emojies_small |> take(1)
-            |> then(.complete() |> delay(1.0, queue: prepareQueue))
+            |> then(waitForFullSet)
             |> then(context.diceCache.emojies)
         }
         
@@ -2755,330 +3041,674 @@ public final class EmojiesController<Context: AccountContextProtocol> : Telegram
         
         let peer = getPeerView(peerId: context.peerId, postbox: context.account.postbox)
         
-        let featured: Signal<[FeaturedStickerPackItem], NoError> = context.account.viewTracker.featuredEmojiPacks() |> map {
-            Array($0.prefix(5))
-        } |> take(1) |> then(context.account.viewTracker.featuredEmojiPacks() |> delay(1.0, queue: prepareQueue))
+        let makeFeatured: () -> Signal<[FeaturedStickerPackItem], NoError> = {
+            return EmojiesDataLifecycle.whileOnStage(onStage.get(), full: context.account.viewTracker.featuredEmojiPacks(), fullDelay: 1.0, queue: prepareQueue, needsFullAtOnce: {
+                return scrollToOnNextAppear.with { $0 } != nil || pendingScrollRestore.anchor != nil
+            })
+        }
         
+        var startData: () -> Disposable
 
         switch mode {
         case .messageEffects:
             let messageEffects = context.engine.stickers.availableMessageEffects()
-            actionsDisposable.add(combineLatest(queue: prepareQueue, messageEffects, search, searchCategories).startStrict(next: { messageEffects, search, searchCategories in
-                updateState { current in
-                    var current = current
-                    current.messageEffects = messageEffects?.messageEffects ?? []
-                    current.searchCategories = searchCategories
-                    var sections: [State.Section] = []
+            startData = {
+                return combineLatest(queue: prepareQueue, messageEffects, search, searchCategories).startStrict(next: { messageEffects, search, searchCategories in
+                    updateState { current in
+                        var current = current
+                        current.hasData = true
+                        current.messageEffects = messageEffects?.messageEffects ?? []
+                        current.searchCategories = searchCategories
+                        var sections: [State.Section] = []
                     
                    
-                    let emojiItems: [StickerPackItem] = current.messageEffects.filter({ value in
-                        if value.effectAnimation != nil {
-                            if let search = search.values {
-                                let emoji = value.effectSticker._parse().customEmojiText ?? value.effectSticker._parse().stickerText ?? ""
-                                return search.contains(emoji)
-                            } else {
-                                return true
+                        let emojiItems: [StickerPackItem] = current.messageEffects.filter({ value in
+                            if value.effectAnimation != nil {
+                                if let search = search.values {
+                                    let emoji = value.effectSticker._parse().customEmojiText ?? value.effectSticker._parse().stickerText ?? ""
+                                    return search.contains(emoji)
+                                } else {
+                                    return true
+                                }
                             }
+                            return false
+                        }).map {
+                            .init(index: .init(index: 0, id: 0), file: $0.effectSticker._parse(), indexKeys: [])
                         }
-                        return false
-                    }).map {
-                        .init(index: .init(index: 0, id: 0), file: $0.effectSticker._parse(), indexKeys: [])
-                    }
                     
-                    let stickerItems: [StickerPackItem] = current.messageEffects.filter({ value in
-                        if value.effectAnimation == nil {
-                            if let search = search.values {
-                                let emoji = value.effectSticker._parse().customEmojiText ?? value.effectSticker._parse().stickerText ?? ""
-                                return search.contains(emoji)
-                            } else {
-                                return true
+                        let stickerItems: [StickerPackItem] = current.messageEffects.filter({ value in
+                            if value.effectAnimation == nil {
+                                if let search = search.values {
+                                    let emoji = value.effectSticker._parse().customEmojiText ?? value.effectSticker._parse().stickerText ?? ""
+                                    return search.contains(emoji)
+                                } else {
+                                    return true
+                                }
                             }
+                            return false
+                        }).map {
+                            .init(index: .init(index: 0, id: 0), file: $0.effectSticker._parse(), indexKeys: [])
                         }
-                        return false
-                    }).map {
-                        .init(index: .init(index: 0, id: 0), file: $0.effectSticker._parse(), indexKeys: [])
+                    
+                    
+                    
+                        if !emojiItems.isEmpty {
+                            sections.append(.init(info: .init(id: .init(namespace: 0, id: 0), flags: .init(), accessHash: 0, title: "", shortName: "", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 0), items: emojiItems, installed: true))
+                        }
+                    
+                    
+                        if !stickerItems.isEmpty {
+                            sections.append(.init(info: .init(id: .init(namespace: 0, id: 1), flags: .init(), accessHash: 0, title: strings().emojiesMessageEffectsTitle, shortName: "", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 0), items: stickerItems, installed: true, isBig: true))
+                        }
+                        current.search = search.values
+                        current.searchLoading = search.isLoading
+                        current.sections = sections
+                    
+                        return current
                     }
-                    
-                    
-                    
-                    var stickerDict: [MediaId : StickerPackItem] = [:]
-                    for item in stickerItems {
-                        stickerDict[item.file.fileId] = item
+                    if !search.isLoading {
+                        DispatchQueue.main.async {
+                            updateSearchCommand()
+                        }
                     }
-                    
-                    var emojiDict: [MediaId : StickerPackItem] = [:]
-                    for item in emojiItems {
-                        emojiDict[item.file.fileId] = item
-                    }
-                    
-                    if !emojiItems.isEmpty {
-                        sections.append(.init(info: .init(id: .init(namespace: 0, id: 0), flags: .init(), accessHash: 0, title: "", shortName: "", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 0), items: emojiItems, dict: emojiDict, installed: true))
-                    }
-                    
-                    
-                    if !stickerItems.isEmpty {
-                        sections.append(.init(info: .init(id: .init(namespace: 0, id: 1), flags: .init(), accessHash: 0, title: strings().emojiesMessageEffectsTitle, shortName: "", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 0), items: stickerItems, dict: stickerDict, installed: true, isBig: true))
-                    }
-                    current.search = search.values
-                    current.searchLoading = search.isLoading
-                    current.sections = sections
-                    
-                    return current
-                }
-                if !search.isLoading {
-                    DispatchQueue.main.async {
-                        updateSearchCommand()
-                    }
-                }
-            }))
+                })
+            }
         default:
             let orderedTags = self.orderedTags
-            let signal = combineLatest(queue: prepareQueue, emojies, featured, peer, search, reactions, recentUsedEmoji(postbox: context.account.postbox), reactionSettings, iconStatusEmoji, groupEmojiPack, forumTopic, searchCategories, context.reactions.stateValue, onStage.get()) |> filter { $0.12 }
-            actionsDisposable.add(signal.start(next: { view, featured, peer, search, reactions, recentEmoji, reactionSettings, iconStatusEmoji, groupEmojiPack, forumTopic, searchCategories, availableReactions, _ in
+            let currentGroupEmojiPack: () -> Signal<(StickerPackCollectionInfo, [StickerPackItem])?, NoError> = { [weak self] in
+                return self?.groupEmojiPack ?? .single(nil)
+            }
+            startData = {
+                let signal = combineLatest(queue: prepareQueue, emojiPanelTrace("emojies", emojies), emojiPanelTrace("featured", makeFeatured()), emojiPanelTrace("peer", peer), emojiPanelTrace("search", search), emojiPanelTrace("reactionsInput", reactions), emojiPanelTrace("recent", recentUsedEmoji(postbox: context.account.postbox)), emojiPanelTrace("reactionSettings", reactionSettings), emojiPanelTrace("iconStatus", iconStatusEmoji), emojiPanelTrace("groupPack", currentGroupEmojiPack()), emojiPanelTrace("forumTopic", forumTopic), emojiPanelTrace("searchCategories", searchCategories), emojiPanelTrace("availableReactions", context.reactions.stateValue), emojiPanelTrace("onStage", onStage.get())) |> filter { $0.12 }
+                return signal.start(next: { view, featured, peer, search, reactions, recentEmoji, reactionSettings, iconStatusEmoji, groupEmojiPack, forumTopic, searchCategories, availableReactions, _ in
+                    emojiPanelTraceMark("data")
                 
                             
-                var featuredStatusEmoji: OrderedItemListView?
-                var recentStatusEmoji: OrderedItemListView?
-                var recentReactionsView: OrderedItemListView?
-                var topReactionsView: OrderedItemListView?
-                var featuredBackgroundIconEmoji: OrderedItemListView?
-                var featuredChannelStatusEmoji: OrderedItemListView?
-                var defaultTagReactions: OrderedItemListView?
-                var uniqueStarGifts: OrderedItemListView?
+                    var featuredStatusEmoji: OrderedItemListView?
+                    var recentStatusEmoji: OrderedItemListView?
+                    var recentReactionsView: OrderedItemListView?
+                    var topReactionsView: OrderedItemListView?
+                    var featuredBackgroundIconEmoji: OrderedItemListView?
+                    var featuredChannelStatusEmoji: OrderedItemListView?
+                    var defaultTagReactions: OrderedItemListView?
+                    var uniqueStarGifts: OrderedItemListView?
 
-                for orderedView in view.orderedItemListsViews {
-                    if orderedView.collectionId == Namespaces.OrderedItemList.CloudFeaturedStatusEmoji {
-                        featuredStatusEmoji = orderedView
-                    } else if orderedView.collectionId == Namespaces.OrderedItemList.CloudRecentStatusEmoji {
-                        recentStatusEmoji = orderedView
-                    } else if orderedView.collectionId == Namespaces.OrderedItemList.CloudRecentReactions {
-                        recentReactionsView = orderedView
-                    } else if orderedView.collectionId == Namespaces.OrderedItemList.CloudTopReactions {
-                        topReactionsView = orderedView
-                    } else if orderedView.collectionId == Namespaces.OrderedItemList.CloudFeaturedBackgroundIconEmoji {
-                        featuredBackgroundIconEmoji = orderedView
-                    } else if orderedView.collectionId == Namespaces.OrderedItemList.CloudFeaturedChannelStatusEmoji {
-                        featuredChannelStatusEmoji = orderedView
-                    } else if orderedView.collectionId == Namespaces.OrderedItemList.CloudDefaultTagReactions {
-                        defaultTagReactions = orderedView
-                    } else if orderedView.collectionId == Namespaces.OrderedItemList.CloudUniqueStarGifts {
-                        uniqueStarGifts = orderedView
-                    }
-                }
-                var recentStatusItems:[RecentMediaItem] = []
-                var featuredStatusItems:[RecentMediaItem] = []
-                var recentReactionsItems:[RecentReactionItem] = []
-                var topReactionsItems:[RecentReactionItem] = []
-                var featuredBackgroundIconEmojiItems: [RecentMediaItem] = []
-                var featuredChannelStatusEmojiItems : [RecentMediaItem] = []
-                var defaultTagReactionsItems: [RecentReactionItem] = []
-                var uniqueStarGiftsItems: [RecentStarGiftItem] = []
-                if let recentStatusEmoji = recentStatusEmoji {
-                    for item in recentStatusEmoji.items {
-                        guard let item = item.contents.get(RecentMediaItem.self) else {
-                            continue
+                    for orderedView in view.orderedItemListsViews {
+                        if orderedView.collectionId == Namespaces.OrderedItemList.CloudFeaturedStatusEmoji {
+                            featuredStatusEmoji = orderedView
+                        } else if orderedView.collectionId == Namespaces.OrderedItemList.CloudRecentStatusEmoji {
+                            recentStatusEmoji = orderedView
+                        } else if orderedView.collectionId == Namespaces.OrderedItemList.CloudRecentReactions {
+                            recentReactionsView = orderedView
+                        } else if orderedView.collectionId == Namespaces.OrderedItemList.CloudTopReactions {
+                            topReactionsView = orderedView
+                        } else if orderedView.collectionId == Namespaces.OrderedItemList.CloudFeaturedBackgroundIconEmoji {
+                            featuredBackgroundIconEmoji = orderedView
+                        } else if orderedView.collectionId == Namespaces.OrderedItemList.CloudFeaturedChannelStatusEmoji {
+                            featuredChannelStatusEmoji = orderedView
+                        } else if orderedView.collectionId == Namespaces.OrderedItemList.CloudDefaultTagReactions {
+                            defaultTagReactions = orderedView
+                        } else if orderedView.collectionId == Namespaces.OrderedItemList.CloudUniqueStarGifts {
+                            uniqueStarGifts = orderedView
                         }
-                        recentStatusItems.append(item)
                     }
-                }
-                if let featuredStatusEmoji = featuredStatusEmoji {
-                    for item in featuredStatusEmoji.items {
-                        guard let item = item.contents.get(RecentMediaItem.self) else {
-                            continue
-                        }
-                        featuredStatusItems.append(item)
-                    }
-                }
-                if let featuredBackgroundIconEmoji = featuredBackgroundIconEmoji {
-                    for item in featuredBackgroundIconEmoji.items {
-                        guard let item = item.contents.get(RecentMediaItem.self) else {
-                            continue
-                        }
-                        featuredBackgroundIconEmojiItems.append(item)
-                    }
-                }
-                if let featuredChannelStatusEmoji = featuredChannelStatusEmoji {
-                    for item in featuredChannelStatusEmoji.items {
-                        guard let item = item.contents.get(RecentMediaItem.self) else {
-                            continue
-                        }
-                        featuredChannelStatusEmojiItems.append(item)
-                    }
-                }
-                
-                
-                if let recentReactionsView = recentReactionsView {
-                    for item in recentReactionsView.items {
-                        guard let item = item.contents.get(RecentReactionItem.self) else {
-                            continue
-                        }
-                        recentReactionsItems.append(item)
-                    }
-                }
-                if let topReactionsView = topReactionsView {
-                    for item in topReactionsView.items {
-                        guard let item = item.contents.get(RecentReactionItem.self) else {
-                            continue
-                        }
-                        topReactionsItems.append(item)
-                    }
-                }
-                if let defaultTagReactions = defaultTagReactions {
-                    for item in defaultTagReactions.items {
-                        guard let item = item.contents.get(RecentReactionItem.self) else {
-                            continue
-                        }
-                        defaultTagReactionsItems.append(item)
-                    }
-                }
-                if let uniqueStarGifts = uniqueStarGifts {
-                    for item in uniqueStarGifts.items {
-                        guard let item = item.contents.get(RecentStarGiftItem.self) else {
-                            continue
-                        }
-                        uniqueStarGiftsItems.append(item)
-                    }
-                }
-                
-                updateState { current in
-                    var current = current
-                    var sections: [State.Section] = []
-                    var itemsDict: [MediaId: StickerPackItem] = [:]
-                    
-                    if let groupEmojiPack = groupEmojiPack {
-                        var files: [StickerPackItem] = []
-                        var dict: [MediaId: StickerPackItem] = [:]
-                        for item in groupEmojiPack.1 {
-                            var updated = item
-                            let file = item.file._parse()
-                            var attrs = file.attributes
-                            loop: for (i, attr) in attrs.enumerated() {
-                                switch attr {
-                                case let .CustomEmoji(_, isSingleColor, alt, packReference):
-                                    attrs[i] = .CustomEmoji(isPremium: false, isSingleColor: isSingleColor, alt: alt, packReference: packReference)
-                                    break loop;
-                                default:
-                                    break
-                                }
+                    var recentStatusItems:[RecentMediaItem] = []
+                    var featuredStatusItems:[RecentMediaItem] = []
+                    var recentReactionsItems:[RecentReactionItem] = []
+                    var topReactionsItems:[RecentReactionItem] = []
+                    var featuredBackgroundIconEmojiItems: [RecentMediaItem] = []
+                    var featuredChannelStatusEmojiItems : [RecentMediaItem] = []
+                    var defaultTagReactionsItems: [RecentReactionItem] = []
+                    var uniqueStarGiftsItems: [RecentStarGiftItem] = []
+                    if let recentStatusEmoji = recentStatusEmoji {
+                        for item in recentStatusEmoji.items {
+                            guard let item = item.contents.get(RecentMediaItem.self) else {
+                                continue
                             }
-                            updated = StickerPackItem(index: updated.index, file: file.withUpdatedAttributes(attrs), indexKeys: updated.indexKeys)
-                            files.append(updated)
-                            dict[item.file.fileId] = updated
-                            itemsDict[item.file.fileId] = updated
+                            recentStatusItems.append(item)
                         }
-                        sections.append(.init(info: groupEmojiPack.0, items: files, dict: dict, installed: true, groupEmojiPack: true))
                     }
-                    for (_, info, _) in view.collectionInfos {
-                        var files: [StickerPackItem] = []
-                        var dict: [MediaId: StickerPackItem] = [:]
-                        
-                        if let info = info as? StickerPackCollectionInfo, !sections.contains(where: { $0.info.id == info.id }) {
-                            let items = view.entries
-                            for (i, entry) in items.enumerated() {
-                                if entry.index.collectionId == info.id {
-                                    if let item = view.entries[i].item as? StickerPackItem {
-                                        var pass: Bool = true
-                                        if case .backgroundIcon = mode {
-                                            pass = item.file.isCustomTemplateEmoji
-                                        }
-                                        if pass {
-                                            files.append(item)
-                                            dict[item.file.fileId] = item
-                                            itemsDict[item.file.fileId] = item
-                                        }
+                    if let featuredStatusEmoji = featuredStatusEmoji {
+                        for item in featuredStatusEmoji.items {
+                            guard let item = item.contents.get(RecentMediaItem.self) else {
+                                continue
+                            }
+                            featuredStatusItems.append(item)
+                        }
+                    }
+                    if let featuredBackgroundIconEmoji = featuredBackgroundIconEmoji {
+                        for item in featuredBackgroundIconEmoji.items {
+                            guard let item = item.contents.get(RecentMediaItem.self) else {
+                                continue
+                            }
+                            featuredBackgroundIconEmojiItems.append(item)
+                        }
+                    }
+                    if let featuredChannelStatusEmoji = featuredChannelStatusEmoji {
+                        for item in featuredChannelStatusEmoji.items {
+                            guard let item = item.contents.get(RecentMediaItem.self) else {
+                                continue
+                            }
+                            featuredChannelStatusEmojiItems.append(item)
+                        }
+                    }
+                
+                
+                    if let recentReactionsView = recentReactionsView {
+                        for item in recentReactionsView.items {
+                            guard let item = item.contents.get(RecentReactionItem.self) else {
+                                continue
+                            }
+                            recentReactionsItems.append(item)
+                        }
+                    }
+                    if let topReactionsView = topReactionsView {
+                        for item in topReactionsView.items {
+                            guard let item = item.contents.get(RecentReactionItem.self) else {
+                                continue
+                            }
+                            topReactionsItems.append(item)
+                        }
+                    }
+                    if let defaultTagReactions = defaultTagReactions {
+                        for item in defaultTagReactions.items {
+                            guard let item = item.contents.get(RecentReactionItem.self) else {
+                                continue
+                            }
+                            defaultTagReactionsItems.append(item)
+                        }
+                    }
+                    if let uniqueStarGifts = uniqueStarGifts {
+                        for item in uniqueStarGifts.items {
+                            guard let item = item.contents.get(RecentStarGiftItem.self) else {
+                                continue
+                            }
+                            uniqueStarGiftsItems.append(item)
+                        }
+                    }
+                
+                    updateState { current in
+                        var current = current
+                        current.hasData = true
+                        var sections: [State.Section] = []
+                        var itemsDict: [MediaId: StickerPackItem] = [:]
+                    
+                        if let groupEmojiPack = groupEmojiPack {
+                            var files: [StickerPackItem] = []
+                            for item in groupEmojiPack.1 {
+                                var updated = item
+                                let file = item.file._parse()
+                                var attrs = file.attributes
+                                loop: for (i, attr) in attrs.enumerated() {
+                                    switch attr {
+                                    case let .CustomEmoji(_, isSingleColor, alt, packReference):
+                                        attrs[i] = .CustomEmoji(isPremium: false, isSingleColor: isSingleColor, alt: alt, packReference: packReference)
+                                        break loop;
+                                    default:
+                                        break
                                     }
                                 }
+                                updated = StickerPackItem(index: updated.index, file: file.withUpdatedAttributes(attrs), indexKeys: updated.indexKeys)
+                                files.append(updated)
+                                itemsDict[item.file.fileId] = updated
                             }
-                            if !files.isEmpty {
-                                sections.append(.init(info: info, items: files, dict: dict, installed: true))
-                            }
+                            sections.append(.init(info: groupEmojiPack.0, items: files, installed: true, groupEmojiPack: true))
                         }
-                    }
-                   
-                   
-                    for item in featured {
-                        let contains = sections.contains(where: { $0.info.id == item.info.id })
-                        if !contains {
-                            let dict = item.topItems.toDictionary(with: {
-                                $0.file.fileId
-                            }).filter { _, value in
-                                if mode == .backgroundIcon {
-                                    return value.file.isCustomTemplateEmoji
-                                } else {
-                                    return true
+                        var itemsByCollection: [ItemCollectionId: [StickerPackItem]] = [:]
+                        for entry in view.entries {
+                            if let item = entry.item as? StickerPackItem {
+                                var pass: Bool = true
+                                if case .backgroundIcon = mode {
+                                    pass = item.file.isCustomTemplateEmoji
+                                }
+                                if pass {
+                                    itemsByCollection[entry.index.collectionId, default: []].append(item)
                                 }
                             }
-                            let items = item.topItems.filter({ value in
-                                if mode == .backgroundIcon {
-                                    return value.file.isCustomTemplateEmoji
-                                } else {
-                                    return true
+                        }
+                        for (_, info, _) in view.collectionInfos {
+                            if let info = info as? StickerPackCollectionInfo, !sections.contains(where: { $0.info.id == info.id }) {
+                                let files = itemsByCollection[info.id] ?? []
+                                for item in files {
+                                    itemsDict[item.file.fileId] = item
                                 }
-                            })
-                            if !items.isEmpty {
-                                sections.append(.init(info: item.info._parse(), items: items, dict: dict, installed: false))
+                                if !files.isEmpty {
+                                    sections.append(.init(info: info, items: files, installed: true))
+                                }
                             }
                         }
-                    }
+                   
+                   
+                        for item in featured {
+                            let contains = sections.contains(where: { $0.info.id == item.info.id })
+                            if !contains {
+                                let items = item.topItems.filter({ value in
+                                    if mode == .backgroundIcon {
+                                        return value.file.isCustomTemplateEmoji
+                                    } else {
+                                        return true
+                                    }
+                                })
+                                if !items.isEmpty {
+                                    sections.append(.init(info: item.info._parse(), items: items, installed: false))
+                                }
+                            }
+                        }
                     
-                    if let peer = peer {
-                        current.peer = .init(peer)
+                        if let peer = peer {
+                            current.peer = .init(peer)
+                        }
+                        current.featuredStatusItems = featuredStatusItems
+                        current.recentStatusItems = recentStatusItems
+                        current.forumTopicItems = forumTopic
+                        current.sections = sections
+                        current.itemsDict = itemsDict
+                        current.search = search.values
+                        current.searchLoading = search.isLoading
+                        current.searchContext = search.context
+                        current.searchFiles = search.files
+                        current.searchSections = panelEmojiMatchingPacks(search.packs, installedIds: Set(view.collectionInfos.map { $0.0 })).map { pack in
+                            return .init(info: pack.info, items: pack.items, installed: pack.installed)
+                        }
+                        current.reactions = reactions
+                        current.recent = recentEmoji
+                        current.uniqueStarGiftsItems = uniqueStarGiftsItems
+                        current.topReactionsItems = orderedTags ?? (mode == .defaultTags ? defaultTagReactionsItems : topReactionsItems)
+                        current.recentReactionsItems = orderedTags ?? (mode == .defaultTags ? defaultTagReactionsItems : recentReactionsItems)
+                        current.featuredBackgroundIconEmojiItems = featuredBackgroundIconEmojiItems
+                        current.featuredChannelStatusEmojiItems = featuredChannelStatusEmojiItems
+                        current.reactionSettings = reactionSettings
+                        current.iconStatusEmoji = iconStatusEmoji
+                        current.searchCategories = searchCategories
+                        current.availableReactions = availableReactions
+                        return current
                     }
-                    current.featuredStatusItems = featuredStatusItems
-                    current.recentStatusItems = recentStatusItems
-                    current.forumTopicItems = forumTopic
-                    current.sections = sections
-                    current.itemsDict = itemsDict
-                    current.search = search.values
-                    current.searchLoading = search.isLoading
-                    current.searchContext = search.context
-                    current.searchFiles = search.files
-                    current.searchSections = panelEmojiMatchingPacks(search.packs, installedIds: Set(view.collectionInfos.map { $0.0 })).map { pack in
-                        return .init(info: pack.info, items: pack.items, dict: pack.items.toDictionary(with: { $0.file.fileId }), installed: pack.installed)
+                    if !search.isLoading {
+                        DispatchQueue.main.async {
+                            updateSearchCommand()
+                        }
                     }
-                    current.reactions = reactions
-                    current.recent = recentEmoji
-                    current.uniqueStarGiftsItems = uniqueStarGiftsItems
-                    current.topReactionsItems = orderedTags ?? (mode == .defaultTags ? defaultTagReactionsItems : topReactionsItems)
-                    current.recentReactionsItems = orderedTags ?? (mode == .defaultTags ? defaultTagReactionsItems : recentReactionsItems)
-                    current.featuredBackgroundIconEmojiItems = featuredBackgroundIconEmojiItems
-                    current.featuredChannelStatusEmojiItems = featuredChannelStatusEmojiItems
-                    current.reactionSettings = reactionSettings
-                    current.iconStatusEmoji = iconStatusEmoji
-                    current.searchCategories = searchCategories
-                    current.availableReactions = availableReactions
-                    return current
-                }
-                if !search.isLoading {
-                    DispatchQueue.main.async {
-                        updateSearchCommand()
-                    }
-                }
-            }))
-            
-
+                })
+            }
         }
         
+        if windowed {
+            let orderedTags = self.orderedTags
+            let currentGroupEmojiPack: () -> Signal<(StickerPackCollectionInfo, [StickerPackItem])?, NoError> = { [weak self] in
+                return self?.groupEmojiPack ?? .single(nil)
+            }
+            let postbox = context.account.postbox
+            let namespace = EmojiPanelWindowData.namespace(for: mode)
+            let hasAnimatedRecent = mode == .emoji || mode == .stories || mode == .forumTopic || mode == .selectAvatar || mode == .channelReactions
+            let initialAnchor = self.windowInitialAnchor
+            let atomicSize = self.atomicSize
+            let recentResolver = self.recentResolver
+            let store = EmojiPanelWindowStore(postbox: postbox, snapshot: {
+                return stateValue.with { state in
+                    return EmojiPanelWindowStore.Snapshot(version: state.windowed?.slicesVersion ?? 0, slices: state.windowed?.slices ?? [:])
+                }
+            }, apply: { results, evicted in
+                updateState { current in
+                    var current = current
+                    guard var content = current.windowed else {
+                        return current
+                    }
+                    let version = content.slicesVersion
+                    content.merge(results, evicted: evicted)
+                    guard content.slicesVersion != version else {
+                        return current
+                    }
+                    current.windowed = content
+                    current.sections = emojiPanelWindowedSections(current)
+                    return current
+                }
+            })
+            store.isActive = { [weak self] in
+                return self?.genericView.window != nil
+            }
+            self.windowStore = store
+            startData = {
+                let firstEmission = Atomic<Bool>(value: true)
+                let skeletonData = combineLatest(queue: prepareQueue, EmojiPanelWindowData.skeleton(postbox: postbox, mode: mode), recentUsedEmoji(postbox: postbox))
+                |> mapToSignal { skeleton, recent -> Signal<(EmojiPanelSkeleton, RecentUsedEmoji, [MediaId: StickerPackItem], (token: Int, slices: [EmojiPanelFetchedSlice])), NoError> in
+                    let resolve = recentResolver.resolve(postbox: postbox, namespace: namespace, ids: hasAnimatedRecent ? recent.animated : [], installed: skeleton.installed.map(\.id), lazyDelay: 1.0)
+                    var initial: Signal<(token: Int, slices: [EmojiPanelFetchedSlice]), NoError> = .single((token: 0, slices: []))
+                    if firstEmission.swap(false) {
+                        let refs = emojiPanelInitialRefs(skeleton.installed, anchor: initialAnchor.with { $0 }, mode: mode, size: atomicSize.with { $0 }, revealed: stateValue.with { $0.revealed }, userPremium: context.isPremium, ignorePremium: ignorePremium)
+                        if !refs.isEmpty {
+                            let token = EmojiPanelWindowData.nextVersion()
+                            initial = store.initialFetch(refs, timeout: 0.3) |> map { slices in
+                                return (token: token, slices: slices)
+                            }
+                        }
+                    }
+                    return combineLatest(resolve, initial) |> map { resolved, initial in
+                        return (skeleton, recent, resolved, initial)
+                    }
+                }
+                let featured = makeFeatured() |> map { EmojiPanelWindowData.featuredSummaries($0) }
+                let searchCache = Atomic<(values: [String], version: Int, items: [StickerPackItem])?>(value: nil)
+                let searchWithLocal = search |> mapToSignal { data -> Signal<(EmojiPanelSearchData, [StickerPackItem]?), NoError> in
+                    guard let values = data.values, !values.isEmpty else {
+                        return .single((data, nil))
+                    }
+                    let lookup = stateValue.with { state -> (version: Int, featured: [ItemCollectionId], keys: EmojiPanelFeaturedSearchKeys?) in
+                        return (state.windowed?.packSetVersion ?? 0, state.windowed?.featured.map(\.id) ?? [], state.windowed?.featuredSearch)
+                    }
+                    if let cached = searchCache.with({ $0 }), cached.values == values, cached.version == lookup.version {
+                        return .single((data, cached.items))
+                    }
+                    let scan = EmojiPanelWindowData.searchInstalled(postbox: postbox, namespace: namespace, values: values, featured: lookup.featured, featuredKeys: lookup.keys) |> map { items -> (EmojiPanelSearchData, [StickerPackItem]?) in
+                        _ = searchCache.swap((values: values, version: lookup.version, items: items))
+                        return (data, items)
+                    }
+                    return (Signal<(EmojiPanelSearchData, [StickerPackItem]?), NoError>.complete() |> delay(0.1, queue: prepareQueue)) |> then(scan)
+                }
+                let signal = combineLatest(queue: prepareQueue, emojiPanelTrace("skeleton", skeletonData), emojiPanelTrace("featured", featured), emojiPanelTrace("peer", peer), emojiPanelTrace("search", searchWithLocal), emojiPanelTrace("reactionsInput", reactions), emojiPanelTrace("reactionSettings", reactionSettings), emojiPanelTrace("iconStatus", iconStatusEmoji), emojiPanelTrace("groupPack", currentGroupEmojiPack()), emojiPanelTrace("forumTopic", forumTopic), emojiPanelTrace("searchCategories", searchCategories), emojiPanelTrace("availableReactions", context.reactions.stateValue), emojiPanelTrace("onStage", onStage.get())) |> filter { $0.11 }
+                return signal.start(next: { data, featured, peer, searchData, reactions, reactionSettings, iconStatusEmoji, groupEmojiPack, forumTopic, searchCategories, availableReactions, _ in
+                    emojiPanelTraceMark("data")
+                    let (skeleton, recentEmoji, resolvedRecent, initial) = data
+                    let (search, localMatches) = searchData
+                    let lists = EmojiPanelOrderedLists(skeleton.lists)
+                    updateState { current in
+                        var current = current
+                        current.hasData = true
+                        var itemsDict = resolvedRecent
+                        var group: State.Section?
+                        if let groupEmojiPack = groupEmojiPack {
+                            var files: [StickerPackItem] = []
+                            for item in groupEmojiPack.1 {
+                                let file = item.file._parse()
+                                var attrs = file.attributes
+                                loop: for (i, attr) in attrs.enumerated() {
+                                    switch attr {
+                                    case let .CustomEmoji(_, isSingleColor, alt, packReference):
+                                        attrs[i] = .CustomEmoji(isPremium: false, isSingleColor: isSingleColor, alt: alt, packReference: packReference)
+                                        break loop
+                                    default:
+                                        break
+                                    }
+                                }
+                                let updated = StickerPackItem(index: item.index, file: file.withUpdatedAttributes(attrs), indexKeys: item.indexKeys)
+                                files.append(updated)
+                                itemsDict[item.file.fileId] = updated
+                            }
+                            group = .init(info: groupEmojiPack.0, items: files, installed: true, groupEmojiPack: true)
+                        }
+                        var content = current.windowed ?? EmojiPanelWindowedContent()
+                        content.installed = skeleton.installed
+                        content.featured = featured.packs
+                        content.featuredSearch = featured.search
+                        content.hasSkeleton = true
+                        content.dropStaleSlices()
+                        if PanelWindowContent.appliesInitial(token: initial.token, applied: content.appliedInitial) {
+                            content.appliedInitial = initial.token
+                            content.merge(initial.slices, evicted: [])
+                        }
+                        current.windowed = content
+                        current.windowedGroup = group
+                        if let peer = peer {
+                            current.peer = .init(peer)
+                        }
+                        current.featuredStatusItems = lists.featuredStatus
+                        current.recentStatusItems = lists.recentStatus
+                        current.forumTopicItems = forumTopic
+                        current.itemsDict = itemsDict
+                        current.search = search.values
+                        current.searchLoading = search.isLoading
+                        current.searchContext = search.context
+                        current.searchFiles = search.files
+                        current.searchLocalItems = localMatches
+                        current.searchSections = panelEmojiMatchingPacks(search.packs, installedIds: content.installedIds).map { pack in
+                            return .init(info: pack.info, items: pack.items, installed: pack.installed)
+                        }
+                        current.reactions = reactions
+                        current.recent = recentEmoji
+                        current.uniqueStarGiftsItems = lists.uniqueStarGifts
+                        current.topReactionsItems = orderedTags ?? (mode == .defaultTags ? lists.defaultTagReactions : lists.topReactions)
+                        current.recentReactionsItems = orderedTags ?? (mode == .defaultTags ? lists.defaultTagReactions : lists.recentReactions)
+                        current.featuredBackgroundIconEmojiItems = lists.featuredBackgroundIcon
+                        current.featuredChannelStatusEmojiItems = lists.featuredChannelStatus
+                        current.reactionSettings = reactionSettings
+                        current.iconStatusEmoji = iconStatusEmoji
+                        current.searchCategories = searchCategories
+                        current.availableReactions = availableReactions
+                        current.sections = emojiPanelWindowedSections(current)
+                        return current
+                    }
+                    if !search.isLoading {
+                        DispatchQueue.main.async {
+                            updateSearchCommand()
+                        }
+                    }
+                })
+            }
+            genericView.tableView.addScroll(listener: .init(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
+                guard let self else {
+                    return
+                }
+                let tableView = self.genericView.tableView
+                if !tableView.clipView.isAnimateScrolling {
+                    self.activeJumpTarget = nil
+                }
+                self.windowStore?.viewportChanged(tableView.clipView.bounds)
+            }))
+            genericView.jumpGate = { [weak self] stableId, perform in
+                guard let self, let store = self.windowStore, let item = self.genericView.tableView.item(stableId: stableId) else {
+                    perform()
+                    return
+                }
+                let tableView = self.genericView.tableView
+                let rect = tableView.rectOf(item: item)
+                let bounds = tableView.clipView.bounds
+                let target = CGRect(x: 0, y: rect.minY, width: bounds.width, height: bounds.height)
+                store.prioritize(target, completion: { [weak self] in
+                    self?.activeJumpTarget = stableId
+                    perform()
+                })
+            }
+            genericView.tableWidthChanged = { [weak self] in
+                DispatchQueue.main.async {
+                    self?.updateWindowLayout()
+                }
+            }
+        }
+        #if DEBUG
+        self.labInjectSync = { [weak self] in
+            let anchorPack = self?.genericView.scrollAnchor().flatMap { emojiPanelPackId($0.stableId) }
+            updateState { current in
+                var current = current
+                if var content = current.windowed {
+                    guard !content.installed.isEmpty else {
+                        return current
+                    }
+                    let index = content.installed.firstIndex(where: { $0.id.id == anchorPack }) ?? min(1, content.installed.count - 1)
+                    let target = content.installed[index]
+                    content.installed[index] = EmojiPanelSkeletonPack(id: target.id, info: target.info, count: target.count, source: target.source, unread: target.unread, hasPremium: target.hasPremium, firstItem: target.firstItem, token: target.token &+ 1)
+                    let source = content.installed[max(0, index - 1)]
+                    let fakeId = ItemCollectionId(namespace: source.id.namespace, id: Int64.max - Int64(EmojiPanelWindowData.nextVersion()))
+                    let info = StickerPackCollectionInfo(id: fakeId, flags: .init(), accessHash: 0, title: source.info.title, shortName: "", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: Int32(source.count))
+                    content.installed.insert(EmojiPanelSkeletonPack(id: fakeId, info: info, count: source.count, source: .installed, unread: false, hasPremium: source.hasPremium, firstItem: source.firstItem, token: 0), at: index)
+                    content.dropStaleSlices()
+                    current.windowed = content
+                    current.sections = emojiPanelWindowedSections(current)
+                } else {
+                    guard !current.sections.isEmpty else {
+                        return current
+                    }
+                    let index = current.sections.firstIndex(where: { $0.info.id.id == anchorPack }) ?? min(1, current.sections.count - 1)
+                    var fake = current.sections[max(0, index - 1)]
+                    let fakeId = ItemCollectionId(namespace: fake.info.id.namespace, id: Int64.max - Int64(EmojiPanelWindowData.nextVersion()))
+                    fake.info = StickerPackCollectionInfo(id: fakeId, flags: .init(), accessHash: 0, title: fake.info.title, shortName: "", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: Int32(fake.items.count))
+                    fake.groupEmojiPack = false
+                    current.sections.insert(fake, at: index)
+                }
+                return current
+            }
+        }
+        #endif
         
-
-            
-         self.onDeinit = {
-             actionsDisposable.dispose()
-             _ = previousSections.swap([])
-             _ = previousPacks.swap([])
-         }
-        
+        let releaseData: () -> Void = { [weak self] in
+            let anchor = self.flatMap { $0.dataLifecycle.isTrimming ? $0.genericView.scrollAnchor() : nil } ?? self.flatMap { $0.windowed ? $0.genericView.scrollAnchor() : nil }
+            didShow.set(false)
+            dataDisposable.set(nil)
+            transitionDisposable.set(nil)
+            _ = previousSections.swap([])
+            _ = previousPacks.swap([])
+            _ = onMainQueue.swap(true)
+            updateState { $0.released() }
+            guard let self else {
+                return
+            }
+            self.windowStore?.reset()
+            self.pendingScrollRestore.set(anchor)
+            self.genericView.releaseContent(state: stateValue.with { $0 })
+        }
+        let windowInitialAnchor = self.windowInitialAnchor
+        let startPipeline: () -> Void = {
+            _ = windowInitialAnchor.swap(windowed ? pendingScrollRestore.anchor.flatMap { emojiPanelPackId($0.stableId) } : nil)
+            startTransition()
+            dataDisposable.set(startData())
+        }
+        self.dataLifecycle.attach(release: releaseData, rebuild: startPipeline)
+        if defersFullSet {
+            self.dataLifecycle.trimsShownData(onStage: { value in
+                onStage.set(value)
+            }, canTrim: { [weak self] in
+                guard let self else {
+                    return false
+                }
+                let state = stateValue.with { $0 }
+                let sections = state.sections.map { section -> PanelPrefixSection in
+                    let chunks = max(1, (section.items.count + 999) / 1000)
+                    let rowIds = (1 ... chunks).map { AnyHashable(InputDataEntryId.custom(_id_section(section.info.id.id, String(repeating: "a", count: $0)))) }
+                    return PanelPrefixSection(rowIds: rowIds, count: section.items.count, isPrefixed: section.installed)
+                }
+                if let pack = scrollToOnNextAppear.with({ $0 }), !PanelPrefixSection.keeps(row: AnyHashable(InputDataEntryId.custom(_id_section(pack.id.id, "a"))), sections: sections, limit: emojiPanelPrefixItems) {
+                    return false
+                }
+                guard let anchor = self.genericView.scrollAnchor() else {
+                    return true
+                }
+                if state.search != nil || state.selectedEmojiCategory != nil {
+                    return false
+                }
+                return PanelPrefixSection.keeps(row: anchor.stableId, sections: sections, limit: emojiPanelPrefixItems)
+            })
+        }
+        startPipeline()
     }
     
     public override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        self.scrollOnAppear?()
+        let windowedAnchor = windowed && dataLifecycle.isReleased ? pendingScrollRestore.anchor : nil
+        if !dataLifecycle.isRebuilding {
+            pendingScrollRestore.cancel()
+        }
+        if let windowedAnchor {
+            pendingScrollRestore.set(windowedAnchor)
+        }
         onStage.set(true)
+        dataLifecycle.willAppear()
+        dataLifecycle.whenRebuilt({ [weak self] in
+            self?.scrollOnAppear?()
+        })
     }
     
+    public override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        didShow.set(true)
+        dataLifecycle.didShowFullData()
+        updateWindowLayout()
+    }
+
     public override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         onStage.set(false)
+        dataLifecycle.willDisappear()
+    }
+    
+    func releaseDataNow() {
+        dataLifecycle.releaseNow()
+    }
+    
+    func prepareReleasedData() {
+        guard self.isLoaded(), !self.windowed else {
+            return
+        }
+        let onStage = self.onStage
+        dataLifecycle.prepare(onStage: { value in
+            onStage.set(value)
+        })
+    }
+    
+    func whenDataRebuilt(_ f: @escaping () -> Void) {
+        dataLifecycle.whenRebuilt(f)
+    }
+    
+    private func updateWindowLayout() {
+        guard let store = self.windowStore, self.isLoaded() else {
+            return
+        }
+        let tableView = self.genericView.tableView
+        var refs: [EmojiPanelWindowRef] = []
+        var groups: [(minY: CGFloat, maxY: CGFloat)] = []
+        for index in 0 ..< tableView.count {
+            guard let item = tableView.item(at: index) as? EmojiesSectionRowItem, let ref = item.windowRef else {
+                continue
+            }
+            let rect = tableView.rectOf(index: index)
+            if let last = refs.last, last.id == ref.id, !groups.isEmpty {
+                groups[groups.count - 1].maxY = rect.maxY
+            } else {
+                refs.append(ref)
+                groups.append((minY: rect.minY, maxY: rect.maxY))
+            }
+        }
+        store.update(refs: refs, layout: PanelSkeletonLayout(groups: groups), viewport: tableView.clipView.bounds)
+    }
+    
+    #if DEBUG
+    var labWindowStats: [String: Double] {
+        guard let store = self.windowStore else {
+            return ["windowed": 0]
+        }
+        return [
+            "windowed": 1,
+            "windowPacks": Double(store.loadedPacks),
+            "windowItems": Double(store.loadedItems),
+            "storeDecodedItems": Double(store.decodedItems),
+            "storeFetches": Double(store.fetchCount),
+            "lastFetchMs": store.lastFetchMs,
+            "windowInconsistencies": Double(PanelWindowInconsistencies.shared.value),
+            "storePlans": Double(store.plans),
+            "storeSkippedPlans": Double(store.skippedPlans),
+            "searchScans": Double(EmojiPanelWindowData.stats.searches),
+            "lastSearchMs": EmojiPanelWindowData.stats.lastSearchMs,
+            "maxSearchMs": EmojiPanelWindowData.stats.maxSearchMs,
+            "searchDecodedItems": Double(EmojiPanelWindowData.stats.searchDecodedItems),
+            "recentFastMs": EmojiPanelWindowData.stats.recentFastMs,
+            "recentMediaLookups": Double(EmojiPanelWindowData.stats.recentMediaLookups),
+            "recentFullScans": Double(EmojiPanelWindowData.stats.recentFullScans),
+            "recentFullMs": EmojiPanelWindowData.stats.recentFullMs
+        ]
+    }
+    
+    func labSearch(_ query: String?) {
+        self.updateSearchState(.init(state: query == nil ? .None : .Focus, request: query))
+    }
+    #endif
+    
+    var isDataReleased: Bool {
+        return dataLifecycle.isReleased
+    }
+
+    func dataHostWillAppear() {
+        dataLifecycle.hostWillAppear()
+    }
+
+    func dataHostWillDisappear() {
+        dataLifecycle.hostWillDisappear()
     }
     
     public func update(with interactions:EntertainmentInteractions?, chatInteraction: any ChatInteractionProtocol) {
@@ -3223,12 +3853,6 @@ public extension MessageReaction.Reaction {
     }
 }
 
-private final class PassthroughVisualEffectView: NSVisualEffectView {
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        return nil
-    }
-}
-
 final class PickerFrostView: NSVisualEffectView {
     override var isEmphasized: Bool {
         get { false }
@@ -3236,54 +3860,18 @@ final class PickerFrostView: NSVisualEffectView {
     }
 }
 
-final class PickerHeaderBlur {
-    private var strip: PickerHeaderBlurStrip?
-
-    func update(_ view: NSView, enabled: Bool, height: CGFloat) -> Bool {
-        guard #available(macOS 26.0, *), enabled, let superview = view.superview else {
-            strip?.removeFromSuperview()
-            strip = nil
-            return false
-        }
-        let strip = self.strip ?? PickerHeaderBlurStrip(frame: .zero)
-        self.strip = strip
-        if strip.superview !== superview {
-            strip.removeFromSuperview()
-            superview.layerUsesCoreImageFilters = true
-            superview.addSubview(strip, positioned: .above, relativeTo: view)
-        }
-        let blurHeight = min(max(0, floor(height)), view.frame.height)
-        let y = superview.isFlipped ? view.frame.minY : view.frame.maxY - blurHeight
-        strip.frame = NSMakeRect(view.frame.minX, y, view.frame.width, blurHeight)
-        strip.isHidden = blurHeight <= 0
-        return true
+func emojiPanelTrace<T>(_ name: String, _ signal: Signal<T, NoError>) -> Signal<T, NoError> {
+    #if DEBUG
+    return signal |> afterNext { _ in
+        EmojiPanelOpenTrace.mark(name)
     }
+    #else
+    return signal
+    #endif
 }
 
-private final class PickerHeaderBlurStrip: NSView {
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layerUsesCoreImageFilters = true
-        layer?.masksToBounds = true
-        var filters: [CIFilter] = []
-        if let clamp = CIFilter(name: "CIAffineClamp") {
-            clamp.setValue(NSAffineTransform(), forKey: kCIInputTransformKey)
-            filters.append(clamp)
-        }
-        if let blur = CIFilter(name: "CIGaussianBlur") {
-            blur.setDefaults()
-            blur.setValue(14, forKey: kCIInputRadiusKey)
-            filters.append(blur)
-        }
-        layer?.backgroundFilters = filters
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        return nil
-    }
+func emojiPanelTraceMark(_ name: String) {
+    #if DEBUG
+    EmojiPanelOpenTrace.mark(name)
+    #endif
 }

@@ -185,7 +185,7 @@ final class ChatLayerControlNode: ChatLayerNode {
     }
 
     func showContextMenu() {
-        if let menu = contextMenu?(), let event = NSApp.currentEvent {
+        if let menu = contextMenu?(), let event = Control.currentInteractionEvent {
             present(menu, event: event)
         }
     }

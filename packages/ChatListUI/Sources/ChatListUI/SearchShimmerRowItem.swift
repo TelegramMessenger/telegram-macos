@@ -12,6 +12,10 @@ final class SearchShimmerRowItem: TableRowItem {
         return SearchShimmerRowView.self
     }
 
+    override var backdorColor: NSColor {
+        return .clear
+    }
+
     override var accessibilityLabel: String? {
         return strings().voiceOverCommonLoading
     }
@@ -31,15 +35,16 @@ final class SearchShimmerView: View {
         addSubview(shimmer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     func update(size: NSSize) {
-        let bounds = size.bounds
-        shimmer.frame = bounds
-        shimmer.updateAbsoluteRect(bounds, within: size)
-        shimmer.update(backgroundColor: theme.colors.background, foregroundColor: theme.colors.grayBackground, shimmeringColor: theme.colors.background.withAlphaComponent(0.4), shapes: shapes(for: size), horizontal: false, size: size)
+        let frame = size.bounds.insetBy(dx: min(.borderSize, size.width / 2), dy: 0)
+        let contentSize = frame.size
+        shimmer.frame = frame
+        shimmer.updateAbsoluteRect(contentSize.bounds, within: contentSize)
+        shimmer.update(backgroundColor: theme.colors.background, foregroundColor: theme.colors.grayBackground, shimmeringColor: theme.colors.background.withAlphaComponent(0.4), shapes: shapes(for: contentSize), horizontal: false, size: contentSize)
     }
 
     private func shapes(for size: NSSize) -> [ShimmerEffectView.Shape] {
@@ -81,7 +86,7 @@ private final class SearchShimmerRowView: TableRowView {
         addSubview(shimmerView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

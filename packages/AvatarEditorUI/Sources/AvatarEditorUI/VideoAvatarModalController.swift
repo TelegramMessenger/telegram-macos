@@ -50,7 +50,7 @@ private final class VideoAvatarKeyFramePreviewView: Control {
         layer?.cornerRadius = frame.width / 2
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -208,7 +208,7 @@ private final class VideoAvatarModalView : View {
         return playerContainer.frame.size
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

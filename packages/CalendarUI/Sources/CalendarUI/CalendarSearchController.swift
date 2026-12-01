@@ -26,10 +26,10 @@ private enum CalendarSearchMetrics {
 }
 
 private enum CalendarSearchFonts {
-    static let title: NSFont = .medium(.title)
-    static let month: NSFont = .semibold(.title)
-    static let weekday: NSFont = .medium(.small)
-    static let action: NSFont = .medium(.text)
+    static var title: NSFont { .medium(.title) }
+    static var month: NSFont { .semibold(.title) }
+    static var weekday: NSFont { .medium(.small) }
+    static var action: NSFont { .medium(.text) }
     static let daySize: CGFloat = 13
 }
 
@@ -137,7 +137,7 @@ private final class CalendarSearchMonthView: Control {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -167,7 +167,7 @@ private final class CalendarSearchMonthView: Control {
     }
 
     private func click(double: Bool) {
-        if !double, let event = NSApp.currentEvent, event.clickCount > 1 {
+        if !double, let event = Control.currentInteractionEvent, event.clickCount > 1 {
             return
         }
         guard let index = mouseIndex else {
@@ -276,7 +276,7 @@ private final class CalendarSearchMonthView: Control {
                 }
             }
 
-            let text = NSAttributedString.initialize(string: "\(index + 1)", color: color, font: NSFont.monospacedDigitSystemFont(ofSize: CalendarSearchFonts.daySize, weight: weight))
+            let text = NSAttributedString.initialize(string: "\(index + 1)", color: color, font: NSFont.digits(CalendarSearchFonts.daySize, weight: weight))
             let line = CTLineCreateWithAttributedString(text)
             let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
             ctx.textPosition = CGPoint(x: floorToScreenPixels(scale, rect.midX - ink.midX), y: floorToScreenPixels(scale, rect.midY + ink.midY))
@@ -328,14 +328,17 @@ public final class CalendarSearchView: View {
         monthTitleView.isSelectable = false
         monthChevronView.image = chevronImage(NSMakeSize(6, 10), color: theme.colors.accent, mirror: false)
         monthChevronView.sizeToFit()
+        monthChevronView.isAccessibilityDecorative = true
         monthButton.scaleOnClick = true
         monthButton.addSubview(monthTitleView)
         monthButton.addSubview(monthChevronView)
 
         prevButton.autohighlight = false
         prevButton.scaleOnClick = true
+        prevButton.setAccessibilityLabel(strings().voiceOverCommonPrevious)
         nextButton.autohighlight = false
         nextButton.scaleOnClick = true
+        nextButton.setAccessibilityLabel(strings().voiceOverCommonNext)
 
         let weekdays = searchDateFormatter("EEE").shortStandaloneWeekdaySymbols ?? []
         for (index, view) in weekdayViews.enumerated() {
@@ -377,7 +380,7 @@ public final class CalendarSearchView: View {
         backgroundColor = theme.colors.background
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -390,9 +393,11 @@ public final class CalendarSearchView: View {
         monthView = view
         view.updateDayPreviews()
 
-        let monthLayout = TextViewLayout(.initialize(string: searchDateFormatter("LLLL yyyy").string(from: month).capitalized, color: theme.colors.text, font: CalendarSearchFonts.month), maximumNumberOfLines: 1)
+        let monthTitle = searchDateFormatter("LLLL yyyy").string(from: month).capitalized
+        let monthLayout = TextViewLayout(.initialize(string: monthTitle, color: theme.colors.text, font: CalendarSearchFonts.month), maximumNumberOfLines: 1)
         monthLayout.measure(width: .greatestFiniteMagnitude)
         monthTitleView.update(monthLayout)
+        monthButton.setAccessibilityLabel(monthTitle)
 
         prevButton.isEnabled = isPrevEnabled
         nextButton.isEnabled = isNextEnabled
@@ -518,7 +523,7 @@ public final class CalendarSearchController: ModalViewController {
         }, for: .Click)
 
         genericView.monthButton.set(handler: { [weak self] control in
-            guard let self, let event = NSApp.currentEvent else {
+            guard let self, let event = control.interactionEvent else {
                 return
             }
             AppMenu.show(menu: self.monthMenu(), event: event, for: control)

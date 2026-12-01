@@ -129,14 +129,18 @@ public final class NetworkStatusManager {
         self.peer = peer
         statusPromise.set(.single(status))
 
-        if status == nil {
-            if let peer {
-                window.title = appName + " @ " + peer._asPeer().compactDisplayTitle
-            } else {
-                window.title = appName
-            }
+        let title: String
+        if let peer {
+            title = appName + " @ " + peer._asPeer().compactDisplayTitle
         } else {
+            title = appName
+        }
+        if let status {
             window.title = ""
+            window.setAccessibilityTitle(status.text.isEmpty ? title : "\(title), \(status.text)")
+        } else {
+            window.title = title
+            window.setAccessibilityTitle(nil)
         }
     }
 

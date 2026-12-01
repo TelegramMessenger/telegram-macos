@@ -95,7 +95,7 @@ public final class ChatInputSendAsView : Control {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -108,6 +108,7 @@ public final class ChatInputSendAsView : Control {
         self.chatInteraction = chatInteraction
         
         let currentPeer = peers.first(where: { $0.peer.id == currentPeerId })
+        self.setAccessibilityLabel([strings().voiceOverChatSendAs, currentPeer?.peer._asPeer().displayTitle].compactMap { $0 }.joined(separator: ", "))
         if currentIsUpdated {
             
             if let view = self.avatar {

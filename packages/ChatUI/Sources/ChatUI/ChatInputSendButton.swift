@@ -40,7 +40,7 @@ public final class InlineProgressView: Control {
         self.progress.progressColor = theme.colors.text
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -59,6 +59,7 @@ public final class InlineProgressView: Control {
 final class ChatAccessibleImageButton: ImageButton {
     var accessibilityLabelProvider: (() -> String?)?
     var accessibilityPress: (() -> Void)?
+    var accessibilityShowMenu: ((NSEvent) -> Void)?
 
     override var accessibilityDefaultLabel: String? {
         return accessibilityLabelProvider?()
@@ -66,7 +67,7 @@ final class ChatAccessibleImageButton: ImageButton {
 
     override func isAccessibilityElement() -> Bool {
         if accessibilityPress != nil {
-            return TGUIKitAccessibility.isEnabled && !isAccessibilityDecorative && !isHidden
+            return TGUIKitAccessibility.isEnabled && !isAccessibilityDecorative && !TGUIKitAccessibility.isVisuallyHidden(self)
         }
         return super.isAccessibilityElement()
     }
@@ -78,9 +79,29 @@ final class ChatAccessibleImageButton: ImageButton {
         }
         return super.accessibilityPerformPress()
     }
+
+    override func accessibilityPerformShowMenu() -> Bool {
+        guard let accessibilityShowMenu, let window else {
+            return super.accessibilityPerformShowMenu()
+        }
+        let point = convert(NSMakePoint(bounds.midX, bounds.midY), to: nil)
+        guard let event = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
+            return false
+        }
+        accessibilityShowMenu(event)
+        return true
+    }
+}
+
+func chatInputResolvedTheme(_ chatTheme: TelegramPresentationTheme?) -> TelegramPresentationTheme {
+    return chatTheme ?? theme
 }
 
 public final class ChatInputSendButton: View {
+    private var chatTheme: TelegramPresentationTheme?
+    private var theme: TelegramPresentationTheme {
+        return chatInputResolvedTheme(chatTheme)
+    }
 
     public struct State: Equatable {
         public enum Kind: Equatable {
@@ -194,8 +215,8 @@ public final class ChatInputSendButton: View {
             }
             return self?.state.isEditing == true ? strings().voiceOverCommonDone : strings().voiceOverMessageContextSend
         }
-        (voice as? ChatAccessibleImageButton)?.accessibilityLabelProvider = {
-            return FastSettings.recordingState == .voice ? strings().voiceOverChatRecordModeVoiceMessage : strings().voiceOverChatRecordModeVideoMessage
+        (voice as? ChatAccessibleImageButton)?.accessibilityLabelProvider = { [weak self] in
+            return self?.chatInteraction.recordingMode == .voice ? strings().voiceOverChatRecordModeVoiceMessage : strings().voiceOverChatRecordModeVideoMessage
         }
         voice.setAccessibilityHelp(strings().voiceOverChatRecordModeHint)
         voice.contextMenu = { [weak self] in
@@ -208,7 +229,7 @@ public final class ChatInputSendButton: View {
         })])
 
         voice.set(handler: { [weak self] _ in
-            guard let self else { return }
+            guard let self, !self.chatInteraction.assistantLayout else { return }
             FastSettings.toggleRecordingState()
             self.updateVoiceIcon(animated: true)
             getAppTooltip(for: FastSettings.recordingState == .voice ? .voiceRecording : .videoRecording, callback: { value in
@@ -233,7 +254,7 @@ public final class ChatInputSendButton: View {
         updateLocalizationAndTheme(theme: theme)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -242,6 +263,7 @@ public final class ChatInputSendButton: View {
     }
 
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
+        self.chatTheme = theme as? TelegramPresentationTheme
         super.updateLocalizationAndTheme(theme: theme)
         let theme = (theme as! TelegramPresentationTheme)
 
@@ -329,7 +351,7 @@ public final class ChatInputSendButton: View {
             path.addQuadCurve(to: CGPoint(x: -size, y: 0), control: .zero)
             path.addQuadCurve(to: CGPoint(x: 0, y: -size), control: .zero)
             shape.path = path
-            shape.fillColor = NSColor.white.cgColor
+            shape.fillColor = theme.colors.underSelectedColor.cgColor
             shape.position = CGPoint(x: x, y: y)
             shape.opacity = 0.72
             group.addSublayer(shape)
@@ -512,16 +534,24 @@ public final class ChatInputSendButton: View {
         send.appTooltip = isDictating ? strings().voiceOverCommonDone : nil
     }
 
+    private var voiceTooltip: String? {
+        if chatInteraction.assistantLayout {
+            return nil
+        }
+        return chatInteraction.recordingMode == .voice ? strings().appTooltipVoiceRecord : strings().appTooltipVideoRecord
+    }
+
     private func updateVoiceIcon(animated: Bool) {
-        voice.appTooltip = FastSettings.recordingState == .voice ? strings().appTooltipVoiceRecord : strings().appTooltipVideoRecord
+        voice.appTooltip = voiceTooltip
         voice.removeImage(for: .Normal)
         voiceIcon.isHidden = false
-        voiceIcon.update(state: FastSettings.recordingState, color: theme.colors.text, animated: animated)
+        voiceIcon.update(state: chatInteraction.recordingMode, color: theme.colors.text, animated: animated)
     }
 
     public func prepare(with chatInteraction: ChatInteraction) {
-        let showMenu: (Control) -> Void = { [weak self] control in
-            if let event = NSApp.currentEvent {
+        voice.appTooltip = voiceTooltip
+        let showMenu: (Control, NSEvent?) -> Void = { [weak self] control, event in
+            if let event {
                 if self?.isDictating == true {
                     if let menu = chatInteraction.voiceTranscription?.languageMenu() {
                         AppMenu.show(menu: menu, event: event, for: control)
@@ -538,12 +568,18 @@ public final class ChatInputSendButton: View {
         }
 
         send.set(handler: { control in
-            showMenu(control)
+            showMenu(control, Control.currentInteractionEvent)
         }, for: .RightDown)
 
         send.set(handler: { control in
-            showMenu(control)
+            showMenu(control, Control.currentInteractionEvent)
         }, for: .LongMouseDown)
+
+        (send as? ChatAccessibleImageButton)?.accessibilityShowMenu = { [weak self] event in
+            if let send = self?.send {
+                showMenu(send, event)
+            }
+        }
 
         send.set(handler: { [weak self] control in
             self?.activateSend()
@@ -551,6 +587,10 @@ public final class ChatInputSendButton: View {
 
         stop.set(handler: { [weak chatInteraction] _ in
             guard let chatInteraction else {
+                return
+            }
+            if let contents = chatInteraction.mode.customChatContents {
+                contents.stopAnswering()
                 return
             }
             _ = chatInteraction.interactionContext.engine.messages.stopIncomingTypingDraft(

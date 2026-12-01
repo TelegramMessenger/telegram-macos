@@ -12,20 +12,29 @@ import GeneralRows
 import AvatarUI
 import PremiumStatusUI
 import MessageTextUtils
+import Localization
 final class PersonalChannelRowItem: GeneralRowItem {
+    let headerTitle: String
+    let headerSubscribers: String?
     let titleLayout: TextViewLayout
     let textLayout: TextViewLayout
     let dateLayout: TextViewLayout?
     let context: any AccountContextProtocol
     let peer: EnginePeer
     let message: EngineMessage?
+    let isLoading: Bool
     init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, item: UserInfoPersonalChannel, viewType: GeneralViewType, action:@escaping()->Void) {
         self.context = context
         self.peer = item.peer
+        self.headerTitle = strings().peerInfoPersonalChannelTitle.uppercased()
+        self.headerSubscribers = item.subscribers.map {
+            strings().peerStatusSubscribersOther(Int($0)).replacingOccurrences(of: "\($0)", with: $0.formattedWithSeparator)
+        }
         self.titleLayout = .init(.initialize(string: item.peer._asPeer().displayTitle, color: theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1)
         let text = chatListText(account: context.account, for: item.message?._asMessage())
         self.textLayout = .init(text, maximumNumberOfLines: 2)
         self.message = item.message
+        self.isLoading = item.isLoading
         if let message = item.message {
             var time:TimeInterval = TimeInterval(message.timestamp)
             time -= context.timeDifference
@@ -34,9 +43,10 @@ final class PersonalChannelRowItem: GeneralRowItem {
         } else {
             self.dateLayout = nil
         }
-        super.init(initialSize, height: 70, stableId: stableId, viewType: viewType, action: action)
+        super.init(initialSize, height: 98, stableId: stableId, viewType: viewType, action: action,
+                   inset: NSEdgeInsets(top: 29), customTheme: .init(cardLayout: PeerInfoCardAppearance.cardLayout))
     }
-    
+
     override func viewClass() -> AnyClass {
         return PersonalChannelRowView.self
     }
@@ -46,7 +56,7 @@ final class PersonalChannelRowItem: GeneralRowItem {
     }
     
     override var accessibilityValue: String? {
-        let parts = [textLayout.attributedString.string, dateLayout?.attributedString.string ?? ""].filter { !$0.isEmpty }
+        let parts = [TGUIKitAccessibility.spokenText(textLayout.attributedString), dateLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText) ?? ""].filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
     
@@ -74,7 +84,53 @@ final class PersonalChannelRowItem: GeneralRowItem {
 }
 
 
-private final class PersonalChannelRowView : GeneralContainableRowView {
+final class PersonalChannelRowView: GeneralContainableRowView, PeerInfoColoredRow {
+    private let headerTitle = TextView()
+    private let headerSubscribers = TextView()
+    private var profileAppearance: PeerInfoCardAppearance?
+
+    var profileCardContainer: GeneralRowContainerView? {
+        return containerView
+    }
+
+    override var backdorColor: NSColor {
+        return profileAppearance == nil ? super.backdorColor : .clear
+    }
+
+    func setProfileAppearance(_ appearance: PeerInfoCardAppearance?) {
+        guard profileAppearance != appearance else { return }
+        profileAppearance = appearance
+        if appearance == nil {
+            containerView.setBackgroundGradient(nil)
+        }
+        updateProfileText()
+        updateColors()
+        needsLayout = true
+    }
+
+    private func updateProfileText() {
+        guard let item = item as? PersonalChannelRowItem else { return }
+        let label = profileAppearance?.label ?? theme.colors.listGrayText
+
+        let title = TextViewLayout(.initialize(string: item.headerTitle, color: label, font: .normal(11.5)), maximumNumberOfLines: 1)
+        let subscribers = TextViewLayout(.initialize(string: item.headerSubscribers ?? "", color: label, font: .normal(.small)), maximumNumberOfLines: 1)
+        subscribers.measure(width: max(1, item.blockWidth / 2 - 16))
+        title.measure(width: max(1, item.blockWidth - 40 - subscribers.layoutSize.width))
+        headerTitle.update(title)
+        headerSubscribers.update(subscribers)
+
+        func tinted(_ layout: TextViewLayout, color: NSColor, width: CGFloat, lines: Int32) -> TextViewLayout {
+            guard let appearance = profileAppearance else { return layout }
+            let copy = TextViewLayout(appearance.colorize(layout.attributedString, with: color), maximumNumberOfLines: lines)
+            copy.measure(width: max(1, width))
+            return copy
+        }
+        titleView.update(tinted(item.titleLayout, color: .white, width: item.blockWidth - 80 - (item.dateLayout?.layoutSize.width ?? 0) - 5, lines: 1))
+        textView.set(text: tinted(item.textLayout, color: label, width: item.blockWidth - 80, lines: 2), context: item.context)
+        if let date = item.dateLayout {
+            dateView?.update(tinted(date, color: label, width: item.blockWidth / 2, lines: 1))
+        }
+    }
     private let avatar = AvatarControl(font: .avatar(22))
     private let titleView = TextView()
     private let textView = InteractiveTextView(frame: .zero)
@@ -109,13 +165,20 @@ private final class PersonalChannelRowView : GeneralContainableRowView {
 
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
     
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        super.addBasicSubview(headerTitle, positioned: .above)
+        super.addBasicSubview(headerSubscribers, positioned: .above)
+        headerTitle.isEventLess = true
+        headerSubscribers.isEventLess = true
+        headerTitle.isAccessibilityDecorative = true
+        headerSubscribers.isAccessibilityDecorative = true
+        containerView.cornerRadius = 26
         avatar.setFrameSize(NSMakeSize(50, 50))
         addSubview(avatar)
         addSubview(titleView)
@@ -148,12 +211,19 @@ private final class PersonalChannelRowView : GeneralContainableRowView {
         updateHighlightColors()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     override func layout() {
         super.layout()
+        guard let item = item as? PersonalChannelRowItem else { return }
+        containerView.setCorners(.all)
+        if headerTitle.frame.width + headerSubscribers.frame.width + 40 > containerView.frame.width {
+            updateProfileText()
+        }
+        headerTitle.setFrameOrigin(NSPoint(x: containerView.frame.minX + item.viewType.innerInset.left, y: 4))
+        headerSubscribers.setFrameOrigin(NSPoint(x: containerView.frame.maxX - item.viewType.innerInset.right - headerSubscribers.frame.width, y: 4))
         avatar.setFrameOrigin(NSMakePoint(12, 10))
         titleView.setFrameOrigin(NSMakePoint(avatar.frame.maxX + 10, 10))
         
@@ -198,7 +268,7 @@ private final class PersonalChannelRowView : GeneralContainableRowView {
             self.dateView = nil
         }
         
-        if item.message == nil {
+        if item.isLoading && item.message == nil {
             let current: LoadingView
             if let view = self.loadingView {
                 current = view
@@ -222,8 +292,7 @@ private final class PersonalChannelRowView : GeneralContainableRowView {
             self.statusControl = nil
         }
         
+        updateProfileText()
         needsLayout = true
     }
-    
-    
 }

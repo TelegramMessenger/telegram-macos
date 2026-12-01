@@ -16,9 +16,11 @@ if pgrep -f '^[^ ]*Debug/Telegram[.]app/Contents/MacOS/Telegram' >/dev/null; the
 fi
 SYS="$RESULTS/$LAB-$LABEL-system.jsonl"
 rm -f "$SYS"
-python3 "$DIR/syssample.py" "$SYS" 0.25 &
-SAMPLER=$!
-trap 'kill $SAMPLER 2>/dev/null' EXIT
+if [ -f "$DIR/syssample.py" ]; then
+    python3 "$DIR/syssample.py" "$SYS" 0.25 &
+    SAMPLER=$!
+fi
+trap 'if [ -n "${SAMPLER:-}" ]; then kill "$SAMPLER" 2>/dev/null || true; fi' EXIT
 BEFORE=$(ls "$OUT" 2>/dev/null | sort)
 open -n "$APP" --args -PerfLab "$LAB" -PerfLabLabel "$LABEL" -PerfLabQuit "$@"
 sleep 3
@@ -41,7 +43,13 @@ if [ -z "$REPORT" ]; then
     exit 1
 fi
 cp "$OUT/$REPORT" "$RESULTS/"
-python3 "$DIR/merge.py" "$RESULTS/$REPORT" "$SYS" | tee "$RESULTS/${REPORT%.json}.txt"
+if [ -f "$DIR/merge.py" ]; then
+    python3 "$DIR/merge.py" "$RESULTS/$REPORT" "$SYS" | tee "$RESULTS/${REPORT%.json}.txt"
+fi
+if [ -f "$OUT/${REPORT%.json}.summary.txt" ]; then
+    cp "$OUT/${REPORT%.json}.summary.txt" "$RESULTS/"
+    cat "$OUT/${REPORT%.json}.summary.txt"
+fi
 if [ -s "$RESULTS/$LAB-$LABEL-profile.xml" ]; then
     echo "profile: $RESULTS/$LAB-$LABEL-profile.xml (tools/perflab/profile.py <xml> [regex])"
 fi

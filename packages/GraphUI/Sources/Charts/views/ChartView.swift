@@ -19,6 +19,39 @@ class ChartView: Control {
         setupView()
     }
     
+    var accessibilityData: (() -> ChartAccessibilityData?)?
+
+    override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled && accessibilityData != nil && !TGUIKitAccessibility.isVisuallyHidden(self)
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return isAccessibilityElement() ? .image : super.accessibilityRole()
+    }
+
+    override func accessibilityRoleDescription() -> String? {
+        return isAccessibilityElement() ? localizedString("VoiceOver.Chart.Description") : super.accessibilityRoleDescription()
+    }
+
+    override func accessibilityLabel() -> String? {
+        return accessibilityData?()?.summary ?? super.accessibilityLabel()
+    }
+
+    override func accessibilityValue() -> Any? {
+        return isAccessibilityElement() ? nil : super.accessibilityValue()
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        return isAccessibilityElement() ? [] : super.accessibilityChildren()
+    }
+
+    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if isAccessibilityElement(), selector == #selector(accessibilityPerformPress) || selector == #selector(accessibilityPerformShowMenu) {
+            return false
+        }
+        return super.isAccessibilitySelectorAllowed(selector)
+    }
+
     var chartInsets: NSEdgeInsets = NSEdgeInsets(top: 40, left: 16, bottom: 35, right: 16) {
         didSet {
             setNeedsDisplay()

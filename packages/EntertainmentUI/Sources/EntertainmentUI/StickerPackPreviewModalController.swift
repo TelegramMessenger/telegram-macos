@@ -130,7 +130,7 @@ private final class StickerPremiumRowView : TableRowView {
         super.init(frame: frameRect)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -194,7 +194,7 @@ private final class StickerLoadingRowView : TableRowView {
         indicator.animates = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -641,7 +641,7 @@ public func StickerPackPreviewModalController(_ context: any AccountContextProto
             return current
         }
     }, addSticker: { collection, control in
-        guard let event = NSApp.currentEvent else {
+        guard let event = Control.currentInteractionEvent else {
             return
         }
         var items: [ContextMenuItem] = []

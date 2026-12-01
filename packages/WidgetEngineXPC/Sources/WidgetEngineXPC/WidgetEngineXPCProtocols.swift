@@ -1,7 +1,7 @@
 import Foundation
 
 @objc public protocol WidgetEngineServiceXPC {
-    func open(features: String, reply: @escaping (String?) -> Void)
+    func open(features: String, backend: String, reply: @escaping (String?) -> Void)
     func prewarm()
     func start(html: String, config: Data)
     func event(_ json: String)
@@ -19,6 +19,9 @@ import Foundation
     func morph(_ html: String, reply: @escaping (Bool) -> Void)
     func evaluate(_ code: String, reply: @escaping (String?) -> Void)
     func collectGarbage()
+    func holdPriority(_ reply: @escaping () -> Void)
+    func releasePriority()
+    func ping(_ reply: @escaping (Int32) -> Void)
 }
 
 @objc public protocol WidgetEngineClientXPC {
@@ -46,8 +49,9 @@ import Foundation
 }
 
 public enum WidgetEngineXPCInterface {
-    public static let bundleName = "WidgetEngineService.xpc"
+    public static let bundleName = "WidgetService.xpc"
     public static let openTimeout: TimeInterval = 15
+    public static let closeTimeout: TimeInterval = 15
 
     public static func service() -> NSXPCInterface {
         return NSXPCInterface(with: WidgetEngineServiceXPC.self)

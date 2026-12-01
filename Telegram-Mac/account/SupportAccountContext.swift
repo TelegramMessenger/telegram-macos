@@ -6,6 +6,7 @@ import TGUIKit
 import InAppSettings
 import AppKit
 import ComponentsUI
+import TelegramMediaUtils
 
 final class SupportAccountContext {
     
@@ -69,6 +70,16 @@ final class SupportAccountContext {
     }
     
     func openChat(peerId: PeerId, parent: AccountContext) {
+        if let external = externalChats[.init(peerId: peerId, accountId: parent.account.id)] {
+            external.navigation.window?.makeKeyAndOrderFront(nil)
+            return
+        }
+        confirmLockdownChatNavigation(context: parent, peerId: peerId) { [weak self] in
+            self?.openAuthorizedChat(peerId: peerId, parent: parent)
+        }
+    }
+
+    private func openAuthorizedChat(peerId: PeerId, parent: AccountContext) {
         
         if let external = externalChats[.init(peerId: peerId, accountId: parent.account.id)] {
             external.navigation.window?.makeKeyAndOrderFront(nil)
@@ -104,9 +115,11 @@ final class SupportAccountContext {
         navigation.alwaysAnimate = true
         navigation._frameRect = window.contentView?.bounds ?? window.bounds
         
+        let closedChatNavigation = MajorNavigationController(ViewController.self, ViewController(), window)
+        
         context.bindings = AccountContextBindings(rootNavigation: { [weak navigation] () -> MajorNavigationController in
             guard let navigation else {
-                fatalError()
+                return closedChatNavigation
             }
             return navigation
         }, mainController: { () -> MainViewController in

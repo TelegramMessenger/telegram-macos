@@ -47,7 +47,7 @@ final class WalletSendRecipientIntroView: NSView {
         self.layerContentsRedrawPolicy = .onSetNeedsDisplay
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -158,7 +158,7 @@ final class WalletSendRecipientIntroView: NSView {
         var glyph: CGGlyph = 0
         var font = font
         if !CTFontGetGlyphsForCharacters(font, &code, &glyph, 1) {
-            font = NSFont.systemFont(ofSize: CTFontGetSize(font)) as CTFont
+            font = NSFont.normal(CTFontGetSize(font)) as CTFont
             _ = CTFontGetGlyphsForCharacters(font, &code, &glyph, 1)
         }
         return self.shape(font: font, glyph: glyph)

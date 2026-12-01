@@ -8,6 +8,19 @@ final class ModalMorphSourceTests: XCTestCase {
         TGUIKitTestBootstrap.install()
     }
 
+    func testAccessibilityPressGivesHandlersAnInteractionEvent() {
+        let window = NSWindow(contentRect: NSMakeRect(0, 0, 200, 200), styleMask: [.titled], backing: .buffered, defer: true)
+        let control = Control(frame: NSMakeRect(10, 10, 40, 40))
+        window.contentView?.addSubview(control)
+        var location: NSPoint?
+        control.set(handler: { _ in
+            location = Control.currentInteractionEvent?.locationInWindow
+        }, for: .Click)
+        XCTAssertTrue(control.accessibilityPerformPress())
+        XCTAssertEqual(location, NSMakePoint(30, 30))
+        XCTAssertNil(Control.currentEventSource)
+    }
+
     func testControlSourceIsScopedToTheHandler() {
         let outer = Control()
         let inner = Control()

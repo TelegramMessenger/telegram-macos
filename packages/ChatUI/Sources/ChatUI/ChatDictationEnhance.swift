@@ -57,6 +57,7 @@ final class ChatDictationEnhanceView: Control {
         label.userInteractionEnabled = false
         label.isSelectable = false
         icon.contentGravity = .resizeAspect
+        icon.isAccessibilityDecorative = true
 
         let clear = NSColor.white.withAlphaComponent(0).cgColor
         sheenBand.startPoint = CGPoint(x: 0, y: 0.5)
@@ -86,7 +87,7 @@ final class ChatDictationEnhanceView: Control {
 
         set(handler: { [weak self] _ in
             guard let self, !self.isWorking else { return }
-            if let event = NSApp.currentEvent, self.convert(event.locationInWindow, from: nil).x >= self.dividerX - 2, let onStyles = self.onStyles {
+            if let event = Control.currentInteractionEvent, self.convert(event.locationInWindow, from: nil).x >= self.dividerX - 2, let onStyles = self.onStyles {
                 onStyles(event)
             } else {
                 self.onEnhance?()
@@ -96,7 +97,7 @@ final class ChatDictationEnhanceView: Control {
         updateLocalizationAndTheme(theme: theme)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -326,7 +327,7 @@ private final class ChatDictationStyleIcon: View, AppMenuItemImageDrawable {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

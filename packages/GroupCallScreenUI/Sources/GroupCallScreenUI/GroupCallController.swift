@@ -851,8 +851,28 @@ public final class GroupCallUIController : ViewController {
         return GroupCallView(frame: _frameRect, callMode: self.data.call.isConference ? .video : .voice)
     }
     
+    private func updateCaptions(_ captions: [CallCaption], call: PresentationGroupCallImpl) {
+        let members = self.genericView.state?.memberDatas ?? []
+        let lines = captions.map { caption -> String in
+            guard let peerId = call.captionPeerId(ssrc: caption.ssrc),
+                  let member = members.first(where: { $0.peer.id == peerId }) else {
+                return caption.text
+            }
+            return "\(member.peer.displayTitle): \(caption.text)"
+        }
+        self.genericView.setCaptionText(lines.joined(separator: "\n"))
+    }
+
     public override func viewDidLoad() {
         super.viewDidLoad()
+        if let call = self.data.call as? PresentationGroupCallImpl {
+            let captionText = call.captions.text |> deliverOnMainQueue
+            self.actionsDisposable.add(captionText.start(next: { [weak self, weak call] captions in
+                if let call {
+                    self?.updateCaptions(captions, call: call)
+                }
+            }))
+        }
         self.actionsDisposable.add((self.data.call.inviteLinks |> deliverOnMainQueue).start(next: { [weak self] links in
             self?.latestInvitationLink = links?.listenerLink
         }))
@@ -1107,14 +1127,18 @@ public final class GroupCallUIController : ViewController {
                 }
             }, presentation: TelegramThemeHooks.shared.darkAppearance())
         }, openInfo: { [weak self] peer in
-            guard let strongSelf = self else {
+            guard let strongSelf = self, !callActionBlockedByPasscodeLock(strongSelf.window) else {
                 return
             }
-            let navigation = strongSelf.data.call.accountContext.bindings.rootNavigation()
-            GroupCallScreenUIHooks.shared.pushPeerInfo(navigation, strongSelf.data.call.accountContext, peer.id)
+            let accountContext = strongSelf.data.call.accountContext
+            guard !accountContext.isExternal || GroupCallScreenUIHooks.shared.isExternalChatOpen(accountContext) else {
+                return
+            }
+            let navigation = accountContext.bindings.rootNavigation()
+            GroupCallScreenUIHooks.shared.pushPeerInfo(navigation, accountContext, peer.id)
             strongSelf.data.call.accountContext.window.orderFrontRegardless()
         }, inviteMembers: { [weak self] in
-            guard let window = self?.window, let data = self?.data else {
+            guard let window = self?.window, let data = self?.data, !callActionBlockedByPasscodeLock(window) else {
                 return
             }
             actionsDisposable.add(GroupCallAddmembers(data, window: window).start(next: { [weak window, weak self] peerId, isVideo in
@@ -1134,7 +1158,7 @@ public final class GroupCallUIController : ViewController {
                 }
             }))
         }, shareInviteLinks: { [weak self] in
-            guard let self, let window = self.window else {
+            guard let self, let window = self.window, !callActionBlockedByPasscodeLock(window) else {
                 return
             }
             
@@ -1179,8 +1203,8 @@ public final class GroupCallUIController : ViewController {
                 }
                 return
             }
-            let confirmSource:(VideoSourceMacMode, @escaping(Bool)->Void)->Void = { [weak state, weak window] source, f in
-                if let state = state, let window = window {
+            let confirmSource:(VideoSourceMacMode, @escaping(Bool)->Void)->Void = { [weak self] source, f in
+                if let state = self?.genericView.state, let window = self?.window {
                     switch mode {
                     case .screencast:
                         let presentingPeer = state.videoActive(.main).first(where: { $0.presentationEndpoint != nil })
@@ -2158,35 +2182,23 @@ public final class GroupCallUIController : ViewController {
             }
 
             self?.pushToTalk?.update = { [weak self] mode in
-                switch state.networkState {
-                case .connected:
-                    switch mode {
-                    case .speaking:
-                        if isMuted {
-                            if let muteState = state.muteState {
-                                if muteState.canUnmute {
-                                    self?.data.call.setIsMuted(action: .muted(isPushToTalkActive: true))
-                                    self?.pushToTalkIsActive = true
-                                }
-                            }
-                        }
-                    case .waiting:
-                        if !isMuted, self?.pushToTalkIsActive == true {
-                            self?.data.call.setIsMuted(action: .muted(isPushToTalkActive: false))
-                        }
-                        self?.pushToTalkIsActive = false
-                    case .toggle:
-                        if let muteState = state.muteState {
-                            if muteState.canUnmute {
-                                self?.data.call.setIsMuted(action: .unmuted)
-                            }
-                        } else {
-                            self?.data.call.setIsMuted(action: .muted(isPushToTalkActive: false))
-                        }
-                    }
-                case .connecting:
-                    break
+                guard let self else {
+                    return
                 }
+                let event: PushToTalkEvent
+                switch mode {
+                case .speaking:
+                    event = .speaking
+                case .waiting:
+                    event = .waiting
+                case .toggle:
+                    event = .toggle
+                }
+                let transition = pushToTalkTransition(event, isConnected: state.networkState == .connected, isMuted: isMuted, canUnmute: state.muteState?.canUnmute, isActive: self.pushToTalkIsActive)
+                if let action = transition.action {
+                    self.data.call.setIsMuted(action: action)
+                }
+                self.pushToTalkIsActive = transition.isActive
             }
         }))
         
@@ -2326,7 +2338,7 @@ public final class GroupCallUIController : ViewController {
             return
         }
         verifyAlert(for: window, information: information, ok: strings().groupCallInviteLinksShareLink, cancel: strings().modalCancel, successHandler: { [weak self, weak window] _ in
-            guard let self, self.acceptsInvitationErrors, let window else {
+            guard let self, self.acceptsInvitationErrors, let window, !callActionBlockedByPasscodeLock(window) else {
                 return
             }
             let controller = GroupCallUIHooks.shared.makeShareLinkModal(self.data.call.accountContext, link, TelegramThemeHooks.shared.darkAppearance(), Set(peers.map { $0.id }))

@@ -67,6 +67,8 @@ private final class AltTabPeerCellView: Control {
     private let selectionView: View = View()
 
     private var selectAction: (() -> Void)?
+    private var accessibilityTitle: String?
+    private var accessibilityIsSelected: Bool = false
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -88,7 +90,7 @@ private final class AltTabPeerCellView: Control {
         }, for: .Click)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -122,7 +124,42 @@ private final class AltTabPeerCellView: Control {
         selectionView.isHidden = !isSelected
         selectionView.layer?.borderColor = theme.colors.accent.cgColor
 
+        accessibilityTitle = displayTitle
+        accessibilityIsSelected = isSelected
+
         needsLayout = true
+    }
+
+    public override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled && accessibilityTitle != nil
+    }
+
+    public override func accessibilityRole() -> NSAccessibility.Role? {
+        return .radioButton
+    }
+
+    public override func accessibilityLabel() -> String? {
+        return accessibilityTitle
+    }
+
+    public override func accessibilityValue() -> Any? {
+        return NSNumber(value: accessibilityIsSelected)
+    }
+
+    public override func isAccessibilitySelected() -> Bool {
+        return accessibilityIsSelected
+    }
+
+    public override func accessibilityChildren() -> [Any]? {
+        return []
+    }
+
+    public override func accessibilityPerformPress() -> Bool {
+        guard let selectAction else {
+            return false
+        }
+        selectAction()
+        return true
     }
 
     public override func layout() {
@@ -158,10 +195,11 @@ private final class AltTabPeersRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        if selectedIndex >= 0 && selectedIndex < peers.count {
-            return peers[selectedIndex].displayTitle
-        }
-        return peers.map { $0.displayTitle }.joined(separator: ", ")
+        return strings().voiceOverAltTabRecentChats
+    }
+
+    public override var accessibilityRole: NSAccessibility.Role? {
+        return .radioGroup
     }
 
     public override var height: CGFloat {
@@ -179,7 +217,7 @@ private final class AltTabPeersRowView: GeneralRowView {
         super.init(frame: frameRect)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -261,7 +299,7 @@ private final class AltTabModalView: View {
         }
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -380,6 +418,10 @@ public final class AltTabSwitcherController: ModalViewController {
             self?.readyOnce()
         }))
 
+        actionsDisposable.add((statePromise.get() |> map { $0.selectedIndex } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] _ in
+            self?.announceSelection()
+        }))
+
         setupFlagsMonitor()
     }
 
@@ -392,6 +434,14 @@ public final class AltTabSwitcherController: ModalViewController {
             }
             return event
         }
+    }
+
+    private func announceSelection() {
+        guard TGUIKitAccessibility.isEnabled, NSWorkspace.shared.isVoiceOverEnabled, let peer = stateValue.with({ $0.selectedPeer }) else {
+            return
+        }
+        let title = peer.id == context.peerId ? strings().peerSavedMessages : peer.displayTitle
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: title, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 
     public func selectNext() {

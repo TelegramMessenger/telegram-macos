@@ -37,7 +37,7 @@ public class DashLayer : SimpleLayer {
         drawBlockQuoteLine(ctx: ctx, blockFrame: CGRect(origin: CGPoint(x: 0, y: 0), size: CGSize(width: lineWidth, height: frame.height)), radius: radius, lineWidth: lineWidth, tintColor: tintColor, secondaryTintColor: secondaryTintColor, tertiaryTintColor: tertiaryTintColor)
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

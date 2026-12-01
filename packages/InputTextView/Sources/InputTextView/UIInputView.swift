@@ -77,7 +77,7 @@ public final class InputAnimatedEmojiAttach: View {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -184,6 +184,7 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
     public var placeholder: String = "" {
         didSet {
             self.view.placeholderString = .initialize(string: placeholder, color: inputTheme.grayTextColor, font: .normal(placeholderFontSize ?? inputTheme.fontSize))
+            self.inputView.setAccessibilityLabel(placeholder.isEmpty ? nil : placeholder)
         }
     }
     public var placeholderMaxLines: Int32 {
@@ -435,6 +436,14 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
     public var selectedRange: NSRange {
         return self.view.selectedRange
     }
+    public var tokens: InputTextTokens? {
+        get {
+            return self.view.textView.tokens
+        }
+        set {
+            self.view.textView.tokens = newValue
+        }
+    }
     public var scrollView: ScrollView {
         return self.view
     }
@@ -510,7 +519,7 @@ public final class UITextView : View, Notifable, ChatInputTextViewDelegate {
         super.layout()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

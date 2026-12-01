@@ -51,7 +51,7 @@ public final class OptionsListView: View {
             titleView.isSelectable = false
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -80,6 +80,39 @@ public final class OptionsListView: View {
             }
         }
         
+        override func isAccessibilityElement() -> Bool {
+            return TGUIKitAccessibility.isEnabled && !TGUIKitAccessibility.isVisuallyHidden(self) && accessibilityLabel() != nil
+        }
+
+        override func accessibilityRole() -> NSAccessibility.Role? {
+            return .staticText
+        }
+
+        override func accessibilityLabel() -> String? {
+            guard let text = titleView.textLayout?.attributedString, text.length > 0 else {
+                return nil
+            }
+            let spoken = TGUIKitAccessibility.spokenText(text)
+            return spoken.isEmpty ? nil : spoken
+        }
+
+        override func accessibilityValue() -> Any? {
+            guard let text = infoView.textLayout?.attributedString else {
+                return nil
+            }
+            let spoken = TGUIKitAccessibility.trimmingTrailingChevron(TGUIKitAccessibility.spokenText(text))
+            return spoken.isEmpty ? nil : spoken
+        }
+
+        override func accessibilityChildren() -> [Any]? {
+            guard TGUIKitAccessibility.isEnabled else {
+                return super.accessibilityChildren()
+            }
+            let links = infoView.accessibilityLinkElements
+            links.forEach { $0.isLiftedToParent = true }
+            return links
+        }
+
         override func layout() {
             super.layout()
             titleView.setFrameOrigin(NSMakePoint(40, 0))

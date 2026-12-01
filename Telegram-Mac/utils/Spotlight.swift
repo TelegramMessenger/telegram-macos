@@ -8,6 +8,7 @@ import TGUIKit
 import MurMurHash32
 import TelegramTheme
 import TelegramLinks
+import HiddenChats
 
 public enum SpotlightIdentifierSource : Equatable {
     case peerId(PeerId)
@@ -34,12 +35,12 @@ public struct SpotlightIdentifier : Hashable {
     }
 }
 @available(macOS 10.13, *)
-private func makeSearchItem(for peer: Peer, index: Int, accountPeer: Peer, accountId: AccountRecordId) -> SpotlightItem {
+private func makeSearchItem(for peer: Peer, index: Int, accountPeer: Peer, accountId: AccountRecordId, thumbnailData: Data?) -> SpotlightItem {
     let key = SpotlightIdentifier(recordId: accountId, source: .peerId(peer.id))
     let attributeSet = CSSearchableItemAttributeSet(itemContentType: kUTTypeData as String)
     attributeSet.title = peer.displayTitle + " → \(accountPeer.addressName ?? accountPeer.displayTitle)"
     attributeSet.contentDescription = "Popular contact in telegram"
-    attributeSet.thumbnailData = theme.icons.appUpdate.data
+    attributeSet.thumbnailData = thumbnailData
     attributeSet.creator = "Telegram"
     attributeSet.kind = "Contact"
     
@@ -85,10 +86,17 @@ private enum SpotlightItem : Identifiable, Comparable {
 
 
 
+private final class SpotlightIndexedItems {
+    var items: [SpotlightItem] = []
+}
+
 public final class SpotlightContext {
+    private static let queue = Queue(name: "SpotlightContext", qos: .utility)
+
     public let engine: TelegramEngine
     private let disposable = MetaDisposable()
-    private var previousItems:[SpotlightItem] = []
+    private let hiddenDisposable = MetaDisposable()
+    private let indexed = SpotlightIndexedItems()
     public init(engine: TelegramEngine) {
         self.engine = engine
         if #available(macOS 10.12, *) {
@@ -116,24 +124,33 @@ public final class SpotlightContext {
             
             
             
-            let signal = combineLatest(queue: .mainQueue(), accountPeer, peers)
-            
-            
-            
-            disposable.set(signal.start(next: { [weak self] accountPeer, peers in
-                guard let `self` = self else {
+            let hiddenPeerIds = HiddenChatsContext.context(for: engine.account).visibility |> map { $0.hiddenPeerIds } |> distinctUntilChanged
+            let signal = combineLatest(queue: .mainQueue(), accountPeer, peers, hiddenPeerIds)
+                |> map { accountPeer, peers, hiddenPeerIds -> (Peer, [Peer], Data?) in
+                    let visible = peers.filter({ !hiddenPeerIds.contains($0.id) })
+                    return (accountPeer, visible, visible.isEmpty ? nil : theme.icons.appUpdate.data)
+                }
+                |> deliverOn(SpotlightContext.queue)
+
+            let indexed = self.indexed
+            let accountId = engine.account.id
+            hiddenDisposable.set((hiddenPeerIds |> deliverOn(SpotlightContext.queue)).start(next: { hiddenPeerIds in
+                guard !hiddenPeerIds.isEmpty else {
                     return
                 }
+                CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: hiddenPeerIds.map { SpotlightIdentifier(recordId: accountId, source: .peerId($0)).stringValue }, completionHandler: nil)
+            }))
+            disposable.set(signal.start(next: { accountPeer, visible, thumbnailData in
                 var items: [SpotlightItem] = []
-                for (i, peer) in peers.enumerated() {
+                for (i, peer) in visible.enumerated() {
                     if #available(OSX 10.13, *) {
-                        items.append(makeSearchItem(for: peer, index: i, accountPeer: accountPeer, accountId: engine.account.id))
+                        items.append(makeSearchItem(for: peer, index: i, accountPeer: accountPeer, accountId: accountId, thumbnailData: thumbnailData))
                     } else {
                         // Fallback on earlier versions
                     }
                 }
                 
-                let (delete, insert, update) = mergeListsStableWithUpdates(leftList: self.previousItems, rightList: items)
+                let (delete, insert, update) = mergeListsStableWithUpdates(leftList: indexed.items, rightList: items)
                 
                 if !insert.isEmpty || !update.isEmpty {
                     CSSearchableIndex.default().indexSearchableItems(insert.map { $0.1.item }, completionHandler: nil)
@@ -142,10 +159,10 @@ public final class SpotlightContext {
                 
                 var deleted: [SpotlightItem] = []
                 for index in delete.reversed() {
-                    deleted.append(self.previousItems.remove(at: index))
+                    deleted.append(indexed.items.remove(at: index))
                 }
                 
-                self.previousItems = items
+                indexed.items = items
                 if !deleted.isEmpty {
                     CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: deleted.map { $0.stableId.stringValue }, completionHandler: nil)
                 }
@@ -156,8 +173,12 @@ public final class SpotlightContext {
     
     deinit {
         disposable.dispose()
-        if #available(OSX 10.12, *) {
-            CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: previousItems.map { $0.stableId.stringValue }, completionHandler: nil)
+        hiddenDisposable.dispose()
+        let indexed = self.indexed
+        SpotlightContext.queue.async {
+            let identifiers = indexed.items.map { $0.stableId.stringValue }
+            indexed.items = []
+            CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: identifiers, completionHandler: nil)
         }
     }
 }
@@ -165,7 +186,7 @@ public final class SpotlightContext {
 public func parseSpotlightIdentifier(_ unique: String) -> SpotlightIdentifier? {
     let (vars, _) = urlVars(with: unique)
     
-    if let source = vars["source"], let rawAccountId = vars["accountId"], let int64AccountId = Int64(rawAccountId)  {
+    if let source = vars["source"], let rawAccountId = vars["accountid"], let int64AccountId = Int64(rawAccountId)  {
         let accountId = AccountRecordId(rawValue: int64AccountId)
         let sourceComponents = source.components(separatedBy: ":")
         if sourceComponents.count == 2 {

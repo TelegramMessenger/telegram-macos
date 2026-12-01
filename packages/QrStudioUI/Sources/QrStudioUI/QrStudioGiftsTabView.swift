@@ -25,6 +25,7 @@ private func qrStudioNoGiftsAnimation() -> Data? {
 
 private final class QrStudioGiftTileView: View {
     private let backgroundView = UniqueGiftBackgroundView(frame: .zero)
+    private var glassView: LiquidGlassView?
     private let trimMask = SimpleShapeLayer()
     private let stickerView = View()
     private let ringView = View()
@@ -57,7 +58,7 @@ private final class QrStudioGiftTileView: View {
         self.addSubview(self.ringView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -67,7 +68,7 @@ private final class QrStudioGiftTileView: View {
         return CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
     }
 
-    func update(context: any AccountContextProtocol, gift: QrStudioGift, size: CGSize, isSelected: Bool, animated: Bool) {
+    func update(context: any AccountContextProtocol, gift: QrStudioGift, size: CGSize, isSelected: Bool, isDark: Bool, animated: Bool) {
         let bounds = CGRect(origin: CGPoint(), size: size)
         let backgroundFrame = bounds.insetBy(dx: 2.0, dy: 2.0)
         let iconSide = floor(size.width * 0.7)
@@ -76,8 +77,7 @@ private final class QrStudioGiftTileView: View {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
 
-        self.backgroundView.frame = backgroundFrame
-        self.backgroundView.update(context: context, content: UniqueGiftBackgroundContent(gift: gift.gift), style: .item(giftCenterY: iconFrame.midY - backgroundFrame.minY, cornerRadius: QrStudioGiftTileView.cornerRadius))
+        let content = UniqueGiftBackgroundContent(gift: gift.gift)
 
         self.stickerView.frame = bounds
         if self.stickerKey?.0 != gift.model.fileId.id || self.stickerKey?.1 != iconSide {
@@ -99,7 +99,32 @@ private final class QrStudioGiftTileView: View {
 
         let lineWidth = QrStudioGiftTileView.lineWidth
         let trimInset: CGFloat = isSelected ? lineWidth * 2.0 : 0.0
-        let trimPath = QrStudioGiftTileView.roundedPath(size: backgroundFrame.size, inset: trimInset, cornerRadius: QrStudioGiftTileView.cornerRadius - trimInset)
+        let trimRadius = QrStudioGiftTileView.cornerRadius - trimInset
+        if System.liquidGlass, let content {
+            let glassFrame = backgroundFrame.insetBy(dx: trimInset, dy: trimInset)
+            let appearance: LiquidGlassAppearance = isDark ? .forceDark : .forceLight
+            if let glassView {
+                if glassView.forceAppearance != appearance {
+                    glassView.forceAppearance = appearance
+                }
+                glassView.customTint = content.colors.cardGlassTint
+                glassView.cornerRadius = trimRadius
+                let transition: ContainedViewLayoutTransition = animates ? .animated(duration: 0.2, curve: .easeInOut) : .immediate
+                transition.updateFrame(view: glassView, frame: glassFrame)
+            } else {
+                let glass = LiquidGlassView(frame: glassFrame, cornerRadius: trimRadius, hasShadow: false, forceAppearance: appearance, customTint: content.colors.cardGlassTint, retintsInPlace: true)
+                glass.isEventLess = true
+                addSubview(glass, positioned: .below, relativeTo: backgroundView)
+                glassView = glass
+            }
+        } else {
+            glassView?.removeFromSuperview()
+            glassView = nil
+        }
+        self.backgroundView.frame = backgroundFrame
+        self.backgroundView.update(context: context, content: content, style: .item(giftCenterY: iconFrame.midY - backgroundFrame.minY, cornerRadius: QrStudioGiftTileView.cornerRadius, patternOnly: glassView != nil))
+
+        let trimPath = QrStudioGiftTileView.roundedPath(size: backgroundFrame.size, inset: trimInset, cornerRadius: trimRadius)
         let previousTrimPath = self.trimMask.presentation()?.path ?? self.trimMask.path
         self.trimMask.frame = CGRect(origin: CGPoint(), size: backgroundFrame.size)
         self.trimMask.path = trimPath
@@ -246,7 +271,7 @@ final class QrStudioGiftsTabView: View {
         })
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -429,7 +454,7 @@ final class QrStudioGiftsTabView: View {
             if item.frame != frame {
                 item.frame = frame
             }
-            item.update(context: params.context, gift: gift, size: itemSize, isSelected: gift.id == params.selectedId, animated: animated && !isNew)
+            item.update(context: params.context, gift: gift, size: itemSize, isSelected: gift.id == params.selectedId, isDark: params.isDark, animated: animated && !isNew)
         }
         for (id, item) in self.items where !validIds.contains(id) {
             item.removeFromSuperview()

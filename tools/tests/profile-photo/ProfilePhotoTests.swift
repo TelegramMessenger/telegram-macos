@@ -9,7 +9,7 @@ final class Source<T, E> {
     func finish() {for s in subscribers {s.putCompletion()}}
     func fail(_ error:E) {for s in subscribers {s.putError(error)}}
 }
-final class NSImage {let name:String;init(_ name:String) {self.name=name};convenience init?(contentsOfFile:String) {self.init(contentsOfFile)};var _cgImage:Int? {nil}}
+final class NSImage {let name:String;init(_ name:String) {self.name=name};convenience init?(contentsOfFile:String) {self.init(contentsOfFile)};var _cgImage:Int? {1}}
 final class Window {}
 final class Context {let window=Window();let engine=Engine()}
 struct EngineMediaResource {let resource:TelegramMediaResource;init(_ resource:TelegramMediaResource) {self.resource=resource}}
@@ -50,8 +50,11 @@ final class Editor {
     func accept(_ path:String="/edited") {output.send((URL(fileURLWithPath:path),nil))}
 }
 final class Editors {static var shown:[Editor]=[];static var invalid=false;static var onShow:((Editor)->Void)?}
-func EditImageModalController(_ url:URL,context:Context,settings:Settings)->Editor? {Editors.invalid ? nil:Editor(url.path)}
+func EditImageModalController(_ url:URL,context:Context,settings:Settings,decodedImage:Int)->Editor? {Editors.invalid ? nil:Editor(url.path)}
 func showModal(with controller:Editor,for window:Window,animationType:AnimationType) {Editors.shown.append(controller);Editors.onShow?(controller)}
+final class DecodedImages {static var sources: [String: Source<NSImage?, NoError>] = [:]}
+func isolatedImageSignal(_ url: URL) -> Signal<NSImage?, NoError> {DecodedImages.sources[url.path]?.signal ?? .single(NSImage(url.path))}
+__VIDEO_PREPARATION__
 __HELPER__
 final class ActiveAction {func setActive(_ active:Bool) {}}
 final class Screen {
@@ -70,9 +73,38 @@ final class Screen {
     deinit {let profileSaveAction=ActiveAction();let birthdaySaveAction=ActiveAction();let actionsDisposable=self.actionsDisposable;let action:()->Void=__DEINIT__;action()}
 }
 final class ProfilePhotoTests:XCTestCase {
-    override func setUp() {Prep.sources=[:];Prep.calls=[];Editors.shown=[];Editors.invalid=false;Editors.onShow=nil}
+    override func setUp() {DecodedImages.sources=[:];Prep.sources=[:];Prep.calls=[];Editors.shown=[];Editors.invalid=false;Editors.onShow=nil}
     func prep(_ name:String)->Source<String,NoError> {let p=Source<String,NoError>();Prep.sources[name]=p;return p}
     func open(_ screen:Screen,_ name:String="a")->Editor {let p=prep(name);screen.updatePhoto(.single(NSImage(name)));p.send("/"+name);return Editors.shown.last!}
+    func testPendingServiceDecodeCancelledBeforeEditor() {
+        let screen = Screen()
+        let prepared = prep("a")
+        let decoded = Source<NSImage?, NoError>()
+        DecodedImages.sources["/a"] = decoded
+        screen.updatePhoto(.single(NSImage("a")))
+        prepared.send("/a")
+        XCTAssertEqual(decoded.starts, 1)
+        screen.cancel()
+        decoded.send(NSImage("a"))
+        XCTAssertEqual(decoded.disposals, 1)
+        XCTAssertTrue(Editors.shown.isEmpty)
+    }
+    func testSupersededVideoDecodeCannotRestoreOldProgress() {
+        let screen = Screen()
+        let video = Source<VideoAvatarGeneratorState, NoError>()
+        let decoded = Source<NSImage?, NoError>()
+        DecodedImages.sources["/thumb"] = decoded
+        screen.updateVideo(video.signal)
+        video.send(.start(thumb: "/thumb"))
+        video.send(.complete(thumb: "/thumb", video: "/video", keyFrame: nil))
+        _ = prep("a")
+        screen.updatePhoto(.single(NSImage("a")))
+        decoded.send(NSImage("thumb"))
+        decoded.finish()
+        XCTAssertNil(screen.state.value.photo)
+        XCTAssertTrue(screen.context.engine.peers.uploads.isEmpty)
+        XCTAssertEqual(decoded.disposals, 1)
+    }
     func testPendingImageCancelled() {let s=Screen();let image=Source<NSImage,NoError>();let p=prep("a");s.updatePhoto(image.signal);s.cancel();image.send(NSImage("a"));XCTAssertEqual(image.disposals,1);XCTAssertEqual(p.starts,0)}
     func testPendingPreparationCancelled() {let s=Screen();let p=prep("a");s.updatePhoto(.single(NSImage("a")));s.cancel();p.send("/a");XCTAssertTrue(Editors.shown.isEmpty);XCTAssertEqual(p.disposals,1)}
     func testRemovalCancelsPreparation() {let s=Screen();let p=prep("a");s.updatePhoto(.single(NSImage("a")));s.remove();p.send("/a");XCTAssertTrue(Editors.shown.isEmpty);XCTAssertEqual(p.disposals,1)}

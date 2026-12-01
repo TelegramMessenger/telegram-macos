@@ -81,7 +81,7 @@ final class PeerCallTooltipStatusView : NSVisualEffectView {
 //        }, for: .Click)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -113,7 +113,8 @@ final class PeerCallTooltipStatusView : NSVisualEffectView {
         }
         
         let path = CGMutablePath()
-        path.addRoundedRect(in: rect, cornerWidth: frame.height / 2, cornerHeight: frame.height / 2)
+        let cornerRadius = min(rect.width, rect.height) / 2
+        path.addRoundedRect(in: rect, cornerWidth: cornerRadius, cornerHeight: cornerRadius)
         maskLayer.path = path
         maskLayer.frame = NSMakeRect(0, 0, frame.width, frame.height)
 
@@ -124,7 +125,8 @@ final class PeerCallTooltipStatusView : NSVisualEffectView {
             return
         }
         let path = CGMutablePath()
-        path.addRoundedRect(in: self.bounds, cornerWidth: self.frame.height / 2, cornerHeight: self.frame.height / 2)
+        let cornerRadius = min(self.bounds.width, self.bounds.height) / 2
+        path.addRoundedRect(in: self.bounds, cornerWidth: cornerRadius, cornerHeight: cornerRadius)
         self.maskLayer.animate(from: maskLayer.path!, to: path, keyPath: "path", timingFunction: .spring, duration: 0.5, removeOnCompletion: false, completion: { [weak self] _ in
             self?.maskLayer.path = path
         })

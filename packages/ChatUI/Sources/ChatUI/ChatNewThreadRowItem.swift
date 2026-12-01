@@ -49,11 +49,11 @@ public final class ChatNewThreadRowItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return info.attributedString.string
+        return TGUIKitAccessibility.spokenText(info.attributedString)
     }
 
     public override var accessibilityIncludesChildren: Bool {
@@ -162,7 +162,7 @@ private final class ChatNewThreadRowView: TableRowView {
             disposable.dispose()
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -175,7 +175,7 @@ private final class ChatNewThreadRowView: TableRowView {
         addSubview(itemView)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

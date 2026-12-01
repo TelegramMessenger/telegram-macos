@@ -72,7 +72,7 @@ private final class GroupCallPeerAvatarRowView: GeneralContainableRowView {
         addSubview(nameView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

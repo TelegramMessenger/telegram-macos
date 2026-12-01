@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>common.turn.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld نوبت</string>
+			<key>other</key>
+			<string>%ld نوبت</string>
+		</dict>
+	</dict>
+	<key>loopCommands.stopped</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>🔁 %ld چرخه متوقف شد.</string>
+			<key>other</key>
+			<string>🔁 %ld چرخه متوقف شد.</string>
+		</dict>
+	</dict>
+	<key>common.chat.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld گفتگو</string>
+			<key>other</key>
+			<string>%ld گفتگو</string>
+		</dict>
+	</dict>
+	<key>common.run.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld اجرا</string>
+			<key>other</key>
+			<string>%ld اجرا</string>
+		</dict>
+	</dict>
+	<key>command.plugin.tools</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld ابزار</string>
+			<key>other</key>
+			<string>%ld ابزار</string>
+		</dict>
+	</dict>
+	<key>command.general.moreModels</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>
+… و %ld مورد دیگر</string>
+			<key>other</key>
+			<string>
+… و %ld مورد دیگر</string>
+		</dict>
+	</dict>
+	<key>task.askAgents</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>پرسش از %ld عامل</string>
+			<key>other</key>
+			<string>پرسش از %ld عامل</string>
+		</dict>
+	</dict>
+	<key>telegramReply.unreadMessages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>**%ld پیام خوانده‌نشده**</string>
+			<key>other</key>
+			<string>**%ld پیام خوانده‌نشده**</string>
+		</dict>
+	</dict>
+	<key>telegramReply.lastMessages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>**«%2$@»: آخرین %1$ld پیام**</string>
+			<key>other</key>
+			<string>**«%2$@»: آخرین %1$ld پیام**</string>
+		</dict>
+	</dict>
+	<key>telegramReply.inChats</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>در %ld گفتگو</string>
+			<key>other</key>
+			<string>در %ld گفتگو</string>
+		</dict>
+	</dict>
+	<key>diagnostic.appUpdates.dictator.couldn.t.replace.itself.with.after.tries.download.it.again.and.move.it.to.applications</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Dictator پس از %2$ld تلاش نتوانست با نسخهٔ %1$@ جایگزین شود. دوباره آن را بارگیری کنید و به Applications ببرید.</string>
+			<key>other</key>
+			<string>Dictator پس از %2$ld تلاش نتوانست با نسخهٔ %1$@ جایگزین شود. دوباره آن را بارگیری کنید و به Applications ببرید.</string>
+		</dict>
+	</dict>
+	<key>diagnostic.automations.the.agent.couldn.t.check.new.message.s.the.next.run.looks.at.them.again</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>عامل نتوانست %1$ld پیام جدید را بررسی کند؛ در اجرای بعدی دوباره آن را بررسی می‌کند: %2$@</string>
+			<key>other</key>
+			<string>عامل نتوانست %1$ld پیام جدید را بررسی کند؛ در اجرای بعدی دوباره آن را بررسی می‌کند: %2$@</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

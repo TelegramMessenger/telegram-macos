@@ -100,7 +100,7 @@ public enum HTMLBubbleStyle {
     static let widgetTextPadding = "7px 11px"
 
     static func widgetLineHeight(fontSize: CGFloat) -> Double {
-        let font = NSFont.systemFont(ofSize: fontSize)
+        let font = NSFont.normal(fontSize)
         let height = (font.ascender - font.descender + font.leading) / max(fontSize, 1)
         return min(max((Double(height) * 1000).rounded() / 1000, 1), 3)
     }
@@ -142,7 +142,7 @@ public enum HTMLBubbleStyle {
     static func selectionOverlayColor(_ selection: NSColor, over background: NSColor) -> NSColor {
         let color = selection.usingColorSpace(.sRGB) ?? selection
         guard color.alphaComponent >= 1 else {
-            return color
+            return color.withAlphaComponent(min(color.alphaComponent, 0.35))
         }
         let base = background.usingColorSpace(.sRGB) ?? background
         let target = [color.redComponent, color.greenComponent, color.blueComponent]
@@ -155,7 +155,7 @@ public enum HTMLBubbleStyle {
         let components = zip(target, under).map { value, background in
             min(1, max(0, (value - background * (1 - alpha)) / alpha))
         }
-        return NSColor(srgbRed: components[0], green: components[1], blue: components[2], alpha: alpha)
+        return NSColor(srgbRed: components[0], green: components[1], blue: components[2], alpha: min(alpha, 0.35))
     }
 
     private static func flatten(_ color: NSColor, over background: NSColor) -> NSColor {

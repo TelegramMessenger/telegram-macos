@@ -1,3 +1,4 @@
+import Localization
 import Cocoa
 import Foundation
 import TGUIKit
@@ -11,8 +12,11 @@ import Translate
 import InputView
 import TelegramMedia
 import InAppSettings
+import TelegramMediaUtils
 import WalletContext
 import AppAnalytics
+import LockdownMode
+import SettingsUI
 
 
 
@@ -166,7 +170,7 @@ var globalLinkExecutor:TextViewInteractions {
                     case .stickers:
                         return .stickerPack
                     }
-                case .joinchat:
+                case .joinchat, .botInvite:
                     return .inviteLink
                 default:
                     return .plain
@@ -252,7 +256,7 @@ var globalLinkExecutor:TextViewInteractions {
         }, longHoverOnLink: { link, view in
             guard let link = link as? inAppLink else { return nil }
             guard let context = appDelegate?.activeContext(for: nil) else { return nil }
-            guard let event = NSApp.currentEvent else { return nil }
+            guard let event = Control.currentInteractionEvent else { return nil }
 
             switch link {
             case let .followResolvedName(_, username, _, _, _, _, _):
@@ -442,7 +446,7 @@ private func analyticsLinkKind(_ inapp: inAppLink) -> AnalyticsEvents.LinkOpenLi
         return .peer
     case .comments, .topic:
         return .message
-    case .joinchat:
+    case .joinchat, .botInvite:
         return .invite
     case .stickerPack:
         return .stickers
@@ -806,11 +810,29 @@ private final class InAppLinkDecision {
 
 private func confirmExternalLink(window: Window, information: String, origin: InAppLinkOrigin, success: @escaping () -> Void, cancel: @escaping () -> Void) {
     let decision = InAppLinkDecision(origin: origin)
+    let complete: (Bool) -> Void = { confirmed in
+        decision.resolve {
+            guard confirmed else {
+                cancel()
+                return
+            }
+            guard LockdownMode.effectiveRule(for: .links) != .never else {
+                showModalText(for: window, text: "Links are blocked by your Lockdown Mode settings.") //TODOLANG
+                cancel()
+                return
+            }
+            success()
+        }
+    }
     origin.perform {
+        if LockdownMode.effectiveRule(for: .links) != .allow {
+            confirmLockdownCategory(for: window, category: .links, title: strings().inAppLinksConfirmOpenExternalHeader, information: information, action: strings().inAppLinksConfirmOpenExternalOK, blockedInformation: "Links are blocked by your Lockdown Mode settings.", completion: complete) //TODOLANG
+            return
+        }
         verifyAlert_button(for: window, header: strings().inAppLinksConfirmOpenExternalHeader, information: information, ok: strings().inAppLinksConfirmOpenExternalOK, successHandler: { _ in
-            decision.resolve(success)
+            complete(true)
         }, cancelHandler: {
-            decision.resolve(cancel)
+            complete(false)
         }, onDeinit: {
             decision.dismissed()
         })
@@ -922,6 +944,7 @@ private func analyticsLinkContext(_ inapp: inAppLink, inherited: AnalyticsContex
          let .comments(_, _, context, _, _),
          let .topic(_, _, context, _, _),
          let .inviteBotToGroup(_, _, context, _, _, _, _),
+         let .botInvite(_, _, context, _),
          let .shareUrl(_, context, _, _),
          let .joinchat(_, _, context, _),
          let .confirmPhone(_, context, _, _),
@@ -937,6 +960,7 @@ private func analyticsLinkContext(_ inapp: inAppLink, inherited: AnalyticsContex
          let .invoice(_, context, _),
          let .premiumOffer(_, _, context),
          let .restorePurchase(_, context),
+         let .dictator(_, context),
          let .urlAuth(_, context),
          let .folder(_, _, context),
          let .boost(_, _, context),
@@ -1004,11 +1028,52 @@ private func notificationCategoryEntryTag(_ section: InAppSettingsSection.Notifi
     }
 }
 
+func executeTrackedFeedMessageLink(_ value: Any, report: @escaping (EngineFeedAction) -> Void) {
+    guard let link = value as? inAppLink else { return }
+    switch link {
+    case .requestSecureId, .instantView:
+        execute(inapp: link)
+    default:
+        guard analyticsLinkKind(link) != nil else {
+            execute(inapp: link)
+            return
+        }
+        let kind: EngineFeedLinkKind = if case .external = link { .external } else { .inApp }
+        execute(inapp: link, afterComplete: EngineFeedAction.openLink(kind).reportOnSuccess(report))
+    }
+}
+
 func execute(inapp:inAppLink, window: Window? = nil, isExternal: Bool = false, afterComplete: @escaping(Bool)->Void = { _ in }) {
     execute(inapp: inapp, window: window, isExternal: isExternal, afterComplete: afterComplete, analyticsContext: nil)
 }
 
 func execute(inapp:inAppLink, window: Window? = nil, isExternal: Bool = false, afterComplete: @escaping(Bool)->Void = { _ in }, analyticsContext: AnalyticsContext?) {
+    let linksRule = LockdownMode.effectiveRule(for: .links)
+    if linksRule != .allow {
+        switch inapp {
+        case .external, .nothing, .botCommand, .hashtag, .code, .logout, .tonsite:
+            break
+        case let .urlAuth(link, _):
+            execute(inapp: .external(link: link, true), window: window, isExternal: isExternal, afterComplete: afterComplete, analyticsContext: analyticsContext)
+            return
+        default:
+            let link = inapp.link
+            if URLComponents(string: link)?.scheme != nil || link.lowercased().hasPrefix("t.me/") || link.hasPrefix("@") {
+                confirmLockdownCategory(for: window ?? mainWindow, category: .links, title: strings().inAppLinksOpenLinkTitle, information: link, action: strings().inAppLinksOpenLink, blockedInformation: "Links are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+                    if confirmed {
+                        executeConfirmedLink(inapp, window: window, isExternal: isExternal, afterComplete: afterComplete, analyticsContext: analyticsContext)
+                    } else {
+                        afterComplete(false)
+                    }
+                }
+                return
+            }
+        }
+    }
+    executeConfirmedLink(inapp, window: window, isExternal: isExternal, afterComplete: afterComplete, analyticsContext: analyticsContext)
+}
+
+private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExternal: Bool, afterComplete: @escaping (Bool) -> Void, analyticsContext: AnalyticsContext?) {
     let analyticsContext: AnalyticsContext? = analyticsLinkContext(inapp, inherited: analyticsContext)
     let presentation = analyticsContext?.beginPresentation()
     defer { presentation?.end() }
@@ -1023,6 +1088,11 @@ func execute(inapp:inAppLink, window: Window? = nil, isExternal: Bool = false, a
 
     switch inapp {
     case let .external(link, needConfirm):
+        if LockdownMode.effectiveRule(for: .links) == .never {
+            showModalText(for: window ?? mainWindow, text: "Links are blocked by your Lockdown Mode settings.") //TODOLANG
+            afterComplete(false)
+            return
+        }
         let origin = InAppLinkOrigin(analyticsContext)
         
         if link.isEmpty {
@@ -1057,7 +1127,8 @@ func execute(inapp:inAppLink, window: Window? = nil, isExternal: Bool = false, a
         let escaped = escape(with:url)
         if let urlQueryAllowed = Optional(escaped) {
             if let url = URL(string: urlQueryAllowed) ?? URL(string: urlValue) {
-                var needConfirm = needConfirm || url.host != URL(string: urlValue)?.host
+                let lockdown = LockdownMode.effectiveRule(for: .links) == .ask
+                var needConfirm = needConfirm || lockdown || url.host != URL(string: urlValue)?.host
 
                 var idnWarning: String? = nil
                 if let host = url.host {
@@ -1073,21 +1144,25 @@ func execute(inapp:inAppLink, window: Window? = nil, isExternal: Bool = false, a
                 if needConfirm {
                     let allowed = appDelegate?.allowedDomains ?? []
                     if let url = URL(string: urlValue) {
-                        if let host = url.host, allowed.contains(host) {
+                        if !lockdown, let host = url.host, allowed.contains(host) {
                             needConfirm = false
                             idnWarning = nil
                         }
                     }
                 }
 
-                if let withToken = appDelegate?.tryApplyAutologinToken(url.absoluteString), let url = URL(string: withToken) {
-                    NSWorkspace.shared.open(url)
-                    afterComplete(true)
+                if !lockdown, let withToken = appDelegate?.tryApplyAutologinToken(url.absoluteString), let url = URL(string: withToken) {
+                    afterComplete(NSWorkspace.shared.open(url))
                     return
                 }
 
                 let removePecentEncoding = url.host == URL(string: urlValue)?.host
                 let success:()->Void = {
+                    guard LockdownMode.effectiveRule(for: .links) != .never else {
+                        showModalText(for: window ?? mainWindow, text: "Links are blocked by your Lockdown Mode settings.") //TODOLANG
+                        afterComplete(false)
+                        return
+                    }
                     let delivery = analyticsContext?.beginPresentation()
                     defer { delivery?.end() }
 
@@ -1105,13 +1180,11 @@ func execute(inapp:inAppLink, window: Window? = nil, isExternal: Bool = false, a
                             }
                         }
                         if let url = url {
-                            NSWorkspace.shared.open(url)
-                            afterComplete(true)
+                            afterComplete(NSWorkspace.shared.open(url))
                             return
                         }
                     }
-                    afterComplete(true)
-                    NSWorkspace.shared.open(url)
+                    afterComplete(NSWorkspace.shared.open(url))
                 }
                 if needConfirm {
                     let displayUrl = removePecentEncoding ? (url.absoluteString.removingPercentEncoding ?? url.absoluteString) : escaped
@@ -1119,7 +1192,10 @@ func execute(inapp:inAppLink, window: Window? = nil, isExternal: Bool = false, a
                     if let idnWarning = idnWarning {
                         information += "\n\n" + idnWarning
                     }
-                    confirmExternalLink(window: mainWindow, information: information, origin: origin, success: success, cancel: { afterComplete(false) })
+                    if lockdown, let host = url.host {
+                        information = strings().inAppLinksDestination(host) + information
+                    }
+                    confirmExternalLink(window: window ?? mainWindow, information: information, origin: origin, success: success, cancel: { afterComplete(false) })
                 } else {
                     success()
                 }
@@ -1402,6 +1478,29 @@ func execute(inapp:inAppLink, window: Window? = nil, isExternal: Bool = false, a
             openNoPaidMessagesPeer(peer, token: token, context: context, window: window, callback: callback)
         })
         afterComplete(true)
+    case let .botInvite(_, username, context, callback):
+        let window = getWindow(context)
+        let signal = context.engine.peers.resolvePeerByName(name: username, referrer: nil, ageLimit: 0)
+        |> filter { $0 != .progress }
+        |> map { $0.result?._asPeer() }
+        |> take(1)
+        _ = showModalProgress(signal: signal, for: window).start(next: { peer in
+            guard let bot = peer as? TelegramUser, bot.botInfo != nil, !bot.isDeleted else {
+                alert(for: window, info: strings().inAppLinksBotNotFound)
+                afterComplete(false)
+                return
+            }
+            if canInviteUsersToBot(bot) {
+                presentBotInvitePicker(context: context, window: window, bot: bot)
+            } else if isExternal {
+                confirmLockdownChat(context: context, peerId: bot.id) {
+                    context.bindings.rootNavigation().push(PeerInfoController(context: context, peer: bot))
+                }
+            } else {
+                callback(bot.id, false, nil, nil)
+            }
+            afterComplete(true)
+        })
     case let .inviteBotToGroup(_, username, context, action, rights, isChannel, callback):
         let _ = showModalProgress(signal: context.engine.peers.resolvePeerByName(name: username, referrer: nil) |> filter { $0.result != nil } |> map { $0.result! } |> deliverOnMainQueue, for: getWindow(context)).start(next: { botPeerId in
             
@@ -1654,46 +1753,61 @@ func execute(inapp:inAppLink, window: Window? = nil, isExternal: Bool = false, a
         })
         afterComplete(true)
     case let .tonTransfer(link, context, _):
-        if #available(macOS 10.15, *), !WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable {
-            showModalText(for: context.window, text: strings().inAppLinksWalletUnavailable)
-        } else if #available(macOS 10.15, *), let walletContext = context.walletContext {
-            showModal(with: WalletSendController(context: context, walletContext: walletContext, initialAddress: link), for: context.window)
+        if #available(macOS 10.15, *) {
+            context.withWalletAvailability { [weak context] available in
+                guard let context else { return }
+                guard available else {
+                    showModalText(for: context.window, text: strings().inAppLinksWalletUnavailable)
+                    return
+                }
+                if let walletContext = context.walletContext {
+                    showModal(with: WalletSendController(context: context, walletContext: walletContext, initialAddress: link), for: context.window)
+                }
+            }
         }
         afterComplete(true)
     case let .sendGrams(_, context, data):
-        if #available(macOS 10.15, *), !WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable {
-            showModalText(for: context.window, text: strings().inAppLinksWalletUnavailable)
-        } else if #available(macOS 10.15, *), let walletContext = context.walletContext {
-            let window = getWindow(context)
-            switch data {
-            case .invalid:
-                showModalText(for: window, text: strings().inAppLinksInvalidWalletLink)
-            case .wallet:
-                showWallet(context: context, for: window)
-            case let .send(recipient, amount):
-                switch walletContext.stateValue.phase {
-                case .empty, .creating, .failed:
+        if #available(macOS 10.15, *) {
+            context.withWalletAvailability { [weak context] available in
+                guard let context else { return }
+                guard available else {
+                    showModalText(for: context.window, text: strings().inAppLinksWalletUnavailable)
+                    return
+                }
+                guard let walletContext = context.walletContext else { return }
+                let window = getWindow(context)
+                switch data {
+                case .invalid:
+                    showModalText(for: window, text: strings().inAppLinksInvalidWalletLink)
+                case .wallet:
                     showWallet(context: context, for: window)
-                case .restoring, .wallet:
-                    switch recipient {
-                    case let .address(address):
-                        showModal(with: WalletSendController(context: context, walletContext: walletContext, initialAddress: address, initialAmount: amount), for: window)
-                    case let .username(username):
-                        let signal = context.engine.peers.resolvePeerByName(name: username, referrer: nil)
-                        |> filter { $0 != .progress }
-                        |> take(1)
-                        |> map { $0.result?._asPeer() as? TelegramUser }
-                        |> deliverOnMainQueue
-                        _ = showModalProgress(signal: signal, for: window).start(next: { user in
-                            guard let user else {
-                                showModalText(for: window, text: strings().alertUserDoesntExists)
-                                return
-                            }
-                            showModal(with: WalletSendController(context: context, walletContext: walletContext, peer: user, initialAmount: amount, completed: {
-                                closeAllModals(window: window)
-                                context.bindings.rootNavigation().push(ChatController(context: context, chatLocation: .peer(user.id)))
-                            }), for: window)
-                        })
+                case let .send(recipient, amount):
+                    switch walletContext.stateValue.phase {
+                    case .empty, .creating, .failed:
+                        showWallet(context: context, for: window)
+                    case .restoring, .wallet:
+                        switch recipient {
+                        case let .address(address):
+                            showModal(with: WalletSendController(context: context, walletContext: walletContext, initialAddress: address, initialAmount: amount), for: window)
+                        case let .username(username):
+                            let signal = context.engine.peers.resolvePeerByName(name: username, referrer: nil)
+                            |> filter { $0 != .progress }
+                            |> take(1)
+                            |> map { $0.result?._asPeer() as? TelegramUser }
+                            |> deliverOnMainQueue
+                            _ = showModalProgress(signal: signal, for: window).start(next: { user in
+                                guard let user else {
+                                    showModalText(for: window, text: strings().alertUserDoesntExists)
+                                    return
+                                }
+                                showModal(with: WalletSendController(context: context, walletContext: walletContext, peer: user, initialAmount: amount, completed: {
+                                    closeAllModals(window: window)
+                                    confirmLockdownChatNavigation(context: context, peerId: user.id) {
+                                        context.bindings.rootNavigation().push(ChatController(context: context, chatLocation: .peer(user.id)))
+                                    }
+                                }), for: window)
+                            })
+                        }
                     }
                 }
             }
@@ -1871,7 +1985,9 @@ func execute(inapp:inAppLink, window: Window? = nil, isExternal: Bool = false, a
         case .ask_question:
             _ = showModalProgress(signal: context.engine.peers.supportPeerId(), for: getWindow(context)).start(next: { peerId in
                 if let peerId = peerId {
-                    context.bindings.rootNavigation().push(ChatController(context: context, chatLocation: .peer(peerId)))
+                    confirmLockdownChatNavigation(context: context, peerId: peerId) {
+                        context.bindings.rootNavigation().push(ChatController(context: context, chatLocation: .peer(peerId)))
+                    }
                 }
             })
             afterComplete(true)
@@ -2122,6 +2238,13 @@ func execute(inapp:inAppLink, window: Window? = nil, isExternal: Bool = false, a
             modal.restore()
         }
         afterComplete(true)
+    case let .dictator(_, context):
+        #if DEBUG || BETA
+        SettingsDictatorHooks.shared.open(context)
+        #else
+        _ = context
+        #endif
+        afterComplete(true)
     case let .urlAuth(link, context):
         _ = showModalProgress(signal: context.engine.messages.requestMessageActionUrlAuth(subject: .url(url: link, inAppOrigin: nil)), for: getWindow(context)).start(next: { result in
             switch result {
@@ -2208,7 +2331,9 @@ func execute(inapp:inAppLink, window: Window? = nil, isExternal: Bool = false, a
                         current.chatInteraction.openInfo(link.peer.id, true, nil, .inputText(text: textState, behavior: .automatic))
                     }
                 } else {
-                    navigation.push(ChatAdditionController(context: context, chatLocation: .peer(link.peer.id), initialAction: .inputText(text: textState, behavior: .automatic)))
+                    confirmLockdownChatNavigation(context: context, peerId: link.peer.id) {
+                        navigation.push(ChatAdditionController(context: context, chatLocation: .peer(link.peer.id), initialAction: .inputText(text: textState, behavior: .automatic)))
+                    }
                 }
             } else {
                 showModalText(for: getWindow(context), text: strings().chatLinkUnavailable)
@@ -2216,13 +2341,13 @@ func execute(inapp:inAppLink, window: Window? = nil, isExternal: Bool = false, a
         })
         afterComplete(true)
     case let .tonsite(link, context):
-        BrowserStateContext.get(context).open(tab: .tonsite(url: link), analyticsContext: analyticsContext)
+        BrowserStateContext.get(context).open(tab: .tonsite(url: link), analyticsContext: analyticsContext, scope: .baseline)
         afterComplete(true)
     case let .starsTopup(_, amount, purpose, context):
         let balance = context.starsContext.state |> map { $0?.balance } |> take(1) |> deliverOnMainQueue
         _ = balance.startStandalone(next: { balance in
             if let balance = balance {
-                if balance.value > amount {
+                if balance.value >= amount {
                     showModalText(for: getWindow(context), text: strings().starsYouHaveEnough, callback: { value in
                         showModal(with: Star_ListScreen(context: context, source: .buy(suffix: purpose, amount: nil)), for: getWindow(context))
                     })
@@ -2379,6 +2504,7 @@ enum inAppLink {
     case contactToken(link: String, token: String, freeToken: String?, context: AccountContext, callback:(PeerId, Bool, MessageId?, ChatInitialAction?)->Void)
     case comments(link: String, username:String, context: AccountContext, threadId: Int32, commentId: Int32?)
     case topic(link: String, username:String, context: AccountContext, threadId: Int32, commentId: Int32?)
+    case botInvite(link: String, username: String, context: AccountContext, callback: (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)
     case inviteBotToGroup(link: String, username:String, context: AccountContext, action:ChatInitialAction?, rights: String?, isChannel: Bool, callback:(PeerId, Bool, MessageId?, ChatInitialAction?)->Void)
     case botCommand(String, (String)->Void)
     case callback(String, (String)->Void)
@@ -2404,6 +2530,7 @@ enum inAppLink {
     case invoice(link: String, context: AccountContext, slug: String)
     case premiumOffer(link: String, ref: String?, context: AccountContext)
     case restorePurchase(link: String, context: AccountContext)
+    case dictator(link: String, context: AccountContext)
     case urlAuth(link: String, context: AccountContext)
     case loginCode(link: String, code: String)
     case folder(link: String, slug: String, context: AccountContext)
@@ -2436,6 +2563,8 @@ enum inAppLink {
         case let .topic(link, _, _, _, _):
             return link
         case let .followResolvedName(link, _, _, _, _, _, _):
+            return link
+        case let .botInvite(link, _, _, _):
             return link
         case let .inviteBotToGroup(link, _, _, _, _, _, _):
             return link
@@ -2476,6 +2605,8 @@ enum inAppLink {
         case let .premiumOffer(link, _, _):
             return link
         case let .restorePurchase(link, _):
+            return link
+        case let .dictator(link, _):
             return link
         case let .urlAuth(link, _):
             return link
@@ -2523,12 +2654,16 @@ func inApp(for url:NSString, context: AccountContext? = nil, peerId:PeerId? = ni
 
     let source = normalizedTelegramLinkQuery(url as String)
     if #available(macOS 10.15, *), let context, let walletContext = context.walletContext, WalletContext.isTonConnectUrl(source) {
-        guard WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable else {
-            return .callback(source, { _ in
-                showModalText(for: context.window, text: strings().inAppLinksWalletUnavailable)
-            })
-        }
-        return .callback(source, { walletProcessTonConnectUrl($0, context: context, walletContext: walletContext, window: context.window) })
+        return .callback(source, { link in
+            context.withWalletAvailability { [weak context, weak walletContext] available in
+                guard let context, let walletContext else { return }
+                guard available else {
+                    showModalText(for: context.window, text: strings().inAppLinksWalletUnavailable)
+                    return
+                }
+                walletProcessTonConnectUrl(link, context: context, walletContext: walletContext, window: context.window)
+            }
+        })
     }
 
     let options = InAppLinkParsingOptions(
@@ -2563,6 +2698,9 @@ func inApp(for url:NSString, context: AccountContext? = nil, peerId:PeerId? = ni
     case let .topic(link, username, threadId, commentId):
         guard let context else { return .nothing }
         return .topic(link: link, username: username, context: context, threadId: threadId, commentId: commentId)
+    case let .botInvite(link, username):
+        guard let context, let openInfo else { return .nothing }
+        return .botInvite(link: link, username: username, context: context, callback: openInfo)
     case let .inviteBotToGroup(link, username, action, rights, isChannel):
         guard let context, let openInfo else { return .nothing }
         return .inviteBotToGroup(link: link, username: username, context: context, action: action.map(chatInitialAction), rights: rights, isChannel: isChannel, callback: openInfo)
@@ -2625,6 +2763,9 @@ func inApp(for url:NSString, context: AccountContext? = nil, peerId:PeerId? = ni
     case let .restorePurchase(link):
         guard let context else { return .nothing }
         return .restorePurchase(link: link, context: context)
+    case let .dictator(link):
+        guard let context else { return .nothing }
+        return .dictator(link: link, context: context)
     case let .urlAuth(link):
         guard let context else { return .nothing }
         return .urlAuth(link: link, context: context)
@@ -2672,6 +2813,24 @@ func inApp(for url:NSString, context: AccountContext? = nil, peerId:PeerId? = ni
     case let .addStyle(link, slug):
         guard let context else { return .nothing }
         return .addStyle(link: link, slug: slug, context: context)
+    case let .peer(link, peerId, messageId, openChat):
+        guard let context, let openInfo else { return .nothing }
+        return .peerInfo(link: link, peerId: peerId, action: nil, openChat: openChat, postId: messageId, callback: openingKnownPeer(context: context, openInfo))
+    }
+}
+
+private func openingKnownPeer(context: AccountContext, _ open: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void {
+    return { peerId, openChat, messageId, action in
+        let known: Signal<Bool, NoError> = context.account.postbox.transaction { transaction -> Bool in
+            return transaction.getPeer(peerId) != nil
+        }
+        _ = (known |> deliverOnMainQueue).start(next: { known in
+            if known {
+                open(peerId, openChat, messageId, action)
+            } else {
+                showModalText(for: context.window, text: peerId.namespace == Namespaces.Peer.CloudUser ? strings().alertUserDoesntExists : strings().groupUnavailable)
+            }
+        })
     }
 }
 

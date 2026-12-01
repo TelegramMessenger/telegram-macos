@@ -9,32 +9,29 @@ let package = Package(
         .library(name: "LocalAnimations", targets: ["LocalAnimations"]),
     ],
     dependencies: [
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
+        .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramMedia", path: "../TelegramMedia"),
-        .package(name: "TelegramMediaResources", path: "../TelegramMediaResources"),
-        .package(name: "InAppSettings", path: "../InAppSettings"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "TGUIKit", path: "../TGUIKit"),
+        .package(name: "EmojiData", path: "../EmojiData"),
     ],
     targets: [
         .target(
             name: "LocalAnimations",
             dependencies: [
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramMedia", package: "TelegramMedia", condition: nil),
-                .product(name: "TelegramMediaResources", package: "TelegramMediaResources", condition: nil),
-                .product(name: "InAppSettings", package: "InAppSettings", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
-                .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
+                .product(name: "EmojiData", package: "EmojiData", condition: nil),
             ],
-            path: "Sources/LocalAnimations"),
+            path: "Sources/LocalAnimations",
+            resources: [.copy("Resources/remote_animations.json")]),
+        .testTarget(
+            name: "LocalAnimationsTests",
+            dependencies: ["LocalAnimations"],
+            path: "Tests/LocalAnimationsTests"),
     ]
 )

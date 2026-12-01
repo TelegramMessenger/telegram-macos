@@ -1,6 +1,7 @@
 import Cocoa
 import Foundation
 import TGUIKit
+import Localization
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -115,6 +116,10 @@ public final class ChatAvatarView : Control {
         }
     }
     
+    public override var accessibilityDefaultLabel: String? {
+        return peer.map { strings().voiceOverCommonPhotoOf($0.displayTitle) }
+    }
+
     public func setPeer(item: ChatRowItem, peer: Peer, storyStats: PeerStoryStats? = nil, message: Message? = nil, size: NSSize? = nil, force: Bool = false, disableForum: Bool = false) {
         
         let context = item.chatInteraction.interactionContext
@@ -288,7 +293,7 @@ public final class ChatAvatarView : Control {
         NotificationCenter.default.removeObserver(self)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

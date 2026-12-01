@@ -8,37 +8,31 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI
+import InlineStickerLayer
 
-private final class CenterView : TitledBarView {
-    let segment: CatalinaStyledSegmentController
-    var select:((Int)->Void)? = nil
-    init(controller: ViewController) {
-        self.segment = CatalinaStyledSegmentController(frame: NSMakeRect(0, 0, 240, 30))
+private final class CenterView: TitledBarView {
+    private static let horizontalInset: CGFloat = 30
+    let tabsView = GlassTabsView(frame: .zero)
+
+    init(controller: ViewController, account: Account, selectedIndex: Int) {
         super.init(controller: controller)
-        self.segment.fitContent = true
-        self.segment.fitContentHorizontalPadding = 32
-
-        segment.add(segment: .init(title: strings().selectColorTabProfile, handler: { [weak self] in
-            self?.select?(0)
-        }))
-
-        segment.add(segment: .init(title: strings().selectColorTabName, handler: { [weak self] in
-            self?.select?(1)
-        }))
-
-        self.addSubview(segment.view)
-
+        addSubview(tabsView)
         updateLocalizationAndTheme(theme: theme)
+
+        let tabs: [GlassTabsView.Tab] = [
+            .init(id: 0, title: strings().selectColorTabProfile),
+            .init(id: 1, title: strings().selectColorTabName)
+        ]
+        tabsView.update(tabs: tabs, selected: Int64(selectedIndex), account: account, animated: false)
     }
 
     override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
-
-        segment.theme = CatalinaSegmentTheme(backgroundColor: theme.colors.listBackground, foregroundColor: theme.colors.background, activeTextColor: theme.colors.text, inactiveTextColor: theme.colors.listGrayText)
-
+        tabsView.groupAccessibilityLabel = strings().voiceOverSegmentApplyColorTo
+        tabsView.updateLocalizationAndTheme(theme: theme)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -48,20 +42,12 @@ private final class CenterView : TitledBarView {
 
     override func layout() {
         super.layout()
-        let intrinsic = segment.intrinsicContentWidth
-        let available = max(0, frame.width - 60)
-        // 180pt minimum so a two-item segment doesn't look like a tiny chip;
-        // capped at `frame.width - 60` so the 30pt-per-side margin from the
-        // surrounding chrome is preserved on narrow windows.
-        let target = max(180, intrinsic)
-        let width = min(target, available)
-        let height: CGFloat = 30
-        let x = floorToScreenPixels(backingScaleFactor, (frame.width - width) / 2)
-        let y = floorToScreenPixels(backingScaleFactor, (frame.height - height) / 2)
-        segment.view.frame = NSRect(x: x, y: y, width: width, height: height)
+        let tabsSize = tabsView.size(fitting: max(0, bounds.width - Self.horizontalInset * 2))
+        let x = floorToScreenPixels(backingScaleFactor, (bounds.width - tabsSize.width) / 2)
+        let y = floorToScreenPixels(backingScaleFactor, (bounds.height - tabsSize.height) / 2)
+        tabsView.apply(frame: NSRect(origin: NSPoint(x: x, y: y), size: tabsSize), transition: .immediate)
     }
 }
-
 
 
 public final class SelectColorParentController : SectionViewController {
@@ -110,7 +96,7 @@ public final class SelectColorParentController : SectionViewController {
     }
     
     public override func getCenterBarViewOnce() -> TitledBarView {
-        return CenterView(controller: self)
+        return CenterView(controller: self, account: context.account, selectedIndex: selectedIndex)
     }
     
     
@@ -129,12 +115,12 @@ public final class SelectColorParentController : SectionViewController {
     public override func viewDidLoad() {
         super.viewDidLoad()
         
-        centerView.select = { [weak self] index in
-            self?.select(index, true)
+        centerView.tabsView.didSelect = { [weak self] id in
+            self?.select(Int(id), true)
         }
-        
-        self.selectionUpdateHandler = { [weak self] index in
-            self?.centerView.segment.set(selected: index, animated: true)
+
+        self.selectorPositionHandler = { [weak self] position, animated in
+            self?.centerView.tabsView.setSelection(position: position, animated: animated)
         }
         
         rightBarView.set(handler: { [weak self] _ in

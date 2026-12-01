@@ -22,6 +22,10 @@ import MediaRecorderUI
 
 
 public class ChatInputRecordingView: View {
+    private var chatTheme: TelegramPresentationTheme?
+    private var theme: TelegramPresentationTheme {
+        return chatInputResolvedTheme(chatTheme)
+    }
 
     private let descView: TextView = TextView()
     private let timerView = RecordingTimerView()
@@ -80,7 +84,11 @@ public class ChatInputRecordingView: View {
     }
 
     private var canTranscribe: Bool {
-        return !isVideoRecorder && chatInteraction.voiceTranscription != nil && ChatRecordedAudioTranscriptionPolicy.showsRecorderButton(nativeAvailable: ChatVoiceTranscription.isLiveDictationSupported, isPaused: isPaused, isSecretChat: chatInteraction.presentation.peer?.isSecretChat ?? true)
+        guard !isVideoRecorder, chatInteraction.voiceTranscription != nil else { return false }
+        if isPaused {
+            return ChatVoiceTranscription.canTranscribeClip(isSecretChat: chatInteraction.presentation.peer?.isSecretChat ?? true)
+        }
+        return ChatVoiceTranscription.isLiveDictationSupported
     }
     private var columnAnchor: NSPoint?
 
@@ -141,9 +149,9 @@ public class ChatInputRecordingView: View {
         backgroundColor = .clear
 
 
-        statusImage.image = FastSettings.recordingState == .voice ? theme.icons.chatVoiceRecording : theme.icons.chatVideoRecording
+        statusImage.image = chatInteraction.recordingMode == .voice ? theme.icons.chatVoiceRecording : theme.icons.chatVideoRecording
         statusImage.animates = true
-        statusImage.setAccessibilityLabel(FastSettings.recordingState == .voice ? strings().voiceOverChatRecordModeVoiceMessage : strings().voiceOverChatRecordModeVideoMessage)
+        statusImage.setAccessibilityLabel(chatInteraction.recordingMode == .voice ? strings().voiceOverChatRecordModeVoiceMessage : strings().voiceOverChatRecordModeVideoMessage)
         statusImage.sizeToFit()
 
         addSubview(descView)
@@ -178,11 +186,12 @@ public class ChatInputRecordingView: View {
         transcribeControl.isHidden = true
         transcribeControl.appTooltip = strings().chatInputDictationStart
         transcribeControl.contextMenu = { [weak self] in
-            self?.chatInteraction.voiceTranscription?.languageMenu()
+            guard let self, self.canTranscribe else { return nil }
+            return self.chatInteraction.voiceTranscription?.languageMenu(recordedAudio: self.isPaused)
         }
         overlayView.contextMenu = { [weak self] in
             guard let self, self.canTranscribe else { return nil }
-            return self.chatInteraction.voiceTranscription?.languageMenu()
+            return self.chatInteraction.voiceTranscription?.languageMenu(recordedAudio: self.isPaused)
         }
         transcribeControl.set(handler: { [weak self] _ in
             guard let self, !self.isTranscribing else {
@@ -387,9 +396,10 @@ public class ChatInputRecordingView: View {
     }
 
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
+        self.chatTheme = theme as? TelegramPresentationTheme
         super.updateLocalizationAndTheme(theme: theme)
         let theme = (theme as! TelegramPresentationTheme)
-        statusImage.image = FastSettings.recordingState == .voice ? theme.icons.chatVoiceRecording : theme.icons.chatVideoRecording
+        statusImage.image = chatInteraction.recordingMode == .voice ? theme.icons.chatVoiceRecording : theme.icons.chatVideoRecording
         recView.backgroundColor = theme.colors.accent
         deleteButton.set(image: theme.icons.chatDeleteMessagesActive, for: .Normal)
         _ = deleteButton.sizeToFit(.zero, NSMakeSize(composerButtonSize, composerButtonSize), thatFit: true)
@@ -468,7 +478,7 @@ public class ChatInputRecordingView: View {
         submissionDisposable.dispose()
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -789,7 +799,11 @@ public class ChatInputRecordingView: View {
     }
 
     func startDictation() {
-        guard (recorder as? ChatRecordingAudioState)?.startsDictation == true, canTranscribe, window != nil, !isDismissing, !recorder.isCancelled else {
+        guard (recorder as? ChatRecordingAudioState)?.startsDictation == true, window != nil, !isDismissing, !recorder.isCancelled else {
+            return
+        }
+        guard canTranscribe else {
+            recorder.discard(from: chatInteraction)
             return
         }
         startTranscribing()
@@ -871,7 +885,9 @@ public class ChatInputRecordingView: View {
         }
         isTranscribing = false
         if (recorder as? ChatRecordingAudioState)?.startsDictation == true {
-            recorder.discard(from: chatInteraction)
+            if !recorder.isCancelled {
+                recorder.discard(from: chatInteraction)
+            }
             return
         }
         deleteButton.setAccessibilityLabel(strings().voiceOverCommonDelete)
@@ -1196,8 +1212,17 @@ extension ChatInputRecordingView: ChatInputGlassMorphing {
 }
 
 final class RecordingTimerView: View {
+    private var chatTheme: TelegramPresentationTheme?
+    private var theme: TelegramPresentationTheme {
+        return chatInputResolvedTheme(chatTheme)
+    }
+
+    override func updateLocalizationAndTheme(theme: PresentationTheme) {
+        self.chatTheme = theme as? TelegramPresentationTheme
+        super.updateLocalizationAndTheme(theme: theme)
+    }
     private let textView = TextView()
-    private let font = NSFont.monospacedDigitSystemFont(ofSize: .text, weight: .regular)
+    private let font = NSFont.digits(.text, weight: .regular)
     private var base: Double = 0
     private var baseTimestamp: Double = 0
     private var displayed: Double = 0
@@ -1210,7 +1235,7 @@ final class RecordingTimerView: View {
         addSubview(textView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

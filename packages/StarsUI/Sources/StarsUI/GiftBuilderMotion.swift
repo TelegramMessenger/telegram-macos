@@ -46,7 +46,7 @@ final class GiftBuilderAnimatedText: View {
         addSubview(text)
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func update(_ layout: TextViewLayout, animated: Bool) {
         let attributes = layout.attributedString.length > 0 ? layout.attributedString.attributes(at: 0, effectiveRange: nil) : [:]
@@ -130,7 +130,7 @@ final class GiftBuilderGlassView: View {
         layer?.masksToBounds = false
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func update(tint: NSColor, coordinateView: NSView, reveal: GiftBuilderAppearanceReveal?, animated: Bool) {
         guard self.tint != tint else { return }
@@ -194,7 +194,7 @@ final class GiftBuilderButton: Control {
         interactiveGlassView = glass
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func updateIcon(_ image: CGImage, size: NSSize, animated: Bool) {
         if animated { GiftBuilderMotion.fade(icon) }

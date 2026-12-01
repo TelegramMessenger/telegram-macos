@@ -22,7 +22,7 @@ public class ContextSendAsMenuItem : ContextMenuItem {
         super.init(peer.peer._asPeer().displayTitle.prefixWithDots(20), handler: handler)
     }
     
-    public required init(coder decoder: NSCoder) {
+    public required convenience init(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -125,7 +125,7 @@ private final class ContextSendAsMenuRowItem : AppMenuRowItem {
         if selected {
             values.append(strings().voiceOverCommonSelected)
         }
-        let status = statusLayout.attributedString.string
+        let status = TGUIKitAccessibility.spokenText(statusLayout.attributedString)
         if !status.isEmpty {
             values.append(status)
         }
@@ -211,7 +211,7 @@ private final class ContextAccountMenuRowView : AppMenuRowView {
         return 2
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

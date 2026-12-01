@@ -18,7 +18,7 @@ private final class QrStudioSheetClipView: View {
         self.addSubview(self.contentView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -42,6 +42,14 @@ private final class QrStudioSheetIconButton: Control {
         self.kind = kind
         super.init(frame: .zero)
         self.scaleOnClick = true
+        switch kind {
+        case .color:
+            self.setAccessibilityLabel(strings().voiceOverCommonColor)
+        case .emoji:
+            self.setAccessibilityLabel(strings().voiceOverCommonEmoji)
+        case .gift:
+            self.setAccessibilityLabel(strings().voiceOverCommonGift)
+        }
         self.iconView.isEventLess = true
         self.iconView.isAccessibilityDecorative = true
         self.iconView.contentGravity = .center
@@ -60,7 +68,7 @@ private final class QrStudioSheetIconButton: Control {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -146,7 +154,7 @@ final class QrStudioSheetView: View {
         self.iconsContainer.isHidden = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

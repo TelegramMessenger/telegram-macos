@@ -25,6 +25,9 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
     
     private var acceptDragging:Bool = false
     private var inDragging:Bool = false
+    private var requestingDragApproval = false
+    public var isDraggingMedia: Bool { inDragging || requestingDragApproval }
+    private var approvedDragResource: (id: String, expires: TimeInterval)?
     private var mouseDownPoint: NSPoint = NSZeroPoint
     public var parent:Message?
     public var media:Media?
@@ -54,6 +57,34 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
     
     public var invokeNextMouse: Bool = false 
     
+    public override var accessibilityDefaultLabel: String? {
+        switch media {
+        case is TelegramMediaImage:
+            return strings().voiceOverCommonPhoto
+        case let file as TelegramMediaFile:
+            if file.isSticker || file.isAnimatedSticker || file.isVideoSticker {
+                return strings().voiceOverCommonSticker
+            }
+            if file.isInstantVideo || file.isVideo && !file.isAnimated {
+                return strings().voiceOverCommonVideo
+            }
+            if file.isAnimated {
+                return strings().chatListGIF
+            }
+            if file.isVoice {
+                return strings().voiceOverCommonVoiceMessage
+            }
+            if file.isMusic {
+                return strings().voiceOverCommonMusic
+            }
+            return strings().voiceOverCommonFile
+        case is TelegramMediaMap:
+            return strings().voiceOverCommonLocation
+        default:
+            return nil
+        }
+    }
+
     public override var backgroundColor: NSColor {
         get {
             return super.backgroundColor
@@ -89,7 +120,7 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
         })
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -137,6 +168,12 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
         }
     }
     
+    func reportMediaOpen() {
+        if let parent, let media, let kind = EngineFeedMediaKind(media: media) {
+            self.parameters?.feedInteraction?.reportFeedEvent?(parent.id, .openMedia(kind))
+        }
+    }
+
     public func open() -> Void {
         
     }
@@ -196,6 +233,13 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
                 
         self.media = media
         
+        if LockdownContentPolicy.restrictsAutomaticMedia {
+            if autoDownload {
+                fetch(userInitiated: false)
+            }
+            return
+        }
+
         if let parameters = parameters {
             if let parent = parent {
                 if parameters.automaticDownloadFunc(parent) {
@@ -218,6 +262,10 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
     }
     
     public var autoDownload: Bool {
+        if LockdownContentPolicy.restrictsAutomaticMedia {
+            guard let parent, media is TelegramMediaImage, LockdownContentPolicy.trusts(parent) else { return false }
+            return parameters?.automaticDownloadFunc(parent) == true
+        }
         if let parameters = parameters {
             if let parent = parent {
                 if parameters.automaticDownloadFunc(parent) {
@@ -316,6 +364,9 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
     private var dragpath:String? = nil
     
     public func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) == .never {
+            return
+        }
         if let dragpath = dragpath {
             pasteboard?.clearContents()
             pasteboard?.declareTypes([.kFilenames, .string], owner: self)
@@ -344,10 +395,33 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
                 }
                 
                 if let context = context, let resource = mediaResource(from: media), let mimeType = mediaResourceMIMEType(from: media) {
+                    if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) != .allow {
+                        let resourceId = file.resource.id.stringRepresentation
+                        let approved = approvedDragResource.map { $0.id == resourceId && $0.expires > Date().timeIntervalSinceReferenceDate } ?? false
+                        if lockdownFileRule(file, scope: .extended) == .never || !approved {
+                            guard !requestingDragApproval else { return }
+                            requestingDragApproval = true
+                            acceptDragging = false
+                            inDragging = true
+                            confirmLockdownFileExport(file, for: context.window) { [weak self] confirmed in
+                                guard let self else { return }
+                                self.requestingDragApproval = false
+                                if confirmed, let current = self.media as? TelegramMediaFile, current.resource.id.stringRepresentation == resourceId, lockdownFileRule(current, scope: .extended) != .never {
+                                    self.approvedDragResource = (resourceId, Date().timeIntervalSinceReferenceDate + 30)
+                                    tooltip(for: self, text: "Drag the attachment again to export it.") //TODOLANG
+                                }
+                            }
+                            return
+                        }
+                    }
+                    approvedDragResource = nil
                     let result = context.account.postbox.mediaBox.resourceData(resource) |> mapToSignal { [weak media] resource -> Signal<String?, NoError> in
                         if resource.complete {
                             return resourceType( mimeType: mimeType) |> mapToSignal { [weak media] ext -> Signal<String?, NoError> in
-                                return putFileToTemp(from: resource.path, named:  mediaResourceName(from: media, ext: ext))
+                                if let file = media as? TelegramMediaFile {
+                                    return .single(lockdownFileTemporaryCopy(file, path: resource.storagePath, fileName: mediaResourceName(from: media, ext: ext)))
+                                }
+                                return .single(MediaBoxContent.temporaryCopy(path: resource.storagePath, fileName: mediaResourceName(from: media, ext: ext)))
                             }
                         } else {
                             return .single(nil)
@@ -357,6 +431,9 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
                     
                     dragDisposable.set(result.start(next: { [weak self] path in
                         if let strongSelf = self, let path = path {
+                            if let file = strongSelf.media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) == .never {
+                                return
+                            }
                             strongSelf.dragpath = path
                             if let cgImage = strongSelf.contents {
                                 let image = NSImage(cgImage: cgImage as! CGImage, size: strongSelf.contentFrame.size)

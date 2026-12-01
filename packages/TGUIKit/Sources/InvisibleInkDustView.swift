@@ -36,7 +36,7 @@ public class InvisibleInkDustView: View {
         initialize()
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -215,7 +215,7 @@ public class MediaDustView: View {
         initialize()
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

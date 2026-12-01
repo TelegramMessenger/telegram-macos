@@ -7,7 +7,7 @@ final class Context {var window=Window()}
 final class View {var window:AnyObject?;init(_ window:Window) {self.window=window}}
 final class Controller {let view:View;var loaded=true;var willAppear:((Controller)->Void)?;var willDisappear:((Controller)->Void)?;var onDeinit:(()->Void)?;init(_ window:Window) {view=View(window)};func isLoaded()->Bool {loaded};deinit {onDeinit?()}}
 final class ActiveAction {func setActive(_ active:Bool) {}}
-final class Control {}
+final class Control {var interactionEvent:Int? {NSApp.currentEvent}}
 final class Application {var currentEvent:Int?=1}
 let NSApp=Application()
 final class ContextMenuItem {let handler:()->Void;init(_ title:String,handler:@escaping()->Void,itemImage:Int) {self.handler=handler}}
@@ -18,6 +18,14 @@ struct Strings {let editAvatarPhotoOrVideo="file",editAvatarCustomize="custom",v
 func strings()->Strings {Strings()}
 let photoExts=["png"],videoExts=["mp4"]
 final class NSImage {let path:String;init?(contentsOfFile path:String) {guard path.hasSuffix(".png") else {return nil};self.path=path}}
+final class ImageImports {
+    static var delayed = false
+    static var pending: [(String, (NSImage?) -> Void)] = []
+}
+func isolatedImage(contentsOf url: URL, completion: @escaping (NSImage?) -> Void) {
+    if ImageImports.delayed { ImageImports.pending.append((url.lastPathComponent, completion)) }
+    else { completion(NSImage(contentsOfFile: url.lastPathComponent)) }
+}
 struct MediaObjectToAvatar {let id:Int}
 final class Log {var photos:[String]=[];var videos=0;var customized:[Int]=[]}
 final class UI {static var items:[ContextMenuItem]=[];static var panels:[([String]?)->Void]=[];static var panelWindows:[Window]=[];static var videoPaths:[String]=[];static var constructors:[(MediaObjectToAvatar)->Void]=[];static func select(_ index:Int) {let handler=items[index].handler;items=[];handler()};static func reset() {items=[];panels=[];panelWindows=[];videoPaths=[];constructors=[];NSApp.currentEvent=1}}
@@ -50,7 +58,27 @@ final class Screen {
  func remove() {let profileSaveAction=ActiveAction(),birthdaySaveAction=ActiveAction();let actionsDisposable=self.actionsDisposable;let action:()->Void=__REMOVAL__;action()}
 }
 final class AvatarAcquisitionTests:XCTestCase {
- override func setUp() {UI.reset()}
+ override func setUp() {UI.reset(); ImageImports.delayed = false; ImageImports.pending = []}
+ func testPendingFileDecodeIsSupersededByNewAcquisition() {
+    ImageImports.delayed = true
+    let screen = Screen()
+    screen.file()
+    UI.panels[0](["old.png"])
+    screen.customize()
+    UI.constructors[0](.init(id: 1))
+    ImageImports.pending[0].1(NSImage(contentsOfFile: "old.png"))
+    XCTAssertTrue(screen.log.photos.isEmpty)
+    XCTAssertEqual(screen.log.customized, [1])
+ }
+ func testPendingVideoProbeCannotPresentAfterRemoval() {
+    ImageImports.delayed = true
+    let screen = Screen()
+    screen.file()
+    UI.panels[0](["old.mp4"])
+    screen.remove()
+    ImageImports.pending[0].1(nil)
+    XCTAssertTrue(UI.videoPaths.isEmpty)
+ }
  func testPhotoSelectionStartsOneUpdate() {let s=Screen();s.file();UI.panels[0](["a.png"]);XCTAssertEqual(s.log.photos,["a.png"]);XCTAssertTrue(UI.videoPaths.isEmpty)}
  func testVideoSelectionPresentsAndStartsGenerator() {let s=Screen();s.file();UI.panels[0](["a.mp4"]);XCTAssertEqual(UI.videoPaths,["a.mp4"]);XCTAssertEqual(s.log.videos,1)}
  func testCancelledPanelDoesNothing() {let s=Screen();s.file();UI.panels[0](nil);XCTAssertTrue(s.log.photos.isEmpty);XCTAssertTrue(UI.videoPaths.isEmpty)}

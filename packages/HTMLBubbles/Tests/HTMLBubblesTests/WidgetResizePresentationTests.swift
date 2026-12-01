@@ -5,7 +5,7 @@ import WidgetSandbox
 @testable import TwidgetRenderer
 @testable import HTMLBubbles
 
-final class WidgetResizePresentationTests: XCTestCase {
+final class WidgetResizePresentationTests: NovaTestCase {
     private final class VisibleWindow: NSWindow {
         override var isVisible: Bool { true }
         override var occlusionState: NSWindow.OcclusionState { .visible }
@@ -158,5 +158,58 @@ final class WidgetResizePresentationTests: XCTestCase {
         XCTAssertTrue(state.twidgetHostChangedOwner === returning)
         XCTAssertTrue(renderer.view.isDescendant(of: returning))
         withExtendedLifetime(cached) {}
+    }
+
+    func testOffscreenChatViewDoesNotTakeTheWidgetFromTheShownOne() throws {
+        _ = NSApplication.shared
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../third-party/widget-sandbox/corpus/resize/3-grows-down/03-show-more.html").standardized
+        let state = HTMLBubbleState(html: try String(contentsOf: url, encoding: .utf8), outgoing: false, engine: .twidget, selfContained: true)
+        state.isWidgetMessage = true
+        state.showsStats = false
+        let appearance = HTMLBubbleAppearance(key: "offscreen-owner", css: "", dark: false, incoming: true)
+        let window = VisibleWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 900), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let space = Space()
+        let slot = try XCTUnwrap(state.twidgetSlot(appearance: appearance, width: 420, locate: { CGRect(x: 0, y: 0, width: 420, height: 300) }))
+        slot.space = space
+        space.slots = [slot]
+        WidgetFeed.shared.attach(space)
+        defer { WidgetFeed.shared.detach(space) }
+        let shown = HTMLBubbleView(frame: CGRect(x: 0, y: 0, width: 420, height: 300))
+        window.contentView?.addSubview(shown)
+        shown.update(state: state, appearance: appearance, maxWidth: 420, rendering: nil)
+        let host = try XCTUnwrap(state.twidgetBubble(appearance: appearance, width: 420).ensureHost())
+        WidgetFeed.shared.update()
+        pump { host.diagnostics.loaded && host.diagnostics.rendered }
+        let renderer = try XCTUnwrap(host.rendererObject as? LiteHTMLWidgetRenderer)
+        pump { renderer.view.isDescendant(of: shown) }
+
+        let offscreen = HTMLBubbleView(frame: CGRect(x: 0, y: 0, width: 420, height: 300))
+        offscreen.update(state: state, appearance: appearance, maxWidth: 420, rendering: nil)
+        XCTAssertTrue(state.twidgetHostChangedOwner === shown)
+        XCTAssertTrue(state.visibility === shown)
+        XCTAssertTrue(renderer.view.isDescendant(of: shown))
+
+        let queued = HTMLBubbleView(frame: CGRect(x: 0, y: 0, width: 420, height: 300))
+        queued.isHidden = true
+        window.contentView?.addSubview(queued)
+        queued.update(state: state, appearance: appearance, maxWidth: 420, rendering: nil)
+        XCTAssertTrue(renderer.view.isDescendant(of: shown))
+
+        shown.removeFromSuperview()
+        offscreen.update(state: state, appearance: appearance, maxWidth: 420, rendering: nil)
+        XCTAssertTrue(state.twidgetHostChangedOwner === offscreen)
+
+        window.contentView?.addSubview(shown)
+        XCTAssertTrue(state.twidgetHostChangedOwner === shown)
+        XCTAssertTrue(state.visibility === shown)
+        XCTAssertTrue(renderer.view.isDescendant(of: shown))
+
+        shown.removeFromSuperview()
+        queued.isHidden = false
+        XCTAssertTrue(state.twidgetHostChangedOwner === queued)
+        XCTAssertTrue(renderer.view.isDescendant(of: queued))
+        withExtendedLifetime(offscreen) {}
     }
 }

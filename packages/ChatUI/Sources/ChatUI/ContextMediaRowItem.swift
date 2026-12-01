@@ -121,7 +121,70 @@ public class ContextMediaRowItem: TableRowItem {
 
 private var dif:CGFloat = 0
 
+private final class ContextMediaCellAccessibilityElement: NSAccessibilityElement {
+    weak var view: NSView?
+    var press: (() -> Void)?
+
+    override func isAccessibilityElement() -> Bool {
+        return true
+    }
+
+    override func accessibilityFrame() -> NSRect {
+        guard let view = view else {
+            return .zero
+        }
+        return NSAccessibility.screenRect(fromView: view, rect: view.bounds)
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let press = press else {
+            return false
+        }
+        press()
+        return true
+    }
+}
+
 public class ContextMediaRowView: TableRowView, ModalPreviewRowViewProtocol {
+    private var cellElements: [ContextMediaCellAccessibilityElement] = []
+
+    public override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled, let item = item as? ContextMediaRowItem else {
+            return super.accessibilityChildren()
+        }
+        let entries = item.result.entries
+        let count = min(entries.count, subviews.count)
+        while cellElements.count < count {
+            cellElements.append(ContextMediaCellAccessibilityElement())
+        }
+        cellElements.removeLast(cellElements.count - count)
+        for index in 0 ..< count {
+            let element = cellElements[index]
+            let view = subviews[index]
+            element.view = view
+            element.setAccessibilityParent(self)
+            element.setAccessibilityRole(.button)
+            switch entries[index] {
+            case .gif:
+                element.setAccessibilityLabel(strings().chatListGIF)
+            case let .sticker(_, file):
+                element.setAccessibilityLabel([strings().voiceOverCommonSticker, file.stickerText].compactMap { $0 }.joined(separator: ", "))
+            case .photo:
+                element.setAccessibilityLabel(strings().voiceOverCommonPhoto)
+            }
+            element.press = { [weak self, weak item] in
+                guard let self, let item, index < self.subviews.count else {
+                    return
+                }
+                if !item.result.messages.isEmpty, index < item.result.messages.count {
+                    item.arguments.openMessage(item.result.messages[index])
+                } else if index < item.result.results.count {
+                    item.arguments.sendResult(item.collection, item.result.results[index], self.subviews[index])
+                }
+            }
+        }
+        return cellElements
+    }
    
     
     public required init(frame frameRect: NSRect) {
@@ -130,7 +193,7 @@ public class ContextMediaRowView: TableRowView, ModalPreviewRowViewProtocol {
         bp += 1
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

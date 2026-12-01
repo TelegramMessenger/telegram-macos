@@ -60,7 +60,12 @@ private final class HeaderItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
+    }
+
+    override var accessibilityValue: String? {
+        let info = TGUIKitAccessibility.spokenText(infoLayout.attributedString)
+        return info.isEmpty ? nil : info
     }
 }
 
@@ -80,7 +85,7 @@ private final class HeaderItemView : GeneralRowView {
             textView.isSelectable = false
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -139,7 +144,7 @@ private final class HeaderItemView : GeneralRowView {
             layer?.cornerRadius = 12.5
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -221,7 +226,7 @@ private final class HeaderItemView : GeneralRowView {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -330,7 +335,9 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         sectionId += 1
         
         entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: .init("link"), equatable: .init(state), comparable: nil, item: { initialSize, stableId in
-            return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: .singleItem, text: state.program.connected!.url, font: .normal(.text), centerViewAlignment: true, hasBorder: nil, customTheme: .init(backgroundColor: theme.colors.grayForeground))
+            let linkText = String(decoding: (state.program.connected!.url).utf16.prefix(16_384), as: UTF16.self)
+            let linkLayout = TextViewLayout(NSAttributedString(string: linkText, attributes: [.font: NSFont.normal(.text), .foregroundColor: theme.colors.text]), maximumNumberOfLines: 0, alwaysStaticItems: false)
+            return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: .singleItem, text: "", font: .normal(.text), centerViewAlignment: true, hasBorder: nil, customTheme: .init(backgroundColor: theme.colors.grayForeground), textLayout: linkLayout)
         }))
         
         entries.append(.sectionId(sectionId, type: .normal))

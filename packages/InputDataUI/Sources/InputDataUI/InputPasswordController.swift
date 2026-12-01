@@ -61,7 +61,7 @@ private func inputPasswordEntries(state: InputPasswordState, desc:String) -> [In
     return entries
 }
 
-public func InputPasswordController(context: any AccountContextProtocol, title: String, desc: String, checker:@escaping(String)->Signal<Never, InputPasswordValueError>) -> InputDataModalController {
+private func makeInputPasswordForm(context: any AccountContextProtocol, title: String, desc: String, checker: @escaping (String) -> Signal<Never, InputPasswordValueError>, completed: @escaping () -> Void) -> InputDataController {
 
     let initialState: InputPasswordState = InputPasswordState(value: .string(nil), error: nil, isLoading: false)
     let stateValue: Atomic<InputPasswordState> = Atomic(value: initialState)
@@ -78,8 +78,6 @@ public func InputPasswordController(context: any AccountContextProtocol, title: 
     }
     
     let checkPassword = MetaDisposable()
-    
-    var dismiss:(()->Void)?
     
     let controller = InputDataController(dataSignal: dataSignal, title: title, validateData: { data in
         return .fail(.doSomething { f in
@@ -105,7 +103,7 @@ public func InputPasswordController(context: any AccountContextProtocol, title: 
                     updateState {
                         return $0.withUpdatedLoading(false)
                     }
-                    dismiss?()
+                    completed()
                 }))
             }
         })
@@ -120,7 +118,14 @@ public func InputPasswordController(context: any AccountContextProtocol, title: 
     controller.analyticsScreen = .appPasswordPrompt
     
     controller.autoInputAction = true
-    
+    return controller
+}
+
+public func InputPasswordController(context: any AccountContextProtocol, title: String, desc: String, checker: @escaping (String) -> Signal<Never, InputPasswordValueError>) -> InputDataModalController {
+    var dismiss: (() -> Void)?
+    let controller = makeInputPasswordForm(context: context, title: title, desc: desc, checker: checker, completed: {
+        dismiss?()
+    })
     let interactions = ModalInteractions(acceptTitle: strings().navigationDone, accept: { [weak controller] in
         
         controller?.validateInputValues()
@@ -139,4 +144,24 @@ public func InputPasswordController(context: any AccountContextProtocol, title: 
     }
     
     return modalController
+}
+
+public func pushInputPasswordController(in modal: InputDataModalController, context: any AccountContextProtocol, title: String, desc: String, checker: @escaping (String) -> Signal<Never, InputPasswordValueError>) {
+    var dismiss: (() -> Void)?
+    let controller = makeInputPasswordForm(context: context, title: title, desc: desc, checker: checker, completed: {
+        dismiss?()
+    })
+    dismiss = { [weak modal, weak controller] in
+        guard let modal, modal.current === controller else { return }
+        modal.close()
+    }
+    controller.analyticsContext = modal.analyticsContext
+    controller.leftModalHeader = ModalHeaderData(image: theme.icons.chatNavigationBack, handler: { [weak modal] in
+        modal?.pop(animated: true)
+    }, isCloseButton: false)
+    controller._frameRect = modal.frame.size.bounds
+    modal.push(controller, animated: true)
+    let done = strings().navigationDone
+    modal.modalInteractions?.acceptTitle = done
+    modal.modalInteractions?.updateDone { $0.set(text: done, for: .Normal) }
 }

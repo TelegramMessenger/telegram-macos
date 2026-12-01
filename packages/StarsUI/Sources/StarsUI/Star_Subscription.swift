@@ -71,11 +71,11 @@ private final class HeaderItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
     
     override var accessibilityValue: String? {
-        let price = infoLayout.attributedString.string.replacingOccurrences(of: clown, with: "")
+        let price = TGUIKitAccessibility.spokenText(infoLayout.attributedString).replacingOccurrences(of: clown, with: "")
         return [subscription.peer._asPeer().displayTitle, price].joined(separator: ", ")
     }
     
@@ -129,7 +129,7 @@ private final class HeaderView : GeneralContainableRowView {
     }
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -275,9 +275,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     let peer = state.subscription.peer
     
     
-    let from: TextViewLayout = .init(parseMarkdownIntoAttributedString("[\(peer._asPeer().displayTitle)](\(peer.id.toInt64()))", attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.accentIcon), linkAttribute: { contents in
-        return (NSAttributedString.Key.link.rawValue, contents)
-    })), maximumNumberOfLines: 1, alwaysStaticItems: true)
+    let from: TextViewLayout = .init(NSAttributedString(string: String(decoding: peer._asPeer().displayTitle.utf16.prefix(400_000), as: UTF16.self), attributes: [.font: NSFont.medium(.text), .foregroundColor: theme.colors.accentIcon, .link: String(peer.id.toInt64())]), maximumNumberOfLines: 1, alwaysStaticItems: true)
     
     from.interactions.processURL = { _ in
         arguments.openPeer(peer.id)

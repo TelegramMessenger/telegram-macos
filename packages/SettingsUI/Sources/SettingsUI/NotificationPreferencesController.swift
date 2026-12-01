@@ -168,6 +168,7 @@ private struct CategoryRow : Equatable {
 
 private func categoryEntry(sectionId: Int32, index: Int32, identifier: InputDataIdentifier, row: CategoryRow, icon: CGImage, action: @escaping()->Void) -> InputDataEntry {
     return .custom(sectionId: sectionId, index: index, value: .none, identifier: identifier, equatable: .init(row), comparable: nil, item: { initialSize, stableId in
+        let icon = theme.colors.parent.isMonochrome ? monochromeIcon(icon) : icon
         let item = GeneralInteractedRowItem(initialSize, stableId: stableId, name: row.title, icon: icon, nameStyle: ControlStyle(font: .normal(.title), foregroundColor: theme.colors.text), description: row.description, descTextColor: theme.colors.grayText, type: .nextContext(row.value), viewType: row.viewType, action: action)
         item.balancedDescriptionLayout = true
         return item

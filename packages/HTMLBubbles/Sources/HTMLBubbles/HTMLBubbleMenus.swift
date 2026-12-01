@@ -1,15 +1,15 @@
 import Cocoa
 import TGUIKit
-import TwidgetRenderer
+import WidgetRenderXPC
 
 enum HTMLBubbleMenus {
     static let installed: Void = {
-        WidgetRendererEnvironment.presentMenu = { items, anchor, view, event, completion in
-            present(items, anchor: anchor, view: view, event: event, completion: completion)
+        RemoteWidgetRenderer.presentMenu = { menu, anchor, view, completion in
+            present(menu.items, anchor: anchor, view: view, event: NSApp.currentEvent, completion: completion)
         }
     }()
 
-    private static func present(_ items: [WidgetMenuItem], anchor: CGRect, view: NSView, event: NSEvent?, completion: @escaping (Int?) -> Void) {
+    private static func present(_ items: [WidgetRemoteMenu.Item], anchor: CGRect, view: NSView, event: NSEvent?, completion: @escaping (Int?) -> Void) {
         guard let window = view.window else {
             completion(nil)
             return

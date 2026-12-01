@@ -15,10 +15,7 @@ let package = Package(
     dependencies: [
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
-        .package(name: "InAppSettings", path: "../InAppSettings"),
+        .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramContext", path: "../TelegramContext")
     ],
     targets: [
@@ -27,18 +24,14 @@ let package = Package(
         .target(
             name: "InAppPurchaseManager",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
-                .product(name: "InAppSettings", package: "InAppSettings", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil)
             ]),
         .testTarget(
             name: "InAppPurchaseManagerTests",
             dependencies: [
                 "InAppPurchaseManager",
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil)
             ],
             path: "Tests/InAppPurchaseManagerTests"),

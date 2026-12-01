@@ -18,6 +18,7 @@ import PremiumUI
 import SelectPeersUI
 import ChatUI
 import AppAnalytics
+import HiddenChats
 
 private enum CurrentChannelType {
     case publicChannel
@@ -310,9 +311,11 @@ private enum ChannelVisibilityEntry: TableItemListNodeEntry {
                     break
                 }
             }
-            return InputDataRowItem(initialSize, stableId: stableId, mode: .plain, error: nil, viewType: viewType, currentText: text, placeholder: nil, inputPlaceholder: arguments.context.meUrlHost, defaultText: arguments.context.meUrlPrefix, rightItem: rightItem, filter: { $0 }, updated: { updatedText in
+            let item = InputDataRowItem(initialSize, stableId: stableId, mode: .plain, error: nil, viewType: viewType, currentText: text, placeholder: nil, inputPlaceholder: arguments.context.meUrlHost, defaultText: arguments.context.meUrlPrefix, rightItem: rightItem, filter: { $0 }, updated: { updatedText in
                 arguments.updatePublicLinkText(currentText, updatedText)
             }, limit: 32 + 13)
+            item.accessibilityName = strings().voiceOverCommonLink
+            return item
         case let .privateLinkInfo(_, text, viewType):
             return GeneralTextRowItem(initialSize, stableId: stableId, text: text, viewType: viewType)
         case let .publicLinkInfo(_, text, viewType):
@@ -1158,7 +1161,7 @@ open class ChannelVisibilityController<Context: AccountContextProtocol>: EmptyCo
         }
         
         
-        actionsDisposable.add(combineLatest(peerView, adminedPublicChannels, importers).start(next: { peerView, adminedPublicChannels, importers in
+        actionsDisposable.add(combineLatest(peerView, adminedPublicChannels, importers, HiddenChatsContext.context(for: context.account).visibility).start(next: { peerView, adminedPublicChannels, importers, visibility in
             updateState { current in
                 var current = current
                 
@@ -1173,7 +1176,7 @@ open class ChannelVisibilityController<Context: AccountContextProtocol>: EmptyCo
                     if channels.count < limits.channels_public_limit_default || (context.isPremium && channels.count < limits.channels_public_limit_premium) || hasCollectibleUsernames {
                         return []
                     } else {
-                        return channels
+                        return channels.filter { visibility.isVisible($0.id) }
                     }
                 }
                 

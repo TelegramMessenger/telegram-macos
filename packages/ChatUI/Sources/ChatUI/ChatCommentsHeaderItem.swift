@@ -12,6 +12,11 @@ import TelegramUtils
 
 
 public class ChatCommentsHeaderItem : TableStickItem {
+
+    public override var accessibilityLabel: String? {
+        let text = TGUIKitAccessibility.spokenText(layout.attributedString).trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
     
     private let entry:ChatHistoryEntry
     fileprivate let chatInteraction:ChatInteraction?
@@ -106,7 +111,7 @@ public class ChatCommentsHeaderView : TableRowView {
     }
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -127,10 +132,6 @@ public class ChatCommentsHeaderView : TableRowView {
             textView.backgroundColor = theme.chatServiceItemColor
             textView.blurBackground = nil
         }
-    }
-    
-    public override func draw(_ layer: CALayer, in ctx: CGContext) {
-        super.draw(layer, in: ctx)
     }
     
     public override func layout() {

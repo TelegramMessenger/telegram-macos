@@ -98,6 +98,7 @@ class SetupTests(TemporaryTest):
         self.assertFalse(any(package.startswith("openssl") for package in installs[0]))
         git_command = next(command for command in commands if command.startswith("git "))
         self.assertIn("url.https://github.com/.insteadOf=git@github.com:", git_command)
+        self.assertNotIn("gitlab.com/.insteadOf", git_command)
         self.assertIn("submodule update --init --recursive", git_command)
         self.assertIn("sdk /Applications/Xcode.app/Contents/Developer", commands)
         self.assertIn("Environment ready.", result.stdout)
@@ -132,51 +133,63 @@ class TelegramIOSPreparationTests(TemporaryTest):
         super().setUp()
         self.copy_script("prepare-telegram-ios.sh")
         self.ios = self.root / "submodules/telegram-ios"
-        self.manifest = write(self.ios / "submodules/TelegramVoip/Package.swift", "original\n")
         self.postbox = write(self.ios / "submodules/Postbox/Sources/Postbox.swift", "original\n")
-        self.managed_file = write(self.ios / "submodules/ManagedFile/Package.swift", "original\n")
+        self.legacy_dependency = '.package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit")\n'
+        self.fixed_dependency = '.package(name: "SSignalKit", path: "../SSignalKit")\n'
+        self.managed_file = write(self.ios / "submodules/ManagedFile/Package.swift", self.legacy_dependency)
         subprocess.run(["git", "init", "-q", self.ios], check=True)
-        for name, source in [("macos", self.manifest), ("focus", self.postbox), ("managed-file", self.managed_file)]:
+        self.stage_sources()
+        for name, source, before, after in [
+            ("focus", self.postbox, "original\n", "focus\n"),
+            ("managed-file", self.managed_file, self.legacy_dependency, self.fixed_dependency),
+        ]:
             path = source.relative_to(self.ios).as_posix()
-            patch = unified_diff(["original\n"], [f"{name}\n"], "a/" + path, "b/" + path)
+            patch = unified_diff([before], [after], "a/" + path, "b/" + path)
             write(self.root / f"scripts/telegram-ios-{name}.patch", "".join(patch))
+
+    def stage_sources(self):
+        subprocess.run(["git", "-C", self.ios, "add", "."], check=True)
 
     def prepare(self, *arguments):
         result = self.run_script("prepare-telegram-ios.sh", *arguments)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_upgrade_from_prepared_master_preserves_local_edits_and_supports_reverse(self):
-        self.manifest.write_text("macos\n")
+    def test_upgrade_preserves_local_edits_and_supports_reverse(self):
         unrelated = write(self.ios / "other.swift", "local\n")
         self.prepare()
         self.prepare()
         self.assertEqual(self.postbox.read_text(), "focus\n")
+        self.assertEqual(self.managed_file.read_text(), self.fixed_dependency)
         self.prepare("--reverse")
         self.prepare("--reverse")
-        self.assertEqual(self.manifest.read_text(), "original\n")
         self.assertEqual(self.postbox.read_text(), "original\n")
-        self.prepare()
-        self.assertEqual(self.manifest.read_text(), "macos\n")
-        self.assertEqual(self.postbox.read_text(), "focus\n")
+        self.assertEqual(self.managed_file.read_text(), self.legacy_dependency)
         self.assertEqual(unrelated.read_text(), "local\n")
 
     def test_prepared_focus_checkout_updates_only_missing_dependency_path(self):
-        self.manifest.write_text("macos\n")
         self.postbox.write_text("focus\n")
         self.prepare()
+        self.assertEqual(self.managed_file.read_text(), self.fixed_dependency)
+        self.assertEqual(self.postbox.read_text(), "focus\n")
+
+    def test_upstreamed_focus_and_new_dependency_layout_survive_reverse(self):
+        self.postbox.write_text("focus\n")
+        dependency = '.package(path: "../SSignalKit")\n'
+        self.managed_file.write_text(dependency)
+        self.stage_sources()
         self.prepare()
-        self.assertEqual(self.managed_file.read_text(), "managed-file\n")
         self.prepare("--reverse")
-        self.assertEqual(self.managed_file.read_text(), "original\n")
+        self.assertEqual(self.postbox.read_text(), "focus\n")
+        self.assertEqual(self.managed_file.read_text(), dependency)
 
     def test_conflict_leaves_every_file_untouched_in_either_direction(self):
-        self.postbox.write_text("local\n")
-        for arguments, manifest in [((), "original\n"), (("--reverse",), "macos\n")]:
-            self.manifest.write_text(manifest)
+        self.managed_file.write_text("local\n")
+        for arguments, postbox in [((), "original\n"), (("--reverse",), "focus\n")]:
+            self.postbox.write_text(postbox)
             result = self.run_script("prepare-telegram-ios.sh", *arguments)
             self.assertNotEqual(result.returncode, 0)
-            self.assertEqual(self.postbox.read_text(), "local\n")
-            self.assertEqual(self.manifest.read_text(), manifest)
+            self.assertEqual(self.postbox.read_text(), postbox)
+            self.assertEqual(self.managed_file.read_text(), "local\n")
 
 
 class Xcode27Tests(TemporaryTest):

@@ -57,7 +57,7 @@ public class InputDataDateRowItem: GeneralRowItem, InputDataRowDataValue {
     }
 
     public override var accessibilityLabel: String? {
-        return placeholderLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(placeholderLayout.attributedString)
     }
     
 }
@@ -421,7 +421,7 @@ final class InputDataDateRowView : GeneralRowView, TGModernGrowingDelegate {
         layout()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

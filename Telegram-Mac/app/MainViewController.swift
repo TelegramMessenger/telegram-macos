@@ -1,10 +1,15 @@
 import Cocoa
+import Localization
 import TGUIKit
 import TelegramCore
+import HiddenChats
 import InAppSettings
 import Postbox
 import SwiftSignalKit
 import KeyboardKey
+import NewsUI
+import AIAssistantUI
+import LocalAgent
 
 #if !APP_STORE
 import Sparkle
@@ -29,6 +34,7 @@ final class UpdateTabView : Control {
 
     override var isHidden: Bool {
         didSet {
+            glassView.isHidden = isHidden
             if isHidden != oldValue {
                 bottomOverlayChanged?()
             }
@@ -73,6 +79,7 @@ final class UpdateTabView : Control {
         backgroundColor = .clear
         layer?.masksToBounds = false
         glassView.isEventLess = true
+        glassView.parksWhenHidden = true
         addSubview(glassView)
         interactiveGlassView = glassView
         scaleOnClick = true
@@ -364,6 +371,24 @@ final class MainController_View: View {
         contentView.addSubview(view)
     }
 
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let base: [NSView] = [bgView, glassView, contentView]
+        var content = NSAccessibility.unignoredChildren(from: base)
+        let overlays = NSAccessibility.unignoredChildren(from: subviews.filter { view in !base.contains(where: { $0 === view }) })
+        func frame(_ element: Any) -> CGRect {
+            return (element as? NSAccessibilityProtocol)?.accessibilityFrame() ?? .zero
+        }
+        let overlayTop = overlays.map { frame($0).minY }.min() ?? 0
+        let bottomTabs = content.indices
+            .filter { (content[$0] as? NSAccessibilityProtocol)?.accessibilityRole() == .tabGroup && frame(content[$0]).maxY <= overlayTop + 1 }
+            .min { frame(content[$0]).minY < frame(content[$1]).minY }
+        content.insert(contentsOf: overlays, at: bottomTabs ?? content.count)
+        return content
+    }
+
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
@@ -390,7 +415,7 @@ final class MainController_View: View {
 class MainViewController: TelegramGenericViewController<MainController_View> {
 
     private enum MainTab: String, CaseIterable {
-        case contacts, calls, chats, settings
+        case contacts, calls, chats, news, settings
     }
 
     private static let tabOrderKey = "MainTabOrder"
@@ -400,15 +425,24 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         for tab in saved.compactMap(MainTab.init(rawValue:)) + MainTab.allCases where !order.contains(tab) {
             order.append(tab)
         }
+        if !saved.contains(MainTab.news.rawValue), let chatIndex = order.firstIndex(of: .chats), let newsIndex = order.firstIndex(of: .news), newsIndex != chatIndex + 1 {
+            order.remove(at: newsIndex)
+            order.insert(.news, at: order.firstIndex(of: .chats).map { $0 + 1 } ?? order.count)
+        }
         return order
     }()
 
     let chatList: ChatListController
     let navigation: NavigationViewController
     let tabController:TabBarController = TabBarController()
+
+    override var agentScreen: AgentScreen {
+        return tabController.current?.agentScreen ?? super.agentScreen
+    }
     let contacts:NavigationViewController
     let settings:AccountViewController
     private let phoneCalls:RecentCallsViewController
+    private let news: NewsController<AccountContext>
     private let layoutDisposable:MetaDisposable = MetaDisposable()
     private let updateController: UpdateTabController
     private let connectingStatusView: ConnectingStatusView = ConnectingStatusView(frame: NSRect(origin: .zero, size: ConnectingStatusView.collapsedSize))
@@ -448,7 +482,8 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         let updateView = updateController.genericView
         let activeController = tabController.current === navigation ? navigation.controller : nil
         if activeController?.isLoaded() != true || !(activeController?.view is PeerListContainerView) {
-            let bottom = updateButtonBottomY(bounds.height - tabController.contentBottomInset)
+            let footer: CGFloat = showsAIAssistantTab && tabController.current === aiAssistantTab ? AIAssistantChats.tabFooterHeight : 0
+            let bottom = updateButtonBottomY(bounds.height - tabController.contentBottomInset - footer)
             updateView.setFrameOrigin(NSMakePoint(updateView.frame.minX, bottom - updateView.frame.height - 12))
         }
         let updateContainer: (ViewController) -> Void = { [weak self, updateView] controller in
@@ -533,7 +568,10 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             }
         }))
                 
-        for tab in tabOrder {
+        showsAIAssistantTab = AIAssistantService.shared.isEnabled && DictatorInstaller.shared.value.app != nil
+        let showsContactsSlot = showsAIAssistantTab || context.sharedContext.baseSettings.showContactsTab
+        let showsNews = isNewsTabShown(appConfiguration: context.appConfiguration)
+        for tab in tabOrder where (tab != .news || showsNews) && (tab != .contacts || showsContactsSlot) {
             tabController.add(tab: makeTab(tab))
         }
         tabController.allowsTabReordering = true
@@ -565,19 +603,56 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         tabController.didChangedIndex = { [weak self] index in
             self?.checkSettings(index)
             self?.updateChatListBottomOverlays()
+            self?.recordTabUsage()
+        }
+    }
+
+    private func recordTabUsage() {
+        let current = tabController.current
+        let features: [(ViewController, String)] = [(settings, "Settings"), (phoneCalls, "Calls"), (contacts, "Contacts"), (news, "News")]
+        if let feature = features.first(where: { $0.0 === current })?.1 {
+            LocalAgentUsageCollector.shared.recordFeature(feature)
         }
     }
     
     func prepareControllers() {
         chatList.loadViewIfNeeded(bounds)
         settings.loadViewIfNeeded(bounds)
+        if isNewsTabShown(appConfiguration: context.appConfiguration) {
+            news.preload()
+        }
+    }
+
+    private lazy var aiAssistantTab: ViewController = {
+        let controller = AIAssistantChats.shared(context: context).makeTabController()
+        controller._frameRect = self._frameRect
+        return controller
+    }()
+
+    private func makeAIAssistantTab() -> TabItem {
+        let size = theme.icons.tab_contacts.backingSize
+        let icons = AIAssistantChats.tabIcons(size: size)
+        return TabItem(image: icons?.normal ?? theme.icons.tab_contacts, selectedImage: icons?.selected ?? theme.icons.tab_contacts_active, controller: aiAssistantTab, subNode: AIAssistantTabBadgeNode(count: AIAssistantChats.shared(context: context).unread), longHoverHandler: { [weak self] control in
+            self?.showAIAssistantTabMenu(control)
+        })
+    }
+
+    private var showsAIAssistantTab: Bool = false
+
+    private func updateContactsTab(showAssistant: Bool, showContacts: Bool) {
+        if showAssistant != showsAIAssistantTab {
+            updateTabVisibility(.contacts, isVisible: false)
+            showsAIAssistantTab = showAssistant
+        }
+        updateTabVisibility(.contacts, isVisible: showAssistant || showContacts)
     }
 
     private func controller(for tab: MainTab) -> ViewController {
         switch tab {
-        case .contacts: return contacts
+        case .contacts: return showsAIAssistantTab ? aiAssistantTab : contacts
         case .calls: return phoneCalls
         case .chats: return navigation
+        case .news: return news
         case .settings: return settings
         }
     }
@@ -585,6 +660,9 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     private func makeTab(_ tab: MainTab) -> TabItem {
         switch tab {
         case .contacts:
+            if showsAIAssistantTab {
+                return makeAIAssistantTab()
+            }
             return TabAnimatedItem(.tab_contacts, image: theme.icons.tab_contacts, selectedImage: theme.icons.tab_contacts_active, controller: contacts)
         case .calls:
             return TabAnimatedItem(.tab_calls, image: theme.icons.tab_calls, selectedImage: theme.icons.tab_calls_active, controller: phoneCalls)
@@ -592,6 +670,8 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             return TabBadgeItem(context, controller: navigation, image: theme.icons.tab_chats, selectedImage: theme.icons.tab_chats_active, longHoverHandler: { [weak self] control in
                 self?.showFastChatSettings(control)
             })
+        case .news:
+            return TabAnimatedItem(.tab_news, image: newsTabIcon(theme.colors.grayIcon), selectedImage: newsTabIcon(theme.colors.accentIcon), controller: news)
         case .settings:
             return TabAllBadgeItem(context, image: theme.icons.tab_settings, selectedImage: theme.icons.tab_settings_active, controller: settings, longHoverHandler: { [weak self] control in
                 self?.showFastSettings(control)
@@ -605,7 +685,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         }.sorted { $0.index < $1.index }.map(\.tab)
         var order = visible
         for (index, tab) in tabOrder.enumerated() where !visible.contains(tab) {
-            order.insert(tab, at: index)
+            order.insert(tab, at: min(index, order.count))
         }
         tabOrder = order
         UserDefaults.standard.set(order.map(\.rawValue), forKey: Self.tabOrderKey)
@@ -636,12 +716,22 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         tabController.navigationController = navigation
         context.bindings.rootNavigation().add(listener: WeakReference(value: self))
                 
-        prefDisposable.set((baseAppSettings(accountManager: context.sharedContext.accountManager) |> deliverOnMainQueue).start(next: { [weak self] settings in
-            guard let `self` = self else {return}
-            self.updateTabVisibility(.contacts, isVisible: settings.showContactsTab)
+        let settings = baseAppSettings(accountManager: context.sharedContext.accountManager)
+        prefDisposable.set((combineLatest(settings, AIAssistantService.shared.enabled) |> deliverOnMainQueue).start(next: { [weak self] settings, showAssistant in
+            guard let self else { return }
+            self.updateContactsTab(showAssistant: showAssistant, showContacts: settings.showContactsTab)
             self.updateTabVisibility(.calls, isVisible: settings.showCallsTab)
         }))
 
+        newsTabDisposable.set((context.account.postbox.preferencesView(keys: [PreferencesKeys.appConfiguration])
+        |> map { view -> Bool in
+            let configuration = view.values[PreferencesKeys.appConfiguration]?.get(AppConfiguration.self) ?? AppConfiguration.defaultValue
+            return isNewsTabShown(appConfiguration: configuration)
+        }
+        |> distinctUntilChanged
+        |> deliverOnMainQueue).start(next: { [weak self] show in
+            self?.updateTabVisibility(.news, isVisible: show)
+        }))
     }
     
     private func _showFastChatSettings(_ control: Control, unreadCount: Int32) {
@@ -651,12 +741,14 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         if unreadCount > 0 {
             items.append(ContextMenuItem(strings().chatListPopoverReadAll, handler: {
                 verifyAlert_button(for: context.window, information: strings().chatListPopoverConfirm, successHandler: { _ in
-                    _ = context.engine.messages.markAllChatsAsReadInteractively(items: [(.root, nil), (.archive, nil)]).start()
+                    let hiddenPeerIds = HiddenChatsContext.context(for: context.account).current.hiddenPeerIds
+                    let predicate: ChatListFilterPredicate? = hiddenPeerIds.isEmpty ? nil : ChatListFilterPredicate(includePeerIds: [], excludePeerIds: hiddenPeerIds, pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: [], include: { _, _, _, _, _ in true })
+                    _ = context.engine.messages.markAllChatsAsReadInteractively(items: [(.root, predicate), (.archive, predicate)]).start()
                 })
             }, itemImage: MenuAnimation.menu_folder_read.value))
         }
         
-        if self.tabController.current == navigation, !items.isEmpty, let event = NSApp.currentEvent {
+        if self.tabController.current == navigation, !items.isEmpty, let event = Control.currentInteractionEvent {
             let menu = ContextMenu(betterInside: true)
             for item in items {
                 menu.addItem(item)
@@ -665,6 +757,18 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         }
     }
     
+    private func showAIAssistantTabMenu(_ control: Control) {
+        let chats = AIAssistantChats.shared(context: context)
+        guard chats.totalUnread > 0, let event = Control.currentInteractionEvent else {
+            return
+        }
+        let menu = ContextMenu(betterInside: true)
+        menu.addItem(ContextMenuItem(strings().chatListPopoverReadAll, handler: {
+            chats.markAllRead()
+        }, itemImage: MenuAnimation.menu_folder_read.value))
+        AppMenu.show(menu: menu, event: event, for: control)
+    }
+
     func showFastChatSettings() {
         self.showFastChatSettings(tabController.control(for: self.chatIndex))
     }
@@ -673,17 +777,21 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         
         let context = self.context
         let unreadCountsKey = PostboxViewKey.unreadCounts(items: [.total(nil)])
+        let hiddenPeerIds = HiddenChatsContext.context(for: context.account).current.hiddenPeerIds
+        let hiddenUnread = excludedUnreadCounts(account: context.account, peerIds: hiddenPeerIds) |> take(1) |> map { counts in
+            return counts.reduce(Int32(0), { $0 + $1.count })
+        }
         
-        _ = (context.account.postbox.combinedView(keys: [unreadCountsKey]) |> take(1) |> deliverOnMainQueue).start(next: { [weak self, weak control] view in
+        _ = (combineLatest(context.account.postbox.combinedView(keys: [unreadCountsKey]) |> take(1), hiddenUnread) |> deliverOnMainQueue).start(next: { [weak self, weak control] view, hiddenUnread in
             let totalUnreadState: ChatListTotalUnreadState
             if let value = view.views[unreadCountsKey] as? UnreadMessageCountsView, let (_, total) = value.total() {
                 totalUnreadState = total
             } else {
                 totalUnreadState = ChatListTotalUnreadState(absoluteCounters: [:], filteredCounters: [:])
             }
-            let total = totalUnreadState.absoluteCounters.reduce(0, { current, value in
+            let total = max(0, totalUnreadState.absoluteCounters.reduce(0, { current, value in
                 return current + value.value.messageCount
-            })
+            }) - hiddenUnread)
             if let control = control {
                 self?._showFastChatSettings(control, unreadCount: total)
             }
@@ -692,6 +800,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     private let filterMenuDisposable = MetaDisposable()
     private let settingsDisposable = MetaDisposable()
     private let prefDisposable = MetaDisposable()
+    private let newsTabDisposable = MetaDisposable()
     private weak var quickController: ViewController?
     private func showFastSettings(_ control:Control) {
         
@@ -724,6 +833,11 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         }
         
         if !context.isSupport {
+            if HiddenChatsContext.context(for: context.account).isPrivate, let current = accounts.first(where: { $0.account.id == context.account.id }) {
+                items.append(ContextAccountMenuItem(account: current, context: context, handler: {
+                    HiddenChatsCoordinator.shared.leaveAll(animated: true)
+                }))
+            }
             for account in accounts {
                 if account.account.id != context.account.id {
                     items.append(makeItem(account))
@@ -761,7 +875,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             
         }, itemImage: notifications.muteUntil < time ? MenuAnimation.menu_mute.value : MenuAnimation.menu_unmuted.value))
         
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             let menu = ContextMenu(betterInside: true)
             for item in items {
                 menu.addItem(item)
@@ -799,10 +913,15 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
                 (MainTab.contacts, icons.tab_contacts, icons.tab_contacts_active),
                 (.calls, icons.tab_calls, icons.tab_calls_active),
                 (.chats, icons.tab_chats, icons.tab_chats_active),
+                (.news, newsTabIcon(theme.colors.grayIcon), newsTabIcon(theme.colors.accentIcon)),
                 (.settings, icons.tab_settings, icons.tab_settings_active)
             ] {
                 if let index = tabController.index(of: controller(for: tab)) {
-                    tabController.replace(tab: tabController.tab(at: index).withUpdatedImages(image, selectedImage), at: index)
+                    if tab == .contacts && showsAIAssistantTab {
+                        tabController.replace(tab: makeAIAssistantTab(), at: index)
+                    } else {
+                        tabController.replace(tab: tabController.tab(at: index).withUpdatedImages(image, selectedImage), at: index)
+                    }
                 }
             }
         }
@@ -817,10 +936,16 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             let title: String
             if tab.controller === contacts {
                 title = strings().contactsContacsSeparator
+            } else if showsAIAssistantTab && tab.controller === aiAssistantTab {
+                title = strings().mainViewControllerAIAssistant
             } else if tab.controller === phoneCalls {
                 title = strings().telegramLayoutRecentCallsViewController
+            } else if tab.controller === news {
+                title = strings().mainViewControllerNews
             } else if tab.controller === settings {
                 title = strings().telegramLayoutAccountController
+            } else if tab.controller === news {
+                title = strings().mainViewControllerNews
             } else {
                 title = strings().peerMediaSavedMessages
             }
@@ -895,11 +1020,60 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
                     })
                 }
             }
-            self.previousTabController = tabController.tab(at: index).controller
+            let entered = tabController.tab(at: index).controller
+            updateAIAssistantChat(entering: showsAIAssistantTab && entered === aiAssistantTab, leaving: showsAIAssistantTab && previousTabController === aiAssistantTab && entered !== aiAssistantTab)
+            self.previousTabController = entered
             quickController?.popover?.hide()
         }
     }
-    
+
+    private enum AIAssistantReturn {
+        case chat(ChatLocation)
+        case empty
+    }
+
+    private var aiAssistantReturn: AIAssistantReturn?
+
+    private func updateAIAssistantChat(entering: Bool, leaving: Bool) {
+        let navigation = context.bindings.rootNavigation()
+        let isAssistantChat = ((navigation.controller as? ChatController)?.mode.customChatContents as? AIAssistantChatContents) != nil
+        if entering {
+            guard context.layout != .single else {
+                return
+            }
+            if !isAssistantChat {
+                if let chat = navigation.controller as? ChatController, case .history = chat.mode {
+                    aiAssistantReturn = .chat(chat.chatLocation)
+                } else if navigation.controller is EmptyChatViewController {
+                    aiAssistantReturn = .empty
+                } else {
+                    aiAssistantReturn = nil
+                }
+            }
+            let chats = AIAssistantChats.shared(context: context)
+            if let picked = chats.tabPick, chats.store.conversation(picked) != nil {
+                chats.open(picked)
+            } else {
+                chats.tabPick = nil
+                chats.newChat()
+            }
+        } else if leaving, !isAssistantChat {
+            AIAssistantChats.shared(context: context).tabPick = nil
+            aiAssistantReturn = nil
+        } else if leaving, let target = aiAssistantReturn {
+            aiAssistantReturn = nil
+            guard isAssistantChat else {
+                return
+            }
+            switch target {
+            case let .chat(location):
+                navigateToChat(navigation: navigation, context: context, chatLocation: location, animated: false)
+            case .empty:
+                navigation.close()
+            }
+        }
+    }
+
     private func backFromSettings(_ index:Int) {
         context.bindings.rootNavigation().to(index: index)
     }
@@ -923,14 +1097,9 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     override func getCenterBarViewOnce() -> TitledBarView {
         return TitledBarView(controller: self)
     }
-    private var firstTime: Bool = true
-    
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         navigation.viewDidAppear(animated)
-        if firstTime {
-            firstTime = false
-        }
     }
     
     func globalSearch(_ query: String, peerId: PeerId?, cached: CachedSearchMessages?) {
@@ -1034,12 +1203,14 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     }
 
     func showPreferences() {
-        if self.context.layout != .minimisize {
-            if self.context.layout == .single {
-                self.navigationController?.close()
-            }
-            self.tabController.select(index:settingsIndex)
+        if context.layout == .minimisize {
+            context.bindings.needFullsize()
         }
+        guard context.layout != .minimisize else { return }
+        if context.layout == .single {
+            navigationController?.close()
+        }
+        tabController.select(index: settingsIndex)
     }
 
     func showCalls() {
@@ -1068,7 +1239,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     
     func isCanMinimisize() -> Bool{
         let current = self.tabController.current
-        return current == navigation
+        return current == navigation || current == news
     }
     
     override func updateFrame(_ frame: NSRect, transition: ContainedViewLayoutTransition) {
@@ -1082,6 +1253,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         self.contacts = NavigationViewController(ContactsController(context), context.window)
         self.settings = AccountViewController(context)
         self.phoneCalls = RecentCallsViewController(context)
+        self.news = NewsController(context)
         self.navigation = NavigationViewController(self.chatList, context.window)
 
             updateController = UpdateTabController(context.sharedContext)
@@ -1093,6 +1265,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     deinit {
         layoutDisposable.dispose()
         prefDisposable.dispose()
+        newsTabDisposable.dispose()
         settingsDisposable.dispose()
         filterMenuDisposable.dispose()
         connectingStatusDisposable.dispose()

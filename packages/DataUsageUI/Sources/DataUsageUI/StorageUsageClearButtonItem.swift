@@ -83,7 +83,7 @@ private final class StorageUsageClearButtonView: GeneralContainableRowView {
         }, for: .Click)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -105,6 +105,7 @@ private final class StorageUsageClearButtonView: GeneralContainableRowView {
         
         button.glassTintColor = theme.colors.accent
         button.isEnabled = item.enabled
+        button.setAccessibilityLabel(item.accessibilityLabel)
         button.setFrameSize(NSMakeSize(item.blockWidth - item.viewType.innerInset.left - item.viewType.innerInset.right, 40))
         let foreground = theme.colors.accent.lightness > 0.8 ? NSColor.black : NSColor.white
         let titleLayout = TextViewLayout(.initialize(string: item.text, color: foreground, font: .medium(.title)), maximumNumberOfLines: 1)

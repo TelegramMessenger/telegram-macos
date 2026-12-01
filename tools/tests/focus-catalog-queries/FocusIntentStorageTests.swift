@@ -87,7 +87,36 @@ private final class Probe: @unchecked Sendable {
 
 @main
 private enum FocusIntentStorageTests {
-    static func main() {
+    static func testPickerCatalogReplacement() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let persistence = FocusFilterFilePersistence(directory: directory)
+        let reader = FocusPickerCatalogReader(persistence: persistence)
+        let chat = FocusCatalogChat(id: .init(accountId: 1, peerId: 2), title: "Before hiding")
+        let original = FocusFilterCatalog(chats: [chat])
+        precondition((try? reader.read()) == nil)
+        try persistence.saveCatalog(original)
+        for _ in 0..<2 {
+            let visible = try reader.read()
+            precondition(visible.catalog == original && visible.chatIds == [chat.id])
+        }
+        try persistence.saveCatalog(FocusFilterCatalog())
+        let hidden = try reader.read()
+        precondition(hidden.chatIds.isEmpty && hidden.catalog.chats.isEmpty)
+        try persistence.saveCatalog(original)
+        let restored = try reader.read()
+        precondition(restored.chatIds == [chat.id])
+        try Data("corrupt".utf8).write(to: persistence.catalogURL, options: .atomic)
+        precondition((try? reader.read()) == nil)
+        try FileManager.default.removeItem(at: persistence.catalogURL)
+        precondition((try? reader.read()) == nil)
+        try persistence.saveCatalog(original)
+        let recovered = try reader.read()
+        precondition(recovered.catalog == original)
+    }
+
+    static func main() throws {
+        try testPickerCatalogReplacement()
         let probe = Probe()
         let resource = FocusIntentResource(probe.makeReader)
         func accessState() -> FocusCatalogAccessState { (try? resource.get()()) ?? .unavailable }

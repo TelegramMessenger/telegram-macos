@@ -3,7 +3,7 @@ import Postbox
 import WidgetSandbox
 @testable import HTMLBubbles
 
-final class WidgetStorageTests: XCTestCase {
+final class WidgetStorageTests: NovaTestCase {
     private func context(basePath: String, peer: Int64 = 1, message: Int32 = 1) -> HTMLWidgetContext {
         let peerId = PeerId(peer)
         return HTMLWidgetContext(accountPeerId: PeerId(100), basePath: basePath, messageId: MessageId(peerId: peerId, namespace: 0, id: message), locale: "en-US")

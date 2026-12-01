@@ -31,6 +31,8 @@ enum FocusIntentStorage {
     static func loadCatalog() -> FocusFilterCatalog {
         preconditionFailure("Tests must inject a catalog provider")
     }
+
+    static func isChatVisible(_ id: String) -> Bool { true }
 }
 
 private final class TestObservation: FocusFilterObservation {

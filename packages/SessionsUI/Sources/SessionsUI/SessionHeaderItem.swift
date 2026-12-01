@@ -51,6 +51,15 @@ final class SessionHeaderItem: GeneralRowItem {
     override var height: CGFloat {
         return 10 + stickerSize.height + 10 + nameLayout.layoutSize.height + dateLayout.layoutSize.height + inset.bottom
     }
+
+    override var accessibilityLabel: String? {
+        return name
+    }
+
+    override var accessibilityValue: String? {
+        let date = TGUIKitAccessibility.spokenText(dateLayout.attributedString)
+        return date.isEmpty ? nil : date
+    }
 }
 
 private final class SessionNameControl: Control, MorphHoldObserving {
@@ -202,7 +211,7 @@ private final class SessionHeaderView: GeneralContainableRowView {
         dateView.centerX(y: 10 + item.stickerSize.height + 10 + item.nameLayout.layoutSize.height)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

@@ -50,7 +50,7 @@ private final class TrimWaveformLayer: SimpleLayer {
         needsDisplayOnBoundsChange = true
     }
     public override init(layer: Any) { super.init(layer: layer) }
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     public override func draw(in ctx: CGContext) {
         guard let waveform, bounds.width.isFinite, bounds.height.isFinite, bounds.width > 0, bounds.height > 0 else { return }
@@ -99,7 +99,7 @@ private final class TrimWaveformView: View {
         backgroundColor = .clear
         layer?.addSublayer(content)
     }
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     public func set(outsideColor: NSColor, unplayedColor: NSColor, playedColor: NSColor) {
         content.outsideColor = outsideColor
@@ -154,7 +154,7 @@ private final class TrimHandle: Control {
         set(cursor: .resizeLeftRight, for: .Highlight)
         updateLocalizationAndTheme(theme: theme)
     }
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
@@ -186,7 +186,7 @@ private final class TrimThumbnailsView: View {
         backgroundColor = .clear
         layer?.masksToBounds = true
     }
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     public func render(_ images: [CGImage]) {
         while subviews.count > images.count { subviews.removeLast() }
@@ -295,7 +295,7 @@ public final class RecordingTrimScrubberView: View {
         setupGestures()
         updateLocalizationAndTheme(theme: theme)
     }
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     deinit { thumbnailsDisposable.dispose() }
 
     private func setupGestures() {
@@ -419,7 +419,7 @@ public final class RecordingTrimScrubberView: View {
         let text = String.durationTransformed(elapsed: value)
         guard force || text != durationText else { return }
         durationText = text
-        let layout = TextViewLayout(.initialize(string: text, color: theme.colors.text.withAlphaComponent(0.7), font: .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)), maximumNumberOfLines: 1)
+        let layout = TextViewLayout(.initialize(string: text, color: theme.colors.text.withAlphaComponent(0.7), font: .digits(13, weight: .semibold)), maximumNumberOfLines: 1)
         layout.measure(width: .greatestFiniteMagnitude)
         durationView.update(layout)
     }

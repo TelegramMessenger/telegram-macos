@@ -103,7 +103,7 @@ private final class RowItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
 }
 
@@ -128,11 +128,10 @@ private final class RowView: GeneralContainableRowView {
         iconView.layer?.addSublayer(gradient)
         infoBlock.addSubview(infoHeaderView)
         infoBlock.addSubview(infoView)
+        addSubview(optionsView)
         addSubview(infoBlock)
         iconView.addSubview(stickerView)
         stickerView.isAccessibilityDecorative = true
-        
-        addSubview(optionsView)
         
         headerView.isSelectable = false
         iconView.layer?.cornerRadius = iconView.frame.height / 2
@@ -141,7 +140,7 @@ private final class RowView: GeneralContainableRowView {
         infoView.userInteractionEnabled = false
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -180,7 +179,7 @@ private final class RowView: GeneralContainableRowView {
         self.gradient.endPoint = CGPoint(x: 0.5, y: 1.0)
         self.gradient.type = .radial
 
-        stickerView.image = MonetizationHooks.shared.iconFragmentMonetization().precomposed(.white)
+        stickerView.image = MonetizationHooks.shared.iconFragmentMonetization().precomposed(theme.colors.underSelectedColor)
         stickerView.sizeToFit()
         
         infoBlock.setFrameSize(NSMakeSize(frame.width - 40, 10 + infoHeaderView.frame.height + 10 + infoView.frame.height + 10))

@@ -76,7 +76,7 @@ public class ChaneNumberIntroView : View {
         next.centerX(y: frame.height - next.frame.height - 50 - 30)
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

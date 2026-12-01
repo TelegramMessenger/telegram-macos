@@ -167,7 +167,9 @@ final class AppSidebarUIEnvironment: SidebarUIEnvironment {
     }
 
     func makeNameRow(_ size: NSSize, stableId: AnyHashable, state: Updated_ChatTextInputState, rightItem: InputDataRightItem, updateState: @escaping (Updated_ChatTextInputState) -> Void, playAnimation: Bool) -> TableRowItem {
-        return InputTextDataRowItem(size, stableId: stableId, context: accountContext, state: state, viewType: .singleItem, placeholder: nil, inputPlaceholder: strings().chatListFilterNamePlaceholder, rightItem: rightItem, filter: { $0 }, updateState: updateState, limit: 12, hasEmoji: true, playAnimation: playAnimation)
+        let item = InputTextDataRowItem(size, stableId: stableId, context: accountContext, state: state, viewType: .singleItem, placeholder: nil, inputPlaceholder: strings().chatListFilterNamePlaceholder, rightItem: rightItem, filter: { $0 }, updateState: updateState, limit: 12, hasEmoji: true, playAnimation: playAnimation)
+        item.rightActionAccessibilityLabel = strings().voiceOverCommonChooseIcon
+        return item
     }
 
     func makePeerRow(_ size: NSSize, peer: Peer, stableId: AnyHashable, viewType: GeneralViewType, action: @escaping () -> Void, remove: @escaping () -> Void, contextMenuItems: @escaping () -> Signal<[ContextMenuItem], NoError>) -> TableRowItem {

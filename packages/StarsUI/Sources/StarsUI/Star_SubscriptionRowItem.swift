@@ -102,13 +102,13 @@ public final class Star_SubscriptionRowItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return nameLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(nameLayout.attributedString)
     }
     
     public override var accessibilityValue: String? {
-        let amount = amountLayout.attributedString.string.replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespaces)
+        let amount = TGUIKitAccessibility.spokenText(amountLayout.attributedString).replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespaces)
         var parts: [String] = []
-        if let product = productNameLayout?.attributedString.string {
+        if let product = productNameLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText) {
             parts.append(product)
         }
         switch subscription.state {
@@ -117,10 +117,10 @@ public final class Star_SubscriptionRowItem : GeneralRowItem {
         default:
             parts.append(amount)
         }
-        if let perMonth = perMonthLayout?.attributedString.string {
+        if let perMonth = perMonthLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText) {
             parts.append(perMonth)
         }
-        parts.append(dateLayout.attributedString.string)
+        parts.append(TGUIKitAccessibility.spokenText(dateLayout.attributedString))
         return parts.joined(separator: ", ")
     }
     
@@ -211,7 +211,7 @@ private final class Star_SubscriptionRowView : GeneralContainableRowView {
         updateHighlightColors()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

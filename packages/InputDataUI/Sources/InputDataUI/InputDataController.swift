@@ -11,6 +11,12 @@ import SwiftSignalKit
 import ObjcUtils
 
 open class InputDataModalController : ModalViewController {
+    public override var agentScreen: AgentScreen {
+        var screen = controller.agentScreen
+        screen.isModal = true
+        return screen
+    }
+
     private let controller: InputDataController
     private let _modalInteractions: ModalInteractions?
     private let closeHandler: (@escaping()-> Void) -> Void
@@ -580,7 +586,7 @@ public final class InputDataView : BackgroundView {
         tableView.updateLocalizationAndTheme(theme: theme)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -711,6 +717,7 @@ public class InputDataController: GenericViewController<InputDataView> {
 
     fileprivate var modalTransitionHandler:((Bool)->Void)? = nil
     public var prepareAllItems: Bool = false
+    public var prepareTransitionsOnMainQueue = false
     
     private let values: Promise<InputDataSignalValue> = Promise()
     private let disposable = MetaDisposable()
@@ -823,6 +830,26 @@ public class InputDataController: GenericViewController<InputDataView> {
 
     public override var defaultBarTitle: String {
         return getTitle?() ?? title
+    }
+
+    public override var agentScreen: AgentScreen {
+        var texts: [String] = []
+        if isLoaded() {
+            for index in 0 ..< tableView.count {
+                let item = tableView.item(at: index)
+                if let row = item as? InputDataRowItem {
+                    texts.append(contentsOf: row.agentText)
+                } else if let row = item as? GeneralInteractedRowItem {
+                    texts.append(row.name)
+                    if let description = row.descLayout?.attributedString.string, !description.isEmpty {
+                        texts.append(description)
+                    }
+                } else if let row = item as? GeneralTextRowItem {
+                    texts.append(String(row.plainText.prefix(200)))
+                }
+            }
+        }
+        return AgentScreen(kind: AgentScreen.kind(of: self), title: defaultBarTitle, visibleText: texts.filter { !$0.isEmpty })
     }
     public override var defaultBarStatus: String? {
         return getStatus?()
@@ -997,7 +1024,8 @@ public class InputDataController: GenericViewController<InputDataView> {
         
         genericView.tableView.getBackgroundColor = self.getBackgroundColor
         
-        let makeFirstFast = self.makeFirstFast
+        let synchronousTransitions = prepareTransitionsOnMainQueue
+        let makeFirstFast = self.makeFirstFast && !synchronousTransitions
         
         appearanceDisposablet.set(appearanceSignal.start(next: { [weak self] _ in
             self?.updateLocalizationAndTheme(theme: theme)
@@ -1036,7 +1064,8 @@ public class InputDataController: GenericViewController<InputDataView> {
                 stateEntries[0] = .sectionId(sectionId, type: .customModern(10))
             }
             let entries = stateEntries.map({AppearanceWrapperEntry(entry: $0, appearance: appearance)})
-            return prepareInputDataTransition(left: previous.swap(entries), right: entries, animated: state.animated, searchState: state.searchState, initialSize: initialSize.modify{$0}, arguments: arguments, onMainQueue: onMainQueue.swap(false), animateEverything: state.animateEverything, grouping: state.grouping, makeFirstFast: makeFirstFast)
+            let animated = state.animated && !(synchronousTransitions && CATransaction.disableActions())
+            return prepareInputDataTransition(left: previous.swap(entries), right: entries, animated: animated, searchState: state.searchState, initialSize: initialSize.modify{$0}, arguments: arguments, onMainQueue: synchronousTransitions || onMainQueue.swap(false), animateEverything: state.animateEverything, grouping: state.grouping, makeFirstFast: makeFirstFast)
         } |> deliverOnMainQueue |> afterDisposed {
             previous.swap([])
         }
@@ -1083,7 +1112,7 @@ public class InputDataController: GenericViewController<InputDataView> {
     }
     
     public override func returnKeyAction() -> KeyHandlerResult {
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             switch returnKeyInvocation(self.currentFirstResponderIdentifier, event) {
             case .default:
                 if event.type != .keyDown || InputDataUIHooks.shared.checkSendingAbility(event) {

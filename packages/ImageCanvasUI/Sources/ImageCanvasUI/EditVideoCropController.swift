@@ -36,7 +36,7 @@ final class EditVideoCropView: View {
         addSubview(reset)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -167,7 +167,7 @@ public final class EditVideoCropController: ModalViewController {
     }
 
     private func showAspectMenu(_ control: Control) {
-        guard let event = NSApp.currentEvent else {
+        guard let event = Control.currentInteractionEvent else {
             return
         }
         if dimensions != .none {

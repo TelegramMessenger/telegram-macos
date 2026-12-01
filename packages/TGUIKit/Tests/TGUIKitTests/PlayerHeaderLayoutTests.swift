@@ -14,7 +14,7 @@ private final class PlayerHeaderChatView: View {
         autoresizesSubviews = false
         addSubview(table)
     }
-    required init?(coder: NSCoder) { fatalError() }
+    required convenience init?(coder: NSCoder) { fatalError() }
     override func layout() {
         super.layout()
         ContainedViewLayoutTransition.immediate.updateFrame(view: table, frame: bounds)

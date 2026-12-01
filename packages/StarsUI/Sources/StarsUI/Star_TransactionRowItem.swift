@@ -34,6 +34,24 @@ import InlineStickerLayer
 
 
 
+extension StarsContext.State.Transaction {
+    var outgoingTonTitle: String? {
+        guard self.count.currency == .ton, self.count.amount < .zero, let title = self.title, !title.isEmpty else { return nil }
+        return title
+    }
+
+    var outgoingTonStatus: String? {
+        guard self.count.currency == .ton, self.count.amount < .zero else { return nil }
+        if self.flags.contains(.isFailed) {
+            return strings().monetizationTransactionFailed
+        }
+        if self.flags.contains(.isPending) {
+            return strings().monetizationTransactionPending
+        }
+        return nil
+    }
+}
+
 public final class Star_TransactionItem : GeneralRowItem {
     fileprivate let context:(any AccountContextProtocol)
     fileprivate let transaction: Star_Transaction
@@ -103,7 +121,7 @@ public final class Star_TransactionItem : GeneralRowItem {
         case .ads:
             name = strings().starListTransactionAds
         case .unknown:
-            name = strings().starListTransactionUnknown
+            name = transaction.native.outgoingTonTitle ?? strings().starListTransactionUnknown
         case .apiLimitExtension:
             name = strings().starsIntroTransactionTelegramBotApiTitle
         }
@@ -113,6 +131,9 @@ public final class Star_TransactionItem : GeneralRowItem {
         var date = stringForFullDate(timestamp: transaction.date)
         if transaction.native.flags.contains(.isRefund) {
             date += " — \(strings().starListRefund)"
+        }
+        if let status = transaction.native.outgoingTonStatus {
+            date += " — \(status)"
         }
         self.dateLayout = .init(.initialize(string: date, color: theme.colors.grayText, font: .normal(.text)))
         
@@ -181,11 +202,11 @@ public final class Star_TransactionItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return nameLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(nameLayout.attributedString)
     }
     
     public override var accessibilityValue: String? {
-        let amount = amountLayout.attributedString.string.replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespaces)
+        let amount = TGUIKitAccessibility.spokenText(amountLayout.attributedString).replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespaces)
         let currency: String
         switch transaction.currency {
         case .stars:
@@ -193,7 +214,7 @@ public final class Star_TransactionItem : GeneralRowItem {
         case .ton:
             currency = "TON"
         }
-        return ["\(amount) \(currency)", descLayout?.attributedString.string, dateLayout.attributedString.string].compactMap { $0 }.joined(separator: ", ")
+        return ["\(amount) \(currency)", descLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), TGUIKitAccessibility.spokenText(dateLayout.attributedString)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
     
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -275,7 +296,7 @@ private final class TransactionView : GeneralContainableRowView {
         updateHighlightColors()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

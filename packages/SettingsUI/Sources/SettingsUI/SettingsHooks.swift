@@ -132,13 +132,16 @@ public protocol SettingsChatController: ViewController {
 
 @available(macOS 10.15, *)
 public struct SettingsWalletHooks {
+    public let withWalletAvailability: (any AccountContextProtocol, @escaping (Bool) -> Void) -> Void
     public let hasWallet: (any AccountContextProtocol) -> Bool
     public let showWallet: (any AccountContextProtocol, Window, (() -> NSView?)?) -> Void
     public let balance: (any AccountContextProtocol) -> Signal<Int64?, NoError>
 
-    public init(hasWallet: @escaping (any AccountContextProtocol) -> Bool,
+    public init(withWalletAvailability: @escaping (any AccountContextProtocol, @escaping (Bool) -> Void) -> Void,
+                hasWallet: @escaping (any AccountContextProtocol) -> Bool,
                 showWallet: @escaping (any AccountContextProtocol, Window, (() -> NSView?)?) -> Void,
                 balance: @escaping (any AccountContextProtocol) -> Signal<Int64?, NoError>) {
+        self.withWalletAvailability = withWalletAvailability
         self.hasWallet = hasWallet
         self.showWallet = showWallet
         self.balance = balance
@@ -450,4 +453,15 @@ private final class SelectColorPlaceholderEmojisController: ViewController, Sele
 
 private final class SelectColorPlaceholderEntertainmentInteractions: SelectColorEntertainmentInteractions {
     var selectColorSendAnimatedEmoji: (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void = { _, _, _, _, _ in }
+}
+
+public struct SettingsDictatorHooks {
+    public var status: (any AccountContextProtocol) -> Signal<String?, NoError> = { _ in .single(nil) }
+    public var open: (any AccountContextProtocol) -> Void = { _ in }
+    public var icon: () -> CGImage? = { nil }
+
+    public init() {
+    }
+
+    public static var shared = SettingsDictatorHooks()
 }

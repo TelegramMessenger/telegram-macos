@@ -262,7 +262,7 @@ public final class ExportOverviewWriter {
                 dialogs[i].addEventListener('click', function (e) {
                     e.preventDefault();
                     var src = this.getAttribute('data-src');
-                    if (src) { frame.src = src; }
+                    if (src) { if (window.TGXFrame) { window.TGXFrame(frame, src); } else { frame.src = src; } }
                     for (var j = 0; j < dialogs.length; j++) { dialogs[j].classList.remove('active'); }
                     this.classList.add('active');
                 });

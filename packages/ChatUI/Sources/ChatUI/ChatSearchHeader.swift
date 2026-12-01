@@ -15,6 +15,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
+import TelegramMediaUtils
 
 private final class CSearchContextState : Equatable {
     let inputQueryResult: ChatPresentationInputQueryResult?
@@ -117,19 +118,13 @@ private final class ChatSearchTagsView: View {
             
             final class TagView: Control {
                 fileprivate private(set) var item: Item?
-                fileprivate let imageView: AnimationLayerContainer = AnimationLayerContainer(frame: NSMakeRect(0, 0, 16, 16))
-                private let backgroundView: NinePathImage = NinePathImage()
-                private var textView: TextView?
-                private var countView: TextView? = nil
+                private let badge = SearchEmojiTagBadge(frame: .zero)
+
                 required init(frame frameRect: NSRect) {
                     super.init(frame: frameRect)
                     
                     self.backgroundColor = .clear
-                    self.backgroundView.capInsets = NSEdgeInsets(top: 3, left: 5, bottom: 3, right: 15)
-
-                    
-                    addSubview(backgroundView)
-                    addSubview(imageView)
+                    addSubview(badge)
 
                     scaleOnClick = true
                     
@@ -165,85 +160,24 @@ private final class ChatSearchTagsView: View {
                     
                     self.change(opacity: item.enabled ? 1.0 : 0.8, animated: animated)
                                         
-                    let image = TelegramThemeHooks.shared.image(.iconSavedMessagesPremiumTag)
+                    let layer: InlineStickerItemLayer = .init(account: item.arguments.context.account, file: item.tag.file, size: SearchEmojiTagBadge.emojiSize, playPolicy: .framesCount(1))
+                    badge.updateEmoji(layer, isLite: TelegramUtilsHooks.shared.isLite(.emoji), animated: animated)
                     let baseColor = selected ? theme.colors.accent : theme.colors.listBackground
-                    let tintColor = baseColor.withAlphaComponent(selected ? 0.6 : 0.25)
-                    let background = NSImage(cgImage: generateTintedImage(image: image._cgImage, color: tintColor)!, size: image.size)
+                    let fillColor = baseColor.withAlphaComponent(selected ? 0.6 : 0.25)
+                    badge.update(title: item.textViewLayout, count: item.countViewLayout, fillColor: fillColor)
+                }
 
-                    self.backgroundView.image = background
-                    
-                    let layer: InlineStickerItemLayer = .init(account: item.arguments.context.account, file: item.tag.file, size: NSMakeSize(16, 16), playPolicy: .framesCount(1))
-                    imageView.updateLayer(layer, isLite: TelegramUtilsHooks.shared.isLite(.emoji), animated: animated)
-                    
-                    if let layout = item.countViewLayout {
-                        let current: TextView
-                        if let view = self.countView {
-                            current = view
-                        } else {
-                            current = TextView()
-                            current.userInteractionEnabled = false
-                            current.isSelectable = false
-                            addSubview(current)
-                            self.countView = current
-                        }
-                        current.update(layout)
-                    } else if let view = self.countView {
-                        performSubviewRemoval(view, animated: animated)
-                        self.countView = nil
-                    }
-                    
-                    if let title = item.textViewLayout {
-                        let current: TextView
-                        if let view = self.textView {
-                            current = view
-                        } else {
-                            current = TextView()
-                            self.textView = current
-                            current.userInteractionEnabled = false
-                            current.isSelectable = false
-                            addSubview(current)
-                        }
-                        current.update(title)
-                    } else if let view = self.textView {
-                        performSubviewRemoval(view, animated: animated)
-                        self.textView = nil
-                    }
-                }
-                
-                deinit {
-                }
-                
-    
-                
                 func getView() -> NSView {
-                    return self.imageView
+                    return badge.imageView
                 }
-                
-                
-                required init?(coder: NSCoder) {
+
+                required convenience init?(coder: NSCoder) {
                     fatalError("init(coder:) has not been implemented")
                 }
-                
-                func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
-                    transition.updateFrame(view: backgroundView, frame: size.bounds)
-                    transition.updateFrame(view: imageView, frame: imageView.centerFrameY(x: 5))
-                    
-                    
-                    var offset: CGFloat = 5
-                    if let textView = textView {
-                        transition.updateFrame(view: textView, frame: textView.centerFrameY(x: imageView.frame.maxX + offset))
-                        offset += textView.frame.width + 5
-                    }
-                    
-                    if let countView = countView {
-                        transition.updateFrame(view: countView, frame: countView.centerFrameY(x: imageView.frame.maxX + offset))
-                    }
-                    
-                   // transition.updateFrame(view: self.imageView, frame: CGRect(origin: NSMakePoint(presentation.insetOuter, (size.height - reactionSize.height) / 2), size: reactionSize))
-                }
+
                 override func layout() {
                     super.layout()
-                    updateLayout(size: frame.size, transition: .immediate)
+                    badge.frame = bounds
                 }
             }
 
@@ -254,7 +188,7 @@ private final class ChatSearchTagsView: View {
                 addSubview(tagView)
             }
             
-            required init?(coder: NSCoder) {
+            required convenience init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
             }
             
@@ -263,7 +197,7 @@ private final class ChatSearchTagsView: View {
                 guard let item = item as? Item else {
                     return
                 }
-                tagView.setFrameSize(NSMakeSize(item.height - 10, 26))
+                tagView.setFrameSize(NSMakeSize(item.height - 10, SearchEmojiTagBadge.height))
                 tagView.update(with: item, selected: item.selected, animated: animated)
             }
             
@@ -282,7 +216,16 @@ private final class ChatSearchTagsView: View {
         }
 
         override var accessibilityLabel: String? {
-            return tag.tag.title ?? tag.emoji
+            if let title = tag.tag.title, !title.isEmpty {
+                return title
+            }
+            if !tag.emoji.isEmpty {
+                return tag.emoji
+            }
+            if let alt = tag.file.customEmojiText, !alt.isEmpty {
+                return alt
+            }
+            return strings().voiceOverMessageSelectionButtonTag
         }
 
         override var accessibilityValue: String? {
@@ -327,19 +270,9 @@ private final class ChatSearchTagsView: View {
             return 40
         }
         override var height: CGFloat {
-            var width: CGFloat = 40
-            
-            if let textViewLayout = textViewLayout {
-                width += textViewLayout.layoutSize.width + 5
-            }
-            
-            if let countViewLayout = countViewLayout {
-                width += countViewLayout.layoutSize.width + 10
-            }
-            
-            return width
+            return SearchEmojiTagBadge.width(title: textViewLayout, count: countViewLayout) + 10
         }
-        
+
         fileprivate let tag: EmojiTag
         fileprivate let arguments: Arguments
         fileprivate let selected: Bool
@@ -362,9 +295,7 @@ private final class ChatSearchTagsView: View {
             }
             
             if tag.tag.count > 0 {
-                let layout = TextViewLayout(.initialize(string: "\(tag.tag.count)", color: selected ? theme.colors.underSelectedColor : theme.colors.grayText, font: .normal(.text)))
-                layout.measure(width: .greatestFiniteMagnitude)
-                self.countViewLayout = layout
+                self.countViewLayout = SearchEmojiTagBadge.countLayout(tag.tag.count, selected: selected, theme: theme)
             } else {
                 self.countViewLayout = nil
             }
@@ -403,7 +334,7 @@ private final class ChatSearchTagsView: View {
                 
             }
             
-            required init?(coder: NSCoder) {
+            required convenience init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
             }
             
@@ -444,7 +375,7 @@ private final class ChatSearchTagsView: View {
         }
 
         override var accessibilityLabel: String? {
-            return textViewLayout.attributedString.string
+            return TGUIKitAccessibility.spokenText(textViewLayout.attributedString)
         }
 
         override var accessibilityRole: NSAccessibility.Role? {
@@ -548,7 +479,7 @@ private final class ChatSearchTagsView: View {
             
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -604,7 +535,7 @@ private final class ChatSearchTagsView: View {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -728,6 +659,7 @@ class ChatSearchHeader : View, Notifable, ChatHeaderProtocol {
     private let parentInteractions: ChatInteraction
     private let loadingDisposable = MetaDisposable()
     private let tokenDisposable = MetaDisposable()
+    private var isRemoved = false
    
     required init(_ chatInteraction: ChatInteraction, state: ChatHeaderState, frame: NSRect) {
         let origin = chatInteraction.captureAnalyticsContext()
@@ -807,12 +739,24 @@ class ChatSearchHeader : View, Notifable, ChatHeaderProtocol {
     }
     
     func remove(animated: Bool) {
+        guard !isRemoved else { return }
+        isRemoved = true
+        searchView.searchInteractions = nil
+        tokenDisposable.set(nil)
+        self.disposable.set(nil)
+        self.contextQueryState?.1.dispose()
+        self.contextQueryState = nil
+        if let host = superview, let container = host.superview {
+            inputContextHelper.context(with: nil, for: container, relativeView: host, animated: animated)
+        }
+        self.parentInteractions.loadingMessage.set(.single(false))
         self.inputInteraction.update {$0.updatedTokenState(.none).updatedSelectedIndex(-1).updatedMessages(([], nil)).updatedSearchState(SearchState(state: .None, request: ""))}
         self.parentInteractions.updateSearchRequest(SearchMessagesResultState("", []))
     }
     
     
     func applySearchResponder(_ animated: Bool = false) {
+        guard !isRemoved else { return }
        // _ = window?.makeFirstResponder(searchView.input)
         searchView.layout()
         if searchView.state == .Focus && window?.firstResponder != searchView.input {
@@ -844,6 +788,7 @@ class ChatSearchHeader : View, Notifable, ChatHeaderProtocol {
     }
     
     func notify(with value: Any, oldValue: Any, animated: Bool) {
+        guard !isRemoved else { return }
         let context = chatInteraction.interactionContext
         if let value = value as? CSearchContextState, let oldValue = oldValue as? CSearchContextState, let superview = superview, let view = superview.superview {
             
@@ -1369,6 +1314,16 @@ class ChatSearchHeader : View, Notifable, ChatHeaderProtocol {
         super.setFrameSize(newSize)
     }
 
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let row: [NSView] = [searchView, prev, countContainer, next, from, calendar, cancel].filter { $0.superview === searchContainer }
+        let containerRest = searchContainer.subviews.filter { view in !row.contains(where: { $0 === view }) }
+        let rest = subviews.filter { $0 !== searchContainer }
+        return NSAccessibility.unignoredChildren(from: row + containerRest + rest)
+    }
+
     func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         let gap: CGFloat = 8
         transition.updateFrame(view: searchContainer, frame: NSMakeRect(0, 0, size.width, 40))
@@ -1431,7 +1386,9 @@ class ChatSearchHeader : View, Notifable, ChatHeaderProtocol {
         self.inputInteraction.update(animated: false, { state in
             return state.updatedInputQueryResult( { _ in return nil } )
         })
-        self.parentInteractions.updateSearchRequest(SearchMessagesResultState("", []))
+        if !isRemoved {
+            self.parentInteractions.updateSearchRequest(SearchMessagesResultState("", []))
+        }
         self.disposable.dispose()
         self.inputInteraction.remove(observer: self)
         self.loadingDisposable.dispose()
@@ -1444,7 +1401,7 @@ class ChatSearchHeader : View, Notifable, ChatHeaderProtocol {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

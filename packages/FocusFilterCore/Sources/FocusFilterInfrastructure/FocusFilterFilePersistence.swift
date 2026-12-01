@@ -9,6 +9,7 @@ public protocol FocusFilterPersistence {
 }
 
 public final class FocusFilterFilePersistence: FocusFilterPersistence {
+    private static let catalogFileName = "catalog.json"
     private let directory: URL
     private let fileManager: FileManager
 
@@ -23,6 +24,10 @@ public final class FocusFilterFilePersistence: FocusFilterPersistence {
 
     private var configurationMarker: URL {
         directory.appendingPathComponent("configuration.saved")
+    }
+
+    public var catalogURL: URL {
+        directory.appendingPathComponent(Self.catalogFileName)
     }
 
     public func loadConfiguration() throws -> FocusFilterConfiguration {
@@ -49,7 +54,7 @@ public final class FocusFilterFilePersistence: FocusFilterPersistence {
     }
 
     public func loadCatalog() throws -> FocusFilterCatalog {
-        try read("catalog.json")
+        try read(Self.catalogFileName)
     }
 
     public func saveConfiguration(_ configuration: FocusFilterConfiguration) throws {
@@ -57,7 +62,7 @@ public final class FocusFilterFilePersistence: FocusFilterPersistence {
     }
 
     public func saveCatalog(_ catalog: FocusFilterCatalog) throws {
-        try write(catalog, name: "catalog.json")
+        try write(catalog, name: Self.catalogFileName)
     }
 
     private func read<Value: Decodable>(_ name: String) throws -> Value {

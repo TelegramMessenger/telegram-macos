@@ -97,7 +97,8 @@ enum ViewSnapshot {
                     overlay.contentsGravity = layer.contentsGravity
                     overlay.contentsRect = layer.contentsRect
                     overlay.contents = image
-                    layer.insertSublayer(overlay, at: 0)
+                    let index = layer.sublayers?.lastIndex(where: { $0.zPosition < 0 }).map { UInt32($0 + 1) } ?? 0
+                    layer.insertSublayer(overlay, at: index)
                     temporary.append(overlay)
                 }
             }

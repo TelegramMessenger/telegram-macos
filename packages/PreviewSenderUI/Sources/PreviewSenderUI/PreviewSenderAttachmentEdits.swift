@@ -61,6 +61,12 @@ final class PreviewSenderAttachmentEdit {
         return true
     }
 
+    func retryEditing() -> Bool {
+        guard stage == .rendering, isCurrent() else { return false }
+        stage = .editing
+        return true
+    }
+
     func apply() -> Bool {
         guard (stage == .editing || stage == .rendering), isCurrent() else { return false }
         stage = .resolved

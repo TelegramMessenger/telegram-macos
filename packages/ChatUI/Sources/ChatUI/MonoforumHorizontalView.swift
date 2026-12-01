@@ -25,7 +25,7 @@ public class MonoforumHorizontalView : View {
         updateLocalizationAndTheme(theme: theme)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -96,7 +96,7 @@ public class MonoforumHorizontalView : View {
                 let unreadCount = Int(unreadCount)
                 
                 let textColor: NSColor
-                textColor = .white
+                textColor = item.isMuted && !theme.colors.parent.isMonochrome ? .white : theme.colors.underSelectedColor
 
                 
                 let attributedString = NSAttributedString.initialize(string: "\(unreadCount.prettyNumber)", color: textColor, font: .medium(.short))
@@ -135,13 +135,9 @@ public class MonoforumHorizontalView : View {
                 })!
 
                 icon = badge
-            } else if tab.item?.chatListIndex.pinningIndex != nil || tab.item?.threadData?.isClosed == true {
+            } else if tab.item?.chatListIndex.pinningIndex != nil {
                 let pinned = TelegramThemeHooks.shared.image(.iconMonoforumPin).precomposed(theme.colors.background, flipVertical: true)
-                
-                var icons: [CGImage] = []
-                if tab.item?.chatListIndex.pinningIndex != nil {
-                    icons.append(pinned)
-                }
+                let icons = [pinned]
                 let spacing: CGFloat = 1
                 let paddingHorizontal: CGFloat = 4
                 let paddingVertical: CGFloat = 2
@@ -224,9 +220,9 @@ public class MonoforumHorizontalView : View {
                 default:
                     break
                 }
-                
-                
 
+                // The leading attachment supplies the line metrics. Use the same font as the All tab.
+                attr.addAttribute(.font, value: segmentTheme.textFont, range: attr.range)
                 let layout = TextViewLayout(attr)
                 layout.measure(width: .greatestFiniteMagnitude)
 

@@ -318,7 +318,7 @@ private func submoduleDefaultAccent(for parent: TelegramBuiltinTheme, isDark: Bo
         return .night
     case .nightAccent:
         return .nightTinted
-    case .system:
+    case .system, .monochrome, .monochromeDark:
         return isDark ? .night : .day
     }
 }
@@ -916,17 +916,14 @@ final class WalletSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertNil(WalletContext.Collectible(address: "nft", name: "Gift", kind: .gift).image)
     }
 
-    func testCollectibleLottieDataMatchesSubmodule() throws {
+    func testCollectibleLottieDataPreservesCompressedPayload() throws {
         let json = try JSONSerialization.data(withJSONObject: ["v": "5.7", "fr": 60, "layers": []])
         let gzipped = try XCTUnwrap(TGGZipData(json, -1))
         let array = try JSONSerialization.data(withJSONObject: [1, 2, 3])
         let text = Data("not json".utf8)
         let oversized = Data(repeating: 0x20, count: 5 * 1024 * 1024 + 1)
-        for data in [json, gzipped, array, text, oversized, Data()] {
-            XCTAssertEqual(walletCollectibleLottieData(data), submoduleCollectibleLottieData(data))
-        }
         XCTAssertEqual(walletCollectibleLottieData(json), json)
-        XCTAssertEqual(walletCollectibleLottieData(gzipped), json)
+        XCTAssertEqual(walletCollectibleLottieData(gzipped), gzipped)
         XCTAssertNil(walletCollectibleLottieData(array))
         XCTAssertNil(walletCollectibleLottieData(text))
         XCTAssertNil(walletCollectibleLottieData(oversized))

@@ -5,7 +5,7 @@ import TelegramContext
 @_exported import UniqueGiftRenderer
 
 public enum UniqueGiftBackgroundStyle: Equatable {
-    case item(giftCenterY: CGFloat, cornerRadius: CGFloat)
+    case item(giftCenterY: CGFloat, cornerRadius: CGFloat, patternOnly: Bool = false)
     case message(patternCenterY: CGFloat, cornerRadius: CGFloat)
     case header(patternCenterY: CGFloat)
     case animatedHeader(patternCenterY: CGFloat)
@@ -13,8 +13,8 @@ public enum UniqueGiftBackgroundStyle: Equatable {
 
     public func geometry(size: CGSize) -> UniqueGiftBackgroundGeometry {
         switch self {
-        case let .item(giftCenterY, cornerRadius):
-            return .item(size: size, giftCenterY: giftCenterY, cornerRadius: cornerRadius)
+        case let .item(giftCenterY, cornerRadius, patternOnly):
+            return .item(size: size, giftCenterY: giftCenterY, cornerRadius: cornerRadius, patternOnly: patternOnly)
         case let .message(patternCenterY, cornerRadius):
             return .message(size: size, patternCenterY: patternCenterY, cornerRadius: cornerRadius)
         case let .header(patternCenterY), let .animatedHeader(patternCenterY):
@@ -35,7 +35,7 @@ public enum UniqueGiftBackgroundStyle: Equatable {
 
     var cornerRadius: CGFloat {
         switch self {
-        case let .item(_, cornerRadius), let .message(_, cornerRadius):
+        case let .item(_, cornerRadius, _), let .message(_, cornerRadius):
             return cornerRadius
         case .header, .animatedHeader, .profile:
             return 0.0
@@ -127,7 +127,7 @@ public final class UniqueGiftBackgroundLayer: CALayer {
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -274,7 +274,11 @@ public final class UniqueGiftBackgroundLayer: CALayer {
         self.image = nil
         self.displayedKey = nil
         self.contents = nil
-        self.backgroundColor = UniqueGiftBackgroundRenderer.color(colors.edge)
+        if case .item(_, _, true) = self.backgroundStyle {
+            self.backgroundColor = nil
+        } else {
+            self.backgroundColor = UniqueGiftBackgroundRenderer.color(colors.edge)
+        }
         self.cornerRadius = self.backgroundStyle.cornerRadius
     }
 
@@ -416,7 +420,7 @@ public final class UniqueGiftBackgroundView: NSView {
         self.layerContentsRedrawPolicy = .never
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

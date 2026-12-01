@@ -185,7 +185,7 @@ private func messageBubbleImageModern(incoming: Bool, fillColor: NSColor, fillAr
     let size = CGSize(width: messageBubbleDiameter + messageBubbleTailWidth, height: messageBubbleDiameter)
     let borderWidth = 1.0 / scale + 0.25
 
-    let image = generateImage(size, contextGenerator: { size, context in
+    let image = generateDisplayImage(size, contextGenerator: { size, context in
         let bounds = CGRect(origin: CGPoint(), size: size)
         context.clear(bounds)
 

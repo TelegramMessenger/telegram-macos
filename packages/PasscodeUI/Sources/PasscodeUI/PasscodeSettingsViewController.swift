@@ -281,7 +281,7 @@ open class PasscodeSettingsViewController<Context: AccountContextProtocol>: Tabl
                 self?.updateAwayTimeout(60 * 60 * 5)
             }))
             
-            if let event = NSApp.currentEvent {
+            if let event = Control.currentInteractionEvent {
                 let menu = ContextMenu()
                 for item in items {
                     menu.addItem(item)

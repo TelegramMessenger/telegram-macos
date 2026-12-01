@@ -11,6 +11,7 @@ import TelegramCore
 import WalletContext
 import Localization
 import AppAnalytics
+import HiddenChats
 
 private let walletCollapsedPeersLimit = 5
 private let walletExpandedPeersLimit = 30
@@ -378,7 +379,8 @@ func makeWalletRecipientController(context: any AccountContextProtocol, environm
         }
         searchDisposable.set((context.engine.contacts.searchLocalPeers(query: query.lowercased())
         |> map { results -> [EnginePeer] in
-            return results.compactMap { $0.chatMainPeer }.filter { walletRecipientIsEligiblePeer($0, accountPeerId: context.peerId) }
+            let visibility = HiddenChatsContext.context(for: context.account).current
+            return results.compactMap { $0.chatMainPeer }.filter { walletRecipientIsEligiblePeer($0, accountPeerId: context.peerId) && visibility.isVisible($0.id) }
         }
         |> mapToSignal(walletUsers)
         |> deliverOnMainQueue).start(next: { peers, addresses in
@@ -398,7 +400,8 @@ func makeWalletRecipientController(context: any AccountContextProtocol, environm
             return context.engine.contacts.searchRemotePeers(query: query)
         }
         |> map { local, global -> [EnginePeer] in
-            return (local + global).map(\.peer).filter { walletRecipientIsEligiblePeer($0, accountPeerId: context.peerId) }
+            let visibility = HiddenChatsContext.context(for: context.account).current
+            return (local + global).map(\.peer).filter { walletRecipientIsEligiblePeer($0, accountPeerId: context.peerId) && visibility.isVisible($0.id) }
         }
         |> mapToSignal(walletUsers)
         |> deliverOnMainQueue).start(next: { peers, addresses in
@@ -586,9 +589,10 @@ func makeWalletRecipientController(context: any AccountContextProtocol, environm
     actionsDisposable.add((context.engine.messages.chatList(group: .root, count: 100)
     |> take(1)
     |> map { chatList -> [EnginePeer] in
+        let visibility = HiddenChatsContext.context(for: context.account).current
         var seen = Set<PeerId>()
         var peers: [EnginePeer] = []
-        for item in chatList.items.reversed() {
+        for item in chatList.items.reversed() where visibility.isVisible(item.renderedPeer.peerId) {
             guard case let .user(user) = item.renderedPeer.chatMainPeer else {
                 continue
             }
@@ -628,7 +632,7 @@ func makeWalletRecipientController(context: any AccountContextProtocol, environm
         return InputDataSignalValue(entries: entries(state, arguments: arguments))
     }
 
-    if case let .collectible(collectible) = mode, collectible.kind == .gift, let slug = collectible.giftSlug {
+    if case let .collectible(collectible) = mode, collectible.kind == .gift, let slug = collectible.giftSlug, !environment.restrictsCollectibleTrading {
         arguments.moveToGifts = {
             walletMoveCollectibleToGifts(context: context, environment: environment, walletContext: walletContext, collectible: collectible, slug: slug, name: collectible.name, window: context.window)
         }

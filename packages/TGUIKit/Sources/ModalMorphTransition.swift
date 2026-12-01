@@ -143,6 +143,7 @@ public final class ModalMorphTransition {
     private let controlCornerRadius: CGFloat
     private let controlCorners: CACornerMask
     private let hasControl: Bool
+    private let liveControl: (layer: CALayer, host: NSView)?
     private let borderWidth: CGFloat
     private let backgroundColor: CGColor?
     private let contentAnchor: CGPoint
@@ -157,7 +158,12 @@ public final class ModalMorphTransition {
         return self.opening && !self.finished
     }
 
-    private init(host: NSView, bubbleView: NSView, shadowView: NSView, maskLayer: CAShapeLayer, controlLayer: CALayer, realView: NSView?, opening: Bool, control: NSRect, cornerRadius: CGFloat, controlCornerRadius: CGFloat, controlCorners: CACornerMask, hasControl: Bool, borderWidth: CGFloat, backgroundColor: CGColor?, contentAnchor: CGPoint, completion: @escaping () -> Void) {
+    var presentedOpeningFrame: NSRect? {
+        guard isOpening else { return nil }
+        return bubbleView.layer?.presentation()?.frame ?? control
+    }
+
+    private init(host: NSView, bubbleView: NSView, shadowView: NSView, maskLayer: CAShapeLayer, controlLayer: CALayer, realView: NSView?, opening: Bool, control: NSRect, cornerRadius: CGFloat, controlCornerRadius: CGFloat, controlCorners: CACornerMask, hasControl: Bool, liveControl: (layer: CALayer, host: NSView)?, borderWidth: CGFloat, backgroundColor: CGColor?, contentAnchor: CGPoint, completion: @escaping () -> Void) {
         self.host = host
         self.bubbleView = bubbleView
         self.extraView = shadowView
@@ -170,6 +176,7 @@ public final class ModalMorphTransition {
         self.controlCornerRadius = controlCornerRadius
         self.controlCorners = controlCorners
         self.hasControl = hasControl
+        self.liveControl = liveControl
         self.borderWidth = borderWidth
         self.backgroundColor = backgroundColor
         self.contentAnchor = contentAnchor
@@ -182,11 +189,11 @@ public final class ModalMorphTransition {
     }
 
     @discardableResult
-    public static func close(host: NSView, realView: NSView?, liveContent: NSView?, restoreLiveContent: ((NSView) -> Void)? = nil, controlImage: CGImage?, modalImage: CGImage?, backgroundColor: CGColor?, borderWidth: CGFloat = 0, borderColor: CGColor? = nil, cornerRadius: CGFloat, controlCornerRadius: CGFloat, controlCorners: CACornerMask = morphAllCorners, to controlRect: NSRect, from modalRect: NSRect, completion: @escaping () -> Void) -> ModalMorphTransition? {
-        return run(host: host, realView: realView, liveContent: liveContent, restoreLiveContent: restoreLiveContent, controlImage: controlImage, modalImage: modalImage, backgroundColor: backgroundColor, borderWidth: borderWidth, borderColor: borderColor, cornerRadius: cornerRadius, controlCornerRadius: controlCornerRadius, controlCorners: controlCorners, control: controlRect, modal: modalRect, opening: false, completion: completion)
+    public static func close(host: NSView, realView: NSView?, liveContent: NSView?, restoreLiveContent: ((NSView) -> Void)? = nil, controlImage: CGImage?, modalImage: CGImage?, backgroundColor: CGColor?, borderWidth: CGFloat = 0, borderColor: CGColor? = nil, cornerRadius: CGFloat, controlCornerRadius: CGFloat, controlCorners: CACornerMask = morphAllCorners, to controlRect: NSRect, from modalRect: NSRect, liveControl: (layer: CALayer, host: NSView)? = nil, startingFrame: NSRect? = nil, completion: @escaping () -> Void) -> ModalMorphTransition? {
+        return run(host: host, realView: realView, liveContent: liveContent, restoreLiveContent: restoreLiveContent, controlImage: controlImage, modalImage: modalImage, backgroundColor: backgroundColor, borderWidth: borderWidth, borderColor: borderColor, cornerRadius: cornerRadius, controlCornerRadius: controlCornerRadius, controlCorners: controlCorners, control: controlRect, modal: modalRect, opening: false, liveControl: liveControl, startingFrame: startingFrame, completion: completion)
     }
 
-    private static func run(host: NSView, realView: NSView?, liveContent: NSView?, restoreLiveContent: ((NSView) -> Void)?, controlImage: CGImage?, modalImage: CGImage?, backgroundColor: CGColor?, borderWidth: CGFloat, borderColor: CGColor?, cornerRadius: CGFloat, controlCornerRadius: CGFloat, controlCorners: CACornerMask, control: NSRect, modal: NSRect, opening: Bool, completion: @escaping () -> Void) -> ModalMorphTransition? {
+    private static func run(host: NSView, realView: NSView?, liveContent: NSView?, restoreLiveContent: ((NSView) -> Void)?, controlImage: CGImage?, modalImage: CGImage?, backgroundColor: CGColor?, borderWidth: CGFloat, borderColor: CGColor?, cornerRadius: CGFloat, controlCornerRadius: CGFloat, controlCorners: CACornerMask, control: NSRect, modal: NSRect, opening: Bool, liveControl: (layer: CALayer, host: NSView)? = nil, startingFrame: NSRect? = nil, completion: @escaping () -> Void) -> ModalMorphTransition? {
         let liveView: NSView? = (liveContent?.frame.width ?? 0) >= 1 && (liveContent?.frame.height ?? 0) >= 1 ? liveContent : nil
         let modalImg = liveView != nil ? nil : (modalImage ?? realView.flatMap { snapshotImage($0) })
         guard !reduceMotion(), liveView != nil || modalImg != nil, control.width >= 1, control.height >= 1, modal.width >= 1, modal.height >= 1 else {
@@ -245,8 +252,21 @@ public final class ModalMorphTransition {
             contentAnchor = NSMakePoint(0, 0)
         }
 
-        let transition = ModalMorphTransition(host: host, bubbleView: bubbleView, shadowView: shadowView, maskLayer: maskLayer, controlLayer: controlLayer, realView: realView, opening: opening, control: control, cornerRadius: cornerRadius, controlCornerRadius: controlCornerRadius, controlCorners: controlCorners, hasControl: controlImage != nil, borderWidth: borderWidth, backgroundColor: backgroundColor, contentAnchor: contentAnchor, completion: completion)
-        transition.autoFinishOnComplete = opening
+        let transition = ModalMorphTransition(host: host, bubbleView: bubbleView, shadowView: shadowView, maskLayer: maskLayer, controlLayer: controlLayer, realView: realView, opening: opening, control: control, cornerRadius: cornerRadius, controlCornerRadius: controlCornerRadius, controlCorners: controlCorners, hasControl: controlImage != nil, liveControl: liveControl, borderWidth: borderWidth, backgroundColor: backgroundColor, contentAnchor: contentAnchor, completion: completion)
+        transition.autoFinishOnComplete = opening || liveControl != nil
+
+        let attachBubble = {
+            host.addSubview(shadowView)
+            host.addSubview(bubbleView)
+            bubble.addSublayer(controlLayer)
+        }
+        let revealBubble: () -> Void
+        if liveControl != nil {
+            attachBubble()
+            revealBubble = {}
+        } else {
+            revealBubble = prepareLayerAnimation([shadowView, bubbleView], attach: attachBubble)
+        }
 
         if let liveView = liveView {
             transition.liveContent = liveView
@@ -256,21 +276,10 @@ public final class ModalMorphTransition {
             transition.liveContentAutoresizing = liveView.autoresizingMask
             liveView.autoresizingMask = []
             liveView.frame = CGRect(origin: .zero, size: contentSize)
+            bubbleView.addSubview(liveView)
         }
 
-        if opening {
-            realView?.isHidden = true
-        }
-        let revealBubble = prepareLayerAnimation([shadowView, bubbleView]) {
-            host.addSubview(shadowView)
-            host.addSubview(bubbleView)
-            if let liveView {
-                bubbleView.addSubview(liveView)
-            }
-            bubble.addSublayer(controlLayer)
-        }
-
-        let start = opening ? control : modal
+        let start = opening ? control : (startingFrame ?? modal)
         let end = opening ? modal : control
         let positionSpring = opening ? Spring.openPosition : Spring.closePosition
         let widthSpring = opening ? Spring.openWidth : Spring.closeWidth
@@ -331,6 +340,13 @@ public final class ModalMorphTransition {
         let controlCorners = self.controlCorners
         let perCorner = controlCorners != morphAllCorners
         let hasControl = self.hasControl
+        let liveControl = self.liveControl
+        let dimLayer = liveControl != nil ? self.host.layer : nil
+        let dimColor = dimLayer?.presentation()?.backgroundColor ?? dimLayer?.backgroundColor
+        let liveControlFrame = liveControl.map { $0.host.convert(control, from: self.host) } ?? .zero
+        let viewport = liveControl?.host.visibleRect ?? .zero
+        let visibleLanding = viewport.intersection(liveControlFrame)
+        let landingArea = visibleLanding.width * visibleLanding.height
         let borderWidth = self.borderWidth
         let backgroundColor = self.backgroundColor
         let bubbleAnchor = bubble.anchorPoint
@@ -351,6 +367,8 @@ public final class ModalMorphTransition {
         var controlPositions: [Any] = []
         var controlBounds: [Any] = []
         var controlOpacities: [Any] = []
+        var liveControlOffsets: [NSValue] = []
+        var dimColors: [CGColor] = []
         var contentPositions: [Any] = []
         var contentTransforms: [Any] = []
         var contentOpacities: [Any] = []
@@ -365,7 +383,21 @@ public final class ModalMorphTransition {
             let sizeFraction = segment.sizeFraction(width: width, height: height)
             let radius = min(min(width, height) / 2, controlCornerRadius + (cornerRadius - controlCornerRadius) * sizeFraction)
             let controlAlpha = hasControl ? 1 - ModalMorphTransition.smoothstep(0.05, 0.4, sizeFraction) : 0
-            let paperAlpha = hasControl ? ModalMorphTransition.smoothstep(0.05, 0.2, sizeFraction) : 1
+            let paperAlpha: CGFloat
+            if let liveControl {
+                let center = liveControl.host.convert(NSMakePoint(rect.midX, rect.midY), from: self.host)
+                let offset = NSMakePoint(center.x - liveControlFrame.midX, center.y - liveControlFrame.midY)
+                liveControlOffsets.append(NSValue(point: offset))
+                let visible = viewport.intersection(liveControlFrame.offsetBy(dx: offset.x, dy: offset.y))
+                let exposure = landingArea > 0 ? Self.smoothstep(0.7, 1, visible.width * visible.height / landingArea) : 1
+                paperAlpha = 1 - (1 - Self.smoothstep(0.015, 0.23, sizeFraction)) * exposure
+                if let dimColor {
+                    let alpha = dimColor.alpha * Self.smoothstep(0.1, 1, sizeFraction)
+                    dimColors.append(dimColor.copy(alpha: alpha) ?? dimColor)
+                }
+            } else {
+                paperAlpha = hasControl ? Self.smoothstep(0.05, 0.2, sizeFraction) : 1
+            }
             let controlWidth = min(control.width, width)
             let controlHeight = min(control.height, height)
             let boundsRect = NSMakeRect(0, 0, width, height)
@@ -394,7 +426,12 @@ public final class ModalMorphTransition {
             controlPositions.append(NSValue(point: NSMakePoint(width / 2, height / 2)))
             controlBounds.append(NSValue(rect: NSMakeRect(0, 0, controlWidth, controlHeight)))
             controlOpacities.append(NSNumber(value: Double(controlAlpha)))
-            let contentAlpha = hasControl ? ModalMorphTransition.smoothstep(0.05, 0.4, sizeFraction) : 1
+            let contentAlpha: CGFloat
+            if liveControl != nil {
+                contentAlpha = Self.smoothstep(0.08, 0.5, sizeFraction)
+            } else {
+                contentAlpha = hasControl ? Self.smoothstep(0.05, 0.4, sizeFraction) : 1
+            }
             contentOpacities.append(NSNumber(value: Double(contentAlpha)))
 
             let contentScale: CGFloat
@@ -438,6 +475,20 @@ public final class ModalMorphTransition {
             contentLayer.opacity = (contentOpacities.last as? NSNumber)?.floatValue ?? 1
         }
         CATransaction.commit()
+
+        if let liveControl {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            let travel = Self.keyframe("position", liveControlOffsets, keyTimes, play)
+            travel.isAdditive = true
+            liveControl.layer.add(travel, forKey: "modalMorph.liveControl")
+            liveControl.layer.isHidden = false
+            if let dimLayer, let finalColor = dimColors.last {
+                dimLayer.backgroundColor = finalColor
+                dimLayer.add(Self.keyframe("backgroundColor", dimColors, keyTimes, play), forKey: "modalMorph.dim")
+            }
+            CATransaction.commit()
+        }
 
         let completion = self.completion
         let move = ModalMorphTransition.keyframe("position", positions, keyTimes, play)
@@ -641,6 +692,7 @@ public final class ModalMorphTransition {
             return
         }
         self.finished = true
+        self.liveControl?.layer.removeAnimation(forKey: "modalMorph.liveControl")
         if self.opening {
             self.realView?.isHidden = false
         }
@@ -661,7 +713,7 @@ public final class ModalMorphTransition {
             self.restoreLiveContent = nil
             self.liveContentSuperview = nil
         }
-        if self.opening {
+        if self.autoFinishOnComplete {
             self.bubbleView.removeFromSuperview()
             self.extraView?.removeFromSuperview()
             self.extraView = nil
@@ -691,6 +743,7 @@ public final class ModalMorphTransition {
     }
 
     public func cancel() {
+        self.generation += 1
         self.bubbleView.layer?.removeAnimation(forKey: "modalMorph.position")
         self.finish()
     }

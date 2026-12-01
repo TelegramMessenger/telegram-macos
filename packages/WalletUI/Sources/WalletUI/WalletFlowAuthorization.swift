@@ -119,7 +119,7 @@ func walletRestoreSigningAccess(
 }
 
 @available(macOS 10.15, *)
-public func walletEnsureSigningAccess(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, window: Window, next: @escaping () -> Void) {
+public func walletEnsureSigningAccess(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, window: Window, cancelled: (() -> Void)? = nil, next: @escaping () -> Void) {
     guard case let .wallet(info) = walletContext.stateValue.phase, !info.canSign else {
         next()
         return
@@ -136,12 +136,29 @@ public func walletEnsureSigningAccess(context: any AccountContextProtocol, envir
                 next()
             }, failed: {
                 restore = nil
+                cancelled?()
             }))
         }
         restore?()
     } else {
         environment.verifyAlert(for: window, header: strings().walletTransactionControllerSecretPhraseRequiredTitle, information: strings().walletTonConnectSecretPhraseRequiredInfo, ok: strings().walletTransactionControllerProceed, cancel: strings().walletTransactionControllerCancel, successHandler: { _ in
-            showModal(with: WalletImportController(context: context, environment: environment, walletContext: walletContext, mode: .enterRecoveryPhrase, onImported: next), for: window)
-        })
+            var imported = false
+            let controller = WalletImportController(context: context, environment: environment, walletContext: walletContext, mode: .enterRecoveryPhrase, onImported: {
+                imported = true
+                next()
+            })
+            if let cancelled {
+                let existing = controller.current.willDisappear
+                controller.current.willDisappear = { controller in
+                    existing?(controller)
+                    Queue.mainQueue().async {
+                        if !imported {
+                            cancelled()
+                        }
+                    }
+                }
+            }
+            showModal(with: controller, for: window)
+        }, cancelHandler: { cancelled?() })
     }
 }

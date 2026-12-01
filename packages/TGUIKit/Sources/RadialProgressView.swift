@@ -395,6 +395,9 @@ public class RadialProgressView: Control {
         if case .ImpossibleFetching = state {
             return true
         }
+        if !userInteractionEnabled, explicitAccessibilityLabel == nil, accessibilityDefaultLabel == nil {
+            return false
+        }
         return super.isAccessibilityElement()
     }
 
@@ -406,7 +409,7 @@ public class RadialProgressView: Control {
     }
 
     public override func accessibilityValue() -> Any? {
-        if let value = super.accessibilityValue() {
+        if let value = explicitAccessibilityValue {
             return value
         }
         guard TGUIKitAccessibility.isEnabled else {
@@ -770,7 +773,7 @@ public class RadialProgressView: Control {
     }
     
     
-    required public init?(coder aDecoder: NSCoder) {
+    required public convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

@@ -43,7 +43,52 @@ public let telegram_me:[String] = ["telegram.me/","telegram.dog/","t.me/"]
 private let actions_me:[String] = ["joinchat/","addstickers/","addemoji/","confirmphone","socks", "proxy", "setlanguage/", "bg/", "addtheme/","invoice/", "addlist/", "boost", "giftcode/", "m/", "nft/", "call/", "auction/", "newbot/", "addstyle/", "webproxy"]
 
 let telegram_scheme:String = "tg://"
-private let known_scheme:[String] = ["resolve","msg_url","join","addstickers", "addemoji","confirmphone", "socks", "proxy", "passport", "setlanguage", "bg", "privatepost", "addtheme", "settings", "invoice", "premium_offer", "restore_purchases", "login", "addlist", "boost", "giftcode", "premium_multigift", "stars_topup", "message", "nft", "call", "stars", "ton", "stargift_auction", "oauth", "newbot", "addstyle", "grams", "webproxy", sendGramsPath]
+private let known_scheme:[String] = ["resolve","msg_url","join","addstickers", "addemoji","confirmphone", "socks", "proxy", "passport", "setlanguage", "bg", "privatepost", "addtheme", "settings", "invoice", "premium_offer", "restore_purchases", "login", "addlist", "boost", "giftcode", "premium_multigift", "stars_topup", "message", "nft", "call", "stars", "ton", "stargift_auction", "oauth", "newbot", "addstyle", "grams", "webproxy", sendGramsPath, "user", "openmessage", "companion", "agent"]
+
+private let largestLinkedPeerId: Int64 = 1 << 52
+
+private func telegramSchemeCommand(_ action: String) -> String {
+    let end = action.firstIndex(where: { $0 == "?" || $0 == "/" || $0 == "#" }) ?? action.endIndex
+    return String(action[..<end])
+}
+
+private func linkedNumber(_ text: String?) -> Int64? {
+    guard let text = text, !text.isEmpty, text.count <= 16, text.allSatisfy({ $0.isASCII && $0.isNumber }), let value = Int64(text), value > 0 else {
+        return nil
+    }
+    return value
+}
+
+private func linkedPeerId(_ text: String?, namespace: PeerId.Namespace) -> PeerId? {
+    guard let value = linkedNumber(text), value < largestLinkedPeerId else {
+        return nil
+    }
+    return PeerId(namespace: namespace, id: PeerId.Id._internalFromInt64Value(value))
+}
+
+private func parsePeerByIdLink(_ link: String, opensChat: Bool, vars: [String: String]) -> ParsedInAppLink? {
+    guard opensChat else {
+        guard let peerId = linkedPeerId(vars["id"], namespace: Namespaces.Peer.CloudUser) else {
+            return nil
+        }
+        return .peer(link: link, peerId: peerId, messageId: nil, openChat: false)
+    }
+    let user = vars["user_id"]
+    let group = vars["chat_id"]
+    guard (user == nil) != (group == nil) else {
+        return nil
+    }
+    guard let peerId = user != nil ? linkedPeerId(user, namespace: Namespaces.Peer.CloudUser) : linkedPeerId(group, namespace: Namespaces.Peer.CloudGroup) else {
+        return nil
+    }
+    guard let message = vars["message_id"] else {
+        return .peer(link: link, peerId: peerId, messageId: nil, openChat: true)
+    }
+    guard let messageId = linkedNumber(message).flatMap({ Int32(exactly: $0) }) else {
+        return nil
+    }
+    return .peer(link: link, peerId: peerId, messageId: messageId, openChat: true)
+}
 
 let keyURLUsername = "domain";
 private let keyURLPhone = "phone";
@@ -154,6 +199,10 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
     let external = value
     let urlString = external as String
     let url = value
+
+    if let botInvite = parseBotInviteLink(urlString, hasContext: options.hasContext, hasOpenInfo: options.hasOpenInfo, confirm: confirm) {
+        return botInvite
+    }
 
     if let contact = parseContactTokenLink(urlString) {
         guard options.hasOpenInfo, options.hasContext else {
@@ -841,7 +890,7 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
                         }
                     }
                 case known_scheme[8]:
-                    if let scope = vars["scope"], let publicKey = vars["public_key"], let rawBotId = vars["bot_id"], let botId = Int64(rawBotId), options.hasContext {
+                    if let scope = vars["scope"], let publicKey = vars["public_key"], let botPeerId = linkedPeerId(vars["bot_id"], namespace: Namespaces.Peer.CloudUser), options.hasContext {
 
                         let scope = escape(with: scope, addPercent: false)
 
@@ -852,7 +901,7 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
                         let nonce = escape(with: nonceString, addPercent: false).data(using: .utf8) ?? Data()
 
                         let callbackUrl = vars["callback_url"] != nil ? escape(with: vars["callback_url"]!, addPercent: false) : nil
-                        return .requestSecureId(link: urlString, value: inAppSecureIdRequest(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(botId)), scope: scope, callback: callbackUrl, publicKey: escape(with: publicKey, addPercent: false), nonce: nonce, isModern: isModern))
+                        return .requestSecureId(link: urlString, value: inAppSecureIdRequest(peerId: botPeerId, scope: scope, callback: callbackUrl, publicKey: escape(with: publicKey, addPercent: false), nonce: nonce, isModern: isModern))
                     }
                 case known_scheme[9]:
                     if options.hasContext, let value = vars["lang"] {
@@ -1037,6 +1086,20 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
                 case known_scheme[34]:
                     if options.hasContext, isSendGramsSchemeAction(action) {
                         return .sendGrams(link: urlString, data: parseSendGramsLink(vars))
+                    }
+                case known_scheme[35], known_scheme[36]:
+                    guard telegramSchemeCommand(action) == known else {
+                        continue
+                    }
+                    if options.hasOpenInfo, let link = parsePeerByIdLink(urlString, opensChat: known == known_scheme[36], vars: vars) {
+                        return link
+                    }
+                case "companion", "agent":
+                    guard telegramSchemeCommand(action) == known else {
+                        continue
+                    }
+                    if options.hasContext {
+                        return .dictator(link: urlString)
                     }
                 default:
                     break

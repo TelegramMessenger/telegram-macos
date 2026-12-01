@@ -227,7 +227,7 @@ private final class SegmentItemView : Control {
             guard let `self` = self else {
                 return
             }
-            if let event = NSApp.currentEvent {
+            if let event = Control.currentInteractionEvent {
                 _ = self.menuItems(self.item).start(next: { [weak control] items in
                     if let control = control {
                         ContextMenu.show(items: items, view: control, event: event)
@@ -387,7 +387,7 @@ private final class SegmentItemView : Control {
     required init(frame frameRect: NSRect) {
         fatalError("init(coder:) has not been implemented")
     }
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -405,7 +405,7 @@ private final class SelectorView : View {
     
 
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -467,6 +467,24 @@ public class ScrollableSegmentView: View {
     public var fitToWidth: Bool = false
     
     public var didChangeSelectedItem:((ScrollableSegmentItem)->Void)?
+
+    public var accessibilityGroupLabel: String?
+
+    public override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled && accessibilityGroupLabel != nil && !isHidden && !items.isEmpty
+    }
+
+    public override func accessibilityRole() -> NSAccessibility.Role? {
+        return accessibilityGroupLabel != nil && TGUIKitAccessibility.isEnabled ? .tabGroup : super.accessibilityRole()
+    }
+
+    public override func accessibilityIsIgnored() -> Bool {
+        return !isAccessibilityElement()
+    }
+
+    public override func accessibilityLabel() -> String? {
+        return accessibilityGroupLabel ?? super.accessibilityLabel()
+    }
     
     public var theme: ScrollableSegmentTheme = ScrollableSegmentTheme(background: presentation.colors.background, border: presentation.colors.border, selector: presentation.colors.accent, inactiveText: presentation.colors.grayText, activeText: presentation.colors.accent, textFont: .medium(.title))
     {
@@ -763,7 +781,7 @@ public class ScrollableSegmentView: View {
                 }
                 selectorView.change(pos: selectorFrame.origin, animated: true)
             }
-            if let event = NSApp.currentEvent {
+            if let event = Control.currentInteractionEvent {
                 scrollView.contentView.autoscroll(with: event)
             }
         }
@@ -806,7 +824,7 @@ public class ScrollableSegmentView: View {
         }
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

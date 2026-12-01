@@ -74,7 +74,7 @@ public class SliderView: Control {
         }, for: .Click)
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -171,6 +171,40 @@ public class SliderView: Control {
         displaySlide(at: index, animated: animated)
     }
     
+    open override func accessibilityRole() -> NSAccessibility.Role? {
+        return isAccessibilityElement() ? .group : super.accessibilityRole()
+    }
+
+    open override func accessibilityLabel() -> String? {
+        guard slides.count > 1 else {
+            return super.accessibilityLabel()
+        }
+        return String(format: localizedString("VoiceOver.Common.PageOf"), indexOfDisplayedSlide + 1, slides.count)
+    }
+
+    open override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        guard TGUIKitAccessibility.isEnabled, slides.count > 1 else {
+            return super.accessibilityCustomActions()
+        }
+        return [
+            NSAccessibilityCustomAction(name: localizedString("VoiceOver.Common.Previous"), handler: { [weak self] in
+                self?.prev(animated: true)
+                return self != nil
+            }),
+            NSAccessibilityCustomAction(name: localizedString("VoiceOver.Common.Next"), handler: { [weak self] in
+                self?.next(animated: true)
+                return self != nil
+            })
+        ]
+    }
+
+    open override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if selector == #selector(accessibilityPerformPress) {
+            return false
+        }
+        return super.isAccessibilitySelectorAllowed(selector)
+    }
+
     public func displaySlide(at aIndex: Int, animated: Bool = true) {
         
         if aIndex < 0 {
@@ -349,7 +383,16 @@ private final class SliderDotsControl : NSView {
         dotView.tag = slideIndex
         dotView.target = sliderView
         dotView.action = #selector(SliderView._dotViewSelected(_:))
+        let label = String(format: localizedString("VoiceOver.Common.PageOf"), slideIndex + 1, dotsCount)
+        dotView.setAccessibilityLabel(label)
+        dotView.cell?.setAccessibilityLabel(label)
+        setSelected(dotView, indexOfHighlightedDot == slideIndex)
         return dotView
+    }
+
+    private func setSelected(_ dot: NSButton, _ selected: Bool) {
+        dot.setAccessibilitySelected(selected)
+        dot.cell?.setAccessibilitySelected(selected)
     }
 
     private func rebuildDots() {
@@ -440,6 +483,7 @@ private final class SliderDotsControl : NSView {
         for subview in subviews {
             if let subview = subview as? NSButton {
                 subview.image = (indexOfHighlightedDot == subview.tag ? NSImage(cgImage: highlightedDotImage(highlightColor), size: dotSize) : NSImage(cgImage: normalDotImage(normalColor), size: dotSize))
+                setSelected(subview, indexOfHighlightedDot == subview.tag)
             }
         }
     }
@@ -450,7 +494,7 @@ private final class SliderDotsControl : NSView {
         self.layer?.masksToBounds = true
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

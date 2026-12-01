@@ -25,5 +25,10 @@ let package = Package(
             dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil)],
             path: "Sources"
         ),
+        .testTarget(
+            name: "TelegramIconsThemeTests",
+            dependencies: ["TelegramIconsTheme"],
+            path: "Tests/TelegramIconsThemeTests"
+        ),
     ]
 )

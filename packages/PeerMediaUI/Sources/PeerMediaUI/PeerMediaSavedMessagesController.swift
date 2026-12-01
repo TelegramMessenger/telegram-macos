@@ -7,6 +7,7 @@ import AlertsUI
 import ChatHistoryModel
 import ChatModeTypes
 import ChatUI
+import GeneralRows
 import InputDataUI
 import Localization
 import TelegramContext
@@ -42,7 +43,7 @@ private class LoadingView : TableRowView {
         view.layer?.cornerRadius = view.frame.height / 2
         
     }
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -92,6 +93,7 @@ private struct State : Equatable {
     var pollAnswers: [MessageId : ChatPollStateData] = [:]
     var mediaRevealed: Set<MessageId> = Set()
     var appearance: Appearance = appAppearance
+    var isProfileColored = false
 }
 
 
@@ -188,7 +190,7 @@ private func getNextId() -> Int32 {
     return OSAtomicIncrement32(&nextId)
 }
 
-public func PeerMediaSavedMessagesController<Context: AccountContextProtocol>(context: Context, peerId: PeerId, analyticsContext: AnalyticsContext? = nil) -> InputDataController {
+public func PeerMediaSavedMessagesController<Context: AccountContextProtocol>(context: Context, peerId: PeerId, isEmbeddedInProfile: Bool = false, profileTheme: Signal<GeneralRowItem.Theme?, NoError> = .single(nil), analyticsContext: AnalyticsContext? = nil) -> InputDataController {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
     let presentation = origin.beginPresentation()
     defer { presentation.end() }
@@ -284,7 +286,7 @@ public func PeerMediaSavedMessagesController<Context: AccountContextProtocol>(co
                                     
                                     let entry = item.entry.withUpdatedMessageMedia(poll)
                                     let size = controller.atomicSize.with { $0 }
-                                    let updatedItem = ChatRowItem.item(size, from: entry, interaction: chatInteraction, theme: theme)
+                                    let updatedItem = ChatRowItem.item(size, from: entry, interaction: chatInteraction, theme: stateValue.with { $0.appearance.presentation })
                                     
                                     _ = updatedItem.makeSize(size.width, oldWidth: 0)
                                     
@@ -453,7 +455,7 @@ public func PeerMediaSavedMessagesController<Context: AccountContextProtocol>(co
                 effectiveEntries = view.entries
             }
             
-            let messages: [ChatHistoryEntry] = messageEntries(effectiveEntries, renderType: theme.bubbled ? .bubble : .list, pollAnswersLoading: state.pollAnswers, groupingPhotos: true, searchState: state.searchMessages?.resultState, chatTheme: state.appearance.presentation, mediaRevealed: state.mediaRevealed, automaticDownload: initialData.autodownloadSettings, accountPeerId: context.peerId, contentConfig: context.contentConfig).reversed()
+            let messages: [ChatHistoryEntry] = messageEntries(effectiveEntries, renderType: state.appearance.presentation.bubbled ? .bubble : .list, pollAnswersLoading: state.pollAnswers, groupingPhotos: true, searchState: state.searchMessages?.resultState, chatTheme: state.appearance.presentation, mediaRevealed: state.mediaRevealed, automaticDownload: initialData.autodownloadSettings, accountPeerId: context.peerId, contentConfig: context.contentConfig).reversed()
             
             
             let entries = messages.map {
@@ -465,10 +467,12 @@ public func PeerMediaSavedMessagesController<Context: AccountContextProtocol>(co
         }
     }
     
-    actionsDisposable.add(appearance.start(next: { appearance in
+    actionsDisposable.add(combineLatest(appearance, profileTheme).start(next: { appearance, profileTheme in
+        let appearance = sharedMediaAppearance(appearance, isEmbeddedInProfile: isEmbeddedInProfile, profileTheme: profileTheme)
         updateState { current in
             var current = current
             current.appearance = appearance
+            current.isProfileColored = isEmbeddedInProfile
             return current
         }
     }))
@@ -597,11 +601,11 @@ public func PeerMediaSavedMessagesController<Context: AccountContextProtocol>(co
     
     
     controller.afterTransaction = { controller in
-        let bubbled = stateValue.with { $0.appearance.presentation.bubbled }
-        if bubbled {
-            controller.genericView.backgroundMode = stateValue.with { $0.appearance.presentation.backgroundMode }
-        } else {
-            controller.genericView.backgroundMode = .plain
+        let state = stateValue.with { $0 }
+        let presentation = state.appearance.presentation
+        controller.genericView.backgroundMode = !state.isProfileColored && presentation.bubbled ? presentation.backgroundMode : .plain
+        if let emptyItem = controller.tableView.emptyItem as? ChatEmptyPeerItem, emptyItem.presentation != presentation {
+            controller.tableView.emptyItem = ChatEmptyPeerItem(controller.frame.size, chatInteraction: chatInteraction, theme: presentation)
         }
         if let afterNextTransaction = afterNextTransaction {
             delay(0.1, closure: afterNextTransaction)

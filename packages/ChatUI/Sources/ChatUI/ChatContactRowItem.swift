@@ -4,7 +4,7 @@ import TelegramCore
 import InAppSettings
 import Postbox
 import SwiftSignalKit
-import Contacts
+import DocumentXPC
 import ColorPalette
 import TelegramMedia
 import AvatarUI
@@ -20,6 +20,9 @@ import TelegramUtils
 import InlineStickerLayer
 
 public class ChatContactRowItem: ChatRowItem {
+
+    private var contactPreview: DocumentContactPreview?
+    deinit { contactPreview?.cancel() }
 
     public let contactPeer:Peer?
     public let phoneLayout:TextViewLayout
@@ -67,6 +70,7 @@ public class ChatContactRowItem: ChatRowItem {
         }
         
         super.init(initialSize, chatInteraction, context, object, theme: theme)
+        prepareContactPreview()
         
         if let message {
             
@@ -127,7 +131,7 @@ public class ChatContactRowItem: ChatRowItem {
             let isSpoilerRevealed = chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id)
             
             let textLayout = FoldingTextLayout.make(caption, context: context, revealed: object.additionalData.quoteRevealed, takeLayout: { [self] string in
-                let textLayout = TextViewLayout(string, alignment: .left, selectText: theme.chat.selectText(isIncoming, object.renderType == .bubble), strokeLinks: object.renderType == .bubble, alwaysStaticItems: true, disableTooltips: false, mayItems: !message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData), spoilerColor: spoilerColor, isSpoilerRevealed: isSpoilerRevealed, onSpoilerReveal: { [weak self] in
+                let textLayout = TextViewLayout(string, alignment: .left, selectText: theme.chat.selectText(isIncoming, object.renderType == .bubble), strokeLinks: theme.chat.strokeLinks(isIncoming, object.renderType == .bubble), alwaysStaticItems: true, disableTooltips: false, mayItems: !message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData), spoilerColor: spoilerColor, isSpoilerRevealed: isSpoilerRevealed, onSpoilerReveal: { [weak self] in
                     self?.chatInteraction.update({
                         $0.updatedInterfaceState({
                             $0.withRevealedSpoiler(message.id)
@@ -184,15 +188,32 @@ public class ChatContactRowItem: ChatRowItem {
         }
     }
 
+    private func prepareContactPreview() {
+        guard contact.peerId == nil, let vCard = contact.vCardData, let message else { return }
+        contactPreview?.cancel()
+        contactPreview = DocumentClient.fast.prefetchContact(message: "\(context.account.peerId):\(message.id)", vCard: vCard)
+    }
+
     private func tryPreview(morphSource: (() -> NSView?)? = nil) {
-        if let vCard = contact.vCardData?.data(using: .utf8) {
-            let contacts = try? CNContactVCardSerialization.contacts(with: vCard)
-            if let first = contacts?.first {
-                showModal(with: VCardModalController(context: context, vCard: first, contact: contact), for: context.window, morphSource: morphSource)
+        guard let vCard = contact.vCardData else { return }
+        let request = MetaDisposable()
+        let isOpen = Atomic(value: true)
+        let cached = contactPreview?.value ?? DocumentClient.fast.cachedContact(vCard: vCard)
+        let initial = cached ?? DocumentContact(fields: [.init(kind: .phone, label: "_$!<Main>!$_", value: String(decoding: contact.phoneNumber.utf16.prefix(2048), as: UTF16.self), identifier: "phone")], organizationName: "", jobTitle: "", birthday: nil)
+        let updates = Promise(initial)
+        showModal(with: VCardModalController(context: context, vCard: initial, contact: contact, updates: updates.get(), onClose: {
+            _ = isOpen.swap(false)
+            request.dispose()
+        }), for: context.window, morphSource: morphSource)
+        guard cached == nil else { return }
+        let cancellation = DocumentClient.fast.parseContact(vCard: vCard) { value in
+            DispatchQueue.main.async {
+                guard isOpen.with({ $0 }), let value, value.isValid else { return }
+                updates.set(.single(value))
             }
         }
+        request.set(ActionDisposable { cancellation.cancel() })
     }
-    
     
     public var actionText: String? {
         if contact.peerId != nil {
@@ -252,7 +273,7 @@ public class ChatContactRowView : ChatRowView {
 
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -411,7 +432,7 @@ public class ChatContactRowView : ChatRowView {
         super.updateColors()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

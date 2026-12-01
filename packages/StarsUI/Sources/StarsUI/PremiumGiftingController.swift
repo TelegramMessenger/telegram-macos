@@ -63,7 +63,7 @@ private final class BoostText : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return textLayout.attributedString.string.replacingOccurrences(of: "\u{FFFC}", with: "")
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString).replacingOccurrences(of: "\u{FFFC}", with: "")
     }
 
     public override var accessibilityIncludesChildren: Bool {
@@ -88,7 +88,7 @@ private final class BoostTextView: GeneralRowView {
         return .clear
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -222,7 +222,7 @@ private final class HeaderStarRowItemView : TableRowView {
         badgeView?.setFrameOrigin(avatars.frame.maxX - 22, avatars.frame.maxY - 18)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

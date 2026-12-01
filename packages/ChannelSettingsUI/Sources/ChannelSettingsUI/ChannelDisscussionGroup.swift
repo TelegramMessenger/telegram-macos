@@ -446,6 +446,7 @@ public func ChannelDiscussionSetupController<Context: AccountContextProtocol>(co
         actionsDisposable.dispose()
     }, removeAfterDisappear: false, hasDone: false, customRightButton: { controller in
         let bar = ImageBarView(controller: controller, theme.icons.chatSearch)
+        bar.button.setAccessibilityLabel(strings().voiceOverCommonSearch)
         bar.button.set(handler: { _ in
             updateSearchValue { current in
                 switch current {

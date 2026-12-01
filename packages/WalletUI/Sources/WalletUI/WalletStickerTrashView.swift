@@ -6,7 +6,7 @@ import Localization
 final class WalletStickerTrashView: View {
     static let height: CGFloat = 48
     static let reach: CGFloat = 90
-    private static let font: NSFont = .semibold(15)
+    private static var font: NSFont { .semibold(15) }
     private static let iconInset: CGFloat = 16
     private static let textGap: CGFloat = 6
 
@@ -33,7 +33,7 @@ final class WalletStickerTrashView: View {
         applyContent()
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

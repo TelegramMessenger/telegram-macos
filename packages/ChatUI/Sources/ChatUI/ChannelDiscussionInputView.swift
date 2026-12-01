@@ -58,7 +58,7 @@ public class ChannelDiscussionInputView: View {
                 if let strongSelf = self {
                     let count = unreadView.count(for: .peer(id: discussionGroupId, handleThreads: false)) ?? 0
                     if count > 0 {
-                        strongSelf.badge = BadgeNode(.initialize(string: Int(count).prettyNumber, color: .white, font: .bold(.small)), theme.colors.accent)
+                        strongSelf.badge = BadgeNode(.initialize(string: Int(count).prettyNumber, color: theme.colors.underSelectedColor, font: .bold(.small)), theme.colors.accent)
                         strongSelf.badge!.view = strongSelf.badgeView
                         strongSelf.badgeView.setFrameSize(strongSelf.badge!.size)
                         strongSelf.addSubview(strongSelf.badgeView)
@@ -97,7 +97,7 @@ public class ChannelDiscussionInputView: View {
         disposable.dispose()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

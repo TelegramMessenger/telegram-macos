@@ -14,6 +14,7 @@ import MessageUtils
 import ChatModeTypes
 import ChatHistoryModel
 import ChatUI
+import HiddenChats
 
 
 public struct ForumUI {
@@ -66,6 +67,10 @@ public struct ForumUI {
         let presentation = origin.context?.beginPresentation()
         defer { presentation?.end() }
 
+        if threadId == nil, peerId != context.peerId, HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId) {
+            ChatListUIHooks.shared.navigateToChatObserved(context.bindings.rootNavigation(), context, .peer(peerId), .history, nil, initialAction, nil, addition, nil, analyticsContext: origin.context, callback: { _ in })
+            return
+        }
 
         let signal: Signal<Bool, NoError>
         

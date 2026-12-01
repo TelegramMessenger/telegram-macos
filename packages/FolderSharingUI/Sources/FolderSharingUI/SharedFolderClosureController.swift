@@ -56,7 +56,7 @@ private final class JoinCloudFolderHeaderItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return nameLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(nameLayout.attributedString)
     }
 }
 
@@ -173,7 +173,7 @@ private final class JoinCloudFolderHeaderView : TableRowView {
         return .clear
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

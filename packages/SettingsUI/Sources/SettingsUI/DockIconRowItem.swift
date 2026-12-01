@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import TGUIKit
 import TelegramCore
@@ -48,8 +49,8 @@ private let dockPremiumIcon = generateImage(NSMakeSize(24, 24), contextGenerator
 
 
 
-private func createNSImage(fromIcnsFile filePath: String, withSize size: NSSize) -> NSImage? {
-    guard let iconFile = NSImage(contentsOfFile: filePath) else {
+private func createNSImage(fromIcnsData data: Data?, withSize size: NSSize) -> NSImage? {
+    guard let data = data, let iconFile = NSImage(isolatedData: data) else {
         print("Failed to load .icns file")
         return nil
     }
@@ -139,7 +140,7 @@ private final class DockIconView : Control {
             loading.progressColor = NSColor.white.withAlphaComponent(0.6)
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -309,12 +310,12 @@ private final class DockIconView : Control {
         
         if progress == nil {
             let signal: Signal<CGImage?, NoError> = Signal { subscriber in
-                let image = createNSImage(fromIcnsFile: context.account.postbox.mediaBox.resourcePath(item.icon.file.resource), withSize: NSMakeSize(60, 60))?._cgImage
+                let image = createNSImage(fromIcnsData: MediaBoxContent.read(path: context.account.postbox.mediaBox.resourceStoragePath(item.icon.file.resource)), withSize: NSMakeSize(60, 60))?._cgImage
                 subscriber.putNext(image)
                 subscriber.putCompletion()
                 return EmptyDisposable
             } 
-            |> runOn(.concurrentDefaultQueue())
+            |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
             |> deliverOnMainQueue
             
             if self.content.contents == nil {
@@ -333,7 +334,7 @@ private final class DockIconView : Control {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -364,7 +365,7 @@ public final class DockIconRowView : GeneralContainableRowView {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

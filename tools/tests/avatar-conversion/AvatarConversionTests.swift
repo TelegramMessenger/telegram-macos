@@ -27,7 +27,7 @@ func avatarMediaResourcePath(context:Context,fileReference:FileMediaReference)->
 
 enum LottieAnimationType {case lottie,webm,webp}
 final class RenderedFrame {let image:CGImage?;init(_ image:CGImage?) {self.image=image}}
-final class Renderer {var startFrame:Int32=0;var endFrame:Int32=4;var fps=24;var mainFps=24;var failAt:Int32?;var renders:[Int32]=[];var previous:[Int32:Bool]=[:];var webmEnd:Int32?;func render(at frame:Int32,frames:[RenderedFrame],previousFrame:RenderedFrame?)->RenderedFrame? {renders.append(frame);previous[frame]=previousFrame != nil;if frame==failAt {return nil};if let end=webmEnd,frame>=end {endFrame=end;return nil};return RenderedFrame(Int(frame))}}
+final class Renderer {var startFrame:Int32=0;var endFrame:Int32=4;var fps=24;var mainFps=24;var failAt:Int32?;var renders:[Int32]=[];var previous:[Int32:Bool]=[:];var webmEnd:Int32?;func renderWaiting(at frame:Int32,timeout:TimeInterval)->RenderedFrame? {render(at:frame,frames:[],previousFrame:nil)};func render(at frame:Int32,frames:[RenderedFrame],previousFrame:RenderedFrame?)->RenderedFrame? {renders.append(frame);previous[frame]=previousFrame != nil;if frame==failAt {return nil};if let end=webmEnd,frame>=end {endFrame=end;return nil};return RenderedFrame(Int(frame))}}
 final class LottieAnimation {enum Key {case bundle(String)};struct CacheKey {init(key:Key,size:CGSize) {}};let type:LottieAnimationType;static var renderer:Renderer?;init(compressed:Data,key:CacheKey,type:LottieAnimationType) {self.type=type};func initialize()->Renderer? {Self.renderer}}
 final class StickerToMp4 {enum Status:Equatable {case initializing(String),converting(Float),done(String,String),failed}}
 enum ConstructionError:Error {case failed}

@@ -8,6 +8,7 @@ import Localization
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
+import TelegramMediaUtils
 import AlertsUI
 import WallpaperUI
 
@@ -671,7 +672,9 @@ func settingsSearchableItems<Context: AccountContextProtocol>(context: Context, 
                     case .basic:
                         _ = showModalProgress(signal: context.engine.peers.supportPeerId(), for: context.window).start(next: {  peerId in
                             if let peerId = peerId {
-                                present(.push, SettingsHooks.shared.makeChatController(context, .peer(peerId)))
+                                confirmLockdownChatNavigation(context: context, peerId: peerId) {
+                                    present(.push, SettingsHooks.shared.makeChatController(context, .peer(peerId)))
+                                }
                             }
                         })
                     case .thrid:

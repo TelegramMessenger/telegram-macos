@@ -9,6 +9,9 @@ public struct HTMLWidgetContext: Equatable {
     public let messageId: MessageId
     public let locale: String
     public let runtime: WidgetContext
+    public let botProfilePeerId: PeerId?
+
+    public static let profileNamespace: Int32 = Int32.max
 
     public init(accountPeerId: PeerId, basePath: String, messageId: MessageId, locale: String, runtime: WidgetContext = WidgetContext()) {
         self.accountPeerId = accountPeerId
@@ -16,6 +19,16 @@ public struct HTMLWidgetContext: Equatable {
         self.messageId = messageId
         self.locale = HTMLWidgetContext.bcp47(locale)
         self.runtime = runtime
+        self.botProfilePeerId = nil
+    }
+
+    public init(botProfilePeerId: PeerId, accountPeerId: PeerId, basePath: String, locale: String, canQuery: Bool, backgroundQuery: Bool, viewer: TelegramUser?, isPremium: Bool, walletAvailable: Bool = false) {
+        self.accountPeerId = accountPeerId
+        self.basePath = basePath
+        self.messageId = MessageId(peerId: botProfilePeerId, namespace: HTMLWidgetContext.profileNamespace, id: 0)
+        self.locale = HTMLWidgetContext.bcp47(locale)
+        self.botProfilePeerId = botProfilePeerId
+        self.runtime = WidgetContext(canQuery: canQuery, backgroundQuery: backgroundQuery, chatType: nil, viewer: canQuery ? WidgetViewer(id: accountPeerId.id._internalGetInt64Value(), firstName: viewer?.firstName, lastName: viewer?.lastName, username: viewer?.addressName, isPremium: isPremium) : nil, wallet: walletAvailable, surface: .profile)
     }
 
     public init(accountPeerId: PeerId, basePath: String, message: Message, widget: TelegramMediaWidget, locale: String, viewer: TelegramUser?, isPremium: Bool, walletAvailable: Bool = false) {

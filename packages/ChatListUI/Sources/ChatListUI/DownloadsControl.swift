@@ -93,7 +93,7 @@ public final class DownloadsControl : Control {
     
     
     public override var accessibilityDefaultLabel: String? {
-        return titleView.textLayout?.attributedString.string
+        return titleView.textLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)
     }
 
     public override func layout() {
@@ -171,7 +171,7 @@ public final class DownloadsControl : Control {
         return NSAttributedString()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

@@ -91,7 +91,7 @@ private final class FeaturedAnimatedHorizontalView : HorizontalRowView {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -222,7 +222,7 @@ private final class FeaturedHorizontalView : HorizontalRowView {
         stickerFetchedDisposable.dispose()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -409,7 +409,7 @@ private final class StickerPackTrendingView : TableRowView {
         tableView.frame = NSMakeRect(0, frame.height - 30, frame.width, 30)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

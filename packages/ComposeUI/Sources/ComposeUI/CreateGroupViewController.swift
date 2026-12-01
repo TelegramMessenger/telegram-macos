@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import TelegramCore
 
@@ -19,6 +20,7 @@ import FilePanels
 import AvatarEditorUI
 import SelectPeersUI
 import AppAnalytics
+import HiddenChats
 
 
 fileprivate final class Arguments {
@@ -328,6 +330,7 @@ class CreateGroupViewController<Context: AccountContextProtocol>: ComposeViewCon
     
     private let disposable:MetaDisposable = MetaDisposable()
     private let actionsDisposable = DisposableSet()
+    private let picturePreparation = MetaDisposable()
     private let statePromise: ValuePromise<State>
     private let stateValue: Atomic<State>
     private func updateState(_ f: (State) -> State) {
@@ -347,6 +350,7 @@ class CreateGroupViewController<Context: AccountContextProtocol>: ComposeViewCon
         self.stateValue = Atomic(value: initialState)
 
         super.init(titles: titles, context: context)
+        actionsDisposable.add(picturePreparation)
     }
     
     func analyticsDidCreate() {
@@ -365,6 +369,8 @@ class CreateGroupViewController<Context: AccountContextProtocol>: ComposeViewCon
             statePromise.set(stateValue.modify { f($0) })
         }
         let actionsDisposable = self.actionsDisposable
+        let picturePreparation = self.picturePreparation
+        picturePreparation.set(nil)
         
         let checkAddressNameDisposable = MetaDisposable()
         actionsDisposable.add(checkAddressNameDisposable)
@@ -420,31 +426,44 @@ class CreateGroupViewController<Context: AccountContextProtocol>: ComposeViewCon
         let previous:Atomic<[AppearanceWrapperEntry<InputDataEntry>]> = Atomic(value:[])
 
         let arguments = Arguments(context: context, choicePicture: { select in
+            picturePreparation.set(nil)
             if select {
+                let request = DisposableSet()
+                let isCurrent = Atomic(value: true)
+                request.add(ActionDisposable { _ = isCurrent.swap(false) })
+                picturePreparation.set(request)
                 
                 filePanel(with: photoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { paths in
-                    if let path = paths?.first, let image = NSImage(contentsOfFile: path) {
+                    guard isCurrent.with({ $0 }), let path = paths?.first else { request.dispose(); return }
+                    isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
+                        guard isCurrent.with({ $0 }), let image else { request.dispose(); return }
                         _ = (putToTemp(image: image, compress: true) |> deliverOnMainQueue).start(next: { path in
-                            guard let controller = EditImageModalController(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true)) else { return }
-                            showModal(with: controller, for: context.window, animationType: .scaleCenter)
-                            
-                            let signal = controller.result
-                            |> map { Optional($0.0.path) }
-                            |> deliverOnMainQueue
-                            
-                            _ = signal.start(next: { value in
-                                flow.step(.changePhoto)
-                                updateState { current in
-                                    var current = current
-                                    current.picture = value
-                                    return current
+                            guard isCurrent.with({ $0 }) else { removeFile(at: path); return }
+                            EditImageModalController.load(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true)) { controller in
+                                guard isCurrent.with({ $0 }), let controller else { request.dispose(); removeFile(at: path); return }
+                                showModal(with: controller, for: context.window, animationType: .scaleCenter)
+
+                                let signal = controller.result
+                                |> map { Optional($0.0.path) }
+                                |> deliverOnMainQueue
+
+                                request.add(signal.start(next: { value in
+                                    guard isCurrent.with({ $0 }) else { return }
+                                    flow.step(.changePhoto)
+                                    updateState { current in
+                                        var current = current
+                                        current.picture = value
+                                        return current
+                                    }
+                                }))
+
+                                controller.onClose = {
+                                    request.dispose()
+                                    removeFile(at: path)
                                 }
-                            })
-                            
-                            controller.onClose = {
-                                removeFile(at: path)
                             }
                         })
+
                     }
                 })
                 
@@ -530,8 +549,8 @@ class CreateGroupViewController<Context: AccountContextProtocol>: ComposeViewCon
         
         let addressNameAssignment: Signal<[Peer]?, NoError> = .single(nil) |> then(context.engine.peers.channelAddressNameAssignmentAvailability(peerId: nil) |> mapToSignal { result -> Signal<[Peer]?, NoError> in
             if case .addressNameLimitReached = result {
-                return context.engine.peers.adminedPublicChannels()
-                |> map { Optional($0.map { $0.peer._asPeer() } ) }
+                return combineLatest(context.engine.peers.adminedPublicChannels(), HiddenChatsContext.context(for: context.account).visibility)
+                |> map { channels, visibility in Optional(channels.filter { visibility.isVisible($0.peer.id) }.map { $0.peer._asPeer() }) }
             } else {
                 return .single(nil)
             }

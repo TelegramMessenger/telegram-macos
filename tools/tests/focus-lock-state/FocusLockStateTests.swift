@@ -35,7 +35,7 @@ func testUnverifiedStartup() {
     require(state.receivePasscodeLockRequest(request(id, false)), "Current result must be consumed")
     require(!events.latest, "A false timeout or no-passcode result cannot authenticate startup")
     require(state.receivePasscodeLockRequest(request(id, true)), "Lock must be accepted")
-    state.completePasscodeLockRequest(request(id, false))
+    state.completePasscodeLockRequest(request(id, false), authenticated: true)
     require(events.latest, "Authenticated unlock must grant access")
 }
 
@@ -52,7 +52,7 @@ func testDelayedLockAndSettings() {
     require(state._lockedValue.passcodeLock, "Lock must take effect before settings/UI completion")
     require(!events.latest, "Waiting for settings/UI must retain denial")
     require(state.beginPasscodeLockRequest() == nil, "An established lock cannot be replaced")
-    state.completePasscodeLockRequest(request(id, false))
+    state.completePasscodeLockRequest(request(id, false), authenticated: true)
     require(events.latest, "Verified unlock should restore access")
 }
 
@@ -71,7 +71,7 @@ func testStaleRequestResults() {
     require(!state.receivePasscodeLockRequest(request(old, false)), "Stale false must be discarded")
     require(!events.latest, "Stale false must not clear a newer pending denial")
     require(!state.receivePasscodeLockRequest(request(old, true)), "Stale true must also be discarded")
-    state.completePasscodeLockRequest(request(old, false))
+    state.completePasscodeLockRequest(request(old, false), authenticated: true)
     require(!events.latest, "Stale unlock completion must be ignored")
     require(state.receivePasscodeLockRequest(request(current, true)), "Newest lock must be accepted")
     require(!state.receivePasscodeLockRequest(request(current, false)), "Queued timer false must not cancel the active unlock listener")
@@ -87,7 +87,7 @@ func testScreenUnlockBeforePasscodeResolution() {
     require(!events.latest, "Screen unlock cannot bypass pending Telegram challenge")
     require(state.receivePasscodeLockRequest(request(id, true)), "Telegram lock must still apply")
     require(!events.latest, "Unlocked screen is insufficient for Telegram access")
-    state.completePasscodeLockRequest(request(id, false))
+    state.completePasscodeLockRequest(request(id, false), authenticated: true)
     require(events.latest, "Both screen and Telegram unlock restore access")
 }
 
@@ -96,7 +96,7 @@ func testScreenLockDuringAuthenticatedUnlock() {
     let id = state.beginPasscodeLockRequest()!
     require(state.receivePasscodeLockRequest(request(id, true)), "Lock must be consumed")
     state.updateLocked { $0.withUpdatedScreenLock(true) }
-    state.completePasscodeLockRequest(request(id, false))
+    state.completePasscodeLockRequest(request(id, false), authenticated: true)
     require(!events.latest, "Passcode success cannot override the screen lock")
     state.updateLocked { $0.withUpdatedScreenLock(false) }
     require(events.latest, "Screen unlock restores access after passcode success")
@@ -106,9 +106,10 @@ func testLogoutRevokesPendingCompletions() {
     let (state, events) = makeState()
     let id = state.beginPasscodeLockRequest()!
     require(state.receivePasscodeLockRequest(request(id, true)), "Lock must be accepted")
-    state.revokeCatalogAccess()
+    state.localWipeOutcome = .single(true)
+    state.didCommitLocalWipe()
     require(!events.latest, "Logout must revoke immediately")
-    state.completePasscodeLockRequest(request(id, false))
+    state.completePasscodeLockRequest(request(id, false), authenticated: true)
     require(!events.latest, "Late authenticated completion cannot undo logout")
     require(!state.receivePasscodeLockRequest(request(id, false)), "Late transaction result must be ignored")
     state.updateLocked { $0.withUpdatedScreenLock(false) }
@@ -170,28 +171,27 @@ func testAutomaticLockAfterManualAndLogout() {
     require(state.receivePasscodeLockRequest(request(manual, false)), "No passcode at first")
     let automatic = state.automaticPasscodeLockRequest(true)!
     require(state.receivePasscodeLockRequest(automatic), "Timeout still locks after a manual check")
-    state.completePasscodeLockRequest(request(automatic.id, false))
+    state.completePasscodeLockRequest(request(automatic.id, false), authenticated: true)
     require(state.automaticPasscodeLockRequest(true) != nil, "Periodic checks survive authenticated unlock")
-    state.revokeCatalogAccess()
+    state.localWipeOutcome = .single(true)
+    state.didCommitLocalWipe()
     require(state.automaticPasscodeLockRequest(true) == nil, "No stale timeout during logout")
-    state.finishLogout()
-    state.updateCatalogAccounts(active: [42])
-    state.updateCatalogAccounts(published: [42])
-    let next = state.automaticPasscodeLockRequest(true)!
-    require(next.id != automatic.id && state.receivePasscodeLockRequest(next), "New login gets fresh timeout challenges")
+    require(state.beginPasscodeLockRequest() == nil, "No manual request can supersede a committed wipe")
 }
 
-func testWarmRelogin() {
-    let (state, events) = makeState()
-    let id = state.beginPasscodeLockRequest()!
-    require(state.receivePasscodeLockRequest(request(id, true)), "Old account locked")
-    state.revokeCatalogAccess()
-    state.finishLogout()
-    require(!events.latest, "Old sessions cannot regain permission")
+func testCatalogReplacementAfterWipe() {
+    let (old, oldEvents) = makeState()
+    old.localWipeOutcome = .single(true)
+    old.didCommitLocalWipe()
+    old.updateCatalogAccounts(active: [42])
+    old.updateCatalogAccounts(published: [42])
+    require(!oldEvents.latest, "A committed wipe stays closed even when account views emit again")
+
+    let events = AccessEvents()
+    let state = LockStateHarness(initialUnlockVerified: true, catalogAccessUpdated: events.record)
+    _ = state.observeScreenLock(false)
     state.updateCatalogAccounts(active: [42])
-    require(!events.latest, "New account must wait for persisted replacement catalog")
-    state.completePasscodeLockRequest(request(id, false))
-    require(!events.latest, "Stale authenticate callback cannot grant")
+    require(!events.latest, "New process must wait for its persisted replacement catalog")
     state.updateCatalogAccounts(published: [17, 42])
     require(!events.latest, "Old catalog entries must have been removed")
     state.updateCatalogAccounts(published: [42])
@@ -200,11 +200,51 @@ func testWarmRelogin() {
     require(!events.latest, "Last account removed revokes regardless of publication order")
 }
 
+func testMissingWindowDoesNotAuthenticate() {
+    let (state, events) = makeState()
+    let id = state.beginPasscodeLockRequest()!
+    require(state.receivePasscodeLockRequest(request(id, true)), "Lock request must be consumed")
+    var ran = false
+    require(state.deferUntilPasscodeUnlock { ran = true }, "Locked action must be deferred")
+    state.completePasscodeLockRequest(request(id, false), authenticated: false)
+    require(!state._lockedValue.passcodeLock, "Empty window set must release the UI lock")
+    require(!events.latest && !ran, "Missing lock UI must not authenticate the picker or replay a protected action")
+}
+
+func testDeferralAndWipeOrdering() {
+    let (state, events) = makeState()
+    let id = state.beginPasscodeLockRequest()!
+    var replayed = 0
+    require(state.deferUntilPasscodeUnlock { replayed = -1 }, "Defer during the transaction")
+    require(state.receivePasscodeLockRequest(request(id, true)), "Accept the lock")
+    require(state.deferUntilPasscodeUnlock {
+        require(events.latest && state.appliedAgentAccess == .open, "Access must already be settled at replay")
+        require(!state.deferUntilPasscodeUnlock {}, "Reentrant calls must observe the unlock")
+        replayed += 1
+    }, "Keep the latest action")
+    state.localWipeOutcome = .single(false)
+    require(state.appliedAgentAccess == .locked, "Wipe must close the agent")
+    state.localWipeOutcome = nil
+    require(!events.latest && replayed == 0, "Marker failure leaves the original lock in place")
+    state.completePasscodeLockRequest(request(id, false), authenticated: true)
+    require(replayed == 1, "Failed wipe allows a verified unlock and exactly one replay")
+
+    let next = state.beginPasscodeLockRequest()!
+    require(state.receivePasscodeLockRequest(request(next, true)), "Accept the next lock")
+    require(state.deferUntilPasscodeUnlock { replayed += 1 }, "Queue a second action")
+    state.localWipeOutcome = .single(true)
+    state.didCommitLocalWipe()
+    state.completePasscodeLockRequest(request(next, false), authenticated: true)
+    require(!events.latest && state.appliedAgentAccess == .locked && replayed == 1, "Committed wipe discards queued actions and stale unlocks")
+}
+
 let tests: [(String, () -> Void)] = [
     ("console evidence and lock flag equality", testCurrentConsoleEvidence),
     ("startup screen snapshot", testColdScreenSnapshot),
     ("independent periodic timeout", testAutomaticLockAfterManualAndLogout),
-    ("warm relogin with new catalog", testWarmRelogin),
+    ("replacement catalog after wipe", testCatalogReplacementAfterWipe),
+    ("missing window cannot authenticate", testMissingWindowDoesNotAuthenticate),
+    ("deferral and wipe ordering", testDeferralAndWipeOrdering),
     ("unverified startup", testUnverifiedStartup),
     ("verified startup", testVerifiedStartup),
     ("delayed lock and settings", testDelayedLockAndSettings),

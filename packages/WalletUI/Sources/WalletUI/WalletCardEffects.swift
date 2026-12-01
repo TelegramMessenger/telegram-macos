@@ -1,5 +1,5 @@
 import Cocoa
-import CoreImage
+import Accelerate
 import TGUIKit
 import TelegramTheme
 import TelegramContext
@@ -76,36 +76,43 @@ public let walletCardShineColorLUT: [CGColor] = {
     return colors
 }()
 
-private struct WalletCardMaskCacheKey: Hashable {
+struct WalletCardMaskCacheKey: Hashable {
     public let pixelSide: Int
     public let backingScale: Int
     public let shineBlurRadius: Int
 }
 
-private struct WalletCardMaskImages {
+struct WalletCardMaskImages {
     public let shine: CGImage
     public let stars: CGImage
 }
 
-private final class WalletCardMaskRenderer {
+final class WalletCardMaskRenderer {
     public static let shared = WalletCardMaskRenderer()
 
-    private let context = CIContext(options: [.useSoftwareRenderer: false])
-    private let spokesKernel = CIColorKernel(source: """
-        kernel vec4 walletCardSpokes(vec2 center, float spread) {
-            vec2 delta = destCoord() - center;
-            float position = atan(delta.y, delta.x) / 6.283185307179586;
-            if (position < 0.0) {
-                position += 1.0;
-            }
-            float first = max(0.0, 1.0 - abs(position - 0.25) / spread);
-            float second = max(0.0, 1.0 - abs(position - 0.75) / spread);
-            float alpha = max(first, second);
-            return vec4(alpha, alpha, alpha, alpha);
+    private let cache = ScopedImageCache(countLimit: 8, byteLimit: 24 * 1024 * 1024, idleTimeout: 2 * 60, closedScopeGrace: 15, volatileAfter: 30)
+
+    static func cacheKey(_ key: WalletCardMaskCacheKey, stars: Bool) -> Int? {
+        guard key.pixelSide >= 0, key.pixelSide < 1 << 20, key.backingScale >= 0, key.backingScale < 1 << 13, key.shineBlurRadius >= 0, key.shineBlurRadius < 1 << 28 else {
+            return nil
         }
-        """)
-    private let lock = NSLock()
-    private var cache: [WalletCardMaskCacheKey: WalletCardMaskImages] = [:]
+        return key.pixelSide << 42 | key.backingScale << 29 | key.shineBlurRadius << 1 | (stars ? 1 : 0)
+    }
+
+    func cachedImages(_ key: WalletCardMaskCacheKey) -> WalletCardMaskImages? {
+        guard let shineKey = WalletCardMaskRenderer.cacheKey(key, stars: false), let starsKey = WalletCardMaskRenderer.cacheKey(key, stars: true), let shine = cache.image(forKey: shineKey)?.0, let stars = cache.image(forKey: starsKey)?.0, shine.width == key.pixelSide, stars.width == key.pixelSide else {
+            return nil
+        }
+        return WalletCardMaskImages(shine: shine, stars: stars)
+    }
+
+    func store(_ images: WalletCardMaskImages, for key: WalletCardMaskCacheKey) {
+        guard let shineKey = WalletCardMaskRenderer.cacheKey(key, stars: false), let starsKey = WalletCardMaskRenderer.cacheKey(key, stars: true) else {
+            return
+        }
+        cache.setImage(images.shine, sampleBuffer: nil, forKey: shineKey)
+        cache.setImage(images.stars, sampleBuffer: nil, forKey: starsKey)
+    }
 
     public func images(diameter: CGFloat, unit: CGFloat, backingScale: CGFloat) -> WalletCardMaskImages? {
         let effectiveBackingScale = min(2.0, backingScale)
@@ -118,37 +125,80 @@ private final class WalletCardMaskRenderer {
             shineBlurRadius: Int(round(blurRadius * 1000.0))
         )
 
-        lock.lock()
-        let cached = cache[key]
-        lock.unlock()
-        if let cached {
+        if let cached = cachedImages(key) {
             return cached
         }
 
-        guard let kernel = spokesKernel else {
-            return nil
-        }
-        let extent = CGRect(x: 0.0, y: 0.0, width: CGFloat(pixelSide), height: CGFloat(pixelSide))
-        let center = CIVector(x: extent.midX, y: extent.midY)
-        guard let sharpShine = kernel.apply(extent: extent, arguments: [center, NSNumber(value: 0.11)]),
-              let sharpStars = kernel.apply(extent: extent, arguments: [center, NSNumber(value: 0.16)]) else {
-            return nil
-        }
-
-        let clampedShine = sharpShine.clampedToExtent()
-        let blurredShine = clampedShine
-            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: blurRadius])
-            .cropped(to: extent)
-        guard let shine = context.createCGImage(blurredShine, from: extent),
-              let stars = context.createCGImage(sharpStars, from: extent) else {
+        var (shinePlane, starsPlane) = WalletCardMaskRenderer.spokes(side: pixelSide, shineSpread: 0.11, starsSpread: 0.16)
+        guard WalletImageFilters.blur(&shinePlane, width: pixelSide, height: pixelSide, sigma: blurRadius, extendEdges: true),
+              let shine = WalletImageFilters.image(alpha: shinePlane, width: pixelSide, height: pixelSide, white: true),
+              let stars = WalletImageFilters.image(alpha: starsPlane, width: pixelSide, height: pixelSide, white: true) else {
             return nil
         }
 
         let result = WalletCardMaskImages(shine: shine, stars: stars)
-        lock.lock()
-        cache[key] = result
-        lock.unlock()
+        store(result, for: key)
         return result
+    }
+
+    static func spokes(side: Int, shineSpread: Float, starsSpread: Float) -> ([UInt8], [UInt8]) {
+        var shine = [UInt8](repeating: 0, count: side * side)
+        var stars = [UInt8](repeating: 0, count: side * side)
+        guard side > 0 else {
+            return (shine, stars)
+        }
+        let half = (side + 1) / 2
+        let center = Float(side) / 2
+        let halfLength = vDSP_Length(half)
+        let length = vDSP_Length(side)
+        var xs = [Float](repeating: 0, count: half)
+        var origin = 0.5 - center
+        var step: Float = 1
+        vDSP_vramp(&origin, &step, &xs, 1, halfLength)
+        var ys = [Float](repeating: 0, count: half)
+        var angles = [Float](repeating: 0, count: half)
+        var distance = [Float](repeating: 0, count: half)
+        var values = [Float](repeating: 0, count: side)
+        var mirrored = [Float](repeating: 0, count: half)
+        var shineRow = [UInt8](repeating: 0, count: side)
+        var starsRow = [UInt8](repeating: 0, count: side)
+        var count = Int32(half)
+        var turn = 1 / (2 * Float.pi)
+        var quarter: Float = -0.25
+        func level(_ spread: Float, into row: inout [UInt8]) {
+            var scale = -255 / spread
+            var offset: Float = 255.5
+            values.withUnsafeMutableBufferPointer { full in
+                vDSP_vsmsa(distance, 1, &scale, &offset, full.baseAddress!, 1, halfLength)
+                vDSP_vclip(full.baseAddress!, 1, [0], [255.5], full.baseAddress!, 1, halfLength)
+                mirrored.withUnsafeMutableBufferPointer { reversed in
+                    cblas_scopy(Int32(half), full.baseAddress!, 1, reversed.baseAddress!, 1)
+                    vDSP_vrvrs(reversed.baseAddress!, 1, halfLength)
+                    cblas_scopy(Int32(half), reversed.baseAddress!, 1, full.baseAddress! + (side - half), 1)
+                }
+            }
+            vDSP_vfixu8(values, 1, &row, 1, length)
+        }
+        shine.withUnsafeMutableBufferPointer { shineOut in
+            stars.withUnsafeMutableBufferPointer { starsOut in
+                for row in 0 ..< half {
+                    var dy = Float(side - 1 - row) + 0.5 - center
+                    vDSP_vfill(&dy, &ys, 1, halfLength)
+                    vvatan2f(&angles, ys, xs, &count)
+                    vDSP_vabs(angles, 1, &angles, 1, halfLength)
+                    vDSP_vsmsa(angles, 1, &turn, &quarter, &distance, 1, halfLength)
+                    vDSP_vabs(distance, 1, &distance, 1, halfLength)
+                    level(shineSpread, into: &shineRow)
+                    level(starsSpread, into: &starsRow)
+                    let mirrorRow = side - 1 - row
+                    for target in [row, mirrorRow] {
+                        shineRow.withUnsafeBufferPointer { memcpy(shineOut.baseAddress! + target * side, $0.baseAddress!, side) }
+                        starsRow.withUnsafeBufferPointer { memcpy(starsOut.baseAddress! + target * side, $0.baseAddress!, side) }
+                    }
+                }
+            }
+        }
+        return (shine, stars)
     }
 }
 

@@ -20,11 +20,17 @@ public struct ChatHistoryLocationInput: Equatable {
     public var id: Int32
     public var tag: HistoryViewInputTag?
     public var chatLocation: ChatLocation
-    public init(content: ChatHistoryLocation, chatLocation: ChatLocation, tag: HistoryViewInputTag?, id: Int32) {
+    public var keptMessageIds: Set<MessageId>
+    public init(content: ChatHistoryLocation, chatLocation: ChatLocation, tag: HistoryViewInputTag?, id: Int32, keptMessageIds: Set<MessageId> = []) {
         self.content = content
         self.chatLocation = chatLocation
         self.id = id
         self.tag = tag
+        self.keptMessageIds = keptMessageIds
+    }
+
+    public static func ==(lhs: Self, rhs: Self) -> Bool {
+        lhs.id == rhs.id && lhs.content == rhs.content && lhs.tag == rhs.tag && lhs.chatLocation == rhs.chatLocation
     }
 }
 
@@ -131,7 +137,7 @@ public enum ChatHistoryViewUpdate {
 }
 
 
-public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context: any AccountContextProtocol, chatLocation _chatLocation: ChatLocation, fixedCombinedReadStates: (()->MessageHistoryViewReadState?)?, tag: HistoryViewInputTag?, mode: ChatMode = .history, additionalData: [AdditionalMessageHistoryViewData] = [], orderStatistics: MessageHistoryViewOrderStatistics = [], chatLocationContextHolder: Atomic<ChatLocationContextHolder?> = Atomic(value: nil), chatLocationInput: ChatLocationInput? = nil) -> Signal<ChatHistoryViewUpdate, NoError> {
+public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context: any AccountContextProtocol, chatLocation _chatLocation: ChatLocation, fixedCombinedReadStates: (()->MessageHistoryViewReadState?)?, tag: HistoryViewInputTag?, mode: ChatMode = .history, additionalData: [AdditionalMessageHistoryViewData] = [], orderStatistics: MessageHistoryViewOrderStatistics = [], chatLocationContextHolder: Atomic<ChatLocationContextHolder?> = Atomic(value: nil), chatLocationInput: ChatLocationInput? = nil, keptMessageIds: Set<MessageId> = []) -> Signal<ChatHistoryViewUpdate, NoError> {
     
     
     let account = context.account
@@ -310,9 +316,18 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
             let combinedInitialData = ChatHistoryCombinedInitialData(initialData: initialData, buttonKeyboardMessage: view.topTaggedMessages.first, cachedData: cachedData, cachedDataMessages: cachedDataMessages, readStateData: readStateData, limitsConfiguration: limitsConfiguration, autoplayMedia: autoplayMedia, autodownloadSettings: autodownloadSettings)
             let reportedGenericType: ChatHistoryViewUpdateType = pinnedCachedAnchor ? .Generic(type: .Generic) : .Generic(type: updateType)
 
-            if cachedAnchor, view.isAnchorOnlyWhileLoading, case let .message(anchorIndex) = view.anchorIndex {
+            let anchorIndex = view.anchorIndex
+            let targetIndex = preloaded ? 0 : (view.entries.firstIndex { anchorIndex.isLessOrEqual(to: $0.index) } ?? 0)
+            let waitsForHistory = !preloaded && (
+                (view.holeEarlier && targetIndex <= count / 2) ||
+                (view.holeLater && view.entries.count - targetIndex <= count / 2)
+            )
+
+            if cachedAnchor, view.isAnchorOnlyWhileLoading || waitsForHistory,
+               let anchorView = view.isAnchorOnlyWhileLoading ? view : view.anchorOnlyWhileLoading(),
+               case let .message(anchorIndex) = anchorView.anchorIndex {
                 if pinnedCachedAnchor {
-                    return .HistoryView(view: view, type: reportedGenericType, scrollPosition: nil, initialData: combinedInitialData)
+                    return .HistoryView(view: anchorView, type: reportedGenericType, scrollPosition: nil, initialData: combinedInitialData)
                 }
                 pinnedCachedAnchor = true
                 let focus: TableScrollFocus
@@ -322,7 +337,7 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
                 case let .index(index, string, range):
                     focus = .init(focus: anchorIndex == index, string: string, range: range)
                 }
-                return .HistoryView(view: view, type: .Initial(fadeIn: false), scrollPosition: .index(index: .message(anchorIndex), position: .center(id: 0, innerId: nil, animated: false, focus: focus, inset: 0), directionHint: .Down, animated: false), initialData: combinedInitialData)
+                return .HistoryView(view: anchorView, type: .Initial(fadeIn: false), scrollPosition: .index(index: .message(anchorIndex), position: .center(id: 0, innerId: nil, animated: false, focus: focus, inset: 0), directionHint: .Down, animated: false), initialData: combinedInitialData)
             }
 
             if cachedAnchor, pinnedCachedAnchor, view.isLoading, view.entries.isEmpty {
@@ -332,31 +347,7 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
             if preloaded {
                 return .HistoryView(view: view, type: .Generic(type: updateType), scrollPosition: nil, initialData: combinedInitialData)
             } else {
-                let anchorIndex = view.anchorIndex
-                
-                var targetIndex = 0
-                for i in 0 ..< view.entries.count {
-                    //if view.entries[i].index >= anchorIndex
-                    if anchorIndex.isLessOrEqual(to: view.entries[i].index) {
-                        targetIndex = i
-                        break
-                    }
-                }
-                
-                
-                
-                if !view.entries.isEmpty {
-                    let minIndex = max(0, targetIndex - count / 2)
-                    let maxIndex = min(view.entries.count, targetIndex + count / 2)
-                    if minIndex == 0 && view.holeEarlier {
-                        fadeIn = true
-                        return .Loading(initialData: combinedInitialData, type: reportedGenericType)
-                    }
-                    if maxIndex == view.entries.count && view.holeLater {
-                        fadeIn = true
-                        return .Loading(initialData: combinedInitialData, type: reportedGenericType)
-                    }
-                } else if view.holeEarlier || view.holeLater {
+                if waitsForHistory {
                     fadeIn = true
                     return .Loading(initialData: combinedInitialData, type: reportedGenericType)
                 }
@@ -409,7 +400,7 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
         let signal:Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError>
         switch mode {
         case .history, .thread, .pinned, .customChatContents, .preview:
-            signal = account.viewTracker.aroundMessageHistoryViewForLocation(chatLocationInput, index: index, anchorIndex: anchorIndex, count: count, ignoreRelatedChats: ignoreRelatedChats, fixedCombinedReadStates: fixedCombinedReadStates?(), tag: tag, orderStatistics: orderStatistics, additionalData: additionalData)
+            signal = account.viewTracker.aroundMessageHistoryViewForLocation(chatLocationInput, index: index, anchorIndex: anchorIndex, count: count, ignoreRelatedChats: ignoreRelatedChats, fixedCombinedReadStates: fixedCombinedReadStates?(), tag: tag, orderStatistics: orderStatistics, additionalData: additionalData, keepingMessageIdsUnderHoles: keptMessageIds)
         case .scheduled:
             signal = account.viewTracker.scheduledMessagesViewForLocation(chatLocationInput)
         case .customLink:

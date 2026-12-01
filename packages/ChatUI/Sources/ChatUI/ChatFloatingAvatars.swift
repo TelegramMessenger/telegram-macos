@@ -23,7 +23,7 @@ final class ChatFloatingAvatarScene: ChatLayerSceneView {
         tracksPointer = false
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override var isFlipped: Bool { containerFlipped }
 
@@ -196,7 +196,7 @@ final class ChatFloatingAvatarNode {
             }
         }, for: .Click)
         control.toolTip = item.nameHide
-        control.accessibilityLabel = item.nameHide.flatMap { $0.isEmpty ? nil : $0 }
+        control.accessibilityLabel = item.nameHide.flatMap { $0.isEmpty ? nil : $0 } ?? peer.displayTitle
     }
 }
 

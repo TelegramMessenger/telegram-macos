@@ -55,7 +55,7 @@ private final class EmptyRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     public override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
@@ -86,7 +86,7 @@ fileprivate class EmptyRowView : GeneralRowView {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -148,7 +148,7 @@ private class AttributeMenuItem : ContextMenuItem {
         return AttributeMenuRowItem(self, presentation: presentation, interaction: interaction)
     }
     
-    public required init(coder decoder: NSCoder) {
+    public required convenience init(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -241,49 +241,74 @@ private final class AttributeMenuRowView : AppMenuRowView {
         super.init(frame: frameRect)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
 
 
 private final class HeaderItem : GeneralRowItem {
+    static let titleHeight: CGFloat = 50
+    static let headerHeight: CGFloat = 99
+    static let listingsTopInset: CGFloat = headerHeight + 6
     fileprivate let headerLayout: TextViewLayout
     fileprivate let infoLayout: TextViewLayout
-    fileprivate let balanceLayout: TextViewLayout
+    fileprivate let balanceLabel: String
+    fileprivate let starsBalance: String
+    fileprivate let gramBalance: String?
+    fileprivate let balanceLabelLayout: TextViewLayout?
+    fileprivate let starsBalanceLayout: TextViewLayout
+    fileprivate let gramBalanceLayout: TextViewLayout?
+
+    fileprivate static let balanceIconSize: CGFloat = 13
+    fileprivate static let balanceIconSpacing: CGFloat = 3
+    fileprivate static let balanceInset: CGFloat = 12
+
+    fileprivate var balanceSize: NSSize {
+        let amountWidth = max(starsBalanceLayout.layoutSize.width, gramBalanceLayout?.layoutSize.width ?? 0)
+        let contentWidth = max(amountWidth + Self.balanceIconSize + Self.balanceIconSpacing, balanceLabelLayout?.layoutSize.width ?? 0)
+        return NSMakeSize(ceil(contentWidth + Self.balanceInset * 2), 44)
+    }
     
-    fileprivate let context: (any AccountContextProtocol)
     fileprivate let arguments: Arguments
     
     public struct AttributeItem {
         public let text: TextViewLayout
         public let image: CGImage?
         public let attribute: State.Attribute
-        public init(attribute: State.Attribute, resaleState: ResaleGiftsContext.State?) {
+        public let foreground: NSColor
+        public init(attribute: State.Attribute, resaleState: ResaleGiftsContext.State?, foreground: NSColor = theme.colors.darkGrayText) {
             self.attribute = attribute
-            self.image = attribute.image(resaleState)
-            self.text = .init(.initialize(string: attribute.string(resaleState), color: theme.colors.darkGrayText, font: .medium(.text)))
+            self.foreground = foreground
+            self.image = attribute.image(resaleState, color: foreground)
+            self.text = .init(.initialize(string: attribute.string(resaleState), color: foreground, font: .medium(.text)))
             self.text.measure(width: .greatestFiniteMagnitude)
         }
     }
     
     public let items: [AttributeItem]
     
-    public init(_ initialSize: NSSize, stableId: AnyHashable, state: State, context: (any AccountContextProtocol), arguments: Arguments) {
-        
-        self.context = context
+    public init(_ initialSize: NSSize, stableId: AnyHashable, state: State, arguments: Arguments) {
         self.arguments = arguments
         
-        let balanceAttr = NSMutableAttributedString()
-        balanceAttr.append(string: strings().starPurchaseBalance("\(clown_space)\(state.myBalance)"), color: theme.colors.text, font: .normal(.text))
-        balanceAttr.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_new.file, playPolicy: .onceEnd), for: clown)
-        
-        self.balanceLayout = .init(balanceAttr, alignment: .right)
+        let balanceLabel = strings().starPurchaseBalance("").trimmingCharacters(in: .whitespacesAndNewlines)
+        let starsBalance = walletFormattedNumber(state.myBalance, walletGroupingSeparator)
+        let gramBalance = state.gramBalance.map { formatTonAmountText($0) }
+        self.balanceLabel = balanceLabel
+        self.starsBalance = starsBalance
+        self.gramBalance = gramBalance
+
+        func balanceLayout(_ text: String, font: NSFont) -> TextViewLayout {
+            return TextViewLayout(.initialize(string: text, color: theme.colors.text, font: font), maximumNumberOfLines: 1, alignment: .right)
+        }
+        self.balanceLabelLayout = gramBalance == nil ? balanceLayout(balanceLabel, font: .normal(.short)) : nil
+        self.starsBalanceLayout = balanceLayout(starsBalance, font: .medium(.short))
+        self.gramBalanceLayout = gramBalance.map { balanceLayout($0, font: .medium(.short)) }
 
         self.headerLayout = .init(.initialize(string: state.gift.title ?? "-", color: theme.colors.text, font: .normal(.title)))
         self.infoLayout = .init(.initialize(string: strings().starMarketplaceResaleAvailableOther(Int(state.count)), color: theme.colors.grayText, font: .normal(.small)))
         
-        self.items = State.Attribute.all.map { .init(attribute: $0, resaleState: state.resaleState) }
+        self.items = State.Attribute.all.map { .init(attribute: $0, resaleState: state.resaleState, foreground: theme.colors.text) }
 
         super.init(initialSize, stableId: stableId)
     }
@@ -291,26 +316,30 @@ private final class HeaderItem : GeneralRowItem {
     public override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
         _ = super.makeSize(width, oldWidth: oldWidth)
         
-        self.balanceLayout.measure(width: .greatestFiniteMagnitude)
-        
-        self.headerLayout.measure(width: width - 40 - balanceLayout.layoutSize.width)
-        self.infoLayout.measure(width: width - 40 - balanceLayout.layoutSize.width)
+        let balanceWidth = max(0, width / 3 - Self.balanceInset * 2)
+        let amountWidth = max(0, balanceWidth - Self.balanceIconSize - Self.balanceIconSpacing)
+        self.balanceLabelLayout?.measure(width: balanceWidth)
+        self.starsBalanceLayout.measure(width: amountWidth)
+        self.gramBalanceLayout?.measure(width: amountWidth)
+
+        let titleWidth = max(0, width - 2 * max(56, balanceSize.width + 16))
+        self.headerLayout.measure(width: titleWidth)
+        self.infoLayout.measure(width: titleWidth)
         
         return true
     }
     
     
     public override var height: CGFloat {
-        return 105
+        return Self.headerHeight
     }
 
     public override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        let balance = balanceLayout.attributedString.string.replacingOccurrences(of: clown, with: "")
-        return [infoLayout.attributedString.string, balance].joined(separator: ", ")
+        return TGUIKitAccessibility.spokenText(infoLayout.attributedString)
     }
     
     public override func viewClass() -> AnyClass {
@@ -318,97 +347,265 @@ private final class HeaderItem : GeneralRowItem {
     }
 }
 
+private func marketplaceChipRow(_ widths: [CGFloat], in width: CGFloat) -> (origins: [CGFloat], contentWidth: CGFloat) {
+    let inset: CGFloat = 10
+    let total = widths.reduce(0, +)
+    let gaps = CGFloat(max(0, widths.count - 1))
+    let spacing = gaps > 0 ? min(24, max(5, floorToScreenPixels((width - inset * 2 - total) / gaps))) : 0
+    var x = max(inset, floorToScreenPixels((width - total - spacing * gaps) / 2))
+    var origins: [CGFloat] = []
+    for chip in widths {
+        origins.append(x)
+        x += chip + spacing
+    }
+    return (origins, max(width, x - spacing + inset))
+}
+
+private final class MarketplaceFilterView: Control {
+    private let textView = TextView()
+    private let imageView = ImageView()
+    private var leftIconView: ImageView?
+    private var glassView: LiquidGlassView?
+
+    public required init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        addSubview(textView)
+        addSubview(imageView)
+        scaleOnClick = true
+        textView.userInteractionEnabled = false
+        textView.isSelectable = false
+        textView.isAccessibilityDecorative = true
+        imageView.isAccessibilityDecorative = true
+    }
+
+    public required convenience init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    public func set(item: HeaderItem.AttributeItem, arguments: Arguments, animated: Bool, glassContainer: GlassContainerView? = nil) {
+        imageView.image = TelegramThemeHooks.shared.image(.iconAffiliateExpand).precomposed(item.foreground)
+        imageView.sizeToFit()
+        self.textView.update(item.text)
+        self.setAccessibilityLabel(TGUIKitAccessibility.spokenText(item.text.attributedString))
+        self.contextMenu = {
+            let menu = ContextMenu()
+            menu.items = arguments.getMenuItems(item.attribute)
+            return menu
+        }
+
+        if let image = item.image {
+            let current: ImageView
+            if let view = self.leftIconView {
+                current = view
+            } else {
+                current = ImageView()
+                current.isAccessibilityDecorative = true
+                addSubview(current)
+                self.leftIconView = current
+            }
+            current.image = image
+            current.sizeToFit()
+        } else if let view = self.leftIconView {
+            performSubviewRemoval(view, animated: animated)
+            self.leftIconView = nil
+        }
+
+        self.setFrameSize(NSMakeSize((leftIconView != nil ? 14 : 0) + item.text.layoutSize.width + imageView.frame.width + 21, 30))
+        let usesGlass = System.liquidGlass
+        self.backgroundColor = usesGlass ? .clear : theme.colors.grayForeground
+        self.layer?.cornerRadius = 15
+        self.layer?.masksToBounds = !usesGlass
+        if usesGlass {
+            if glassView == nil {
+                let glass: LiquidGlassView
+                if let glassContainer {
+                    glass = LiquidGlassView(frame: bounds, cornerRadius: 15, hasShadow: true, hasBorder: true, tintAlpha: 0.4)
+                    glassContainer.addGhost(glass)
+                    interactiveGlassView = glass
+                    additionalGlassEffectView = glass
+                } else {
+                    glass = LiquidGlassView(frame: bounds, cornerRadius: 15, hasShadow: false)
+                    addSubview(glass, positioned: .below, relativeTo: textView)
+                }
+                glassView = glass
+            }
+            if glassContainer != nil {
+                glassView?.updateLocalizationAndTheme(theme: theme)
+            }
+        } else if let glassView {
+            interactiveGlassView = nil
+            additionalGlassEffectView = nil
+            if let glassContainer {
+                glassContainer.removeGhost(glassView)
+            } else {
+                glassView.removeFromSuperview()
+            }
+            self.glassView = nil
+        }
+        needsLayout = true
+    }
+
+    func layoutGlass(in container: GlassContainerView) {
+        if let glassView {
+            container.setGhostFrame(glassView, frame: frame, transition: .immediate)
+        }
+    }
+
+    public override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let target = super.hitTest(point) else {
+            return nil
+        }
+        if let glassView, target === glassView || target.isDescendant(of: glassView) {
+            return self
+        }
+        return target
+    }
+
+    public override func layout() {
+        super.layout()
+        if let glassView, glassView.superview === self {
+            glassView.frame = bounds
+        }
+        var offset: CGFloat = 10
+        if let leftIconView {
+            leftIconView.centerY(x: 5)
+            offset = leftIconView.frame.maxX + 5
+        }
+        self.textView.centerY(x: offset)
+        self.imageView.centerY(x: self.textView.frame.maxX + 3)
+    }
+}
+
 private class HeaderItemView: GeneralRowView {
+    private let blurView = EdgeEffectView()
+    private let attributeViews = State.Attribute.all.map { _ in MarketplaceFilterView(frame: .zero) }
     private let top_Container = View()
     private let bottom_Container = HorizontalScrollView(frame: .zero)
     private let headerView = TextView()
     private let statusView = TextView()
-    private let balanceView = InteractiveTextView()
+    private let balanceButton = BalanceButton(frame: .zero)
     private let dismiss = ImageButton()
-    
-    private let documentView = View()
-    
-    private let separatorView = View()
-    
-    private class AttributeItemView : Control {
-        private let textView = TextView()
-        private let imageView = ImageView()
-        private var leftIconView: ImageView?
-        public required init(frame frameRect: NSRect) {
+
+    private final class BalanceButton: ImageButton {
+        private let label = TextView()
+        private let stars = TextView()
+        private let grams = TextView()
+        private let starIcon = ImageView()
+        private let gramIcon = ImageView()
+
+        required init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
-            addSubview(textView)
-            addSubview(imageView)
-            
-            scaleOnClick = true
-            
-            textView.userInteractionEnabled = false
-            textView.isSelectable = false
-            textView.isAccessibilityDecorative = true
-            imageView.isAccessibilityDecorative = true
-            
-            
-            imageView.image = TelegramThemeHooks.shared.image(.iconAffiliateExpand).precomposed(theme.colors.darkGrayText)
-            imageView.sizeToFit()
+            setGlassEffect()
+            for view in [label, stars, grams] {
+                view.userInteractionEnabled = false
+                view.isSelectable = false
+                view.isEventLess = true
+                view.isAccessibilityDecorative = true
+                addSubview(view)
+            }
+            for view in [starIcon, gramIcon] {
+                view.isEventLess = true
+                view.isAccessibilityDecorative = true
+                addSubview(view)
+            }
         }
-        
-        public required init?(coder: NSCoder) {
+
+        required init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
-        
-        public func set(item: HeaderItem.AttributeItem, arguments: Arguments, animated: Bool) {
-            self.textView.update(item.text)
-            self.setAccessibilityLabel(item.text.attributedString.string)
-            
-            
-            self.contextMenu = {
-                let menu = ContextMenu()
-                menu.items = arguments.getMenuItems(item.attribute)
-                return menu
-            }
-            
-            if let image = item.image {
-                let current: ImageView
-                if let view = self.leftIconView {
-                    current = view
-                } else {
-                    current = ImageView()
-                    current.isAccessibilityDecorative = true
-                    addSubview(current)
-                    self.leftIconView = current
-                }
-                current.image = image
-                current.sizeToFit()
-            } else if let view = self.leftIconView {
-                performSubviewRemoval(view, animated: animated)
-                self.leftIconView = nil
-            }
-            
-            self.setFrameSize(NSMakeSize((leftIconView != nil ? 14 : 0) + item.text.layoutSize.width + imageView.frame.width + 21, 30))
-            self.backgroundColor = theme.colors.grayForeground
-            self.layer?.cornerRadius = 15
 
-        }
-        
-        public override func layout() {
-            super.layout()
-            
-            var offset: CGFloat = 10
-            if let leftIconView {
-                leftIconView.centerY(x: 5)
-                offset = leftIconView.frame.maxX + 5
+        func set(_ item: HeaderItem) {
+            starIcon.image = TelegramThemeHooks.shared.image(.iconStarCurrency).precomposed()
+            gramIcon.image = TelegramThemeHooks.shared.image(.iconTonBalanceFilled).precomposed()
+            label.update(item.balanceLabelLayout)
+            stars.update(item.starsBalanceLayout)
+            grams.update(item.gramBalanceLayout)
+
+            let gramBalance = item.gramBalance
+            label.isHidden = gramBalance != nil
+            grams.isHidden = gramBalance == nil
+            gramIcon.isHidden = gramBalance == nil
+            setAccessibilityLabel(item.balanceLabel)
+            let starsTitle = strings().accountSettingsStars
+            let gramsTitle = "My Grams" //TODOLANG
+            let starsValue = "\(starsTitle): \(item.starsBalance)"
+            setAccessibilityValue(gramBalance.map { "\(starsValue), \(gramsTitle): \($0)" } ?? starsValue)
+
+            removeAllHandlers()
+            if let gramBalance {
+                contextMenu = { [weak item] in
+                    guard let item else { return nil }
+                    let menu = ContextMenu(betterInside: true)
+                    let starImage = TelegramThemeHooks.shared.image(.iconMenuStarOutline).precomposed(theme.colors.text)
+                    let stars = ContextMenuItem(starsTitle, handler: {
+                        item.arguments.openBalance(.stars)
+                    }, image: NSImage(cgImage: starImage, size: starImage.backingSize), removeTail: false)
+                    stars.attributedTitle = Self.menuTitle(starsTitle, amount: item.starsBalance)
+                    let grams = ContextMenuItem(gramsTitle, handler: {
+                        item.arguments.openBalance(.ton)
+                    }, itemImage: MenuAnimation.menu_gram.value, removeTail: false)
+                    grams.attributedTitle = Self.menuTitle(gramsTitle, amount: gramBalance)
+                    menu.items = [stars, grams]
+                    return menu
+                }
+            } else {
+                contextMenu = nil
+                setSingle(handler: { [weak item] _ in
+                    item?.arguments.openBalance(.stars)
+                }, for: .Click)
             }
-            
-            self.textView.centerY(x: offset)
-            self.imageView.centerY(x: self.textView.frame.maxX + 3)
-            
-            
+            needsLayout = true
+        }
+
+        private static func menuTitle(_ title: String, amount: String) -> NSAttributedString {
+            let text = NSMutableAttributedString()
+            text.append(string: title + "\n", color: theme.colors.text, font: .normal(.text))
+            text.append(string: amount, color: theme.colors.grayText, font: .normal(.small))
+            return text
+        }
+
+        override func layout() {
+            super.layout()
+
+            let firstLine = label.isHidden ? stars : label
+            let secondLine = grams.isHidden ? stars : grams
+            let spacing: CGFloat = 1
+            let lineHeight = max(firstLine.frame.height, secondLine.frame.height, HeaderItem.balanceIconSize)
+            let top = floor((bounds.height - (lineHeight * 2 + spacing)) / 2)
+            let trailing = bounds.width - HeaderItem.balanceInset
+
+            func place(_ text: TextView, icon: ImageView?, y: CGFloat) {
+                text.setFrameOrigin(NSMakePoint(trailing - text.frame.width, y + floor((lineHeight - text.frame.height) / 2)))
+                if let icon {
+                    let size = HeaderItem.balanceIconSize
+                    icon.frame = NSMakeRect(text.frame.minX - HeaderItem.balanceIconSpacing - size,
+                                            y + floor((lineHeight - size) / 2), size, size)
+                }
+            }
+
+            place(firstLine, icon: label.isHidden ? starIcon : nil, y: top)
+            place(secondLine, icon: grams.isHidden ? starIcon : gramIcon, y: top + lineHeight + spacing)
         }
     }
     
+    private let documentView = View()
+    private let filterGlass = GlassContainerView(frame: .zero, flipped: true, spacing: 5)
+    
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        layer?.masksToBounds = false
+        blurView.isEventLess = true
+        addSubview(blurView)
         addSubview(top_Container)
         addSubview(bottom_Container)
+        filterGlass.isEventLess = true
+        documentView.addSubview(filterGlass)
+        for view in attributeViews {
+            documentView.addSubview(view)
+        }
+        bottom_Container.documentView = documentView
+        bottom_Container.layer?.backgroundColor = NSColor.clear.cgColor
+        bottom_Container.contentView.drawsBackground = false
         
         
         top_Container.addSubview(dismiss)
@@ -431,12 +628,10 @@ private class HeaderItemView: GeneralRowView {
         
         top_Container.addSubview(headerView)
         top_Container.addSubview(statusView)
-        top_Container.addSubview(balanceView)
-        
-        //addSubview(separatorView)
+        top_Container.addSubview(balanceButton)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -447,30 +642,13 @@ private class HeaderItemView: GeneralRowView {
             return
         }
         
-        while documentView.subviews.count > item.items.count {
-            documentView.subviews.last?.removeFromSuperview()
+        for (view, attribute) in zip(attributeViews, item.items) {
+            view.set(item: attribute, arguments: item.arguments, animated: animated, glassContainer: filterGlass)
         }
-        
-        while documentView.subviews.count < item.items.count {
-            documentView.addSubview(AttributeItemView(frame: .zero))
-        }
-        
-        var x: CGFloat = 10
-        for (i, attr) in item.items.enumerated() {
-            let view = documentView.subviews[i] as! AttributeItemView
-            view.set(item: attr, arguments: item.arguments, animated: animated)
-            view.centerY(x: x)
-            x += view.frame.width + 10
-        }
-        
-        documentView.frame = NSMakeRect(0, 0, x - 10, 30)
-        bottom_Container.documentView = documentView
 
         headerView.update(item.headerLayout)
         statusView.update(item.infoLayout)
-        balanceView.set(text: item.balanceLayout, context: item.context)
-        
-        separatorView.backgroundColor = theme.colors.border
+        balanceButton.set(item)
         
         dismiss.setSingle(handler: { [weak item] _ in
             item?.arguments.dismiss()
@@ -480,50 +658,58 @@ private class HeaderItemView: GeneralRowView {
         
     }
     
-    public func updateBorder(visible: Bool) {
-        separatorView.change(opacity: visible ? 1 : 0)
+    public override var backdorColor: NSColor {
+        return .clear
     }
-    
     
     public override func layout() {
         super.layout()
         
-        top_Container.frame = NSMakeRect(0, 0, frame.width, 50)
-        bottom_Container.frame = NSMakeRect(0, frame.height - 50, frame.width, 30)
+        top_Container.frame = NSMakeRect(0, 0, frame.width, HeaderItem.titleHeight)
+        let edgeRect = NSMakeRect(0, 0, frame.width, frame.height + 8)
+        let blur = System.blurEnabled ? EdgeEffectView.Blur(rect: NSMakeRect(0, 0, frame.width, edgeRect.height - 14), edgeSize: 26) : nil
+        blurView.frame = edgeRect
+        blurView.update(color: theme.colors.background, blur: blur, alpha: 0.75, edge: .bottom, edgeSize: 30, rect: edgeRect, transition: .immediate)
+        bottom_Container.frame = NSMakeRect(0, top_Container.frame.maxY, frame.width, 40)
         
         headerView.centerX(y: 9)
         statusView.centerX(y: top_Container.frame.height - 9 - statusView.frame.height)
         
-        balanceView.centerY(x: top_Container.frame.width - balanceView.frame.width - 10)
-        
         dismiss.setFrameOrigin(NSMakePoint(10, 10))
-        
-        var x: CGFloat = 10
-        for view in documentView.subviews {
-            view.centerY(x: x)
-            x += view.frame.width + 5
+
+        if let item = item as? HeaderItem {
+            let size = item.balanceSize
+            balanceButton.frame = NSMakeRect(top_Container.frame.width - size.width - 10, floor(dismiss.frame.midY - size.height / 2), size.width, size.height)
         }
         
-        separatorView.frame = NSMakeRect(0, frame.height - .borderSize, frame.width, .borderSize)
+        let row = marketplaceChipRow(attributeViews.map(\.frame.width), in: bottom_Container.frame.width)
+        documentView.setFrameSize(NSMakeSize(row.contentWidth, bottom_Container.frame.height))
+        filterGlass.updateLayout(size: documentView.frame.size, transition: .immediate)
+        for (view, x) in zip(attributeViews, row.origins) {
+            view.centerY(x: x)
+            view.layoutGlass(in: filterGlass)
+        }
     }
 }
 
 private final class Arguments {
     public let context: (any AccountContextProtocol)
     public let dismiss:()->Void
+    public let openBalance: (CurrencyAmount.Currency) -> Void
     public let getMenuItems:(State.Attribute)->[ContextMenuItem]
     public let toggleAttribute:(ResaleGiftsContext.Attribute)->Void
     public let selectAll:(ResaleGiftsContext.Attribute)->Void
     public let open:(StarGift.UniqueGift, (() -> NSView?)?)->Void
     public let clearFilters:()->Void
     public let selectGift:((ProfileGiftsContext.State.StarGift)->Void)?
-    public init(context: (any AccountContextProtocol), dismiss:@escaping()->Void, getMenuItems:@escaping(State.Attribute)->[ContextMenuItem], toggleAttribute:@escaping(ResaleGiftsContext.Attribute)->Void,
+    public init(context: (any AccountContextProtocol), dismiss:@escaping()->Void, openBalance: @escaping (CurrencyAmount.Currency) -> Void, getMenuItems:@escaping(State.Attribute)->[ContextMenuItem], toggleAttribute:@escaping(ResaleGiftsContext.Attribute)->Void,
          selectAll:@escaping(ResaleGiftsContext.Attribute)->Void,
          open:@escaping(StarGift.UniqueGift, (() -> NSView?)?)->Void,
          clearFilters:@escaping()->Void,
          selectGift:((ProfileGiftsContext.State.StarGift)->Void)? = nil) {
         self.context = context
         self.dismiss = dismiss
+        self.openBalance = openBalance
         self.getMenuItems = getMenuItems
         self.toggleAttribute = toggleAttribute
         self.selectAll = selectAll
@@ -541,16 +727,16 @@ private struct State : Equatable {
         case backdrop
         case symbol
 
-        public func image(_ state: ResaleGiftsContext.State?) -> CGImage? {
+        public func image(_ state: ResaleGiftsContext.State?, color: NSColor) -> CGImage? {
             switch self {
             case .sort:
                 switch state?.sorting {
                 case .date:
-                    return TelegramThemeHooks.shared.image(.menuCalendarUp).precomposed(theme.colors.darkGrayText)
+                    return TelegramThemeHooks.shared.image(.menuCalendarUp).precomposed(color)
                 case .value:
-                    return TelegramThemeHooks.shared.image(.menuCashUp).precomposed(theme.colors.darkGrayText)
+                    return TelegramThemeHooks.shared.image(.menuCashUp).precomposed(color)
                 case .number:
-                    return TelegramThemeHooks.shared.image(.menuHashtagUp).precomposed(theme.colors.darkGrayText)
+                    return TelegramThemeHooks.shared.image(.menuHashtagUp).precomposed(color)
                 case .none:
                     return nil
                 }
@@ -614,6 +800,7 @@ private struct State : Equatable {
     public var gift: StarGift.Gift
 
     public var starsState: StarsContext.State?
+    public var gramBalance: Int64?
     public var myBalance: Int64 {
         return starsState?.balance.value ?? 0
     }
@@ -656,7 +843,7 @@ private final class SectionHeaderItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -682,7 +869,7 @@ private final class SectionHeaderView: GeneralRowView {
         titleView.userInteractionEnabled = false
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -728,9 +915,10 @@ private final class CraftGiftsRowView: GeneralRowView {
     private final class GiftView: Control {
         private let modelView: NSView = StarsHooks.shared.makeStickerView(NSMakeRect(0, 0, 60, 60))
         private var backgroundView: UniqueGiftBackgroundView?
+        private var glassView: LiquidGlassView?
         private var backgroundContent: UniqueGiftBackgroundContent?
         private var backgroundContext: (any AccountContextProtocol)?
-        private var badgeView: ImageView?
+        private var badgeView: GiftRibbonView?
         private let chanceTextView = TextView()
         private var accessibilityGift: StarGift.UniqueGift?
         private var isAccessibilityLocked: Bool = false
@@ -744,7 +932,7 @@ private final class CraftGiftsRowView: GeneralRowView {
 
         public override func accessibilityValue() -> Any? {
             var parts: [String] = []
-            if let text = chanceTextView.textLayout?.attributedString.string, !text.isEmpty {
+            if let text = chanceTextView.textLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), !text.isEmpty {
                 parts.append(text)
             }
             if isAccessibilityLocked {
@@ -767,7 +955,7 @@ private final class CraftGiftsRowView: GeneralRowView {
             layer?.cornerRadius = 14
         }
 
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -799,7 +987,7 @@ private final class CraftGiftsRowView: GeneralRowView {
 
             (modelView as? StarsStickerView)?.updateStarsSticker(file: unique.file!, size: modelView.frame.size, context: context, colors: [], playback: .loopHidden, animated: animated)
 
-            let colors = unique.backdrop ?? [NSColor(0x6C5CE7), NSColor(0xA29BFE)]
+            let colors = unique.backdrop?.last.map(GiftRibbonPalette.collectible(outer:)) ?? GiftRibbonPalette.blue(isDark: theme.colors.isDark)
 
             if let content = UniqueGiftBackgroundContent(gift: unique) {
                 if self.backgroundView == nil {
@@ -816,18 +1004,29 @@ private final class CraftGiftsRowView: GeneralRowView {
                 self.backgroundContext = nil
             }
 
-            let badge: ImageView
+            if System.liquidGlass, let content = backgroundContent, let backgroundView {
+                if glassView == nil {
+                    let glass = LiquidGlassView(frame: backgroundView.frame, cornerRadius: 10, hasShadow: false, customTint: content.colors.cardGlassTint, retintsInPlace: true)
+                    glass.isEventLess = true
+                    addSubview(glass, positioned: .below, relativeTo: backgroundView)
+                    glassView = glass
+                } else {
+                    glassView?.customTint = content.colors.cardGlassTint
+                }
+            } else {
+                glassView?.removeFromSuperview()
+                glassView = nil
+            }
+
+            let badge: GiftRibbonView
             if let existing = badgeView {
                 badge = existing
             } else {
-                badge = ImageView()
-                badge.isAccessibilityDecorative = true
+                badge = GiftRibbonView(frame: GiftRibbonView.cardSize.bounds)
                 addSubview(badge)
                 badgeView = badge
             }
-            let ribbon = generateGradientTintedImage(image: TelegramThemeHooks.shared.image(.giftRibbon).precomposed(), colors: colors, direction: .diagonal)!
-            badge.image = generateGiftBadgeBackground(background: ribbon, text: "#\(unique.number)", textColor: .white)
-            badge.sizeToFit()
+            badge.update(text: "#\(unique.number)", colors: colors)
 
             let chancePercent = (gift.gift.unique?.craftChancePermille ?? 0) / 10
             let chanceLayout = TextViewLayout(.initialize(string: "+\(chancePercent)%", color: .white, font: .medium(9)), alignment: .center)
@@ -845,9 +1044,10 @@ private final class CraftGiftsRowView: GeneralRowView {
             modelView.centerX(y: 15)
             if let backgroundView, let content = backgroundContent, let context = backgroundContext {
                 backgroundView.frame = bounds.insetBy(dx: 1, dy: 1)
+                glassView?.frame = backgroundView.frame
                 backgroundView.update(context: context, content: content, style: .item(giftCenterY: modelView.frame.midY - backgroundView.frame.minY, cornerRadius: 10))
             }
-            badgeView?.setFrameOrigin(NSMakePoint(frame.width - (badgeView?.frame.width ?? 0), 0))
+            badgeView?.frame = GiftRibbonView.cardFrame(in: bounds.size)
             chanceTextView.setFrameOrigin(NSMakePoint(5, 5))
         }
     }
@@ -858,7 +1058,7 @@ private final class CraftGiftsRowView: GeneralRowView {
         super.init(frame: frameRect)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -952,77 +1152,12 @@ private final class FilterRowItem: TableStickItem {
 private final class FilterRowView: TableStickView {
     private let containerView = View()
 
-    private class AttributeItemView: Control {
-        private let textView = TextView()
-        private let imageView = ImageView()
-        private var leftIconView: ImageView?
-
-        public required init(frame frameRect: NSRect) {
-            super.init(frame: frameRect)
-            addSubview(textView)
-            addSubview(imageView)
-            scaleOnClick = true
-            textView.userInteractionEnabled = false
-            textView.isSelectable = false
-            textView.isAccessibilityDecorative = true
-            imageView.isAccessibilityDecorative = true
-            imageView.image = TelegramThemeHooks.shared.image(.iconAffiliateExpand).precomposed(theme.colors.darkGrayText)
-            imageView.sizeToFit()
-        }
-
-        public required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-
-        public func set(item: HeaderItem.AttributeItem, arguments: Arguments, animated: Bool) {
-            self.textView.update(item.text)
-            self.setAccessibilityLabel(item.text.attributedString.string)
-            self.contextMenu = {
-                let menu = ContextMenu()
-                menu.items = arguments.getMenuItems(item.attribute)
-                return menu
-            }
-
-            if let image = item.image {
-                let current: ImageView
-                if let view = self.leftIconView {
-                    current = view
-                } else {
-                    current = ImageView()
-                    current.isAccessibilityDecorative = true
-                    addSubview(current)
-                    self.leftIconView = current
-                }
-                current.image = image
-                current.sizeToFit()
-            } else if let view = self.leftIconView {
-                performSubviewRemoval(view, animated: animated)
-                self.leftIconView = nil
-            }
-
-            self.setFrameSize(NSMakeSize((leftIconView != nil ? 14 : 0) + item.text.layoutSize.width + imageView.frame.width + 21, 30))
-            self.backgroundColor = theme.colors.grayForeground
-            self.layer?.cornerRadius = 15
-        }
-
-        public override func layout() {
-            super.layout()
-            var offset: CGFloat = 10
-            if let leftIconView {
-                leftIconView.centerY(x: 5)
-                offset = leftIconView.frame.maxX + 5
-            }
-            self.textView.centerY(x: offset)
-            self.imageView.centerY(x: self.textView.frame.maxX + 3)
-        }
-    }
-
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         addSubview(containerView)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1060,15 +1195,12 @@ private final class FilterRowView: TableStickView {
             containerView.subviews.last?.removeFromSuperview()
         }
         while containerView.subviews.count < item.items.count {
-            containerView.addSubview(AttributeItemView(frame: .zero))
+            containerView.addSubview(MarketplaceFilterView(frame: .zero))
         }
 
-        var x: CGFloat = 10
         for (i, attr) in item.items.enumerated() {
-            let view = containerView.subviews[i] as! AttributeItemView
+            let view = containerView.subviews[i] as! MarketplaceFilterView
             view.set(item: attr, arguments: item.arguments, animated: animated)
-            view.setFrameOrigin(NSMakePoint(x, 5))
-            x += view.frame.width + 5
         }
 
         needsLayout = true
@@ -1077,70 +1209,13 @@ private final class FilterRowView: TableStickView {
     public override func layout() {
         super.layout()
         containerView.frame = bounds
-        var x: CGFloat = 10
-        for view in containerView.subviews {
+        let chips = containerView.subviews
+        let row = marketplaceChipRow(chips.map(\.frame.width), in: bounds.width)
+        for (view, x) in zip(chips, row.origins) {
             view.setFrameOrigin(NSMakePoint(x, 5))
-            x += view.frame.width + 5
         }
     }
 
-}
-
-private final class StarsOnlyToggleView: Control {
-    private let checkView = SelectingControl(
-        unselectedImage: generateChatGroupToggleUnselected(foregroundColor: theme.colors.grayIcon.withAlphaComponent(0.6), backgroundColor: NSColor.black.withAlphaComponent(0.01)),
-        selectedImage: generateChatGroupToggleSelected(foregroundColor: theme.colors.accentIcon, backgroundColor: theme.colors.underSelectedColor)
-    )
-    private let textView = TextView()
-    private var glassView: NSView?
-
-    public var isOn: Bool = false {
-        didSet {
-            checkView.set(selected: isOn, animated: true)
-        }
-    }
-
-    public required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-
-        let glass = LiquidGlassView(frame: NSZeroRect, cornerRadius: 999, hasShadow: true, hasBorder: true)
-        addSubview(glass, positioned: .below, relativeTo: nil)
-        self.glassView = glass
-        self.shadow = nil
-
-        addSubview(checkView)
-        addSubview(textView)
-        textView.userInteractionEnabled = false
-        textView.isSelectable = false
-        checkView.userInteractionEnabled = false
-
-        let layout = TextViewLayout(.initialize(string: strings().starGiftMarketplaceShowStarsOnly, color: theme.colors.text, font: .medium(.text)))
-        layout.measure(width: .greatestFiniteMagnitude)
-        textView.update(layout)
-
-        let height: CGFloat = 40
-        let padding: CGFloat = 12
-        let spacing: CGFloat = 6
-        let width = padding + checkView.frame.width + spacing + layout.layoutSize.width + padding
-        setFrameSize(NSMakeSize(width, height))
-        layer?.cornerRadius = height / 2
-
-
-        scaleOnClick = true
-    }
-
-    public required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    public override func layout() {
-        super.layout()
-        glassView?.frame = bounds
-        let spacing: CGFloat = 6
-        let padding: CGFloat = 12
-        checkView.centerY(x: padding)
-        textView.centerY(x: checkView.frame.maxX + spacing)
-    }
 }
 
 private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
@@ -1198,11 +1273,22 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
 
         entries.append(.sectionId(sectionId, type: .customModern(5)))
         sectionId += 1
+    } else {
+        entries.append(.sectionId(sectionId, type: .customModern(HeaderItem.listingsTopInset)))
+        sectionId += 1
+        index += 1
     }
 
     if let resaleState = state.resaleState {
 
-        let chunks = resaleState.gifts.filter { $0.unique?.resellStars != nil }.chunks(3)
+        let chunks = resaleState.gifts.filter { gift in
+            guard let unique = gift.unique, unique.file != nil else { return false }
+            guard StarsHooks.shared.allowsGiftResaleListing(unique) else { return false }
+            if unique.isListedOnchain {
+                return unique.resell(.ton) != nil
+            }
+            return unique.resellStars(arguments.context) != nil
+        }.chunks(3)
 
         let isLoading: Bool
         switch resaleState.dataState {
@@ -1249,8 +1335,9 @@ public func StarGift_MarketplaceController(context: (any AccountContextProtocol)
     
     let actionsDisposable = DisposableSet()
 
+    let isCraftMode = craftGiftsContext != nil
     var initialState = State(gift: gift)
-    initialState.isCraftMode = craftGiftsContext != nil
+    initialState.isCraftMode = isCraftMode
 
     let statePromise = ValuePromise(initialState, ignoreRepeated: true)
     let stateValue = Atomic(value: initialState)
@@ -1258,7 +1345,47 @@ public func StarGift_MarketplaceController(context: (any AccountContextProtocol)
         statePromise.set(stateValue.modify (f))
     }
 
-    let resaleContext = ResaleGiftsContext(account: context.account, giftId: gift.id, forCrafting: craftGiftsContext != nil)
+    let restrictGiftResaleToStars = StarsHooks.shared.restrictGiftResaleToStars
+    let showCurrencyFilters = !isCraftMode && !restrictGiftResaleToStars
+    let isBuyingForAnotherPeer = peerId != context.peerId
+    let initialCurrencyFilter: ResaleGiftsContext.CurrencyFilter
+    var currencyCategories: [(ResaleGiftsContext.CurrencyFilter, String)] = []
+    if showCurrencyFilters {
+        let configuration = context.appConfiguration
+        var selected: ResaleGiftsContext.CurrencyFilter = []
+        let configuredCurrencies: [(ResaleGiftsContext.CurrencyFilter, String, String)] = [
+            (.stars, strings().starGiftMarketplaceControllerForStars, "stargifts_stars_resale"),
+            (.ton, strings().starGiftMarketplaceControllerForGrams, "stargifts_ton_resale"),
+        ]
+        for (category, title, key) in configuredCurrencies {
+            let mode = configuration.getStringValue(key, orElse: "default")
+            if mode != "hidden" {
+                currencyCategories.append((category, title))
+                if mode != "visible" {
+                    selected.insert(category)
+                }
+            }
+        }
+        if !isBuyingForAnotherPeer && configuration.getBoolValue("stargifts_fragment_resale_enabled", orElse: false) {
+            currencyCategories.append((.fragment, strings().starGiftMarketplaceControllerFromFragment))
+            selected.insert(.fragment)
+        }
+        initialCurrencyFilter = selected.isEmpty ? ResaleGiftsContext.CurrencyFilter(currencyCategories.map { $0.0 }) : selected
+    } else {
+        initialCurrencyFilter = restrictGiftResaleToStars ? .stars : []
+    }
+    if showCurrencyFilters,
+       currencyCategories.contains(where: { $0.0 == .ton || $0.0 == .fragment }),
+       let gramBalance = StarsHooks.shared.marketplaceGramBalance?(context) {
+        actionsDisposable.add((gramBalance |> deliverOnMainQueue).start(next: { amount in
+            updateState { current in
+                var current = current
+                current.gramBalance = amount
+                return current
+            }
+        }))
+    }
+    let resaleContext = ResaleGiftsContext(account: context.account, giftId: gift.id, forCrafting: isCraftMode, currencyFilter: initialCurrencyFilter, onchainFixedSalesOnly: isBuyingForAnotherPeer, ownListingsExcluded: isBuyingForAnotherPeer)
     
     var getController:(()->InputDataController?)? = nil
     var close:(()->Void)? = nil
@@ -1314,6 +1441,13 @@ public func StarGift_MarketplaceController(context: (any AccountContextProtocol)
 
     let arguments = Arguments(context: context, dismiss: {
         close?()
+    }, openBalance: { currency in
+        switch currency {
+        case .stars:
+            showModal(with: Star_ListScreen(context: context, source: .account), for: window)
+        case .ton:
+            StarsHooks.shared.openMarketplaceWallet?(context, window)
+        }
     }, getMenuItems: { attribute in
         return getMenuItems?(attribute) ?? []
     }, toggleAttribute: { [weak resaleContext] value in
@@ -1373,6 +1507,7 @@ public func StarGift_MarketplaceController(context: (any AccountContextProtocol)
         showModal(with: StarGift_Nft_Controller(context: context, gift: .unique(gift), source: .quickLook(nil, gift), purpose: .starGift(gift: .unique(gift), convertStars: nil, text: nil, entities: nil, nameHidden: false, savedToProfile: false, converted: false, fromProfile: false, upgraded: true, prepaidUpgradeHash: nil, transferStars: nil, canExportDate: nil, reference: nil, sender: nil, saverId: nil, canTransferDate: nil, canResaleDate: nil, dropOriginalDetailsStars: nil, canUpgrade: false, number: nil, isRefunded: false, canCraftAt: nil, craftChancePermille: nil, upgradeStars: nil), resaleContext: resaleContext, toPeerId: peerId, onPurchase: onPurchaseCallback), for: window, morphSource: morphSource)
     }, clearFilters: { [weak resaleContext] in
         resaleContext?.updateFilterAttributes([])
+        resaleContext?.updateCurrencyFilter(initialCurrencyFilter)
     }, selectGift: selectGift.flatMap { callback in
         return { gift in
             if callback(gift) {
@@ -1391,18 +1526,34 @@ public func StarGift_MarketplaceController(context: (any AccountContextProtocol)
         var items: [ContextMenuItem] = []
         switch attribute {
         case .sort:
-            
+            let showSortSelection = !showCurrencyFilters || System.legacyMenu
             items.append(ContextMenuItem(strings().giftMarketplaceSortPrice, handler: {
                 resaleContext?.updateSorting(.value)
-            }, state: state.resaleState?.sorting == .value ? .on : nil, itemImage: MenuAnimation.menu_cash_up.value))
+            }, state: showSortSelection && state.resaleState?.sorting == .value ? .on : nil, itemImage: MenuAnimation.menu_cash_up.value))
             
             items.append(ContextMenuItem(strings().giftMarketplaceSortDate, handler: {
                 resaleContext?.updateSorting(.date)
-            }, state: state.resaleState?.sorting == .date ? .on : nil, itemImage: MenuAnimation.menu_calendar_up.value))
+            }, state: showSortSelection && state.resaleState?.sorting == .date ? .on : nil, itemImage: MenuAnimation.menu_calendar_up.value))
             
             items.append(ContextMenuItem(strings().giftMarketplaceSortNumber, handler: {
                 resaleContext?.updateSorting(.number)
-            }, state: state.resaleState?.sorting == .number ? .on : nil, itemImage: MenuAnimation.menu_hashtag_up.value))
+            }, state: showSortSelection && state.resaleState?.sorting == .number ? .on : nil, itemImage: MenuAnimation.menu_hashtag_up.value))
+
+            if !currencyCategories.isEmpty {
+                items.append(ContextSeparatorItem())
+                let selected = resaleContext?.currentState?.currencyFilter ?? initialCurrencyFilter
+                for (category, title) in currencyCategories {
+                    let isChecked = selected.contains(category)
+                    items.append(ContextMenuItem(title, handler: { [weak resaleContext] in
+                        guard let resaleContext else { return }
+                        let current = resaleContext.currentState?.currencyFilter ?? initialCurrencyFilter
+                        let filter = current.symmetricDifference(category)
+                        if !filter.isEmpty {
+                            resaleContext.updateCurrencyFilter(filter)
+                        }
+                    }, state: System.legacyMenu && isChecked ? .on : nil, itemImage: isChecked ? MenuAnimation.menu_check_selected.value : nil))
+                }
+            }
         default:
             if let resaleState = state.resaleState {
                 
@@ -1461,9 +1612,6 @@ public func StarGift_MarketplaceController(context: (any AccountContextProtocol)
         return InputDataSignalValue(entries: entries(state, arguments: arguments))
     }
     
-    let isCraftMode = craftGiftsContext != nil
-
-    
     let controller = InputDataController(dataSignal: signal, title: isCraftMode ? "Select Gifts" : "")
     controller.analyticsScreen = isCraftMode ? AnalyticsScreen.giftsCraftPicker : AnalyticsScreen.giftsMarketplace
     
@@ -1475,18 +1623,18 @@ public func StarGift_MarketplaceController(context: (any AccountContextProtocol)
 
 
     if !isCraftMode {
-        let view = HeaderItemView(frame: NSMakeRect(0, 0, 368, 105))
-        controller.contextObject_second = view
-
+        let view = HeaderItemView(frame: .zero)
+        controller.didResize = { controller in
+            view.setFrameSize(NSMakeSize(controller.genericView.bounds.width, HeaderItem.headerHeight))
+        }
+        controller.afterViewDidLoad = { [weak controller] in
+            guard let controller else { return }
+            controller.genericView.addSubview(view)
+            controller.didResize?(controller)
+        }
         controller.afterTransaction = { controller in
-            let view = controller.contextObject_second as? HeaderItemView
-            let item = HeaderItem(controller.frame.size, stableId: InputDataEntryId.custom(_id_header), state: stateValue.with { $0 }, context: context, arguments: arguments)
-            view?.set(item: item, animated: false)
-
-            if let toggleView = controller.contextObject_third as? StarsOnlyToggleView {
-                let tableFrame = controller.tableView.frame
-                toggleView.setFrameOrigin(NSMakePoint(round((controller.genericView.frame.width - toggleView.frame.width) / 2), tableFrame.maxY - toggleView.frame.height - 10))
-            }
+            let item = HeaderItem(controller.frame.size, stableId: InputDataEntryId.custom(_id_header), state: stateValue.with { $0 }, arguments: arguments)
+            view.set(item: item, animated: false)
         }
     }
 
@@ -1505,44 +1653,14 @@ public func StarGift_MarketplaceController(context: (any AccountContextProtocol)
                 break
             }
         }
-
-        if !isCraftMode {
-            let view = controller.contextObject_second as? HeaderItemView
-            controller.tableView.addScroll(listener: .init(dispatchWhenVisibleRangeUpdated: false, { [weak view, weak controller] scroll in
-                guard let view, let controller else {
-                    return
-                }
-                let visible = scroll.rect.minY >= (controller.tableView.frame.height)
-                view.updateBorder(visible: visible)
-            }))
-        }
     }
 
-    controller.afterViewDidLoad = { [resaleContext] in
-        guard let controller = getController?() else {
-            return
-        }
-        if !isCraftMode {
-            let view = controller.contextObject_second as? HeaderItemView
-            controller.genericView.set(view)
-
-            let toggleView = StarsOnlyToggleView(frame: .zero)
-            toggleView.set(handler: { [weak toggleView, weak resaleContext] _ in
-                guard let toggleView else { return }
-                toggleView.isOn = !toggleView.isOn
-                resaleContext?.updateStarsOnly(toggleView.isOn)
-            }, for: .Click)
-            controller.genericView.addSubview(toggleView)
-            controller.contextObject_third = toggleView
-        }
-    }
-    
 
     controller.onDeinit = {
         actionsDisposable.dispose()
     }
 
-    let modalController = InputDataModalController(controller, modalInteractions: nil, size: NSMakeSize(390, 0))
+    let modalController = InputDataModalController(controller, modalInteractions: nil, size: NSMakeSize(420, 0))
     modalController.fullSizeList = true
 
     controller.leftModalHeader = ModalHeaderData(image: theme.icons.modalClose, handler: { [weak modalController] in

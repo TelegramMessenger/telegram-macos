@@ -3,7 +3,7 @@ import Cocoa
 import TGUIKit
 import TelegramCore
 import Postbox
-import Contacts
+import DocumentXPC
 import SwiftSignalKit
 import Localization
 import TelegramTheme
@@ -12,14 +12,9 @@ import TelegramContext
 import TelegramUtils
 import GeneralRows
 import InputDataUI
-import PhoneNumberUtils
 import AppAnalytics
 
 
-
-private struct State : Equatable {
-
-}
 
 private final class Arguments {
     let context: any AccountContextProtocol
@@ -28,7 +23,7 @@ private final class Arguments {
     }
 }
 
-private func entries(vCard: CNContact, contact: TelegramMediaContact, arguments: Arguments) -> [InputDataEntry] {
+private func entries(vCard: DocumentContact, contact: TelegramMediaContact, arguments: Arguments) -> [InputDataEntry] {
     
     var entries: [InputDataEntry] = []
     var sectionId:Int32 = 0
@@ -71,30 +66,8 @@ private func entries(vCard: CNContact, contact: TelegramMediaContact, arguments:
     
     var labels:[Item] = []
     
-    for phoneNumber in vCard.phoneNumbers {
-        if let label = phoneNumber.label {
-            labels.append(.init(label: getLabel(label), text: formatPhoneNumber(phoneNumber.value.stringValue), identifier: phoneNumber.identifier))
-        }
-    }
-    
-    
-    for email in vCard.emailAddresses {
-        if let label = email.label {
-            labels.append(.init(label: getLabel(label), text: email.value as String, identifier: email.identifier))
-        }
-    }
-    
-    for address in vCard.urlAddresses {
-        if let label = address.label {
-            labels.append(.init(label: getLabel(label), text: address.value as String, identifier: address.identifier))
-        }
-    }
-    
-    for address in vCard.postalAddresses {
-        if let label = address.label {
-            let text: String = address.value.street + "\n" + address.value.city + "\n" + address.value.country
-            labels.append(.init(label: getLabel(label), text: text, identifier: address.identifier))
-        }
+    for field in vCard.fields where field.kind != .social && field.kind != .instantMessage {
+        labels.append(.init(label: getLabel(field.label ?? ""), text: field.value, identifier: field.identifier))
     }
     
     if !vCard.organizationName.isEmpty {
@@ -106,22 +79,15 @@ private func entries(vCard: CNContact, contact: TelegramMediaContact, arguments:
     }
         
     
-    if let birthday = vCard.birthday {
-        let date = Calendar.current.date(from: birthday)!
+    if let birthday = vCard.birthday, let date = Calendar.current.date(from: birthday) {
         let dateFormatter = DateFormatter()
         dateFormatter.dateStyle = .long
         labels.append(.init(label: strings().contactInfoBirthdayLabel, text: dateFormatter.string(from: date), identifier: "birthday"))
     }
     
-    for social in vCard.socialProfiles {
-        labels.append(.init(label: social.value.service, text: social.value.urlString, identifier: social.identifier))
-
+    for field in vCard.fields where field.kind == .social || field.kind == .instantMessage {
+        labels.append(.init(label: field.label ?? "", text: field.value, identifier: field.identifier))
     }
-    
-    for social in vCard.instantMessageAddresses {
-        labels.append(.init(label: social.value.service, text: social.value.username, identifier: social.identifier))
-    }
-    
     
     for (i, label) in labels.enumerated() {
         let viewType = bestGeneralViewType(labels, for: i)
@@ -141,21 +107,13 @@ private func entries(vCard: CNContact, contact: TelegramMediaContact, arguments:
 }
 
 
-public func VCardModalController(context: any AccountContextProtocol, vCard: CNContact, contact: TelegramMediaContact) -> InputDataModalController {
+public func VCardModalController(context: any AccountContextProtocol, vCard: DocumentContact, contact: TelegramMediaContact, updates: Signal<DocumentContact, NoError>? = nil, onClose: @escaping () -> Void = {}) -> InputDataModalController {
 
-    let actionsDisposable = DisposableSet()
-
-    let initialState = State()
-    
-    let statePromise = ValuePromise(initialState, ignoreRepeated: true)
-    let stateValue = Atomic(value: initialState)
-    let _: ((State) -> State) -> Void = { f in
-        statePromise.set(stateValue.modify (f))
-    }
+    precondition(vCard.isValid)
 
     let arguments = Arguments(context: context)
     
-    let signal = statePromise.get() |> deliverOnPrepareQueue |> map { state in
+    let signal = (updates ?? .single(vCard)) |> deliverOnPrepareQueue |> map { vCard in
         return InputDataSignalValue(entries: entries(vCard: vCard, contact: contact, arguments: arguments))
     }
     let name = isNotEmptyStrings([contact.firstName + (!contact.firstName.isEmpty ? " " : "") + contact.lastName])
@@ -164,9 +122,8 @@ public func VCardModalController(context: any AccountContextProtocol, vCard: CNC
     let controller = InputDataController(dataSignal: signal, title: name)
     controller.analyticsScreen = .chatContactCard
     
-    controller.onDeinit = {
-        actionsDisposable.dispose()
-    }
+    controller.onDeinit = onClose
+    controller.didDisappear = { _ in onClose() }
 
     let modalInteractions = ModalInteractions(acceptTitle: strings().modalOK, accept: { [weak controller] in
         _ = controller?.returnKeyAction()
@@ -184,9 +141,6 @@ public func VCardModalController(context: any AccountContextProtocol, vCard: CNC
         return .none
     }
     
-//    close = { [weak modalController] in
-//        modalController?.modal?.close()
-//    }
     
     return modalController
 }

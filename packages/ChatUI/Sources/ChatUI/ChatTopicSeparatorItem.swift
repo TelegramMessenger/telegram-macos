@@ -31,6 +31,11 @@ extension ChatHistoryEntry.TopicType {
 }
 
 public class ChatTopicSeparatorItem : TableStickItem {
+
+    public override var accessibilityLabel: String? {
+        let text = TGUIKitAccessibility.spokenText(layout.attributedString).trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
     
     public let layout:TextViewLayout
     public let glassLayout: TextViewLayout
@@ -99,8 +104,23 @@ public class ChatTopicSeparatorItem : TableStickItem {
         return entry.stableId
     }
     
+    private var isForumTopic: Bool {
+        if case .topicSeparator(_, .topic, _, _) = entry {
+            return true
+        }
+        return false
+    }
+
+    fileprivate var pillHeight: CGFloat {
+        return isForumTopic ? 22 : 24
+    }
+
+    private var verticalPadding: CGFloat {
+        return isForumTopic ? 6 : 2
+    }
+
     public override var height: CGFloat {
-        return 28
+        return pillHeight + verticalPadding * 2
     }
     
     public override func viewClass() -> AnyClass {
@@ -190,7 +210,7 @@ private class ChatTopicSeparatorItemView : TableStickView {
     
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -325,7 +345,7 @@ private class ChatTopicSeparatorItemView : TableStickView {
         transition.updateFrame(view: overlay, frame: size.bounds)
         
         
-        let backgroundFrame = NSMakeRect(containerView.frame.minX - 3, 2, containerView.frame.width + 3, size.height - 4)
+        let backgroundFrame = NSMakeRect(containerView.frame.minX - 3, (size.height - item.pillHeight) / 2, containerView.frame.width + 3, item.pillHeight)
         transition.updateFrame(view: backgroundView, frame: backgroundFrame)
         transition.updateFrame(view: serviceView, frame: backgroundFrame.size.bounds)
         transition.updateFrame(view: glassView, frame: backgroundFrame.size.bounds)
@@ -345,7 +365,7 @@ private class ChatTopicSeparatorItemView : TableStickView {
         guard let item = item as? ChatTopicSeparatorItem else {
             return
         }
-        overlay.setAccessibilityLabel(item.layout.attributedString.string)
+        overlay.setAccessibilityLabel(TGUIKitAccessibility.spokenText(item.layout.attributedString))
         
         guard case let .topicSeparator(_, type, _, _) = item.entry else {
             return
@@ -371,8 +391,8 @@ private class ChatTopicSeparatorItemView : TableStickView {
 
         lineView.item = item
 
-        serviceView.layer?.cornerRadius = (item.height - 4) / 2
-        glassView.cornerRadius = (item.height - 4) / 2
+        serviceView.layer?.cornerRadius = item.pillHeight / 2
+        glassView.cornerRadius = item.pillHeight / 2
 
         updateStyle(animated: false)
         

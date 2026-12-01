@@ -1,5 +1,6 @@
 import Foundation
 import zlib
+import WidgetRenderXPC
 
 public enum HTMLWidgetTestMode {
     public static let usesPreviousBehavior: Bool = {
@@ -24,8 +25,10 @@ public enum HTMLWidgetPayload {
     public static let minimumHeight: CGFloat = 50
     public static let maximumHeight: CGFloat = 600
 
-    public static func clampedHeight(_ height: CGFloat) -> CGFloat {
-        return min(max(height, minimumHeight), maximumHeight)
+    public static let unlimitedHeight: CGFloat = 16_384
+
+    public static func clampedHeight(_ height: CGFloat, maximum: CGFloat = maximumHeight) -> CGFloat {
+        return min(max(height, minimumHeight), maximum)
     }
 
     static func compressedSize(_ bytes: [UInt8]) -> Int {
@@ -42,43 +45,7 @@ public enum HTMLWidgetPayload {
         return status == Z_OK ? Int(capacity) : bytes.count
     }
 
-    public static func decode(_ payload: Data) -> String? {
-        guard !payload.isEmpty else {
-            return nil
-        }
-        var stream = z_stream()
-        let windowBits = MAX_WBITS + (HTMLWidgetTestMode.usesPreviousBehavior ? 16 : 32)
-        guard inflateInit2_(&stream, windowBits, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
-            return nil
-        }
-        defer { inflateEnd(&stream) }
-        return payload.withUnsafeBytes { input -> String? in
-            stream.next_in = UnsafeMutablePointer(mutating: input.bindMemory(to: Bytef.self).baseAddress)
-            stream.avail_in = uInt(input.count)
-            let chunkSize = 8192
-            var chunk = [UInt8](repeating: 0, count: chunkSize)
-            var output = Data()
-            while true {
-                let status = chunk.withUnsafeMutableBytes { buffer -> Int32 in
-                    stream.next_out = buffer.bindMemory(to: Bytef.self).baseAddress
-                    stream.avail_out = uInt(chunkSize)
-                    return inflate(&stream, Z_NO_FLUSH)
-                }
-                let count = chunkSize - Int(stream.avail_out)
-                guard output.count + count <= maximumHTMLSize else {
-                    return nil
-                }
-                output.append(contentsOf: chunk.prefix(count))
-                if status == Z_STREAM_END {
-                    guard stream.avail_in == 0, !output.isEmpty else {
-                        return nil
-                    }
-                    return String(data: output, encoding: .utf8)
-                }
-                guard status == Z_OK, count > 0 else {
-                    return nil
-                }
-            }
-        }
+    public static func decode(_ payload: Data, completion: @escaping (String?) -> Void) {
+        WidgetPayloadDecoder.shared.decode(payload, gzipOnly: HTMLWidgetTestMode.usesPreviousBehavior, completion: completion)
     }
 }

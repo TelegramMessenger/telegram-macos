@@ -55,14 +55,14 @@ public final class ChatLoadingReferenceModel: ChatAccessoryModel {
         self.quote = quote
         self.displaysQuote = quote.map { !messageReplyQuoteText($0).text.isEmpty } ?? false
         super.init(context: context, presentation: presentation, drawLine: true)
-        self.header = TextViewLayout(NSAttributedString(string: " ", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.clear]), maximumNumberOfLines: 1)
+        self.header = TextViewLayout(NSAttributedString(string: " ", attributes: [.font: NSFont.normal(13), .foregroundColor: NSColor.clear]), maximumNumberOfLines: 1)
         if let quote, displaysQuote {
             let value = messageReplyQuoteText(quote)
             let text = ChatHistoryModelHooks.shared.applyMessageEntities([TextEntitiesMessageAttribute(entities: value.entities)], value.text, nil, context, 13, { _, _, _, _ in }, self.presentation.enabledText, self.presentation.enabledText, self.presentation.enabledText, self.presentation.enabledText, self.presentation.app.dark, self.presentation.app.bubbled).mutableCopy() as! NSMutableAttributedString
             InlineStickerItem.apply(to: text, associatedMedia: [:], entities: value.entities, isPremium: context.isPremium, ignoreSpoiler: true)
             self.message = TextViewLayout(text, maximumNumberOfLines: 8)
         } else {
-            self.message = TextViewLayout(NSAttributedString(string: " ", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.clear]), maximumNumberOfLines: 1)
+            self.message = TextViewLayout(NSAttributedString(string: " ", attributes: [.font: NSFont.normal(13), .foregroundColor: NSColor.clear]), maximumNumberOfLines: 1)
         }
         self.nodeReady.set(.single(true))
     }

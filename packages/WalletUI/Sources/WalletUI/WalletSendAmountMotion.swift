@@ -73,7 +73,7 @@ struct WalletSendAmountGlyph: Equatable {
         return text.string.map { character in
             let string = String(character)
             let attributes = text.attributes(at: offset, effectiveRange: nil)
-            let font = attributes[.font] as? NSFont ?? NSFont.systemFont(ofSize: 13.0)
+            let font = attributes[.font] as? NSFont ?? NSFont.normal(13.0)
             let width = WalletSendAmountGlyphMetrics.width(string, font: font)
             let position = positionsByIndex[offset] ?? CGPoint(x: CTLineGetOffsetForStringIndex(line, offset, nil), y: 0.0)
             offset += string.utf16.count

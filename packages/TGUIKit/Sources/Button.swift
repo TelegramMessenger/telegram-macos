@@ -29,10 +29,6 @@ open class Button: Control {
 
     private var stateBackground:[ControlState:NSColor] = [:]
     
-    open override func draw(_ layer: CALayer, in ctx: CGContext) {
-        super.draw(layer, in: ctx)
-    }
-    
     required public init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         prepare()
@@ -76,7 +72,7 @@ open class Button: Control {
         super.apply(style:style)
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

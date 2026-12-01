@@ -62,7 +62,12 @@ public final class Affiliate_HeaderItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
+    }
+
+    public override var accessibilityValue: String? {
+        let info = TGUIKitAccessibility.spokenText(infoLayout.attributedString)
+        return info.isEmpty ? nil : info
     }
 }
 
@@ -97,7 +102,7 @@ private final class Affiliate_HeaderItemView : TableRowView {
         infoView.centerX(y: titleView.frame.maxY + 10)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -181,7 +186,7 @@ public final class Affiliate_PromoItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return options.map { $0.header.attributedString.string }.joined(separator: ", ")
+        return options.map { TGUIKitAccessibility.spokenText($0.header.attributedString) }.joined(separator: ", ")
     }
 }
 
@@ -192,7 +197,7 @@ private final class Affiliate_PromoItemView: GeneralContainableRowView {
         addSubview(optionsView)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

@@ -33,5 +33,9 @@ let package = Package(
                 .product(name: "InAppSettings", package: "InAppSettings", condition: nil),
                 .product(name: "TelegramCore", package: "TelegramCore", condition: nil)
             ]),
+        .testTarget(
+            name: "ThemeSettingsTests",
+            dependencies: ["ThemeSettings"],
+            path: "Tests/ThemeSettingsTests"),
     ]
 )

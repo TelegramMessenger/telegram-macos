@@ -1,4 +1,5 @@
 import Cocoa
+import AlertsUI
 import TGUIKit
 import SwiftSignalKit
 import Postbox
@@ -8,11 +9,13 @@ import GeneralRows
 import Localization
 import TelegramContext
 import TelegramTheme
+import TelegramUtils
 import ColorPalette
 import ShortPeerRow
 import DateUtils
 import PremiumUI
 import AppAnalytics
+import HiddenChats
 
 
 private func localizedInactiveDate(_ timestamp: Int32) -> String {
@@ -160,10 +163,10 @@ public func InactiveChannelsController(context: any AccountContextProtocol, sour
     
     let disposable = MetaDisposable()
     
-    disposable.set(origin.preservingPresentation(context.engine.peers.inactiveChannelList() |> delay(0.5, queue: .mainQueue()) |> deliverOnMainQueue).start(next: { channels in
+    disposable.set(origin.preservingPresentation(combineLatest(context.engine.peers.inactiveChannelList() |> delay(0.5, queue: .mainQueue()), HiddenChatsContext.context(for: context.account).visibility) |> deliverOnMainQueue).start(next: { channels, visibility in
         guard !closed.with({ $0 }) else { return }
         updateState {
-            $0.withUpdatedChannels(channels)
+            $0.withUpdatedChannels(channels.filter { visibility.isVisible($0.peer.id) })
         }
     }))
     
@@ -195,9 +198,13 @@ public func InactiveChannelsController(context: any AccountContextProtocol, sour
         close?()
 
         if !selected.isEmpty {
-            let removeSignal = combineLatest(selected.map { context.engine.peers.removePeerChat(peerId: $0, reportChatSpam: false)}) |> ignoreValues
-            let signal = context.engine.peers.ensurePeersAreLocallyAvailable(peers: peers.map(EnginePeer.init)) |> then(removeSignal)
-            _ = removalContext.preservingPresentation(showModalProgress(signal: signal, for: context.window)).start()
+            confirmLockdownDestructiveAction(for: context.window, title: strings().inactiveChannelsTitle, information: peers.map { $0.compactDisplayTitle }.joined(separator: "\n"), action: strings().inactiveChannelsOK) { confirmed in
+                if confirmed {
+                    let removeSignal = combineLatest(selected.map { context.engine.peers.removePeerChat(peerId: $0, reportChatSpam: false)}) |> ignoreValues
+                    let signal = context.engine.peers.ensurePeersAreLocallyAvailable(peers: peers.map(EnginePeer.init)) |> then(removeSignal)
+                    _ = removalContext.preservingPresentation(showModalProgress(signal: signal, for: context.window)).start()
+                }
+            }
         }
         
     }, singleButton: true)

@@ -16,10 +16,10 @@ import ShortPeerRow
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import TelegramMediaUtils
 import InlineStickerLayer
 import AppAnalytics
 import AlertsUI
+import HiddenChats
 
 private final class StoryPreviewHeaderItem : GeneralRowItem {
     fileprivate let context: any AccountContextProtocol
@@ -73,7 +73,7 @@ private final class StoryPreviewHeaderView : TableRowView {
         imageView.isAccessibilityDecorative = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -109,14 +109,14 @@ private final class StoryPreviewHeaderView : TableRowView {
 }
 
 private final class StoryPreviewRowItem : GeneralRowItem {
-    fileprivate let story: StoryContentItem
+    fileprivate let story: StoryContentItem?
     fileprivate let context: any AccountContextProtocol
     fileprivate let presentation: TelegramPresentationTheme
     fileprivate let interactions: TextView_Interactions
     fileprivate let state: Updated_ChatTextInputState
     fileprivate let updateState:(Updated_ChatTextInputState)->Void
     fileprivate let showEmojis:(Control)->Void
-    init(_ initialSize: NSSize, stableId: AnyHashable, viewType: GeneralViewType, presentation: TelegramPresentationTheme, context: any AccountContextProtocol, story: StoryContentItem, interactions: TextView_Interactions, state: Updated_ChatTextInputState, updateState:@escaping(Updated_ChatTextInputState)->Void, showEmojis:@escaping(Control)->Void) {
+    init(_ initialSize: NSSize, stableId: AnyHashable, viewType: GeneralViewType, presentation: TelegramPresentationTheme, context: any AccountContextProtocol, story: StoryContentItem? = nil, interactions: TextView_Interactions, state: Updated_ChatTextInputState, updateState:@escaping(Updated_ChatTextInputState)->Void, showEmojis:@escaping(Control)->Void) {
         self.story = story
         self.context = context
         self.presentation = presentation
@@ -174,7 +174,7 @@ private final class StoryPreviewRowView : GeneralContainableRowView {
         return item.presentation.colors.background
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -214,8 +214,8 @@ private final class StoryPreviewRowView : GeneralContainableRowView {
             self.inputDidUpdateLayout(animated: true)
         }
  
-        if self.storyView == nil, let peerId = item.story.peerId {
-            let storyView = StoryLayoutView.makeView(for: item.story.storyItem, isHighQuality: item.context.sharedContext.baseSettings.highQualityStories && item.context.isPremium, peerId: peerId, peer: item.story.peer?._asPeer(), context: item.context, frame: NSMakeRect(0, 0, 100, 100), arguments: nil)
+        if self.storyView == nil, let story = item.story, let peerId = story.peerId {
+            let storyView = StoryLayoutView.makeView(for: story.storyItem, isHighQuality: item.context.sharedContext.baseSettings.highQualityStories && item.context.isPremium, peerId: peerId, peer: story.peer?._asPeer(), context: item.context, frame: NSMakeRect(0, 0, 100, 100), arguments: nil)
             storyView.layer?.cornerRadius = 0
             addSubview(storyView)
             self.storyView = storyView
@@ -269,6 +269,7 @@ private final class Arguments {
     let interactions: TextView_Interactions
     let togleCategory:(EngineStoryPrivacy.Base)->Void
     let toggleOption:(OptionId)->Void
+    var toggleAlbum: ((Int64) -> Void)?
     let selectUsers:(EngineStoryPrivacy.Base)->Void
     let reveal:()->Void
     let updateState:(Updated_ChatTextInputState)->Void
@@ -299,6 +300,9 @@ private enum OptionId: Int, Hashable {
 
 private struct State : Equatable {
     var privacy: StoryPosterResultPrivacy
+    var periodHours = 24
+    var albums: [StoryListContextState.Folder] = []
+    var selectedAlbums: Set<Int64> = []
     var initited: Bool = false
     var privacyLoaded = false
     var peers: [EnginePeer.Id : EnginePeer] = [:]
@@ -307,6 +311,8 @@ private struct State : Equatable {
     var reveal: Bool = false
     var textState:Updated_ChatTextInputState = .init(inputText: .init())
     var friends: [EnginePeer] = []
+    var hiddenFriendIds: [EnginePeer.Id] = []
+    var hiddenPeerIds: Set<EnginePeer.Id> = []
     
     func find(_ category: EngineStoryPrivacy.Base) -> EngineStoryPrivacy {
         switch category {
@@ -323,11 +329,12 @@ private struct State : Equatable {
     
     func text(for category: EngineStoryPrivacy.Base) -> String {
         let privacy = find(category)
-        let peersText = privacy.additionallyIncludePeers.compactMap { self.peers[$0] }.map { $0._asPeer().compactDisplayTitle }.joined(separator: ", ")
+        let includePeers = privacy.additionallyIncludePeers.filter { !self.hiddenPeerIds.contains($0) }
+        let peersText = includePeers.compactMap { self.peers[$0] }.map { $0._asPeer().compactDisplayTitle }.joined(separator: ", ")
 
         switch category {
         case .everyone, .contacts:
-            if privacy.additionallyIncludePeers.isEmpty {
+            if includePeers.isEmpty {
                 return strings().storyPrivacyExcludePeople
             } else {
                 return strings().storyPrivacyExceptPeople(peersText)
@@ -372,7 +379,14 @@ private let _id_privacy_everyone = InputDataIdentifier("_id_privacy_everyone")
 private let _id_privacy_my_contacts = InputDataIdentifier("_id_privacy_my_contacts")
 private let _id_privacy_close_friends = InputDataIdentifier("_id_privacy_close_friends")
 private let _id_privacy_select_users = InputDataIdentifier("_id_privacy_select_users")
+private let storyAudienceIcons: [String: CGImage] = Dictionary(uniqueKeysWithValues:
+    ["Everyone", "Contacts", "CloseFriends", "SelectedUsers"].compactMap { name in
+        NSImage(named: "Icon_StoryEditorPrivacy" + name).map { (name, $0.precomposed(flipVertical: true, zoom: 30.0 / 36.0)) }
+    }
+)
+
 private let _id_privacy_allow_screenshot = InputDataIdentifier("_id_privacy_allow_screenshot")
+private let _id_albums = InputDataIdentifier("_id_albums")
 private let _id_privacy_post_to_profile = InputDataIdentifier("_id_privacy_post_to_profile")
 
 
@@ -387,6 +401,12 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     
     let presentation = arguments.presentation
     let rowTheme = GeneralRowItem.Theme.initialize(presentation)
+    let isCreating: Bool
+    if case .create = arguments.reason {
+        isCreating = true
+    } else {
+        isCreating = false
+    }
     
     
     switch arguments.reason {
@@ -416,13 +436,12 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         
         entries.append(.sectionId(sectionId, type: .normal))
         sectionId += 1
-    case .settings:
+    case .create, .settings:
         break
     }
-    
-        
+
     switch arguments.reason {
-    case .share, .upload:
+    case .share, .upload, .create:
         entries.append(.desc(sectionId: sectionId, index: index, text: .plain(strings().storyPrivacyPostStoryAs), data: .init(color: presentation.colors.listGrayText, viewType: .textTopItem)))
         index += 1
         let sendAs = state.privacy.sendAsPeerId ?? arguments.context.peerId
@@ -446,30 +465,30 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             entries.append(.desc(sectionId: sectionId, index: index, text: .plain(strings().storyPrivacyWhoCanViewStory), data: .init(color: presentation.colors.listGrayText, viewType: .textTopItem)))
             index += 1
             
-            entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_privacy_everyone, data: .init(name: strings().storyPrivacyEveryone, color: presentation.colors.text, type: .selectableLeft(state.privacy.selectedPrivacy == .everyone), viewType: .firstItem, description: state.text(for: .everyone), descTextColor: presentation.colors.accent, action: {
-                arguments.togleCategory(.everyone)
-            }, descClick: {
-                arguments.selectUsers(.everyone)
-            }, theme: rowTheme)))
-            entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_privacy_my_contacts, data: .init(name: strings().storyPrivacyContacts, color: presentation.colors.text, type: .selectableLeft(state.privacy.selectedPrivacy == .contacts), viewType: .innerItem, description: state.text(for: .contacts), descTextColor: presentation.colors.accent, action: {
-                arguments.togleCategory(.contacts)
-            }, descClick: {
-                arguments.selectUsers(.contacts)
-            }, theme: rowTheme)))
-            entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_privacy_close_friends, data: .init(name: strings().storyPrivacyCloseFriends, color: presentation.colors.text, type: .selectableLeft(state.privacy.selectedPrivacy == .closeFriends), viewType: .innerItem, description: state.text(for: .closeFriends), descTextColor: presentation.colors.accent, action: {
-                arguments.togleCategory(.closeFriends)
-            }, descClick: {
-                arguments.selectUsers(.closeFriends)
-            }, theme: rowTheme)))
-            
-            
+            let categories: [(EngineStoryPrivacy.Base, InputDataIdentifier, String, String)] = [
+                (.everyone, _id_privacy_everyone, strings().storyPrivacyEveryone, "Everyone"),
+                (.contacts, _id_privacy_my_contacts, strings().storyPrivacyContacts, "Contacts"),
+                (.closeFriends, _id_privacy_close_friends, strings().storyPrivacyCloseFriends, "CloseFriends"),
+                (.nobody, _id_privacy_select_users, strings().storyPrivacySelectUsers, "SelectedUsers"),
+            ]
+            for (offset, category) in categories.enumerated() {
+                let (base, id, title, icon) = category
+                let description = state.text(for: base)
+                let viewType = bestGeneralViewType(categories, for: offset)
+                let nameAttributed: NSAttributedString? = isCreating
+                    ? .initialize(string: title, color: presentation.colors.text, font: .medium(.title))
+                    : nil
+                entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: id, data: .init(
+                    name: title, color: presentation.colors.text, icon: isCreating ? storyAudienceIcons[icon] : nil,
+                    type: .selectableLeft(state.privacy.selectedPrivacy == base),
+                    viewType: isCreating ? viewType.withUpdatedInsets(NSEdgeInsetsMake(8, 14, 8, 14)) : viewType,
+                    description: isCreating ? description + " ›" : description, descTextColor: presentation.colors.accent,
+                    action: { arguments.togleCategory(base) }, descClick: { arguments.selectUsers(base) },
+                    theme: rowTheme, nameAttributed: nameAttributed
+                )))
+                index += 1
+            }
 
-            entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_privacy_select_users, data: .init(name: strings().storyPrivacySelectUsers, color: presentation.colors.text, type: .selectableLeft(state.privacy.selectedPrivacy == .nobody), viewType: .lastItem, description: state.text(for: .nobody), descTextColor: presentation.colors.accent, action: {
-                arguments.togleCategory(.nobody)
-            }, descClick: {
-                arguments.selectUsers(.nobody)
-            }, theme: rowTheme)))
-            
             let grayListText: String
             if state.blockedPeers.isEmpty {
                 grayListText = strings().storyPrivacyGrayListPart1
@@ -487,7 +506,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
        
         
         switch arguments.reason {
-        case .share, .upload:
+        case .share, .upload, .create:
             entries.append(.sectionId(sectionId, type: .normal))
             sectionId += 1
             
@@ -498,7 +517,26 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
                 arguments.toggleOption(.pin)
             }, theme: rowTheme)))
 
-            entries.append(.desc(sectionId: sectionId, index: index, text: .plain(strings().storyPrivacyBasicInfo), data: .init(color: presentation.colors.listGrayText, viewType: .textBottomItem)))
+            if isCreating {
+                let profileInfo = state.periodHours == 24 ? strings().storyPrivacyBasicInfo
+                    : strings().storyPrivacyModalControllerKeepOnProfile(strings().timerHoursOther(state.periodHours))
+                index += 1
+                entries.append(.desc(sectionId: sectionId, index: index, text: .plain(profileInfo), data: .init(color: presentation.colors.listGrayText, viewType: .textBottomItem)))
+                if state.privacy.pin, !state.albums.isEmpty {
+                    entries.append(.sectionId(sectionId, type: .normal))
+                    sectionId += 1
+                    entries.append(.desc(sectionId: sectionId, index: index, text: .plain(strings().storyMediaAlbumContextMenuAddToAlbum), data: .init(color: presentation.colors.listGrayText, viewType: .textTopItem)))
+                    index += 1
+                    for (albumIndex, album) in state.albums.enumerated() {
+                        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: InputDataIdentifier("\(_id_albums)_\(album.id)"), data: .init(name: album.title, color: presentation.colors.text, type: .selectableLeft(state.selectedAlbums.contains(album.id)), viewType: bestGeneralViewType(state.albums, for: albumIndex), action: {
+                            arguments.toggleAlbum?(album.id)
+                        }, theme: rowTheme)))
+                        index += 1
+                    }
+                }
+            } else {
+                entries.append(.desc(sectionId: sectionId, index: index, text: .plain(strings().storyPrivacyBasicInfo), data: .init(color: presentation.colors.listGrayText, viewType: .textBottomItem)))
+            }
             index += 1
         case .settings:
             break
@@ -516,13 +554,14 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         case .everyone:
             privacyText = strings().storyPrivacyEveryone
         case .nobody:
-            if current.additionallyIncludePeers.isEmpty {
+            let includePeers = current.additionallyIncludePeers.filter { !state.hiddenPeerIds.contains($0) }
+            if includePeers.isEmpty {
                 privacyText = ""
             } else {
-                if current.additionallyIncludePeers.count > 3 {
-                    privacyText = strings().storyPrivacyPeopleListOther(current.additionallyIncludePeers.count)
+                if includePeers.count > 3 {
+                    privacyText = strings().storyPrivacyPeopleListOther(includePeers.count)
                 } else {
-                    privacyText = current.additionallyIncludePeers.compactMap { state.peers[$0] }.map { $0._asPeer().compactDisplayTitle }.joined(separator: ", ")
+                    privacyText = includePeers.compactMap { state.peers[$0] }.map { $0._asPeer().compactDisplayTitle }.joined(separator: ", ")
                 }
             }
         }
@@ -545,6 +584,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
 public enum StoryPrivacyReason {
     case share(StoryContentItem)
     case upload(Media, EnginePeer)
+    case create(StoryCreationSubmission)
     case settings(StoryContentItem)
 }
 
@@ -564,7 +604,7 @@ private func storyPrivacyBlockedPeerIds(_ context: BlockedPeersContext) -> Signa
     }
 }
 
-public func StoryPrivacyModalController<Context: AccountContextProtocol>(context: Context, presentation: TelegramPresentationTheme, reason: StoryPrivacyReason, text: String? = nil) -> InputDataModalController {
+public func StoryPrivacyModalController<Context: AccountContextProtocol>(context: Context, presentation: TelegramPresentationTheme, reason: StoryPrivacyReason, text: String? = nil, initialCaption: Updated_ChatTextInputState? = nil, initialPeriodHours: Int = 24, onPosted: (() -> Void)? = nil, onClosed: (() -> Void)? = nil) -> InputDataModalController {
 
     let actionsDisposable = DisposableSet()
     
@@ -590,16 +630,27 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
         reveal = false
     case .upload:
         reveal = false
+    case .create:
+        reveal = true
     }
     
     let textInput: Updated_ChatTextInputState
-    if let text {
+    if let initialCaption {
+        textInput = initialCaption
+    } else if let text {
         textInput = .init(inputText: .initialize(string: text))
     } else {
         textInput = .init()
     }
 
-    let initialState = State(privacy: initialPrivacy, reveal: reveal, textState: textInput)
+    let initialState = State(privacy: initialPrivacy, periodHours: initialPeriodHours, reveal: reveal, textState: textInput)
+    var captionLimit = Int(EngineConfiguration.UserLimits.defaultValue.maxStoryCaptionLength)
+    if case .create = reason {
+        actionsDisposable.add((context.engine.data.get(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: context.isPremium))
+        |> deliverOnMainQueue).start(next: { limits in
+            captionLimit = Int(limits.maxStoryCaptionLength)
+        }))
+    }
     
     let statePromise = ValuePromise<State>(ignoreRepeated: true)
     let stateValue = Atomic(value: initialState)
@@ -651,6 +702,35 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
     actionsDisposable.add(submissionDisposable)
     actionsDisposable.add(audienceDisposable)
 
+    if case .create = reason {
+        let albumDisposable = MetaDisposable()
+        actionsDisposable.add(albumDisposable)
+        let postingPeer = statePromise.get()
+        |> filter { $0.initited && $0.privacyLoaded }
+        |> map { $0.sendAsPeerId ?? context.peerId }
+        |> distinctUntilChanged
+        |> deliverOnMainQueue
+        actionsDisposable.add(postingPeer.start(next: { peerId in
+            updateState { current in
+                var current = current
+                current.albums = []
+                current.selectedAlbums = []
+                return current
+            }
+            let list = PeerStoryListContext(account: context.account, peerId: peerId, isArchived: false, folderId: nil)
+            albumDisposable.set((list.state |> deliverOnMainQueue).start(next: { state in
+                _ = list
+                updateState { current in
+                    guard (current.sendAsPeerId ?? context.peerId) == peerId else { return current }
+                    var current = current
+                    current.albums = state.availableFolders
+                    current.selectedAlbums.formIntersection(state.availableFolders.map(\.id))
+                    return current
+                }
+            }))
+        }))
+    }
+
     let selectPeers: (EngineStoryPrivacy)->Void = { privacy in
         guard stateValue.with({ $0.privacyLoaded && $0.initited }), !submissionCommitted, submissionId == nil, blockListOperationId == nil, audienceOperationId == nil else { return }
         let operationId = UUID()
@@ -673,18 +753,23 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
         }
         
         let selectedPeerIds:[EnginePeer.Id]
+        let keptHiddenPeerIds: [EnginePeer.Id]
         switch privacy.base {
         case .closeFriends:
             selectedPeerIds = stateValue.with { $0.friends.map { $0.id } }
+            keptHiddenPeerIds = stateValue.with { $0.hiddenFriendIds }
         default:
-            selectedPeerIds = privacy.additionallyIncludePeers
+            let hiddenPeerIds = stateValue.with { $0.hiddenPeerIds }
+            selectedPeerIds = privacy.additionallyIncludePeers.filter { !hiddenPeerIds.contains($0) }
+            keptHiddenPeerIds = privacy.additionallyIncludePeers.filter { hiddenPeerIds.contains($0) }
         }
         
-        let behaviour = SelectContactsBehavior(customTheme: { GeneralRowItem.Theme.initialize(presentation) })
+        let behaviour = SelectContactsBehavior(settings: [.contacts, .remote, .excludeBots], customTheme: { GeneralRowItem.Theme.initialize(presentation) })
         let operation = selectModalPeers(window: window, context: context, title: title, behavior: behaviour, selectedPeerIds: Set(selectedPeerIds))
         |> take(1)
         |> deliverOnMainQueue
-        |> mapToSignal { updatedPeerIds -> Signal<Never, NoError> in
+        |> mapToSignal { pickedPeerIds -> Signal<Never, NoError> in
+            let updatedPeerIds = pickedPeerIds + keptHiddenPeerIds.filter { !pickedPeerIds.contains($0) }
             guard audienceOperationId == operationId, !submissionCommitted else { return .complete() }
             if case .closeFriends = privacy.base {
                 let save = context.engine.privacy.updateCloseFriends(peerIds: updatedPeerIds)
@@ -755,7 +840,7 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
         }
         guard stateValue.with({ $0.privacy }) == state.privacy else { return }
         switch reason {
-        case .share, .upload:
+        case .share, .upload, .create:
             guard lastSavedPrivacy != state.privacy else { return }
             lastSavedPrivacy = state.privacy
             _ = updateStoryPosterStateInteractively(engine: context.engine, { _ in
@@ -778,12 +863,14 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
 
     let blockedContext = BlockedPeersContext(account: context.account, subject: .stories)
     
-    actionsDisposable.add((combineLatest(adminedChannelsWithParticipants, blockedContext.state, context.engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.CloseFriends())) |> deliverOnMainQueue).start(next: { peers, blocked, friends in
+    actionsDisposable.add((combineLatest(adminedChannelsWithParticipants, blockedContext.state, context.engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.CloseFriends()), HiddenChatsContext.context(for: context.account).visibility) |> deliverOnMainQueue).start(next: { peers, blocked, friends, visibility in
         updateState { current in
             var current = current
-            current.sendAsPeers = peers
-            current.blockedPeers = blocked.peers
-            current.friends = friends
+            current.sendAsPeers = peers.filter { visibility.isVisible($0.peer.id) }
+            current.blockedPeers = blocked.peers.filter { visibility.allowsActivity(from: $0.peerId) }
+            current.friends = friends.filter { visibility.allowsActivity(from: $0.id) }
+            current.hiddenFriendIds = friends.filter { !visibility.allowsActivity(from: $0.id) }.map { $0.id }
+            current.hiddenPeerIds = visibility.hiddenPeerIds.subtracting(visibility.privatePeerIds ?? [])
             return current
         }
     }))
@@ -876,7 +963,7 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
             return current
         }
     }, showSendAs: {
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             let menu = ContextMenu(presentation: .init(colors: presentation.colors), betterInside: true)
             
             
@@ -916,7 +1003,7 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
                                 let signal = showModalProgress(signal: combineLatest(context.engine.peers.getChannelBoostStatus(peerId: peerId), context.engine.peers.getMyBoostStatus()), for: window)
                                 _ = signal.start(next: { stats, myStatus in
                                     if let stats = stats {
-                                        FeatureNavigationHooks.shared.showBoostInfo(context, window, peer.peer._asPeer(), stats, myStatus, .story, presentation)
+                                        FeatureNavigationHooks.shared.showBoostInfo(context, window, peer.peer._asPeer(), stats, myStatus, .story, nil)
                                     }
                                 })
                             default:
@@ -970,8 +1057,13 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
                 alert(for: window, info: strings().unknownError)
                 return .complete()
             }
-            let behaviour = SelectContactsBehavior(customTheme: { GeneralRowItem.Theme.initialize(presentation) })
-            return selectModalPeers(window: window, context: context, title: strings().storyPrivacySelectHideFrom, behavior: behaviour, selectedPeerIds: Set(ids))
+            let behaviour = SelectContactsBehavior(settings: [.contacts, .remote, .excludeBots], customTheme: { GeneralRowItem.Theme.initialize(presentation) })
+            let visibility = HiddenChatsContext.context(for: context.account).current
+            let keptHiddenPeerIds = ids.filter { !visibility.allowsActivity(from: $0) }
+            return selectModalPeers(window: window, context: context, title: strings().storyPrivacySelectHideFrom, behavior: behaviour, selectedPeerIds: Set(ids.filter { visibility.allowsActivity(from: $0) }))
+            |> map { picked in
+                return picked + keptHiddenPeerIds.filter { !picked.contains($0) }
+            }
         }
         |> take(1)
         |> mapToSignal { updatedPeerIds -> Signal<Never, NoError> in
@@ -990,6 +1082,17 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
     })
     
     
+    arguments.toggleAlbum = { id in
+        updateState { current in
+            var current = current
+            if current.selectedAlbums.contains(id) {
+                current.selectedAlbums.remove(id)
+            } else {
+                current.selectedAlbums.insert(id)
+            }
+            return current
+        }
+    }
     let signal = statePromise.get() |> filter { $0.initited && $0.privacyLoaded } |> deliverOnMainQueue |> map { state in
         return InputDataSignalValue(entries: entries(state, arguments: arguments))
     }
@@ -999,13 +1102,15 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
         title = strings().storyPrivacyTitleRepost
     case .upload:
         title = strings().storyPrivacyTitleRepost
+    case .create:
+        title = strings().storyPrivacyModalControllerShareStory
     case .settings:
         title = strings().storyPrivacyTitlePrivacy
     }
     
     let controller = InputDataController(dataSignal: signal, title: title)
     switch reason {
-    case .share, .upload:
+    case .share, .upload, .create:
         controller.analyticsScreen = .storiesPost
     case .settings:
         controller.analyticsScreen = .storiesPrivacy
@@ -1020,7 +1125,13 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
         _ = emoji
     }
 
-    let modalInteractions = ModalInteractions(acceptTitle: strings().modalDone, accept: { [weak controller] in
+    let acceptTitle: String
+    if case .create = reason {
+        acceptTitle = strings().storyPrivacyModalControllerPostStory
+    } else {
+        acceptTitle = strings().modalDone
+    }
+    let modalInteractions = ModalInteractions(acceptTitle: acceptTitle, accept: { [weak controller] in
         _ = controller?.returnKeyAction()
     }, singleButton: true, customTheme: {
         .init(presentation: presentation)
@@ -1028,7 +1139,14 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
     
     let modalController = InputDataModalController(controller, modalInteractions: modalInteractions, size: NSMakeSize(380, 300), presentation: presentation)
     
-    controller.leftModalHeader = ModalHeaderData(image: presentation.icons.modalClose, handler: { [weak modalController] in
+    modalController.getModalTheme = {
+        .init(text: presentation.colors.text, grayText: presentation.colors.grayText, background: .clear, border: .clear,
+            accent: presentation.colors.accent, grayForeground: presentation.colors.grayBackground,
+            activeBackground: presentation.colors.background, activeBorder: presentation.colors.border,
+            listBackground: presentation.colors.listBackground)
+    }
+
+    controller.leftModalHeader = ModalHeaderData(handler: { [weak modalController] in
         modalController?.close()
     })
     
@@ -1036,6 +1154,7 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
         presentation.colors.listBackground
     }
 
+    controller.didDisappear = { _ in onClosed?() }
     controller.willDisappear = { _ in
         submissionId = nil
         submissionCommitted = true
@@ -1051,10 +1170,18 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
         let operationId = UUID()
         submissionId = operationId
         let finish = {
-            if submissionId == operationId { submissionId = nil }
+            if submissionId == operationId {
+                submissionId = nil
+                modalInteractions.updateEnables(true)
+                modalInteractions.updateDone { $0.set(text: acceptTitle, for: .Normal) }
+            }
         }
         let requestDisposable = MetaDisposable()
-        submissionDisposable.set(requestDisposable)
+        let preparationDisposable = MetaDisposable()
+        let requests = DisposableSet()
+        requests.add(requestDisposable)
+        requests.add(preparationDisposable)
+        submissionDisposable.set(requests)
         let textState = stateValue.with { $0.textState.textInputState() }
         let privacy = stateValue.with { $0.privacy }
         let selectedPrivacy = stateValue.with { $0.find($0.privacy.selectedPrivacy) }
@@ -1077,7 +1204,9 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
                 switch availability {
                 case .available:
                     submissionCommitted = true
-                    _ = context.engine.messages.uploadStory(target: target, media: .existing(media: story.storyItem.media._asMedia()), mediaAreas: [], text: textState.inputText, entities: textState.messageTextEntities(), pin: privacy.pin, privacy: selectedPrivacy, isForwardingDisabled: privacy.isForwardingDisabled, period: 24 * 60 * 60, randomId: arc4random64(), forwardInfo: forwardInfo, folders: [], music: story.storyItem.music?._asMedia() as? TelegramMediaFile).start()
+                    storyAgentCaption(context: context, target: target, textState: textState) { text in
+                        _ = context.engine.messages.uploadStory(target: target, media: .existing(media: story.storyItem.media._asMedia()), mediaAreas: [], text: text, entities: textState.messageTextEntities(), pin: privacy.pin, privacy: selectedPrivacy, isForwardingDisabled: privacy.isForwardingDisabled, period: 24 * 60 * 60, randomId: arc4random64(), forwardInfo: forwardInfo, folders: [], music: story.storyItem.music?._asMedia() as? TelegramMediaFile).start()
+                    }
                     showModalText(for: window, text: strings().storyPrivacySaveRepost)
                     close?()
                 case .premiumRequired:
@@ -1112,7 +1241,9 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
                     switch availability {
                     case .available:
                         submissionCommitted = true
-                        _ = context.engine.messages.uploadStory(target: target, media: inputMedia, mediaAreas: [], text: textState.inputText, entities: textState.messageTextEntities(), pin: privacy.pin, privacy: selectedPrivacy, isForwardingDisabled: privacy.isForwardingDisabled, period: 24 * 60 * 60, randomId: arc4random64(), forwardInfo: nil, folders: [], music: nil).start()
+                        storyAgentCaption(context: context, target: target, textState: textState) { text in
+                            _ = context.engine.messages.uploadStory(target: target, media: inputMedia, mediaAreas: [], text: text, entities: textState.messageTextEntities(), pin: privacy.pin, privacy: selectedPrivacy, isForwardingDisabled: privacy.isForwardingDisabled, period: 24 * 60 * 60, randomId: arc4random64(), forwardInfo: nil, folders: [], music: nil).start()
+                        }
                         showModalText(for: window, text: strings().storyPrivacySaveRepost)
                         close?()
                     case .premiumRequired:
@@ -1127,6 +1258,81 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
                 finish()
                 alert(for: window, info: strings().unknownError)
             }
+        case let .create(submission):
+            let count = submission.captions.count
+            guard textState.inputText.utf16.count <= captionLimit,
+                  submission.captions.dropFirst().allSatisfy({ ($0 ?? "").utf16.count <= captionLimit }) else {
+                finish()
+                alert(for: window, info: strings().storyPrivacyModalControllerCaptionLimitOther(captionLimit))
+                return .none
+            }
+            if (sendAs == nil || sendAs == context.peerId), selectedPrivacy.base == .nobody, selectedPrivacy.additionallyIncludePeers.isEmpty {
+                finish()
+                selectPeers(selectedPrivacy)
+                return .none
+            }
+            let target: Stories.PendingTarget = sendAs.flatMap { $0 == context.peerId ? nil : .peer($0) } ?? .myStories
+            let period = stateValue.with { $0.periodHours } * 3600
+            let folders = privacy.pin ? stateValue.with { $0.selectedAlbums.sorted() } : []
+            modalInteractions.updateEnables(false)
+            modalInteractions.updateDone { $0.set(text: strings().storyPrivacyModalControllerPreparingStory, for: .Normal) }
+            requestDisposable.set((context.engine.messages.checkStoriesUploadAvailability(target: target)
+            |> take(1)
+            |> deliverOnMainQueue).start(next: { availability in
+                guard submissionId == operationId, !submissionCommitted else { return }
+                switch availability {
+                case let .available(remainingCount) where remainingCount >= count:
+                    let prepared = submission.render() |> mapToSignal { media -> Signal<([StoryCreationMedia], [EngineStoryInputMedia?])?, NoError> in
+                        guard let media, media.count == count, !media.isEmpty else { return .single(nil) }
+                        return combineLatest(media.map { $0.prepareUpload(account: context.account) }) |> map { (media, $0) }
+                    }
+                    preparationDisposable.set((prepared |> deliverOnMainQueue).start(next: { result in
+                        guard submissionId == operationId, !submissionCommitted else { return }
+                        guard let (media, preparedMedia) = result, preparedMedia.allSatisfy({ $0 != nil }) else {
+                            finish()
+                            alert(for: window, info: strings().storyPrivacyModalControllerMediaPreparationFailed)
+                            return
+                        }
+                        let inputMedia = preparedMedia.compactMap { $0 }
+                        submissionCommitted = true
+                        let groupId = Int32.random(in: 2000000 ..< Int32.max)
+                        let uploads = inputMedia.enumerated().map { index, input in
+                            let uploadInfo = media.count > 1 ? StoryUploadInfo(groupingId: groupId, index: Int32(index), total: Int32(media.count)) : nil
+                            let caption = index == 0 ? textState.inputText : (media[index].caption ?? "")
+                            let existingEntities = index == 0 ? textState.messageTextEntities() : []
+                            let mentions = generateTextEntities(caption, enabledTypes: [.mention]).filter { mention in
+                                StoryCaptionMention.isWholeUsername(in: caption, range: mention.range)
+                                    && !existingEntities.contains { $0.range.overlaps(mention.range) }
+                            }
+                            let entities = existingEntities + mentions
+                            return context.engine.messages.uploadStory(target: target, media: input, mediaAreas: media[index].mediaAreas, text: caption, entities: entities, pin: privacy.pin, privacy: selectedPrivacy, isForwardingDisabled: privacy.isForwardingDisabled, period: period, randomId: arc4random64(), forwardInfo: nil, folders: folders, music: nil, uploadInfo: uploadInfo)
+                        }
+                        _ = (combineLatest(uploads) |> deliverOnMainQueue).startStandalone(next: { _ in
+                            showModalText(for: window, text: strings().storyPrivacyModalControllerUploadingStory)
+                            close?()
+                            onPosted?()
+                        })
+                    }))
+                case .premiumRequired:
+                    finish()
+                    FeatureNavigationHooks.shared.showPremiumBoarding(context, window, nil, false, presentation)
+                case .weeklyLimit:
+                    finish()
+                    alert(for: window, info: strings().storyPrivacyModalControllerWeeklyLimitReached)
+                case .monthlyLimit:
+                    finish()
+                    alert(for: window, info: strings().storyPrivacyModalControllerMonthlyLimitReached)
+                case let .available(remainingCount) where remainingCount > 0:
+                    finish()
+                    alert(for: window, info: strings().storyPrivacyModalControllerRemainingStoriesOther(Int(remainingCount)))
+                case .expiringLimit, .available:
+                    finish()
+                    alert(for: window, info: strings().storyPrivacyModalControllerActiveLimitReached)
+                case .channelBoostRequired, .unknownLimit:
+                    finish()
+                    alert(for: window, info: strings().unknownError)
+                }
+            }))
         case let .settings(story):
             guard story.peerId == nil || story.peerId == context.peerId else {
                 finish()
@@ -1203,3 +1409,19 @@ public func StoryPrivacyModalController<Context: AccountContextProtocol>(context
     return modalController
 }
 
+private func storyAgentCaption(context: any AccountContextProtocol, target: Stories.PendingTarget, textState: ChatTextInputState, upload: @escaping (String) -> Void) {
+    let peerId: PeerId
+    switch target {
+    case let .peer(id):
+        peerId = id
+    default:
+        peerId = context.peerId
+    }
+    guard textState.messageTextEntities().isEmpty, !textState.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let rewrite = ChatAgentHooks.shared.transform?(peerId, .story, textState.inputText) else {
+        upload(textState.inputText)
+        return
+    }
+    _ = (rewrite |> take(1) |> deliverOnMainQueue).start(next: { text in
+        upload(text)
+    })
+}

@@ -13,6 +13,7 @@ import TelegramTheme
 import TelegramUtils
 import Strings
 import InputView
+import HiddenChats
 
 
 
@@ -105,7 +106,7 @@ final class Story_AvatarContentView: View {
         disposable?.dispose()
     }
     
-    required init?(coder decoder: NSCoder) {
+    required convenience init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -145,7 +146,7 @@ final class Story_LikesCountView : View {
         textView.centerY(x: imageView.frame.maxX + 5)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -239,7 +240,7 @@ final class StoryMyInputView : Control, StoryInput {
         arguments.deleteStory(story)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -266,8 +267,10 @@ final class StoryMyInputView : Control, StoryInput {
         
         let avatars: Story_AvatarContentView?
         
-        let photos = storyViews?.seenPeers.reversed().map { $0.id } ?? []
-        let peers = storyViews?.seenPeers.reversed().map { $0._asPeer() } ?? []
+        let hiddenChats = HiddenChatsContext.context(for: arguments.context.account).current
+        let seenPeers = storyViews?.seenPeers.filter { hiddenChats.allowsActivity(from: $0.id) } ?? []
+        let photos = seenPeers.reversed().map { $0.id }
+        let peers = seenPeers.reversed().map { $0._asPeer() }
         if photos != self.photos {
             self.photos = photos
             if !photos.isEmpty {
@@ -320,7 +323,8 @@ final class StoryMyInputView : Control, StoryInput {
             let menu = ContextMenu(presentation: AppMenu.Presentation.current(darkAppearance.colors))
             if let story = self?.story, let arguments = self?.arguments {
                 if let views = story.storyItem.views {
-                    for peer in views.seenPeers {
+                    let hiddenChats = HiddenChatsContext.context(for: arguments.context.account).current
+                    for peer in views.seenPeers where hiddenChats.allowsActivity(from: peer.id) {
                         menu.addItem(makeItem(peer._asPeer(), context: arguments.context, callback: { peerId in
                             arguments.openPeerInfo(peerId, nil)
                         }))

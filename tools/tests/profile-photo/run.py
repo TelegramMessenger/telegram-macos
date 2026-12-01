@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -22,6 +23,8 @@ fixture = fixture.replace('__REMOVAL__', block(s, 'afterDisappear:').split('afte
 fixture = fixture.replace('__DEINIT__', block(s, '    controller.onDeinit =').split(' = ', 1)[1])
 helper = root / 'packages/SettingsUI/Sources/SettingsUI/EditAccountPhotoAction.swift'
 fixture = fixture.replace('__HELPER__', '\n'.join(line for line in helper.read_text().splitlines() if not line.startswith('import ')) if helper.exists() else 'final class EditAccountPhotoAction: Disposable {func dispose() {}}')
+preparation = (root / 'packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarVideoImagePreparation.swift').read_text()
+fixture = fixture.replace('__VIDEO_PREPARATION__', '\n'.join(line for line in preparation.splitlines() if not line.startswith('import ')).replace('public func ', 'func '))
 with tempfile.TemporaryDirectory(prefix='profile-photo-') as directory:
     directory = Path(directory)
     (directory / 'Package.swift').write_text('''// swift-tools-version:5.9
@@ -30,4 +33,5 @@ let package = Package(name: "ProfilePhoto", platforms: [.macOS(.v10_13)], depend
 ''')
     (directory / 'Tests').mkdir()
     (directory / 'Tests/ProfilePhotoTests.swift').write_text(fixture)
-    raise SystemExit(subprocess.run(['swift', 'test', '--package-path', str(directory), '--disable-sandbox', '--jobs', '4']).returncode)
+    environment = dict(os.environ, CLANG_MODULE_CACHE_PATH=str(directory / 'module-cache'), SWIFTPM_MODULECACHE_OVERRIDE=str(directory / 'module-cache'))
+    raise SystemExit(subprocess.run(['swift', 'test', '--package-path', str(directory), '--build-system', 'native', '--disable-sandbox', '--jobs', '4', '--cache-path', str(directory / 'cache')], env=environment).returncode)

@@ -21,7 +21,7 @@ final class LegacyGCChatListIndicator : View {
         self.layer = SimpleShapeLayer()
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

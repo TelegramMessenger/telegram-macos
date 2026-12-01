@@ -10,22 +10,13 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 import WalletContext
-import GZIP
 
 private let walletCollectibleLottieMaximumSize = 5 * 1024 * 1024
 
 func walletCollectibleLottieData(_ data: Data) -> Data? {
     guard data.count <= walletCollectibleLottieMaximumSize else { return nil }
-    let decoded: Data
-    if data.starts(with: [0x1f, 0x8b]) {
-        guard let unpacked = TGGUnzipData(data, UInt32(walletCollectibleLottieMaximumSize)) else { return nil }
-        decoded = unpacked
-    } else {
-        decoded = data
-    }
-    guard decoded.count <= walletCollectibleLottieMaximumSize,
-          (try? JSONSerialization.jsonObject(with: decoded)) is [String: Any] else { return nil }
-    return decoded
+    guard data.starts(with: [0x1f, 0x8b]) || data.first(where: { ![UInt8(9), 10, 13, 32].contains($0) }) == 123 else { return nil }
+    return data
 }
 
 func walletCollectibleNameAttributedString(_ name: String, font: NSFont) -> NSAttributedString {

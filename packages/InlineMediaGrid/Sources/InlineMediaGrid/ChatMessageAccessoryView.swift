@@ -28,6 +28,21 @@ public class ChatMessageAccessoryView: Control {
     private var isCompact: Bool = false
     
     private var imageView: ImageView?
+
+    public override var accessibilityDefaultLabel: String? {
+        let text = textLayout.map { TGUIKitAccessibility.spokenText($0.attributedString).replacingOccurrences(of: "\n", with: ", ") } ?? ""
+        let action: String?
+        switch status {
+        case .Remote?:
+            action = strings().voiceOverCommonDownload
+        case .Fetching?, .Paused?:
+            action = strings().voiceOverCommonCancelDownload
+        default:
+            action = nil
+        }
+        let parts = [action, text.isEmpty ? nil : text].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
     
     private var visualEffect: VisualEffect?
     
@@ -335,7 +350,7 @@ public class ChatMessageAccessoryView: Control {
         }, for: .Click)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

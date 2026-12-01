@@ -5,7 +5,19 @@ import ColorPalette
 private var _theme:Atomic<PresentationTheme> = Atomic(value: defaultPresentation)
 let presentationThemeUpdates = ValuePipe<PresentationTheme>()
 
-private let defaultPresentation = PresentationTheme(colors: whitePalette, search: SearchTheme(.grayBackground, #imageLiteral(resourceName: "Icon_SearchField").precomposed(), #imageLiteral(resourceName: "Icon_SearchClear").precomposed(), {localizedString("SearchField.Search")}, .text, .grayText), inputTheme: .init(quote: .init(foreground: .init(main: NSColor.accent), icon: NSImage(named: "Icon_Quote")!, collapse: NSImage(named: "Icon_Quote_Collapse")!, expand: NSImage(named: "Icon_Quote_Expand")!), indicatorColor: NSColor.accent, backgroundColor: NSColor.grayBackground, selectingColor: NSColor.selectText, textColor: NSColor.textColor, accentColor: NSColor.accent, grayTextColor: NSColor.grayText, fontSize: 13))
+private func defaultPresentationImage(_ name: String) -> NSImage {
+    if let image = NSImage(named: name) {
+        return image
+    }
+    let image = NSImage(size: NSSize(width: 1, height: 1))
+    image.lockFocus()
+    NSColor.clear.setFill()
+    NSRect(x: 0, y: 0, width: 1, height: 1).fill()
+    image.unlockFocus()
+    return image
+}
+
+private let defaultPresentation = PresentationTheme(colors: whitePalette, search: SearchTheme(.grayBackground, defaultPresentationImage("Icon_SearchField").precomposed(), defaultPresentationImage("Icon_SearchClear").precomposed(), {localizedString("SearchField.Search")}, .text, .grayText), inputTheme: .init(quote: .init(foreground: .init(main: NSColor.accent), icon: defaultPresentationImage("Icon_Quote"), collapse: defaultPresentationImage("Icon_Quote_Collapse"), expand: defaultPresentationImage("Icon_Quote_Expand")), indicatorColor: NSColor.accent, backgroundColor: NSColor.grayBackground, selectingColor: NSColor.selectText, textColor: NSColor.textColor, accentColor: NSColor.accent, grayTextColor: NSColor.grayText, fontSize: 13))
 
 
 
@@ -26,13 +38,17 @@ open class PresentationTheme : Equatable {
     public let colors:ColorPalette
     public let search: SearchTheme
     public let inputTheme: InputViewTheme
+    public let contentFilter: ContentFilter
+    public let fonts: ThemeFonts
     
     public let resourceCache = PresentationsResourceCache()
     
-    public init(colors: ColorPalette, search: SearchTheme, inputTheme: InputViewTheme) {
+    public init(colors: ColorPalette, search: SearchTheme, inputTheme: InputViewTheme, contentFilter: ContentFilter = .none, fonts: ThemeFonts = ThemeFonts()) {
         self.colors = colors
         self.search = search
         self.inputTheme = inputTheme
+        self.contentFilter = contentFilter
+        self.fonts = fonts
     }
     
     public static var current: PresentationTheme {

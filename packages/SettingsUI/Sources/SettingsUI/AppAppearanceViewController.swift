@@ -292,6 +292,8 @@ private final class AppAppearanceViewArguments {
     public let context: any AccountContextProtocol
     public let togglePalette:(InstallThemeSource)->Void
     public let toggleBubbles:(Bool)->Void
+    public var selectContentFilter: (ContentFilter) -> Void = { _ in }
+    public var selectFontFamily: (ThemeFontFamily) -> Void = { _ in }
     public let toggleFontSize:(CGFloat)->Void
     public let selectAccentColor:(AppearanceAccentColor?)->Void
     public let selectChatBackground:()->Void
@@ -328,6 +330,25 @@ private let _id_theme_preview = InputDataIdentifier("_id_theme_preview")
 private let _id_theme_list = InputDataIdentifier("_id_theme_list")
 private let _id_theme_accent_list = InputDataIdentifier("_id_theme_accent_list")
 private let _id_theme_chat_mode = InputDataIdentifier("_id_theme_chat_mode")
+private let _id_theme_monochrome_content = InputDataIdentifier("_id_theme_monochrome_content")
+private let _id_theme_font_family = InputDataIdentifier("_id_theme_font_family")
+
+private func appearanceFontFamilyTitle(_ family: ThemeFontFamily) -> String {
+    switch family {
+    case .system:
+        return strings().appearanceSettingsFontSystem
+    case .rounded:
+        return strings().appearanceSettingsFontRounded
+    case .serif:
+        return strings().appearanceSettingsFontSerif
+    case .monospaced:
+        return strings().appearanceSettingsFontMonospaced
+    case .helveticaNeue:
+        return "Helvetica Neue"
+    case .avenirNext:
+        return "Avenir Next"
+    }
+}
 private let _id_theme_wallpaper1 = InputDataIdentifier("_id_theme_wallpaper")
 private let _id_theme_text_size = InputDataIdentifier("_id_theme_text_size")
 private let _id_theme_auto_night = InputDataIdentifier("_id_theme_auto_night")
@@ -339,7 +360,7 @@ private let _id_name_color = InputDataIdentifier("_id_name_color")
 
 private let _id_dock_icon = InputDataIdentifier("_id_dock_icon")
 
-private func appAppearanceEntries(appearance: Appearance, state: State, settings: ThemePaletteSettings, cloudThemes: [TelegramTheme], generated:  CloudThemesCachedData, autoNightSettings: AutoNightThemePreferences, animatedEmojiStickers: [String: StickerPackItem], dockIcons: TelegramApplicationIcons, dockSettings: DockSettings, arguments: AppAppearanceViewArguments) -> [InputDataEntry] {
+private func appAppearanceEntries(appearance: Appearance, state: State, settings: ThemePaletteSettings, cloudThemes: [TelegramTheme], generated:  CloudThemesCachedData, autoNightSettings: AutoNightThemePreferences, animatedEmojiStickers: [String: StickerPackItem], dockIcons: TelegramApplicationIcons, dockSettings: DockSettings, arguments: AppAppearanceViewArguments, monochromeFirst: Bool) -> [InputDataEntry] {
     
     var entries:[InputDataEntry] = []
     var sectionId: Int32 = 0
@@ -410,7 +431,11 @@ private func appAppearanceEntries(appearance: Appearance, state: State, settings
         var locals: [LocalPaletteWithReference] = [LocalPaletteWithReference(palette: dayClassicPalette, cloud: dayClassicCloud),
                                                    LocalPaletteWithReference(palette: whitePalette, cloud: dayCloud),
                                                    LocalPaletteWithReference(palette: nightAccentPalette, cloud: nightAccentCloud),
-                                                   LocalPaletteWithReference(palette: systemPalette, cloud: nil)]
+                                                   LocalPaletteWithReference(palette: systemPalette, cloud: nil),
+                                                   LocalPaletteWithReference(palette: appearance.presentation.colors.isDark ? monochromeDarkPalette : monochromePalette, cloud: nil)]
+        locals = MonochromeThemeIntro.ordered(locals, pending: monochromeFirst, isMonochrome: { $0.palette.parent.isMonochrome })
+        let monochromeBadge = MonochromeThemeIntro.isPending(tried: MonochromeThemeIntroStore.tried, currentIsMonochrome: appearance.presentation.colors.parent.isMonochrome)
+        let newPaletteName = monochromeBadge ? locals.first(where: { $0.palette.parent.isMonochrome })?.palette.name : nil
 
         for (i, local) in locals.enumerated() {
             if let accent = settings.accents.first(where: { $0.name == local.palette.parent }), accent.color.accent != local.palette.basicAccent {
@@ -418,7 +443,7 @@ private func appAppearanceEntries(appearance: Appearance, state: State, settings
             }
         }
 
-        return ThemeListRowItem(initialSize, stableId: stableId, context: arguments.context, theme: appearance.presentation, selected: selected, local: locals, cloudThemes: cloudThemes, viewType: accentList.isEmpty ? .lastItem : .innerItem, togglePalette: arguments.togglePalette, menuItems: { source in
+        return ThemeListRowItem(initialSize, stableId: stableId, context: arguments.context, theme: appearance.presentation, selected: selected, local: locals, cloudThemes: cloudThemes, viewType: accentList.isEmpty ? .lastItem : .innerItem, newPaletteName: newPaletteName, togglePalette: arguments.togglePalette, menuItems: { source in
             var items:[ContextMenuItem] = []
             var cloud: TelegramTheme?
 
@@ -509,8 +534,19 @@ private func appAppearanceEntries(appearance: Appearance, state: State, settings
     
     let icon = generateSettingsMenuPeerColorsLabelIcon(peer: state.myPeer, context: arguments.context, isDark: appearance.presentation.colors.isDark)
     
-    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_name_color, data: InputDataGeneralData(name: strings().appearanceYourNameColor, color: appearance.presentation.colors.text, type: .imageContext(icon, ""), viewType: .lastItem, action: arguments.userNameColor)))
+    let showsMonochrome = appearance.presentation.colors.parent.isMonochrome
+    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_name_color, data: InputDataGeneralData(name: strings().appearanceYourNameColor, color: appearance.presentation.colors.text, type: .imageContext(icon, ""), viewType: showsMonochrome ? .innerItem : .lastItem, action: arguments.userNameColor)))
     index += 1
+
+    if showsMonochrome {
+        let monochromeContent = settings.contentFilter == .monochrome
+        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_theme_monochrome_content, data: InputDataGeneralData(name: strings().appearanceSettingsMonochrome, color: appearance.presentation.colors.text, type: .switchable(monochromeContent), viewType: .lastItem, action: {
+            arguments.selectContentFilter(monochromeContent ? .none : .monochrome)
+        })))
+        index += 1
+        entries.append(.desc(sectionId: sectionId, index: index, text: .plain(strings().appearanceSettingsMonochromeInfo), data: .init(viewType: .textBottomItem)))
+        index += 1
+    }
 
     
     
@@ -522,10 +558,18 @@ private func appAppearanceEntries(appearance: Appearance, state: State, settings
 
     entries.append(InputDataEntry.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_theme_text_size, equatable: InputDataEquatable(appearance), comparable: nil, item: { initialSize, stableId in
         let sizes:[Int32] = [11, 12, 13, 14, 15, 16, 17, 18]
-        return SelectSizeRowItem(initialSize, stableId: stableId, current: Int32(appearance.presentation.fontSize), sizes: sizes, hasMarkers: true, viewType: .singleItem, selectAction: { index in
+        return SelectSizeRowItem(initialSize, stableId: stableId, current: Int32(appearance.presentation.fontSize), sizes: sizes, hasMarkers: true, viewType: .firstItem, selectAction: { index in
             arguments.toggleFontSize(CGFloat(sizes[index]))
         })
     }))
+    index += 1
+
+    let fontItems = ThemeFontFamily.allCases.map { family in
+        ContextMenuItem(appearanceFontFamilyTitle(family), handler: {
+            arguments.selectFontFamily(family)
+        }, itemImage: family == settings.fontFamily ? MenuAnimation.menu_check_selected.value : nil)
+    }
+    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_theme_font_family, data: InputDataGeneralData(name: strings().appearanceSettingsFont, color: appearance.presentation.colors.text, type: .contextSelector(appearanceFontFamilyTitle(settings.fontFamily), fontItems), viewType: .lastItem)))
     index += 1
 
     entries.append(.sectionId(sectionId, type: .normal))
@@ -584,7 +628,25 @@ private struct State : Equatable {
     public var myPeer: TelegramUser?
 }
 
+enum MonochromeThemeIntroStore {
+    private static let key = "monochromeThemeTried"
+
+    static var tried: Bool {
+        return UserDefaults.standard.bool(forKey: key)
+    }
+
+    static func markTried() {
+        if !tried {
+            UserDefaults.standard.set(true, forKey: key)
+        }
+    }
+}
+
 public func AppAppearanceViewController(context: any AccountContextProtocol, focusOnItemTag: ThemeSettingsEntryTag? = nil) -> InputDataController {
+    if theme.colors.parent.isMonochrome {
+        MonochromeThemeIntroStore.markTried()
+    }
+    let monochromeFirst = Atomic<Bool?>(value: nil)
     
     let applyCloudThemeDisposable = MetaDisposable()
     let updateDisposable = MetaDisposable()
@@ -659,7 +721,9 @@ public func AppAppearanceViewController(context: any AccountContextProtocol, foc
     var getController:(()->InputDataController?)? = nil
 
     let arguments = AppAppearanceViewArguments(context: context, togglePalette: { source in
-        
+        if case let .local(palette) = source, palette.parent.isMonochrome {
+            MonochromeThemeIntroStore.markTried()
+        }
         let nightSettings = autoNightSettings(accountManager: context.sharedContext.accountManager) |> take(1) |> deliverOnMainQueue
         
         let targetIsDark: Bool?
@@ -774,29 +838,49 @@ public func AppAppearanceViewController(context: any AccountContextProtocol, foc
             return settings.withUpdatedIcon(icon.file.fileName)
         }).startStandalone()
     })
+    arguments.selectContentFilter = { value in
+        updateDisposable.set(updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { settings in
+            return settings.withUpdatedContentFilter(value)
+        }).start())
+    }
+    arguments.selectFontFamily = { value in
+        updateDisposable.set(updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { settings in
+            return settings.withUpdatedFontFamily(value)
+        }).start())
+    }
     
     
     let nightSettings = autoNightSettings(accountManager: context.sharedContext.accountManager)
     
     
-    let animatedEmojiStickers = context.engine.stickers.loadedStickerPack(reference: .animatedEmoji, forceActualized: false)
-        |> map { result -> [String: StickerPackItem] in
-            switch result {
-            case let .result(_, items, _):
-                var animatedEmojiStickers: [String: StickerPackItem] = [:]
-                for case let item in items {
-                    if let emoji = item.getStringRepresentationsOfIndexKeys().first {
-                        animatedEmojiStickers[emoji] = item
-                    }
+    let animatedEmojiStickers = SettingsHooks.shared.cloudThemes(context)
+        |> map { themes -> Set<String> in
+            var keys = Set<String>()
+            for list in themes.list.values {
+                for item in list {
+                    keys.insert(item.data.emoticon)
                 }
-                return animatedEmojiStickers
-            default:
-                return [:]
             }
-    } |> deliverOnMainQueue
+            if let item = themes.default {
+                keys.insert(item.data.emoticon)
+            }
+            if let item = themes.custom {
+                keys.insert(item.data.emoticon)
+            }
+            return keys
+        }
+        |> distinctUntilChanged
+        |> mapToSignal { keys in
+            return context.diceCache.animatedEmojies(for: keys)
+        }
+        |> deliverOnMainQueue
     
     let signal:Signal<InputDataSignalValue, NoError> = combineLatest(queue: prepareQueue, themeUnmodifiedSettings(accountManager: context.sharedContext.accountManager), SettingsHooks.shared.cloudThemes(context), nightSettings, appearanceSignal, animatedEmojiStickers, statePromise.get(), context.engine.resources.applicationIcons(), dockSettings(accountManager: context.sharedContext.accountManager)) |> map { themeSettings, themes, autoNightSettings, appearance, animatedEmojiStickers, state, dockIcons, dockSettings in
-        return appAppearanceEntries(appearance: appearance, state: state, settings: themeSettings, cloudThemes: themes.themes.reversed(), generated: themes, autoNightSettings: autoNightSettings, animatedEmojiStickers: animatedEmojiStickers, dockIcons: dockIcons, dockSettings: dockSettings, arguments: arguments)
+        if appearance.presentation.colors.parent.isMonochrome || (autoNightSettings.theme.cloud == nil && autoNightSettings.theme.local.isMonochrome) {
+            MonochromeThemeIntroStore.markTried()
+        }
+        let first = monochromeFirst.modify { $0 ?? MonochromeThemeIntro.isPending(tried: MonochromeThemeIntroStore.tried, currentIsMonochrome: appearance.presentation.colors.parent.isMonochrome) }
+        return appAppearanceEntries(appearance: appearance, state: state, settings: themeSettings, cloudThemes: themes.themes.reversed(), generated: themes, autoNightSettings: autoNightSettings, animatedEmojiStickers: animatedEmojiStickers, dockIcons: dockIcons, dockSettings: dockSettings, arguments: arguments, monochromeFirst: first ?? false)
     }
     |> map { entries in
          return InputDataSignalValue(entries: entries, animated: true)
@@ -808,6 +892,7 @@ public func AppAppearanceViewController(context: any AccountContextProtocol, foc
     let controller = InputDataController(dataSignal: signal, title: strings().telegramAppearanceViewController, removeAfterDisappear:false, identifier: "app_appearance", customRightButton: { controller in
         
         let view = ImageBarView(controller: controller, theme.icons.chatActions)
+        view.button.setAccessibilityLabel(strings().voiceOverCommonMore)
         
         
         view.button.contextMenu = {

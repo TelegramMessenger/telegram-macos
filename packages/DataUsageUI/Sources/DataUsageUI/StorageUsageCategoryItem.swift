@@ -69,11 +69,11 @@ public final class StorageUsageCategoryItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return nameLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(nameLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return subLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(subLayout.attributedString)
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -174,7 +174,7 @@ private final class StorageUsageCategoryView : GeneralContainableRowView {
         containerView.set(background: highlighted, for: .Highlight)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

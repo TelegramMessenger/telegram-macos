@@ -42,6 +42,95 @@ private func makePlayer(engine: TelegramEngine, reference: FileMediaReference, f
     return player
 }
 
+private final class ReleasedVideoContentView: View, UniversalVideoContentView {
+    let fileRef: FileMediaReference
+    let duration: Double
+    private let placeholderStatus: MediaPlayerStatus
+
+    init(reference: FileMediaReference, timestamp: Double, duration: Double) {
+        self.fileRef = reference
+        self.duration = duration
+        self.placeholderStatus = MediaPlayerStatus(generationTimestamp: 0, duration: duration, dimensions: CGSize(), timestamp: timestamp, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, seekId: 0, status: .paused)
+        super.init(frame: NSZeroRect)
+    }
+
+    required init(frame frameRect: NSRect) {
+        fatalError("init(frame:) has not been implemented")
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    var ready: Signal<Void, NoError> {
+        return .single(Void())
+    }
+
+    var status: Signal<MediaPlayerStatus, NoError> {
+        return .single(placeholderStatus)
+    }
+
+    var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> {
+        return .single(nil)
+    }
+
+    func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
+    }
+
+    func play() {
+    }
+
+    func pause() {
+    }
+
+    func togglePlayPause() {
+    }
+
+    func setSoundEnabled(_ value: Bool) {
+    }
+
+    func setVolume(_ value: Float) {
+    }
+
+    func seek(_ timestamp: Double) {
+    }
+
+    func seek(_ timestamp: Double, play: Bool) {
+    }
+
+    func playOnceWithSound(playAndRecord: Bool, actionAtEnd: MediaPlayerActionAtEnd) {
+    }
+
+    func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {
+    }
+
+    func setSoundMuted(soundMuted: Bool) {
+    }
+
+    func setBaseRate(_ baseRate: Double) {
+    }
+
+    func setVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality) {
+    }
+
+    func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])? {
+        return nil
+    }
+
+    func addPlaybackCompleted(_ f: @escaping () -> Void) -> Int {
+        return 0
+    }
+
+    func removePlaybackCompleted(_ index: Int) {
+    }
+
+    func fetchControl(_ control: UniversalVideoNodeFetchControl) {
+    }
+
+    func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {
+    }
+}
+
 public enum SVideoStyle {
     case regular
     case pictureInPicture
@@ -59,6 +148,10 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
     private var fullScreenWindow: Window?
     private var fullScreenRestoreState: (rect: NSRect, view: NSView)?
     public private(set) var mediaPlayer: (UniversalVideoContentView & NSView)!
+    private let playerStatus = Promise<MediaPlayerStatus>()
+    private let playerBufferingStatus = Promise<(RangeSet<Int64>, Int64)?>()
+    public private(set) var isPlayerReleased: Bool = false
+    public private(set) var hasPlayed: Bool = false
     private let reference: FileMediaReference
     private let statusDisposable = MetaDisposable()
     private let bufferingDisposable = MetaDisposable()
@@ -164,7 +257,88 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
     }
 
     public var status: Signal<MediaPlayerStatus, NoError> {
-        return mediaPlayer.status
+        return playerStatus.get()
+    }
+
+    public var playbackPosition: (timestamp: Double, duration: Double)? {
+        guard isLoaded(), let status = genericView.status else {
+            return nil
+        }
+        return (status.timestamp, status.duration)
+    }
+
+    private func bind(player: (UniversalVideoContentView & NSView)) {
+        playerStatus.set(player.status |> deliverOnMainQueue)
+        playerBufferingStatus.set(player.bufferingStatus |> deliverOnMainQueue)
+        guard !(player is ReleasedVideoContentView) else {
+            return
+        }
+        if let duration = reference.media.duration, duration < 30 {
+            player.setActionAtEnd(.loop({ [weak self] in
+                Queue.mainQueue().async {
+                    self?.updateIdleTimer()
+                }
+            }))
+        } else {
+            endPlaybackId = player.addPlaybackCompleted { [weak self] in
+                DispatchQueue.main.async {
+                    if let duration = self?.mediaPlayer.duration, duration < 30 {
+                        self?.mediaPlayer.seek(0, play: true)
+                    } else {
+                        self?.isPaused = true
+                    }
+                    self?.hideControls.set(false)
+                    self?.updateIdleTimer()
+                }
+            }
+        }
+    }
+
+    private func swapPlayer(_ player: (UniversalVideoContentView & NSView)) {
+        let previous = self.mediaPlayer
+        if let previous, let endPlaybackId {
+            previous.removePlaybackCompleted(endPlaybackId)
+        }
+        self.endPlaybackId = nil
+        previous?.pause()
+        if isLoaded() {
+            scrubbingFrame.set(.single(nil))
+            _videoFramePreview?.cancelPendingFrames()
+            scrubbingFrames = false
+            frameStepDisposable?.dispose()
+            frameStepDisposable = nil
+            frameStepTimestamp = nil
+        }
+        _videoFramePreview = nil
+        self.mediaPlayer = player
+        bind(player: player)
+        if isLoaded() {
+            genericView.replace(mediaPlayer: player)
+        }
+    }
+
+    @discardableResult
+    public func releasePlayer(resumeAt timestamp: Double) -> Bool {
+        guard isLoaded(), !isPlayerReleased, !pictureInPicture, fullScreenRestoreState == nil else {
+            return false
+        }
+        let duration = genericView.status?.duration ?? mediaPlayer.duration
+        isPaused = true
+        isPlayerReleased = true
+        swapPlayer(ReleasedVideoContentView(reference: reference, timestamp: timestamp, duration: duration))
+        return true
+    }
+
+    public func restorePlayer(resumeAt timestamp: Double) {
+        guard isPlayerReleased else {
+            return
+        }
+        isPlayerReleased = false
+        let player = makePlayer(engine: context.engine, reference: reference, isProtected: isProtected)
+        swapPlayer(player)
+        if timestamp > 0 {
+            player.seek(timestamp, play: false)
+        }
     }
     
     public func play(_ startTime: TimeInterval? = nil) {
@@ -489,9 +663,10 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
         super.viewDidLoad()
         
         let account = self.account
+        bind(player: mediaPlayer)
         
-        if !(self.mediaPlayer is HLSVideoNativeContentView) {
-            let preload = preloadVideoResource(postbox: account.postbox, userLocation: .other, userContentType: .init(file: reference.media), resourceReference: reference.resourceReference(reference.media.resource), duration: 3.0)
+        if !(self.mediaPlayer is HLSVideoNativeContentView), !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) {
+            let preload = preloadVideoPrefix(postbox: account.postbox, userLocation: .other, userContentType: .init(file: reference.media), resourceReference: reference.resourceReference(reference.media.resource), duration: 3.0)
             partDisposable.set(preload.start())
         }
         
@@ -539,10 +714,11 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
         
         let duration = Double(reference.media.duration ?? 0)
         
-        statusDisposable.set((mediaPlayer.status |> deliverOnMainQueue).start(next: { [weak self] status in
+        statusDisposable.set((playerStatus.get() |> deliverOnMainQueue).start(next: { [weak self] status in
             let status = status.withUpdatedDuration(status.duration != 0 ? status.duration : duration)
             switch status.status {
             case .playing:
+                self?.hasPlayed = true
                 _ = self?.screenSleep.disableScreenSleep()
             case let .buffering(_, whilePlaying):
                 if whilePlaying {
@@ -562,7 +738,7 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
         }))
         _ = reference.media.resource.size ?? 0
         
-        let bufferingStatus = mediaPlayer.bufferingStatus |> deliverOnMainQueue
+        let bufferingStatus = playerBufferingStatus.get() |> deliverOnMainQueue
         
         bufferingDisposable.set(bufferingStatus.start(next: { [weak self] bufferingStatus in
             self?.genericView.bufferingStatus = bufferingStatus
@@ -630,27 +806,8 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
             }
         })
         
-        if let duration = reference.media.duration, duration < 30 {
-            mediaPlayer.setActionAtEnd(.loop({ [weak self] in
-                Queue.mainQueue().async {
-                    self?.updateIdleTimer()
-                }
-            }))
-        } else {
-            endPlaybackId = mediaPlayer.addPlaybackCompleted { [weak self] in
-                DispatchQueue.main.async {
-                    if let duration = self?.mediaPlayer.duration, duration < 30 {
-                        self?.mediaPlayer.seek(0, play: true)
-                    }
-                    self?.hideControls.set(false)
-                    self?.updateIdleTimer()
-                }
-            }
-        }
-        
-        
         if let message {
-            let throttledSignal = self.mediaPlayer.status
+            let throttledSignal = self.playerStatus.get()
             |> mapToThrottled { next -> Signal<MediaPlayerStatus, NoError> in
                 return .single(next) |> then(.complete() |> delay(2.0, queue: Queue.concurrentDefaultQueue()))
             }
@@ -786,6 +943,8 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
                 window?.removeAllHandlers(for: self)
                 
                 
+                fullScreenWindow?.colorSpace = nil
+                fullScreenWindow?.isReleasedWhenClosed = false
                 fullScreenWindow?.isOpaque = true
                 fullScreenWindow?.hasShadow = false
                 fullScreenWindow?.level = .screenSaver

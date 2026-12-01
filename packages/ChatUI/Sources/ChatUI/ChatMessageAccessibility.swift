@@ -2,6 +2,7 @@ import Foundation
 import Postbox
 import TelegramCore
 import Localization
+import TGUIKit
 
 public struct ChatMessageAccessibility {
     public struct PollOption {
@@ -170,7 +171,7 @@ public struct ChatMessageAccessibility {
                 parts.append(name)
             }
             if let size = size, size > 0 {
-                parts.append(strings().voiceOverChatSize(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)))
+                parts.append(strings().voiceOverChatSize(String.prettySized(with: size)))
             }
         case let .sticker(emoji), let .animatedSticker(emoji):
             if let emoji = emoji, !emoji.isEmpty {

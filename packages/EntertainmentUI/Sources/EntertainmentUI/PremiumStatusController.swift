@@ -42,6 +42,7 @@ public final class PremiumStatusController<Context: AccountContextProtocol> : Te
     }
     
     private let emojis: EmojiesController<Context>
+    private weak var glassBackground: NSView?
     
     public let callback: (TelegramMediaFile, StarGift.UniqueGift?, Int32?, CGRect?)->Void
     public init(_ context: Context, callback: @escaping(TelegramMediaFile, StarGift.UniqueGift?, Int32?, CGRect?)->Void, peer: TelegramUser) {
@@ -73,17 +74,28 @@ public final class PremiumStatusController<Context: AccountContextProtocol> : Te
 
     public override func viewDidLoad() {
         super.viewDidLoad()
+        emojis._frameRect = self.bounds
         if #available(macOS 26.0, *), usesMenuGlass {
             let glass = NSGlassEffectView(frame: self.bounds)
             glass.style = .regular
             glass.cornerRadius = 18
             glass.tintColor = nil
-            glass.appearance = NSAppearance.themed(isDark: theme.colors.isDark)
+            let content = View(frame: self.bounds)
+            content.layer?.isOpaque = false
+            content.layer?.cornerRadius = glass.cornerRadius
+            content.layer?.cornerCurve = .continuous
+            content.autoresizesSubviews = true
+            emojis.view.autoresizingMask = [.width, .height]
+            content.addSubview(emojis.view)
+            glass.contentView = content
             glass.autoresizingMask = [.width, .height]
+            self.view.autoresizesSubviews = true
             self.view.addSubview(glass)
+            glassBackground = glass
+            updateGlassBacking(theme: theme)
+        } else {
+            self.view.addSubview(emojis.view)
         }
-        emojis._frameRect = self.bounds
-        self.view.addSubview(emojis.view)
         self.ready.set(self.emojis.ready.get())
         
         let chatInteraction = EntertainmentUIHooks.shared.makeChatInteraction(context, context.peerId)
@@ -102,6 +114,19 @@ public final class PremiumStatusController<Context: AccountContextProtocol> : Te
         }
     }
     
+    public override func updateLocalizationAndTheme(theme: PresentationTheme) {
+        super.updateLocalizationAndTheme(theme: theme)
+        updateGlassBacking(theme: theme)
+    }
+
+    private func updateGlassBacking(theme: PresentationTheme) {
+        if #available(macOS 26.0, *), let glass = glassBackground as? NSGlassEffectView, let content = glass.contentView as? View {
+            glass.appearance = NSAppearance.themed(isDark: theme.colors.isDark)
+            content.backgroundColor = theme.colors.background.withAlphaComponent(EntertainmentView.panelBackingAlpha)
+            content.updateLocalizationAndTheme(theme: theme)
+        }
+    }
+
     private func animateAppearanceItems(_ items: [TableRowItem]) {
         animateStatusAppearance(items)
     }

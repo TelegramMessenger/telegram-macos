@@ -15,6 +15,7 @@ import MessageTextUtils
 import TelegramUtils
 import GeneralRows
 import ColorPalette
+import HiddenChats
 
 public struct ChatExportMediaTypes: OptionSet {
     public let rawValue: Int32
@@ -38,12 +39,14 @@ public struct ChatExportSettings {
     public var path: String
     public var fromTimestamp: Int32?
     public var untilTimestamp: Int32?
-    public init(mediaTypes: ChatExportMediaTypes, sizeLimit: Int64, path: String, fromTimestamp: Int32? = nil, untilTimestamp: Int32? = nil) {
+    public var encrypted: Bool
+    public init(mediaTypes: ChatExportMediaTypes, sizeLimit: Int64, path: String, fromTimestamp: Int32? = nil, untilTimestamp: Int32? = nil, encrypted: Bool = true) {
         self.mediaTypes = mediaTypes
         self.sizeLimit = sizeLimit
         self.path = path
         self.fromTimestamp = fromTimestamp
         self.untilTimestamp = untilTimestamp
+        self.encrypted = encrypted
     }
 }
 
@@ -58,7 +61,8 @@ public struct ChatExportMediaProgress: Equatable {
 
 public enum ChatExportUpdate: Equatable {
     case progress(processed: Int, total: Int, stage: String, media: ChatExportMediaProgress?)
-    case completed(URL)
+    case encrypting(Float)
+    case completed(URL, encrypted: Bool)
     case failed(String)
 }
 
@@ -122,15 +126,45 @@ private func chatExportSkipsMessage(_ message: Message) -> Bool {
     return false
 }
 
-public func exportChatToHtml(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings) -> Signal<ChatExportUpdate, NoError> {
+public func exportChatToHtml(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, password: String? = nil) -> Signal<ChatExportUpdate, NoError> {
     return Signal { subscriber in
         let queue = Queue(name: "org.telegram.chatExport")
         let cancelled = Atomic<Bool>(value: false)
         queue.async {
-            let run = ChatExportRun(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, cancelled: cancelled, emit: { update in
-                subscriber.putNext(update)
-            })
-            run.run()
+            if settings.encrypted {
+                guard let password = password, !password.isEmpty else {
+                    subscriber.putNext(.failed(encryptedExportMissingPasswordText()))
+                    subscriber.putCompletion()
+                    return
+                }
+                let folderName = chatExportFolderName(peerTitle)
+                let result = runEncryptedExport(destinationPath: settings.path, folderName: folderName, password: password, cancelled: cancelled, produce: { folder in
+                    let run = ChatExportRun(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, cancelled: cancelled, outputURL: folder, emit: { update in
+                        if case .completed = update {
+                            return
+                        }
+                        subscriber.putNext(update)
+                    })
+                    return run.run()
+                }, progress: { fraction in
+                    subscriber.putNext(.encrypting(fraction))
+                })
+                switch result {
+                case let .exported(url):
+                    subscriber.putNext(.completed(url, encrypted: true))
+                case let .failed(reason):
+                    if !cancelled.with({ $0 }) {
+                        subscriber.putNext(.failed(reason))
+                    }
+                case .cancelled, .exportFailed:
+                    break
+                }
+            } else {
+                let run = ChatExportRun(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, cancelled: cancelled, emit: { update in
+                    subscriber.putNext(update)
+                })
+                run.run()
+            }
             subscriber.putCompletion()
         }
         return ActionDisposable {
@@ -151,6 +185,10 @@ private func initialsFor(_ name: String) -> String {
         initials.append(first)
     }
     return initials.uppercased()
+}
+
+private func chatExportFolderName(_ peerTitle: String) -> String {
+    return "ChatExport_" + sanitize(peerTitle)
 }
 
 private func sanitize(_ name: String) -> String {
@@ -322,6 +360,9 @@ private final class ChatExportRun {
             afterIndex = last.index
         }
 
+        if isCancelled {
+            return false
+        }
         if format.includesHtml {
             do {
                 resultEntryURL = try writer.finish()
@@ -337,7 +378,7 @@ private final class ChatExportRun {
         }
         mediaValue = nil
         emit(.progress(processed: processedCount, total: max(totalCount, processedCount), stage: "Finished", media: nil))
-        emit(.completed(resultEntryURL ?? chatBaseURL))
+        emit(.completed(resultEntryURL ?? chatBaseURL, encrypted: false))
         return true
     }
 
@@ -354,7 +395,7 @@ private final class ChatExportRun {
 
     private func destinationURL() -> URL {
         let root = URL(fileURLWithPath: settings.path, isDirectory: true)
-        let base = "ChatExport_" + sanitize(peerTitle)
+        let base = chatExportFolderName(peerTitle)
         var candidate = root.appendingPathComponent(base, isDirectory: true)
         var index = 2
         while FileManager.default.fileExists(atPath: candidate.path) {
@@ -611,7 +652,7 @@ private final class ChatExportRun {
             setMediaProgress(name: mediaName, progress: 1.0)
         }
 
-        guard let sourcePath = data?.path, FileManager.default.fileExists(atPath: sourcePath) else {
+        guard let data = data, FileManager.default.fileExists(atPath: data.storagePath) else {
             return nil
         }
 
@@ -620,9 +661,7 @@ private final class ChatExportRun {
         let safeName = sanitize(fileName)
         let destination = directory.appendingPathComponent(safeName)
         if !FileManager.default.fileExists(atPath: destination.path) {
-            do {
-                try FileManager.default.copyItem(atPath: sourcePath, toPath: destination.path)
-            } catch {
+            guard data.export(to: destination.path) else {
                 return nil
             }
         }
@@ -741,16 +780,14 @@ private final class ChatExportRun {
         let fetchDisposable = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(peer.id), userContentType: .image, reference: reference).start()
         let data = waitForResource(mediaBox: mediaBox, resource: representation.resource, timeout: 30.0)
         fetchDisposable.dispose()
-        guard let sourcePath = data?.path, FileManager.default.fileExists(atPath: sourcePath) else {
+        guard let data = data, FileManager.default.fileExists(atPath: data.storagePath) else {
             return nil
         }
         let directory = chatBaseURL.appendingPathComponent("photos", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
         let destination = directory.appendingPathComponent(fileName)
         if !FileManager.default.fileExists(atPath: destination.path) {
-            do {
-                try FileManager.default.copyItem(atPath: sourcePath, toPath: destination.path)
-            } catch {
+            guard data.export(to: destination.path) else {
                 return nil
             }
         }
@@ -1014,12 +1051,14 @@ public struct FullExportSettings {
     public var sizeLimit: Int64
     public var path: String
     public var format: ExportFormat
-    public init(sections: FullExportSections, mediaTypes: ChatExportMediaTypes, sizeLimit: Int64, path: String, format: ExportFormat) {
+    public var encrypted: Bool
+    public init(sections: FullExportSections, mediaTypes: ChatExportMediaTypes, sizeLimit: Int64, path: String, format: ExportFormat, encrypted: Bool = true) {
         self.sections = sections
         self.mediaTypes = mediaTypes
         self.sizeLimit = sizeLimit
         self.path = path
         self.format = format
+        self.encrypted = encrypted
     }
 }
 
@@ -1053,7 +1092,8 @@ public struct FullExportProgress: Equatable {
 
 public enum FullExportUpdate: Equatable {
     case progress(FullExportProgress)
-    case completed(URL, failedChats: [FullExportChatFailure])
+    case encrypting(Float)
+    case completed(URL, failedChats: [FullExportChatFailure], encrypted: Bool)
     case failed(String)
 }
 
@@ -1104,17 +1144,51 @@ public func finishTakeoutSession(context: any AccountContextProtocol, success: B
     _ = finishTakeoutSession(network: context.account.network, success: success).start()
 }
 
-public func exportAllChatsToHtml(context: any AccountContextProtocol, settings: FullExportSettings) -> Signal<FullExportUpdate, NoError> {
+public func exportAllChatsToHtml(context: any AccountContextProtocol, settings: FullExportSettings, password: String? = nil) -> Signal<FullExportUpdate, NoError> {
     return Signal { subscriber in
         let queue = Queue(name: "org.telegram.fullExport")
         let cancelled = Atomic<Bool>(value: false)
         let sessionsSignal: Signal<ActiveSessionsContextState, NoError>? = settings.sections.contains(.sessions) ? context.activeSessionsContext.state : nil
         let webSessionsSignal: Signal<WebSessionsContextState, NoError>? = settings.sections.contains(.sessions) ? context.webSessions.state : nil
         queue.async {
-            let run = FullExportRun(context: context, settings: settings, cancelled: cancelled, sessionsSignal: sessionsSignal, webSessionsSignal: webSessionsSignal, emit: { update in
-                subscriber.putNext(update)
-            })
-            run.run()
+            if settings.encrypted {
+                guard let password = password, !password.isEmpty else {
+                    subscriber.putNext(.failed(encryptedExportMissingPasswordText()))
+                    subscriber.putCompletion()
+                    return
+                }
+                var failedChats: [FullExportChatFailure] = []
+                let result = runEncryptedExport(destinationPath: settings.path, folderName: FullExportRun.folderName(), password: password, cancelled: cancelled, produce: { folder in
+                    var completed = false
+                    let run = FullExportRun(context: context, settings: settings, cancelled: cancelled, sessionsSignal: sessionsSignal, webSessionsSignal: webSessionsSignal, outputURL: folder, emit: { update in
+                        if case let .completed(_, failures, _) = update {
+                            failedChats = failures
+                            completed = true
+                            return
+                        }
+                        subscriber.putNext(update)
+                    })
+                    run.run()
+                    return completed
+                }, progress: { fraction in
+                    subscriber.putNext(.encrypting(fraction))
+                })
+                switch result {
+                case let .exported(url):
+                    subscriber.putNext(.completed(url, failedChats: failedChats, encrypted: true))
+                case let .failed(reason):
+                    if !cancelled.with({ $0 }) {
+                        subscriber.putNext(.failed(reason))
+                    }
+                case .cancelled, .exportFailed:
+                    break
+                }
+            } else {
+                let run = FullExportRun(context: context, settings: settings, cancelled: cancelled, sessionsSignal: sessionsSignal, webSessionsSignal: webSessionsSignal, emit: { update in
+                    subscriber.putNext(update)
+                })
+                run.run()
+            }
             subscriber.putCompletion()
         }
         return ActionDisposable {
@@ -1129,6 +1203,7 @@ private final class FullExportRun {
     private let cancelled: Atomic<Bool>
     private let sessionsSignal: Signal<ActiveSessionsContextState, NoError>?
     private let webSessionsSignal: Signal<WebSessionsContextState, NoError>?
+    private let outputURL: URL?
     private let emit: (FullExportUpdate) -> Void
 
     private var baseURL: URL!
@@ -1185,12 +1260,13 @@ private final class FullExportRun {
     private static let frequentAbout = "People and bots you interact with most often."
     private static let webSessionsAbout = "Websites and bots you have logged into with Telegram."
 
-    public init(context: any AccountContextProtocol, settings: FullExportSettings, cancelled: Atomic<Bool>, sessionsSignal: Signal<ActiveSessionsContextState, NoError>?, webSessionsSignal: Signal<WebSessionsContextState, NoError>?, emit: @escaping (FullExportUpdate) -> Void) {
+    public init(context: any AccountContextProtocol, settings: FullExportSettings, cancelled: Atomic<Bool>, sessionsSignal: Signal<ActiveSessionsContextState, NoError>?, webSessionsSignal: Signal<WebSessionsContextState, NoError>?, outputURL: URL? = nil, emit: @escaping (FullExportUpdate) -> Void) {
         self.context = context
         self.settings = settings
         self.cancelled = cancelled
         self.sessionsSignal = sessionsSignal
         self.webSessionsSignal = webSessionsSignal
+        self.outputURL = outputURL
         self.emit = emit
     }
 
@@ -1202,7 +1278,7 @@ private final class FullExportRun {
 
     public func run() {
         assert(!Queue.mainQueue().isCurrent())
-        let baseURL = destinationURL()
+        let baseURL = outputURL ?? destinationURL()
         self.baseURL = baseURL
 
         let overview: ExportOverviewWriter? = settings.format.includesHtml ? ExportOverviewWriter(baseURL: baseURL, themeColors: currentExportThemeColors()) : nil
@@ -1455,7 +1531,7 @@ private final class FullExportRun {
             })
             let succeeded = run.run(isVerified: true)
             jsonWriter?.endChat()
-            if isCancelled { break }
+            if isCancelled || jsonWriter?.writeError != nil { break }
             if !succeeded {
                 continue
             }
@@ -1468,6 +1544,9 @@ private final class FullExportRun {
             }
         }
 
+        if isCancelled {
+            return
+        }
         if overview != nil, !paneItems.isEmpty {
             overview?.writeChatsPane(fileName: "chats.html", title: "Chats", chats: paneItems)
             let chatsItem = ExportMenuItem(title: "Chats", counter: "\(paneItems.count)", href: "chats.html")
@@ -1485,8 +1564,12 @@ private final class FullExportRun {
         if isCancelled {
             return
         }
+        if let error = jsonWriter?.writeError {
+            emit(.failed("Could not write export files: \(error.localizedDescription)"))
+            return
+        }
         let indexURL = overview != nil ? baseURL.appendingPathComponent("export_results.html") : baseURL.appendingPathComponent("result.json")
-        emit(.completed(indexURL, failedChats: failedChats))
+        emit(.completed(indexURL, failedChats: failedChats, encrypted: false))
     }
 
     private func emitStage(_ stage: String, chatCount: Int) {
@@ -1501,7 +1584,7 @@ private final class FullExportRun {
             if isCancelled { return }
             failedChats.append(FullExportChatFailure(peer: PeerEquatable(chat.peer), reason: reason))
             emit(.progress(FullExportProgress(stage: "Chats", chatIndex: chatIndex, chatCount: chatCount, currentTitle: chat.title, processed: 0, total: 0, failedChats: failedChats)))
-        case .completed:
+        case .completed, .encrypting:
             break
         }
     }
@@ -1563,15 +1646,13 @@ private final class FullExportRun {
             let fetchDisposable = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(user.id), userContentType: .image, reference: reference).start()
             let data = waitForResource(mediaBox: mediaBox, resource: representation.resource, timeout: 30.0)
             fetchDisposable.dispose()
-            guard let sourcePath = data?.path, FileManager.default.fileExists(atPath: sourcePath) else {
+            guard let data = data, FileManager.default.fileExists(atPath: data.storagePath) else {
                 continue
             }
             let fileName = index == 0 ? "photo.jpg" : "photo_\(index).jpg"
             let destination = directory.appendingPathComponent(fileName)
             if !FileManager.default.fileExists(atPath: destination.path) {
-                do {
-                    try FileManager.default.copyItem(atPath: sourcePath, toPath: destination.path)
-                } catch {
+                guard data.export(to: destination.path) else {
                     continue
                 }
             }
@@ -1608,16 +1689,14 @@ private final class FullExportRun {
             return nil
         }
         let mediaBox = context.account.postbox.mediaBox
-        guard let data = blockingFirst(mediaBox.resourceData(representation.resource) |> take(1), timeout: 3.0), data.complete, FileManager.default.fileExists(atPath: data.path) else {
+        guard let data = blockingFirst(mediaBox.resourceData(representation.resource) |> take(1), timeout: 3.0), data.complete, FileManager.default.fileExists(atPath: data.storagePath) else {
             return nil
         }
         let directory = baseURL.appendingPathComponent("avatars", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
         let destination = directory.appendingPathComponent(fileName)
         if !FileManager.default.fileExists(atPath: destination.path) {
-            do {
-                try FileManager.default.copyItem(atPath: data.path, toPath: destination.path)
-            } catch {
+            guard data.export(to: destination.path) else {
                 return nil
             }
         }
@@ -1645,7 +1724,8 @@ private final class FullExportRun {
                 }
             }
             var result: [ChatEntry] = []
-            for id in ids {
+            let visibility = HiddenChatsContext.context(for: self.context.account).current
+            for id in ids where visibility.isVisible(id) {
                 guard let peer = transaction.getPeer(id) else {
                     continue
                 }
@@ -1742,14 +1822,12 @@ private final class FullExportRun {
             let fetchDisposable = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(context.account.peerId), userContentType: contentType, reference: reference).start()
             let data = waitForResource(mediaBox: mediaBox, resource: resource, timeout: 120.0)
             fetchDisposable.dispose()
-            guard let sourcePath = data?.path, FileManager.default.fileExists(atPath: sourcePath) else {
+            guard let data = data, FileManager.default.fileExists(atPath: data.storagePath) else {
                 return nil
             }
             let destination = directory.appendingPathComponent(fileName)
             if !FileManager.default.fileExists(atPath: destination.path) {
-                do {
-                    try FileManager.default.copyItem(atPath: sourcePath, toPath: destination.path)
-                } catch {
+                guard data.export(to: destination.path) else {
                     return nil
                 }
             }
@@ -1816,7 +1894,7 @@ private final class FullExportRun {
         let fetchDisposable = fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: contentType, reference: reference).start()
         let data = waitForResource(mediaBox: mediaBox, resource: file.resource, timeout: 60.0)
         fetchDisposable.dispose()
-        guard let sourcePath = data?.path, FileManager.default.fileExists(atPath: sourcePath) else {
+        guard let data = data, FileManager.default.fileExists(atPath: data.storagePath) else {
             return nil
         }
         let directory = baseURL.appendingPathComponent(subdir, isDirectory: true)
@@ -1825,9 +1903,7 @@ private final class FullExportRun {
         let safeName = "\(index)_\(baseName)"
         let destination = directory.appendingPathComponent(safeName)
         if !FileManager.default.fileExists(atPath: destination.path) {
-            do {
-                try FileManager.default.copyItem(atPath: sourcePath, toPath: destination.path)
-            } catch {
+            guard data.export(to: destination.path) else {
                 return nil
             }
         }
@@ -1878,11 +1954,16 @@ private final class FullExportRun {
 
     // MARK: - Helpers
 
+    static func folderName() -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return "Telegram_Export_" + formatter.string(from: Date())
+    }
+
     private func destinationURL() -> URL {
         let root = URL(fileURLWithPath: settings.path, isDirectory: true)
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        let base = "Telegram_Export_" + formatter.string(from: Date())
+        let base = FullExportRun.folderName()
         var candidate = root.appendingPathComponent(base, isDirectory: true)
         var index = 2
         while FileManager.default.fileExists(atPath: candidate.path) {

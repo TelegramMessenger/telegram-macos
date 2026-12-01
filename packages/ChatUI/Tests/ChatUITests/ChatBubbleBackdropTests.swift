@@ -21,7 +21,7 @@ private final class LegacyBubbleBackdrop: NSView {
         self.layer?.disableActions()
     }
 
-    required init?(coder decoder: NSCoder) {
+    required convenience init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -152,6 +152,10 @@ final class ChatBubbleBackdropTests: XCTestCase {
         return (view.layer?.sublayers ?? []).filter { !($0.delegate is NSView) }
     }
 
+    private func backgroundLayer(_ view: ChatMessageBubbleBackdrop) -> CALayer? {
+        return view.gradientLayer?.sublayers?.first
+    }
+
     private func assertSameSlice(_ legacy: CALayer?, _ current: CALayer?, _ label: String) {
         XCTAssertNotNil(legacy, label)
         XCTAssertNotNil(current, label)
@@ -237,9 +241,11 @@ final class ChatBubbleBackdropTests: XCTestCase {
         for scenario in scenarios {
             let made = make(scenario)
             let layers = ownLayers(made.current)
+            XCTAssertEqual(layers.count, 2, "\(scenario)")
+            XCTAssertTrue(layers.first === made.current.gradientLayer, "\(scenario)")
             if scenario.hasMask {
-                XCTAssertEqual(layers.count, 2, "\(scenario)")
-                guard let legacyLayer = made.legacy.backgroundContent?.layer, let currentLayer = layers.first, let legacyParent = made.legacy.layer, let currentParent = made.current.layer else {
+                XCTAssertEqual(made.current.gradientLayer?.sublayers?.count, 1, "\(scenario)")
+                guard let legacyLayer = made.legacy.backgroundContent?.layer, let currentLayer = backgroundLayer(made.current), let legacyParent = made.legacy.layer, let currentParent = made.current.layer else {
                     XCTFail("missing background \(scenario)")
                     continue
                 }
@@ -251,7 +257,7 @@ final class ChatBubbleBackdropTests: XCTestCase {
                     assertClose(corners(legacyLayer, in: legacyParent), corners(currentLayer, in: currentParent), "\(scenario)")
                 }
             } else {
-                XCTAssertEqual(layers.count, 1, "\(scenario)")
+                XCTAssertEqual(made.current.gradientLayer?.sublayers?.count ?? 0, 0, "\(scenario)")
                 XCTAssertNil(made.legacy.backgroundContent)
             }
             made.windows.forEach { $0.close() }
@@ -276,13 +282,36 @@ final class ChatBubbleBackdropTests: XCTestCase {
             legacy.update(rect: step.0, within: NSMakeSize(400, 800), rotated: step.1)
             current.update(rect: step.0, within: NSMakeSize(400, 800), transition: .immediate, rotated: step.1)
             CATransaction.flush()
-            guard let legacyLayer = legacy.backgroundContent?.layer, let currentLayer = ownLayers(current).first else {
+            guard let legacyLayer = legacy.backgroundContent?.layer, let currentLayer = backgroundLayer(current) else {
                 XCTFail("missing background")
                 continue
             }
             XCTAssertEqual(visibleRect(legacyLayer, in: legacy.layer!), visibleRect(currentLayer, in: current.layer!), "step \(index)")
         }
         windows.forEach { $0.close() }
+    }
+
+    func testGradientMotionSurvivesBackgroundRecreation() {
+        let backdrop = ChatMessageBubbleBackdrop()
+        let window = host(backdrop)
+        backdrop.setType(image: mask, border: border, background: background)
+        backdrop.update(rect: NSMakeRect(30, 120, 220, 64), within: NSMakeSize(400, 800), transition: .immediate)
+        let motion = CABasicAnimation(keyPath: "position.y")
+        motion.fromValue = 40
+        motion.toValue = 0
+        motion.isAdditive = true
+        motion.duration = 1
+        backdrop.gradientLayer?.add(motion, forKey: "readingSpaceGradient")
+        let first = backgroundLayer(backdrop)
+        backdrop.setType(image: nil, border: nil, background: background)
+        XCTAssertNil(backgroundLayer(backdrop))
+        backdrop.setType(image: mask, border: border, background: background)
+        CATransaction.flush()
+        XCTAssertNotNil(backgroundLayer(backdrop))
+        XCTAssertFalse(backgroundLayer(backdrop) === first)
+        XCTAssertNotNil(backdrop.gradientLayer?.animation(forKey: "readingSpaceGradient"))
+        XCTAssertEqual(backdrop.gradientLayer?.frame, .zero)
+        withExtendedLifetime(window) {}
     }
 
     func testRepeatedIdenticalSetTypeCost() {

@@ -67,11 +67,11 @@ public final class PremiumGiftHeaderItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return titleLayout?.attributedString.string ?? textLayout.attributedString.string
+        return titleLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText) ?? TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return titleLayout != nil ? textLayout.attributedString.string : nil
+        return titleLayout != nil ? TGUIKitAccessibility.spokenText(textLayout.attributedString) : nil
     }
 
     public override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
@@ -154,7 +154,7 @@ private final class PremiumGiftHeaderView: TableRowView {
         needsLayout = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

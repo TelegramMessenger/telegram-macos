@@ -145,7 +145,7 @@ struct FocusCatalogTests {
         ]
         for (namespace, value, expected) in displayIds {
             let peer = GroupPeer(id: PeerId(value: value, namespace: namespace), displayTitle: "Chat")
-            let catalog = focusAccountCatalog(transaction: Transaction(groups: [.root: [peer]]), accountId: -71, filters: [], communityCategories: [:])
+            let catalog = focusAccountCatalog(transaction: Transaction(groups: [.root: [peer]]), accountId: -71, filters: [], communityCategories: [:], hiddenPeerIds: [])
             precondition(catalog.chats.first?.telegramChatId == expected)
             precondition(catalog.chats.first?.id == .init(accountId: -71, peerId: peer.id.toInt64()))
         }
@@ -157,7 +157,7 @@ struct FocusCatalogTests {
             SecretChat(id: PeerId(value: Int64(offset + 1), namespace: Namespaces.Peer.SecretChat), associatedPeerId: userId)
         }
         let secrets = Transaction(groups: [.root: secretChats], associatedPeers: [user.id: user, unnamed.id: unnamed])
-        let projected = focusAccountCatalog(transaction: secrets, accountId: 71, filters: [], communityCategories: [:])
+        let projected = focusAccountCatalog(transaction: secrets, accountId: 71, filters: [], communityCategories: [:], hiddenPeerIds: [])
         precondition(projected.chats.map(\.title) == ["Ada Lovelace", "Ada Lovelace", "Deleted Account", "Secret Chat"])
         precondition(projected.chats.map(\.id.peerId) == [1, 2, 3, 4])
         precondition(projected.chats.compactMap(\.telegramChatId) == secretChats.compactMap { focusTelegramChatId($0.id) })
@@ -168,7 +168,7 @@ struct FocusCatalogTests {
         let oldCached = GroupPeer(id: PeerId(value: 10), displayTitle: "Older cached chat beyond a history hole")
         let transaction = Transaction(groups: [.root: [work, oldCached], .archive: [archived, work]])
         let workFolder = ChatListFilter(id: 4, title: "Work folder", predicate: .init(includes: { $0.id.value == 30 }))
-        let snapshot = focusAccountCatalog(transaction: transaction, accountId: 71, filters: [workFolder], communityCategories: [:])
+        let snapshot = focusAccountCatalog(transaction: transaction, accountId: 71, filters: [workFolder], communityCategories: [:], hiddenPeerIds: [])
         precondition(snapshot.chats.map { $0.id.peerId } == [10, 20, 30])
         precondition(snapshot.chats.allSatisfy { $0.id.accountId == 71 })
         precondition(snapshot.chats.first(where: { $0.id.peerId == 10 })?.isArchived == false)
@@ -176,16 +176,25 @@ struct FocusCatalogTests {
         precondition(snapshot.folders == [FocusCatalogFolder(id: .init(accountId: 71, folderId: 4), title: "Work folder", peerIds: [30])])
         print("PASS all local chats, archive, duplicate identities and stable ordering")
 
+        let allChats = ChatListFilter(id: 0, title: "All Chats", predicate: nil)
+        let publicCatalog = focusAccountCatalog(transaction: transaction, accountId: 71, filters: [workFolder, allChats], communityCategories: [:], hiddenPeerIds: [PeerId(value: 20), PeerId(value: 30)])
+        precondition(publicCatalog.chats.map(\.id.peerId) == [10])
+        precondition(publicCatalog.folders.map(\.peerIds) == [[10], []])
+        let publicSecrets = focusAccountCatalog(transaction: secrets, accountId: 71, filters: [allChats], communityCategories: [:], hiddenPeerIds: [user.id, secretChats[2].id])
+        precondition(publicSecrets.chats.map(\.id.peerId) == [4])
+        precondition(publicSecrets.folders.map(\.peerIds) == [[4]])
+        print("PASS hidden root and archived chats, including secret chats linked to hidden users, are absent from picker entries and folder memberships")
+
         let updatedFolder = ChatListFilter(id: 4, title: "Work folder", predicate: .init(includes: { $0.id.value != 10 }))
-        let updated = focusAccountCatalog(transaction: transaction, accountId: 71, filters: [updatedFolder], communityCategories: [:])
+        let updated = focusAccountCatalog(transaction: transaction, accountId: 71, filters: [updatedFolder], communityCategories: [:], hiddenPeerIds: [])
         precondition(updated.folders.first?.peerIds == [20, 30])
         precondition(updated != snapshot)
         print("PASS dynamic folder membership uses the supplied canonical predicate")
 
         let moveTransaction = Transaction(groups: [.root: [oldCached], .archive: []])
-        let beforeMove = focusAccountCatalog(transaction: moveTransaction, accountId: 71, filters: [], communityCategories: [:])
+        let beforeMove = focusAccountCatalog(transaction: moveTransaction, accountId: 71, filters: [], communityCategories: [:], hiddenPeerIds: [])
         moveTransaction.groups = [.root: [], .archive: [oldCached]]
-        let afterMove = focusAccountCatalog(transaction: moveTransaction, accountId: 71, filters: [], communityCategories: [:])
+        let afterMove = focusAccountCatalog(transaction: moveTransaction, accountId: 71, filters: [], communityCategories: [:], hiddenPeerIds: [])
         precondition(beforeMove.chats.first?.id == afterMove.chats.first?.id)
         precondition(beforeMove.chats.first?.title == afterMove.chats.first?.title)
         precondition(beforeMove.folders == afterMove.folders)
@@ -193,17 +202,17 @@ struct FocusCatalogTests {
         precondition(afterMove.chats.first?.isArchived == true)
         precondition(beforeMove != afterMove)
         moveTransaction.groups = [.root: [oldCached], .archive: []]
-        let restored = focusAccountCatalog(transaction: moveTransaction, accountId: 71, filters: [], communityCategories: [:])
+        let restored = focusAccountCatalog(transaction: moveTransaction, accountId: 71, filters: [], communityCategories: [:], hiddenPeerIds: [])
         precondition(restored == beforeMove)
         print("PASS moving an unchanged chat into or out of archive invalidates the catalog")
 
         transaction.groups = [.root: [oldCached], .archive: []]
-        let removed = focusAccountCatalog(transaction: transaction, accountId: 71, filters: [], communityCategories: [:])
+        let removed = focusAccountCatalog(transaction: transaction, accountId: 71, filters: [], communityCategories: [:], hiddenPeerIds: [])
         precondition(removed.chats.map { $0.id.peerId } == [10])
         precondition(removed.folders.isEmpty)
         print("PASS removed chats and folders disappear from the next snapshot")
 
-        let otherAccount = focusAccountCatalog(transaction: transaction, accountId: 72, filters: [workFolder], communityCategories: [:])
+        let otherAccount = focusAccountCatalog(transaction: transaction, accountId: 72, filters: [workFolder], communityCategories: [:], hiddenPeerIds: [])
         precondition(otherAccount.chats.first?.id != removed.chats.first?.id)
         precondition(otherAccount.folders.first?.id.accountId == 72)
         print("PASS same chat and folder identifiers remain account-qualified")

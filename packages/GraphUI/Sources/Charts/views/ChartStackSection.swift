@@ -72,15 +72,15 @@ public class ChartStackSection: View, ChartThemeContainer {
         sectionContainerView.addSubview(visibilityView)
         sectionContainerView.addSubview(rangeView)
 
-        headerLabel.font = NSFont.systemFont(ofSize: 14, weight: .regular)
-        titleLabel.font = NSFont.systemFont(ofSize: 14, weight: .bold)
+        headerLabel.font = NSFont.normal(14)
+        titleLabel.font = NSFont.themed(14, weight: .bold)
        // visibilityView.clipsToBounds = true
      //   backButton.isExclusiveTouch = true
         
         backButton.setVisible(false, animated: false)
         
-        headerLabel.font = NSFont.systemFont(ofSize: 14, weight: .regular)
-        titleLabel.font = NSFont.systemFont(ofSize: 14, weight: .bold)
+        headerLabel.font = NSFont.normal(14)
+        titleLabel.font = NSFont.themed(14, weight: .bold)
         titleLabel.alignment = .center
         titleLabel.isEditable = false
         titleLabel.isBordered = false
@@ -99,7 +99,7 @@ public class ChartStackSection: View, ChartThemeContainer {
         }, for: .Click)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -246,7 +246,14 @@ public class ChartStackSection: View, ChartThemeContainer {
             self.updateToolViews(animated: animated)
         }
         
+        chartView.accessibilityData = { [weak self] in
+            return self?.accessibilityData
+        }
+        
         // Range view
+        rangeView.accessibilityRangeValue = { [weak self] in
+            return self?.accessibilityData?.period
+        }
         rangeView.chartView.renderers = controller.navigationRenderers
         rangeView.rangeDidChangeClosure = { range in
             controller.updateChartRange(range)
@@ -270,6 +277,20 @@ public class ChartStackSection: View, ChartThemeContainer {
         controller.setLinesAreaFill(self.chartStyle.fillsLineArea)
         updateToolViews(animated: false)
         
+    }
+    
+    public override func accessibilityChildren() -> [Any]? {
+        return super.accessibilityChildren()?.filter { child in
+            let object = child as AnyObject
+            return object !== self.titleLabel && (object as? NSCell)?.controlView !== self.titleLabel
+        }
+    }
+    
+    var accessibilityData: ChartAccessibilityData? {
+        guard let controller = self.controller else {
+            return nil
+        }
+        return ChartAccessibilityData(collection: controller.actualChartsCollection, visibility: controller.actualChartVisibility, range: controller.currentChartHorizontalRangeFraction, title: titleLabel.stringValue)
     }
     
     public func updateMouse() {

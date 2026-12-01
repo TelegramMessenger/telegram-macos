@@ -113,7 +113,7 @@ private enum GroupStickersetEntry : TableItemListNodeEntry {
         case .section:
             return GeneralRowItem(initialSize, height: 20, stableId: stableId, viewType: .separator)
         case let .input(_, value, viewType):
-            return InputDataRowItem(initialSize, stableId: stableId, mode: .plain, error: nil, viewType: viewType, currentText: value, placeholder: nil, inputPlaceholder: arguments.context.meUrlPrefix + "addstickers/", defaultText: arguments.context.meUrlPrefix + "addstickers/", rightItem: .action(theme.icons.recentDismiss, .clearText), filter: { text in
+            let item = InputDataRowItem(initialSize, stableId: stableId, mode: .plain, error: nil, viewType: viewType, currentText: value, placeholder: nil, inputPlaceholder: arguments.context.meUrlPrefix + "addstickers/", defaultText: arguments.context.meUrlPrefix + "addstickers/", rightItem: .action(theme.icons.recentDismiss, .clearText), filter: { text in
                 var filter = NSCharacterSet.alphanumerics
                 filter.insert(charactersIn: "_/")
                 return text.trimmingCharacters(in: filter.inverted)
@@ -125,7 +125,8 @@ private enum GroupStickersetEntry : TableItemListNodeEntry {
                 }
                 return (false, value)
             }, limit: 25 + 30)
-            
+            item.accessibilityName = strings().peerInfoSetGroupStickersSet
+            return item
         case let .description(_, _, text, viewType):
             let attr = NSMutableAttributedString()
             _ = attr.append(string: text, color: theme.colors.grayText, font: .normal(.text))

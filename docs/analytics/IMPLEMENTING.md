@@ -2,11 +2,11 @@
 
 This is the contract a client implements. Read [RULES.md](RULES.md) first for the naming rules; this file covers behavior. When this file and RULES.md disagree, RULES.md wins for names and this file wins for behavior.
 
-macOS contains the reference implementation under development (Swift, `packages/AppAnalytics` in the macOS repo). [examples/macos-peer-info-visibility.md](examples/macos-peer-info-visibility.md) shows existing screen wiring, not a complete privacy-safe integration. Read [PLAN.md](PLAN.md) for the current audit and implementation gates. The rules below describe required behavior; the status table distinguishes incomplete parts.
+macOS contains the reference implementation under development (Swift, `packages/AppAnalytics` in the macOS repo). [examples/macos-peer-info-visibility.md](examples/macos-peer-info-visibility.md) shows existing screen wiring, not a complete privacy-safe integration. The rules below describe required behavior; the status table distinguishes incomplete parts.
 
 ## 0. Collection eligibility comes first
 
-Implement PLAN.md §3 before expanding events. Every producer, recorder, debug hook, queue and transport must enforce an eligible account-bound scope. Secret contexts and descendants are excluded; unresolved context fails closed. The initial macOS policy suspends product analytics across the app while a secret surface is visible. Revocation discards state silently, including late completions and destruction callbacks. A global enable flag or a check of the outgoing `peer_type` alone is insufficient.
+Implement the exclusion policy before expanding events. Every producer, recorder, debug hook, queue and transport must enforce an eligible account-bound scope. Secret contexts and descendants are excluded; unresolved context fails closed. The initial macOS policy suspends product analytics across the app while a secret surface is visible. Revocation discards state silently, including late completions and destruction callbacks. A global enable flag or a check of the outgoing `peer_type` alone is insufficient.
 
 Media-preview handoffs must validate a supplied origin against the receiving chat's account, peer, inherited privacy and edit/forward sources before recording failures, constructing children or opening the preview. Preserve an eligible origin's existing scope; do not replace a revoked origin with a new one. Attaching or reading a preview's media journey must discard it if its scope does not match the preview's context exactly. A hidden/unpresented private preview is still excluded, even before visibility tracking can suspend collection. Analytics rejection must not suppress functional preview presentation or sending.
 
@@ -619,7 +619,7 @@ This observation can show where an eligible profile action stops; it is not a to
 
 ## 6. Screen coverage
 
-Every screen of your app needs an inventory decision, so eligible `screen.show` events mean the same thing on every platform. Mapping a secret or sensitive screen is not authorization to collect it. Screen coverage does not establish interaction coverage; maintain the separate scenario ledger specified in PLAN.md §9.
+Every screen of your app needs an inventory decision, so eligible `screen.show` events mean the same thing on every platform. Mapping a secret or sensitive screen is not authorization to collect it. Screen coverage does not establish interaction coverage; maintain a separate interaction-scenario ledger.
 
 1. Build an inventory of everything screen-like in your code: controllers, fragments or views that are shown on their own, modals, sheets, windows, system dialogs and pickers. `tools/macos_inventory.py` is the macOS version.
 2. Write `coverage/<platform>.yaml` with a decision for each item: a screen id, a list of screen ids (one controller with several modes), or `{ignore: <reason>}` with a reason from `ignore_reasons` (base, container, embedded, placeholder, lab, transient, helper, dead_code).
@@ -646,7 +646,7 @@ Integers and milliseconds are finite, nonnegative, exact JSON integers no greate
 3. No event names, screen ids, steps or enum values appear as string literals outside generated code.
 4. Every screen-like item in your inventory has a decision in `coverage/<platform>.yaml`, and the check passes.
 5. In a debug build, using a wired screen prints a `flow.end` line whose data matches the shape in the example.
-6. PLAN.md privacy and account-isolation tests pass at recorder, log, snapshot, queue and transport boundaries, including legacy bypasses and concurrent revocation.
+6. Privacy and account-isolation tests pass at recorder, log, snapshot, queue and transport boundaries, including legacy bypasses and concurrent revocation.
 7. Every implemented journey has scenario-ledger evidence for its routes, outcomes, cancellation/retry and empty excluded-context trace. Distinguish tested from deferred or unavailable routes.
 8. New events answer a documented question and preserve acquisition/submit origin without content or identifiers. Terminal semantics and deduplication are tested.
 9. Queue bounds, disable/purge, validation, occurrence timestamps, performance and affected feature regressions are verified. Unrun checks are listed explicitly.
@@ -659,12 +659,11 @@ Integers and milliseconds are finite, nonnegative, exact JSON integers no greate
 | Registry codegen (Swift) | done: `AnalyticsRegistry.swift` (names, typed event functions, param allowlist, buckets) and `AnalyticsCoverage.swift` (class → screen) |
 | Flow recorder | scoped and account-checked; inert without eligibility; revocation clears state. Media task recorder aggregates bounded enqueue results and preserves acquisition/submit distinction; main acquisition/preview and observed-send callbacks are partially wired; direct Shift-drop is wired; preview additions/removal/reorder and basic options are partially wired; editor results/confirmed discards and preview recovery have partial wiring; remaining child outcomes and native verification are incomplete. |
 | Hub | defaults disabled; requires account-bound revocable scopes, rejects unscoped sends before payload creation, serializes admission and revocation. Generated schema validation runs before logging and sink admission. UI propagation remains work. |
-| Batching, persistent queue | account-store grants checked at enqueue and dispatch; revocation cancels/purges. Bounds: 16 KiB/event, 512 events, 1 MiB queue, 24 h age; batches ≤50/256 KiB, 30 s deadline and request timeout. Prior-process/legacy entries are purged; see PLAN.md §14. |
+| Batching, persistent queue | account-store grants checked at enqueue and dispatch; revocation cancels/purges. Bounds: 16 KiB/event, 512 events, 1 MiB queue, 24 h age; batches ≤50/256 KiB, 30 s deadline and request timeout. Prior-process/legacy entries are purged. |
 | `screen.*` | tracker requires a scope, retains it for hide, and discards state on revocation. Namespace context excludes chats before peer loading; main media children and native panels inherit privacy. Broader descendant isolation and window-specific source tracking remain work. |
 | `menu.*`, action events, `settings.change`, flows | wired per screen, see `coverage/macos.md` and the registry |
 | `interrupted` outcome | not yet: needs the in-progress flow saved to disk |
 | Registry check | generated rules enforce field types, enums, platform availability, menu/setting pairs, flow fields/steps, outcome conditions and bounds before log/sink; malformed flow values revoke their recorder before storage |
-| Interaction-route coverage | 22 media routes source-audited in coverage/macos-interactions.md; propagation and UI verification remain pending |
 | Secret-chat exclusion and legacy gating | hub and core queue boundaries implemented; unscoped legacy macOS paths denied. Real UI propagation and descendant isolation remain incomplete and block enablement |
 
 ### Rich-editor group media context and target continuity

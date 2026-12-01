@@ -1,6 +1,7 @@
 import Cocoa
 import TGUIKit
 import TelegramCore
+import HiddenChats
 
 import Postbox
 import SwiftSignalKit
@@ -285,7 +286,7 @@ public struct SelectPeerValue : Equatable {
     }
 }
 
-private func entriesForView(_ view: EngineContactList, accountPeer: Peer?, searchPeers:[PeerId], searchView:MultiplePeersView, recentPeers: RecentPeers? = nil, excludeIds:[PeerId] = [], blocks: [SelectPeersBlock] = [], defaultSelected: [PeerId] = [], linkInvation: ((Int)->Void)? = nil, theme: GeneralRowItem.Theme, additionTopItem: SelectPeers_AdditionTopItem? = nil, isLookSavedMessage: Bool = true, savedStatus: String? = nil) -> [SelectPeerEntry] {
+private func entriesForView(_ view: EngineContactList, accountPeer: Peer?, searchPeers:[PeerId], searchView:MultiplePeersView, recentPeers: RecentPeers? = nil, excludeIds:[PeerId] = [], blocks: [SelectPeersBlock] = [], defaultSelected: [PeerId] = [], linkInvation: ((Int)->Void)? = nil, theme: GeneralRowItem.Theme, additionTopItem: SelectPeers_AdditionTopItem? = nil, isLookSavedMessage: Bool = true, savedStatus: String? = nil, excludeBots: Bool, visibility: HiddenChatsVisibility) -> [SelectPeerEntry] {
     var entries: [SelectPeerEntry] = []
     
     if let linkInvation = linkInvation {
@@ -301,8 +302,9 @@ private func entriesForView(_ view: EngineContactList, accountPeer: Peer?, searc
     var index:Int32 = 0
     
     if let accountPeer = accountPeer {
-        let searchPeers = searchView.peers.map { $0.value }.filter { !$0.isDeleted }.sorted(by: <)
-        var peers = view.peers.map { $0._asPeer() }.filter { !$0.isDeleted }.sorted(by: <)
+        let isVisible: (Peer) -> Bool = { !$0.isDeleted && (!excludeBots || !$0.isBot) }
+        let searchPeers = searchView.peers.map { $0.value }.filter(isVisible).sorted(by: <)
+        var peers = view.peers.map { $0._asPeer() }.filter { isVisible($0) && visibility.allowsActivity(from: $0.id) }.sorted(by: <)
         
         let allPeers = peers + [accountPeer]
 
@@ -354,7 +356,7 @@ private func entriesForView(_ view: EngineContactList, accountPeer: Peer?, searc
             switch recentPeers {
             case let .peers(recent):
                 let recent = recent.filter({
-                    isset[$0.id] == nil
+                    isset[$0.id] == nil && (!excludeBots || isVisible($0)) && visibility.allowsActivity(from: $0.id)
                 })
                 if !recent.isEmpty {
                     entries.append(.separator(index, theme, strings().selectPeersFrequent))
@@ -400,7 +402,7 @@ private func entriesForView(_ view: EngineContactList, accountPeer: Peer?, searc
     return entries
 }
 
-private func searchEntriesForPeers(_ peers:[SelectPeerValue], _ global: [SelectPeerValue], account: Account, isLoading: Bool, excludeIds:Set<PeerId> = Set()) -> [SelectPeerEntry] {
+private func searchEntriesForPeers(_ peers:[SelectPeerValue], _ global: [SelectPeerValue], account: Account, isLoading: Bool, customTheme: GeneralRowItem.Theme, excludeIds:Set<PeerId> = Set()) -> [SelectPeerEntry] {
     var entries: [SelectPeerEntry] = []
     
     var excludeIds = excludeIds
@@ -435,7 +437,7 @@ private func searchEntriesForPeers(_ peers:[SelectPeerValue], _ global: [SelectP
         }
         
         if !global.isEmpty {
-            entries.append(.separator(index, GeneralRowItem.Theme(), strings().searchSeparatorGlobalPeers))
+            entries.append(.separator(index, customTheme, strings().searchSeparatorGlobalPeers))
             index += 1
             
         }
@@ -448,7 +450,7 @@ private func searchEntriesForPeers(_ peers:[SelectPeerValue], _ global: [SelectP
     }
     
     if entries.isEmpty && !isLoading {
-        entries.append(.searchEmpty(.init(), theme.icons.emptySearch))
+        entries.append(.searchEmpty(customTheme, theme.icons.emptySearch))
     }
     
     return entries
@@ -671,6 +673,10 @@ open class SelectPeersBehavior {
         NSSound.beep()
     }
     
+    fileprivate var showsHiddenStrangers: Bool {
+        return false
+    }
+    
     open func filterPeer(_ peer: Peer) -> Bool {
         
         if excludePeerIds.contains(peer.id) {
@@ -847,6 +853,10 @@ public class SelectChannelMembersBehavior : SelectPeersBehavior {
         super.init(settings: settings, limit: limit)
     }
     
+    fileprivate override var showsHiddenStrangers: Bool {
+        return true
+    }
+    
     public override func start(context: any AccountContextProtocol, search: Signal<SearchState, NoError>, linkInvation: ((Int)->Void)? = nil) -> Signal<([SelectPeerEntry], Bool), NoError> {
         let peerId = self.peerId
         let _renderedResult = self._renderedResult
@@ -908,8 +918,9 @@ public class SelectChannelMembersBehavior : SelectPeersBehavior {
                     }
                     |> map { value -> ([TemporaryPeer], [TemporaryPeer], Bool) in
                         
-                        let contacts = value.0.filter {$0.isUser || ($0.isBot && !settings.contains(.excludeBots))}.map({TemporaryPeer(peer: $0, presence: value.2.presences[$0.id])})
-                        let global = value.1.filter {$0.isUser || ($0.isBot && !settings.contains(.excludeBots))}.map({TemporaryPeer(peer: $0, presence: value.2.presences[$0.id])})
+                        let hiddenChats = HiddenChatsContext.context(for: account).current
+                        let contacts = value.0.filter {($0.isUser || ($0.isBot && !settings.contains(.excludeBots))) && hiddenChats.allowsActivity(from: $0.id)}.map({TemporaryPeer(peer: $0, presence: value.2.presences[$0.id])})
+                        let global = (value.0.filter { hiddenChats.showsAsStranger($0, query: search.request) } + value.1).filter {$0.isUser || ($0.isBot && !settings.contains(.excludeBots))}.map({TemporaryPeer(peer: $0, presence: hiddenChats.allowsActivity(from: $0.id) ? value.2.presences[$0.id] : nil)})
                         
                         let _ = _peersResult.swap((contacts + global).reduce([:], { current, peer in
                             var current = current
@@ -1324,6 +1335,11 @@ public class SelectContactsBehavior : SelectPeersBehavior {
         bp += 1
         _ = previousGlobal.swap([])
     }
+    
+    fileprivate override var showsHiddenStrangers: Bool {
+        return settings.contains(.remote)
+    }
+    
     public override func start(context: any AccountContextProtocol, search:Signal<SearchState, NoError>, linkInvation: ((Int)->Void)? = nil) -> Signal<([SelectPeerEntry], Bool), NoError> {
         
         let previousGlobal = self.previousGlobal
@@ -1348,11 +1364,11 @@ public class SelectContactsBehavior : SelectPeersBehavior {
                     TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId)
                 )
                 
-                return combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.List(includePresences: true)), account.postbox.multiplePeersView(inSearch), accountPeer, context.engine.peers.recentPeers())
+                return combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.List(includePresences: true)), account.postbox.multiplePeersView(inSearch), accountPeer, context.engine.peers.recentPeers(), HiddenChatsContext.context(for: account).visibility)
                     |> deliverOn(prepareQueue)
-                    |> map { view, searchView, accountPeer, recentPeers -> ([SelectPeerEntry], Bool) in
+                    |> map { view, searchView, accountPeer, recentPeers, hiddenChats -> ([SelectPeerEntry], Bool) in
                         let updatedSearch = previousSearch.swap(search.request) != search.request
-                        return (entriesForView(view, accountPeer: accountPeer?._asPeer(), searchPeers: inSearch, searchView: searchView, recentPeers: recentPeers, excludeIds: excludePeerIds, blocks: blocks, defaultSelected: defaultSelected, linkInvation: linkInvation, theme: theme, additionTopItem: additionTopItem, isLookSavedMessage: isLookSavedMessage, savedStatus: savedStatus), updatedSearch)
+                        return (entriesForView(view, accountPeer: accountPeer?._asPeer(), searchPeers: inSearch, searchView: searchView, recentPeers: recentPeers, excludeIds: excludePeerIds, blocks: blocks, defaultSelected: defaultSelected, linkInvation: linkInvation, theme: theme, additionTopItem: additionTopItem, isLookSavedMessage: isLookSavedMessage, savedStatus: savedStatus, excludeBots: settings.contains(.excludeBots), visibility: hiddenChats), updatedSearch)
                 }
                 
             } else  {
@@ -1367,13 +1383,18 @@ public class SelectContactsBehavior : SelectPeersBehavior {
                     |> mapToSignal { values -> Signal<([SelectPeerEntry], Bool), NoError> in
                         var values = values
                         if settings.contains(.excludeBots) {
-                            values.0 = values.0.filter {!$0.isBot}
+                            values.0 = values.0.filter { !$0.isBot }
+                            values.1 = values.1.filter { !$0.isBot }
                         }
                         values.0 = values.0.filter {(!$0.isChannel || settings.contains(.channels)) && (settings.contains(.groups) || (!$0.isSupergroup && !$0.isGroup))}
                         values.1 = values.1.filter {(!$0.isChannel || settings.contains(.channels)) && (settings.contains(.groups) || (!$0.isSupergroup && !$0.isGroup))}
                         
-                        let local = values.0.filter { !$0.isDeleted }
-                        let global = values.1.filter { !$0.isDeleted }
+                        let hiddenChats = HiddenChatsContext.context(for: account).current
+                        let showsPeer: (Peer) -> Bool = { peer in
+                            return hiddenChats.allowsActivity(from: peer.id) || hiddenChats.showsAsStranger(peer, query: search.request)
+                        }
+                        let local = values.0.filter { !$0.isDeleted && hiddenChats.allowsActivity(from: $0.id) }
+                        let global = values.1.filter { !$0.isDeleted && showsPeer($0) }
                         
                         return account.postbox.transaction { transaction -> [PeerId : PeerPresence] in
                             var presences: [PeerId : PeerPresence] = [:]
@@ -1385,7 +1406,7 @@ public class SelectContactsBehavior : SelectPeersBehavior {
                             return presences
                             } |> map { presences -> ([SelectPeerEntry], Bool) in
                                 let local:[SelectPeerValue] = local.map { peer in
-                                    return SelectPeerValue(peer: peer, presence: presences[peer.id], subscribers: nil, isLookSavedMessage: isLookSavedMessage, savedStatus: savedStatus)
+                                    return SelectPeerValue(peer: peer, presence: presences[peer.id], subscribers: nil, customTheme: theme, isLookSavedMessage: isLookSavedMessage, savedStatus: savedStatus)
                                 }
                                 
                                 var filteredLocal:[SelectPeerValue] = []
@@ -1403,7 +1424,7 @@ public class SelectContactsBehavior : SelectPeersBehavior {
                                 }
                                 
                                 var global:[SelectPeerValue] = global.map { peer in
-                                    return SelectPeerValue(peer: peer, presence: presences[peer.id], subscribers: nil, isLookSavedMessage: isLookSavedMessage, savedStatus: savedStatus)
+                                    return SelectPeerValue(peer: peer, presence: presences[peer.id], subscribers: nil, customTheme: theme, isLookSavedMessage: isLookSavedMessage, savedStatus: savedStatus)
                                 }.filter { peer in
                                     if account.peerId != peer.peer.id, !excludeIds.contains(peer.peer.id) {
                                         if let peer = peer.peer as? TelegramUser, let botInfo = peer.botInfo {
@@ -1421,10 +1442,10 @@ public class SelectContactsBehavior : SelectPeersBehavior {
                                 if !global.isEmpty {
                                     _ = previousGlobal.swap(global)
                                 } else {
-                                    global = previousGlobal.with { $0 }
+                                    global = previousGlobal.with { $0 }.filter { showsPeer($0.peer) }
                                 }
                                 let updatedSearch = previousSearch.swap(search.request) != search.request
-                                return (searchEntriesForPeers(local, global, account: account, isLoading: values.2), updatedSearch)
+                                return (searchEntriesForPeers(filteredLocal, global, account: account, isLoading: values.2, customTheme: theme), updatedSearch)
                         }
                 }
             }
@@ -1467,6 +1488,15 @@ public final class SelectPeersControllerView: View, TokenizedProtocol {
         updateLocalizationAndTheme(theme: theme)
     }
 
+    public override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let ordered: [NSView] = [tokenView, tableView]
+        let rest = containerView.subviews.filter { view in !ordered.contains(where: { $0 === view }) } + subviews.filter { $0 !== containerView }
+        return NSAccessibility.unignoredChildren(from: ordered + rest)
+    }
+
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
         backgroundColor = .clear
@@ -1493,7 +1523,7 @@ public final class SelectPeersControllerView: View, TokenizedProtocol {
         separatorView.frame = NSMakeRect(0, tokenView.frame.maxY + 10, containerView.frame.width, .borderSize)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -1622,7 +1652,9 @@ public class SelectPeersController: SelectPeersMainController<[PeerId], Void, Se
                 _ = attributed.append(string: "   ")
                 _ = attributed.append(string: "\(interactions.presentation.selected.count.formattedWithSeparator)/\(limits.maxSupergroupMemberCount.formattedWithSeparator)", color: theme.colors.grayText, font: .normal(.title))
                 self.centerBarView.text = attributed
+                self.centerBarView.setAccessibilityLabel(strings().voiceOverSelectPeersCounter(strings().telegramSelectPeersController, interactions.presentation.selected.count.formattedWithSeparator, limits.maxSupergroupMemberCount.formattedWithSeparator))
             } else {
+                self.centerBarView.setAccessibilityLabel(nil)
                 setCenterTitle(defaultBarTitle)
             }
             
@@ -1676,7 +1708,7 @@ public class SelectPeersController: SelectPeersMainController<[PeerId], Void, Se
         
         let first: Atomic<Bool> = Atomic(value: true)
         
-        let transition = combineLatest(queue: prepareQueue, behavior.start(context: context, search: search.get() |> distinctUntilChanged |> map {SearchState(state: .None, request: $0)}), limitsSignal) |> mapToQueue { entries, limits -> Signal<(TableUpdateTransition, LimitsConfiguration?), NoError> in
+        let transition = combineLatest(queue: prepareQueue, hiddenChatsFiltered(behavior, context: context, search: search.get() |> distinctUntilChanged |> map {SearchState(state: .None, request: $0)}), limitsSignal) |> mapToQueue { entries, limits -> Signal<(TableUpdateTransition, LimitsConfiguration?), NoError> in
             return prepareEntries(from: previous.swap(entries.0), to: entries.0, context: context, initialSize: initialSize.modify({$0}), animated: false, interactions: interactions, contextMenuItems: behavior.contextMenuItems, scroll: entries.1 ? .up(false) : .none(nil)) |> runOn(first.swap(false) ? .mainQueue() : prepareQueue) |> map { ($0, limits) }
         } |> deliverOnMainQueue
         
@@ -1779,7 +1811,7 @@ fileprivate class SelectPeersView : View {
         tableView.frame = NSMakeRect(0, 50, frame.width, frame.height - 50 - bottomInset)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1830,7 +1862,7 @@ open class SelectPeersModalController : ModalViewController, Notifable {
                     }
                     tokenView.removeTokens(uniqueIds: idsToRemove, animated: animated)
 
-                    modal?.interactions?.updateEnables(true)
+                    modal?.interactions?.updateEnables(!isConfirming && (!preventsConcurrentConfirmation || !value.selected.isEmpty))
                 }
 
             }
@@ -1954,7 +1986,7 @@ open class SelectPeersModalController : ModalViewController, Notifable {
         let tokenView = self.tokenView
         let customTheme = behavior.customTheme
 
-        let transition = behavior.start(context: context, search: search.get() |> distinctUntilChanged, linkInvation: linkInvation) |> mapToQueue { entries, updateSearch -> Signal<TableUpdateTransition, NoError> in
+        let transition = hiddenChatsFiltered(behavior, context: context, search: search.get() |> distinctUntilChanged, linkInvation: linkInvation) |> mapToQueue { entries, updateSearch -> Signal<TableUpdateTransition, NoError> in
             var allEntries = entries
             allEntries.append(.search(.init()))
             allEntries.sort()
@@ -1968,11 +2000,14 @@ open class SelectPeersModalController : ModalViewController, Notifable {
     }
     
     private let linkInvation: ((Int)->Void)?
-    
-    public init(context: any AccountContextProtocol, title:String, status: String? = nil, settings:SelectPeerSettings = [.contacts, .remote], excludePeerIds:[PeerId] = [], limit: Int32 = INT32_MAX, confirmation:@escaping([PeerId])->Signal<Bool,NoError>, behavior: SelectPeersBehavior? = nil, linkInvation:((Int)->Void)? = nil, selectedPeerIds: Set<PeerId> = Set(), okTitle: String = strings().modalOK) {
+    private let preventsConcurrentConfirmation: Bool
+    private var isConfirming = false
+
+    public init(context: any AccountContextProtocol, title:String, status: String? = nil, settings:SelectPeerSettings = [.contacts, .remote], excludePeerIds:[PeerId] = [], limit: Int32 = INT32_MAX, confirmation:@escaping([PeerId])->Signal<Bool,NoError>, behavior: SelectPeersBehavior? = nil, linkInvation:((Int)->Void)? = nil, selectedPeerIds: Set<PeerId> = Set(), okTitle: String = strings().modalOK, preventsConcurrentConfirmation: Bool = false) {
         self.context = context
         self.defaultTitle = title
         self.defaultStatus = status
+        self.preventsConcurrentConfirmation = preventsConcurrentConfirmation
         self.confirmation = confirmation
         self.linkInvation = linkInvation
         let behavior = behavior ?? SelectContactsBehavior(settings: settings, excludePeerIds: excludePeerIds, limit: limit)
@@ -2002,13 +2037,34 @@ open class SelectPeersModalController : ModalViewController, Notifable {
     }
     
     public func confirmSelected(_ peerIds:[PeerId], _ peers:[Peer]) {
+        if preventsConcurrentConfirmation {
+            guard !isConfirming, !peerIds.isEmpty else {
+                return
+            }
+            isConfirming = true
+            modal?.interactions?.updateEnables(false)
+            modal?.interactions?.updateDone { $0.set(text: strings().selectPeersControllerInviting, for: .Normal) }
+        }
         let signal = context.account.postbox.transaction { transaction -> Void in
             updatePeersCustom(transaction: transaction, peers: peers.filter { $0.id.namespace._internalGetInt32Value() != ChatListFilterPeerCategories.Namespace }, update: { (_, updated) -> Peer? in
                 return updated
             })
         } |> deliverOnMainQueue |> mapToSignal { [weak self] () -> Signal<[PeerId], NoError> in
             if let strongSelf = self {
-                return strongSelf.confirmation(peerIds) |> filter {$0} |> map {  _ -> [PeerId] in
+                let confirmation = strongSelf.confirmation(peerIds)
+                let result: Signal<Bool, NoError>
+                if strongSelf.preventsConcurrentConfirmation {
+                    result = confirmation |> deliverOnMainQueue |> beforeNext { [weak self] accepted in
+                        if !accepted, let self {
+                            self.isConfirming = false
+                            self.modal?.interactions?.updateDone { $0.set(text: self.behavior.okTitle ?? self.okTitle, for: .Normal) }
+                            self.modal?.interactions?.updateEnables(!self.interactions.presentation.selected.isEmpty)
+                        }
+                    }
+                } else {
+                    result = confirmation
+                }
+                return result |> filter { $0 } |> map {  _ -> [PeerId] in
                     return peerIds
                 }
             }
@@ -2067,9 +2123,9 @@ open class SelectPeersModalController : ModalViewController, Notifable {
 }
 
 
-public func selectModalPeers(window: Window, context: any AccountContextProtocol, title:String, status: String? = nil, settings:SelectPeerSettings = [.contacts, .remote], excludePeerIds:[PeerId] = [], limit: Int32 = INT_MAX, behavior: SelectPeersBehavior? = nil, confirmation:@escaping ([PeerId]) -> Signal<Bool,NoError> = {_ in return .single(true) }, linkInvation:((Int)->Void)? = nil, selectedPeerIds: Set<PeerId> = Set(), okTitle: String = strings().modalOK, morphSource: (() -> NSView?)? = nil) -> Signal<[PeerId], NoError> {
+public func selectModalPeers(window: Window, context: any AccountContextProtocol, title:String, status: String? = nil, settings:SelectPeerSettings = [.contacts, .remote], excludePeerIds:[PeerId] = [], limit: Int32 = INT_MAX, behavior: SelectPeersBehavior? = nil, confirmation:@escaping ([PeerId]) -> Signal<Bool,NoError> = {_ in return .single(true) }, linkInvation:((Int)->Void)? = nil, selectedPeerIds: Set<PeerId> = Set(), okTitle: String = strings().modalOK, morphSource: (() -> NSView?)? = nil, preventsConcurrentConfirmation: Bool = false) -> Signal<[PeerId], NoError> {
 
-    let modal = SelectPeersModalController(context: context, title: title, status: status, settings: settings, excludePeerIds: excludePeerIds, limit: limit, confirmation: confirmation, behavior: behavior, linkInvation: linkInvation, selectedPeerIds: selectedPeerIds, okTitle: okTitle)
+    let modal = SelectPeersModalController(context: context, title: title, status: status, settings: settings, excludePeerIds: excludePeerIds, limit: limit, confirmation: confirmation, behavior: behavior, linkInvation: linkInvation, selectedPeerIds: selectedPeerIds, okTitle: okTitle, preventsConcurrentConfirmation: preventsConcurrentConfirmation)
 
     showModal(with: modal, for: window, morphSource: morphSource)
 
@@ -2092,4 +2148,26 @@ public func selectModalPeers(window: Window, context: any AccountContextProtocol
         return disposable
     }
 
+}
+
+private func hiddenChatsFiltered(_ behavior: SelectPeersBehavior, context: any AccountContextProtocol, search: Signal<SearchState, NoError>, linkInvation: ((Int)->Void)? = nil) -> Signal<([SelectPeerEntry], Bool), NoError> {
+    let showsStrangers = behavior.showsHiddenStrangers
+    let currentQuery = Atomic<String>(value: "")
+    let signal = behavior.start(context: context, search: search |> map { state -> SearchState in
+        _ = currentQuery.swap(state.request)
+        return state
+    }, linkInvation: linkInvation)
+    return combineLatest(signal, HiddenChatsContext.context(for: context.account).visibility) |> map { value, visibility in
+        guard visibility.isPrivate || !visibility.hiddenPeerIds.isEmpty else {
+            return value
+        }
+        let query = showsStrangers ? currentQuery.with { $0 } : ""
+        let entries = value.0.filter { entry in
+            if case let .peer(peer, _, _) = entry {
+                return visibility.allowsActivity(from: peer.peer.id) || visibility.showsAsStranger(peer.peer, query: query)
+            }
+            return true
+        }
+        return (entries, value.1)
+    }
 }

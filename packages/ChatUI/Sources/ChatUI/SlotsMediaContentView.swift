@@ -46,7 +46,7 @@ public class SlotsMediaContentView: ChatMediaContentView {
         view.frame = bounds
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -107,10 +107,7 @@ public class SlotsMediaContentView: ChatMediaContentView {
     }
     
     public var chatLoopAnimated: Bool {
-        if let context = self.context {
-            return context.autoplayMedia.loopAnimatedStickers
-        }
-        return true
+        return !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended)
     }
     
     private let animatableContentObserver = AnimatableContentObserver()
@@ -190,7 +187,7 @@ public class SlotsMediaContentView: ChatMediaContentView {
                 spinPolicy = .onceEnd
             }
         } else {
-            spinPolicy = .loop
+            spinPolicy = chatLoopAnimated ? .loop : .onceEnd
         }
         
         self.loadResourceDisposable.set((data |> deliverOnMainQueue).start(next: { [weak self] data in

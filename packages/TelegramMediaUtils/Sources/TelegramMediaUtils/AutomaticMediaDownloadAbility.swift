@@ -12,6 +12,9 @@ public extension AutomaticMediaDownloadSettings {
         if !automaticDownload {
             return false
         }
+        if LockdownContentPolicy.restrictsAutomaticMedia, !(message.anyMedia is TelegramMediaImage && LockdownContentPolicy.trusts(message)) {
+            return false
+        }
         
         
         func ability(_ category: AutomaticMediaDownloadCategoryPeers, _ peer: Peer) -> Bool {

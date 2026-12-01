@@ -85,6 +85,37 @@ private func drawCheckerboard(in rect: CGRect, context: CGContext, cell: CGFloat
     context.restoreGState()
 }
 
+private final class EditImageCanvasAccessibilityElement: NSAccessibilityElement {
+    var press: (() -> Bool)?
+    var increment: (() -> Bool)?
+    var decrement: (() -> Bool)?
+
+    override func accessibilityPerformPress() -> Bool {
+        return press?() ?? false
+    }
+
+    override func accessibilityPerformIncrement() -> Bool {
+        return increment?() ?? false
+    }
+
+    override func accessibilityPerformDecrement() -> Bool {
+        return decrement?() ?? false
+    }
+
+    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        switch selector {
+        case #selector(accessibilityPerformPress):
+            return press != nil
+        case #selector(accessibilityPerformIncrement):
+            return increment != nil
+        case #selector(accessibilityPerformDecrement):
+            return decrement != nil
+        default:
+            return super.isAccessibilitySelectorAllowed(selector)
+        }
+    }
+}
+
 private final class EditImageCanvasColorGridView: View {
     var color: EditImageCanvasColor = .white {
         didSet {
@@ -137,6 +168,45 @@ private final class EditImageCanvasColorGridView: View {
 
     override func mouseDragged(with event: NSEvent) {
         pick(event)
+    }
+
+    private var accessibilityCells: [EditImageCanvasAccessibilityElement] = []
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled, !TGUIKitAccessibility.isVisuallyHidden(self) else {
+            return super.accessibilityChildren()
+        }
+        if accessibilityCells.count != paletteColors.count {
+            accessibilityCells = paletteColors.map { _ in
+                let element = EditImageCanvasAccessibilityElement()
+                element.setAccessibilityRole(.radioButton)
+                return element
+            }
+        }
+        let cellWidth = bounds.width / 12.0
+        let cellHeight = bounds.height / 10.0
+        for (i, value) in paletteColors.enumerated() {
+            let element = accessibilityCells[i]
+            let column = i % 12
+            let row = i / 12
+            let cellColor = EditImageCanvasColor(rgb: value)
+            element.setAccessibilityParent(self)
+            let shade = row == 0 ? (column + 1, 12) : (row, 9)
+            element.setAccessibilityLabel(strings().voiceOverImageEditorShadeOf(editImageCanvasColorName(cellColor), shade.0, shade.1))
+            element.setAccessibilityValue(NSNumber(value: cellColor.isSameRGB(color)))
+            element.setAccessibilityHelp("#" + String(format: "%06X", value))
+            element.setAccessibilityFrameInParentSpace(NSMakeRect(CGFloat(column) * cellWidth, CGFloat(row) * cellHeight, cellWidth, cellHeight))
+            element.press = { [weak self] in
+                guard let self else {
+                    return false
+                }
+                let picked = EditImageCanvasColor(rgb: value, alpha: self.color.alpha)
+                self.color = picked
+                self.onChange?(picked)
+                return true
+            }
+        }
+        return accessibilityCells
     }
 }
 
@@ -199,6 +269,54 @@ private final class EditImageCanvasSpectrumView: View {
         pick(event)
         isTracking = false
     }
+
+    private let hueElement = EditImageCanvasAccessibilityElement()
+    private let shadeElement = EditImageCanvasAccessibilityElement()
+
+    private func adjust(dx: CGFloat, dy: CGFloat) -> Bool {
+        let current = position ?? editImageCanvasSpectrumPosition(color)
+        let updated = CGPoint(x: max(0, min(1, current.x + dx)), y: max(0, min(1, current.y + dy)))
+        guard updated != current else {
+            return false
+        }
+        position = updated
+        let picked = editImageCanvasSpectrumColor(x: updated.x, y: updated.y).withAlpha(color.alpha)
+        isTracking = true
+        color = picked
+        isTracking = false
+        onChange?(picked)
+        return true
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled, !TGUIKitAccessibility.isVisuallyHidden(self) else {
+            return super.accessibilityChildren()
+        }
+        let current = position ?? editImageCanvasSpectrumPosition(color)
+        hueElement.setAccessibilityParent(self)
+        hueElement.setAccessibilityRole(.slider)
+        hueElement.setAccessibilityLabel(strings().voiceOverImageEditorHue)
+        hueElement.setAccessibilityValue(editImageCanvasColorName(color))
+        hueElement.setAccessibilityFrameInParentSpace(NSMakeRect(0, 0, bounds.width, bounds.height / 2))
+        hueElement.increment = { [weak self] in
+            return self?.adjust(dx: 1.0 / 24.0, dy: 0) ?? false
+        }
+        hueElement.decrement = { [weak self] in
+            return self?.adjust(dx: -1.0 / 24.0, dy: 0) ?? false
+        }
+        shadeElement.setAccessibilityParent(self)
+        shadeElement.setAccessibilityRole(.slider)
+        shadeElement.setAccessibilityLabel(strings().voiceOverImageEditorShade)
+        shadeElement.setAccessibilityValue("\(Int(((1 - current.y) * 100).rounded()))%")
+        shadeElement.setAccessibilityFrameInParentSpace(NSMakeRect(0, bounds.height / 2, bounds.width, bounds.height / 2))
+        shadeElement.increment = { [weak self] in
+            return self?.adjust(dx: 0, dy: -0.05) ?? false
+        }
+        shadeElement.decrement = { [weak self] in
+            return self?.adjust(dx: 0, dy: 0.05) ?? false
+        }
+        return [hueElement, shadeElement]
+    }
 }
 
 final class EditImageCanvasGradientSlider: View {
@@ -214,6 +332,43 @@ final class EditImageCanvasGradientSlider: View {
         }
     }
     var onChange: ((CGFloat) -> Void)?
+    var accessibilityTitle: String?
+    var accessibilityText: (CGFloat) -> String = { "\(Int(($0 * 100).rounded()))%" }
+
+    override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled && accessibilityTitle != nil && !TGUIKitAccessibility.isVisuallyHidden(self)
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return isAccessibilityElement() ? .slider : super.accessibilityRole()
+    }
+
+    override func accessibilityLabel() -> String? {
+        return accessibilityTitle
+    }
+
+    override func accessibilityValue() -> Any? {
+        return isAccessibilityElement() ? accessibilityText(value) : super.accessibilityValue()
+    }
+
+    override func accessibilityPerformIncrement() -> Bool {
+        return adjustAccessibilityValue(by: 0.05)
+    }
+
+    override func accessibilityPerformDecrement() -> Bool {
+        return adjustAccessibilityValue(by: -0.05)
+    }
+
+    private func adjustAccessibilityValue(by delta: CGFloat) -> Bool {
+        let updated = max(0, min(1, value + delta))
+        guard updated != value else {
+            return false
+        }
+        value = updated
+        onChange?(updated)
+        NSAccessibility.post(element: self, notification: .valueChanged)
+        return true
+    }
 
     override func draw(_ layer: CALayer, in ctx: CGContext) {
         super.draw(layer, in: ctx)
@@ -275,7 +430,12 @@ private final class EditImageCanvasSlidersView: View {
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         let titles = [strings().editImageCanvasColorPickerRed, strings().editImageCanvasColorPickerGreen, strings().editImageCanvasColorPickerBlue]
+        let accessibilityTitles = [localizedString("VoiceOver.Color.Red"), localizedString("VoiceOver.Color.Green"), localizedString("VoiceOver.Color.Blue")]
         for (i, slider) in [red, green, blue].enumerated() {
+            slider.accessibilityTitle = accessibilityTitles[i]
+            slider.accessibilityText = { "\(Int(($0 * 255).rounded()))" }
+            labels[i].isAccessibilityDecorative = true
+            values[i].isAccessibilityDecorative = true
             addSubview(slider)
             let titleLayout = TextViewLayout(.initialize(string: titles[i], color: NSColor.white.withAlphaComponent(0.6), font: .medium(.small)))
             titleLayout.measure(width: .greatestFiniteMagnitude)
@@ -299,6 +459,8 @@ private final class EditImageCanvasSlidersView: View {
         let hexLayout = TextViewLayout(.initialize(string: strings().editImageCanvasColorPickerHexColor, color: NSColor.white.withAlphaComponent(0.6), font: .medium(.small)))
         hexLayout.measure(width: .greatestFiniteMagnitude)
         hexTitle.update(hexLayout)
+        hexTitle.isAccessibilityDecorative = true
+        hexField.cell?.setAccessibilityLabel(strings().voiceOverImageEditorHexColor)
         hexTitle.userInteractionEnabled = false
         hexTitle.isSelectable = false
         addSubview(hexTitle)
@@ -314,7 +476,7 @@ private final class EditImageCanvasSlidersView: View {
         addSubview(hexField)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -373,7 +535,7 @@ final class EditImageCanvasColorPickerView: View {
     private let close = ImageButton()
     private let eyedropper = ImageButton()
     private let title = TextView()
-    private let segments: [TextButton]
+    private let segments: [EditImageCanvasModeButton]
     private let segmentsBackground = View()
     private let segmentSelection = View()
     private let grid = EditImageCanvasColorGridView(frame: .zero)
@@ -396,7 +558,7 @@ final class EditImageCanvasColorPickerView: View {
     init(color: EditImageCanvasColor) {
         self.color = color
         self.segments = [strings().editImageCanvasColorPickerGrid, strings().editImageCanvasColorPickerSpectrum, strings().editImageCanvasColorPickerSliders].map { title in
-            let button = TextButton()
+            let button = EditImageCanvasModeButton(frame: .zero)
             button.autohighlight = false
             button.set(font: .medium(.text), for: .Normal)
             button.set(color: .white, for: .Normal)
@@ -413,11 +575,13 @@ final class EditImageCanvasColorPickerView: View {
         close.scaleOnClick = true
         close.set(image: EditImageCanvasGlyph.close(14), for: .Normal)
         _ = close.sizeToFit(.zero, NSMakeSize(32, 32), thatFit: true)
+        close.setAccessibilityLabel(strings().voiceOverCommonClose)
         addSubview(close)
 
         eyedropper.autohighlight = false
         eyedropper.scaleOnClick = true
         eyedropper.set(image: NSImage(resource: .iconEditImageEyedropper).precomposed(.white), for: .Normal)
+        eyedropper.setAccessibilityLabel(strings().voiceOverImageEditorEyedropper)
         _ = eyedropper.sizeToFit(.zero, NSMakeSize(32, 32), thatFit: true)
         addSubview(eyedropper)
 
@@ -449,6 +613,9 @@ final class EditImageCanvasColorPickerView: View {
         let opacityLayout = TextViewLayout(.initialize(string: strings().editImageCanvasColorPickerOpacity, color: NSColor.white.withAlphaComponent(0.6), font: .medium(.small)))
         opacityLayout.measure(width: .greatestFiniteMagnitude)
         opacityTitle.update(opacityLayout)
+        opacityTitle.isAccessibilityDecorative = true
+        opacityValue.isAccessibilityDecorative = true
+        opacity.accessibilityTitle = strings().voiceOverImageEditorOpacity
         opacityTitle.userInteractionEnabled = false
         opacityTitle.isSelectable = false
         addSubview(opacityTitle)
@@ -466,6 +633,8 @@ final class EditImageCanvasColorPickerView: View {
             let swatch = Control(frame: NSMakeRect(0, 0, 32, 32))
             swatch.scaleOnClick = true
             let swatchColor = EditImageCanvasColor(rgb: value)
+            swatch.setAccessibilityLabel(editImageCanvasColorName(swatchColor))
+            swatch.setAccessibilityValue("#" + String(format: "%06X", value))
             swatch.layer?.contents = generateImage(NSMakeSize(32, 32), rotatedContext: { size, context in
                 context.clear(size.bounds)
                 context.setFillColor(swatchColor.cgColor)
@@ -516,7 +685,7 @@ final class EditImageCanvasColorPickerView: View {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -526,7 +695,18 @@ final class EditImageCanvasColorPickerView: View {
         grid.isHidden = selectedSegment != 0
         spectrum.isHidden = selectedSegment != 1
         sliders.isHidden = selectedSegment != 2
+        for (i, segment) in segments.enumerated() {
+            segment.isChosen = i == selectedSegment
+        }
         needsLayout = true
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let ordered: [NSView] = [close, title, eyedropper] + segments + [grid, spectrum, sliders, opacity] + fixed
+        return NSAccessibility.unignoredChildren(from: ordered)
     }
 
     private func apply(_ color: EditImageCanvasColor) {
@@ -612,7 +792,7 @@ final class EditImageCanvasEyedropperView: View {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

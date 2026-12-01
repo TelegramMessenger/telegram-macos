@@ -2,6 +2,13 @@ import Cocoa
 
 
 public class HorizontalSliderControl: Control {
+    private final class GlassBackground: LiquidGlassView {
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            return nil
+        }
+    }
+
+    private let glassBackground = GlassBackground(frame: .zero, cornerRadius: 15, hasShadow: false, tintAlpha: 0.4)
     
     public struct HorizontalSliderControlTheme {
         let background: NSColor
@@ -31,7 +38,7 @@ public class HorizontalSliderControl: Control {
         self.value = 1 - min(max(0, percent), 1)
     }
 
-    private var theme: HorizontalSliderControlTheme = HorizontalSliderControlTheme(background: presentation.colors.background, foreground: presentation.colors.grayBackground, activeForeground: presentation.colors.accent, slider: presentation.colors.background, sliderBorder: presentation.colors.accentIcon, sliderBorderInactive: presentation.colors.grayIcon) {
+    private var theme: HorizontalSliderControlTheme = HorizontalSliderControlTheme(background: .clear, foreground: presentation.colors.grayBackground, activeForeground: presentation.colors.accent, slider: presentation.colors.background, sliderBorder: presentation.colors.accentIcon, sliderBorderInactive: presentation.colors.grayIcon) {
         didSet {
             needsLayout = true
             updateUI()
@@ -85,6 +92,9 @@ public class HorizontalSliderControl: Control {
     
     public override func layout() {
         super.layout()
+
+        glassBackground.frame = bounds
+        glassBackground.updateLayout(size: bounds.size, transition: .immediate)
         
         foreground.frame = focus(NSMakeSize(4, frame.height - 40))
         
@@ -101,6 +111,7 @@ public class HorizontalSliderControl: Control {
     
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        addSubview(glassBackground)
         addSubview(foreground)
         addSubview(foregroundActive)
         addSubview(slider)
@@ -162,7 +173,7 @@ public class HorizontalSliderControl: Control {
         }, for: .MouseDragging)
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

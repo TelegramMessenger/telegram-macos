@@ -344,6 +344,7 @@ private func frameForLine(_ line: InstantPageTextLine, boundingWidth: CGFloat, a
 }
 
 public final class InstantPageTextItem: InstantPageItem {
+    public var codeHighlight: InstantPageCodeHighlight?
     public var hasLinks: Bool = false
     
     public let isInteractive: Bool = false
@@ -362,6 +363,12 @@ public final class InstantPageTextItem: InstantPageItem {
     public var isSpoilerRevealed: Bool = false
 
     public var instantPageTheme: InstantPageTheme?
+
+    public var accessibilityHeadingLevel: Int?
+
+    public var accessibilityText: String {
+        return TGUIKitAccessibility.spokenText(attributedString).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     public var hasButtons: Bool {
         for line in self.lines where !line.buttonItems.isEmpty { return true }
@@ -442,7 +449,8 @@ public final class InstantPageTextItem: InstantPageItem {
         self.drawInTile(context: context, backingScaleFactor: nil)
     }
 
-    public func drawInTile(context: CGContext, backingScaleFactor: CGFloat?) {
+    public func drawInTile(context: CGContext, backingScaleFactor: CGFloat?, selectionColor: NSColor? = nil) {
+        let coloredLines = self.codeHighlight?.lines
         context.saveGState()
         context.textMatrix = CGAffineTransform(scaleX: 1.0, y: -1.0)
         context.translateBy(x: self.frame.minX, y: self.frame.minY)
@@ -500,7 +508,7 @@ public final class InstantPageTextItem: InstantPageItem {
                 }
                 context.restoreGState()
             }
-            context.setFillColor(theme.colors.selectText.cgColor)
+            context.setFillColor((selectionColor ?? theme.colors.selectText).cgColor)
             context.fill(line.selectRect)
 
             let clipsSpoilers = !line.spoilerItems.isEmpty && !self.isSpoilerRevealed
@@ -513,7 +521,7 @@ public final class InstantPageTextItem: InstantPageItem {
                 context.addRect(CGRect(x: -1_000_000, y: -1_000_000, width: 2_000_000, height: 2_000_000))
                 context.clip(using: .evenOdd)
             }
-            CTLineDraw(line.line, context)
+            CTLineDraw(coloredLines?[i] ?? line.line, context)
 
             if !line.strikethroughItems.isEmpty {
                 for item in line.strikethroughItems {
@@ -852,6 +860,15 @@ private func renderedAttributedStringForRichText(_ text: RichText, styleStack: I
         styleStack.pop()
         return result
     case let .image(id, dimensions):
+        if let formula = styleStack.media[id] as? InstantPageFormulaMedia {
+            let attributes = styleStack.textAttributes()
+            let color = (attributes[.foregroundColor] as? NSColor) ?? .black
+            let size = (attributes[.font] as? NSFont)?.pointSize ?? 16
+            guard let attachment = formula.attachment(fontSize: size, textColor: color, mode: .inline) else {
+                return NSAttributedString(string: formula.latex, attributes: attributes)
+            }
+            return attributedFormula(attachment, styleStack: styleStack, url: url, inlineButtonMaxWidth: inlineButtonMaxWidth, isInsideTableCell: isInsideTableCell)
+        }
         struct RunStruct {
             let ascent: CGFloat
             let descent: CGFloat
@@ -903,32 +920,7 @@ private func renderedAttributedStringForRichText(_ text: RichText, styleStack: I
             return NSAttributedString(string: latex, attributes: fallbackAttributes)
         }
 
-        struct RunStruct {
-            let ascent: CGFloat
-            let descent: CGFloat
-            let width: CGFloat
-        }
-        let extentBuffer = UnsafeMutablePointer<RunStruct>.allocate(capacity: 1)
-        extentBuffer.initialize(to: RunStruct(ascent: attachment.rendered.ascent, descent: attachment.rendered.descent, width: attachment.rendered.size.width))
-        var callbacks = CTRunDelegateCallbacks(version: kCTRunDelegateVersion1, dealloc: { pointer in
-            pointer.assumingMemoryBound(to: RunStruct.self).deallocate()
-        }, getAscent: { pointer -> CGFloat in
-            let data = pointer.assumingMemoryBound(to: RunStruct.self)
-            return data.pointee.ascent
-        }, getDescent: { pointer -> CGFloat in
-            let data = pointer.assumingMemoryBound(to: RunStruct.self)
-            return data.pointee.descent
-        }, getWidth: { pointer -> CGFloat in
-            let data = pointer.assumingMemoryBound(to: RunStruct.self)
-            return data.pointee.width
-        })
-        let delegate = CTRunDelegateCreate(&callbacks, extentBuffer)
-        let mutableAttributedString = attributedStringForRichText(.plain(" "), styleStack: styleStack, url: url, inlineButtonMaxWidth: inlineButtonMaxWidth, isInsideTableCell: isInsideTableCell).mutableCopy() as! NSMutableAttributedString
-        mutableAttributedString.addAttributes([
-            kCTRunDelegateAttributeName as NSAttributedString.Key: delegate as Any,
-            .instantPageFormulaAttribute: attachment
-        ], range: NSMakeRange(0, mutableAttributedString.length))
-        return mutableAttributedString
+        return attributedFormula(attachment, styleStack: styleStack, url: url, inlineButtonMaxWidth: inlineButtonMaxWidth, isInsideTableCell: isInsideTableCell)
     case let .textAutoUrl(text):
         styleStack.push(.link(false))
         let result = attributedStringForRichText(text, styleStack: styleStack, url: InstantPageUrlItem(url: text.plainText, webpageId: nil), inlineButtonMaxWidth: inlineButtonMaxWidth, isInsideTableCell: isInsideTableCell)
@@ -1670,4 +1662,33 @@ public func layoutTextItemWithString(_ string: NSAttributedString, boundingWidth
 //    }
     
     return (requiresScroll ? nil : textItem, items, textItem.frame.size)
+}
+
+private func attributedFormula(_ attachment: InstantPageMathAttachment, styleStack: InstantPageTextStyleStack, url: InstantPageUrlItem?, inlineButtonMaxWidth: CGFloat?, isInsideTableCell: Bool) -> NSAttributedString {
+    struct RunStruct {
+        let ascent: CGFloat
+        let descent: CGFloat
+        let width: CGFloat
+    }
+    let extentBuffer = UnsafeMutablePointer<RunStruct>.allocate(capacity: 1)
+    extentBuffer.initialize(to: RunStruct(ascent: attachment.rendered.ascent, descent: attachment.rendered.descent, width: attachment.rendered.size.width))
+    var callbacks = CTRunDelegateCallbacks(version: kCTRunDelegateVersion1, dealloc: { pointer in
+        pointer.assumingMemoryBound(to: RunStruct.self).deallocate()
+    }, getAscent: { pointer -> CGFloat in
+        let data = pointer.assumingMemoryBound(to: RunStruct.self)
+        return data.pointee.ascent
+    }, getDescent: { pointer -> CGFloat in
+        let data = pointer.assumingMemoryBound(to: RunStruct.self)
+        return data.pointee.descent
+    }, getWidth: { pointer -> CGFloat in
+        let data = pointer.assumingMemoryBound(to: RunStruct.self)
+        return data.pointee.width
+    })
+    let delegate = CTRunDelegateCreate(&callbacks, extentBuffer)
+    let mutableAttributedString = attributedStringForRichText(.plain(" "), styleStack: styleStack, url: url, inlineButtonMaxWidth: inlineButtonMaxWidth, isInsideTableCell: isInsideTableCell).mutableCopy() as! NSMutableAttributedString
+    mutableAttributedString.addAttributes([
+        kCTRunDelegateAttributeName as NSAttributedString.Key: delegate as Any,
+        .instantPageFormulaAttribute: attachment
+    ], range: NSMakeRange(0, mutableAttributedString.length))
+    return mutableAttributedString
 }

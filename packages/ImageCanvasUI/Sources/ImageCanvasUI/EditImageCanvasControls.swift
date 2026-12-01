@@ -137,29 +137,48 @@ struct EditImageCanvasControlsState {
     let stickersAvailable: Bool
 }
 
-private func makeTextButton(_ text: String, color: NSColor = .white, font: NSFont = .medium(.title)) -> TextButton {
-    let button = TextButton()
-    button.autohighlight = false
-    button.scaleOnClick = true
-    button.set(font: font, for: .Normal)
-    button.set(color: color, for: .Normal)
-    button.set(text: text, for: .Normal)
-    _ = button.sizeToFit(NSMakeSize(16, 0), NSMakeSize(0, 32), thatFit: false)
-    return button
+private final class EditImageCanvasRadioControl: Control {
+    var isChosen: Bool = false
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return isAccessibilityElement() ? .radioButton : super.accessibilityRole()
+    }
+
+    override func accessibilityValue() -> Any? {
+        return isAccessibilityElement() ? NSNumber(value: isChosen) : super.accessibilityValue()
+    }
 }
 
-func applyGlass(_ button: ImageButton) {
+final class EditImageCanvasModeButton: TextButton {
+    var isChosen: Bool = false
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return isAccessibilityElement() ? .radioButton : super.accessibilityRole()
+    }
+
+    override func accessibilityValue() -> Any? {
+        return isAccessibilityElement() ? NSNumber(value: isChosen) : super.accessibilityValue()
+    }
+}
+
+func editImageCanvasColorName(_ color: EditImageCanvasColor) -> String {
+    return localizedString(color.withAlpha(1.0).nsColor.accessibilityHueKey)
+}
+
+func applyGlass(_ button: ImageButton, tintColor: NSColor? = nil) {
     button.scaleOnClick = true
     button.autohighlight = false
     button.animates = false
     button.disableActions()
-    button.setGlassEffect(forceAppearance: .forceDark)
+    button.setGlassEffect(tintColor: tintColor, forceAppearance: .forceDark)
 }
 
-func makeGlassIconButton(_ image: CGImage, label: String) -> ImageButton {
+func makeGlassIconButton(_ image: CGImage, label: String? = nil) -> ImageButton {
     let button = ImageButton()
     button.set(image: image, for: .Normal)
-    button.setAccessibilityLabel(label)
+    if let label = label {
+        button.setAccessibilityLabel(label)
+    }
     applyGlass(button)
     _ = button.sizeToFit(.zero, NSMakeSize(40, 40), thatFit: true)
     return button
@@ -230,7 +249,7 @@ final class EditImageCanvasTopBar: View {
         }, for: .Click)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -257,9 +276,9 @@ final class EditImageCanvasTopBar: View {
                     key = .bubble(bubble.drawType)
                 case let .vector(vector):
                     key = .vector(vector.type)
-                case .sticker:
+                case .sticker, .reaction:
                     key = .sticker
-                case .text:
+                case .text, .location, .link, .weather:
                     key = .none
                 }
             } else if controls.isZoomed {
@@ -325,7 +344,7 @@ final class EditImageCanvasTopBar: View {
     }
 
     private func flipButton() -> Control {
-        let button = makeGlassIconButton(NSImage(resource: .iconEditImageEntityFlip).precomposed(.white), label: strings().voiceOverCommonFlip)
+        let button = makeGlassIconButton(NSImage(resource: .iconEditImageEntityFlip).precomposed(.white), label: strings().editImageCanvasControllerFlip)
         button.set(handler: { [weak self] _ in
             self?.arguments?.flip()
         }, for: .Click)
@@ -361,7 +380,7 @@ final class EditImageCanvasSizeSlider: View {
         super.init(frame: frameRect)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -415,6 +434,41 @@ final class EditImageCanvasSizeSlider: View {
         let delta = event.scrollingDeltaY / (event.hasPreciseScrollingDeltas ? 300.0 : 30.0)
         value = max(0, min(1, value + delta))
         onChange?(value, true)
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled && !TGUIKitAccessibility.isVisuallyHidden(self)
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return .slider
+    }
+
+    override func accessibilityLabel() -> String? {
+        return strings().voiceOverImageEditorBrushSize
+    }
+
+    override func accessibilityValue() -> Any? {
+        return "\(Int((value * 100).rounded()))%"
+    }
+
+    override func accessibilityPerformIncrement() -> Bool {
+        return adjustAccessibilityValue(by: 0.1)
+    }
+
+    override func accessibilityPerformDecrement() -> Bool {
+        return adjustAccessibilityValue(by: -0.1)
+    }
+
+    private func adjustAccessibilityValue(by delta: CGFloat) -> Bool {
+        let updated = max(0, min(1, value + delta))
+        guard updated != value else {
+            return false
+        }
+        value = updated
+        onChange?(updated, true)
+        NSAccessibility.post(element: self, notification: .valueChanged)
+        return true
     }
 }
 
@@ -507,7 +561,7 @@ private final class EditImageCanvasToolView: View {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -574,6 +628,40 @@ private final class EditImageCanvasToolView: View {
         let delta = event.scrollingDeltaY / (event.hasPreciseScrollingDeltas ? 300.0 : 30.0)
         onResize?(tool, max(0, min(1, currentSize + delta)), true)
     }
+
+    override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled && !TGUIKitAccessibility.isVisuallyHidden(self)
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return .radioButton
+    }
+
+    override func accessibilityLabel() -> String? {
+        switch tool {
+        case .pen:
+            return strings().voiceOverImageEditorPen
+        case .arrow:
+            return strings().voiceOverImageEditorArrow
+        case .marker:
+            return strings().voiceOverImageEditorMarker
+        case .neon:
+            return strings().voiceOverImageEditorNeon
+        case .blur:
+            return strings().voiceOverImageEditorBlur
+        case .eraser:
+            return strings().voiceOverImageEditorEraser
+        }
+    }
+
+    override func accessibilityValue() -> Any? {
+        return NSNumber(value: isSelected)
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onClick?(tool)
+        return true
+    }
 }
 
 final class EditImageCanvasToolsRow: View {
@@ -603,7 +691,7 @@ final class EditImageCanvasToolsRow: View {
         layer?.mask = maskLayer
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -658,17 +746,16 @@ final class EditImageCanvasTextSettingsRow: View {
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         for button in [style, alignment] {
-            button.autohighlight = false
             button.scaleOnClick = true
+            button.autohighlight = false
+            button.disableActions()
             addSubview(button)
         }
         style.setAccessibilityLabel(strings().editImageCanvasControlsTextStyle)
         alignment.setAccessibilityLabel(strings().editImageCanvasControlsTextAlignment)
-        font.autohighlight = false
-        font.scaleOnClick = true
+        applyGlass(font)
+        font.autoSizeToFit = false
         font.set(color: .white, for: .Normal)
-        font.set(background: NSColor.white.withAlphaComponent(0.12), for: .Normal)
-        font.layer?.cornerRadius = 8
         addSubview(font)
 
         style.set(handler: { [weak self] _ in
@@ -682,7 +769,7 @@ final class EditImageCanvasTextSettingsRow: View {
         }, for: .Click)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -782,6 +869,27 @@ private final class EditImageCanvasColorButton: View {
         didLongPress = false
     }
 
+    override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled && !TGUIKitAccessibility.isVisuallyHidden(self)
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return .button
+    }
+
+    override func accessibilityLabel() -> String? {
+        return strings().voiceOverCommonColor
+    }
+
+    override func accessibilityValue() -> Any? {
+        return editImageCanvasColorName(color)
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onClick?()
+        return true
+    }
+
     private func beginQuickColor() {
         guard let container = window?.contentView else {
             return
@@ -838,7 +946,7 @@ final class EditImageCanvasQuickSpectrumView: View {
         layer?.borderColor = NSColor.white.withAlphaComponent(0.3).cgColor
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -856,7 +964,7 @@ final class EditImageCanvasQuickSpectrumView: View {
 
 final class EditImageCanvasColorRow: View {
     private let colorButton = EditImageCanvasColorButton(frame: NSMakeRect(0, 0, 44, 44))
-    private var swatches: [Control] = []
+    private var swatches: [EditImageCanvasRadioControl] = []
     private let plus = ImageButton(frame: NSMakeRect(0, 0, 44, 44))
     private var currentColor: EditImageCanvasColor = .white
     var arguments: EditImageCanvasArguments? {
@@ -874,8 +982,9 @@ final class EditImageCanvasColorRow: View {
         super.init(frame: frameRect)
         addSubview(colorButton)
         for color in EditImageCanvasToolSettings.presets {
-            let swatch = Control(frame: NSMakeRect(0, 0, 30, 30))
+            let swatch = EditImageCanvasRadioControl(frame: NSMakeRect(0, 0, 30, 30))
             swatch.scaleOnClick = true
+            swatch.setAccessibilityLabel(editImageCanvasColorName(color))
             swatch.set(handler: { [weak self] _ in
                 self?.arguments?.selectColor(color, true)
             }, for: .Click)
@@ -883,11 +992,8 @@ final class EditImageCanvasColorRow: View {
             swatches.append(swatch)
             addSubview(swatch)
         }
-        plus.autohighlight = false
-        plus.scaleOnClick = true
+        applyGlass(plus)
         plus.set(image: NSImage(resource: .iconEditImageAdd).precomposed(.white), for: .Normal)
-        plus.set(background: NSColor.white.withAlphaComponent(0.15), for: .Normal)
-        plus.layer?.cornerRadius = 12
         addSubview(plus)
         plus.setAccessibilityLabel(strings().voiceOverCommonAdd)
         plus.set(handler: { [weak self] control in
@@ -895,7 +1001,7 @@ final class EditImageCanvasColorRow: View {
         }, for: .Click)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -905,6 +1011,7 @@ final class EditImageCanvasColorRow: View {
         for (i, swatch) in swatches.enumerated() {
             let preset = EditImageCanvasToolSettings.presets[i]
             let selected = color.alpha >= 1.0 && preset.isSameRGB(color)
+            swatch.isChosen = selected
             swatch.layer?.contents = EditImageCanvasColorRow.swatchImage(preset, selected: selected)
         }
     }
@@ -930,16 +1037,15 @@ final class EditImageCanvasColorRow: View {
         super.layout()
         colorButton.centerY(x: 0)
         plus.centerY(x: frame.width - plus.frame.width)
-        let left = colorButton.frame.maxX + 8
-        let right = plus.frame.minX - 8
         let count = CGFloat(swatches.count)
-        let available = right - left
-        let step = available / count
-        let side = min(30, floor(step - 2))
-        for (i, swatch) in swatches.enumerated() {
+        let available = max(0, plus.frame.minX - colorButton.frame.maxX)
+        let side = min(30, floor(available / (count + 1)))
+        let spacing = (available - count * side) / (count + 1)
+        var x = colorButton.frame.maxX + spacing
+        for swatch in swatches {
             swatch.setFrameSize(NSMakeSize(side, side))
-            let x = left + step * CGFloat(i) + (step - swatch.frame.width) / 2.0
             swatch.centerY(x: floor(x))
+            x += side + spacing
         }
     }
 }
@@ -947,48 +1053,36 @@ final class EditImageCanvasColorRow: View {
 final class EditImageCanvasModeRow: View {
     private let cancel = ImageButton(frame: NSMakeRect(0, 0, 40, 40))
     private let done = ImageButton(frame: NSMakeRect(0, 0, 40, 40))
-    private let pill = View()
-    private let selection = View()
-    private let draw: TextButton
-    private let sticker: TextButton
-    private let text: TextButton
-    private var mode: EditImageCanvasMode = .drawing
-    private var stickersAvailable = true
+    private let segments = FilledGlassSegmentView(frame: .zero)
+    private let popoverAnchor = Control(frame: .zero)
+    private var modes: [EditImageCanvasMode] = []
+    var stickerAnchor: Control {
+        let index = modes.firstIndex(of: .sticker)
+        let frame = index.flatMap { segments.visibleFrame(forSegmentAt: $0) } ?? segments.bounds
+        popoverAnchor.frame = convert(frame, from: segments)
+        return popoverAnchor
+    }
     var arguments: EditImageCanvasArguments?
 
     required init(frame frameRect: NSRect) {
-        self.draw = makeTextButton(strings().editImageCanvasControlsDraw, font: .medium(.text))
-        self.sticker = makeTextButton(strings().editImageCanvasControlsSticker, font: .medium(.text))
-        self.text = makeTextButton(strings().editImageCanvasControlsText, font: .medium(.text))
         super.init(frame: frameRect)
 
-        cancel.autohighlight = false
-        cancel.scaleOnClick = true
+        applyGlass(cancel)
         cancel.set(image: EditImageCanvasGlyph.close(), for: .Normal)
-        cancel.set(background: NSColor.white.withAlphaComponent(0.15), for: .Normal)
-        cancel.layer?.cornerRadius = 20
         cancel.setAccessibilityLabel(strings().voiceOverCommonCancel)
 
-        done.autohighlight = false
-        done.scaleOnClick = true
+        applyGlass(done, tintColor: nightAccentPalette.accent)
         done.set(image: EditImageCanvasGlyph.check(), for: .Normal)
-        done.set(background: nightAccentPalette.accent, for: .Normal)
-        done.layer?.cornerRadius = 20
         done.setAccessibilityLabel(strings().voiceOverCommonDone)
 
-        pill.backgroundColor = NSColor.white.withAlphaComponent(0.15)
-        pill.layer?.cornerRadius = 20
-        selection.backgroundColor = NSColor.white.withAlphaComponent(0.25)
-        selection.layer?.cornerRadius = 16
-        selection.isEventLess = true
-
+        segments.useDarkAppearance()
+        segments.allowsReselection = true
+        popoverAnchor.userInteractionEnabled = false
+        popoverAnchor.setAccessibilityElement(false)
+        addSubview(popoverAnchor)
+        addSubview(segments)
         addSubview(cancel)
         addSubview(done)
-        addSubview(pill)
-        pill.addSubview(selection)
-        pill.addSubview(draw)
-        pill.addSubview(sticker)
-        pill.addSubview(text)
 
         cancel.set(handler: { [weak self] _ in
             self?.arguments?.cancel()
@@ -996,67 +1090,44 @@ final class EditImageCanvasModeRow: View {
         done.set(handler: { [weak self] _ in
             self?.arguments?.done()
         }, for: .Click)
-        draw.set(handler: { [weak self] _ in
-            self?.arguments?.modeDraw()
-        }, for: .Click)
-        sticker.set(handler: { [weak self] control in
-            self?.arguments?.modeSticker(control)
-        }, for: .Click)
-        text.set(handler: { [weak self] _ in
-            self?.arguments?.modeText()
-        }, for: .Click)
+        segments.didSelect = { [weak self] index in
+            guard let self, modes.indices.contains(index) else { return }
+            switch modes[index] {
+            case .drawing:
+                arguments?.modeDraw()
+            case .sticker:
+                arguments?.modeSticker(stickerAnchor)
+            case .text:
+                arguments?.modeText()
+            }
+        }
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     func update(mode: EditImageCanvasMode, stickersAvailable: Bool, animated: Bool) {
-        let changed = self.mode != mode
-        self.mode = mode
-        self.stickersAvailable = stickersAvailable
-        sticker.isHidden = !stickersAvailable
-        layoutPill(animated: animated && changed)
-    }
-
-    private var segments: [TextButton] {
-        return stickersAvailable ? [draw, sticker, text] : [draw, text]
-    }
-
-    private func layoutPill(animated: Bool) {
-        let items = segments
-        let available = frame.width - cancel.frame.width - done.frame.width - 32
-        let segmentWidth = min(82, available / CGFloat(items.count))
-        pill.setFrameSize(NSMakeSize(segmentWidth * CGFloat(items.count) + 8, 40))
-        pill.center()
-        for (i, item) in items.enumerated() {
-            item.setFrameSize(NSMakeSize(segmentWidth, 32))
-            item.setFrameOrigin(NSMakePoint(4 + segmentWidth * CGFloat(i), 4))
-        }
-        let selectedItem: TextButton
-        switch mode {
-        case .drawing:
-            selectedItem = draw
-        case .sticker:
-            selectedItem = stickersAvailable ? sticker : draw
-        case .text:
-            selectedItem = text
-        }
-        let rect = selectedItem.frame
-        if animated {
-            NSAnimationContext.runAnimationGroup({ context in
-                context.duration = 0.2
-                selection.animator().frame = rect
-            }, completionHandler: nil)
-        } else {
-            selection.frame = rect
-        }
+        let draw = strings().editImageCanvasControlsDraw
+        let sticker = strings().editImageCanvasControlsSticker
+        let text = strings().editImageCanvasControlsText
+        modes = stickersAvailable ? [.drawing, .sticker, .text] : [.drawing, .text]
+        let titles = stickersAvailable ? [draw, sticker, text] : [draw, text]
+        segments.update(titles: titles, selectedIndex: modes.firstIndex(of: mode) ?? 0, animated: animated)
     }
 
     override func layout() {
         super.layout()
         cancel.centerY(x: 0)
-        done.centerY(x: frame.width - done.frame.width)
-        layoutPill(animated: false)
+        done.centerY(x: bounds.width - done.frame.width)
+        let width = min(254, max(1, done.frame.minX - cancel.frame.maxX - 16))
+        segments.frame = NSMakeRect(bounds.midX - width / 2, 0, width, FilledGlassSegmentView.height)
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        return NSAccessibility.unignoredChildren(from: [cancel, segments, done])
     }
 }

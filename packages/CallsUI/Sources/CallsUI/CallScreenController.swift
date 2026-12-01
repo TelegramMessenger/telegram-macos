@@ -291,9 +291,12 @@ public func callScreen(_ result:PCallResult, source: CallWindowSource? = nil) {
             }
         }, audioLevel: { [weak session] in
             return session?.audioLevel ?? .single(0)
-        }, openSettings: { window in
-            showModal(with: CallSettingsModalController(sharedContext, presentation: TelegramThemeHooks.shared.darkAppearance()), for: window)
+        }, openSettings: { [weak session] window in
+            showModal(with: CallSettingsModalController(sharedContext, presentation: TelegramThemeHooks.shared.darkAppearance(), captions: session?.captions), for: window)
         }, upgradeToConference: { [weak session] window in
+            if callActionBlockedByPasscodeLock(window) {
+                return
+            }
             if let session, let context = ownContext() {
                 let peerIds = [session.peerId]
                 _ = PhoneCallUIHooks.shared.selectModalPeers(window, context, strings().voiceChatInviteChannelsTitle, Set(peerIds)).start(next: { [weak session, weak window] peerIds in
@@ -321,6 +324,17 @@ public func callScreen(_ result:PCallResult, source: CallWindowSource? = nil) {
         session.window = screen.window
         
         screen.contextObject = session
+        screen.setCaptionText(session.captions.text |> map { [weak session] captions in
+            captions.map { caption in
+                let name: String
+                if caption.ssrc == 0 {
+                    name = "You" //TODOLANG
+                } else {
+                    name = session?.peer?.displayTitle ?? ""
+                }
+                return name.isEmpty ? caption.text : "\(name): \(caption.text)"
+            }.joined(separator: "\n")
+        })
         
         screen.setState(combineLatest(session.state, session.canBeRemoved) |> deliverOnMainQueue |> map { state, canBeRemoved in
             return mapCallState(state, canBeRemoved: canBeRemoved, supportsConference: ownContext() != nil)

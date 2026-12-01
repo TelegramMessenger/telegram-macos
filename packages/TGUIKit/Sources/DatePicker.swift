@@ -97,18 +97,12 @@ public class DatePicker<T>: Control where T: Equatable {
     }
     
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     required public init(frame frameRect: NSRect) {
         fatalError("init(frame:) has not been implemented")
-    }
-    
-    override public func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-
-        // Drawing code here.
     }
     
 }
@@ -136,6 +130,45 @@ private final class TimeOptionView: View {
     
     var keyDown:((Int32, Bool)->Void)? = nil
     var next:((Bool)->Void)? = nil
+    var adjust:((Int32)->Void)? = nil
+    var accessibilityName: String = ""
+    var maxValue: Int32 = 59
+
+    override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        return .incrementor
+    }
+
+    override func accessibilityLabel() -> String? {
+        return accessibilityName
+    }
+
+    override func accessibilityValue() -> Any? {
+        return "\(value)"
+    }
+
+    override func accessibilityPerformIncrement() -> Bool {
+        adjust?(value >= maxValue ? 0 : value + 1)
+        return true
+    }
+
+    override func accessibilityPerformDecrement() -> Bool {
+        adjust?(value <= 0 ? maxValue : value - 1)
+        return true
+    }
+
+    override func isAccessibilityFocused() -> Bool {
+        return window?.firstResponder === self
+    }
+
+    override func setAccessibilityFocused(_ accessibilityFocused: Bool) {
+        if accessibilityFocused {
+            window?.makeFirstResponder(self)
+        }
+    }
     
     private func updateLayout() {
         
@@ -197,7 +230,7 @@ private final class TimeOptionView: View {
         isFirst = false
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -298,6 +331,29 @@ public class TimePicker: Control {
         }
         
         self.separatorView2.isHidden = secondsView == nil
+
+        self.hoursView.accessibilityName = localizedString("VoiceOver.Common.Hours")
+        self.hoursView.maxValue = 23
+        self.minutesView.accessibilityName = localizedString("VoiceOver.Common.Minutes")
+        self.secondsView?.accessibilityName = localizedString("VoiceOver.Common.Seconds")
+        self.hoursView.adjust = { [weak self] value in
+            guard let selected = self?.selected else {
+                return
+            }
+            self?.apply(TimePickerOption(hours: value, minutes: selected.minutes, seconds: selected.seconds))
+        }
+        self.minutesView.adjust = { [weak self] value in
+            guard let selected = self?.selected else {
+                return
+            }
+            self?.apply(TimePickerOption(hours: selected.hours, minutes: value, seconds: selected.seconds))
+        }
+        self.secondsView?.adjust = { [weak self] value in
+            guard let selected = self?.selected else {
+                return
+            }
+            self?.apply(TimePickerOption(hours: selected.hours, minutes: selected.minutes, seconds: value))
+        }
         
         self.updateLocalizationAndTheme(theme: presentation)
         
@@ -387,6 +443,38 @@ public class TimePicker: Control {
         }
     }
     
+    private func apply(_ option: TimePickerOption) {
+        if self.update?(option) ?? true {
+            self.selected = option
+        } else {
+            self.shake()
+        }
+    }
+
+    public override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled
+    }
+
+    public override func accessibilityRole() -> NSAccessibility.Role? {
+        return .group
+    }
+
+    public override func accessibilityLabel() -> String? {
+        return explicitAccessibilityLabel ?? localizedString("VoiceOver.Common.Time")
+    }
+
+    public override func accessibilityValue() -> Any? {
+        let parts = [selected.hours, selected.minutes] + (selected.seconds.map { [$0] } ?? [])
+        return parts.map { $0 < 10 ? "0\($0)" : "\($0)" }.joined(separator: ":")
+    }
+
+    public override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        return [hoursView, minutesView] + (secondsView.map { [$0] } ?? [])
+    }
+
     func switchToRight() {
         if self.window?.firstResponder == self.hoursView {
             self.window?.makeFirstResponder(self.minutesView)
@@ -462,16 +550,12 @@ public class TimePicker: Control {
     }
     
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     required public init(frame frameRect: NSRect) {
         fatalError("init(frame:) has not been implemented")
-    }
-    
-    override public func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
     }
     
 }

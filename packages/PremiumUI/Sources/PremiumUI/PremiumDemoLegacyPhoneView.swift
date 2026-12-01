@@ -52,7 +52,7 @@ public final class PremiumDemoLegacyPhoneView : View {
         self.position = position
         if let video = video {
                                     
-            let mediaPlayer = MediaPlayer(postbox: context.account.postbox, userLocation: .other, userContentType: .video, reference: .standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
+            let mediaPlayer = MediaPlayer(postbox: context.account.postbox, userLocation: .other, userContentType: .video, reference: .standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true, appliesContentFilter: false)
             mediaPlayer.attachPlayerView(self.videoView)
             self.player = mediaPlayer
             
@@ -87,7 +87,7 @@ public final class PremiumDemoLegacyPhoneView : View {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

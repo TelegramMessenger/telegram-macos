@@ -23,6 +23,7 @@ private final class CollectionRowItem : TableStickItem {
         let value: State.Collection
         let index: Int
         let selected: Bool
+        let textColor: NSColor
         
         var stableId: AnyHashable {
             return value.stableId
@@ -32,7 +33,12 @@ private final class CollectionRowItem : TableStickItem {
         }
         
         func makeItem(_ size: NSSize, arguments: Arguments) -> TableRowItem {
-            return FilterChipRowItem(size, stableId: stableId, context: arguments.context, text: self.text, selected: self.selected, select: { arguments.collection(self.value, nil) }, contextMenu: { arguments.collectionContextMenu(self.value) })
+            let item = FilterChipRowItem(size, stableId: stableId, context: arguments.context, text: self.text, selected: self.selected, select: { arguments.collection(self.value, nil) }, contextMenu: { arguments.collectionContextMenu(self.value) })
+            item.selectionFill = textColor.withAlphaComponent(textColor.alphaComponent * 0.05)
+            if case .add = self.value {
+                item.isAction = true
+            }
+            return item
         }
         
         var text: NSAttributedString {
@@ -41,23 +47,23 @@ private final class CollectionRowItem : TableStickItem {
             case .all:
                 attr.append(
                     string: strings().storyMediaAlbumAll,
-                    color: theme.colors.text,
+                    color: textColor,
                     font: .medium(.title)
                 )
             case let .collection(value):
                 attr.append(
                     string: value.title,
-                    color: theme.colors.text,
+                    color: textColor,
                     font: .medium(.title)
                 )
             case .add:
                 attr.append(
                     string: "\(clown_space)\(strings().storyMediaAlbumAdd)",
-                    color: theme.colors.text,
+                    color: textColor,
                     font: .medium(.title)
                 )
                 attr.insertEmbedded(
-                    .embeddedAnimated(LocalAnimatedSticker.menu_add.file, color: theme.colors.text, playPolicy: .framesCount(1)),
+                    .embeddedAnimated(LocalAnimatedSticker.menu_add.file, color: textColor, playPolicy: .framesCount(1)),
                     for: clown
                 )
             }
@@ -71,10 +77,11 @@ private final class CollectionRowItem : TableStickItem {
     fileprivate let context: (any AccountContextProtocol)?
     fileprivate let arguments: Arguments?
     fileprivate let _stableId: AnyHashable
-    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, filters: [State.Collection], selected: Int64, arguments: Arguments) {
+    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, filters: [State.Collection], selected: Int64, profileInk: NSColor?, arguments: Arguments) {
+        let textColor = profileInk ?? theme.colors.text
         var items: [Item] = []
         for (i, filter) in filters.enumerated() {
-            items.append(.init(value: filter, index: i, selected: filter.stableId == selected))
+            items.append(.init(value: filter, index: i, selected: filter.stableId == selected, textColor: textColor))
         }
         self.items = items
         self.context = context
@@ -138,7 +145,7 @@ private final class CollectionFilterRowView : TableStickView, TableViewDelegate 
 
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -176,7 +183,7 @@ private final class CollectionFilterRowView : TableStickView, TableViewDelegate 
                 if matchesSnapshot && validIndices {
                     self.items.move(at: from, to: to)
                     self.items = self.items.enumerated().map { index, item in
-                        CollectionRowItem.Item(value: item.value, index: index, selected: item.selected)
+                        CollectionRowItem.Item(value: item.value, index: index, selected: item.selected, textColor: item.textColor)
                     }
                 } else {
                     self.tableView.removeAll()
@@ -208,22 +215,22 @@ private final class CollectionFilterRowView : TableStickView, TableViewDelegate 
 
 
 private enum Entry : TableItemListNodeEntry {
-    case headerText(index: MessageIndex, stableId: MessageIndex, text: String, viewType: GeneralViewType)
-    case month(index: MessageIndex, stableId: MessageIndex, peerId: PeerId, peerReference: PeerReference, items: [StoryListContextState.Item], selected: Set<StoryId>?, pinnedIds: [Int32], rowCount: Int, viewType: GeneralViewType, nextRowCount: Int?, collections: [State.Collection])
+    case headerText(index: MessageIndex, stableId: MessageIndex, text: String, viewType: GeneralViewType, profileTheme: GeneralRowItem.Theme?)
+    case month(index: MessageIndex, stableId: MessageIndex, peerId: PeerId, peerReference: PeerReference, items: [StoryListContextState.Item], selected: Set<StoryId>?, pinnedIds: [Int32], rowCount: Int, viewType: GeneralViewType, nextRowCount: Int?, collections: [State.Collection], selectedImage: CGImage?)
     case date(index: MessageIndex)
     case section(index: MessageIndex, height: CGFloat)
-    case collections(index: MessageIndex, [State.Collection], Int64)
-    case emptySelf(index: MessageIndex, collection: State.Collection, viewType: GeneralViewType)
+    case collections(index: MessageIndex, [State.Collection], Int64, profileInk: NSColor?)
+    case emptySelf(index: MessageIndex, collection: State.Collection, viewType: GeneralViewType, profileTheme: GeneralRowItem.Theme?)
     static func < (lhs: Entry, rhs: Entry) -> Bool {
         return lhs.index < rhs.index
     }
 
     func item(_ arguments: Arguments, initialSize: NSSize) -> TableRowItem {
         switch self {
-        case let .headerText(_, stableId, text, viewType):
-            return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: viewType, text: text, font: .normal(.text))
-        case let .month(_, stableId, peerId, peerReference, items, selected, pinnedIds, rowCount, viewType, nextRowCount, collections):
-            return StoryMonthRowItem(initialSize, stableId: stableId, context: arguments.context, standalone: arguments.standalone, peerId: peerId, peerReference: peerReference, items: items, selected: selected, pinnedIds: pinnedIds, rowCount: rowCount, nextRowCount: nextRowCount, clipsToPosts: !arguments.standalone, viewType: viewType, openStory: arguments.openStory, toggleSelected: arguments.toggleSelected, menuItems: { [arguments] story in
+        case let .headerText(_, stableId, text, viewType, profileTheme):
+            return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: viewType, text: text, font: .normal(.text), customTheme: profileTheme)
+        case let .month(_, stableId, peerId, peerReference, items, selected, pinnedIds, rowCount, viewType, nextRowCount, collections, selectedImage):
+            let item = StoryMonthRowItem(initialSize, stableId: stableId, context: arguments.context, standalone: arguments.standalone, peerId: peerId, peerReference: peerReference, items: items, selected: selected, pinnedIds: pinnedIds, rowCount: rowCount, nextRowCount: nextRowCount, clipsToPosts: !arguments.standalone, viewType: viewType, openStory: arguments.openStory, toggleSelected: arguments.toggleSelected, menuItems: { [arguments] story in
                 var items: [ContextMenuItem] = []
                 if selected == nil, arguments.isMy, let state = arguments.state() {
                     
@@ -306,27 +313,33 @@ private enum Entry : TableItemListNodeEntry {
                 }
                 return items
             })
-        case let .emptySelf(index, collection, viewType):
+            item.profileSelectedImage = selectedImage
+            return item
+        case let .emptySelf(index, collection, viewType, profileTheme):
             if collection != .all {
                 return SearchEmptyRowItem(
                     initialSize,
                     stableId: stableId,
                     header: strings().storyMediaAlbumEmptyHeader,
                     text: strings().storyMediaAlbumEmptyText,
+                    customTheme: profileTheme.map {
+                        .init(backgroundColor: .clear, accentColor: $0.accentColor, textColor: $0.textColor, grayTextColor: $0.grayTextColor)
+                    },
                     action: .init(
                         click: {
                             arguments.addToCollection(collection, nil)
                         },
                         title: strings().storyMediaAlbumEmptyAction
-                    )
+                    ),
+                    centersContent: true
                 )
             } else {
-                return StoryMyEmptyRowItem(initialSize, stableId: index, context: arguments.context, viewType: viewType, isArchive: arguments.isArchive, showArchive: arguments.showArchive)
+                return StoryMyEmptyRowItem(initialSize, stableId: index, context: arguments.context, viewType: viewType, isArchive: arguments.isArchive, customTheme: profileTheme, showArchive: arguments.showArchive)
             }
         case .date:
             return PeerMediaDateItem(initialSize, index: index, stableId: stableId, inset: !arguments.standalone ? .init() : NSEdgeInsets(left: 20, right: 20))
-        case let .collections(_, collections, selected):
-            return CollectionRowItem(initialSize, stableId: stableId, context: arguments.context, filters: collections, selected: selected, arguments: arguments)
+        case let .collections(_, collections, selected, profileInk):
+            return CollectionRowItem(initialSize, stableId: stableId, context: arguments.context, filters: collections, selected: selected, profileInk: profileInk, arguments: arguments)
         case let .section(_, height):
             return GeneralRowItem(initialSize, height: height, stableId: stableId, viewType: .separator)
         }
@@ -334,7 +347,7 @@ private enum Entry : TableItemListNodeEntry {
     
     var stableId: MessageIndex {
         switch self {
-        case let .month(_, stableId, _, _, _, _, _, _, _, _, _):
+        case let .month(_, stableId, _, _, _, _, _, _, _, _, _, _):
             return stableId
         default:
             return self.index
@@ -343,17 +356,17 @@ private enum Entry : TableItemListNodeEntry {
     
     var index: MessageIndex {
         switch self {
-        case let .month(index, _, _, _, _, _, _, _, _, _, _):
+        case let .month(index, _, _, _, _, _, _, _, _, _, _, _):
             return index
-        case let .headerText(index, _, _, _):
+        case let .headerText(index, _, _, _, _):
             return index
-        case let .emptySelf(index, _, _):
+        case let .emptySelf(index, _, _, _):
             return index
         case let .date(index):
             return index
         case let .section(index, _):
             return index
-        case let .collections(index, _, _):
+        case let .collections(index, _, _, _):
             return index
         }
     }
@@ -451,6 +464,7 @@ private struct State : Equatable {
     var peer: EnginePeer?
     var collectionStates:[Int64: PeerStoryListContext.State] = [:]
     var onStage: Bool = false
+    var profileTheme: GeneralRowItem.Theme?
     
     var previews: Preview?
     
@@ -498,7 +512,7 @@ private func entries(_ state: State, arguments: Arguments) -> [Entry] {
 
     
     if !arguments.standalone, !state.collections.isEmpty {
-        entries.append(.collections(index: index, state.collections, state.selectedCollection))
+        entries.append(.collections(index: index, state.collections, state.selectedCollection, profileInk: state.profileTheme?.textColor))
         index = index.peerLocalSuccessor()
         entries.append(.section(index: index, height: 12))
         index = index.peerLocalSuccessor()
@@ -512,7 +526,7 @@ private func entries(_ state: State, arguments: Arguments) -> [Entry] {
         let peerId = peerReference.id
         let viewType: GeneralViewType = .modern(position: .single, insets: NSEdgeInsetsMake(0, 0, 0, 0))
         
-        entries.append(.month(index: MessageIndex.absoluteUpperBound(), stableId: MessageIndex.absoluteUpperBound(), peerId: peerId, peerReference: peerReference, items: items, selected: selected, pinnedIds: contextState.pinnedIds, rowCount: perRowCount, viewType: viewType, nextRowCount: nil, collections: state.collections))
+        entries.append(.month(index: MessageIndex.absoluteUpperBound(), stableId: MessageIndex.absoluteUpperBound(), peerId: peerId, peerReference: peerReference, items: items, selected: selected, pinnedIds: contextState.pinnedIds, rowCount: perRowCount, viewType: viewType, nextRowCount: nil, collections: state.collections, selectedImage: selected == nil ? nil : state.profileTheme?.selectedImage))
 
         var index = MessageIndex.absoluteUpperBound()
         
@@ -520,7 +534,7 @@ private func entries(_ state: State, arguments: Arguments) -> [Entry] {
             if arguments.isArchive, arguments.isMy {
                 entries.append(.section(index: index, height: 20))
                 index = index.peerLocalPredecessor()
-                entries.insert(.headerText(index: index, stableId: index, text: strings().storyMediaArchiveText, viewType: .singleItem), at: 0)
+                entries.insert(.headerText(index: index, stableId: index, text: strings().storyMediaArchiveText, viewType: .singleItem, profileTheme: state.profileTheme), at: 0)
                 index = index.peerLocalPredecessor()
             } else if arguments.isMy {
                 entries.insert(.section(index: index, height: 20), at: 0)
@@ -541,7 +555,7 @@ private func entries(_ state: State, arguments: Arguments) -> [Entry] {
             index = index.peerLocalSuccessor()
         }
         if arguments.isMy {
-            entries.append(.emptySelf(index: index, collection: state.collection, viewType: .singleItem))
+            entries.append(.emptySelf(index: index, collection: state.collection, viewType: .singleItem, profileTheme: state.profileTheme))
         }
     }
 
@@ -551,7 +565,7 @@ private func entries(_ state: State, arguments: Arguments) -> [Entry] {
     var j: Int = 0
     for entry in entries {
         switch entry {
-        case let .month(index, _, peerId, peerReference, items, _, pinnedIds, rowCount, _, _, collections):
+        case let .month(index, _, peerId, peerReference, items, _, pinnedIds, rowCount, _, _, collections, selectedImage):
             let chunks = items.chunks(state.perRowCount)
             for (i, chunk) in chunks.enumerated() {
                 let item = chunk[0]
@@ -560,7 +574,7 @@ private func entries(_ state: State, arguments: Arguments) -> [Entry] {
                 let viewType: GeneralViewType = bestGeneralViewType(chunks, for: i)
                 let updatedViewType: GeneralViewType = .modern(position: viewType.position, insets: NSEdgeInsetsMake(0, 0, 0, 0))
                 let nextRowCount = i + 1 < chunks.count ? chunks[i + 1].count : nil
-                updated.append(.month(index: index, stableId: stableId, peerId: peerId, peerReference: peerReference, items: chunk, selected: selected, pinnedIds: pinnedIds, rowCount: rowCount, viewType: updatedViewType, nextRowCount: nextRowCount, collections: collections))
+                updated.append(.month(index: index, stableId: stableId, peerId: peerId, peerReference: peerReference, items: chunk, selected: selected, pinnedIds: pinnedIds, rowCount: rowCount, viewType: updatedViewType, nextRowCount: nextRowCount, collections: collections, selectedImage: selectedImage))
             }
             j += 1
         case .date:
@@ -653,22 +667,29 @@ public final class StoryMediaView : View {
         }
 
 
-        func update(selected: Set<StoryId>, isArchive: Bool, arguments: Arguments) {
+        func update(selected: Set<StoryId>, isArchive: Bool, arguments: Arguments, profileTheme: GeneralRowItem.Theme?) {
 
             self.arguments = arguments
 
             self.border = []
             self.backgroundColor = .clear
 
-            self.pin.set(image: theme.icons.chatSwiping_pin, for: .Normal)
+            let ink = profileTheme?.textColor ?? theme.colors.text
+            self.pin.glassForegroundColor = profileTheme?.textColor
+            self.archive.glassForegroundColor = profileTheme?.textColor
+            self.delete.glassForegroundColor = profileTheme?.textColor
+            self.pin.glassTintColor = profileTheme?.backgroundColor
+            self.archive.glassTintColor = profileTheme?.backgroundColor
+            self.delete.glassTintColor = profileTheme?.backgroundColor
+            self.pin.set(image: profileTheme.map { theme.icons.chatSwiping_pin.highlight(color: $0.textColor) } ?? theme.icons.chatSwiping_pin, for: .Normal)
             self.pin.sizeToFit(.zero, NSMakeSize(Panel.buttonHeight, Panel.buttonHeight), thatFit: true)
 
             self.archive.set(font: .medium(.text), for: .Normal)
-            self.archive.set(color: theme.colors.text, for: .Normal)
+            self.archive.set(color: ink, for: .Normal)
             self.archive.set(text: isArchive ? strings().storyMediaUnarchive : strings().storyMediaArchive, for: .Normal)
             self.archive.sizeToFit(NSMakeSize(20, 0), NSMakeSize(0, Panel.buttonHeight), thatFit: false)
 
-            self.delete.set(image: TelegramThemeHooks.shared.image(.iconMessageActionPanelDelete).precomposed(theme.colors.text), for: .Normal)
+            self.delete.set(image: TelegramThemeHooks.shared.image(.iconMessageActionPanelDelete).precomposed(ink), for: .Normal)
             self.delete.sizeToFit(.zero, NSMakeSize(Panel.buttonHeight, Panel.buttonHeight), thatFit: true)
 
             self.pin.isEnabled = !selected.isEmpty
@@ -678,7 +699,7 @@ public final class StoryMediaView : View {
             needsLayout = true
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -712,7 +733,7 @@ public final class StoryMediaView : View {
         }
 
 
-        func update(collection: State.Collection, arguments: Arguments) {
+        func update(collection: State.Collection, arguments: Arguments, profileTheme: GeneralRowItem.Theme?) {
 
             self.arguments = arguments
             self.collection = collection
@@ -721,7 +742,9 @@ public final class StoryMediaView : View {
             self.backgroundColor = .clear
 
             self.add.set(font: .medium(.text), for: .Normal)
-            self.add.set(color: theme.colors.text, for: .Normal)
+            self.add.set(color: profileTheme?.textColor ?? theme.colors.text, for: .Normal)
+            self.add.glassForegroundColor = profileTheme?.textColor
+            self.add.glassTintColor = profileTheme?.backgroundColor ?? theme.colors.accent
             self.add.set(text: strings().storyMediaAlbumButtonAddStories, for: .Normal)
             self.add.sizeToFit(.zero, NSMakeSize(frame.width - 40, 40), thatFit: true)
 
@@ -733,7 +756,7 @@ public final class StoryMediaView : View {
             needsLayout = true
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -754,7 +777,7 @@ public final class StoryMediaView : View {
         addSubview(tableView)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -782,7 +805,7 @@ public final class StoryMediaView : View {
                     current.layer?.animatePosition(from: NSMakePoint(0, frame.height), to: current.frame.origin)
                 }
             }
-            current.update(selected: selected, isArchive: arguments.isArchive, arguments: arguments)
+            current.update(selected: selected, isArchive: arguments.isArchive, arguments: arguments, profileTheme: state.profileTheme)
         } else {
 
             if let view = self.panel {
@@ -804,13 +827,19 @@ public final class StoryMediaView : View {
                         current.layer?.animatePosition(from: NSMakePoint(0, frame.height), to: current.frame.origin)
                     }
                 }
-                current.update(collection: state.collection, arguments: arguments)
+                current.update(collection: state.collection, arguments: arguments, profileTheme: state.profileTheme)
             } else if let view = self.folderPanel {
                 performSubviewPosRemoval(view, pos: NSMakePoint(0, frame.height + view.frame.height), animated: animated)
                 self.folderPanel = nil
             }
         }
-        tableView.contentInsets = .init(top: tableView.contentInsets.top, left: 0, bottom: self.panel != nil || folderPanel != nil ? StoryMediaView.panelHeight + 10 : 0, right: 0)
+        let bottomInset = self.panel != nil || folderPanel != nil ? StoryMediaView.panelHeight + 10 : 0
+        if tableView.contentInsets.bottom != bottomInset {
+            tableView.contentInsets.bottom = bottomInset
+            if let item = tableView.lastItem as? SearchEmptyRowItem, item.centersContent {
+                item.noteHeightOfRow()
+            }
+        }
     }
 
     public override func layout() {
@@ -843,6 +872,7 @@ private struct StoryReferenceEntry : Comparable, Identifiable {
 
 
 public final class StoryMediaController<Context: AccountContextProtocol> : TelegramGenericViewController<StoryMediaView, Context> {
+    private let isEmbeddedInProfile: Bool
 
     public override var defaultBarTitle: String {
         return localizedString("Telegram.StoryMediaController")
@@ -890,6 +920,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
 
     
     public var parentToggleSelection: (()->Void)?
+    public var onSelectionChanged: ((Bool) -> Void)?
 
     private func updateState(_ f:(State) -> State) {
         statePromise.set(stateValue.modify (f))
@@ -1156,15 +1187,19 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
     }
 
     public override func menuItems() -> [ContextMenuItem] {
+        return profileMenuItems(select: { [weak self] in
+            self?.parentController?.changeState()
+        })
+    }
+
+    public func profileMenuItems(select: @escaping () -> Void) -> [ContextMenuItem] {
         let state = stateValue.with { $0 }
         
         var items: [ContextMenuItem] = []
         
         let foldersLimit = context.appConfiguration.getGeneralValue("stories_albums_limit", orElse: 16)
         
-        items.append(ContextMenuItem(strings().chatContextEdit1, handler: { [weak self] in
-            self?.parentController?.changeState()
-        }, itemImage: MenuAnimation.menu_edit.value))
+        items.append(ContextMenuItem(strings().chatContextEdit1, handler: select, itemImage: MenuAnimation.menu_edit.value))
         
         if state.access(context.peerId), !self.isArchived, foldersLimit > state.folderCount {
             items.append(ContextSeparatorItem())
@@ -1181,6 +1216,14 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         return items
     }
     
+    public func setProfileTheme(_ profileTheme: GeneralRowItem.Theme?) {
+        updateState { current in
+            var current = current
+            current.profileTheme = profileTheme
+            return current
+        }
+    }
+
     public func toggleSelection() {
         
         let button = self.rightBarView as? TextButtonBarView
@@ -1199,9 +1242,9 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         button?.set(text: stateValue.with { $0.selected != nil } ? strings().storyMediaDone : strings().storyMediaSelect, for: .Normal)
     }
     
-    private func openArchive() {
+    public func openArchive() {
         if let archiveContext = self.archiveContext {
-            self.navigationController?.push(StoryMediaController(context: context, peerId: peerId, listContext: archiveContext, standalone: self.standalone, isArchived: true).analytics(.storiesArchive))
+            self.navigationController?.push(StoryMediaController(context: context, peerId: peerId, listContext: archiveContext, standalone: true, isArchived: true).analytics(.storiesArchive))
         }
     }
     
@@ -1214,7 +1257,8 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         context.bindings.rootNavigation().push(StoryMediaController(context: context, peerId: peerId, listContext: listContext, standalone: standalone, isArchived: isArchived))
     }
     
-    public init(context: Context, peerId: EnginePeer.Id, listContext: StoryListContext, standalone: Bool = false, isArchived: Bool = false) {
+    public init(context: Context, peerId: EnginePeer.Id, listContext: StoryListContext, standalone: Bool = false, isArchived: Bool = false, isEmbeddedInProfile: Bool = false) {
+        self.isEmbeddedInProfile = isEmbeddedInProfile
         self.peerId = peerId
         self.isArchived = isArchived
         self.standalone = standalone
@@ -1787,16 +1831,19 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         }))
 
 
-        let signal: Signal<([Entry], State), NoError> = statePromise.get() |> deliverOnPrepareQueue |> map { state in
+        let isEmbeddedInProfile = self.isEmbeddedInProfile
+        let queue = isEmbeddedInProfile ? Queue.mainQueue() : prepareQueue
+        let signal: Signal<([Entry], State), NoError> = statePromise.get() |> deliverOn(queue) |> map { state in
             return (entries(state, arguments: arguments), state)
         }
 
         let previous: Atomic<[AppearanceWrapperEntry<Entry>]> = Atomic(value: [])
         let first = Atomic(value: true)
 
-        let transition: Signal<(TableUpdateTransition, State), NoError> = combineLatest(signal, appearanceSignal) |> map { values, appearance -> (TableUpdateTransition, State) in
+        let transition: Signal<(TableUpdateTransition, State), NoError> = combineLatest(queue: queue, signal, appearanceSignal) |> map { values, appearance -> (TableUpdateTransition, State) in
             let entries = values.0.map { AppearanceWrapperEntry(entry: $0, appearance: appearance)}
-            return (prepareTransition(left: previous.swap(entries), right: entries, animated: !first.swap(false), initialSize: initialSize.with { $0 }, arguments: arguments), values.1)
+            let animated = !first.swap(false) && !(isEmbeddedInProfile && CATransaction.disableActions())
+            return (prepareTransition(left: previous.swap(entries), right: entries, animated: animated, initialSize: initialSize.with { $0 }, arguments: arguments), values.1)
         } |> deliverOnMainQueue
 
         actionsDisposable.add(transition.start(next: { [weak self, weak arguments] (transition, state) in
@@ -1809,6 +1856,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             self?.genericView.updateState(state, arguments: arguments, animated: transition.animated)
             self?.doneButton?.isHidden = state.selected == nil
             self?.editButton?.isHidden = state.selected != nil
+            self?.onSelectionChanged?(state.selected != nil)
             
         }))
         

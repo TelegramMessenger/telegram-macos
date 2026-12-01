@@ -5,6 +5,7 @@ import TelegramUtils
 
 struct FocusNotificationMembershipRequest {
     let chat: FocusChatIdentifier
+    let hiddenPeerIds: Set<PeerId>
     let configuration: FocusFilterConfiguration
     let filters: [ChatListFilter]
     let communityCategories: [PeerId: ChatListFilterPeerCategories]
@@ -13,7 +14,7 @@ struct FocusNotificationMembershipRequest {
 func focusNotificationPolicy(transaction: Transaction, request: FocusNotificationMembershipRequest) -> FocusFilterPolicy {
     let configuration = request.configuration
     guard configuration.effect.contains(.notifications), configuration.accountIds.contains(request.chat.accountId),
-          var state = FocusFolderChatState(transaction: transaction, peerId: PeerId(request.chat.peerId)) else {
+          var state = FocusFolderChatState(transaction: transaction, peerId: PeerId(request.chat.peerId), hiddenPeerIds: request.hiddenPeerIds) else {
         return FocusFilterPolicy(configuration: configuration)
     }
     let selectedFolders = configuration.folderIds.filter { $0.accountId == request.chat.accountId }

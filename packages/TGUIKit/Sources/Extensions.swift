@@ -124,7 +124,66 @@ public extension NSAttributedString {
         mutableAttributedString.mutableString.replaceOccurrences(of: "\n", with: " ", options: .literal, range: range)
         return mutableAttributedString
     }
-    
+
+    static let previewCharactersPerLine: Int = 400
+
+    func previewPrefix(lines: Int) -> NSAttributedString {
+        return self.previewPrefix(visibleCharacters: max(1, lines) * NSAttributedString.previewCharactersPerLine)
+    }
+
+    func previewPrefix(visibleCharacters limit: Int) -> NSAttributedString {
+        let length = self.length
+        guard limit > 0, length > limit else {
+            return self
+        }
+        let string = self.string as NSString
+        var end = 0
+        var visible = 0
+        while end < length, visible < limit {
+            let cluster = string.rangeOfComposedCharacterSequence(at: end)
+            if NSAttributedString.isVisibleCluster(cluster, in: string) {
+                visible += 1
+            }
+            end = NSMaxRange(cluster)
+        }
+        guard end < length else {
+            return self
+        }
+        var embeddedRange = NSRange()
+        if self.attribute(TextInputAttributes.embedded, at: end - 1, effectiveRange: &embeddedRange) != nil {
+            end = max(end, NSMaxRange(embeddedRange))
+        }
+        guard end < length else {
+            return self
+        }
+        return self.attributedSubstring(from: NSRange(location: 0, length: end))
+    }
+
+    private static func isVisibleCluster(_ cluster: NSRange, in string: NSString) -> Bool {
+        var index = cluster.location
+        let end = NSMaxRange(cluster)
+        while index < end {
+            let unit = string.character(at: index)
+            var value = UInt32(unit)
+            var width = 1
+            if UTF16.isLeadSurrogate(unit), index + 1 < end {
+                let next = string.character(at: index + 1)
+                if UTF16.isTrailSurrogate(next) {
+                    value = 0x10000 + ((UInt32(unit) - 0xD800) << 10) + (UInt32(next) - 0xDC00)
+                    width = 2
+                }
+            }
+            if let scalar = Unicode.Scalar(value) {
+                let properties = scalar.properties
+                if !properties.isWhitespace, properties.generalCategory != .control, !properties.isDefaultIgnorableCodePoint {
+                    return true
+                }
+            }
+            index += width
+        }
+        return false
+    }
+
     var range:NSRange {
         return NSMakeRange(0, self.length)
     }
@@ -182,12 +241,12 @@ public extension String {
         let tokens:[String] = ["B", "KB", "MB", "GB", "TB"]
         
         if round {
-            while converted >= 1000 {
+            while converted >= 1000 && factor < tokens.count - 1 {
                 converted /= 1000
                 factor += 1
             }
         } else {
-            while converted >= 1024.0 {
+            while converted >= 1024.0 && factor < tokens.count - 1 {
                 converted /= 1024.0
                 factor += 1
             }
@@ -367,9 +426,36 @@ public extension NSMutableAttributedString {
             }
         }
         
-        while let startRange = self.string.range(of: "**") {
-            self.replaceCharacters(in: NSRange(startRange, in: self.string), with: "")
+        removeBoldMarkers()
+    }
+
+    private func removeBoldMarkers() {
+        let current = self.string as NSString
+        var kept: [NSRange] = []
+        var cursor = 0
+        var markerFound = false
+        while cursor < current.length {
+            let marker = current.range(of: "**", options: [], range: NSRange(location: cursor, length: current.length - cursor))
+            if marker.location == NSNotFound || marker.length == 0 {
+                break
+            }
+            markerFound = true
+            if marker.location > cursor {
+                kept.append(NSRange(location: cursor, length: marker.location - cursor))
+            }
+            cursor = NSMaxRange(marker)
         }
+        guard markerFound else {
+            return
+        }
+        if cursor < current.length {
+            kept.append(NSRange(location: cursor, length: current.length - cursor))
+        }
+        let stripped = NSMutableAttributedString()
+        for range in kept {
+            stripped.append(attributedSubstring(from: range))
+        }
+        setAttributedString(stripped)
     }
     
     
@@ -1559,9 +1645,10 @@ public extension CGImage {
             height = originalHeight
         }
         
-        let bytesPerRow = (4 * Int(swapWidthHeight ? imageRef.height : imageRef.width) + 15) & (~15)
-        let bitsPerComponent = 8
-        let bitmapInfo = CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)
+        let preservesFloatingPoint = keepColorSpace && imageRef.colorSpace?.model == .rgb && imageRef.bitmapInfo.contains(.floatComponents)
+        let bytesPerRow = ((preservesFloatingPoint ? imageRef.bitsPerPixel / 8 : 4) * Int(swapWidthHeight ? imageRef.height : imageRef.width) + 15) & (~15)
+        let bitsPerComponent = preservesFloatingPoint ? imageRef.bitsPerComponent : 8
+        let bitmapInfo = preservesFloatingPoint ? imageRef.bitmapInfo : CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)
 
         
         let colorSpace: CGColorSpace
@@ -2895,7 +2982,7 @@ public extension CGImage {
         let options = NSMutableDictionary()
         options.setObject(ioSurfaceProperties, forKey: kCVPixelBufferIOSurfacePropertiesKey as NSString)
 
-        let _ = CVPixelBufferCreate(kCFAllocatorDefault, cgImage.width, cgImage.height, kCVPixelFormatType_32ARGB, options as CFDictionary, &maybePixelBuffer)
+        let _ = CVPixelBufferCreate(kCFAllocatorDefault, cgImage.width, cgImage.height, kCVPixelFormatType_32BGRA, options as CFDictionary, &maybePixelBuffer)
         guard let pixelBuffer = maybePixelBuffer else {
             return nil
         }
@@ -2912,14 +2999,15 @@ public extension CGImage {
             height: cgImage.height,
             bitsPerComponent: 8,
             bytesPerRow: CVPixelBufferGetBytesPerRow(pixelBuffer),
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue,
+            space: WindowColorSpace.sRGB,
+            bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue,
             releaseCallback: nil,
             releaseInfo: nil
         )!
         let bounds = CGRect(x: 0, y: 0, width: cgImage.width, height: cgImage.height)
         context.clear(bounds)
         context.draw(cgImage, in: bounds)
+        CVBufferSetAttachment(pixelBuffer, kCVImageBufferCGColorSpaceKey, WindowColorSpace.sRGB, .shouldPropagate)
 
         return pixelBuffer
     }
@@ -3570,10 +3658,10 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
     // Collect matches from A (strong signal)
     if let regexA {
         for m in regexA.matches(in: text, options: [], range: nsRange) {
-            guard m.numberOfRanges >= 4,
+            guard m.numberOfRanges >= 3,
                   let fullRange = Range(m.range, in: text),
-                  let numRange = Range(m.range(at: 2), in: text),
-                  let unitRange = Range(m.range(at: 3), in: text),
+                  let numRange = Range(m.range(at: 1), in: text),
+                  let unitRange = Range(m.range(at: 2), in: text),
                   let number = parseNumber(text[numRange]) else { continue }
 
             let unitToken = String(text[unitRange])

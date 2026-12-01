@@ -24,7 +24,7 @@ final class ChatBubbleSliceLayer: SimpleLayer {
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -56,6 +56,7 @@ final class ChatBubbleSliceLayer: SimpleLayer {
 }
 
 public final class ChatMessageBubbleBackdrop: NSView {
+    private let gradientHost = SimpleLayer()
     private var backgroundContent: SimpleLayer?
     private let borderLayer = ChatBubbleSliceLayer()
     private var maskLayer: ChatBubbleSliceLayer?
@@ -70,8 +71,14 @@ public final class ChatMessageBubbleBackdrop: NSView {
     private var currentSize: NSSize = .zero
 
     var gradientLayer: CALayer? {
+        return self.gradientHost
+    }
+
+    #if DEBUG
+    var debugGradientContent: CALayer? {
         return self.backgroundContent
     }
+    #endif
 
     public init() {
         
@@ -80,11 +87,15 @@ public final class ChatMessageBubbleBackdrop: NSView {
         autoresizesSubviews = false
         wantsLayer = true
         self.layer?.masksToBounds = true
+        self.gradientHost.anchorPoint = .zero
+        self.gradientHost.frame = .zero
+        self.gradientHost.masksToBounds = false
+        self.layer?.addSublayer(self.gradientHost)
         self.layer?.addSublayer(self.borderLayer)
         self.layer?.disableActions()
     }
     
-    public required init?(coder decoder: NSCoder) {
+    public required convenience init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -95,6 +106,15 @@ public final class ChatMessageBubbleBackdrop: NSView {
     }
     
     
+    public func makeShapeLayer() -> CALayer? {
+        guard let data = maskLayer?.data else {
+            return nil
+        }
+        let layer = ChatBubbleSliceLayer()
+        layer.data = data
+        return layer
+    }
+
     public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         if let layer = maskLayer {
             transition.updateFrame(layer: layer, frame: size.bounds)
@@ -158,7 +178,7 @@ public final class ChatMessageBubbleBackdrop: NSView {
                 current = SimpleLayer()
                 current.anchorPoint = .zero
                 self.backgroundContent = current
-                self.layer?.insertSublayer(current, below: self.borderLayer)
+                self.gradientHost.addSublayer(current)
             }
             current.contents = background
         }

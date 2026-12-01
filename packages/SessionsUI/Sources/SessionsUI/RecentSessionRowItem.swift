@@ -67,11 +67,11 @@ public class RecentSessionRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return "\(descLayout.attributedString.string.replacingOccurrences(of: "\n", with: ", ")), \(dateLayout.attributedString.string)"
+        return "\(TGUIKitAccessibility.spokenText(descLayout.attributedString).replacingOccurrences(of: "\n", with: ", ")), \(TGUIKitAccessibility.spokenText(dateLayout.attributedString))"
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -183,7 +183,7 @@ public class RecentSessionRowView : GeneralContainableRowView {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

@@ -3,6 +3,20 @@ import Metal
 import MetalEngine
 import TGUIKit
 
+enum WalletStickerWaveTextures {
+    fileprivate static var cache: [String: WalletStickerWaveRenderer.Textures] = [:]
+
+    static func forget(_ id: String) {
+        guard !cache.isEmpty else {
+            return
+        }
+        let prefix = id + "|"
+        for key in cache.keys where key.hasPrefix(prefix) {
+            cache.removeValue(forKey: key)
+        }
+    }
+}
+
 private final class WalletStickerWaveRenderer {
     static let shared = WalletStickerWaveRenderer()
 
@@ -24,7 +38,6 @@ private final class WalletStickerWaveRenderer {
     let device: MTLDevice
     let pipeline: MTLRenderPipelineState
     private let queue: MTLCommandQueue
-    private var textures: [String: Textures] = [:]
 
     private init?() {
         let device = MetalEngine.shared.device
@@ -48,7 +61,7 @@ private final class WalletStickerWaveRenderer {
 
     func textures(_ id: String, colorSpace: CGColorSpace) -> Textures? {
         let key = "\(id)|\(colorSpace.name.map { $0 as String } ?? "")"
-        if let cached = textures[key] {
+        if let cached = WalletStickerWaveTextures.cache[key] {
             return cached
         }
         guard let baseImage = WalletCollectableImages.base(id), let artImage = WalletCollectableImages.art(id),
@@ -56,7 +69,7 @@ private final class WalletStickerWaveRenderer {
             return nil
         }
         let result = Textures(base: base, art: art)
-        textures[key] = result
+        WalletStickerWaveTextures.cache[key] = result
         return result
     }
 
@@ -124,7 +137,7 @@ final class WalletStickerWaveLayer: MetalEngineSubjectLayer, MetalEngineSubject 
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

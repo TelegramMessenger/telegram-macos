@@ -67,11 +67,11 @@ public final class PremiumBoardingRowItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return infoLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(infoLayout.attributedString)
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -148,7 +148,7 @@ private final class PremiumBoardingRowView: GeneralContainableRowView {
         return item.presentation.colors.background
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -184,7 +184,7 @@ private final class PremiumBoardingRowView: GeneralContainableRowView {
         
         titleView.update(item.titleLayout)
         infoView.update(item.infoLayout)
-        overlay.setAccessibilityLabel(item.titleLayout.attributedString.string)
+        overlay.setAccessibilityLabel(TGUIKitAccessibility.spokenText(item.titleLayout.attributedString))
         
         
         if item.isNew {

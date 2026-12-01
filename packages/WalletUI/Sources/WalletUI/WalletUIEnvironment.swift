@@ -34,6 +34,7 @@ open class WalletUIAvatarView: View {
 }
 
 public protocol WalletUIEnvironment: AnyObject {
+    var restrictsCollectibleTrading: Bool { get }
     func shortTimestamp(hours: Int32, minutes: Int32) -> String
     func peerTitle(_ peer: Peer, compact: Bool) -> String
     func openChat(_ peerId: PeerId)
@@ -43,6 +44,7 @@ public protocol WalletUIEnvironment: AnyObject {
     func openGiftValue(_ gift: StarGift.UniqueGift)
     func openGiftStore(_ gift: StarGift.Gift)
     func openGift(_ gift: StarGift.UniqueGift)
+    func openGiftListing(_ gift: StarGift.UniqueGift)
     func openExternalURL(_ url: String)
     func prepareOnrampNavigation(_ url: String) -> (() -> Void)?
     func presentAlert(window: Window, header: String?, text: String?, ok: String, onClose: (() -> Void)?)

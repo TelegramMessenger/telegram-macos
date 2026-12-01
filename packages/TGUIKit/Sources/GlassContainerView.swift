@@ -32,7 +32,7 @@ public final class GlassContainerView: FlippableView {
         addSubview(container)
     }
 
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     public required init(frame frameRect: NSRect) { fatalError("use init(frame:flipped:spacing:)") }
 
     public func addGhost(_ ghost: LiquidGlassView) {

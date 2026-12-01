@@ -15,10 +15,11 @@ public final class SearchTabsView: Control {
         super.init(frame: frameRect)
         backgroundColor = .clear
         tagsView.frame = NSMakeRect(0, -10, frameRect.width, 40)
+        tagsView.accessibilityGroupLabel = strings().voiceOverSearchFilters
         addSubview(tagsView)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

@@ -246,11 +246,11 @@ private final class DiceRollHeaderItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
-        let text = infoLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(infoLayout.attributedString)
         return text.isEmpty ? nil : text
     }
 
@@ -282,7 +282,7 @@ private final class DiceRollHeaderView: GeneralRowView {
         infoView.userInteractionEnabled = false
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -648,7 +648,7 @@ private final class DiceResultsRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        let texts = cellOptions.map { $0.textLayout.attributedString.string }.filter { !$0.isEmpty }
+        let texts = cellOptions.map { TGUIKitAccessibility.spokenText($0.textLayout.attributedString) }.filter { !$0.isEmpty }
         return texts.isEmpty ? nil : texts.joined(separator: ", ")
     }
 
@@ -675,7 +675,7 @@ private final class DiceResultsRowView: GeneralRowView {
         outerBorderLayer.lineWidth = 1.0
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -803,7 +803,7 @@ private final class DiceCellView: View {
         addSubview(outcomeLabel)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -892,7 +892,7 @@ private final class StakeInputRowItem: GeneralRowItem {
     }
 
     override var accessibilityValue: String? {
-        return usdLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(usdLayout.attributedString)
     }
 
     override var height: CGFloat {
@@ -914,7 +914,7 @@ private final class StakeInputRowView: GeneralContainableRowView {
             layer?.cornerRadius = 10
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -1014,7 +1014,7 @@ private final class StakeInputRowView: GeneralContainableRowView {
         return inputView.inputView.inputView
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1086,7 +1086,7 @@ private final class StakeKeyboardRowView: GeneralRowView {
             textView.isEventLess = true
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -1128,7 +1128,7 @@ private final class StakeKeyboardRowView: GeneralRowView {
         super.init(frame: frameRect)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1351,8 +1351,14 @@ public func DiceRollController(context: any AccountContextProtocol, interactions
         }
 
         // Send the dice media
-        chatInteraction?.sendMedias([state.media], ChatTextInputState(), false, nil, false, nil, false, nil, false)
-        close?()
+        guard let chatInteraction else {
+            return .none
+        }
+        let media = state.media
+        confirmChatPaidMessages(chatInteraction, count: 1, analyticsContext: chatInteraction.captureAnalyticsContext(), invoke: { [weak chatInteraction] in
+            chatInteraction?.sendMedias([media], ChatTextInputState(), false, nil, false, nil, false, nil, false)
+            close?()
+        })
         return .none
     }
 

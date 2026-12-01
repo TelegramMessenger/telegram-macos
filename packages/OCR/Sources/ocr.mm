@@ -531,12 +531,13 @@ NSArray *binarizeAndFindCharacters(CGImage *inBmp, CGImage **outBinaryImage) {
     return result;
 }
 
-NSString *performRecognition(CGImage *bitmap, int numRows, int numCols)
+NSString *performRecognition(CGImage *bitmap, int numRows, int numCols, NSData *nnData)
 {
-    NSString *filePath = [[NSBundle mainBundle] pathForResource:@"ocr_nn" ofType:@"bin"];
-    NSData *nnData = [NSData dataWithContentsOfFile:filePath];
-    
 	struct genann* ann=genann_init(150, 1, 90, 37);
+    if (nnData.length < sizeof(double)*ann->total_weights) {
+        genann_free(ann);
+        return nil;
+    }
     memcpy(ann->weight, nnData.bytes, sizeof(double)*ann->total_weights);
 	
     NSMutableString *res = [[NSMutableString alloc] init];
@@ -582,8 +583,10 @@ NSString *performRecognition(CGImage *bitmap, int numRows, int numCols)
     return res;
 }
 
-NSString *recognizeMRZ(CGImage *input, CGRect *outBoundingRect)
+NSString *recognizeMRZ(CGImage *input, CGRect *outBoundingRect, NSData *model)
 {
+    if (model == nil)
+        return nil;
     CGImageRef binaryImage;
     NSArray *charRects = binarizeAndFindCharacters(input, &binaryImage);
     if (charRects.count == 0)
@@ -616,7 +619,7 @@ NSString *recognizeMRZ(CGImage *input, CGRect *outBoundingRect)
     CGContextRelease(context);
     
     
-    NSString *result = performRecognition(charsImageRef, (int)charRects.count, (int)[charRects.firstObject count]);
+    NSString *result = performRecognition(charsImageRef, (int)charRects.count, (int)[charRects.firstObject count], model);
     if (result != nil && outBoundingRect != NULL)
     {
         CGRect firstRect = [[charRects.firstObject firstObject] CGRectValue];

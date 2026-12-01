@@ -34,6 +34,19 @@ public class WallpaperPatternView : Control {
 
         emptyTextView.userInteractionEnabled = false
         emptyTextView.isSelectable = false
+        emptyTextView.isAccessibilityDecorative = true
+    }
+
+    public override func accessibilityRole() -> NSAccessibility.Role? {
+        return isAccessibilityElement() ? .radioButton : super.accessibilityRole()
+    }
+
+    public override func accessibilityValue() -> Any? {
+        return NSNumber(value: !checkbox.isHidden)
+    }
+
+    public override func isAccessibilitySelected() -> Bool {
+        return !checkbox.isHidden
     }
     
     public override func layout() {
@@ -116,7 +129,7 @@ public class WallpaperPatternView : Control {
        
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

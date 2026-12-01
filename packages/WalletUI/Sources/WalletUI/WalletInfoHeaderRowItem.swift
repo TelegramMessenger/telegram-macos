@@ -31,12 +31,12 @@ final class WalletInfoHeaderRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        let title = titleLayout.attributedString.string
+        let title = TGUIKitAccessibility.spokenText(titleLayout.attributedString)
         return title.isEmpty ? nil : title
     }
 
     override var accessibilityValue: String? {
-        let text = textLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(textLayout.attributedString)
         return text.isEmpty ? nil : text
     }
 
@@ -66,7 +66,7 @@ final class WalletInfoDiamondView: View {
         addGestureRecognizer(NSClickGestureRecognizer(target: diamondLayer, action: #selector(InteractiveDiamondLayer.handleTap(_:))))
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -110,7 +110,7 @@ private final class WalletInfoHeaderRowView: TableRowView {
         addSubview(textView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

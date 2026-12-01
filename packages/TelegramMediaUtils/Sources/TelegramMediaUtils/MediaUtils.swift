@@ -1,3 +1,5 @@
+import ImageDecodeXPC
+import DocumentXPC
 import Cocoa
 import SwiftSignalKit
 import TelegramCore
@@ -6,8 +8,6 @@ import Postbox
 import TGUIKit
 import AVFoundation
 import Accelerate
-import GZIP
-import Svg
 import ColorPalette
 import ThemeSettings
 import RangeSet
@@ -216,7 +216,7 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
                     if largestRepresentation.resource is EncryptedMediaResource, let secureIdAccessContext = secureIdAccessContext {
                         loadedData = decryptedResourceData(data: maybeData, resource: largestRepresentation.resource, params: secureIdAccessContext)
                     } else {
-                        loadedData = try? Data(contentsOf: URL(fileURLWithPath: maybeData.path), options: .mappedIfSafe)
+                        loadedData = maybeData.read()
                     }
                     return .single(ImageRenderData(nil, loadedData, true))
                 } else {
@@ -264,7 +264,7 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
                             let fetchedDisposable = fetchedThumbnail.start()
                             let thumbnailDisposable = postbox.mediaBox.resourceData(smallestRepresentation.resource, attemptSynchronously: synchronousLoad).start(next: { next in
                                 if next.complete {
-                                    subscriber.putNext(next.size == 0 ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []))
+                                    subscriber.putNext(next.size == 0 ? nil : next.read())
                                 }
                             }, error: subscriber.putError, completed: subscriber.putCompletion)
 
@@ -278,7 +278,7 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
                     let thumbnail = combineLatest(anyThumbnail)
                         |> mapToSignal { thumbnails -> Signal<Data?, NoError> in
                             for thumbnail in thumbnails {
-                                if thumbnail.size != 0, let data = try? Data(contentsOf: URL(fileURLWithPath: thumbnail.path), options: []) {
+                                if thumbnail.size != 0, let data = thumbnail.read() {
                                     return .single(data)
                                 }
                             }
@@ -291,7 +291,7 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
                         fullSizeData = Signal<ImageRenderData, NoError> { subscriber in
                             let fetchedFullSizeDisposable = fetchedFullSize.start()
                             let fullSizeDisposable = postbox.mediaBox.resourceData(largestRepresentation.resource, option: .complete(waitUntilFetchStatus: false), attemptSynchronously: synchronousLoad).start(next: { next in
-                                subscriber.putNext(ImageRenderData(nil, next.size == 0 ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []), next.complete))
+                                subscriber.putNext(ImageRenderData(nil, next.size == 0 ? nil : next.read(), next.complete))
                             }, error: subscriber.putError, completed: subscriber.putCompletion)
 
                             return ActionDisposable {
@@ -302,7 +302,7 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
                     } else {
                         fullSizeData = postbox.mediaBox.resourceData(largestRepresentation.resource, option: .complete(waitUntilFetchStatus: false), attemptSynchronously: synchronousLoad)
                             |> map { next -> ImageRenderData in
-                                return ImageRenderData(nil, next.size == 0 ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []), next.complete)
+                                return ImageRenderData(nil, next.size == 0 ? nil : next.read(), next.complete)
                         }
                     }
 
@@ -366,32 +366,28 @@ public func svgIconImageFile(account: Account, fileReference: FileMediaReference
         }
     }
     
-    return data
-    |> map { value in
-        let fullSizePath = value.path
-        let fullSizeComplete = value.complete
+    let images: Signal<CGImage?, NoError> = data |> mapToSignal { value in
+        guard value.complete, let bytes = value.read() else { return .single(nil) }
+        return Signal { subscriber in
+            let request = DocumentClient.fast.preparedSVG(data: bytes, size: stickToTop ? .zero : CGSize(width: 90, height: 90), scale: scale) { value in
+                subscriber.putNext(value?.makeImage())
+                subscriber.putCompletion()
+            }
+            return ActionDisposable { request.cancel() }
+        }
+    }
+    return images |> map { fullSizeImage in
         return { arguments in
             let context = DrawingContext(size: arguments.drawingSize, scale: scale, clear: true)
             
             let drawingRect = arguments.drawingRect
             var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
             
-            var fullSizeImage: CGImage?
             let imageOrientation: ImageOrientation = .up
-            
-            if fullSizeComplete, let data = try? Data(contentsOf: URL(fileURLWithPath: fullSizePath)) {
-                let renderSize: CGSize
-                if stickToTop {
-                    renderSize = .zero
-                } else {
-                    renderSize = CGSize(width: 90.0, height: 90.0)
-                }
-                fullSizeImage = renderPreparedImage(data, renderSize, .clear, scale)?._cgImage
-                if let image = fullSizeImage {
-                    fittedSize = image.size.aspectFitted(arguments.boundingSize)
-                }
+            if let image = fullSizeImage {
+                fittedSize = image.size.aspectFitted(arguments.boundingSize)
             }
-            
+
             var fittedRect = CGRect(origin: CGPoint(x: drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0), y: drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0)), size: fittedSize)
             if stickToTop {
                 fittedRect.origin.y = drawingRect.size.height - fittedSize.height
@@ -418,13 +414,13 @@ private func chatMessageWebFilePhotoDatas(account: Account, photo: TelegramMedia
     
     let signal = maybeFullSize |> take(1) |> mapToSignal { maybeData -> Signal<ImageRenderData, NoError> in
         if maybeData.complete {
-            let loadedData: Data? = try? Data(contentsOf: URL(fileURLWithPath: maybeData.path), options: [])
+            let loadedData: Data? = maybeData.read()
             
             return .single(ImageRenderData(nil, loadedData, true))
         } else {
             return account.postbox.mediaBox.resourceData(photo.resource, attemptSynchronously: synchronousLoad)
                 |> map { next -> ImageRenderData in
-                    return ImageRenderData(nil, next.size == 0 ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []), next.complete)
+                    return ImageRenderData(nil, next.size == 0 ? nil : next.read(), next.complete)
             }
         }
     } |> filter({ $0.fullSizeData != nil })
@@ -450,7 +446,7 @@ private func chatMessageFileDatas(account: Account, fileReference: FileMediaRefe
                 },
                 attemptSynchronously: synchronousLoad
             ) |> map {
-                .init(path: $0.path, offset: 0, size: $0.availableSize, complete: $0.isComplete)
+                $0.mediaResourceData
             }
 
         } else {
@@ -460,7 +456,7 @@ private func chatMessageFileDatas(account: Account, fileReference: FileMediaRefe
         let signal = maybeFullSize |> mapToSignal { maybeData -> Signal<ImageRenderData, NoError> in
             
            if maybeData.complete && !justThumbail {
-            let fullData = try? Data(contentsOf: URL(fileURLWithPath: maybeData.path))
+            let fullData = maybeData.read()
             return .single(ImageRenderData(nil, fullData, fullData != nil))
         } else {
                 let fetchedThumbnail = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: fileReference.resourceReference(thumbnailResource))
@@ -468,7 +464,7 @@ private func chatMessageFileDatas(account: Account, fileReference: FileMediaRefe
                 let thumbnail = Signal<Data?, NoError> { subscriber in
                     let fetchedDisposable = fetchedThumbnail.start()
                     let thumbnailDisposable = account.postbox.mediaBox.resourceData(thumbnailResource, pathExtension: pathExtension, attemptSynchronously: synchronousLoad).start(next: { next in
-                        subscriber.putNext(next.size == 0 ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []))
+                        subscriber.putNext(next.size == 0 ? nil : next.read())
                     }, error: subscriber.putError, completed: subscriber.putCompletion)
                     
                     return ActionDisposable {
@@ -479,7 +475,7 @@ private func chatMessageFileDatas(account: Account, fileReference: FileMediaRefe
                 
                 
                 let fullSizeDataAndPath = account.postbox.mediaBox.resourceData(fullSizeResource, option: !progressive ? .complete(waitUntilFetchStatus: false) : .incremental(waitUntilFetchStatus: false), attemptSynchronously: synchronousLoad) |> map { next -> Data? in
-                    return next.size == 0 || !next.complete ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path))
+                    return next.size == 0 || !next.complete ? nil : next.read()
                 }
             
                 //TODO
@@ -489,9 +485,8 @@ private func chatMessageFileDatas(account: Account, fileReference: FileMediaRefe
                     }
                 } |> then(Signal({ subscriber -> Disposable in
                     if !maybeData.complete, let fullSizeResource = fullSizeResource as? LocalFileReferenceMediaResource {
-                        let thumbnailData = justThumbail ? try? Data(contentsOf: URL(fileURLWithPath: fullSizeResource.localFilePath)) : nil
-                        let fulleSizeData = try? Data(contentsOf: URL(fileURLWithPath: fullSizeResource.localFilePath))
-                        subscriber.putNext(ImageRenderData(thumbnailData, fulleSizeData, true))
+                        let data = localFilePhotoData(path: fullSizeResource.localFilePath, justThumbail: justThumbail)
+                        subscriber.putNext(ImageRenderData(data.thumbnail, data.fullSize, true))
                     }
                     subscriber.putCompletion()
                     return EmptyDisposable
@@ -505,6 +500,21 @@ private func chatMessageFileDatas(account: Account, fileReference: FileMediaRefe
     }
 }
 
+
+private func galleryViewerImage(_ data: Data, maxPixelSize: CGFloat, client: ImageDecodeClient = .shared) -> (image: CGImage, opaque: Bool)? {
+    guard let options = ImageDecodeOptions(displayThumbnail: maxPixelSize, colorSpace: currentDisplayColorSpace(.viewer) ?? deviceColorSpace) else {
+        return nil
+    }
+    guard let image = client.decodeSynchronously(data, options: options)?.image else {
+        return nil
+    }
+    switch image.alphaInfo {
+    case .none, .noneSkipFirst, .noneSkipLast:
+        return (image, true)
+    default:
+        return (image, false)
+    }
+}
 
 public func chatGalleryPhoto(account: Account, imageReference: ImageMediaReference, toRepresentationSize:NSSize = NSMakeSize(1280, 1280), peer: Peer? = nil, scale:CGFloat, secureIdAccessContext: SecureIdAccessContext? = nil, synchronousLoad: Bool = false, drawChessboard: Bool = true) -> Signal<(TransformImageArguments) -> CGImage?, NoError> {
     let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize:toRepresentationSize, synchronousLoad: synchronousLoad, secureIdAccessContext: secureIdAccessContext, peer: peer)
@@ -529,7 +539,11 @@ public func chatGalleryPhoto(account: Account, imageReference: ImageMediaReferen
             
             if let fullSizeData = fullSizeData {
                 if data.fullSizeData != nil {
-                    if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, options), let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
+                    let decoded = galleryViewerImage(fullSizeData, maxPixelSize: max(fittedSize.width * scale, fittedSize.height * scale))
+                    if let decoded, decoded.opaque {
+                        return decoded.image
+                    }
+                    if let image = decoded?.image ?? remoteImageSourceCreateWithData(fullSizeData as CFData, options).flatMap({ remoteImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary) }) {
                         return generateDisplayImage(image.size, contextGenerator: { (size, ctx) in
                             ctx.clear(size.bounds)
                             if drawChessboard {
@@ -537,7 +551,7 @@ public func chatGalleryPhoto(account: Account, imageReference: ImageMediaReferen
                                 ctx.fill(NSMakeRect(0, 0, size.width, size.height))
                             }
                             ctx.draw(image, in: NSMakeRect(0, 0, size.width, size.height))
-                        }, scale: 1.0)
+                        }, scale: 1.0, target: .viewer)
                         
                     }
                     
@@ -547,7 +561,7 @@ public func chatGalleryPhoto(account: Account, imageReference: ImageMediaReferen
             options.setValue(150 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
 
             var thumbnailImage: CGImage?
-            if let thumbnailData = thumbnailData, let imageSource = CGImageSourceCreateWithData(thumbnailData as CFData, options), let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
+            if let thumbnailData = thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
                 thumbnailImage = image
             }
             
@@ -563,23 +577,44 @@ public func chatGalleryPhoto(account: Account, imageReference: ImageMediaReferen
                 
                 return generateDisplayImage(fittedSize, contextGenerator: { size, ctx in
                     ctx.draw(thumbnailContext.generateImage()!, in: NSMakeRect(0, 0, size.width, size.height))
-                }, scale: 1.0)
+                }, scale: 1.0, target: .viewer)
                 
             }
             return generateDisplayImage(fittedSize, contextGenerator: { (size, ctx) in
                 ctx.setFillColor(theme.colors.transparentBackground.cgColor)
                 ctx.fill(NSMakeRect(0, 0, size.width, size.height))
-            }, scale: 1.0)
+            }, scale: 1.0, target: .viewer)
             
         }
     }
+}
+
+private func prefetchMediaImages(_ data: ImageRenderData, fittedSize: CGSize, scale: CGFloat, transform: Bool = false, includeThumbnail: Bool = true, client: ImageDecodeClient = .shared, completion: @escaping () -> Void) {
+    var requests: [(Data, ImageDecodeOptions)] = []
+    let maximum = max(fittedSize.width * scale, fittedSize.height * scale)
+    if let fullSizeData = data.fullSizeData, maximum.isFinite, maximum >= 1, maximum <= CGFloat(ImageDecodeLimits.maximumSide) {
+        requests.append((fullSizeData, ImageDecodeOptions(maxPixelSize: Int(maximum), transform: transform && data.fullSizeComplete, incremental: !data.fullSizeComplete)))
+    }
+    if includeThumbnail, let thumbnailData = data.thumbnailData {
+        requests.append((thumbnailData, ImageDecodeOptions(maxPixelSize: 150, transform: false)))
+    }
+    client.prefetchBatch(requests, completion: completion)
 }
 
 public func chatMessagePhoto(account: Account, imageReference: ImageMediaReference, toRepresentationSize:NSSize = NSMakeSize(1280, 1280), peer: Peer? = nil, scale:CGFloat, synchronousLoad: Bool = false, autoFetchFullSize: Bool = false) -> Signal<ImageDataTransformation, NoError> {
     let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: toRepresentationSize, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad, peer: peer)
     
     return signal |> map { data in
-        return ImageDataTransformation(data: data, execute: { arguments, data in
+        return ImageDataTransformation(data: data, reloadable: true, prepare: { arguments, data, completion in
+            var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
+            switch arguments.resizeMode {
+            case .none:
+                break
+            default:
+                fittedSize = fittedSize.fitted(arguments.imageSize)
+            }
+            prefetchMediaImages(data, fittedSize: fittedSize, scale: scale, completion: completion)
+        }, execute: { arguments, data in
             let context = DrawingContext(size: arguments.drawingSize, scale:scale, clear: true)
             
             let fullSizeData = data.fullSizeData
@@ -602,28 +637,30 @@ public func chatMessagePhoto(account: Account, imageReference: ImageMediaReferen
                     options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
                     options.setValue(false as NSNumber, forKey: kCGImageSourceShouldCache as String)
 
-                       options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-                    if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, nil), let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
+                    options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
+                    if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, nil), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
                         fullSizeImage = image
                     }
                     
                 } else {
-                    let imageSource = CGImageSourceCreateIncremental(nil)
-                    CGImageSourceUpdateData(imageSource, fullSizeData as CFData, data.fullSizeComplete)
+                    let imageSource = remoteImageSourceCreateIncremental(nil)
+                    remoteImageSourceUpdateData(imageSource, fullSizeData as CFData, data.fullSizeComplete)
                     
                     let options = NSMutableDictionary()
+                    options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
                     options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-                    if let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
+                    if let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
                         fullSizeImage = image
                     }
                 }
             }
             
             let options = NSMutableDictionary()
+            options.setValue(150 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
             options[kCGImageSourceShouldCache as NSString] = false as NSNumber
             options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
             var thumbnailImage: CGImage?
-            if let thumbnailData = thumbnailData, let imageSource = CGImageSourceCreateWithData(thumbnailData as CFData, options), let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
+            if let thumbnailData = thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
                 thumbnailImage = image
             }
             
@@ -735,8 +772,6 @@ public func chatMessagePhoto(account: Account, imageReference: ImageMediaReferen
                     // `kCGImageSourceThumbnailMaxPixelSize` when the decode
                     // was complete, so the draw is ~1:1 — `.low` saves real
                     // time vs `.medium` with no perceptible quality loss.
-                    // For an incremental (non-thumbnailed) decode the source
-                    // is full-size and we keep `.medium` for the downscale.
                     c.interpolationQuality = data.fullSizeComplete ? .low : .medium
                     c.draw(fullSizeImage, in: fittedRect)
                 }
@@ -755,7 +790,19 @@ public func chatMessageWebFilePhoto(account: Account, photo: TelegramMediaWebFil
     let signal = chatMessageWebFilePhotoDatas(account: account, photo: photo, synchronousLoad: synchronousLoad)
     
     return signal |> map { data in
-        return ImageDataTransformation(data: data, execute: { arguments, data in
+        return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
+            let fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
+            if useActualDimensions, data.fullSizeComplete, let fullSizeData = data.fullSizeData {
+                let options = ImageDecodeOptions(thumbnail: false, transform: false, probeOnly: true)
+                ImageDecodeClient.shared.decodeBatch([(fullSizeData, options)]) { results in
+                    let size = results.first.flatMap { $0 }?.originalSize
+                    let preparedSize = size.map { $0.aspectFilled(arguments.boundingSize) } ?? fittedSize
+                    prefetchMediaImages(data, fittedSize: preparedSize, scale: scale, includeThumbnail: false, completion: completion)
+                }
+            } else {
+                prefetchMediaImages(data, fittedSize: fittedSize, scale: scale, includeThumbnail: false, completion: completion)
+            }
+        }, execute: { arguments, data in
             let context = DrawingContext(size: arguments.drawingSize, scale:scale, clear: true)
             
             let drawingRect = arguments.drawingRect
@@ -767,9 +814,9 @@ public func chatMessageWebFilePhoto(account: Account, photo: TelegramMediaWebFil
                     let options = NSMutableDictionary()
                     options[kCGImageSourceShouldCache as NSString] = false as NSNumber
                     
-                    if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, options) {
+                    if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options) {
                         if useActualDimensions,
-                           let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any],
+                           let properties = remoteImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any],
                            let pixelWidth = properties[kCGImagePropertyPixelWidth] as? NSNumber,
                            let pixelHeight = properties[kCGImagePropertyPixelHeight] as? NSNumber,
                            pixelWidth.doubleValue > 0,
@@ -778,16 +825,17 @@ public func chatMessageWebFilePhoto(account: Account, photo: TelegramMediaWebFil
                         }
                         options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
                         options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-                        fullSizeImage = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary)
+                        fullSizeImage = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary)
                     }
                     
                 } else {
-                    let imageSource = CGImageSourceCreateIncremental(nil)
-                    CGImageSourceUpdateData(imageSource, fullSizeData as CFData, data.fullSizeComplete)
+                    let imageSource = remoteImageSourceCreateIncremental(nil)
+                    remoteImageSourceUpdateData(imageSource, fullSizeData as CFData, data.fullSizeComplete)
                     
                     let options = NSMutableDictionary()
+                    options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
                     options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-                    if let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
+                    if let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
                         fullSizeImage = image
                     }
                 }
@@ -833,7 +881,7 @@ public func chatMessageSlotSticker(postbox: Postbox, value: SlotMachineValue, sc
     
     let signal: Signal<ImageRenderData, NoError> = postbox.mediaBox.cachedResourceRepresentation(LocalFileReferenceMediaResource(localFilePath: "", randomId: 0), representation: CachedSlotMachineRepresentation(value: value, size: size), complete: true, fetch: true, attemptSynchronously: synchronousLoad) |> map { data in
         if data.complete {
-            return ImageRenderData(nil, try? Data(contentsOf: URL(fileURLWithPath: data.path)), true)
+            return ImageRenderData(nil, data.read(), true)
         } else {
             return ImageRenderData(nil, nil, false)
         }
@@ -850,14 +898,14 @@ public func chatMessageSlotSticker(postbox: Postbox, value: SlotMachineValue, sc
             
             var fullSizeImage: CGImage?
             if let fullSizeData = data.fullSizeData, data.fullSizeComplete {
-                if let image = NSImage(data: fullSizeData)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                if let image = NSImage(isolatedData: fullSizeData)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                     fullSizeImage = image
                 }
             }
             
             var thumbnailImage: CGImage?
             if fullSizeImage == nil, let thumbnailData = data.thumbnailData {
-                if let image = NSImage(data: thumbnailData)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                if let image = NSImage(isolatedData: thumbnailData)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                     thumbnailImage = image
                 }
             }
@@ -922,7 +970,7 @@ public func chatMessageDiceSticker(postbox: Postbox, file: TelegramMediaFile, em
     
     let signal: Signal<ImageRenderData, NoError> = postbox.mediaBox.cachedResourceRepresentation(file.resource, representation: CachedDiceRepresentation(emoji: emoji, value: value, size: size), complete: true, fetch: true, attemptSynchronously: synchronousLoad) |> map { data in
         if data.complete {
-            return ImageRenderData(nil, try? Data(contentsOf: URL(fileURLWithPath: data.path)), true)
+            return ImageRenderData(nil, data.read(), true)
         } else {
             return ImageRenderData(nil, nil, false)
         }
@@ -939,14 +987,14 @@ public func chatMessageDiceSticker(postbox: Postbox, file: TelegramMediaFile, em
             
             var fullSizeImage: CGImage?
             if let fullSizeData = data.fullSizeData, data.fullSizeComplete {
-                if let image = NSImage(data: fullSizeData)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                if let image = NSImage(isolatedData: fullSizeData)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                     fullSizeImage = image
                 }
             }
             
             var thumbnailImage: CGImage?
             if fullSizeImage == nil, let thumbnailData = data.thumbnailData {
-                if let image = NSImage(data: thumbnailData)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                if let image = NSImage(isolatedData: thumbnailData)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                     thumbnailImage = image
                 }
             }
@@ -1016,12 +1064,12 @@ private func chatMessageStickerPackThumbnailData(postbox: Postbox, representatio
         |> take(1)
         |> mapToSignal { maybeData in
             if maybeData.complete {
-                let loadedData: Data? = try? Data(contentsOf: URL(fileURLWithPath: maybeData.path), options: [])
+                let loadedData: Data? = maybeData.read()
                 return .single(loadedData)
             } else {
                 let fullSizeData = postbox.mediaBox.cachedResourceRepresentation(resource, representation: CachedStickerAJpegRepresentation(size: CGSize(width: 120.0, height: 120.0)), complete: false)
                     |> map { next in
-                        return (!next.complete ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: .mappedIfSafe), next.complete)
+                        return (!next.complete ? nil : next.read(), next.complete)
                 }
                 
                 return Signal { subscriber in
@@ -1058,7 +1106,7 @@ public func chatMessageStickerPackThumbnail(postbox: Postbox, representation: Te
                 
                 var fullSizeImage: CGImage?
                 if let fullSizeData = fullSizeData {
-                    if let image = NSImage(data: fullSizeData)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                    if let image = NSImage(isolatedData: fullSizeData)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                         fullSizeImage = image
                     }
                 }
@@ -1095,7 +1143,7 @@ public func chatMessageStickerPackThumbnail(postbox: Postbox, representation: Te
 public func chatWebpageSnippetPhotoData(account: Account, imageRefence: ImageMediaReference, small:Bool) -> Signal<Data?, NoError> {
     if let closestRepresentation = (small ? imageRefence.media.representationForDisplayAtSize(PixelDimensions(120, 120)) : largestImageRepresentation(imageRefence.media.representations)) {
         let resourceData = account.postbox.mediaBox.resourceData(closestRepresentation.resource) |> map { next in
-            return !next.complete ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: .mappedIfSafe)
+            return !next.complete ? nil : next.read()
         }
         
         return Signal { subscriber in
@@ -1119,7 +1167,16 @@ public func chatWebpageSnippetPhotoData(account: Account, imageRefence: ImageMed
 public func chatWebpageSnippetPhoto(account: Account, imageReference: ImageMediaReference, scale:CGFloat, small:Bool, synchronousLoad: Bool = false, secureIdAccessContext: SecureIdAccessContext? = nil, autoFetchFullSize: Bool = true, applyOrientation: Bool = false) -> Signal<ImageDataTransformation, NoError> {
     let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad, secureIdAccessContext: secureIdAccessContext)
     return signal |> map { data in
-        return ImageDataTransformation(data: data, execute: { arguments, data in
+        return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
+            var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
+            switch arguments.resizeMode {
+            case .none:
+                break
+            default:
+                fittedSize = fittedSize.fitted(arguments.imageSize)
+            }
+            prefetchMediaImages(data, fittedSize: fittedSize, scale: scale, transform: applyOrientation, completion: completion)
+        }, execute: { arguments, data in
             let context = DrawingContext(size: arguments.drawingSize, scale:scale, clear: true)
             
             let fullSizeData = data.fullSizeData
@@ -1143,13 +1200,13 @@ public func chatWebpageSnippetPhoto(account: Account, imageReference: ImageMedia
             if let fullSizeData = fullSizeData {
                 if data.fullSizeComplete {
                     let options = NSMutableDictionary()
-                    //   options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
+                    options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
                     options[kCGImageSourceShouldCache as NSString] = false as NSNumber
                     options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
                     if applyOrientation {
                         options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
                     }
-                    if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, options), let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
+                    if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
                         fullSizeImage = image
                         switch arguments.resizeMode {
                         case .none:
@@ -1160,12 +1217,13 @@ public func chatWebpageSnippetPhoto(account: Account, imageReference: ImageMedia
                         }
                     }
                 } else {
-                    let imageSource = CGImageSourceCreateIncremental(nil)
-                    CGImageSourceUpdateData(imageSource, fullSizeData as CFData, data.fullSizeComplete)
+                    let imageSource = remoteImageSourceCreateIncremental(nil)
+                    remoteImageSourceUpdateData(imageSource, fullSizeData as CFData, data.fullSizeComplete)
                     
                     let options = NSMutableDictionary()
+                    options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
                     options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-                    if let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
+                    if let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
                         fullSizeImage = image
                         switch arguments.resizeMode {
                         case .none:
@@ -1178,11 +1236,12 @@ public func chatWebpageSnippetPhoto(account: Account, imageReference: ImageMedia
                 }
             }
             let options = NSMutableDictionary()
+            options.setValue(150 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
             options[kCGImageSourceShouldCache as NSString] = false as NSNumber
 
             
             var thumbnailImage: CGImage?
-            if let thumbnailData = thumbnailData, let imageSource = CGImageSourceCreateWithData(thumbnailData as CFData, options), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options) {
+            if let thumbnailData = thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
                 thumbnailImage = image
             }
             
@@ -1332,7 +1391,7 @@ private func chatMessageVideoDatas(postbox: Postbox, fileReference: FileMediaRef
         |> mapToSignal { maybeData -> Signal<ImageRenderData, NoError> in
             if maybeData.complete {
                 let loadedData: Data?
-                loadedData = try? Data(contentsOf: URL(fileURLWithPath: maybeData.path), options: [])
+                loadedData = maybeData.read()
                 return .single(ImageRenderData(nil, loadedData, true))
             } else {
                 let decodedThumbnailData = fileReference.media.immediateThumbnailData.flatMap(decodeTinyThumbnail)
@@ -1352,7 +1411,7 @@ private func chatMessageVideoDatas(postbox: Postbox, fileReference: FileMediaRef
                     var thumbnailDisposable: Disposable? = nil
                     if let smallestRepresentation = firstImageRepresentation(fileReference.media.previewRepresentations) {
                         thumbnailDisposable = postbox.mediaBox.resourceData(smallestRepresentation.resource, attemptSynchronously: synchronousLoad).start(next: { next in
-                            subscriber.putNext(ImageRenderData(!next.complete ? decodedThumbnailData : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []), nil, !next.complete))
+                            subscriber.putNext(ImageRenderData(!next.complete ? decodedThumbnailData : next.read(), nil, !next.complete))
                         }, error: subscriber.putError, completed: subscriber.putCompletion)
                     } else if decodedThumbnailData == nil {
                         subscriber.putNext(ImageRenderData(nil, nil, true))
@@ -1371,7 +1430,7 @@ private func chatMessageVideoDatas(postbox: Postbox, fileReference: FileMediaRef
                 
                 fullSizeData = fetchedFullSize
                     |> map { next -> ImageRenderData in
-                        return ImageRenderData(nil, next.size == 0 ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []), next.complete)
+                        return ImageRenderData(nil, next.size == 0 ? nil : next.read(), next.complete)
                 }
                 
                 return thumbnail
@@ -1409,7 +1468,7 @@ private func chatSecretMessageVideoData(account: Account, fileReference: FileMed
         let thumbnail = Signal<ImageRenderData, NoError> { subscriber in
             let fetchedDisposable = fetchedThumbnail.start()
             let thumbnailDisposable = account.postbox.mediaBox.resourceData(thumbnailResource, attemptSynchronously: synchronousLoad).start(next: { next in
-                subscriber.putNext(ImageRenderData(next.size == 0 ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path)), nil, true))
+                subscriber.putNext(ImageRenderData(next.size == 0 ? nil : next.read(), nil, true))
             }, error: subscriber.putError, completed: subscriber.putCompletion)
             
             return ActionDisposable {
@@ -1445,7 +1504,7 @@ public func chatSecretMessageVideo(account: Account, fileReference: FileMediaRef
                 let options = NSMutableDictionary()
                 options[kCGImageSourceShouldCache as NSString] = false as NSNumber
 
-                if let thumbnailData = thumbnailData, let imageSource = CGImageSourceCreateWithData(thumbnailData as CFData, options), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options) {
+                if let thumbnailData = thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options), let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options) {
                     let thumbnailSize = CGSize(width: image.width, height: image.height)
                     let thumbnailContextSize = thumbnailSize.aspectFilled(CGSize(width: 20.0, height: 20.0))
                     let thumbnailContext = DrawingContext(size: thumbnailContextSize, scale: 1.0)
@@ -1505,7 +1564,10 @@ public func mediaGridMessagePhoto(account: Account, imageReference: ImageMediaRe
     let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: CGSize(width: 240, height: 240), autoFetchFullSize: autoFetchFullSize)
     
     return signal |> map { data in
-        return ImageDataTransformation(data: data, execute: { arguments, data in
+        return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
+            let fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
+            prefetchMediaImages(data, fittedSize: fittedSize, scale: scale, completion: completion)
+        }, execute: { arguments, data in
             assertNotOnMainThread()
             let context = DrawingContext(size: arguments.drawingSize, scale:scale, clear: true)
             
@@ -1525,25 +1587,27 @@ public func mediaGridMessagePhoto(account: Account, imageReference: ImageMediaRe
                     options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
                     options[kCGImageSourceShouldCache as NSString] = false as NSNumber
 
-                    if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, options), let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
+                    if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
                         fullSizeImage = image
                     }
                 } else {
-                    let imageSource = CGImageSourceCreateIncremental(nil)
-                    CGImageSourceUpdateData(imageSource, fullSizeData as CFData, fullSizeComplete)
+                    let imageSource = remoteImageSourceCreateIncremental(nil)
+                    remoteImageSourceUpdateData(imageSource, fullSizeData as CFData, fullSizeComplete)
                     
                     let options = NSMutableDictionary()
+                    options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
                     options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-                    if let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
+                    if let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
                         fullSizeImage = image
                     }
                 }
             }
             let options = NSMutableDictionary()
+            options.setValue(150 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
             options[kCGImageSourceShouldCache as NSString] = false as NSNumber
 
             var thumbnailImage: CGImage?
-            if let thumbnailData = thumbnailData, let imageSource = CGImageSourceCreateWithData(thumbnailData as CFData, options), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options) {
+            if let thumbnailData = thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
                 thumbnailImage = image
             }
             
@@ -1599,7 +1663,16 @@ public func chatMessageVideoThumbnail(account: Account, fileReference: FileMedia
     let signal = chatMessageVideoDatas(postbox: account.postbox, fileReference: fileReference, thumbnailSize: true, synchronousLoad: synchronousLoad)
     
     return signal |> map { data in
-        return ImageDataTransformation(data: data, execute: { arguments, data in
+        return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
+            var fittedSize = arguments.imageSize
+            if abs(fittedSize.width - arguments.boundingSize.width).isLessThanOrEqualTo(CGFloat(1.0)) {
+                fittedSize.width = arguments.boundingSize.width
+            }
+            if abs(fittedSize.height - arguments.boundingSize.height).isLessThanOrEqualTo(CGFloat(1.0)) {
+                fittedSize.height = arguments.boundingSize.height
+            }
+            prefetchMediaImages(data, fittedSize: fittedSize, scale: scale, completion: completion)
+        }, execute: { arguments, data in
             let context = DrawingContext(size: arguments.drawingSize, scale: scale, clear: true)
             
             let thumbnailData = data.thumbnailData
@@ -1622,26 +1695,29 @@ public func chatMessageVideoThumbnail(account: Account, fileReference: FileMedia
             if let fullSizeData = fullSizeData {
                 if fullSizeComplete {
                     let options = NSMutableDictionary()
+                    options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
                     options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-                    if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, options), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
+                    if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
                         fullSizeImage = image
                     }
                 } else {
-                    let imageSource = CGImageSourceCreateIncremental(nil)
-                    CGImageSourceUpdateData(imageSource, fullSizeData as CFData, fullSizeComplete)
+                    let imageSource = remoteImageSourceCreateIncremental(nil)
+                    remoteImageSourceUpdateData(imageSource, fullSizeData as CFData, fullSizeComplete)
                     
                     let options = NSMutableDictionary()
+                    options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
                     options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-                    if let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
+                    if let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
                         fullSizeImage = image
                     }
                 }
             }
             let options = NSMutableDictionary()
+            options.setValue(150 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
             options[kCGImageSourceShouldCache as NSString] = false as NSNumber
 
             var thumbnailImage: CGImage?
-            if let thumbnailData = thumbnailData, let imageSource = CGImageSourceCreateWithData(thumbnailData as CFData, options), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options) {
+            if let thumbnailData = thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
                 thumbnailImage = image
             }
             
@@ -1705,7 +1781,17 @@ public func mediaGridMessageVideo(account: Account, fileReference: FileMediaRefe
     let signal = chatMessageVideoDatas(postbox: account.postbox, fileReference: fileReference, thumbnailSize: true, synchronousLoad: synchronousLoad)
     
     return signal |> map { data in
-        return ImageDataTransformation(data: data, execute: { arguments, data in
+        return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
+            let drawingRect = arguments.drawingRect
+            var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
+            if fittedSize.width < drawingRect.size.width && fittedSize.width >= drawingRect.size.width - 2.0 {
+                fittedSize.width = drawingRect.size.width
+            }
+            if fittedSize.height < drawingRect.size.height && fittedSize.height >= drawingRect.size.height - 2.0 {
+                fittedSize.height = drawingRect.size.height
+            }
+            prefetchMediaImages(data, fittedSize: fittedSize, scale: scale, completion: completion)
+        }, execute: { arguments, data in
             let context = DrawingContext(size: arguments.drawingSize, scale: scale, clear: true)
             
             let thumbnailData = data.thumbnailData
@@ -1726,26 +1812,29 @@ public func mediaGridMessageVideo(account: Account, fileReference: FileMediaRefe
             if let fullSizeData = fullSizeData {
                 if fullSizeComplete {
                     let options = NSMutableDictionary()
+                    options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
                     options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-                    if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, options), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
+                    if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
                         fullSizeImage = image
                     }
                 } else {
-                    let imageSource = CGImageSourceCreateIncremental(nil)
-                    CGImageSourceUpdateData(imageSource, fullSizeData as CFData, fullSizeComplete)
+                    let imageSource = remoteImageSourceCreateIncremental(nil)
+                    remoteImageSourceUpdateData(imageSource, fullSizeData as CFData, fullSizeComplete)
                     
                     let options = NSMutableDictionary()
+                    options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
                     options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-                    if let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
+                    if let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
                         fullSizeImage = image
                     }
                 }
             }
             let options = NSMutableDictionary()
+            options.setValue(150 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
             options[kCGImageSourceShouldCache as NSString] = false as NSNumber
 
             var thumbnailImage: CGImage?
-            if fullSizeImage == nil, let thumbnailData = thumbnailData, let imageSource = CGImageSourceCreateWithData(thumbnailData as CFData, options), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options) {
+            if fullSizeImage == nil, let thumbnailData = thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
                 thumbnailImage = image
             }
             
@@ -1847,7 +1936,7 @@ public func mediaGridMessageVideo(account: Account, fileReference: FileMediaRefe
 
 
 
-public func putToTemp(image:NSImage, compress: Bool = true) -> Signal<String, NoError> {
+public func putToTemp(image:NSImage, compress: Bool = true, typeIdentifier: String? = nil) -> Signal<String, NoError> {
     return Signal { (subscriber) in
 
         
@@ -1859,7 +1948,10 @@ public func putToTemp(image:NSImage, compress: Bool = true) -> Signal<String, No
             }
         } else {
             
-            let utType = image._cgImage?.utType ?? kUTTypeJPEG
+            var utType = typeIdentifier.map { $0 as CFString } ?? image._cgImage?.utType ?? kUTTypeJPEG
+            if typeIdentifier != nil, image._cgImage?.bitmapInfo.contains(.floatComponents) == true {
+                utType = kUTTypeTIFF
+            }
                         
             //let ext = UTType(utType as String)?.preferredFilenameExtension ?? (utType as String).nsstring.pathExtension
             
@@ -1916,7 +2008,7 @@ public func chatSecretPhoto(account: Account, imageReference: ImageMediaReferenc
                 if fullSizeComplete {
                     let options = NSMutableDictionary()
                     options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-                    if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, options), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
+                    if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options), let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
                         let thumbnailSize = CGSize(width: image.width, height: image.height)
                         let thumbnailContextSize = thumbnailSize.aspectFilled(CGSize(width: 20.0, height: 20.0))
                         let thumbnailContext = DrawingContext(size: thumbnailContextSize, scale: 1.0)
@@ -1939,12 +2031,12 @@ public func chatSecretPhoto(account: Account, imageReference: ImageMediaReferenc
                         blurredImage = thumbnailContext2.generateImage()
                     }
                 }/* else {
-                 let imageSource = CGImageSourceCreateIncremental(nil)
-                 CGImageSourceUpdateData(imageSource, fullSizeData as CFData, fullSizeComplete)
+                 let imageSource = remoteImageSourceCreateIncremental(nil)
+                 remoteImageSourceUpdateData(imageSource, fullSizeData as CFData, fullSizeComplete)
                  
                  let options = NSMutableDictionary()
                  options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-                 if let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
+                 if let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
                  fullSizeImage = image
                  }
                  }*/
@@ -1954,7 +2046,7 @@ public func chatSecretPhoto(account: Account, imageReference: ImageMediaReferenc
                 let options = NSMutableDictionary()
                 options[kCGImageSourceShouldCache as NSString] = false as NSNumber
 
-                if let thumbnailData = thumbnailData, let imageSource = CGImageSourceCreateWithData(thumbnailData as CFData, options), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options) {
+                if let thumbnailData = thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options), let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options) {
                     let thumbnailSize = CGSize(width: image.width, height: image.height)
                     let thumbnailContextSize = thumbnailSize.aspectFilled(CGSize(width: 20.0, height: 20.0))
                     let thumbnailContext = DrawingContext(size: thumbnailContextSize, scale: 1.0)
@@ -2030,10 +2122,10 @@ public func chatMessageImageFile(account: Account, fileReference: FileMediaRefer
                 options.setValue(false as NSNumber, forKey: kCGImageSourceShouldCacheImmediately as String)
               //  options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
 
-                if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, options) {
-                    if let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
+                if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options) {
+                    if let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
                         fullSizeImage = image
-                    } else if let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options) {
+                    } else if let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options) {
                         fullSizeImage = image
                     }
                 }
@@ -2048,7 +2140,7 @@ public func chatMessageImageFile(account: Account, fileReference: FileMediaRefer
 
             
             var thumbnailImage: CGImage?
-            if let thumbnailData = data.thumbnailData, let imageSource = CGImageSourceCreateWithData(thumbnailData as CFData, options), let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
+            if let thumbnailData = data.thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
                 thumbnailImage = image
             }
             
@@ -2119,7 +2211,7 @@ private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: Im
                     let loadedData: Data? = decryptedResourceData(data: maybeData, resource: largestRepresentation.resource, params: secureIdAccessContext)
                     return .single(ImageRenderData(nil, loadedData, true))
                 } else {
-                    let loadedData: Data? = try? Data(contentsOf: URL(fileURLWithPath: maybeData.path), options: [])
+                    let loadedData: Data? = maybeData.read()
                     return .single(ImageRenderData(nil, loadedData, true))
                 }
                 
@@ -2130,7 +2222,7 @@ private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: Im
                 let thumbnail = Signal<Data?, NoError> { subscriber in
                     let fetchedDisposable = fetchedThumbnail.start()
                     let thumbnailDisposable = account.postbox.mediaBox.resourceData(smallestRepresentation.resource, attemptSynchronously: synchronousLoad).start(next: { next in
-                        subscriber.putNext(!next.complete ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []))
+                        subscriber.putNext(!next.complete ? nil : next.read())
                     }, error: subscriber.putError, completed: subscriber.putCompletion)
                     
                     return ActionDisposable {
@@ -2149,7 +2241,7 @@ private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: Im
                 
                 let fullSizeData: Signal<ImageRenderData, NoError> = maybeFullData
                     |> map { next -> ImageRenderData in
-                        return ImageRenderData(nil, !next.complete ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []), next.complete)
+                        return ImageRenderData(nil, !next.complete ? nil : next.read(), next.complete)
                 }
                 
                 return thumbnail |> mapToSignal { thumbnailData in
@@ -2193,14 +2285,14 @@ public func chatMessagePhotoThumbnail(account: Account,  imageReference: ImageMe
                 if fullSizeComplete {
                     /*let options = NSMutableDictionary()
                      options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-                     options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-                     if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, nil), let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
+                        options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
+                     if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, nil), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
                      fullSizeImage = image
                      }*/
                     let options = NSMutableDictionary()
                     options[kCGImageSourceShouldCache as NSString] = false as NSNumber
 
-                    if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, options), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
+                    if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options), let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
                         fullSizeImage = image
                     }
                 }
@@ -2210,7 +2302,7 @@ public func chatMessagePhotoThumbnail(account: Account,  imageReference: ImageMe
             let options = NSMutableDictionary()
             options[kCGImageSourceShouldCache as NSString] = false as NSNumber
 
-            if let thumbnailData = thumbnailData, let imageSource = CGImageSourceCreateWithData(thumbnailData as CFData, options), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options) {
+            if let thumbnailData = thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options), let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options) {
                 thumbnailImage = image
             }
             
@@ -2259,9 +2351,7 @@ public func chatMessagePhotoThumbnail(account: Account,  imageReference: ImageMe
 private func builtinWallpaperData() -> Signal<ImageRenderData, NoError> {
     return Signal { subscriber in
         if let filePath = Bundle.main.path(forResource: "builtin-wallpaper-svg", ofType: nil), let data = try? Data(contentsOf: URL(fileURLWithPath: filePath)) {
-            if let data = TGGUnzipData(data, 8 * 1024 * 1024) {
-                subscriber.putNext(ImageRenderData(nil, data, true))
-            }
+            subscriber.putNext(ImageRenderData(nil, data, true))
         }
         subscriber.putCompletion()
         
@@ -2275,7 +2365,7 @@ public func settingsBuiltinWallpaperImage(account: Account, scale: CGFloat = Sys
             let context = DrawingContext(size: arguments.drawingSize, scale: scale, clear: true)
             
             var fullSizeImage: CGImage?
-            if let data = data.fullSizeData, let image = drawSvgImageNano(data, arguments.drawingSize, nil) {
+            if let data = data.fullSizeData, let image = isolatedDrawSvgImageNano(data, arguments.drawingSize, nil) {
                 fullSizeImage = image._cgImage
             }
             if let fullSizeImage = fullSizeImage {
@@ -2324,7 +2414,7 @@ private func chatWallpaperDatas(account: Account, representations: [TelegramMedi
         
         let signal = maybeFullSize |> take(1) |> mapToSignal { maybeData -> Signal<ImageRenderData, NoError> in
             if maybeData.complete {
-                let loadedData: Data? = try? Data(contentsOf: URL(fileURLWithPath: maybeData.path), options: [])
+                let loadedData: Data? = maybeData.read()
                 return .single(ImageRenderData(nil, loadedData, true))
             } else {
                 let smallReference: MediaResourceReference
@@ -2343,7 +2433,7 @@ private func chatWallpaperDatas(account: Account, representations: [TelegramMedi
                 let thumbnail = Signal<Data?, NoError> { subscriber in
                     let fetchedDisposable = fetchedThumbnail.start()
                     let thumbnailDisposable = account.postbox.mediaBox.resourceData(smallestRepresentation.resource, attemptSynchronously: synchronousLoad).start(next: { next in
-                        subscriber.putNext(next.size == 0 ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []))
+                        subscriber.putNext(next.size == 0 ? nil : next.read())
                     }, error: subscriber.putError, completed: subscriber.putCompletion)
                     
                     return ActionDisposable {
@@ -2366,7 +2456,7 @@ private func chatWallpaperDatas(account: Account, representations: [TelegramMedi
                         }
                         
                         let fullSizeDisposable = fetchData.start(next: { next in
-                            subscriber.putNext(ImageRenderData(nil, next.size == 0 ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []), next.complete))
+                            subscriber.putNext(ImageRenderData(nil, next.size == 0 ? nil : next.read(), next.complete))
                         }, error: subscriber.putError, completed: subscriber.putCompletion)
                         
                         return ActionDisposable {
@@ -2377,7 +2467,7 @@ private func chatWallpaperDatas(account: Account, representations: [TelegramMedi
                 } else {
                     fullSizeData = account.postbox.mediaBox.resourceData(largestRepresentation.resource)
                         |> map { next -> ImageRenderData in
-                            return ImageRenderData(nil, next.size == 0 ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []), next.complete)
+                            return ImageRenderData(nil, next.size == 0 ? nil : next.read(), next.complete)
                     }
                 }
                 
@@ -2466,7 +2556,7 @@ private func patternWallpaperDatas(account: Account, representations: [ImageRepr
             |> take(1)
             |> mapToSignal { maybeData -> Signal<ImageRenderData, NoError> in
                 if maybeData.complete {
-                    let loadedData: Data? = try? Data(contentsOf: URL(fileURLWithPath: maybeData.path), options: [])
+                    let loadedData: Data? = maybeData.read()
                     return .single(ImageRenderData(nil, loadedData, true))
                 } else {
                     let fetchedThumbnail = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .other, userContentType: .other, reference: representations[smallestIndex].reference)
@@ -2475,7 +2565,7 @@ private func patternWallpaperDatas(account: Account, representations: [ImageRepr
                     let thumbnailData = Signal<Data?, NoError> { subscriber in
                         let fetchedDisposable = fetchedThumbnail.start()
                         let thumbnailDisposable = account.postbox.mediaBox.cachedResourceRepresentation(representations[smallestIndex].representation.resource, representation: CachedPatternWallpaperMaskRepresentation(size: size), complete: false, fetch: true).start(next: { next in
-                            subscriber.putNext(next.size == 0 ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []))
+                            subscriber.putNext(next.size == 0 ? nil : next.read())
                         }, error: subscriber.putError, completed: subscriber.putCompletion)
                         
                         return ActionDisposable {
@@ -2487,7 +2577,7 @@ private func patternWallpaperDatas(account: Account, representations: [ImageRepr
                     let fullSizeData = Signal<(Data?, Bool), NoError> { subscriber in
                         let fetchedFullSizeDisposable = fetchedFullSize.start()
                         let fullSizeDisposable = account.postbox.mediaBox.cachedResourceRepresentation(representations[largestIndex].representation.resource, representation: CachedPatternWallpaperMaskRepresentation(size: size), complete: false, fetch: true).start(next: { next in
-                            subscriber.putNext((next.size == 0 ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []), next.complete))
+                            subscriber.putNext((next.size == 0 ? nil : next.read(), next.complete))
                         }, error: subscriber.putError, completed: subscriber.putCompletion)
                         
                         return ActionDisposable {
@@ -2513,31 +2603,118 @@ private func patternWallpaperDatas(account: Account, representations: [ImageRepr
 
 
 
-private func chatWallpaperInternal(_ signal: Signal<ImageRenderData, NoError>, prominent: Bool, scale: CGFloat, drawPatternOnly: Bool, palette: ColorPalette) -> Signal<ImageDataTransformation, NoError> {
+private enum WallpaperPreparedImageState {
+    case active(fullSize: CGImage?, thumbnail: CGImage?)
+    case released
+    case obsolete
+}
 
-    return signal |> map { data in
-        
-        var fullSizeImage: CGImage? = nil
-        if let fullSizeData = data.fullSizeData, data.fullSizeComplete {
-            
-            if prominent {
-                let options = NSMutableDictionary()
-                options.setValue(960 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-                options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-                if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, nil), let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
-                    fullSizeImage = image
+private typealias WallpaperPreparedImages = Atomic<WallpaperPreparedImageState>
+
+private func wallpaperTransformations(_ signal: Signal<ImageRenderData, NoError>, transform: @escaping (ImageRenderData, WallpaperPreparedImages) -> ImageDataTransformation) -> Signal<ImageDataTransformation, NoError> {
+    return Signal { subscriber in
+        let latest = Atomic<(completed: Bool, setImages: ((WallpaperPreparedImageState) -> Void)?)?>(value: (false, nil))
+        let disposable = signal.start(next: { data in
+            let images = WallpaperPreparedImages(value: .active(fullSize: nil, thumbnail: nil))
+            _ = latest.modify { state in
+                guard let state = state else {
+                    _ = images.swap(.obsolete)
+                    return nil
                 }
-            } else {
-                let options = NSMutableDictionary()
-                options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-                if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, nil), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
-                    fullSizeImage = image
-                }
+                state.setImages?(.obsolete)
+                return (state.completed, { [weak images] state in
+                    _ = images?.swap(state)
+                })
+            }
+            subscriber.putNext(transform(data, images))
+        }, completed: {
+            _ = latest.modify { state in state.map { (true, $0.setImages) } }
+            subscriber.putCompletion()
+        })
+        return ActionDisposable {
+            disposable.dispose()
+            _ = latest.modify { state in
+                guard let state = state, !state.completed else { return state }
+                state.setImages?(.released)
+                return nil
             }
         }
+    }
+}
 
-        
-        return ImageDataTransformation(data: data, execute: { arguments, data in
+private func decodeWallpaperImages(_ requests: [(Data, ImageDecodeOptions)], completion: @escaping ([CGImage?]) -> Void) {
+    let cachedImages = ImageDecodeCacheLookup.perform {
+        requests.map { ImageDecodeClient.shared.decodeSynchronously($0.0, options: $0.1)?.image }
+    }.value
+    if cachedImages.allSatisfy({ $0 != nil }) {
+        completion(cachedImages)
+    } else {
+        ImageDecodeClient.shared.decodeBatch(requests) { results in
+            completion(results.map { $0?.image })
+        }
+    }
+}
+
+func chatWallpaperInternal(_ signal: Signal<ImageRenderData, NoError>, prominent: Bool, scale: CGFloat, drawPatternOnly: Bool, palette: ColorPalette, decodeImages: @escaping ([(Data, ImageDecodeOptions)], @escaping ([CGImage?]) -> Void) -> Void = decodeWallpaperImages) -> Signal<ImageDataTransformation, NoError> {
+
+    return wallpaperTransformations(signal) { data, preparedImages in
+        return ImageDataTransformation(data: data, prepare: { _, data, completion in
+            guard case let .active(fullSize, thumbnail) = preparedImages.with({ $0 }) else {
+                completion()
+                return
+            }
+            var requests: [(Data, ImageDecodeOptions)] = []
+            var fullSizeIndex: Int?
+            var thumbnailIndex: Int?
+            if fullSize == nil, let fullSizeData = data.fullSizeData, data.fullSizeComplete {
+                fullSizeIndex = requests.count
+                requests.append((fullSizeData, ImageDecodeOptions(maxPixelSize: prominent ? 960 : 4096, thumbnail: prominent, transform: false)))
+            }
+            if thumbnail == nil, let thumbnailData = data.thumbnailData {
+                thumbnailIndex = requests.count
+                requests.append((thumbnailData, ImageDecodeOptions(thumbnail: false, transform: false)))
+            }
+            if requests.isEmpty {
+                completion()
+                return
+            }
+            let retainImages: ([CGImage?]) -> Void = { images in
+                _ = preparedImages.modify { previous in
+                    guard case let .active(fullSize, thumbnail) = previous else { return previous }
+                    return .active(fullSize: fullSizeIndex.flatMap { images[$0] } ?? fullSize, thumbnail: thumbnailIndex.flatMap { images[$0] } ?? thumbnail)
+                }
+                completion()
+            }
+            decodeImages(requests, retainImages)
+        }, execute: { arguments, data in
+            let images: (fullSize: CGImage?, thumbnail: CGImage?)
+            switch preparedImages.with({ $0 }) {
+            case let .active(fullSize, thumbnail):
+                images = (fullSize, thumbnail)
+            case .released:
+                images = (nil, nil)
+            case .obsolete:
+                return nil
+            }
+            var fullSizeImage = images.fullSize
+            if fullSizeImage == nil, let fullSizeData = data.fullSizeData, data.fullSizeComplete {
+
+                if prominent {
+                    let options = NSMutableDictionary()
+                    options.setValue(960 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
+                    options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
+                    if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, nil), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
+                        fullSizeImage = image
+                    }
+                } else {
+                    let options = NSMutableDictionary()
+                    options[kCGImageSourceShouldCache as NSString] = false as NSNumber
+                    if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, nil), let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
+                        fullSizeImage = image
+                    }
+                }
+            }
+
             let context = DrawingContext(size: arguments.drawingSize, scale: scale, clear: true)
             
             let thumbnailData = data.thumbnailData
@@ -2554,11 +2731,11 @@ private func chatWallpaperInternal(_ signal: Signal<ImageRenderData, NoError>, p
             let fittedRect = CGRect(origin: CGPoint(x: drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0), y: drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0)), size: fittedSize)
         
             
-            var thumbnailImage: CGImage?
+            var thumbnailImage = images.thumbnail
             let options = NSMutableDictionary()
             options[kCGImageSourceShouldCache as NSString] = false as NSNumber
             
-            if let thumbnailData = thumbnailData, let imageSource = CGImageSourceCreateWithData(thumbnailData as CFData, options), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options) {
+            if thumbnailImage == nil, let thumbnailData = thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options), let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options) {
                 thumbnailImage = image
             }
             
@@ -2744,7 +2921,7 @@ public func instantPageImageFile(account: Account, fileReference: FileMediaRefer
                     options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
                     options[kCGImageSourceShouldCache as NSString] = false as NSNumber
 
-                    if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, options), let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
+                    if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
                         imageOrientation = imageOrientationFromSource(imageSource)
                         fullSizeImage = image
                     }
@@ -2837,8 +3014,9 @@ public func drawImage(context: CGContext, image: CGImage, orientation: ImageOrie
 public func mapResourceToAvatarSizes(engine: TelegramEngine, resource: EngineMediaResource, representations: [TelegramMediaImageRepresentation]) -> Signal<[Int: Data], NoError> {
     return engine.account.postbox.mediaBox.resourceData(resource._asResource())
         |> take(1)
+        |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
         |> map { data -> [Int: Data] in
-            guard data.complete, let image = NSImage(contentsOfFile: data.path)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            guard data.complete, let image = data.read().flatMap { NSImage(isolatedData: $0) }?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
                 return [:]
             }
             
@@ -3005,7 +3183,7 @@ public func chatMapSnapshotData(account: Account, resource: MapSnapshotMediaReso
     return Signal<Data?, NoError> { subscriber in
         let dataDisposable = account.postbox.mediaBox.cachedResourceRepresentation(resource, representation: MapSnapshotMediaResourceRepresentation(), complete: true).start(next: { next in
             if next.size != 0 {
-                subscriber.putNext(next.size == 0 ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []))
+                subscriber.putNext(next.size == 0 ? nil : next.read())
             }
         }, error: subscriber.putError, completed: subscriber.putCompletion)
         
@@ -3030,7 +3208,7 @@ public func chatMapSnapshotImage(account: Account, resource: MapSnapshotMediaRes
             if let fullSizeData = fullSizeData {
                 let options = NSMutableDictionary()
                 options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-                if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, nil), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
+                if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, nil), let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
                     fullSizeImage = image
                 }
                 
@@ -3106,6 +3284,9 @@ public func generateEmoji(_ emoji: NSAttributedString) -> Signal<CGImage?, NoErr
             node.1.draw(size.bounds, in: ctx, backingScaleFactor: System.backingScale, backgroundColor: .clear)
             
         })
+        if let image {
+            cacheEmoji(image, emoji: emoji.string, scale: System.backingScale)
+        }
         
         subscriber.putNext(image)
         subscriber.putCompletion()
@@ -3132,9 +3313,13 @@ public func makeTopicIcon(_ title: String, bgColors: [NSColor], strokeColors: [N
     } |> runOn(.concurrentBackgroundQueue())
 }
 
+private let generalTopicIconLock = NSLock()
+
 public func makeGeneralTopicIcon(_ resource: LocalBundleResource, scale: CGFloat = System.backingScale) -> Signal<ImageDataTransformation, NoError> {
     return Signal { subscriber in
+        generalTopicIconLock.lock()
         let data = NSImage(named: resource.name)?.tiffRepresentation
+        generalTopicIconLock.unlock()
         if let data = data {
             let data: ImageRenderData = .init(nil, data, true)
             subscriber.putNext(ImageDataTransformation(data: data, execute: { arguments, data in
@@ -3151,7 +3336,7 @@ public func makeGeneralTopicIcon(_ resource: LocalBundleResource, scale: CGFloat
                     options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
                     options[kCGImageSourceShouldCache as NSString] = false as NSNumber
                     
-                    if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, options), let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
+                    if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
                         fullSizeImage = image
                     }
                 }

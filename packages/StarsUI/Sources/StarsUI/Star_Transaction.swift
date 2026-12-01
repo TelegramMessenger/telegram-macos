@@ -79,6 +79,7 @@ private final class HeaderItem : GeneralRowItem {
     fileprivate let purpose: Star_TransactionPurpose
     
     fileprivate var refund: TextViewLayout?
+    fileprivate let amountUnit: String?
     fileprivate let arguments: Arguments
     fileprivate let isGift: Bool
     fileprivate let uniqueGift: StarGift.UniqueGift?
@@ -205,7 +206,7 @@ private final class HeaderItem : GeneralRowItem {
             case .ads:
                 header = strings().starListTransactionAds
             case .unsupported:
-                header = strings().starListTransactionUnknown
+                header = transaction.outgoingTonTitle ?? strings().starListTransactionUnknown
             case .peer:
                 if let count = transaction.paidMessageCount {
                     header = strings().starTransactionMessageFeeOther(Int(count))
@@ -232,6 +233,7 @@ private final class HeaderItem : GeneralRowItem {
 
         
         let attr = NSMutableAttributedString()
+        var amountUnit: String?
         if let uniqueGift {
             attr.append(string: strings().starTransactionGiftCollectible("#\(uniqueGift.number)"), color: NSColor.white.withAlphaComponent(0.6), font: .normal(.text))
             
@@ -239,8 +241,10 @@ private final class HeaderItem : GeneralRowItem {
                 attr.append(string: "\n\n", color: NSColor.white.withAlphaComponent(0.6), font: .normal(.text))
                 attr.append(string: "\(incoming && !fromProfile ? "+" : "")\(amount) \(clown)", color: NSColor.white.withAlphaComponent(0.8), font: .medium(15))
                 if purpose == .tonGift || isTon {
+                    amountUnit = TON
                     attr.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.ton_logo.file), for: clown)
                 } else {
+                    amountUnit = strings().voiceOverCommonStars
                     attr.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_new.file), for: clown)
                 }
 
@@ -254,10 +258,12 @@ private final class HeaderItem : GeneralRowItem {
                 break
             default:
                 if purpose == .tonGift || isTon {
-                    let formatted = formatCurrencyAmount(Int64(amount), currency: TON).prettyCurrencyNumberUsd + " " + TON
-                    attr.append(string: "\(incoming && !fromProfile ? "+" : "")\(formatted) \(clown)", color: incoming ? theme.colors.greenUI : (amount > 0 ? theme.colors.greenUI : theme.colors.redUI), font: .normal(15))
-                    attr.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.ton_logo.file, color: amount > 0 ? theme.colors.greenUI : theme.colors.redUI), for: clown)
+                    let formatted = isTon ? transaction.count.amount.string(.ton) : formatCurrencyAmount(Int64(amount), currency: TON).prettyCurrencyNumberUsd
+                    let amountColor = (isTon ? incoming : amount > 0) ? theme.colors.greenUI : theme.colors.redUI
+                    attr.append(string: "\(incoming && !fromProfile ? "+" : "")\(formatted) \(TON) \(clown)", color: amountColor, font: .normal(15))
+                    attr.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.ton_logo.file, color: amountColor), for: clown)
                 } else {
+                    amountUnit = strings().voiceOverCommonStars
                     attr.append(string: "\(incoming && !fromProfile ? "+" : "")\(amount) \(clown)", color: incoming ? theme.colors.greenUI : (amount > 0 ? theme.colors.text : theme.colors.redUI), font: .normal(15))
                     attr.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_new.file), for: clown)
                 }
@@ -265,6 +271,7 @@ private final class HeaderItem : GeneralRowItem {
         }
         
         self.infoLayout = .init(attr, alignment: .center)
+        self.amountUnit = amountUnit
         if transaction.paidMessageCount != nil, let commission = transaction.starrefCommissionPermille?.decemial {
             let text = strings().starTransactionMessageFeeInfo("\((100 - commission).string)%")
             
@@ -320,6 +327,7 @@ private final class HeaderItem : GeneralRowItem {
             if purpose == .unavailableGift {
                 self.descLayout = .init(.initialize(string: strings().giftSoldOutError, color: theme.colors.redUI, font: .normal(.text)), alignment: .center)
             } else {
+                let giftValues = MarkdownTemplateValues()
                 var text: String
                 var fromProfile: Bool = false
                 var nameHidden: Bool = false
@@ -328,9 +336,9 @@ private final class HeaderItem : GeneralRowItem {
                     let displayTitle: String
                     switch transaction.peer {
                     case let .peer(peer):
-                        displayTitle = peer._asPeer().displayTitle
+                        displayTitle = giftValues.insert(peer._asPeer().displayTitle)
                     default:
-                        displayTitle = peer?._asPeer().compactDisplayTitle ?? ""
+                        displayTitle = giftValues.insert(peer?._asPeer().compactDisplayTitle ?? "")
                     }
                     if let convertStars {
                         let convertStarsString = strings().starListItemCountOther(Int(convertStars))
@@ -381,7 +389,7 @@ private final class HeaderItem : GeneralRowItem {
                         text += " " + strings().starsStarGiftTextLink
                     }
                     
-                    let textAttr = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.accentIcon), linkAttribute: { contents in
+                    let textAttr = giftValues.render(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.accentIcon), linkAttribute: { contents in
                         return (NSAttributedString.Key.link.rawValue, contents)
                     })).mutableCopy() as! NSMutableAttributedString
                     
@@ -444,11 +452,12 @@ private final class HeaderItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
     
     override var accessibilityValue: String? {
-        let parts = [infoLayout.attributedString.string, descLayout?.attributedString.string, refund?.attributedString.string].compactMap { $0?.replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let info = TGUIKitAccessibility.spokenText(infoLayout.attributedString).replacingOccurrences(of: clown, with: amountUnit ?? "")
+        let parts = [info, descLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), refund.map(\.attributedString).map(TGUIKitAccessibility.spokenText)].compactMap { $0?.replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
     
@@ -560,7 +569,7 @@ private final class HeaderView : GeneralContainableRowView {
     }
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -831,7 +840,7 @@ private final class HeaderView : GeneralContainableRowView {
             let context = item.context
             
             current.setSingle(handler: { [weak item] view in
-                if let event = NSApp.currentEvent {
+                if let event = Control.currentInteractionEvent {
                     let data = context.engine.data.subscribe(
                         TelegramEngine.EngineData.Item.Peer.Peer(id: author.id),
                         TelegramEngine.EngineData.Item.Peer.AboutText(id: author.id)
@@ -900,6 +909,7 @@ private final class HeaderView : GeneralContainableRowView {
         
         self.headerView.update(item.headerLayout)
         self.infoView.set(text: item.infoLayout, context: item.context)
+        self.control.isAccessibilityDecorative = item.transaction.media.isEmpty
         
         self.dismiss.set(image: item.uniqueGift != nil ? TelegramThemeHooks.shared.image(.iconPipClose).precomposed(.white) : theme.icons.glass_close, for: .Normal)
         self.dismiss.setGlassEffect(size: NSMakeSize(36, 36))
@@ -1203,21 +1213,22 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         }
         
         let fromPeer: String
-        
-       
+        let fromLink: String
+        let fromValues = MarkdownTemplateValues()
         if let messageId = state.transaction.giveawayMessageId {
-            fromPeer = "[\(peer._asPeer().compactDisplayTitle)](\(arguments.context.meUrlDisplayPrefix)c/\(peer.id.id._internalGetInt64Value())/\(messageId.id))"
+            fromPeer = "[\(fromValues.insert(peer._asPeer().compactDisplayTitle))](peer)"
+            fromLink = "\(arguments.context.meUrlDisplayPrefix)c/\(peer.id.id._internalGetInt64Value())/\(messageId.id)"
         } else if peer.id == servicePeerId {
             fromPeer = strings().starTransactionUnknwonUser
+            fromLink = ""
         } else {
-            let escaped = escapeMarkdownSpecialCharacters(in: peer._asPeer().compactDisplayTitle)
-            fromPeer = "[\(escaped)](peer_id_\(peer.id.toInt64()))"
+            fromPeer = "[\(fromValues.insert(peer._asPeer().compactDisplayTitle))](peer)"
+            fromLink = "peer_id_\(peer.id.toInt64())"
         }
-        
-        let from: TextViewLayout = .init(parseMarkdownIntoAttributedString(fromPeer, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.accentIcon), linkAttribute: { contents in
-            return (NSAttributedString.Key.link.rawValue, contents)
+        let from: TextViewLayout = .init(fromValues.render(fromPeer, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.accentIcon), linkAttribute: { _ in
+            return (NSAttributedString.Key.link.rawValue, fromLink)
         })), maximumNumberOfLines: 1, alwaysStaticItems: true)
-        
+
         from.interactions.processURL = { url in
             if let url = url as? String {
                 if url.hasPrefix("peer_id_") {
@@ -1316,14 +1327,12 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             switch state.transaction.peer {
             case let .peer(peer):
                 
-                let toPeer: String
-                let escaped = escapeMarkdownSpecialCharacters(in: peer._asPeer().compactDisplayTitle)
-                toPeer = "[\(escaped)](peer_id_\(peer.id.toInt64()))"
-
-                let to: TextViewLayout = .init(parseMarkdownIntoAttributedString(toPeer, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.accentIcon), linkAttribute: { contents in
-                    return (NSAttributedString.Key.link.rawValue, contents)
+                let toValues = MarkdownTemplateValues()
+                let toPeer = "[\(toValues.insert(peer._asPeer().compactDisplayTitle))](peer)"
+                let to: TextViewLayout = .init(toValues.render(toPeer, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.accentIcon), linkAttribute: { _ in
+                    return (NSAttributedString.Key.link.rawValue, "peer_id_\(peer.id.toInt64())")
                 })), maximumNumberOfLines: 1, alwaysStaticItems: true)
-                
+
                 to.interactions.processURL = { url in
                     if let url = url as? String {
                         if url.hasPrefix("peer_id_") {
@@ -1422,10 +1431,8 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     }
     
     if !state.transaction.id.isEmpty, state.transaction.giveawayMessageId == nil {
-        let transactionId: TextViewLayout = .init(parseMarkdownIntoAttributedString("[\(state.transaction.id.prefixWithDots(30, mode: .middle))](\(state.transaction.id))", attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .code(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .code(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .code(.text), textColor: theme.colors.text), linkAttribute: { contents in
-            return (NSAttributedString.Key.link.rawValue, contents)
-        })), alwaysStaticItems: true)
-        
+        let transactionId: TextViewLayout = .init(NSAttributedString(string: state.transaction.id.prefixWithDots(30, mode: .middle), attributes: [.font: NSFont.code(.text), .foregroundColor: theme.colors.text, .link: String(decoding: state.transaction.id.utf16.prefix(16_384), as: UTF16.self)]), alwaysStaticItems: true)
+
         transactionId.interactions.processURL = { inapplink in
             if let inapplink = inapplink as? String {
                 arguments.copyTransaction(inapplink)
@@ -1435,10 +1442,8 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         
         
         if let transactionUrl = state.transaction.transactionUrl {
-            let transactionId: TextViewLayout = .init(parseMarkdownIntoAttributedString("[\(transactionUrl.prefixWithDots(40))](\(transactionUrl))", attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .code(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .code(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.link), linkAttribute: { contents in
-                return (NSAttributedString.Key.link.rawValue, contents)
-            })), alwaysStaticItems: true)
-            
+            let transactionId: TextViewLayout = .init(NSAttributedString(string: transactionUrl.prefixWithDots(40), attributes: [.font: NSFont.normal(.text), .foregroundColor: theme.colors.link, .link: String(decoding: transactionUrl.utf16.prefix(16_384), as: UTF16.self)]), alwaysStaticItems: true)
+
             transactionId.interactions.processURL = { inapplink in
                 if let inapplink = inapplink as? String {
                     arguments.openLink(inapplink)
@@ -1457,7 +1462,11 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     
     if case .unavailableGift = state.purpose {
     } else {
-        rows.append(.init(left: .init(.initialize(string: strings().starTransactionDate, color: theme.colors.text, font: .normal(.text))), right: .init(name: .init(.initialize(string: stringForFullDate(timestamp: state.transaction.date), color: theme.colors.text, font: .normal(.text))))))
+        var date = stringForFullDate(timestamp: state.transaction.date)
+        if let status = state.transaction.outgoingTonStatus {
+            date += " — \(status)"
+        }
+        rows.append(.init(left: .init(.initialize(string: strings().starTransactionDate, color: theme.colors.text, font: .normal(.text))), right: .init(name: .init(.initialize(string: date, color: theme.colors.text, font: .normal(.text))))))
     }
     
 
@@ -1778,7 +1787,7 @@ private func starTransactionCanDeleteGift(context: any AccountContextProtocol, t
     return owner.id == context.peerId
 }
 
-public func Star_TransactionScreen(context: (any AccountContextProtocol), fromPeerId: PeerId, peer: EnginePeer?, transaction: StarsContext.State.Transaction, purpose: Star_TransactionPurpose = .payment, reference: StarGiftReference? = nil, profileContext: ProfileGiftsContext? = nil, currency: CurrencyAmount.Currency = .stars) -> InputDataModalController {
+public func Star_TransactionScreen(context: (any AccountContextProtocol), fromPeerId: PeerId, peer: EnginePeer?, transaction: StarsContext.State.Transaction, purpose: Star_TransactionPurpose = .payment, reference: StarGiftReference? = nil, profileContext: ProfileGiftsContext? = nil, currency: CurrencyAmount.Currency = .stars, transactionUpdates: Signal<StarsContext.State.Transaction, NoError>? = nil) -> InputDataModalController {
 
     let actionsDisposable = DisposableSet()
     var close:(()->Void)? = nil
@@ -2002,8 +2011,14 @@ public func Star_TransactionScreen(context: (any AccountContextProtocol), fromPe
                     return
                 }
                 dismiss()
-                _ = transferContext.preservingPresentation(context.engine.payments.transferStarGift(prepaid: true, reference: reference, peerId: peer.id)).startStandalone()
-                _ = transferContext.preservingPresentation(showModalSuccess(for: context.window, icon: theme.icons.successModalProgress, delay: 1.5)).start()
+                _ = transferContext.preservingPresentation(starGiftTransferOutcome(context.engine.payments.transferStarGift(prepaid: true, reference: reference, peerId: peer.id))).startStandalone(next: { outcome in
+                    switch outcome {
+                    case .transferred:
+                        _ = transferContext.preservingPresentation(showModalSuccess(for: context.window, icon: theme.icons.successModalProgress, delay: 1.5)).start()
+                    case let .failed(error):
+                        presentStarGiftTransferFailure(error, window: context.window)
+                    }
+                })
                 close?()
             })
         }
@@ -2058,6 +2073,16 @@ public func Star_TransactionScreen(context: (any AccountContextProtocol), fromPe
         })
     })
     
+    if let transactionUpdates {
+        actionsDisposable.add((transactionUpdates |> deliverOnMainQueue).start(next: { transaction in
+            updateState { current in
+                var current = current
+                current.transaction = transaction
+                return current
+            }
+        }))
+    }
+
     let signal = statePromise.get() |> deliverOnPrepareQueue |> map { state in
         return InputDataSignalValue(entries: entries(state, arguments: arguments))
     }

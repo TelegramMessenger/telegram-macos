@@ -18,7 +18,7 @@ private final class ScrubberMoveView: Control {
         view.frame = bounds
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -38,7 +38,7 @@ private final class ScrubberleftTrim: Control {
         super.layout()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -59,7 +59,7 @@ private final class ScrubberrightTrim: Control {
         super.layout()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -367,7 +367,7 @@ open class VideoEditorScrubblerControl : View, ViewDisplayDelegate {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

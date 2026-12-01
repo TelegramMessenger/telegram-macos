@@ -196,7 +196,7 @@ private final class WalletReceiveRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return captionLayout.attributedString.string.replacingOccurrences(of: "\n", with: " ")
+        return TGUIKitAccessibility.spokenText(captionLayout.attributedString).replacingOccurrences(of: "\n", with: " ")
     }
 }
 
@@ -230,7 +230,7 @@ private final class WalletReceiveAddressRingView: NSView {
         layer?.masksToBounds = false
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -870,7 +870,7 @@ private final class WalletReceiveRowView: TableRowView {
         }, for: .Click)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -889,6 +889,7 @@ private final class WalletReceiveRowView: TableRowView {
             label.isSelectable = false
             label.disableBackgroundDrawing = true
             label.backgroundColor = .clear
+            label.isAccessibilityDecorative = true
             gridLabels.append(label)
             gridView.addSubview(label)
         }
@@ -902,6 +903,7 @@ private final class WalletReceiveRowView: TableRowView {
     }
 
     private func updateQrCode(_ item: WalletReceiveRowItem) {
+        qrView.setAccessibilityValue(item.address)
         guard qrAddress != item.address else {
             return
         }

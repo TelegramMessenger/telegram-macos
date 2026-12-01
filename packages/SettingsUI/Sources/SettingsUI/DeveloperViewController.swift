@@ -30,11 +30,15 @@ private final class Arguments {
     public let toggleMenu: (Bool) -> Void
     public let toggleAnimatedInputEmoji: () -> Void
     public let toggleNativeGraphicContext: () -> Void
+    public let toggleRemoteVideo: () -> Void
+    public let toggleRemoteAudio: () -> Void
+    public let toggleCompactMemory: () -> Void
     public let toggleDebugWebApp: () -> Void
     public let toggleNetwork: () -> Void
     public let selectNetworkEngine: (NetworkEngineKind) -> Void
     public let toggleDownloads: () -> Void
     public let toggleCanViewPeerId: () -> Void
+    public let toggleNewsSkipReadHistory: () -> Void
     public let crash: () -> Void
     public let memoryReport: () -> Void
     public let toggleAccessibilityTree: () -> Void
@@ -49,11 +53,15 @@ private final class Arguments {
          toggleMenu: @escaping (Bool) -> Void,
          toggleAnimatedInputEmoji: @escaping () -> Void,
          toggleNativeGraphicContext: @escaping () -> Void,
+         toggleRemoteVideo: @escaping () -> Void,
+         toggleRemoteAudio: @escaping () -> Void,
+         toggleCompactMemory: @escaping () -> Void,
          toggleDebugWebApp: @escaping () -> Void,
          toggleNetwork: @escaping () -> Void,
          selectNetworkEngine: @escaping (NetworkEngineKind) -> Void,
          toggleDownloads: @escaping () -> Void,
          toggleCanViewPeerId: @escaping () -> Void,
+         toggleNewsSkipReadHistory: @escaping () -> Void,
          crash: @escaping () -> Void,
          memoryReport: @escaping () -> Void,
          toggleAccessibilityTree: @escaping () -> Void,
@@ -68,11 +76,15 @@ private final class Arguments {
         self.toggleMenu = toggleMenu
         self.toggleAnimatedInputEmoji = toggleAnimatedInputEmoji
         self.toggleNativeGraphicContext = toggleNativeGraphicContext
+        self.toggleRemoteVideo = toggleRemoteVideo
+        self.toggleRemoteAudio = toggleRemoteAudio
+        self.toggleCompactMemory = toggleCompactMemory
         self.toggleDebugWebApp = toggleDebugWebApp
         self.toggleNetwork = toggleNetwork
         self.selectNetworkEngine = selectNetworkEngine
         self.toggleDownloads = toggleDownloads
         self.toggleCanViewPeerId = toggleCanViewPeerId
+        self.toggleNewsSkipReadHistory = toggleNewsSkipReadHistory
         self.crash = crash
         self.memoryReport = memoryReport
         self.toggleAccessibilityTree = toggleAccessibilityTree
@@ -86,12 +98,16 @@ private struct State: Equatable {
     public var legacyMenu: Bool = false
     public var animateInputEmoji: Bool = false
     public var useNativeGraphicContext: Bool = false
+    public var remoteVideo: Bool = true
+    public var remoteAudio: Bool = true
+    public var compactMemory: Bool = true
     public var debugWebApp: Bool = false
     public var useNetworkFramework: Bool = false
     public var networkEngine: NetworkEngineKind = .mtProtoKit
     public var activeNetworkEngine: NetworkEngineKind = .mtProtoKit
     public var useExperimentalDownload: Bool = false
     public var canViewPeerId: Bool = false
+    public var newsSkipReadHistory: Bool = false
     public var accessibilityTree: Bool = true
 }
 
@@ -103,11 +119,15 @@ private let _id_open_logs = InputDataIdentifier("_id_open_logs")
 private let _id_toggle_menu = InputDataIdentifier("_id_toggle_menu")
 private let _id_animate_input_emoji = InputDataIdentifier("_id_animate_input_emoji")
 private let _id_native_graphic_context = InputDataIdentifier("_id_native_graphic_context")
+private let _id_remote_video = InputDataIdentifier("_id_remote_video")
+private let _id_remote_audio = InputDataIdentifier("_id_remote_audio")
+private let _id_compact_memory = InputDataIdentifier("_id_compact_memory")
 private let _id_debug_web_app = InputDataIdentifier("_id_debug_web_app")
 private let _id_network = InputDataIdentifier("_id_network")
 private let _id_network_engine = InputDataIdentifier("_id_network_engine")
 private let _id_downloads = InputDataIdentifier("_id_downloads")
 private let _id_show_peer_id = InputDataIdentifier("_id_show_peer_id")
+private let _id_news_skip_read_history = InputDataIdentifier("_id_news_skip_read_history")
 private let _id_crash = InputDataIdentifier("_id_crash")
 private let _id_memory_report = InputDataIdentifier("_id_memory_report")
 private let _id_accessibility_tree = InputDataIdentifier("_id_accessibility_tree")
@@ -159,8 +179,13 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_native_graphic_context, data: InputDataGeneralData(name: "Use Native Graphic Context", color: theme.colors.text, type: .switchable(state.useNativeGraphicContext), viewType: .innerItem, action: arguments.toggleNativeGraphicContext)))
     index += 1
 
-    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_show_peer_id, data: InputDataGeneralData(name: "Show Peer Id on Profile Page", color: theme.colors.text, type: .switchable(state.canViewPeerId), viewType: .lastItem, action: arguments.toggleCanViewPeerId)))
+    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_show_peer_id, data: InputDataGeneralData(name: "Show Peer Id on Profile Page", color: theme.colors.text, type: .switchable(state.canViewPeerId), viewType: newsFeedApiIsAvailable ? .innerItem : .lastItem, action: arguments.toggleCanViewPeerId)))
     index += 1
+
+    if newsFeedApiIsAvailable {
+        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_news_skip_read_history, data: InputDataGeneralData(name: "News: Skip Read History", color: theme.colors.text, type: .switchable(state.newsSkipReadHistory), viewType: .lastItem, action: arguments.toggleNewsSkipReadHistory)))
+        index += 1
+    }
 
     entries.append(.sectionId(sectionId, type: .normal))
     sectionId += 1
@@ -215,6 +240,17 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_debug_web_app, data: InputDataGeneralData(name: "Debug Web App", color: theme.colors.text, type: .switchable(state.debugWebApp), viewType: .firstItem, action: arguments.toggleDebugWebApp)))
     index += 1
 
+    #if DEBUG
+    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_remote_video, data: InputDataGeneralData(name: "Sandbox Call Video (next call)", color: theme.colors.text, type: .switchable(state.remoteVideo), viewType: .innerItem, action: arguments.toggleRemoteVideo)))
+    index += 1
+
+    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_remote_audio, data: InputDataGeneralData(name: "Sandbox Call Audio (next call)", color: theme.colors.text, type: .switchable(state.remoteAudio), viewType: .innerItem, action: arguments.toggleRemoteAudio)))
+    index += 1
+    #endif
+
+    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_compact_memory, data: InputDataGeneralData(name: "Compact Memory Allocator (next launch)", color: theme.colors.text, type: .switchable(state.compactMemory), viewType: .innerItem, action: arguments.toggleCompactMemory)))
+    index += 1
+
     entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_memory_report, data: InputDataGeneralData(name: "Memory Report (to log)", color: theme.colors.text, type: .none, viewType: .innerItem, action: arguments.memoryReport)))
     index += 1
 
@@ -258,12 +294,16 @@ public func DeveloperViewController(context: any AccountContextProtocol) -> Inpu
         legacyMenu: System.legacyMenu,
         animateInputEmoji: FastSettings.animateInputEmoji,
         useNativeGraphicContext: FastSettings.useNativeGraphicContext,
+        remoteVideo: UserDefaults.standard.object(forKey: "CallsRemoteSoftwareVideo") as? Bool ?? true,
+        remoteAudio: UserDefaults.standard.object(forKey: "CallsRemoteOpusAudio") as? Bool ?? true,
+        compactMemory: UserDefaults.standard.object(forKey: "CompactMemoryAllocator") as? Bool ?? true,
         debugWebApp: FastSettings.debugWebApp,
         useNetworkFramework: false,
         networkEngine: .mtProtoKit,
         activeNetworkEngine: context.account.network.engineKind,
         useExperimentalDownload: false,
         canViewPeerId: FastSettings.canViewPeerId,
+        newsSkipReadHistory: FastSettings.newsSkipReadHistory,
         accessibilityTree: FastSettings.accessibilityTreeEnabled
     )
 
@@ -328,6 +368,27 @@ public func DeveloperViewController(context: any AccountContextProtocol) -> Inpu
             current.useNativeGraphicContext = FastSettings.useNativeGraphicContext
             return current
         }
+    }, toggleRemoteVideo: {
+        updateState { state in
+            var state = state
+            state.remoteVideo.toggle()
+            UserDefaults.standard.set(state.remoteVideo, forKey: "CallsRemoteSoftwareVideo")
+            return state
+        }
+    }, toggleRemoteAudio: {
+        updateState { state in
+            var state = state
+            state.remoteAudio.toggle()
+            UserDefaults.standard.set(state.remoteAudio, forKey: "CallsRemoteOpusAudio")
+            return state
+        }
+    }, toggleCompactMemory: {
+        updateState { state in
+            var state = state
+            state.compactMemory.toggle()
+            UserDefaults.standard.set(state.compactMemory, forKey: "CompactMemoryAllocator")
+            return state
+        }
     }, toggleDebugWebApp: {
         FastSettings.toggleDebugWebApp()
         updateState { current in
@@ -387,6 +448,13 @@ public func DeveloperViewController(context: any AccountContextProtocol) -> Inpu
             current.canViewPeerId = FastSettings.canViewPeerId
             return current
         }
+    }, toggleNewsSkipReadHistory: {
+        FastSettings.newsSkipReadHistory = !FastSettings.newsSkipReadHistory
+        updateState { current in
+            var current = current
+            current.newsSkipReadHistory = FastSettings.newsSkipReadHistory
+            return current
+        }
     }, crash: {
         var array: [Int] = []
         array[1] = 0
@@ -421,7 +489,11 @@ public func DeveloperViewController(context: any AccountContextProtocol) -> Inpu
                 alert(for: context.window, header: strings().developerViewControllerResetApp, info: strings().developerViewControllerResetAppLoginNotPreserved)
                 return
             }
-            let store = DeveloperAppResetBackupStore(accountBasePath: context.account.basePath, accountId: context.account.id, encryptionParameters: ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: key, salt: salt))
+            var previous: ValueBoxEncryptionParameters.Previous?
+            if let previousKey = parameters.previousKey.flatMap(ValueBoxEncryptionParameters.Key.init(data:)), let previousSalt = parameters.previousSalt.flatMap(ValueBoxEncryptionParameters.Salt.init(data:)) {
+                previous = ValueBoxEncryptionParameters.Previous(key: previousKey, salt: previousSalt)
+            }
+            let store = DeveloperAppResetBackupStore(accountBasePath: context.account.basePath, accountId: context.account.id, encryptionParameters: ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: key, salt: salt, previous: previous))
             actionsDisposable.add((accountBackupData(postbox: context.account.postbox)
             |> mapToSignal { backupData in
                 return saveDeveloperAppResetBackup(backupData, store: store, accountManager: context.sharedContext.accountManager)
@@ -543,5 +615,8 @@ private func layerMemoryReport() -> String {
     for (key, entry) in byOwner.sorted(by: { $0.value.bytes > $1.value.bytes }).prefix(40) {
         lines.append(String(format: "%7.2f MB x%-4d %@", Double(entry.bytes) / 1048576, entry.count, key))
     }
+    #if DEBUG
+    lines.append(ContentsColorSpaceAudit.report())
+    #endif
     return lines.joined(separator: "\n")
 }

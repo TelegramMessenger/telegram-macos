@@ -22,7 +22,7 @@ struct TestPeer: Peer, Equatable {
     func _asPeer() -> TestPeer { self }
 }
 
-public struct ChatListMessageTagSummaryResultCalculation {}
+public enum MessageCounterKind { case mention }
 
 __POSTBOX_PREDICATE__
 
@@ -93,6 +93,8 @@ struct TestSnapshot: Equatable {
     var hasEarlier = false
     var hasLater = false
     var page: Set<Int64>?
+    var groups: [EngineChatList.GroupItem] = []
+    var additionalPeers: [Int64] = []
 }
 
 final class TestTransaction {
@@ -129,7 +131,7 @@ func chatListViewForLocation(chatListLocation: ChatListControllerLocation, locat
     account.calls.append((filter, location, predicateTransform != nil))
     let base: ChatListFilterPredicate?
     if case let .filter(_, members)? = filter {
-        base = ChatListFilterPredicate(includePeerIds: [], excludePeerIds: [], pinnedPeerIds: [], messageTagSummary: nil, includeAdditionalPeerGroupIds: [], include: { peer, _, _, _, _ in members.contains(peer.id.toInt64()) })
+        base = ChatListFilterPredicate(includePeerIds: [], excludePeerIds: [], pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: [], include: { peer, _, _, _, _ in members.contains(peer.id.toInt64()) })
     } else {
         base = nil
     }
@@ -137,10 +139,10 @@ func chatListViewForLocation(chatListLocation: ChatListControllerLocation, locat
     let source = predicateTransform == nil ? account.baseline : account.filtered
     return source.get() |> map { snapshot in
         let peers = snapshot.peers.filter { id in
-            (predicate?.includes(peer: TestPeer(id: PeerId(id)), groupId: .root, isRemovedFromTotalUnreadCount: false, isUnread: true, isContact: true, messageTagSummaryResult: nil) ?? true)
+            (predicate?.includes(peer: TestPeer(id: PeerId(id)), groupId: .root, isRemovedFromTotalUnreadCount: false, isUnread: true, isContact: true, messageCounterResult: nil) ?? true)
                 && (snapshot.page?.contains(id) ?? true)
         }
-        return ChatListViewUpdate(list: EngineChatList(items: peers.map(EngineChatList.Item.init), groupItems: [], additionalItems: [], hasEarlier: snapshot.hasEarlier, hasLater: snapshot.hasLater, isLoading: snapshot.isLoading), type: .Initial)
+        return ChatListViewUpdate(list: EngineChatList(items: peers.map(EngineChatList.Item.init), groupItems: snapshot.groups, additionalItems: snapshot.additionalPeers.map { EngineChatList.AdditionalItem(item: .init($0)) }, hasEarlier: snapshot.hasEarlier, hasLater: snapshot.hasLater, isLoading: snapshot.isLoading), type: .Initial)
     }
 }
 
@@ -172,9 +174,9 @@ private enum Tests {
     static let folder = ChatListFilter.filter(7, [1])
     static let hiddenSelection = FocusFilterSelection(mode: .allowSelected, peerIds: [])
 
-    static func result(account: Account = Account(), filter: ChatListFilter? = folder, selection: FocusFilterSelection? = hiddenSelection, location: ChatListIndexRequest = .Initial(50, nil), chatListLocation: ChatListControllerLocation = .chatList(groupId: .root)) -> ChatListFocusViewUpdate {
+    static func result(account: Account = Account(), filter: ChatListFilter? = folder, selection: FocusFilterSelection? = hiddenSelection, location: ChatListIndexRequest = .Initial(50, nil), chatListLocation: ChatListControllerLocation = .chatList(groupId: .root), visibleUpdates: @escaping ChatListVisibilityTransform = { $0 }) -> ChatListFocusViewUpdate {
         var value: ChatListFocusViewUpdate?
-        let disposable = focusFilteredChatListView(chatListLocation: chatListLocation, location: location, filter: filter, account: account, selection: selection, policies: .single(.init())).start(next: { value = $0 })
+        let disposable = focusFilteredChatListView(chatListLocation: chatListLocation, location: location, filter: filter, account: account, selection: selection, policies: .single(.init()), visibleUpdates: visibleUpdates).start(next: { value = $0 })
         defer { disposable.dispose() }
         precondition(value != nil)
         return value!
@@ -208,10 +210,40 @@ private enum Tests {
         print("PASS: only loaded, genuinely hidden custom folders show the Focus reason; pagination, loading, normal emptiness and forums do not")
     }
 
+    static func testVisibleBaselineAndPage() {
+        let visibleUpdates: ChatListVisibilityTransform = { updates in
+            updates |> map { update in
+                let list = update.list
+                func visible(_ item: EngineChatList.Item) -> Bool {
+                    item.renderedPeer.peerId != PeerId(1)
+                }
+                let groups = list.groupItems.compactMap { group -> EngineChatList.GroupItem? in
+                    let previews = group.items.filter(visible)
+                    guard !previews.isEmpty else { return nil }
+                    return .init(id: group.id, topMessage: nil, items: previews, unreadCount: group.unreadCount - 1)
+                }
+                return update.withUpdatedList(.init(items: list.items.filter(visible), groupItems: groups, additionalItems: list.additionalItems.filter { visible($0.item) }, hasEarlier: list.hasEarlier, hasLater: list.hasLater, isLoading: list.isLoading))
+            }
+        }
+        precondition(!result(visibleUpdates: visibleUpdates).hiddenByFocus)
+        precondition(result(filter: .filter(8, [1, 2]), visibleUpdates: visibleUpdates).hiddenByFocus)
+        let group = EngineChatList.GroupItem(id: Namespaces.PeerGroup.archive, topMessage: 1, items: [.init(1), .init(2)], unreadCount: 3)
+        let account = Account(baseline: .init(groups: [group], additionalPeers: [1, 2]))
+        let ordinary = result(account: account, filter: .allChats, selection: nil, visibleUpdates: visibleUpdates).view.list
+        precondition(ordinary.items == [.init(2)] && ordinary.groupItems.first?.items == [.init(2)])
+        let focused = result(account: account, filter: .allChats, selection: .init(mode: .allowSelected, peerIds: [1, 2]), visibleUpdates: visibleUpdates).view.list
+        precondition(focused.items == [.init(2)] && focused.additionalItems.map { $0.item } == [.init(2)])
+        precondition(focused.groupItems == [.init(id: group.id, topMessage: nil, items: [], unreadCount: 2)])
+        let hiddenGroup = EngineChatList.GroupItem(id: group.id, topMessage: 1, items: [.init(1)], unreadCount: 1)
+        let hiddenArchive = Account(baseline: .init(groups: [hiddenGroup]))
+        precondition(result(account: hiddenArchive, filter: .allChats, visibleUpdates: visibleUpdates).view.list.groupItems.isEmpty)
+        print("PASS: baseline and filtered pages respect chat visibility before Focus restores archive rows and additional items")
+    }
+
     static func testLiveBaseline() {
         let account = Account()
         var values: [ChatListFocusViewUpdate] = []
-        let disposable = focusFilteredChatListView(chatListLocation: .chatList(groupId: .root), location: .Index(100, nil), filter: folder, account: account, selection: hiddenSelection, policies: .single(.init())).start(next: { values.append($0) })
+        let disposable = focusFilteredChatListView(chatListLocation: .chatList(groupId: .root), location: .Index(100, nil), filter: folder, account: account, selection: hiddenSelection, policies: .single(.init()), visibleUpdates: { $0 }).start(next: { values.append($0) })
         defer { disposable.dispose() }
         precondition(values.last?.hiddenByFocus == true)
         let queries = account.calls.count
@@ -233,7 +265,7 @@ private enum Tests {
         let account = Account()
         var values: [ChatListFocusViewUpdate] = []
         let signal = chatListFocusSelection(accountId: 1, policies: policies.get()) |> mapToSignal { selection in
-            focusFilteredChatListView(chatListLocation: .chatList(groupId: .root), location: .Initial(50, nil), filter: folder, account: account, selection: selection, policies: policies.get())
+            focusFilteredChatListView(chatListLocation: .chatList(groupId: .root), location: .Initial(50, nil), filter: folder, account: account, selection: selection, policies: policies.get(), visibleUpdates: { $0 })
         }
         let disposable = signal.start(next: { values.append($0) })
         defer { disposable.dispose() }
@@ -304,6 +336,7 @@ private enum Tests {
 
     static func main() {
         testReasons()
+        testVisibleBaselineAndPage()
         testLiveBaseline()
         testPolicyChanges()
         testLocalization()

@@ -66,9 +66,9 @@ save_function = table_source[save_start:save_end]
 case_start = table_source.index('        case let .saveVisible(side,', save_end)
 case_end = table_source.index('        case .animate:', case_start)
 save_case = table_source[case_start:case_end]
-after_start = table_source.index('        self.endUpdates()', case_end)
-after_end = table_source.index('        self.updatedItems?', after_start)
-after_updates = table_source[after_start:after_end].replace('        self.endUpdates()', '')
+after_start = table_source.index('        if case let .saveVisible(side, animated) = state, case .aroundIndex = side, !animated {', case_end)
+after_end = table_source.index('\n        }', after_start) + len('\n        }')
+after_updates = table_source[after_start:after_end]
 controller_source = read_source('packages/ChatUI/Sources/ChatUI/ChatController.swift')
 stream_start = controller_source.find('        let historyViewUpdateId =')
 if stream_start == -1:
@@ -79,7 +79,7 @@ state = 'let previousHistoryViewUpdateId = Atomic<Int?>(value: nil)' if 'let pre
 classification_start = controller_source.find('            let isNewHistoryViewUpdate =')
 if classification_start == -1:
     classification_start = controller_source.index('            let isLoading: Bool', controller_source.index('        let historyViewTransition ='))
-classification_end = controller_source.index('            if let updatedValue = previousUpdatingMedia', classification_start)
+classification_end = controller_source.index('            // The stored Atomic', classification_start)
 classification = controller_source[classification_start:classification_end]
 initial_start = controller_source.index('        let prevIsLoading =')
 initial_end = controller_source.index('            var initialIndex:', initial_start)

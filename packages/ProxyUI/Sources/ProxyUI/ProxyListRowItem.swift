@@ -109,11 +109,11 @@ class ProxyListRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
-        return statusLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(statusLayout.attributedString)
     }
 
     override var accessibilityRole: NSAccessibility.Role? {
@@ -289,7 +289,7 @@ private final class ProxyListRowView : TableRowView, ViewDisplayDelegate {
         layout()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

@@ -181,10 +181,11 @@ open class InputDataRowItem: GeneralRowItem, InputDataRowDataValue {
     fileprivate let defaultText: String?
     fileprivate let mode: InputDataInputMode
     fileprivate let rightItem: InputDataRightItem?
+    fileprivate let trailingLayout: TextViewLayout?
     fileprivate let canMakeTransformations: Bool
     fileprivate let pasteFilter:((String)->(Bool, String))?
     private let maxBlockWidth: CGFloat?
-    public init(_ initialSize: NSSize, stableId: AnyHashable, mode: InputDataInputMode, error: InputDataValueError?, viewType: GeneralViewType = .legacy, currentText: String, currentAttributedText: NSAttributedString? = nil, placeholder: InputDataInputPlaceholder?, inputPlaceholder: String, defaultText: String? = nil, rightItem: InputDataRightItem? = nil, canMakeTransformations: Bool = false, insets: NSEdgeInsets = NSEdgeInsets(left: 20, right: 20), maxBlockWidth: CGFloat? = nil, filter:@escaping(String)->String, updated:@escaping(String)->Void, pasteFilter:((String)->(Bool, String))? = nil, limit: Int32, allowsReplacementText: ((String) -> Bool)? = nil, shouldShakeOnFilterCorrection: ((String) -> Bool)? = nil, customTheme: GeneralRowItem.Theme? = nil) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable, mode: InputDataInputMode, error: InputDataValueError?, viewType: GeneralViewType = .legacy, currentText: String, currentAttributedText: NSAttributedString? = nil, placeholder: InputDataInputPlaceholder?, inputPlaceholder: String, defaultText: String? = nil, rightItem: InputDataRightItem? = nil, trailingText: String? = nil, canMakeTransformations: Bool = false, insets: NSEdgeInsets = NSEdgeInsets(left: 20, right: 20), maxBlockWidth: CGFloat? = nil, filter:@escaping(String)->String, updated:@escaping(String)->Void, pasteFilter:((String)->(Bool, String))? = nil, limit: Int32, allowsReplacementText: ((String) -> Bool)? = nil, shouldShakeOnFilterCorrection: ((String) -> Bool)? = nil, customTheme: GeneralRowItem.Theme? = nil) {
         self.filter = filter
         self.allowsReplacementText = allowsReplacementText
         self.shouldShakeOnFilterCorrection = shouldShakeOnFilterCorrection
@@ -196,6 +197,11 @@ open class InputDataRowItem: GeneralRowItem, InputDataRowDataValue {
         self.maxBlockWidth = maxBlockWidth
         self.canMakeTransformations = canMakeTransformations
         self.rightItem = rightItem
+        self.trailingLayout = trailingText.map {
+            let layout = TextViewLayout(.initialize(string: $0, color: customTheme?.grayTextColor ?? theme.colors.grayText, font: .normal(.text)), maximumNumberOfLines: 1)
+            layout.measure(width: .greatestFiniteMagnitude)
+            return layout
+        }
         let holder = NSMutableAttributedString()
         switch mode {
         case .secure:
@@ -206,7 +212,7 @@ open class InputDataRowItem: GeneralRowItem, InputDataRowDataValue {
         self.inputPlaceholder = holder
         placeholderLayout = placeholder?.placeholder != nil ? TextViewLayout(.initialize(string: placeholder!.placeholder!, color: customTheme?.grayTextColor ?? theme.colors.text, font: .normal(.text)), maximumNumberOfLines: 1) : nil
     
-        _currentText = currentAttributedText ?? NSAttributedString.initialize(string: currentText, color: theme.colors.text, font: .normal(.text))
+        _currentText = currentAttributedText ?? NSAttributedString.initialize(string: currentText, color: customTheme?.textColor ?? theme.colors.text, font: .normal(.text))
         self.mode = mode
     
         super.init(initialSize, stableId: stableId, viewType: viewType, inset: insets, error: error, customTheme: customTheme)
@@ -267,7 +273,7 @@ open class InputDataRowItem: GeneralRowItem, InputDataRowDataValue {
         currentAttributed.append(currentText)
                 
         if mode == .secure {
-            currentAttributed.setAttributedString(.init(string: String(currentText.string.map { _ in return "•" })))
+            currentAttributed.setAttributedString(.init(string: "•"))
             currentAttributed.addAttribute(.font, value: NSFont.normal(15.0 + 3.22), range: currentAttributed.range)
         }
                 
@@ -286,6 +292,9 @@ open class InputDataRowItem: GeneralRowItem, InputDataRowDataValue {
             self.additionRightInset = 0
         }
         
+        if let trailingLayout {
+            self.additionRightInset += trailingLayout.layoutSize.width + 12
+        }
         if hasTextLimitation {
             self.additionRightInset += 20
         }
@@ -312,8 +321,16 @@ open class InputDataRowItem: GeneralRowItem, InputDataRowDataValue {
         return success
     }
     
+    public var accessibilityName: String?
+
     open override var accessibilityLabel: String? {
-        if let title = placeholderLayout?.attributedString.string, !title.isEmpty {
+        if let accessibilityName, !accessibilityName.isEmpty {
+            return accessibilityName
+        }
+        if let title = placeholderLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), !title.isEmpty {
+            return title
+        }
+        if let title = accessibilitySectionTitle {
             return title
         }
         return inputPlaceholder.string.isEmpty ? nil : inputPlaceholder.string
@@ -344,6 +361,7 @@ open class InputDataRowView : GeneralRowView, TGModernGrowingDelegate, NSTextFie
     public let containerView = GeneralRowContainerView(frame: NSZeroRect)
     private let placeholderTextView = TextView()
     private let rightActionView: ImageButton = ImageButton()
+    private var trailingTextView: TextView?
     private var loadingView: ProgressIndicator? = nil
     private var placeholderAction: ImageButton?
     public let textView: TGModernGrowingTextView = TGModernGrowingTextView(frame: NSZeroRect, unscrollable: true)
@@ -380,6 +398,8 @@ open class InputDataRowView : GeneralRowView, TGModernGrowingDelegate, NSTextFie
         secureField.drawsBackground = true
         secureField.isEditable = true
         secureField.isSelectable = true
+        secureField.cell?.usesSingleLineMode = true
+        secureField.cell?.isScrollable = true
         
         textView.max_height = 10000
         
@@ -411,8 +431,12 @@ open class InputDataRowView : GeneralRowView, TGModernGrowingDelegate, NSTextFie
         return true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    open override func isAccessibilityElement() -> Bool {
+        return false
     }
     
     open override func mouseDown(with event: NSEvent) {
@@ -540,10 +564,14 @@ open class InputDataRowView : GeneralRowView, TGModernGrowingDelegate, NSTextFie
             textView.setFrameSize(NSMakeSize(self.containerView.frame.width - item.inset.left - item.inset.right - item.textFieldLeftInset - item.additionRightInset, item.inputHeight))
             textView.setFrameOrigin(item.inset.left + item.textFieldLeftInset - 3, 6)
             
+            layoutTrailingText(rightInset: item.inset.right, item: item)
             textLimitation.setFrameOrigin(NSMakePoint(self.containerView.frame.width - item.inset.right - textLimitation.frame.width + 4, self.containerView.frame.height - textLimitation.frame.height - 4))
         case let .modern(position, innerInsets):
             self.containerView.frame = NSMakeRect(floorToScreenPixels(backingScaleFactor, (frame.width - item.blockWidth) / 2), item.inset.top, item.blockWidth, frame.height - item.inset.bottom - item.inset.top)
          
+            if item.cardLayout != nil {
+                containerView.setCorners(item.cardCorners)
+            }
             self.separator.isHidden = !position.border
             
             let textX = innerInsets.left + item.textFieldLeftInset - 3
@@ -600,12 +628,19 @@ open class InputDataRowView : GeneralRowView, TGModernGrowingDelegate, NSTextFie
                 textView.setFrameOrigin(textX, innerInsets.top )
             }
             
+            layoutTrailingText(rightInset: innerInsets.right, item: item)
             textLimitation.setFrameOrigin(NSMakePoint(item.blockWidth - innerInsets.right - textLimitation.frame.width, self.containerView.frame.height - innerInsets.bottom - textLimitation.frame.height))
 
             
         }
     }
     
+    private func layoutTrailingText(rightInset: CGFloat, item: InputDataRowItem) {
+        guard let trailingTextView, let width = item.trailingLayout?.layoutSize.width else { return }
+        let accessoryWidth = max(0, item.additionRightInset - width - 12)
+        trailingTextView.centerY(x: containerView.frame.width - rightInset - accessoryWidth - width)
+    }
+
     public func maxCharactersLimit(_ textView: TGModernGrowingTextView!) -> Int32 {
         if let item = item as? InputDataRowItem {
             if item.hasTextLimitation {
@@ -730,9 +765,8 @@ open class InputDataRowView : GeneralRowView, TGModernGrowingDelegate, NSTextFie
             let updated = item.filter(string)
             if updated != string {
                 secureField.stringValue = updated
-            } else {
-                item.currentText = .initialize(string: updated, color: theme.colors.text, font: .normal(.text))
             }
+            item.currentText = .initialize(string: updated, color: theme.colors.text, font: .normal(.text))
             let prevInputHeight = item.realInputHeight
             item.calculateHeight()
             if prevInputHeight != item.realInputHeight {
@@ -815,7 +849,7 @@ open class InputDataRowView : GeneralRowView, TGModernGrowingDelegate, NSTextFie
     
     open override func updateColors() {
         placeholderTextView.backgroundColor = backdorColor
-        textView.cursorColor = theme.colors.indicatorColor
+        textView.cursorColor = indicatorColor
         textView.textFont = .normal(.text)
         textView.textColor = textColor
         textView.linkColor = linkColor
@@ -897,7 +931,8 @@ open class InputDataRowView : GeneralRowView, TGModernGrowingDelegate, NSTextFie
         case .modern:
             containerRect = NSMakeRect(floorToScreenPixels(backingScaleFactor, (frame.width - item.blockWidth) / 2), item.inset.top, item.blockWidth, item.height - item.inset.bottom - item.inset.top)
         }
-        containerView.change(size: containerRect.size, animated: animated, corners: item.viewType.corners)
+        containerView.customCornerRadius = item.cardLayout?.cornerRadius
+        containerView.change(size: containerRect.size, animated: animated, corners: item.cardCorners)
         containerView.change(pos: containerRect.origin, animated: animated)
 
         if let rightItem = item.rightItem {
@@ -992,6 +1027,24 @@ open class InputDataRowView : GeneralRowView, TGModernGrowingDelegate, NSTextFie
             loadingView = nil
         }
         
+        if let layout = item.trailingLayout {
+            let view: TextView
+            if let trailingTextView {
+                view = trailingTextView
+            } else {
+                view = TextView()
+                view.isSelectable = false
+                view.userInteractionEnabled = false
+                view.isEventLess = true
+                containerView.addSubview(view)
+                trailingTextView = view
+            }
+            view.update(layout)
+        } else {
+            trailingTextView?.removeFromSuperview()
+            trailingTextView = nil
+        }
+
         if let placeholder = item.placeholder {
             if let icon = placeholder.icon {
                 if placeholderAction == nil {
@@ -1020,6 +1073,7 @@ open class InputDataRowView : GeneralRowView, TGModernGrowingDelegate, NSTextFie
                 }
                 placeholderAction.set(image: icon, for: .Normal)
                 placeholderAction.setAccessibilityLabel(placeholder.placeholder)
+                placeholderAction.isAccessibilityDecorative = placeholder.action == nil
                 placeholderAction.set(image: icon, for: .Highlight)
                 placeholderAction.set(image: icon, for: .Hover)
                 _ = placeholderAction.sizeToFit()
@@ -1099,6 +1153,8 @@ open class InputDataRowView : GeneralRowView, TGModernGrowingDelegate, NSTextFie
             textView.isHidden = false
             textView.animates = false
             textView.setPlaceholderAttributedString(item.inputPlaceholder, update: false)
+            textView.inputView.setAccessibilityLabel(item.accessibilityLabel)
+            textView.inputView.setAccessibilityPlaceholderValue(item.inputPlaceholder.string.isEmpty || item.inputPlaceholder.string == item.accessibilityLabel ? nil : item.inputPlaceholder.string)
             if item.currentAttributed != textView.attributedString() {
                 textView.setAttributedString(item.currentAttributed, animated: false)
             }
@@ -1107,6 +1163,8 @@ open class InputDataRowView : GeneralRowView, TGModernGrowingDelegate, NSTextFie
             textView.animates = true
         case .secure:
             secureField.placeholderAttributedString = item.inputPlaceholder
+            secureField.setAccessibilityLabel(item.accessibilityLabel)
+            secureField.setAccessibilityPlaceholderValue(item.inputPlaceholder.string.isEmpty || item.inputPlaceholder.string == item.accessibilityLabel ? nil : item.inputPlaceholder.string)
             secureField.isHidden = false
             
             textView.isHidden = true
@@ -1133,5 +1191,14 @@ private func rightActionAccessibilityLabel(_ action: InputDataRightItemAction) -
         return strings().voiceOverCommonReorder
     default:
         return nil
+    }
+}
+
+extension InputDataRowItem {
+    var agentText: [String] {
+        let value = currentText.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = placeholder?.placeholder ?? ""
+        let text = value.isEmpty ? inputPlaceholder.string : value
+        return [label, text].filter { !$0.isEmpty }
     }
 }

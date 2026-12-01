@@ -3,7 +3,7 @@ import CoreText
 import AppKit
 
 
-private let defaultFont:NSFont = NSFont.systemFont(ofSize: 14)
+private var defaultFont: NSFont { NSFont.normal(14) }
 
 extension NSAttributedString {
     var size: CGSize {

@@ -330,11 +330,11 @@ public final class CommunityRequestRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return line2Layout.attributedString.string
+        return TGUIKitAccessibility.spokenText(line2Layout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return [line1Layout.attributedString.string, line3Layout?.attributedString.string].compactMap { $0 }.joined(separator: ", ")
+        return [TGUIKitAccessibility.spokenText(line1Layout.attributedString), line3Layout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)].compactMap { $0 }.joined(separator: ", ")
     }
 
     public override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
@@ -392,7 +392,7 @@ public final class CommunityRequestRowView: GeneralContainableRowView {
         }, for: .Click)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

@@ -13,7 +13,7 @@ class SPopoverRowItem: TableRowItem {
         return unique
     }
     
-    let iStyle:ControlStyle = ControlStyle(backgroundColor: presentation.colors.accentSelect, highlightColor: presentation.colors.underSelectedColor)
+    let iStyle:ControlStyle = ControlStyle(backgroundColor: presentation.colors.listSelectionBackground, highlightColor: presentation.colors.listSelectionText)
     
     
     // data
@@ -32,7 +32,7 @@ class SPopoverRowItem: TableRowItem {
         self._height = height
         self.alignAsImage = alignAsImage
         self.title = TextViewLayout(.initialize(string: title, color: textColor, font: .normal(.title)), maximumNumberOfLines: 1)
-        self.activeTitle = TextViewLayout(.initialize(string: title, color: presentation.colors.underSelectedColor, font: .normal(.title)), maximumNumberOfLines: 1)
+        self.activeTitle = TextViewLayout(.initialize(string: title, color: presentation.colors.listSelectionText, font: .normal(.title)), maximumNumberOfLines: 1)
         self.additionView = additionView
         self.title.measure(width: 200)
         self.activeTitle.measure(width: 200)
@@ -65,12 +65,12 @@ private class SPopoverRowView: TableRowView {
         text.userInteractionEnabled = false
         
         overlay.set(handler: {[weak self] (state) in
-            self?.overlay.backgroundColor = presentation.colors.accentSelect
+            self?.overlay.backgroundColor = presentation.colors.listSelectionBackground
             if let item = self?.item as? SPopoverRowItem {
                 if let image = item.image {
                     self?.image.image = item.iStyle.highlight(image: image)
                 }
-                self?.text.backgroundColor = presentation.colors.accentSelect
+                self?.text.backgroundColor = presentation.colors.listSelectionBackground
                 self?.text.update(item.activeTitle)
                 item.additionView?.updateIsSelected?(self?.mouseInside() ?? false)
             }
@@ -103,7 +103,7 @@ private class SPopoverRowView: TableRowView {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -199,7 +199,7 @@ private final class SPopoverSeparatorView : TableRowView {
         separator.center()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

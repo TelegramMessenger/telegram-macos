@@ -28,11 +28,13 @@ for placeholder, signature in [('__WINDOW_STOP__', 'public override func windowD
     listening_tests = listening_tests.replace(placeholder, next(line.strip() for line in method.splitlines() if 'voiceTranscription?.stopForNavigation()' in line))
 escape = source_block(controller, 'public override func escapeKeyAction()')
 listening_tests = listening_tests.replace('__ESCAPE__', source_block(escape, 'if let transcription = chatInteraction.voiceTranscription, transcription.isActive'))
+input_view = (chat / 'Sources/ChatUI/ChatInputView.swift').read_text()
+enter = source_block(input_view, 'public func textViewEnterPressed(')
+listening_tests = listening_tests.replace('__RETURN__', source_block(enter, 'if let transcription = interaction.voiceTranscription, transcription.isActive'))
 cursor_tests = Path(__file__).with_name('CursorTests.swift').read_text()
 for placeholder, signature in [('__COMPOSER_DID_UPDATE__', 'func composerDidUpdate('), ('__MAKE_INSERTION__', 'private func makeInsertion('), ('__UPDATE_COMPOSER__', 'private func updateComposer()')]:
     cursor_tests = cursor_tests.replace(placeholder, source_block(coordinator, signature))
 cursor_tests = cursor_tests.replace('__PREPARE_COMPOSER__', source_block(coordinator, 'private func prepareComposer()').replace('private ', ''))
-input_view = (chat / 'Sources/ChatUI/ChatInputView.swift').read_text()
 width_tests = Path(__file__).with_name('WidthTests.swift').read_text()
 for placeholder, signature in [('__IS_SEND_IN_FIELD__', 'var isSendButtonInField:'), ('__SEND_SLOT__', 'private func sendSlot('), ('__UPDATE_SEND_BUTTON__', 'private func updateSendButton('), ('__SET_TRANSCRIBING__', 'func setTranscribing(')]:
     width_tests = width_tests.replace(placeholder, source_block(input_view, signature))

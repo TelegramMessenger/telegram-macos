@@ -40,7 +40,7 @@ private func _id_channel(_ id: PeerId) -> InputDataIdentifier {
 }
 private let _id_more = InputDataIdentifier("_id_more")
 
-private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
+private func entries(_ state: State, arguments: Arguments, profileTheme: GeneralRowItem.Theme?) -> [InputDataEntry] {
     var entries:[InputDataEntry] = []
     
     var sectionId:Int32 = 0
@@ -52,21 +52,26 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             let channel: RecommendedChannels.Channel
             let viewType: GeneralViewType
             let status: String
+            let profileTheme: GeneralRowItem.Theme?
         }
         var items: [Tuple] = []
         for (i, channel) in channels.channels.enumerated() {
             var viewType: GeneralViewType = bestGeneralViewType(channels.channels, for: i)
-            viewType = .innerItem
+            if profileTheme == nil || i == 0 {
+                viewType = profileTheme != nil && channels.channels.count == 1 ? .lastItem : .innerItem
+            }
             var status = strings().peerMediaStatusSubscribersOther(Int(channel.subscribers))
             status = status.replacingOccurrences(of: "\(channel.subscribers)", with: Int(channel.subscribers).prettyNumber)
-            items.append(.init(channel: channel, viewType: viewType, status: status))
+            items.append(.init(channel: channel, viewType: viewType, status: status, profileTheme: profileTheme))
         }
         
         for item in items {
             entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_channel(item.channel.peer.id), equatable: .init(item), comparable: nil, item: { initialSize, stableId in
-                return ShortPeerRowItem(initialSize, peer: item.channel.peer._asPeer(), account: arguments.context.account, context: arguments.context, status: item.status, inset: .init(), viewType: item.viewType, action: {
+                let titleStyle = ControlStyle(font: .medium(.title), foregroundColor: item.profileTheme?.textColor ?? theme.colors.text, highlightColor: .white)
+                let statusStyle = ControlStyle(font: .normal(.text), foregroundColor: item.profileTheme?.grayTextColor ?? theme.colors.grayText, highlightColor: .white)
+                return ShortPeerRowItem(initialSize, peer: item.channel.peer._asPeer(), account: arguments.context.account, context: arguments.context, titleStyle: titleStyle, statusStyle: statusStyle, status: item.status, inset: .init(), viewType: item.viewType, action: {
                     arguments.openInfo(item.channel.peer.id)
-                }, highlightVerified: true)
+                }, highlightVerified: true, customTheme: item.profileTheme)
             }))
         }
        
@@ -77,8 +82,8 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             entries.append(.sectionId(sectionId, type: .normal))
             sectionId += 1
             
-            entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_more, equatable: .init(state.isPremium), comparable: nil, item: { initialSize, stableId in
-                return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: .innerItem, text: strings().channelSimilarPremium(Int(limit)), font: .normal(.text), insets: .init(), centerViewAlignment: true, linkCallback: { _ in
+            entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_more, equatable: .init(profileTheme), comparable: nil, item: { initialSize, stableId in
+                return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: profileTheme == nil ? .innerItem : .singleItem, text: strings().channelSimilarPremium(Int(limit)), font: .normal(.text), insets: .init(), centerViewAlignment: true, customTheme: profileTheme, linkCallback: { _ in
                     arguments.premium()
                 })
             }))
@@ -92,7 +97,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     return entries
 }
 
-public func SimilarChannelsController(context: any AccountContextProtocol, peerId: PeerId, recommendedChannels: RecommendedChannels?, analyticsContext: AnalyticsContext? = nil) -> InputDataController {
+public func SimilarChannelsController(context: any AccountContextProtocol, peerId: PeerId, recommendedChannels: RecommendedChannels?, profileTheme: Signal<GeneralRowItem.Theme?, NoError> = .single(nil), analyticsContext: AnalyticsContext? = nil) -> InputDataController {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
     let presentation = origin.beginPresentation()
     defer { presentation.end() }
@@ -136,8 +141,8 @@ public func SimilarChannelsController(context: any AccountContextProtocol, peerI
         prem(with: PremiumBoardingController(context: context, source: .recommended_channels, analyticsContext: origin), for: context.window)
     })
 
-    let signal = statePromise.get() |> deliverOnPrepareQueue |> map { state in
-        return InputDataSignalValue(entries: entries(state, arguments: arguments))
+    let signal = combineLatest(queue: .mainQueue(), statePromise.get(), profileTheme) |> map { state, profileTheme in
+        return InputDataSignalValue(entries: entries(state, arguments: arguments, profileTheme: profileTheme))
     }
     
     let controller = InputDataController(dataSignal: signal, title: strings().peerMediaSimilarChannels)

@@ -1,4 +1,5 @@
 import FocusFilterCore
+import HiddenChats
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -7,10 +8,11 @@ import TelegramUtils
 func focusNotificationPolicy(account: Account, peerId: PeerId, configuration: FocusFilterConfiguration) -> Signal<FocusFilterPolicy, NoError> {
     combineLatest(
         TelegramEngine(account: account).peers.updatedChatListFilters() |> take(1),
-        communityFilterCategories(account: account) |> take(1)
-    ) |> take(1) |> mapToSignal { filters, categories in
+        communityFilterCategories(account: account) |> take(1),
+        HiddenChatsContext.context(for: account).visibility |> take(1)
+    ) |> take(1) |> mapToSignal { filters, categories, visibility in
         account.postbox.transaction { transaction in
-            focusNotificationPolicy(transaction: transaction, request: .init(chat: .init(accountId: account.id.int64, peerId: peerId.toInt64()), configuration: configuration, filters: filters, communityCategories: categories))
+            focusNotificationPolicy(transaction: transaction, request: .init(chat: .init(accountId: account.id.int64, peerId: peerId.toInt64()), hiddenPeerIds: visibility.focusHiddenPeerIds, configuration: configuration, filters: filters, communityCategories: categories))
         }
     }
 }

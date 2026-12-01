@@ -83,7 +83,7 @@ fileprivate class AboutModalView : Control {
         copyright.centerX(y:frame.height - copyright.frame.height - 20)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

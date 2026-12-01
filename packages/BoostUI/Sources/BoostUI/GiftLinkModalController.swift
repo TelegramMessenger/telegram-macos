@@ -9,6 +9,7 @@ import Localization
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
+import TelegramMediaUtils
 import GeneralRows
 import InputDataUI
 import AvatarUI
@@ -58,9 +59,7 @@ private struct State : Equatable {
         
         if let fromPeer = fromPeer?.peer {
             
-            let from: TextViewLayout = .init(parseMarkdownIntoAttributedString("[\(fromPeer.displayTitle)](\(fromPeer.id.toInt64()))", attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.accentIcon), linkAttribute: { contents in
-                return (NSAttributedString.Key.link.rawValue, contents)
-            })), maximumNumberOfLines: 1, alwaysStaticItems: true)
+            let from: TextViewLayout = .init(NSAttributedString(string: String(decoding: fromPeer.displayTitle.utf16.prefix(400_000), as: UTF16.self), attributes: [.font: NSFont.medium(.text), .foregroundColor: theme.colors.accentIcon, .link: String(fromPeer.id.toInt64())]), maximumNumberOfLines: 1, alwaysStaticItems: true)
             
             from.interactions.processURL = { inapplink in
                 if let inapplink = inapplink as? String {
@@ -83,9 +82,7 @@ private struct State : Equatable {
         
         
         if let toPeer = self.toPeer?.peer {
-            let to: TextViewLayout = .init(parseMarkdownIntoAttributedString("[\(toPeer.displayTitle)](\(toPeer.id.toInt64()))", attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.accentIcon), linkAttribute: { contents in
-                return (NSAttributedString.Key.link.rawValue, contents)
-            })), maximumNumberOfLines: 1, alwaysStaticItems: true)
+            let to: TextViewLayout = .init(NSAttributedString(string: String(decoding: toPeer.displayTitle.utf16.prefix(400_000), as: UTF16.self), attributes: [.font: NSFont.medium(.text), .foregroundColor: theme.colors.accentIcon, .link: String(toPeer.id.toInt64())]), maximumNumberOfLines: 1, alwaysStaticItems: true)
             
             
             to.interactions.processURL = { inapplink in
@@ -185,9 +182,11 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     
     if state.info.fromPeerId != nil || state.info.toPeerId == arguments.context.peerId {
         entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: InputDataIdentifier("link"), equatable: InputDataEquatable(state.link(arguments.context)), comparable: nil, item: { initialSize, stableId in
-            return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: .singleItem, text: state.link(arguments.context), font: .normal(.text), insets: NSEdgeInsets(left: 20, right: 20), rightAction: .init(image: theme.icons.fast_copy_link, action: { _ in
+            let linkText = String(decoding: (state.link(arguments.context)).utf16.prefix(16_384), as: UTF16.self)
+            let linkLayout = TextViewLayout(NSAttributedString(string: linkText, attributes: [.font: NSFont.normal(.text), .foregroundColor: theme.colors.text]), maximumNumberOfLines: 1, alwaysStaticItems: false)
+            return GeneralBlockTextRowItem(initialSize, stableId: stableId, viewType: .singleItem, text: "", font: .normal(.text), insets: NSEdgeInsets(left: 20, right: 20), rightAction: .init(image: theme.icons.fast_copy_link, action: { _ in
                 arguments.copyLink(state.link(arguments.context))
-            }, accessibilityLabel: strings().voiceOverCommonCopy), singleLine: true)
+            }, accessibilityLabel: strings().voiceOverCommonCopy), singleLine: true, textLayout: linkLayout)
         }))
         index += 1
         
@@ -250,8 +249,10 @@ public func GiftLinkModalController(context: any AccountContextProtocol, info: P
         }
         
     }, openMessage: { messageId in
-        close?()
-        context.bindings.rootNavigation().push(BoostHooks.shared.makeChatAdditionControllerWithFocus(context, .peer(messageId.peerId), .init(messageId: messageId)))
+        confirmLockdownChatNavigation(context: context, peerId: messageId.peerId) {
+            close?()
+            context.bindings.rootNavigation().push(BoostHooks.shared.makeChatAdditionControllerWithFocus(context, .peer(messageId.peerId), .init(messageId: messageId)))
+        }
     })
     
     let signal = statePromise.get() |> deliverOnPrepareQueue |> map { state in

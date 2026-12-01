@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import AppAnalytics
 import InputView
@@ -29,13 +30,6 @@ extension ChatMediaContentView: @retroactive EntertainmentStickerContentView {
     }
 }
 
-private func stickerImageDimensions(_ url: URL) -> PixelDimensions {
-    if let source = CGImageSourceCreateWithURL(url as CFURL, nil), let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any], let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int {
-        return PixelDimensions(width: Int32(width), height: Int32(height))
-    }
-    return PixelDimensions(width: 512, height: 512)
-}
-
 private func makeWholeStickerImage(_ image: CGImage) -> Signal<EntertainmentStickerImage?, NoError> {
     return Signal { subscriber in
         var result: EntertainmentStickerImage?
@@ -61,44 +55,47 @@ private func presentStickerImageEditor(context: any AccountContextProtocol, wind
             journey?.discard()
             return
         }
-        guard let path = paths.first, let image = NSImage(contentsOfFile: path)?._cgImage else {
-            journey?.fail(.imageUnreadable)
-            return
-        }
-        journey?.imageSelected()
-        if #available(macOS 14.0, *) {
-            let stickerImage: (URL) -> EntertainmentStickerImage = { url in
-                return EntertainmentStickerImage(url: url, dimensions: stickerImageDimensions(url))
+        guard let path = paths.first else { journey?.fail(.imageUnreadable); return }
+        isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
+            guard let image = image?._cgImage else {
+                journey?.fail(.imageUnreadable)
+                return
             }
-            let menu: ((URL, @escaping () -> Void) -> [ContextMenuItem])? = doneMenu.map { doneMenu in
-                return { url, close in
-                    return doneMenu(stickerImage(url), close)
+            journey?.imageSelected()
+            if #available(macOS 14.0, *) {
+                let stickerImage: (URL, CGSize) -> EntertainmentStickerImage = { url, size in
+                    return EntertainmentStickerImage(url: url, dimensions: PixelDimensions(width: Int32(size.width), height: Int32(size.height)))
                 }
-            }
-            let controller = EditImageCutoutController(image: image, allowsWholeImage: true, doneMenu: menu, completion: { url in
-                completion(stickerImage(url))
-            }, closeHandler: {})
-            controller.analyticsContext = analyticsContext
-            controller.onPresented = { journey?.editorShown() }
-            controller.onCancelled = { journey?.cancel() }
-            controller.onOutputPrepared = { cutout in journey?.editorApplied(mode: cutout ? .cutout : .wholeImage) }
-            controller.onPreparationFailed = { journey?.blocked(.preparation) }
-            let onDeinit = controller.onDeinit
-            controller.onDeinit = {
-                onDeinit?()
-                journey?.endEditor()
-                presentation.end()
-            }
-            showModal(with: controller, for: window, animationType: .scaleCenter)
-        } else {
-            _ = analyticsContext.preservingPresentation(makeWholeStickerImage(image)).start(next: { result in
-                if let result = result {
-                    journey?.preparedWithoutEditor()
-                    completion(result)
-                } else {
-                    journey?.fail(.preparation)
+                let menu: ((URL, CGSize, @escaping () -> Void) -> [ContextMenuItem])? = doneMenu.map { doneMenu in
+                    return { url, size, close in
+                        return doneMenu(stickerImage(url, size), close)
+                    }
                 }
-            })
+                let controller = EditImageCutoutController(image: image, allowsWholeImage: true, doneMenu: menu, completion: { url, size in
+                    completion(stickerImage(url, size))
+                }, closeHandler: {})
+                controller.analyticsContext = analyticsContext
+                controller.onPresented = { journey?.editorShown() }
+                controller.onCancelled = { journey?.cancel() }
+                controller.onOutputPrepared = { cutout in journey?.editorApplied(mode: cutout ? .cutout : .wholeImage) }
+                controller.onPreparationFailed = { journey?.blocked(.preparation) }
+                let onDeinit = controller.onDeinit
+                controller.onDeinit = {
+                    onDeinit?()
+                    journey?.endEditor()
+                    presentation.end()
+                }
+                showModal(with: controller, for: window, animationType: .scaleCenter)
+            } else {
+                _ = analyticsContext.preservingPresentation(makeWholeStickerImage(image)).start(next: { result in
+                    if let result = result {
+                        journey?.preparedWithoutEditor()
+                        completion(result)
+                    } else {
+                        journey?.fail(.preparation)
+                    }
+                })
+            }
         }
     })
 }
@@ -155,7 +152,9 @@ func installEntertainmentUIHooks() {
             return
         }
         execute(inapp: inApp(for: (context.meUrlPrefix + "stickers").nsstring, context: context, openInfo: { peerId, _, _, _ in
-            context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(peerId)))
+            confirmLockdownChatNavigation(context: context, peerId: peerId) {
+                context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(peerId)))
+            }
         }))
     })
     hooks.shareLinkWithContext = { context, link, analyticsContext in
@@ -167,9 +166,13 @@ func installEntertainmentUIHooks() {
             let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
             let presentation = origin.beginPresentation()
             defer { presentation.end() }
-            let controller = ChatAdditionController(context: context, chatLocation: .peer(peerId))
-            controller.inheritAnalyticsContext(origin)
-            context.bindings.rootNavigation().push(controller)
+            confirmLockdownChatNavigation(context: context, peerId: peerId) {
+                let presentation = origin.beginPresentation()
+                defer { presentation.end() }
+                let controller = ChatAdditionController(context: context, chatLocation: .peer(peerId))
+                controller.inheritAnalyticsContext(origin)
+                context.bindings.rootNavigation().push(controller)
+            }
         }), analyticsContext: analyticsContext)
     }
     hooks.makeStickerImageWithContext = { context, window, analyticsContext, doneMenu, completion in

@@ -36,7 +36,7 @@ public final class GiftButtonStarsView : View {
         self.isEventLess = true
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -95,12 +95,15 @@ public final class GiftButtonStarsView : View {
             let scale = CGFloat.random(in: 0.8 ..< 1.0)
             let duration = Double(CGFloat.random(in: 0.4 ..< 0.65))
 
-            layer.animateScaleCenter(from: 0.001, to: scale, duration: duration, removeOnCompletion: false, completion: { [weak self, weak layer] _ in
-                guard let self, let layer else {
+            layer.animateScaleCenter(from: 0.001, to: scale, duration: duration, removeOnCompletion: false, completion: { [weak self, weak layer] finished in
+                guard finished, let self, self.window != nil, let layer else {
                     return
                 }
                 layer.opacity = 0
-                layer.animateAlpha(from: 1, to: 0, duration: Double(CGFloat.random(in: 0.3 ..< 0.35)), removeOnCompletion: false, completion: { [weak self, weak layer] _ in
+                layer.animateAlpha(from: 1, to: 0, duration: Double(CGFloat.random(in: 0.3 ..< 0.35)), removeOnCompletion: false, completion: { [weak self, weak layer] finished in
+                    guard finished else {
+                        return
+                    }
                     layer?.removeAllAnimations()
                     self?.seed()
                 })

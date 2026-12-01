@@ -32,6 +32,9 @@ import InputView
 import InputTextView
 import InlineStickerLayer
 import AppAnalytics
+import HiddenChats
+private let gramBalanceTitle = strings().starListScreenGramBalance
+
 public enum Star_TransactionType : Equatable {
     public enum Source : Equatable {
         case peer
@@ -163,7 +166,7 @@ private final class FloatingHeaderView : Control {
             case .stars:
                 text = strings().starListTelegramStars
             case .ton:
-                text = strings().starListTon
+                text = gramBalanceTitle
             }
             balanceView.isHidden = true
         case .reactions:
@@ -207,7 +210,7 @@ private final class FloatingHeaderView : Control {
         textView.change(opacity: scrolled ? 1 : 0, animated: animated)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -307,15 +310,15 @@ private final class BalanceItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return strings().starListYourBalance
+        return strings().starListYourBalance.capitalizingFirstLetter()
     }
     
     override var accessibilityValue: String? {
         switch currency {
         case .stars:
-            return "\(myBalanceLayout.attributedString.string) \(strings().voiceOverCommonStars)"
+            return "\(TGUIKitAccessibility.spokenText(myBalanceLayout.attributedString)) \(strings().voiceOverCommonStars)"
         case .ton:
-            return "\(myBalanceLayout.attributedString.string) TON, \(infoLayout.attributedString.string)"
+            return "\(TGUIKitAccessibility.spokenText(myBalanceLayout.attributedString)) TON, \(TGUIKitAccessibility.spokenText(infoLayout.attributedString))"
         }
     }
     
@@ -387,7 +390,7 @@ private final class BalanceView: GeneralContainableRowView {
        
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -552,8 +555,8 @@ private final class HeaderItem : GeneralRowItem {
                 headerAttr.append(string: strings().starListTelegramStars, color: theme.colors.text, font: .medium(.header))
                 headerInfo.append(string: strings().starListBuyAndUserNobot, color: theme.colors.text, font: .normal(.text))
             case .ton:
-                headerAttr.append(string: strings().starListTon, color: theme.colors.text, font: .medium(.header))
-                headerInfo.append(string: strings().starListTonInfo, color: theme.colors.text, font: .normal(.text))
+                headerAttr.append(string: gramBalanceTitle, color: theme.colors.text, font: .medium(.header))
+                headerInfo.append(string: strings().starListScreenGramBalanceInfo, color: theme.colors.text, font: .normal(.text))
             }
         case let .reactions(_, requested):
             let need = Int(requested - myBalance.value)
@@ -603,11 +606,11 @@ private final class HeaderItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return header.attributedString.string
+        return TGUIKitAccessibility.spokenText(header.attributedString)
     }
     
     override var accessibilityValue: String? {
-        let value = headerText.attributedString.string
+        let value = TGUIKitAccessibility.spokenText(headerText.attributedString)
         return value.isEmpty ? nil : value
     }
     
@@ -633,7 +636,7 @@ private final class HeaderView : GeneralContainableRowView {
         headerInfo.isSelectable = false
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -736,11 +739,11 @@ private final class Star_Item : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
     
     override var accessibilityValue: String? {
-        return price.attributedString.string
+        return TGUIKitAccessibility.spokenText(price.attributedString)
     }
     
     override var accessibilityRole: NSAccessibility.Role? {
@@ -798,7 +801,7 @@ private final class Star_ItemView : GeneralContainableRowView {
         updateHighlightColors()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -961,13 +964,12 @@ private struct State : Equatable {
     public var overview: Overview = .init(balance: .init(ton: 0, usdRate: 0), last: .init(ton: 0, usdRate: 0), all: .init(ton: 0, usdRate: 0))
 
     public var withdrawError: RequestStarsRevenueWithdrawalError? = nil
+    var walletWithdrawalAvailable = false
+    var walletWithdrawalAmount: Int64?
     
     public var canWithdraw: Bool {
-        if let revenueStats {
-            return revenueStats.balances.withdrawEnabled == true
-        } else {
-            return false
-        }
+        guard let balances = revenueStats?.balances, balances.withdrawEnabled else { return false }
+        return currency != .ton || (balances.availableBalance.amount.value > 0 && walletWithdrawalAmount == nil)
     }
 
 }
@@ -1112,7 +1114,10 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             }))
             
             if state.canWithdraw, arguments.currency == .ton {
-                entries.append(.desc(sectionId: sectionId, index: index, text: .markdown(strings().starListTonWithdrawInfo, linkHandler: { link in
+                let text = state.walletWithdrawalAvailable
+                    ? strings().starListScreenWithdrawalOptions
+                    : strings().starListTonWithdrawInfo
+                entries.append(.desc(sectionId: sectionId, index: index, text: .markdown(text, linkHandler: { link in
                     LinkHooks.shared.openExternalLink(link, false)
                 }), data: .init(color: theme.colors.listGrayText, viewType: .textBottomItem)))
                 index += 1
@@ -1165,6 +1170,12 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
                 }
             }
             
+            if let amount = state.walletWithdrawalAmount, state.transactionMode != .incoming {
+                let text = strings().starListScreenWithdrawing(fragmentGiftDisplayPrice(amount))
+                entries.append(.desc(sectionId: sectionId, index: index, text: .plain(text), data: .init(color: theme.colors.listGrayText, viewType: .textBottomItem)))
+                index += 1
+            }
+
             if let transactions = state.transactions, !transactions.isEmpty {
                 entries.append(.sectionId(sectionId, type: .normal))
                 sectionId += 1
@@ -1280,6 +1291,95 @@ public enum Star_ListScreenSource : Equatable {
     }
 }
 
+private enum TonWithdrawalDestination: String, CaseIterable {
+    case wallet
+    case fragment
+
+    var title: String {
+        switch self {
+        case .wallet:
+            return strings().starListScreenToGramWallet
+        case .fragment:
+            return strings().starListScreenThroughFragment
+        }
+    }
+}
+
+private func showTonWithdrawalDestination(for window: Window, amount: Int64, analyticsContext: AnalyticsContext, completion: @escaping (TonWithdrawalDestination, InputDataModalController) -> Void) {
+    let selection = ValuePromise(TonWithdrawalDestination.wallet, ignoreRepeated: true)
+    let signal = selection.get() |> map { selected -> InputDataSignalValue in
+        var entries: [InputDataEntry] = [
+            .sectionId(0, type: .normal),
+            .desc(sectionId: 1, index: 0, text: .plain(strings().starListScreenWithdrawalDestinationInfo(fragmentGiftDisplayPrice(amount))), data: .init(color: theme.colors.listGrayText, viewType: .textTopItem))
+        ]
+        for (index, destination) in TonWithdrawalDestination.allCases.enumerated() {
+            entries.append(.general(sectionId: 1, index: Int32(index) + 1, value: .none, error: nil, identifier: InputDataIdentifier(destination.rawValue), data: .init(
+                name: destination.title,
+                color: theme.colors.text,
+                type: .selectable(destination == selected),
+                viewType: index == 0 ? .firstItem : .lastItem,
+                action: { selection.set(destination) }
+            )))
+        }
+        entries.append(.sectionId(2, type: .customModern(20)))
+        return InputDataSignalValue(entries: entries)
+    }
+
+    var getModal: (() -> InputDataModalController?)?
+    let controller = InputDataController(dataSignal: signal, title: strings().fragmentStarWithdraw, validateData: { _ in
+        return .fail(.doSomething { _ in
+            guard let modal = getModal?() else { return }
+            _ = (selection.get() |> take(1)).start(next: { destination in
+                completion(destination, modal)
+            })
+        })
+    }, hasDone: false)
+
+    let confirmTitle = strings().fragmentStarWithdraw
+    let interactions = ModalInteractions(acceptTitle: confirmTitle, accept: {
+        getModal?()?.current.validateInputValues()
+    }, singleButton: true)
+    let modal = InputDataModalController(controller, modalInteractions: interactions, size: NSMakeSize(360, 0))
+    modal.analyticsContext = analyticsContext
+    controller.analyticsContext = analyticsContext
+    controller.leftModalHeader = ModalHeaderData(image: theme.icons.modalClose, handler: { [weak modal] in
+        modal?.close()
+    })
+    getModal = { [weak modal] in modal }
+    modal.didPopController = { [weak interactions] _ in
+        interactions?.acceptTitle = confirmTitle
+        interactions?.updateDone { $0.set(text: confirmTitle, for: .Normal) }
+    }
+    showModal(with: modal, for: window)
+}
+
+public func tonWalletWithdrawalPasswordError(_ error: WithdrawTonRevenueToWalletError) -> InputPasswordValueError {
+    switch error {
+    case .invalidPassword:
+        return .wrong
+    case .twoStepAuthMissing:
+        return .custom(strings().starListScreenTwoStepVerificationRequired)
+    case let .twoStepAuthTooFresh(seconds):
+        return .custom(strings().starListScreenPasswordChangedRecently(timeIntervalString(Int(seconds))))
+    case let .authSessionTooFresh(seconds):
+        return .custom(strings().starListScreenSignedInRecently(timeIntervalString(Int(seconds))))
+    case .temporaryPasswordRejected:
+        return .custom(strings().starListScreenAuthorizationExpired)
+    case .walletCreating:
+        return .custom(strings().starListScreenWalletCreating)
+    case .walletUnavailable:
+        return .custom(strings().accountViewControllerWalletUnavailable)
+    case .amountTooSmall:
+        return .custom(strings().starListScreenBelowWithdrawalMinimum)
+    case .amountTooLarge:
+        return .custom(strings().starListScreenAboveWithdrawalLimit)
+    case .limitExceeded:
+        return .custom(strings().loginFloodWait)
+    case .unavailable, .outcomeUnknown, .generic:
+        return .generic
+    }
+}
+
 public func starsSpendTopupInvoiceDisabled(context: (any AccountContextProtocol), source: Star_ListScreenSource) -> Bool {
     return source.spendPurposePeerId != nil && context.appConfiguration.getBoolValue("stars_spend_topup_invoice_disabled", orElse: false)
 }
@@ -1325,7 +1425,14 @@ public func Star_ListScreen(context: (any AccountContextProtocol), currency: Cur
     
     
     
-    let initialState = State(currency: currency, options: nil, transactions: nil, canMakePayment: canMakePayment, subscriptions: [])
+    let isPersonalTon: Bool
+    if case .account = source {
+        isPersonalTon = currency == .ton
+    } else {
+        isPersonalTon = false
+    }
+    let walletWithdrawalAvailable = isPersonalTon && context.appConfiguration.getBoolValue("wallet_available", orElse: false)
+    let initialState = State(currency: currency, options: nil, transactions: nil, canMakePayment: canMakePayment, subscriptions: [], walletWithdrawalAvailable: walletWithdrawalAvailable)
     
     
     
@@ -1387,12 +1494,12 @@ public func Star_ListScreen(context: (any AccountContextProtocol), currency: Cur
     
     let starsRevenue = context.engine.payments.peerStarsRevenueContext(peerId: context.peerId, ton: currency == .ton)
     
-    actionsDisposable.add(screen.preserving(combineLatest(starsContext.state, starsSubscriptionsContext.state, transactions.state, starsRevenue.state) |> deliverOnMainQueue).start(next: { state, subscriptionState, transactions, starsRevenue in
+    actionsDisposable.add(screen.preserving(combineLatest(starsContext.state, starsSubscriptionsContext.state, transactions.state, starsRevenue.state, HiddenChatsContext.context(for: context.account).visibility) |> deliverOnMainQueue).start(next: { state, subscriptionState, transactions, starsRevenue, visibility in
         updateState { current in
             var current = current
             current.myBalance = state?.balance
             current.revenueStats = starsRevenue.stats
-            current.subscriptions = subscriptionState.subscriptions.map { value in
+            current.subscriptions = subscriptionState.subscriptions.filter { visibility.allowsActivity(from: $0.peer.id) }.map { value in
                 let state: Star_Subscription.State
                 if value.untilDate < context.timestamp, !value.flags.contains(.isCancelled) {
                     state = .expired
@@ -1413,7 +1520,12 @@ public func Star_ListScreen(context: (any AccountContextProtocol), currency: Cur
             }
 
             
-            current.transactions = transactions.transactions.map { value in
+            current.transactions = transactions.transactions.filter { value in
+                if case let .peer(peer) = value.peer {
+                    return visibility.allowsActivity(from: peer.id)
+                }
+                return true
+            }.map { value in
                 let type: Star_TransactionType
                 var botPeer: EnginePeer?
                 let incoming: Bool = value.count.amount.value > 0
@@ -1449,13 +1561,20 @@ public func Star_ListScreen(context: (any AccountContextProtocol), currency: Cur
         }
     }))
     
-    actionsDisposable.add(screen.preserving(context.engine.peers.checkStarsRevenueWithdrawalAvailability() |> deliverOnMainQueue).start(error: { error in
-        updateState { current in
-            var current = current
-            current.withdrawError = error
-            return current
+    if isPersonalTon {
+        transactions.reload()
+        starsRevenue.setUpdated { [weak transactions] in
+            transactions?.reload()
         }
-    }))
+
+        actionsDisposable.add(screen.preserving(context.engine.peers.checkStarsRevenueWithdrawalAvailability() |> deliverOnMainQueue).start(error: { error in
+            updateState { current in
+                var current = current
+                current.withdrawError = error
+                return current
+            }
+        }))
+    }
     
     
     // The "spend purpose" peer for a Stars top-up — the commercial peer where the stars are actually spent
@@ -1642,61 +1761,147 @@ public func Star_ListScreen(context: (any AccountContextProtocol), currency: Cur
         
     }
     
-    let tonWithdrawal:()->Void = {
-//        let starsState = stateValue.with { $0.starsState }
-//        let revenueStats = stateValue.with { $0.revenueStats }
-//
-//        if let revenueStats {
-            
-            let invoke:(Int64?)->Void = { amount in
-                let error = stateValue.with { $0.withdrawError }
-                if let error {
+    let withdrawThroughFragment: (InputDataModalController?) -> Void = { modal in
+        guard screen.isOpen else { return }
+
+        switch stateValue.with({ $0.withdrawError }) {
+        case .authSessionTooFresh, .twoStepAuthTooFresh, .twoStepAuthMissing:
+            alert(for: window, info: strings().monetizationWithdrawErrorText)
+        case .requestPassword, nil:
+            let checker: (String) -> Signal<Never, InputPasswordValueError> = { value in
+                return context.engine.peers.requestStarsRevenueWithdrawalUrl(peerId: context.peerId, ton: true, amount: nil, password: value)
+                |> deliverOnMainQueue
+                |> afterNext { url in
+                    LinkHooks.shared.openExternalLink(url, false)
+                }
+                |> ignoreValues
+                |> mapError { error -> InputPasswordValueError in
                     switch error {
-                    case .authSessionTooFresh, .twoStepAuthTooFresh, .twoStepAuthMissing:
-                        alert(for: context.window, info: strings().monetizationWithdrawErrorText)
-                    case .requestPassword:
-                        showModal(with: InputPasswordController(context: context, title: strings().monetizationWithdrawEnterPasswordTitle, desc: strings().monetizationWithdrawEnterPasswordText, checker: { value in
-                            return context.engine.peers.requestStarsRevenueWithdrawalUrl(peerId: context.peerId, ton: true, amount: amount, password: value)
-                            |> deliverOnMainQueue
-                            |> afterNext { url in
-                                LinkHooks.shared.openExternalLink(url, false)
-                            }
-                            |> ignoreValues
-                            |> mapError { error in
-                                switch error {
-                                case .invalidPassword:
-                                    return .wrong
-                                case .limitExceeded:
-                                    return .custom(strings().loginFloodWait)
-                                case .amountTooSmall:
-                                    return .custom(strings().starListScreenWithdrawMinimumGrams)
-                                case .generic:
-                                    return .generic
-                                default:
-                                    return .custom(strings().monetizationWithdrawErrorText)
-                                }
-                            }
-                        }), for: context.window)
+                    case .invalidPassword:
+                        return .wrong
+                    case .limitExceeded:
+                        return .custom(strings().loginFloodWait)
+                    case .amountTooSmall:
+                        return .custom(strings().starListScreenWithdrawMinimumGrams)
+                    case .generic:
+                        return .generic
                     default:
-                        alert(for: context.window, info: strings().unknownError)
+                        return .custom(strings().monetizationWithdrawErrorText)
                     }
                 }
             }
-            invoke(nil)
-
-//            if revenueStats.balances.availableBalance.amount.value < 1_000_000_000 {
-//                invoke(nil)
-//            } else {
-//                let starsState = StarsContext.State(flags: [], balance: revenueStats.balances.availableBalance.amount, subscriptions: [], canLoadMoreSubscriptions: false, transactions: [], canLoadMoreTransactions: false, isLoading: false)
-//                showModal(with: withdrawStarBalance(context: context, stars: starsContext, state: starsState, ton: true, callback: { amount in
-//                    invoke(amount)
-//                }), for: window)
-//            }
-            
-//        }
-
+            let title = strings().monetizationWithdrawEnterPasswordTitle
+            let description = strings().monetizationWithdrawEnterPasswordText
+            if let modal {
+                pushInputPasswordController(in: modal, context: context, title: title, desc: description, checker: checker)
+            } else {
+                showModal(with: InputPasswordController(context: context, title: title, desc: description, checker: checker), for: window)
+            }
+        default:
+            alert(for: window, info: strings().unknownError)
+        }
     }
 
+    let refreshTonRevenue = {
+        starsRevenue.reload()
+        transactions.reload()
+    }
+
+    var walletWithdrawalInProgress = false
+    let withdrawToWallet: (InputDataModalController) -> Void = { modal in
+        guard screen.isOpen, !walletWithdrawalInProgress,
+              let amount = stateValue.with({ $0.canWithdraw && $0.walletWithdrawalAvailable ? $0.overview.balance.ton : nil }), amount > 0 else { return }
+
+        pushInputPasswordController(
+            in: modal,
+            context: context,
+            title: strings().starListScreenWithdrawToGramWallet,
+            desc: strings().starListScreenWithdrawalPasswordDescription(fragmentGiftDisplayPrice(amount)),
+            checker: { password in
+                return Signal { subscriber in
+                    guard screen.isOpen, !walletWithdrawalInProgress,
+                          stateValue.with({ $0.canWithdraw && $0.walletWithdrawalAvailable && $0.overview.balance.ton >= amount }) else {
+                        subscriber.putError(.generic)
+                        return EmptyDisposable
+                    }
+
+                    walletWithdrawalInProgress = true
+                    updateState { state in
+                        var state = state
+                        state.walletWithdrawalAmount = amount
+                        return state
+                    }
+                    let request = context.engine.payments.withdrawTonRevenueToWallet(password: password, amount: amount)
+                    |> timeout(60.0, queue: .mainQueue(), alternate: .fail(.outcomeUnknown))
+                    |> deliverOnMainQueue
+
+                    let resetPending = {
+                        updateState { state in
+                            var state = state
+                            state.walletWithdrawalAmount = nil
+                            return state
+                        }
+                    }
+                    let _ = request.startStandalone(next: { _ in
+                        guard screen.isOpen else { return }
+                        refreshTonRevenue()
+                        showModalText(
+                            for: window,
+                            text: strings().starListScreenWithdrawalConfirmationInfo,
+                            title: strings().starListScreenWithdrawalSubmitted,
+                            forceDark: true
+                        )
+                    }, error: { error in
+                        walletWithdrawalInProgress = false
+                        resetPending()
+                        guard screen.isOpen else {
+                            subscriber.putCompletion()
+                            return
+                        }
+                        switch error {
+                        case .outcomeUnknown:
+                            refreshTonRevenue()
+                            showModalText(for: window, text: strings().starListScreenCheckTransactionHistory, title: strings().starListScreenWithdrawalStatusUnknown, forceDark: true)
+                            subscriber.putCompletion()
+                        case .unavailable:
+                            updateState { state in
+                                var state = state
+                                state.walletWithdrawalAvailable = false
+                                return state
+                            }
+                            showModalText(for: window, text: strings().starListScreenFragmentWithdrawalAvailable, title: strings().starListScreenDirectWithdrawalUnavailable, forceDark: true)
+                            subscriber.putCompletion()
+                        default:
+                            subscriber.putError(tonWalletWithdrawalPasswordError(error))
+                        }
+                    }, completed: {
+                        walletWithdrawalInProgress = false
+                        resetPending()
+                        subscriber.putCompletion()
+                    })
+                    return EmptyDisposable
+                }
+            }
+        )
+    }
+
+    let tonWithdrawal: () -> Void = {
+        let state = stateValue.with { $0 }
+        guard isPersonalTon, state.canWithdraw, !walletWithdrawalInProgress else { return }
+        guard state.walletWithdrawalAvailable else {
+            withdrawThroughFragment(nil)
+            return
+        }
+
+        showTonWithdrawalDestination(for: window, amount: state.overview.balance.ton, analyticsContext: screen.analytics) { destination, modal in
+            switch destination {
+            case .wallet:
+                withdrawToWallet(modal)
+            case .fragment:
+                withdrawThroughFragment(modal)
+            }
+        }
+    }
 
     let arguments = Arguments(context: context, currency: currency, source: source, reveal: screen.action({
         updateState { current in
@@ -1732,7 +1937,23 @@ public func Star_ListScreen(context: (any AccountContextProtocol), currency: Cur
     }), loadMoreSubscriptions: screen.action({
         starsSubscriptionsContext.loadMore()
     }), openTransaction: screen.action({ transaction in
-        screen.showChild({ Star_TransactionScreen(context: context, fromPeerId: context.peerId, peer: transaction.peer, transaction: transaction.native, currency: transaction.currency) }, show: { child in
+        let transactionUpdates: Signal<StarsContext.State.Transaction, NoError>?
+        if isPersonalTon, transaction.native.flags.contains(.isPending) {
+            transactionUpdates = transactions.state
+            |> mapToSignal { state -> Signal<StarsContext.State.Transaction, NoError> in
+                guard let updated = state.transactions.first(where: {
+                    $0.id == transaction.id && $0.flags.contains(.isRefund) == transaction.native.flags.contains(.isRefund)
+                }) else {
+                    return .complete()
+                }
+                return .single(updated)
+            }
+        } else {
+            transactionUpdates = nil
+        }
+        screen.showChild({
+            Star_TransactionScreen(context: context, fromPeerId: context.peerId, peer: transaction.peer, transaction: transaction.native, currency: transaction.currency, transactionUpdates: transactionUpdates)
+        }, show: { child in
             showModal(with: child, for: window, morphSource: {
                 ((getController?() as? InputDataController)?.tableView.item(stableId: InputDataEntryId.custom(_id_transaction(transaction)))?.view as? GeneralContainableRowView)?.containerView
             })

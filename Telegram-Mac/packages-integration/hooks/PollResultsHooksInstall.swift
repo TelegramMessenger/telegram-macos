@@ -4,9 +4,11 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import PollResultsUI
+import ChatUI
+import LocalAgent
 
 func installPollResultsUIHooks() {
-    PollResultsHooks.install(PollResultsHooks(
+    var hooks = PollResultsHooks(
         openPeerInfo: { context, peerId in
         guard let context = context as? AccountContext else {
             return
@@ -29,6 +31,17 @@ func installPollResultsUIHooks() {
         generateMedia: { container, account, isSecretRelated in
             return Sender.generateMedia(for: container, account: account, isSecretRelated: isSecretRelated)
         }
-    ))
+    )
+    hooks.agentRewrite = { peerId, text in
+        return agentTextTransform(peerId, .beforePollSend, text)
+    }
+    hooks.agentGlow = { host, rect, radius in
+        let glow = ChatAgentGlow(host: host, rect: rect, cornerRadius: radius)
+        glow.show()
+        return {
+            glow.finish()
+        }
+    }
+    PollResultsHooks.install(hooks)
 }
 

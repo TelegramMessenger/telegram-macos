@@ -111,10 +111,10 @@ public final class TopicReplyItemView: Control {
         scaleOnClick = true
     }
 
-    public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     public override var accessibilityDefaultLabel: String? {
-        let text = textLayer.textLayout?.attributedString.string
+        let text = textLayer.textLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)
         return text?.isEmpty == false ? text : nil
     }
 

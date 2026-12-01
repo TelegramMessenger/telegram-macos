@@ -1,6 +1,7 @@
 import AppAnalytics
 import Cocoa
 import ImageIO
+import ImageDecodeXPC
 import TGUIKit
 import TelegramCore
 import TGModernGrowingTextView
@@ -221,8 +222,8 @@ fileprivate class PreviewSenderView : Control {
         headerView.layer?.masksToBounds = false
         
         headerView.addSubview(closeButton)
-        headerView.addSubview(actions)
         headerView.addSubview(titleView)
+        headerView.addSubview(actions)
 
         sendButton.autohighlight = false
         sendButton.scaleOnClick = true
@@ -679,7 +680,7 @@ fileprivate class PreviewSenderView : Control {
                 current.setFrameOrigin(NSMakePoint(textContainerView.frame.width - current.frame.width - 10, textContainerView.frame.height - current.frame.height - 5))
                 
                 let showMenu:(Control)->Void = { [weak interactions] control in
-                    if let event = NSApp.currentEvent, let interactions = interactions {
+                    if let event = Control.currentInteractionEvent, let interactions = interactions {
                         let sendMenu = interactions.sendMessageMenu(true) |> deliverOnMainQueue
                         _ = sendMenu.startStandalone(next: { menu in
                             if let menu {
@@ -736,7 +737,7 @@ fileprivate class PreviewSenderView : Control {
                                         
                     if let animation = messageEffect.effectAnimation?._parse() {
                         signal = context.account.postbox.mediaBox.resourceData(animation.resource) |> filter { $0.complete } |> take(1) |> map { data in
-                            if data.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+                            if data.complete, let data = data.read() {
                                 return (LottieAnimation(compressed: data, key: .init(key: .bundle("_prem_effect_\(animation.fileId.id)"), size: animationSize, backingScale: Int(System.backingScale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd), animation.stickerText ?? "")
                             } else {
                                 return nil
@@ -745,7 +746,7 @@ fileprivate class PreviewSenderView : Control {
                     } else {
                         if let effect = messageEffect.effectSticker._parse().premiumEffect {
                             signal = context.account.postbox.mediaBox.resourceData(effect.resource) |> filter { $0.complete } |> take(1) |> map { data in
-                                if data.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+                                if data.complete, let data = data.read() {
                                     return (LottieAnimation(compressed: data, key: .init(key: .bundle("_prem_effect_\(file.fileId.id)"), size: animationSize, backingScale: Int(System.backingScale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd), file.stickerText ?? "")
                                 } else {
                                     return nil
@@ -778,10 +779,17 @@ fileprivate class PreviewSenderView : Control {
     
     
     
-    required init?(coder: NSCoder) {
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        return NSAccessibility.unignoredChildren(from: [headerView] + subviews.filter { $0 !== headerView })
+    }
+
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
+
     required init(frame frameRect: NSRect) {
         fatalError("init(frame:) has not been implemented")
     }
@@ -1133,7 +1141,7 @@ private final class PreviewMedia : Comparable, Identifiable {
         guard mimeType.hasPrefix("image/"), !mimeType.hasPrefix("image/webp"), !mimeType.hasSuffix("gif") else {
             return nil
         }
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) == 1, let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any], let pixelWidth = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue, let pixelHeight = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue, pixelWidth > 0, pixelHeight > 0 else {
+        guard let source = remoteImageSourceCreateWithURL(url as CFURL, nil), remoteImageSourceGetCount(source) == 1, let properties = remoteImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any], let pixelWidth = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue, let pixelHeight = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue, pixelWidth > 0, pixelHeight > 0 else {
             return nil
         }
         let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
@@ -1274,8 +1282,12 @@ private func prepareMedias(left: [PreviewMedia], right: [PreviewMedia], isSecret
     return (UpdateTransition(deleted: removed, inserted: inserted, updated: updated), preparations)
 }
 
+private let previewMediaQueues = (0 ..< min(4, max(1, ProcessInfo.processInfo.activeProcessorCount / 2))).map {
+    DispatchQueue(label: "PreviewSender.media.\($0)", qos: .userInitiated)
+}
+
 private func generatePreviewMedias(_ items: [PreviewMedia], account: Account, isSecretRelated: Bool, isCollage: Bool) -> [PreviewMediaId: Media] {
-    let concurrency = min(4, max(1, ProcessInfo.processInfo.activeProcessorCount / 2))
+    let concurrency = previewMediaQueues.count
     if items.count < 2 || concurrency < 2 || items.contains(where: { $0.container is ArchiverSenderContainer }) {
         var result: [PreviewMediaId: Media] = [:]
         for item in items {
@@ -1287,10 +1299,10 @@ private func generatePreviewMedias(_ items: [PreviewMedia], account: Account, is
     var result: [PreviewMediaId: Media] = [:]
     let limiter = DispatchSemaphore(value: concurrency)
     let group = DispatchGroup()
-    for item in items {
+    for (index, item) in items.enumerated() {
         limiter.wait()
         group.enter()
-        DispatchQueue.global(qos: .userInitiated).async {
+        previewMediaQueues[index % concurrency].async {
             let media = item.generateMedia(account: account, isSecretRelated: isSecretRelated, isCollage: isCollage, customPreview: item.customPreview, runQueue: nil)
             lock.lock()
             result[item.stableId] = media
@@ -1398,21 +1410,50 @@ public class PreviewSenderController: ModalViewController, Notifable {
     private var lockInteractiveChanges: Bool = false
     private var _urls:[URL] = []
     private var senderOptionsCache: (key: [String], value: [PreviewOptions])?
+    private let senderOptionsDisposable = MetaDisposable()
+    private var senderOptionsPending = false
     
-    private func cachedSenderOptions(_ urls: [URL]) -> [PreviewOptions] {
-        let key = urls.map { url -> String in
+    private func senderOptionsKey(_ urls: [URL]) -> [String] {
+        return urls.map { url -> String in
             var info = stat()
             guard stat(url.path, &info) == 0 else {
                 return "\(url.path)|missing"
             }
             return "\(url.path)|\(info.st_ino)|\(info.st_size)|\(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)|\(info.st_ctimespec.tv_sec).\(info.st_ctimespec.tv_nsec)"
         }
+    }
+
+    private func cachedSenderOptions(_ urls: [URL]) -> [PreviewOptions] {
+        guard let cached = senderOptionsCache, cached.key == senderOptionsKey(urls) else { return [.file] }
+        return cached.value
+    }
+
+    private func prepareSenderOptions(_ urls: [URL], completion: @escaping ([PreviewOptions]) -> Void) {
+        let key = senderOptionsKey(urls)
         if let cached = senderOptionsCache, cached.key == key {
-            return cached.value
+            senderOptionsDisposable.set(nil)
+            senderOptionsPending = false
+            completion(cached.value)
+            return
         }
-        let value = takeSenderOptions(for: urls)
-        senderOptionsCache = (key: key, value: value)
-        return value
+        senderOptionsPending = true
+        genericView.sendButton.isEnabled = false
+        let options: Signal<[PreviewOptions], NoError> = Signal { subscriber in
+            subscriber.putNext(takeSenderOptions(for: urls))
+            subscriber.putCompletion()
+            return EmptyDisposable
+        } |> runOn(prepareQueue) |> deliverOnMainQueue
+        senderOptionsDisposable.set(options.start(next: { [weak self] value in
+            guard let self, !self.pendingActions.isClosed, !self.sent, self.urls == urls else { return }
+            guard self.senderOptionsKey(urls) == key else {
+                self.prepareSenderOptions(urls, completion: completion)
+                return
+            }
+            self.senderOptionsCache = (key: key, value: value)
+            self.senderOptionsPending = false
+            self.genericView.sendButton.isEnabled = !self.getMedias().contains(where: isPreviewPlaceholder)
+            completion(value)
+        }))
     }
     
     var getMedias:()->[Media] = { return [] }
@@ -1432,17 +1473,20 @@ public class PreviewSenderController: ModalViewController, Notifable {
             if _urls != uniqueUrls { pendingActions.invalidate() }
             _urls = uniqueUrls
             attachmentEdits.update(_urls)
-            var canCollage: Bool = canCollagesFromUrl(_urls)
-            if self.genericView.state.state == .media {
-                canCollage = canCollage && cachedSenderOptions(_urls) == [.media]
-            }
-            if !lockInteractiveChanges {
-                if self.genericView.state.isCollage, !canCollage {
-                    self.genericView.state = self.genericView.state.withUpdatedIsCollage(false)
+            prepareSenderOptions(uniqueUrls) { [weak self] options in
+                guard let self else { return }
+                var canCollage: Bool = canCollagesFromUrl(self.urls)
+                if self.genericView.state.state == .media {
+                    canCollage = canCollage && options == [.media]
                 }
+                if !lockInteractiveChanges {
+                    if self.genericView.state.isCollage, !canCollage {
+                        self.genericView.state = self.genericView.state.withUpdatedIsCollage(false)
+                    }
+                }
+                self.genericView.updateWithSlowMode(chatInteraction.presentation.slowMode, urlsCount: self.urls.count)
+                self.urlsAndStateValue.set(UrlAndState(self.urls, self.genericView.state, previews: self.previews))
             }
-            self.genericView.updateWithSlowMode(chatInteraction.presentation.slowMode, urlsCount: _urls.count)
-            self.urlsAndStateValue.set(UrlAndState(_urls, self.genericView.state, previews: self.previews))
         }
         get {
             return _urls
@@ -1459,11 +1503,12 @@ public class PreviewSenderController: ModalViewController, Notifable {
     private var cachedMedia:[PreviewSendingState: (media: [Media], items: [TableRowItem])] = [:]
     private var sent: Bool = false
     private let pasteDisposable = MetaDisposable()
+    private let richTextImportDisposable = ChatDocumentPasteCoordinator()
     private let pasteActions = PreviewSenderPendingActions()
     
     private let inputSwapDisposable = MetaDisposable()
     private var temporaryInputState: ChatTextInputState?
-    private var initialCaptionText = ""
+    private var initialCaptionState = ChatTextInputState()
     private var contextQueryState: (ChatPresentationInputQuery?, Disposable)?
     private let inputContextHelper: InputContextHelper
     private let inputInteraction:PreviewContextInteraction = PreviewContextInteraction()
@@ -1471,6 +1516,9 @@ public class PreviewSenderController: ModalViewController, Notifable {
     private let editorDisposable = MetaDisposable()
     private var isRenderingEdit = false
     private var pendingRenderSend: (() -> Void)?
+    fileprivate var agentCaptionBypass = false
+    fileprivate var agentCaption: (token: Int, disposable: MetaDisposable, glow: ChatAgentGlow?)?
+    fileprivate var agentCaptionToken = 0
     private let renderCancelDisposable = MetaDisposable()
     private let attachmentEdits = PreviewSenderAttachmentEdits()
     private let archiverStatusesDisposable = MetaDisposable()
@@ -1485,12 +1533,13 @@ public class PreviewSenderController: ModalViewController, Notifable {
     
     private var sendCurrentMedia:((Bool, ChatInteraction.Schedule?, Bool?, AnalyticsMediaJourney.Spec.SubmitVia)->Void)? = nil
     private let placeholderSuccessorIds = Atomic<[MediaId: MediaId]>(value: [:])
-    private let mediaPreparationQueue: OperationQueue = {
+    private let mediaPreparationQueues: [OperationQueue] = previewMediaQueues.map { worker in
         let queue = OperationQueue()
-        queue.maxConcurrentOperationCount = min(4, max(1, ProcessInfo.processInfo.activeProcessorCount / 2))
+        queue.maxConcurrentOperationCount = 1
         queue.qualityOfService = .userInitiated
+        queue.underlyingQueue = worker
         return queue
-    }()
+    }
     private var runEditor:((URL, Bool)->Void)? = nil
     private var editedVideos: [URL: EditedVideoData] = [:]
     private var insertAdditionUrls:(([URL], AnalyticsMediaJourney.Spec.Step) -> Void)? = nil
@@ -1557,8 +1606,8 @@ public class PreviewSenderController: ModalViewController, Notifable {
     public override func close(animationType: ModalAnimationCloseBehaviour = .common) {
         guard !pendingActions.isClosed, !sent else { return }
         
-        let currentText = self.genericView.textView.string()
-        if self.initialCaptionText != currentText {
+        let currentCaptionState = self.genericView.textView.inputTextState.textInputState().withUpdatedRange(0..<0)
+        if self.initialCaptionState != currentCaptionState {
             analyticsMediaJourney?.step(.openConfirmation)
             let childAction = PreviewSenderChildAction(context: analyticsContext ?? Analytics.shared.unresolvedContext(), isCurrent: capturePendingAction())
             verifyAlert_button(for: context.window, header: strings().mediaSenderDiscardChangesHeader, information: strings().mediaSenderDiscardChangesText, ok: strings().mediaSenderDiscardChangesOK, successHandler: { [weak self] _ in
@@ -1595,6 +1644,11 @@ public class PreviewSenderController: ModalViewController, Notifable {
                 self?.send(silent, atDate: atDate, asSpoiler: asSpoiler)
             }
             genericView.sendButton.alphaValue = 0.5
+            return
+        }
+        if beginAgentCaption(resend: { [weak self] in
+            self?.send(silent, atDate: atDate, asSpoiler: asSpoiler, via: via)
+        }) {
             return
         }
         pendingActions.invalidate()
@@ -1728,7 +1782,7 @@ public class PreviewSenderController: ModalViewController, Notifable {
         
         
         let showMenu:(Control)->Void = { [weak self] control in
-            if let event = NSApp.currentEvent, let interactions = self?.contextChatInteraction {
+            if let event = Control.currentInteractionEvent, let interactions = self?.contextChatInteraction {
                 let sendMenu = interactions.sendMessageMenu(false) |> deliverOnMainQueue
                 _ = sendMenu.startStandalone(next: { menu in
                     if let menu {
@@ -1980,7 +2034,7 @@ public class PreviewSenderController: ModalViewController, Notifable {
             })
         }
         
-        self.initialCaptionText = self.genericView.textView.string()
+        self.initialCaptionState = self.genericView.textView.inputTextState.textInputState().withUpdatedRange(0..<0)
 
         PreviewSenderUIHooks.shared.updateEmojies(emoji, chatInteraction.peerId, { [weak self] emoji, fromRect in
             _ = self?.contextChatInteraction.appendText(.initialize(string: emoji))
@@ -2002,7 +2056,7 @@ public class PreviewSenderController: ModalViewController, Notifable {
             genericView.actions.isHidden = true
 
             self.sendCurrentMedia = { [weak self] silent, atDate, _, _ in
-                guard let self, !self.pendingActions.isClosed, !self.sent, self.validateSendSource() else { return }
+                guard let self, !self.pendingActions.isClosed, !self.sent, !self.senderOptionsPending, self.validateSendSource() else { return }
                 let inputState = self.genericView.textView.interactions.presentation
                 var input = inputState.textInputState().subInputState(from: NSMakeRange(0, inputState.inputText.length))
                 if input.attributes.isEmpty {
@@ -2089,7 +2143,7 @@ public class PreviewSenderController: ModalViewController, Notifable {
         let urlSignal = self.urlsAndStateValue.get() |> deliverOnPrepareQueue
         
         let placeholderResource = previewPlaceholderResource(color: (self.presentation ?? theme).colors.grayBackground)
-        let mediaPreparationQueue = self.mediaPreparationQueue
+        let mediaPreparationQueues = self.mediaPreparationQueues
         let placeholderSuccessorIds = self.placeholderSuccessorIds
         
         let preparedMedias = Atomic<[(Media, Media)]>(value: [])
@@ -2115,7 +2169,7 @@ public class PreviewSenderController: ModalViewController, Notifable {
         }
 
         let startPreparations: ([PreviewMediaPreparation]) -> Void = { preparations in
-            for preparation in preparations {
+            for (index, preparation) in preparations.enumerated() {
                 if let placeholderId = preparation.placeholder.id {
                     _ = placeholderSuccessorIds.modify { current in
                         var current = current
@@ -2128,7 +2182,7 @@ public class PreviewSenderController: ModalViewController, Notifable {
                         return current
                     }
                 }
-                mediaPreparationQueue.addOperation {
+                mediaPreparationQueues[index % mediaPreparationQueues.count].addOperation {
                     let isDisplayed = stateValue.with { state in
                         return state.medias.contains(where: { $0 === preparation.placeholder })
                     }
@@ -2226,7 +2280,7 @@ public class PreviewSenderController: ModalViewController, Notifable {
             }))
             
             self.genericView.state = state
-            let isPreparing = medias.contains(where: isPreviewPlaceholder)
+            let isPreparing = self.senderOptionsPending || medias.contains(where: isPreviewPlaceholder)
             self.genericView.sendButton.isEnabled = !isPreparing
             self.genericView.sendButton.alphaValue = isPreparing || self.pendingRenderSend != nil ? 0.5 : 1.0
             if !isPreparing {
@@ -2289,27 +2343,30 @@ public class PreviewSenderController: ModalViewController, Notifable {
         }))
         
         
-        var canCollage: Bool = canCollagesFromUrl(self.urls)
-        let options = self.cachedSenderOptions(self.urls)
-        let mediaState:PreviewSendingState.State = asMedia && options == [.media] ? .media : .file
-        switch mediaState {
-        case .media:
-            canCollage = canCollage && options == [.media]
-        case .archive:
-            canCollage = false
-        default:
-            break
-        }
-        var state: PreviewSendingState = .init(state: mediaState, isCollage: canCollage, isSpoiler: false, sort: .down, payAmount: nil)
-        if let _ = chatInteraction.presentation.slowMode {
-            if state.state != .archive && self.urls.count > 1, !state.isCollage {
-                state = .init(state: .archive, isCollage: false, isSpoiler: false, sort: .down, payAmount: nil)
+        self.prepareSenderOptions(self.urls) { [weak self] options in
+            guard let self else { return }
+            var canCollage: Bool = canCollagesFromUrl(self.urls)
+            let mediaState:PreviewSendingState.State = self.asMedia && options == [.media] ? .media : .file
+            switch mediaState {
+            case .media:
+                canCollage = canCollage && options == [.media]
+            case .archive:
+                canCollage = false
+            default:
+                break
             }
+            var state: PreviewSendingState = .init(state: mediaState, isCollage: canCollage, isSpoiler: false, sort: .down, payAmount: nil)
+            if let _ = self.chatInteraction.presentation.slowMode {
+                if state.state != .archive && self.urls.count > 1, !state.isCollage {
+                    state = .init(state: .archive, isCollage: false, isSpoiler: false, sort: .down, payAmount: nil)
+                }
+            }
+
+            self.genericView.state = state
+            self.urlsAndStateValue.set(UrlAndState(self.urls, state, previews: self.previews))
+            self.genericView.updateWithSlowMode(chatInteraction.presentation.slowMode, urlsCount: self.urls.count)
+
         }
-        
-        self.genericView.state = state
-        self.urlsAndStateValue.set(UrlAndState(self.urls, state, previews: self.previews))
-        self.genericView.updateWithSlowMode(chatInteraction.presentation.slowMode, urlsCount: self.urls.count)
         
         self.genericView.textView.placeholder = self.inputPlaceholder
         
@@ -2335,7 +2392,7 @@ public class PreviewSenderController: ModalViewController, Notifable {
         }
         
         self.sendCurrentMedia = { [weak self] silent, atDate, asSpoiler, via in
-            guard let self, !self.pendingActions.isClosed, !self.sent, self.validateSendSource() else { return }
+            guard let self, !self.pendingActions.isClosed, !self.sent, !self.senderOptionsPending, self.validateSendSource() else { return }
             
             if stateValue.with({ $0.medias.contains(where: isPreviewPlaceholder) }) {
                 self.analyticsMediaJourney?.submissionBlocked(.preparation)
@@ -2452,7 +2509,7 @@ public class PreviewSenderController: ModalViewController, Notifable {
                 
                 let submissionAction = self.capturePendingSendAction()
                 let submissionContext = self.analyticsContext ?? Analytics.shared.unresolvedContext()
-                let invoke:(Bool?)->Void = { [weak self] alwaysPaidMessage in
+                let invoke:()->Void = { [weak self] in
                     guard let self, !self.pendingActions.isClosed, !self.sent, self.window != nil, submissionAction() else {
                         return
                     }
@@ -2460,9 +2517,6 @@ public class PreviewSenderController: ModalViewController, Notifable {
                     
                     self.sent = true
                     self.pendingActions.invalidate()
-                    if let alwaysPaidMessage {
-                        self.chatInteraction.update { $0.withUpdatedAlwaysPaidMessage(alwaysPaidMessage) }
-                    }
                     let batchCount = state.isCollage && medias.count > 1 ? medias.chunks(10).count : 1
                     self.analyticsMediaJourney?.selected(count: self.urls.count, mode: state.analyticsMode)
                     let submission = self.analyticsMediaJourney?.beginSubmission(parts: batchCount + 1, via: via, scheduled: atDate != nil, silent: silent)
@@ -2496,22 +2550,23 @@ public class PreviewSenderController: ModalViewController, Notifable {
                 
                 let presentation = self.chatInteraction.presentation
                 
-                let messagesCount = medias.count + (additionalMessage != nil ? 1 : 0)
+                let messagesCount = medias.count + (additionalMessage.map(chatPaidMessageTextCount) ?? 0)
                 
-                if messagesCount > 0, let payStars = presentation.sendPaidMessageStars, let peer = presentation.peer, let starsState = presentation.starsState {
+                if messagesCount > 0, let payStars = presentation.sendPaidMessageStars, let peer = presentation.peer {
                     let starsPrice = Int(payStars.value * Int64(messagesCount))
                     let amount = strings().starListItemCountOther(starsPrice)
                     
-                    if !presentation.alwaysPaidMessage {
+                    if chatPaidMessageNeedsConfirmation(self.chatInteraction) {
                         
                         let messageCountText = strings().chatPayStarsConfirmMediasOther(messagesCount)
                         
                         self.analyticsMediaJourney?.step(.openConfirmation)
-                        verifyChatSendPayment(for: chatInteraction.interactionContext.window, header: strings().chatPayStarsConfirmTitle, information: strings().chatPayStarsConfirmText(peer.displayTitle, amount, amount, messageCountText), ok: strings().chatPayStarsConfirmPayMediaOther(messagesCount), option: strings().chatPayStarsConfirmCheckbox, analyticsContext: submissionContext, successHandler: { [weak self] result in
+                        verifyChatSendPayment(for: chatInteraction.interactionContext.window, header: strings().chatPayStarsConfirmTitle, information: strings().chatPayStarsConfirmText(peer.displayTitle, strings().starListItemCountOther(Int(payStars.value)), amount, messageCountText), ok: strings().chatPayStarsConfirmPayMediaOther(messagesCount), option: strings().chatPayStarsConfirmCheckbox, analyticsContext: submissionContext, successHandler: { [weak self] result in
                             guard let self, !self.pendingActions.isClosed, !self.sent else { return }
                             guard chatPaidMessagePriceIsCurrent(self.chatInteraction, payStars) else { return }
-                            if starsState.balance.value > starsPrice {
-                                invoke(result == .thrid)
+                            if chatPaidMessageBalanceCovers(self.chatInteraction, starsPrice) {
+                                chatPaidMessageRememberChoice(self.chatInteraction, peerId: peer.id, price: payStars, result: result)
+                                invoke()
                             } else {
                                 guard submissionAction() else { return }
                                 FeatureNavigationHooks.shared.showStarsPurchaseWithContext(context, context.window, .stars, nil, Int64(starsPrice), submissionContext)
@@ -2523,15 +2578,15 @@ public class PreviewSenderController: ModalViewController, Notifable {
                             if submissionAction() { journey?.discard() }
                         })
                     } else {
-                        if starsState.balance.value > starsPrice {
-                            invoke(nil)
+                        if chatPaidMessageBalanceCovers(self.chatInteraction, starsPrice) {
+                            invoke()
                         } else {
                             guard submissionAction() else { return }
                             FeatureNavigationHooks.shared.showStarsPurchaseWithContext(context, context.window, .stars, nil, Int64(starsPrice), submissionContext)
                         }
                     }
                 } else {
-                    invoke(nil)
+                    invoke()
                 }
 
             }
@@ -2557,71 +2612,124 @@ public class PreviewSenderController: ModalViewController, Notifable {
             self.editorDisposable.set(nil)
             let chatAction = self.chatInteraction.captureDeferredSendAction()
             let analyticsContext = self.analyticsContext ?? Analytics.shared.unresolvedContext()
-            let presentation = analyticsContext.beginPresentation()
-            defer { presentation.end() }
-            
             let data = editedData[url] ?? EditedImageData(originalUrl: url)
+            let decoded: Signal<CGImage?, NoError> = Signal { subscriber in
+                subscriber.putNext(isolatedEditorImage(contentsOf: data.originalUrl))
+                subscriber.putCompletion()
+                return EmptyDisposable
+            } |> runOn(resourcesQueue) |> deliverOnMainQueue
+            self.editorDisposable.set(decoded.start(next: { [weak self] image in
+                guard let self, !self.pendingActions.isClosed, !self.sent, edit.isActive else { return }
+                guard let image else {
+                    edit.discard()
+                    return
+                }
+                let presentation = analyticsContext.beginPresentation()
+                defer { presentation.end() }
             
-            if paint, let image = NSImage(contentsOf: data.originalUrl) {
-                var paintings:[EditImageDrawTouch] = data.paintings
-                var entities: [EditImageCanvasEntity] = data.entities
-                let image = image._cgImage!
-                let editor = EditImageCanvasController(image: image, actions: data.paintings, entities: data.entities, context: context, updatedImage: { updatedPaintings, updatedEntities in
-                    guard edit.commit() else { return }
-                    paintings = updatedPaintings
-                    entities = updatedEntities
-                }, closeHandler: { [weak self] in
-                    guard let self, !self.pendingActions.isClosed, !self.sent else {
-                        edit.discard()
-                        return
-                    }
-                    guard edit.startRendering() else { return }
-                    var editedData = data
-                    editedData.paintings = paintings
-                    editedData.entities = entities
-                    var applied = false
-                    var finished = false
-                    let new = EditedImageData.generateNewUrl(data: editedData, selectedRect: CGRect(origin: .zero, size: image.size), allowsAnimation: true) |> deliverOnMainQueue |> afterDisposed { [weak self] in
-                        Queue.mainQueue().justDispatch {
-                            finished = true
-                            updateState { $0.withUpdatedRenderingPreviews { previews in
-                                var previews = previews
-                                previews.removeValue(forKey: url)
-                                return previews
-                            }}
-                            self?.finishRenderingEdit(applied: applied)
-                        }
-                    }
-                    let subscription = DisposableSet()
-                    self.editorDisposable.set(subscription)
-                    self.startRenderingEdit(cancel: { [weak self] in
-                        edit.discard()
-                        self?.pendingRenderSend = nil
-                        self?.editorDisposable.set(nil)
-                    })
-                    if editedData.hasAnimatedStickers {
-                        let preview: Signal<CGImage, NoError> = Signal { subscriber in
-                            subscriber.putNext(editedData.makeImage(image, interface: false))
-                            subscriber.putCompletion()
+                if paint {
+                    let editor = EditImageCanvasController(image: image, actions: data.paintings, entities: data.entities, context: context, updatedImage: { _, _ in }, closeHandler: {}, alone: true)
+                    editor.exportImage = { [weak self] updatedPaintings, updatedEntities, isCurrent, completion in
+                        guard let self, !self.pendingActions.isClosed, !self.sent, edit.commit(), edit.startRendering() else {
+                            completion(false)
                             return EmptyDisposable
-                        } |> runOn(resourcesQueue) |> deliverOnMainQueue
-                        subscription.add(preview.start(next: { preview in
-                            guard !finished else { return }
-                            updateState { $0.withUpdatedRenderingPreviews { previews in
-                                var previews = previews
-                                previews[url] = preview
-                                return previews
-                            }}
+                        }
+                        var editedData = data
+                        editedData.paintings = updatedPaintings
+                        editedData.entities = updatedEntities
+                        var applied = false
+                        var finished = false
+                        let new = EditedImageData.generateNewUrl(data: editedData, selectedRect: CGRect(origin: .zero, size: image.size), selectedImageSize: image.size, allowsAnimation: true) |> deliverOnMainQueue |> afterDisposed { [weak self] in
+                            Queue.mainQueue().justDispatch {
+                                finished = true
+                                updateState { $0.withUpdatedRenderingPreviews { previews in
+                                    var previews = previews
+                                    previews.removeValue(forKey: url)
+                                    return previews
+                                }}
+                                self?.finishRenderingEdit(applied: applied)
+                            }
+                        }
+                        let subscription = DisposableSet()
+                        self.editorDisposable.set(subscription)
+                        self.startRenderingEdit(cancel: { [weak self] in
+                            self?.pendingRenderSend = nil
+                            self?.editorDisposable.set(nil)
+                            if edit.retryEditing() {
+                                completion(false)
+                            }
+                        })
+                        if editedData.hasAnimatedStickers {
+                            let preview: Signal<CGImage, NoError> = Signal { subscriber in
+                                subscriber.putNext(editedData.makeImage(image, interface: false))
+                                subscriber.putCompletion()
+                                return EmptyDisposable
+                            } |> runOn(resourcesQueue) |> deliverOnMainQueue
+                            subscription.add(preview.start(next: { preview in
+                                guard !finished else { return }
+                                updateState { $0.withUpdatedRenderingPreviews { previews in
+                                    var previews = previews
+                                    previews[url] = preview
+                                    return previews
+                                }}
+                            }))
+                        }
+                        subscription.add(analyticsContext.preservingPresentation(new).start(next: { [weak self] result in
+                            guard let self, !self.pendingActions.isClosed, !self.sent else { return }
+                            guard case let .success(new) = result, isCurrent() else {
+                                if edit.retryEditing() {
+                                    completion(false)
+                                }
+                                return
+                            }
+                            guard edit.apply(), chatAction.takeIfCurrent() else { return }
+                            applied = true
+                            if let index = self.urls.firstIndex(of: url) {
+                                updateState { $0.withUpdatedEditedData { data in
+                                    var data = data
+                                    data[new] = editedData
+                                    if editedData.hasntData {
+                                        data.removeValue(forKey: new)
+                                    }
+                                    return data
+                                }}
+                                self.urls[index] = new
+                                self.analyticsMediaJourney?.step(.applyEditor)
+                                context.engine.accountData.addAppLogEvent(time: Date().timeIntervalSince1970, type: AppLogEvents.imageEditor.rawValue, peerId: context.peerId, data: [:])
+                            }
+                            completion(true)
                         }))
+                        return subscription
                     }
-                    subscription.add(analyticsContext.preservingPresentation(new).start(next: { [weak self] new in
+                    editor.analyticsContext = analyticsContext
+                    editor.onCancelled = { [weak self] in
+                        guard edit.isActive else { return }
+                        edit.discard()
+                        guard chatAction.takeIfCurrent() else { return }
+                        self?.analyticsMediaJourney?.step(.cancelEditor)
+                    }
+                    self.analyticsMediaJourney?.step(.openEditor)
+                    showModal(with: editor, for: context.window, animationType: .scaleCenter)
+
+                } else {
+                    guard let editor = EditImageModalController(data.originalUrl, context: context, defaultData: data, canCutOut: self.canSendStickers, allowsAnimation: true, decodedImage: image) else { return }
+                    editor.analyticsContext = analyticsContext
+                    editor.onCancelled = { [weak self] in
+                        guard edit.cancel(), chatAction.takeIfCurrent() else { return }
+                        self?.analyticsMediaJourney?.step(.cancelEditor)
+                    }
+                    let subscription = MetaDisposable()
+                    self.editorDisposable.set(subscription)
+                    self.analyticsMediaJourney?.step(.openEditor)
+                    showModal(with: editor, for: context.window, animationType: .scaleCenter)
+                    subscription.set(analyticsContext.preservingPresentation(editor.result |> deliverOnMainQueue).start(next: { [weak self] new, editedData in
                         guard let self, !self.pendingActions.isClosed, !self.sent, edit.apply(), chatAction.takeIfCurrent() else { return }
-                        applied = true
                         if let index = self.urls.firstIndex(of: url) {
                             updateState { $0.withUpdatedEditedData { data in
                                 var data = data
-                                data[new] = editedData
-                                if editedData.hasntData {
+                                if let editedData = editedData {
+                                    data[new] = editedData
+                                } else {
                                     data.removeValue(forKey: new)
                                 }
                                 return data
@@ -2631,44 +2739,8 @@ public class PreviewSenderController: ModalViewController, Notifable {
                             context.engine.accountData.addAppLogEvent(time: Date().timeIntervalSince1970, type: AppLogEvents.imageEditor.rawValue, peerId: context.peerId, data: [:])
                         }
                     }))
-                }, alone: true)
-                editor.analyticsContext = analyticsContext
-                editor.onCancelled = { [weak self] in
-                    guard edit.cancel(), chatAction.takeIfCurrent() else { return }
-                    self?.analyticsMediaJourney?.step(.cancelEditor)
                 }
-                self.analyticsMediaJourney?.step(.openEditor)
-                showModal(with: editor, for: context.window, animationType: .scaleCenter)
-
-            } else {
-                guard let editor = EditImageModalController(data.originalUrl, context: context, defaultData: data, canCutOut: self.canSendStickers, allowsAnimation: true) else { return }
-                editor.analyticsContext = analyticsContext
-                editor.onCancelled = { [weak self] in
-                    guard edit.cancel(), chatAction.takeIfCurrent() else { return }
-                    self?.analyticsMediaJourney?.step(.cancelEditor)
-                }
-                let subscription = MetaDisposable()
-                self.editorDisposable.set(subscription)
-                self.analyticsMediaJourney?.step(.openEditor)
-                showModal(with: editor, for: context.window, animationType: .scaleCenter)
-                subscription.set(analyticsContext.preservingPresentation(editor.result |> deliverOnMainQueue).start(next: { [weak self] new, editedData in
-                    guard let self, !self.pendingActions.isClosed, !self.sent, edit.apply(), chatAction.takeIfCurrent() else { return }
-                    if let index = self.urls.firstIndex(of: url) {
-                        updateState { $0.withUpdatedEditedData { data in
-                            var data = data
-                            if let editedData = editedData {
-                                data[new] = editedData
-                            } else {
-                                data.removeValue(forKey: new)
-                            }
-                            return data
-                        }}
-                        self.urls[index] = new
-                        self.analyticsMediaJourney?.step(.applyEditor)
-                        context.engine.accountData.addAppLogEvent(time: Date().timeIntervalSince1970, type: AppLogEvents.imageEditor.rawValue, peerId: context.peerId, data: [:])
-                    }
-                }))
-            }
+            }))
         }
         
         self.insertAdditionUrls = { [weak self] list, route in
@@ -2853,31 +2925,37 @@ public class PreviewSenderController: ModalViewController, Notifable {
             } else {
                 settings = .plain
             }
-            guard let editor = EditImageModalController(URL(fileURLWithPath: first), context: context, settings: settings) else {
-                edit.discard()
-                self.analyticsMediaJourney?.blocked(.preparation)
-                return
-            }
             let resultAction = self.chatInteraction.captureDeferredSendAction()
-            editor.analyticsContext = analyticsContext
-            editor.onCancelled = { [weak self] in
-                guard edit.cancel(), resultAction.takeIfCurrent() else { return }
-                self?.analyticsMediaJourney?.step(.cancelEditor)
-            }
-            let subscription = MetaDisposable()
-            self.editorDisposable.set(subscription)
-            self.analyticsMediaJourney?.step(.openEditor)
-            showModal(with: editor, for: context.window, animationType: .scaleCenter)
-            subscription.set(analyticsContext.preservingPresentation(editor.result |> take(1) |> deliverOnMainQueue).start(next: { [weak self] new, _ in
-                guard let self, !self.pendingActions.isClosed, !self.sent, edit.apply(), resultAction.takeIfCurrent(), self.urls.contains(url) else { return }
-                let previous = self.previews[url.path]
-                self.updateCustomPreview(url.path, new.path)
-                if previous != self.previews[url.path] {
-                    self.analyticsMediaJourney?.step(.applyCover)
+            EditImageModalController.load(URL(fileURLWithPath: first), context: context, settings: settings) { [weak self] editor in
+                guard let self, !self.pendingActions.isClosed, !self.sent, edit.isActive, resultAction.isAvailable, self.urls.contains(url) else {
+                    edit.discard()
+                    return
                 }
-            }, completed: {
-                edit.discard()
-            }))
+                guard let editor else {
+                    edit.discard()
+                    self.analyticsMediaJourney?.blocked(.preparation)
+                    return
+                }
+                editor.analyticsContext = analyticsContext
+                editor.onCancelled = { [weak self] in
+                    guard edit.cancel(), resultAction.takeIfCurrent() else { return }
+                    self?.analyticsMediaJourney?.step(.cancelEditor)
+                }
+                let subscription = MetaDisposable()
+                self.editorDisposable.set(subscription)
+                self.analyticsMediaJourney?.step(.openEditor)
+                showModal(with: editor, for: context.window, animationType: .scaleCenter)
+                subscription.set(analyticsContext.preservingPresentation(editor.result |> take(1) |> deliverOnMainQueue).start(next: { [weak self] new, _ in
+                    guard let self, !self.pendingActions.isClosed, !self.sent, edit.apply(), resultAction.takeIfCurrent(), self.urls.contains(url) else { return }
+                    let previous = self.previews[url.path]
+                    self.updateCustomPreview(url.path, new.path)
+                    if previous != self.previews[url.path] {
+                        self.analyticsMediaJourney?.step(.applyCover)
+                    }
+                }, completed: {
+                    edit.discard()
+                }))
+            }
         })
     }
 
@@ -2999,14 +3077,17 @@ public class PreviewSenderController: ModalViewController, Notifable {
     }
     
     deinit {
+        agentCaption?.disposable.dispose()
         inputInteraction.remove(observer: self)
         disposable.dispose()
         pasteDisposable.dispose()
+        richTextImportDisposable.dispose()
         editorDisposable.dispose()
+        senderOptionsDisposable.dispose()
         archiverStatusesDisposable.dispose()
         inputSwapDisposable.dispose()
         contextQueryState?.1.dispose()
-        mediaPreparationQueue.cancelAllOperations()
+        mediaPreparationQueues.forEach { $0.cancelAllOperations() }
         if !sent {
             for url in editedVideos.keys {
                 PendingVideoRenders.shared.cancel(path: url.path)
@@ -3031,8 +3112,10 @@ public class PreviewSenderController: ModalViewController, Notifable {
         pendingActions.close()
         pasteActions.close()
         pasteDisposable.dispose()
+        richTextImportDisposable.dispose()
         attachmentEdits.close()
         editorDisposable.dispose()
+        senderOptionsDisposable.dispose()
         if !sent { analyticsMediaJourney?.discard() }
         super.viewWillDisappear(animated)
         if !sent {
@@ -3352,11 +3435,12 @@ public class PreviewSenderController: ModalViewController, Notifable {
                     self.contextChatInteraction.appendText(state.attributedString())
                     return true
                 }
-            } else if let data = pasteboard.data(forType: .rtfd) ?? pasteboard.data(forType: .rtf) {
-                if let attributed = (try? NSAttributedString(data: data, options: [NSAttributedString.DocumentReadingOptionKey.documentType: NSAttributedString.DocumentType.rtfd], documentAttributes: nil)) ?? (try? NSAttributedString(data: data, options: [NSAttributedString.DocumentReadingOptionKey.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil))  {
-                    
+            }
+            if let imported = InputPasteboardParser.attributedText(pasteboard) {
+                self.richTextImportDisposable.paste(imported, interaction: self.contextChatInteraction) { [weak self] attributed, insert in
+                    guard let self, !self.pendingActions.isClosed, !self.sent else { return }
                     let (attributed, attachments) = attributed.applyRtf()
-                    self.contextChatInteraction.appendText(attributed)
+                    insert(attributed)
                     if !attachments.isEmpty {
                         self.receivePasteURLs(prepareTextAttachments(attachments), completion: { [weak self] urls in
                             if !urls.isEmpty {
@@ -3366,8 +3450,8 @@ public class PreviewSenderController: ModalViewController, Notifable {
                             }
                         })
                     }
-                    return true
                 }
+                return true
             }
             return false
         }
@@ -3410,4 +3494,50 @@ public class PreviewSenderController: ModalViewController, Notifable {
         super.updateFrame(frame, transition: transition)
     }
     
+}
+
+extension PreviewSenderController {
+    fileprivate func beginAgentCaption(resend: @escaping () -> Void) -> Bool {
+        guard !agentCaptionBypass else {
+            return false
+        }
+        if let pending = agentCaption {
+            agentCaption = nil
+            pending.disposable.dispose()
+            pending.glow?.finish()
+            return false
+        }
+        let state = genericView.textView.interactions.presentation.textInputState()
+        guard chatInteraction.mode.customChatContents == nil, !state.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let marked = ChatAgentMarkup.encode(state), let hook = ChatAgentHooks.shared.transform, let signal = hook(chatInteraction.peerId, .caption, marked) else {
+            return false
+        }
+        let original = state.inputText
+        agentCaptionToken += 1
+        let token = agentCaptionToken
+        let disposable = MetaDisposable()
+        var glow: ChatAgentGlow?
+        let box = genericView.textContainerView
+        if let host = genericView.layer, box.frame.width > 0, box.frame.height > 0 {
+            glow = ChatAgentGlow(host: host, rect: genericView.convert(box.bounds, from: box), cornerRadius: min(18, box.frame.height / 2))
+            glow?.show()
+        }
+        agentCaption = (token, disposable, glow)
+        disposable.set((signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] text in
+            guard let self, let pending = self.agentCaption, pending.token == token else {
+                return
+            }
+            self.agentCaption = nil
+            pending.glow?.finish()
+            guard self.genericView.textView.interactions.presentation.textInputState().inputText == original else {
+                return
+            }
+            if text != marked, let updated = ChatAgentMarkup.decode(text, original: state) {
+                self.genericView.textView.set(updated)
+            }
+            self.agentCaptionBypass = true
+            resend()
+            self.agentCaptionBypass = false
+        }))
+        return true
+    }
 }

@@ -129,6 +129,15 @@ final class TabBarViewTreeTests: XCTestCase {
         XCTAssertNotNil(bar.nativeLens)
     }
 
+    func testTabBarIsANamedTabGroup() {
+        TGUIKitAccessibility.isEnabled = true
+        let bar = makeBar()
+        XCTAssertTrue(bar.isAccessibilityElement())
+        XCTAssertEqual(bar.accessibilityRole(), .tabGroup)
+        XCTAssertEqual(bar.accessibilityLabel(), "Tabs")
+        XCTAssertEqual(bar.accessibilityChildren()?.count, 4)
+    }
+
     func testQuickSlideKeepsTheNativeLensAndNeverBecomesAReorder() throws {
         defer { System.liquidGlass = false }
         let bar = makeBar()

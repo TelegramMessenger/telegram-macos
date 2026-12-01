@@ -130,11 +130,11 @@ final class StorageUsageMediaItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
-        return [sizeLayout.attributedString.string, dateLayout.attributedString.string].joined(separator: ", ")
+        return [TGUIKitAccessibility.spokenText(sizeLayout.attributedString), TGUIKitAccessibility.spokenText(dateLayout.attributedString)].joined(separator: ", ")
     }
 
     override var accessibilityRole: NSAccessibility.Role? {
@@ -228,7 +228,7 @@ public final class StorageUsageMediaItemView : GeneralContainableRowView, APDele
         }
         if item.getSelected(item.message.id) != nil {
             item.toggle(item.message.id, nil)
-        } else if let event = NSApp.currentEvent {
+        } else if let event = Control.currentInteractionEvent {
             showContextMenu(event)
         }
     }
@@ -283,7 +283,7 @@ public final class StorageUsageMediaItemView : GeneralContainableRowView, APDele
     
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -416,7 +416,7 @@ public final class StorageUsageMediaItemView : GeneralContainableRowView, APDele
                 let arguments = TransformImageArguments(corners: ImageCorners(radius: 20), imageSize: previewSize, boundingSize: previewSize, intrinsicInsets: NSEdgeInsets())
                 current.set(arguments: arguments)
                 
-                resourceDataDisposable.set((item.context.account.postbox.mediaBox.resourceData(file.resource) |> deliverOnResourceQueue |> map { data in return data.complete ?  AVGifData.dataFrom(data.path) : nil} |> deliverOnMainQueue).start(next: { [weak self] data in
+                resourceDataDisposable.set((item.context.account.postbox.mediaBox.resourceData(file.resource) |> deliverOnResourceQueue |> map { data in return data.complete ?  AVGifData.dataFrom(data.storagePath) : nil} |> deliverOnMainQueue).start(next: { [weak self] data in
                     self?.videoData = data
                 }))
             } else {
@@ -461,13 +461,16 @@ public final class StorageUsageMediaItemView : GeneralContainableRowView, APDele
             if song.entry.isEqual(to: item.message), case .playing = song.state {
                 audio.theme = RadialProgressTheme(backgroundColor: activityBackground, foregroundColor: activityForeground, icon: pause, iconInset: inset)
                 audio.state = .Icon(image: pause)
+                audio.setAccessibilityLabel(strings().voiceOverCommonPause)
             } else {
                 audio.theme = RadialProgressTheme(backgroundColor: activityBackground, foregroundColor: activityForeground, icon: play, iconInset: inset)
                 audio.state = .Icon(image: play)
+                audio.setAccessibilityLabel(strings().voiceOverCommonPlay)
             }
         } else {
             audio.theme = RadialProgressTheme(backgroundColor: activityBackground, foregroundColor: activityForeground, icon: play, iconInset: inset)
             audio.state = .Icon(image: play)
+            audio.setAccessibilityLabel(strings().voiceOverCommonPlay)
         }
     }
     

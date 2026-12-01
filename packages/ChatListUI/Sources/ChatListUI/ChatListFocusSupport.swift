@@ -4,12 +4,15 @@ import TelegramCore
 import TelegramUtils
 import FocusFilterCore
 
+typealias ChatListVisibilityTransform = (Signal<ChatListViewUpdate, NoError>) -> Signal<ChatListViewUpdate, NoError>
+
 struct ChatListFocusRequest {
     let groupId: PeerGroupId
     let location: ChatListIndexRequest
     let filter: ChatListFilter?
     let account: Account
     let selection: FocusFilterSelection
+    let visibleUpdates: ChatListVisibilityTransform
 
     var chatListLocation: ChatListControllerLocation {
         .chatList(groupId: groupId)
@@ -58,7 +61,7 @@ private func chatListFocusScopes(_ request: ChatListFocusRequest, policies: Sign
 
 private func chatListFocusPinnedBaseline(_ request: ChatListFocusRequest) -> Signal<ChatListFocusBaseline, NoError> {
     let baseline = chatListViewForLocation(chatListLocation: request.chatListLocation, location: .Initial(50, nil), filter: request.filter, account: request.account)
-    return baseline |> mapToSignal { view in
+    return request.visibleUpdates(baseline) |> mapToSignal { view in
         TelegramEngine(account: request.account).peers.getPinnedItemIds(location: .group(request.groupId)) |> map { pinned in
             let peerIds = pinned.map { item -> PeerId in
                 switch item {

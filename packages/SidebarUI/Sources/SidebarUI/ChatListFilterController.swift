@@ -14,6 +14,7 @@ import InAppSettings
 import TGUIKit
 import InputView
 import AppAnalytics
+import HiddenChats
 
 
 private enum FolderColorEntryId: Hashable {
@@ -88,7 +89,11 @@ private class FolderColorIconItem: TableRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return strings().voiceOverCommonColor
+        let names = ["Red", "Orange", "Violet", "Green", "Cyan", "Blue", "Pink"]
+        guard let index = names.indices.first(where: { theme.colors.peerColors($0).bottom == color }) else {
+            return strings().voiceOverCommonColor
+        }
+        return [strings().voiceOverCommonColor, localizedString("VoiceOver.Color.\(names[index])")].joined(separator: ", ")
     }
 
     override var accessibilityValue: String? {
@@ -110,7 +115,7 @@ private final class FolderColorIconView : ColorSwatchView {
         }, for: .Click)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -209,7 +214,7 @@ private final class PeerNamesRowView : GeneralContainableRowView {
         }
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -842,7 +847,8 @@ private func chatListFilterEntries(state: State, includePeers: [Peer], excludePe
                 for item in items {
 
                     let info: String
-                    info = strings().chatListFilterInviteLinkDescOther(item.link.peerIds.count)
+                    let linkVisibility = HiddenChatsContext.context(for: arguments.context.account).current
+                    info = strings().chatListFilterInviteLinkDescOther(item.link.peerIds.filter { linkVisibility.allowsActivity(from: $0) }.count)
 
                     entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_invite_link(item.link.slug), equatable: .init(item), comparable: nil, item: { initialSize, stableId in
                         return GeneralInteractedRowItem(initialSize, name: item.link.title.isEmpty ? item.link.link : item.link.title, description: info, type: item.saving ? .loading : .none, viewType: item.viewType, action: {
@@ -953,11 +959,13 @@ public func ChatListFilterController(context: any AccountContextProtocol, enviro
         let items = stateValue.with { FolderSelection(filter: $0.filter, environment: environment).additionIncludeItems }
         let additionTopItems = items
 
-        environment.selectPeers(defaultSelectedIds: Set(stateValue.with { $0.filter.data!.includePeers.peers + FolderSelection(filter: $0.filter, environment: environment).selectedIncludeItems.map { $0.id } }), categories: additionTopItems, limit: Int(maximumPeers), limitReachedText: strings().chatListFilterIncludeLimitReachedNew(Int(maximumPeers)), callback: { peerIds in
+        let includeVisibility = HiddenChatsContext.context(for: context.account).current
+        environment.selectPeers(defaultSelectedIds: Set(stateValue.with { $0.filter.data!.includePeers.peers.filter { includeVisibility.allowsActivity(from: $0) } + FolderSelection(filter: $0.filter, environment: environment).selectedIncludeItems.map { $0.id } }), categories: additionTopItems, limit: Int(maximumPeers), limitReachedText: strings().chatListFilterIncludeLimitReachedNew(Int(maximumPeers)), callback: { peerIds in
             updateState { state in
                 var state = state
 
-                state.withUpdatedFilter { sidebarFilterIncluding($0, peerIds: peerIds, maximumPeers: maximumPeers, categoryForPeer: environment.category) }
+                let visibility = HiddenChatsContext.context(for: context.account).current
+                state.withUpdatedFilter { sidebarFilterIncluding($0, peerIds: peerIds, maximumPeers: maximumPeers, categoryForPeer: environment.category, keepsUnlisted: { !visibility.isVisible($0) }) }
                 return state
             }
          //   save(true)
@@ -968,10 +976,12 @@ public func ChatListFilterController(context: any AccountContextProtocol, enviro
         let items = stateValue.with { FolderSelection(filter: $0.filter, environment: environment).additionExcludeItems }
         let additionTopItems = items
 
-        environment.selectPeers(defaultSelectedIds: Set(stateValue.with { $0.filter.data!.excludePeers + FolderSelection(filter: $0.filter, environment: environment).selectedExcludeItems.map { $0.id } }), categories: additionTopItems, limit: Int(maximumPeers), limitReachedText: strings().chatListFilterExcludeLimitReachedNew(Int(maximumPeers)), callback: { peerIds in
+        let excludeVisibility = HiddenChatsContext.context(for: context.account).current
+        environment.selectPeers(defaultSelectedIds: Set(stateValue.with { $0.filter.data!.excludePeers.filter { excludeVisibility.allowsActivity(from: $0) } + FolderSelection(filter: $0.filter, environment: environment).selectedExcludeItems.map { $0.id } }), categories: additionTopItems, limit: Int(maximumPeers), limitReachedText: strings().chatListFilterExcludeLimitReachedNew(Int(maximumPeers)), callback: { peerIds in
             updateState { state in
                 var state = state
-                state.withUpdatedFilter { sidebarFilterExcluding($0, peerIds: peerIds, maximumPeers: maximumPeers, categoryForPeer: environment.category) }
+                let visibility = HiddenChatsContext.context(for: context.account).current
+                state.withUpdatedFilter { sidebarFilterExcluding($0, peerIds: peerIds, maximumPeers: maximumPeers, categoryForPeer: environment.category, keepsUnlisted: { !visibility.isVisible($0) }) }
                 return state
             }
             //   save(true)
@@ -1403,13 +1413,13 @@ public func ChatListFilterController(context: any AccountContextProtocol, enviro
         }
     }))
 
-    let dataSignal = combineLatest(queue: prepareQueue, appearanceSignal, statePromise.get()) |> mapToSignal { _, state -> Signal<(State, ([Peer], [Peer])), NoError> in
+    let dataSignal = combineLatest(queue: prepareQueue, appearanceSignal, statePromise.get(), HiddenChatsContext.context(for: context.account).visibility) |> mapToSignal { _, state, visibility -> Signal<(State, ([Peer], [Peer])), NoError> in
         return context.account.postbox.transaction { transaction -> ([Peer], [Peer]) in
             switch state.filter {
             case .allChats:
                 return ([], [])
             case let .filter(_, _, _, data):
-                return (data.includePeers.peers.compactMap { transaction.getPeer($0) }, data.excludePeers.compactMap { transaction.getPeer($0) })
+                return (data.includePeers.peers.filter { visibility.isVisible($0) }.compactMap { transaction.getPeer($0) }, data.excludePeers.filter { visibility.isVisible($0) }.compactMap { transaction.getPeer($0) })
             }
         } |> map {
             (state, $0)

@@ -40,7 +40,7 @@ public class ContextSearchQuickHashtagItem: GeneralRowItem {
 
         
         textLayout = TextViewLayout(.initialize(string: headerText, color: theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1)
-        selectedTextLayout = TextViewLayout(.initialize(string: headerText, color: theme.colors.underSelectedColor, font: .medium(.text)), maximumNumberOfLines: 1)
+        selectedTextLayout = TextViewLayout(.initialize(string: headerText, color: theme.colors.listSelectionText, font: .medium(.text)), maximumNumberOfLines: 1)
         
         
         let infoText: String
@@ -51,7 +51,7 @@ public class ContextSearchQuickHashtagItem: GeneralRowItem {
         }
         
         infoLayout = TextViewLayout(.initialize(string: infoText, color: theme.colors.grayText, font: .normal(.text)), maximumNumberOfLines: 1)
-        selectedInfoLayout = TextViewLayout(.initialize(string: infoText, color: theme.colors.underSelectedColor, font: .normal(.text)), maximumNumberOfLines: 1)
+        selectedInfoLayout = TextViewLayout(.initialize(string: infoText, color: theme.colors.listSelectionGrayText, font: .normal(.text)), maximumNumberOfLines: 1)
 
         
         super.init(initialSize, height: 44, stableId: stableId)
@@ -74,11 +74,11 @@ public class ContextSearchQuickHashtagItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return infoLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(infoLayout.attributedString)
     }
 
     public override var accessibilityIncludesChildren: Bool {
@@ -108,7 +108,7 @@ private class ContextSearchQuickHashtagView : TableRowView {
 
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -136,7 +136,7 @@ private class ContextSearchQuickHashtagView : TableRowView {
     
     override var backdorColor: NSColor {
         if let item = item {
-            return item.isSelected ? theme.colors.accentSelect : theme.colors.background
+            return item.isSelected ? theme.colors.listSelectionBackground : theme.colors.elevatedBackground
         } else {
             return theme.colors.background
         }
@@ -184,7 +184,8 @@ private class ContextSearchQuickHashtagView : TableRowView {
                         addSubview(current)
                     }
                     
-                    current.image = generateTextIcon_NewBadge(bgColor: item.isSelected ? theme.colors.underSelectedColor : theme.colors.accent, textColor: !item.isSelected ? theme.colors.underSelectedColor : theme.colors.accent)
+                    let invertsBadge = item.isSelected && !theme.colors.hasSubtleListSelection
+                    current.image = generateTextIcon_NewBadge(bgColor: invertsBadge ? theme.colors.underSelectedColor : theme.colors.accent, textColor: !invertsBadge ? theme.colors.underSelectedColor : theme.colors.accent)
                     current.sizeToFit()
                 } else {
                     if let isNewView = isNewView {

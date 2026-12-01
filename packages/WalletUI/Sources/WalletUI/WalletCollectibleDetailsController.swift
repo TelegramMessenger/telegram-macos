@@ -71,10 +71,26 @@ private struct WalletCollectibleDetailsState: Equatable {
     var giftTraits: [String: WalletCollectibleGiftTrait] = [:]
     var giftValue: String? = nil
     var uniqueGift: StarGift.UniqueGift? = nil
+    var refreshedListing: StarGift.UniqueGift? = nil
     var ownerAddress: String? = nil
     var ownerAvatar: CGImage? = nil
     var cardActions: [WalletCollectibleActionRowItem.Action] = []
     var profileVisibility = WalletGiftProfileVisibility()
+
+    var listing: StarGift.UniqueGift? {
+        guard let gift = refreshedListing ?? collectible?.nft?.gift, gift.isMySale || gift.isListedOnchain else { return nil }
+        return gift
+    }
+
+    var ownListing: StarGift.UniqueGift? {
+        guard let gift = listing else { return nil }
+        if gift.isMySale {
+            return gift
+        }
+        guard !gift.canChangeOnchainSalePrice, case let .address(owner) = gift.owner,
+              WalletContext.isSelfTransfer(recipient: owner, walletAddress: ownerAddress) else { return nil }
+        return gift
+    }
 
     var displayedOnProfile: Bool? {
         return collectible?.giftSlug.flatMap { profileVisibility.displayed($0) }
@@ -125,6 +141,7 @@ func walletCollectiblesPageToRequest(index: Int, count: Int, state: WalletContex
 private struct WalletCollectibleHeroData: Equatable {
     let collectible: WalletContext.Collectible
     let subtitle: String?
+    let listingAction: WalletCollectibleActionRowItem.Action?
     let cardActions: [WalletCollectibleActionRowItem.Action]
 }
 
@@ -157,6 +174,8 @@ final class WalletCollectibleHeroRowItem: GeneralRowItem {
     let environment: WalletUIEnvironment
     fileprivate let collectible: WalletContext.Collectible
     fileprivate let displaysGift: Bool
+    fileprivate let showsStatusPill: Bool
+    fileprivate let usesListingGlass: Bool
     fileprivate let collectionAction: (() -> Void)?
     fileprivate let titleLayout: TextViewLayout
     fileprivate let collectionLayout: TextViewLayout?
@@ -166,18 +185,21 @@ final class WalletCollectibleHeroRowItem: GeneralRowItem {
     fileprivate private(set) var mediaSide: CGFloat = 0
     private var contentHeight: CGFloat = 0
     fileprivate var detailsActions: WalletCollectibleActionRowItem?
-    fileprivate private(set) var actionHeight: CGFloat = 58
+    fileprivate private(set) var actionHeight: CGFloat = 60
+    fileprivate let actionInset: CGFloat = 10
     var close: (() -> Void)?
     fileprivate var menu: (() -> [ContextMenuItem])?
     var updateHeader: ((Bool, NSColor?) -> Void)?
 
     @available(macOS 10.15, *)
-    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, environment: WalletUIEnvironment, collectible: WalletContext.Collectible, displaysGift: Bool, subtitle: String?, image: WalletNftFile?, lottie: WalletNftFile?, collectionAction: (() -> Void)?, modelSource: @escaping (NSView) -> Void = { _ in }) {
+    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, environment: WalletUIEnvironment, collectible: WalletContext.Collectible, displaysGift: Bool, subtitle: String?, image: WalletNftFile?, lottie: WalletNftFile?, collectionAction: (() -> Void)?, showsStatusPill: Bool = false, allowsMultilineStatus: Bool = false, usesListingGlass: Bool = false, modelSource: @escaping (NSView) -> Void = { _ in }) {
         self.context = context
         self.modelSource = modelSource
         self.environment = environment
         self.collectible = collectible
         self.displaysGift = displaysGift
+        self.showsStatusPill = showsStatusPill
+        self.usesListingGlass = usesListingGlass
         self.collectionAction = collectionAction
         let title = NSMutableAttributedString(attributedString: walletCollectibleNameAttributedString(collectible.name, font: .medium(20)))
         if displaysGift {
@@ -192,7 +214,9 @@ final class WalletCollectibleHeroRowItem: GeneralRowItem {
         }
         self.titleLayout = TextViewLayout(title, maximumNumberOfLines: 2, alignment: .center)
         if let subtitle = subtitle?.trimmingCharacters(in: .whitespacesAndNewlines), !subtitle.isEmpty {
-            self.collectionLayout = TextViewLayout(.initialize(string: subtitle, color: displaysGift ? NSColor.white.withAlphaComponent(0.6) : theme.colors.grayText, font: .normal(.text)), maximumNumberOfLines: 1, alignment: .center)
+            let font: NSFont = showsStatusPill ? (usesListingGlass ? .normal(.short) : .medium(.short)) : .normal(.text)
+            let color: NSColor = showsStatusPill ? .white : displaysGift ? NSColor.white.withAlphaComponent(0.6) : theme.colors.grayText
+            self.collectionLayout = TextViewLayout(.initialize(string: subtitle, color: color, font: font), maximumNumberOfLines: allowsMultilineStatus ? 0 : 1, alignment: .center)
         } else {
             self.collectionLayout = nil
         }
@@ -212,7 +236,8 @@ final class WalletCollectibleHeroRowItem: GeneralRowItem {
 
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
         _ = super.makeSize(width, oldWidth: oldWidth)
-        mediaSide = min(displaysGift ? 136 : 164, max(0, blockWidth - 64))
+        let preferredMediaSide: CGFloat = displaysGift ? (showsStatusPill ? 122 : 136) : 164
+        mediaSide = min(preferredMediaSide, max(0, blockWidth - 64))
         let textWidth = max(0, blockWidth - 48)
         titleLayout.measure(width: textWidth)
         collectionLayout?.measure(width: textWidth)
@@ -225,17 +250,17 @@ final class WalletCollectibleHeroRowItem: GeneralRowItem {
             contentHeight += 12 + descriptionLayout.layoutSize.height
         }
         if displaysGift {
-            contentHeight = collectionLayout == nil ? 220 : 248
-            actionHeight = 58
+            contentHeight = showsStatusPill ? max(222, 199 + (collectionLayout?.layoutSize.height ?? 0)) : (collectionLayout == nil ? 220 : 248)
+            actionHeight = 60
             if let detailsActions {
                 let count = detailsActions.actions.count
-                let buttonWidth = floor((width - 32 - CGFloat(count - 1) * 10) / CGFloat(max(1, count)))
+                let buttonWidth = (width - 2 * actionInset - CGFloat(count - 1) * 10) / CGFloat(max(1, count))
                 for action in detailsActions.actions {
-                    let label = TextViewLayout(.initialize(string: action.title, color: .white, font: .normal(.text)), maximumNumberOfLines: 0, alignment: .center)
+                    let label = TextViewLayout(.initialize(string: action.title, color: .white, font: .normal(.text)), alignment: .center)
                     label.measure(width: max(1, buttonWidth - 16))
-                    actionHeight = max(actionHeight, 36 + label.layoutSize.height + 8)
+                    actionHeight = max(actionHeight, 19 + (action.image?.size.height ?? 0) + label.layoutSize.height)
                 }
-                contentHeight += actionHeight + 16
+                contentHeight += actionHeight + actionInset
             }
         } else if close != nil {
             contentHeight += 56
@@ -248,7 +273,7 @@ final class WalletCollectibleHeroRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        let title = titleLayout.attributedString.string
+        let title = TGUIKitAccessibility.spokenText(titleLayout.attributedString)
         return title.isEmpty ? nil : title
     }
 }
@@ -270,6 +295,7 @@ private final class WalletCollectibleHeroRowView: TableRowView {
     private let collectionButton = Control()
     private let collectionView = TextView()
     private let collectionNextView = ImageView()
+    private var statusGlass: LiquidGlassView?
     private let descriptionView = TextView()
     private let imageFetchDisposable = MetaDisposable()
     private let fetchDisposable = MetaDisposable()
@@ -278,6 +304,7 @@ private final class WalletCollectibleHeroRowView: TableRowView {
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         compositionView.isEventLess = true
+        compositionView.isAccessibilityDecorative = true
         giftView.isEventLess = true
         compositionView.isAccessibilityDecorative = true
         giftView.isAccessibilityDecorative = true
@@ -311,7 +338,7 @@ private final class WalletCollectibleHeroRowView: TableRowView {
 
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -358,7 +385,7 @@ private final class WalletCollectibleHeroRowView: TableRowView {
         collectionButton.removeAllHandlers()
         if let collectionLayout = item.collectionLayout {
             collectionView.update(collectionLayout)
-            collectionButton.setAccessibilityLabel(collectionLayout.attributedString.string)
+            collectionButton.setAccessibilityLabel(TGUIKitAccessibility.spokenText(collectionLayout.attributedString))
             collectionButton.isHidden = false
             if item.collectionAction != nil {
                 collectionNextView.isHidden = false
@@ -376,6 +403,17 @@ private final class WalletCollectibleHeroRowView: TableRowView {
             }
         } else {
             collectionButton.isHidden = true
+        }
+        if item.usesListingGlass {
+            if statusGlass == nil {
+                let glass = LiquidGlassView(frame: .zero, cornerRadius: 10, hasShadow: false, hasBorder: true, tintAlpha: 0.2, forceAppearance: .forceDark)
+                glass.isEventLess = true
+                collectionButton.addSubview(glass, positioned: .below, relativeTo: collectionView)
+                statusGlass = glass
+            }
+        } else {
+            statusGlass?.removeFromSuperview()
+            statusGlass = nil
         }
         if let descriptionLayout = item.descriptionLayout {
             descriptionView.update(descriptionLayout)
@@ -408,7 +446,7 @@ private final class WalletCollectibleHeroRowView: TableRowView {
                     guard let self, let item = self.item as? WalletCollectibleHeroRowItem,
                           item.lottie?.resource.id == lottie.resource.id,
                           data.size <= Int64(5 * 1024 * 1024),
-                          let fileData = try? Data(contentsOf: URL(fileURLWithPath: data.path), options: .mappedIfSafe),
+                          let fileData = data.read(),
                           let contents = walletCollectibleLottieData(fileData) else {
                         return
                     }
@@ -464,25 +502,25 @@ private final class WalletCollectibleHeroRowView: TableRowView {
         guard let item = item as? WalletCollectibleHeroRowItem else {
             return
         }
+        let giftCenterY: CGFloat = item.showsStatusPill ? 83 : 88
         compositionView.frame = NSMakeRect(0, 0, frame.width, item.height)
         if item.displaysGift, let source = artwork.styleSource {
-            compositionView.image = UniqueGiftBackgroundRenderer.makeImage(geometry: .header(size: compositionView.frame.size, patternCenterY: 88), colors: UniqueGiftColors(center: source.inner, edge: source.outer, pattern: source.pattern), glyph: artwork.pattern.flatMap { UniqueGiftGlyph(image: $0)?.mask }, scale: backingScaleFactor)
+            compositionView.image = UniqueGiftBackgroundRenderer.makeImage(geometry: .header(size: compositionView.frame.size, patternCenterY: giftCenterY), colors: UniqueGiftColors(center: source.inner, edge: source.outer, pattern: source.pattern).mapped { theme.contentFilter.apply(rgb: $0) }, glyph: artwork.pattern.flatMap { UniqueGiftGlyph(image: $0)?.mask }, scale: backingScaleFactor)
         }
-        let tint = artwork.styleSource.map { NSColor(rgb: UInt32(bitPattern: $0.outer) & 0xffffff) }
-        item.updateHeader?(item.displaysGift, tint)
+        let tint = artwork.styleSource.map { theme.contentFilter.apply(NSColor(rgb: UInt32(bitPattern: $0.outer) & 0xffffff)) }
+        let actionTint = artwork.styleSource.map { theme.contentFilter.apply(NSColor(rgb: UInt32(bitPattern: $0.inner) & 0xffffff)) }
+        let headerTint = tint ?? (item.displaysGift ? walletClassicAccent : nil)
+        item.updateHeader?(item.displaysGift, headerTint)
         let actionCount = item.detailsActions?.actions.count ?? 0
         if actionCount > 0 {
-            let width = floor((frame.width - 32 - CGFloat(actionCount - 1) * 10) / CGFloat(actionCount))
+            let inset = item.actionInset
+            let width = (frame.width - 2 * inset - CGFloat(actionCount - 1) * 10) / CGFloat(actionCount)
             for (index, view) in actionViews.enumerated() where index < actionCount {
-                view.frame = NSMakeRect(16 + CGFloat(index) * (width + 10), item.height - item.actionHeight - 16, width, item.actionHeight)
-                if let source = artwork.styleSource {
-                    let outer = NSColor(rgb: UInt32(bitPattern: source.outer) & 0xffffff)
-                    let inner = NSColor(rgb: UInt32(bitPattern: source.inner) & 0xffffff)
-                    view.updateGlassTint(over: outer.interpolateTo(inner, fraction: 0.1) ?? outer)
-                }
+                view.frame = NSMakeRect(inset + CGFloat(index) * (width + 10), item.height - item.actionHeight - inset, width, item.actionHeight)
+                view.updateGiftBackdrop(actionTint)
             }
         }
-        let mediaY: CGFloat = item.displaysGift ? 88 - item.mediaSide / 2 : item.close == nil ? 0 : 56
+        let mediaY: CGFloat = item.displaysGift ? giftCenterY - item.mediaSide / 2 : item.close == nil ? 0 : 56
         let mediaFrame = NSMakeRect(floorToScreenPixels(backingScaleFactor, (frame.width - item.mediaSide) / 2), mediaY, item.mediaSide, item.mediaSide)
         placeholderView.frame = mediaFrame
         imageView.frame = mediaFrame
@@ -496,13 +534,26 @@ private final class WalletCollectibleHeroRowView: TableRowView {
             item.modelSource(lottieView.isHidden ? imageView : lottieView)
         }
         giftView.isHidden = !item.displaysGift || artwork.art == nil || giftPlayer?.contents != nil
-        titleView.centerX(y: item.displaysGift ? floorToScreenPixels(backingScaleFactor, 190 - titleView.frame.height / 2) : mediaFrame.maxY + 18)
+        let giftTitleCenterY: CGFloat = item.showsStatusPill ? 164 : 190
+        titleView.centerX(y: item.displaysGift ? floorToScreenPixels(backingScaleFactor, giftTitleCenterY - titleView.frame.height / 2) : mediaFrame.maxY + 18)
         var textY = titleView.frame.maxY
         if item.collectionLayout != nil {
             let chevronWidth = collectionNextView.isHidden ? 0 : collectionNextView.frame.width + 2
-            collectionButton.setFrameSize(NSMakeSize(collectionView.frame.width + chevronWidth, collectionView.frame.height))
+            let inset: CGFloat = item.showsStatusPill ? 8 : 0
+            var height = collectionView.frame.height
+            if item.showsStatusPill {
+                height = item.usesListingGlass ? max(20, height + 4) : height + 6
+            }
+            collectionButton.setFrameSize(NSMakeSize(collectionView.frame.width + chevronWidth + inset * 2, height))
             collectionButton.centerX(y: textY + 6)
-            collectionView.setFrameOrigin(.zero)
+            collectionButton.layer?.cornerRadius = item.showsStatusPill ? height / 2 : 0
+            collectionButton.backgroundColor = item.showsStatusPill && !item.usesListingGlass
+                ? (tint ?? walletClassicAccent).withMultipliedBrightnessBy(0.8).withAlphaComponent(0.55) : .clear
+            statusGlass?.frame = collectionButton.bounds
+            statusGlass?.cornerRadius = height / 2
+            statusGlass?.customTint = (actionTint ?? walletClassicAccent).withAlphaComponent(0.55)
+            statusGlass?.updateLayout(size: collectionButton.bounds.size, transition: .immediate)
+            collectionView.centerY(x: inset)
             collectionNextView.centerY(x: collectionView.frame.maxX + 2)
             textY = collectionButton.frame.maxY
         }
@@ -545,6 +596,8 @@ private final class WalletCollectibleActionRowItem: GeneralRowItem {
         case transfer
         case wear
         case sell
+        case manageListing
+        case viewOnFragment
         case applyColor
         case restrictedColor
         case removeColor
@@ -556,6 +609,8 @@ private final class WalletCollectibleActionRowItem: GeneralRowItem {
             case .transfer: return strings().walletCollectibleDetailsControllerActionTransfer
             case .wear: return strings().walletCollectibleDetailsControllerActionWear
             case .sell: return strings().walletCollectibleDetailsControllerActionSell
+            case .manageListing: return "Manage Listing" //TODOLANG
+            case .viewOnFragment: return "View on Fragment" //TODOLANG
             case .applyColor, .restrictedColor: return strings().walletCollectibleHeaderApplyColor
             case .removeColor: return strings().walletCollectibleHeaderRemoveColor
             case .addToCard: return strings().walletCollectibleHeaderAddToCard
@@ -569,7 +624,7 @@ private final class WalletCollectibleActionRowItem: GeneralRowItem {
             case .removeColor: return strings().walletCollectablesRemoveColor
             case .addToCard: return strings().walletCollectablesAddToCard
             case .removeFromCard: return strings().walletCollectablesRemoveFromCard
-            case .transfer, .wear, .sell: return title
+            case .transfer, .wear, .sell, .manageListing, .viewOnFragment: return title
             }
         }
 
@@ -577,7 +632,7 @@ private final class WalletCollectibleActionRowItem: GeneralRowItem {
             switch self {
             case .transfer: return NSImage(named: "Icon_NFT_Transfer")
             case .wear: return NSImage(named: "Icon_NFT_Wear")
-            case .sell: return NSImage(named: "Icon_Nft_Sell")
+            case .sell, .manageListing, .viewOnFragment: return NSImage(named: "Icon_Nft_Sell")
             case .applyColor, .restrictedColor: return NSImage(named: "Wallet_Collectible_ApplyColor")
             case .removeColor: return NSImage(named: "Wallet_Collectible_RemoveColor")
             case .addToCard: return NSImage(named: "Wallet_Collectible_AddToCard")
@@ -591,10 +646,16 @@ private final class WalletCollectibleActionRowItem: GeneralRowItem {
     fileprivate let restrictColor: (NSView) -> Void
 
     @available(macOS 10.15, *)
-    init(_ initialSize: NSSize, stableId: AnyHashable, collectible: WalletContext.Collectible, cardActions: [Action], arguments: WalletCollectibleDetailsArguments) {
+    init(_ initialSize: NSSize, stableId: AnyHashable, listingAction: Action?, cardActions: [Action], restrictsTrading: Bool, arguments: WalletCollectibleDetailsArguments) {
         self.restrictColor = arguments.restrictColor
-        self.actions = cardActions.isEmpty ? [.transfer, .sell] : [.transfer] + cardActions
-        self.callbacks = [.transfer: arguments.transfer, .wear: arguments.wear, .sell: arguments.sell, .applyColor: arguments.toggleColor, .removeColor: arguments.toggleColor, .addToCard: arguments.toggleCard, .removeFromCard: arguments.toggleCard]
+        if restrictsTrading {
+            self.actions = cardActions
+        } else if let listingAction {
+            self.actions = [listingAction] + cardActions
+        } else {
+            self.actions = cardActions.isEmpty ? [.transfer, .sell] : [.transfer] + cardActions
+        }
+        self.callbacks = [.transfer: arguments.transfer, .wear: arguments.wear, .sell: arguments.sell, .manageListing: arguments.sell, .viewOnFragment: arguments.sell, .applyColor: arguments.toggleColor, .removeColor: arguments.toggleColor, .addToCard: arguments.toggleCard, .removeFromCard: arguments.toggleCard]
         super.init(initialSize, stableId: stableId, viewType: .legacy)
     }
 
@@ -613,6 +674,8 @@ private final class WalletCollectibleActionRowItem: GeneralRowItem {
 
 private final class WalletCollectibleActionControl: Control {
     private var onGiftBackground = false
+    private var action: WalletCollectibleActionRowItem.Action?
+    private var backdrop: NSColor?
     private var titleLayout: TextViewLayout?
     private var glassView: LiquidGlassView?
     private let imageView = ImageView()
@@ -634,8 +697,10 @@ private final class WalletCollectibleActionControl: Control {
         addSubview(imageView)
         addSubview(titleView)
 
-        set(handler: { control in
-            control.change(opacity: 0.8, animated: true)
+        set(handler: { [weak self] control in
+            if self?.onGiftBackground == false {
+                control.change(opacity: 0.8, animated: true)
+            }
         }, for: .Highlight)
         set(handler: { control in
             control.change(opacity: 1.0, animated: true)
@@ -649,23 +714,48 @@ private final class WalletCollectibleActionControl: Control {
         }, for: .Click)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     func update(action: WalletCollectibleActionRowItem.Action, onGiftBackground: Bool = false, callback: @escaping (NSView) -> Void) {
         self.callback = callback
         self.onGiftBackground = onGiftBackground
+        self.action = action
+        backdrop = nil
+        change(opacity: 1, animated: false)
         imageView.alphaValue = action == .restrictedColor ? 0.5 : 1
         titleView.alphaValue = action == .restrictedColor ? 0.5 : 1
         setAccessibilityLabel(action.title)
-        if onGiftBackground && System.liquidGlass {
+        updateAppearance(action)
+    }
+
+    func updateGiftBackdrop(_ backdrop: NSColor?) {
+        guard onGiftBackground, self.backdrop != backdrop, let action else { return }
+        self.backdrop = backdrop
+        updateAppearance(action)
+    }
+
+    private func updateAppearance(_ action: WalletCollectibleActionRowItem.Action) {
+        let foreground: NSColor
+        let fill: NSColor
+        if onGiftBackground {
+            foreground = (backdrop ?? walletClassicAccent).lightness > 0.8 ? .black : .white
+            fill = foreground.withAlphaComponent(0.2)
+        } else {
+            foreground = walletClassicAccent
+            fill = theme.colors.background
+        }
+        let usesGlass = onGiftBackground && System.liquidGlass
+        scaleOnClick = onGiftBackground && !usesGlass
+        if usesGlass {
             if glassView == nil {
                 let glass = LiquidGlassView(frame: bounds, cornerRadius: 20, hasShadow: true, hasBorder: true, forceAppearance: .forceLight)
                 glassView = glass
                 addSubview(glass, positioned: .below, relativeTo: imageView)
                 stretchReferenceView = glass
             }
+            glassView?.customTint = backdrop ?? walletClassicAccent
             backgroundColor = .clear
             layer?.cornerRadius = 0
             layer?.masksToBounds = false
@@ -673,27 +763,14 @@ private final class WalletCollectibleActionControl: Control {
             glassView?.removeFromSuperview()
             glassView = nil
             stretchReferenceView = nil
-            backgroundColor = onGiftBackground ? NSColor.white.withAlphaComponent(0.2) : theme.colors.background
+            backgroundColor = fill
             layer?.cornerRadius = 20
         }
-        let foreground = onGiftBackground ? NSColor.white : walletClassicAccent
         imageView.image = action.image?.precomposed(foreground)
         imageView.sizeToFit()
-        let titleLayout = TextViewLayout(.initialize(string: action.title, color: foreground, font: .normal(.text)), maximumNumberOfLines: onGiftBackground ? 0 : 2, alignment: .center)
-        self.titleLayout = titleLayout
+        let titleColor = onGiftBackground ? foreground.withAlphaComponent(0.8) : foreground
+        titleLayout = TextViewLayout(.initialize(string: action.title, color: titleColor, font: .normal(.text)), maximumNumberOfLines: onGiftBackground ? 0 : 2, alignment: .center)
         needsLayout = true
-    }
-
-    func updateGlassTint(over background: NSColor) {
-        let base = background.usingColorSpace(.sRGB) ?? background
-        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-        base.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-        let blend: CGFloat = theme.colors.isDark ? 0 : 1
-        func overlay(_ channel: CGFloat) -> CGFloat {
-            let value = channel < 0.5 ? 2 * channel * blend : 1 - 2 * (1 - channel) * (1 - blend)
-            return channel + (max(0, min(1, value)) - channel) * 0.25
-        }
-        glassView?.customTint = NSColor(srgbRed: overlay(red), green: overlay(green), blue: overlay(blue), alpha: 1)
     }
 
     func reset() {
@@ -709,8 +786,8 @@ private final class WalletCollectibleActionControl: Control {
             titleView.update(titleLayout)
         }
         if onGiftBackground {
-            imageView.centerX(y: floorToScreenPixels(backingScaleFactor, 22 - imageView.frame.height / 2))
-            titleView.centerX(y: 36)
+            imageView.centerX(y: 5)
+            titleView.centerX(y: frame.height - titleView.frame.height - 10)
         } else {
             let spacing: CGFloat = 4
             let contentHeight = imageView.frame.height + spacing + titleView.frame.height
@@ -728,7 +805,7 @@ private final class WalletCollectibleActionRowView: TableRowView {
         super.init(frame: frameRect)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -831,24 +908,39 @@ private func walletCollectibleDetailsEntries(_ state: WalletCollectibleDetailsSt
     var entries: [InputDataEntry] = []
     var sectionId: Int32 = 0
     var index: Int32 = 0
-    let header = WalletCollectibleHeroData(collectible: collectible, subtitle: collectible.kind == .other ? collectible.collectionName : nil, cardActions: state.cardActions)
+    let listing = state.listing
+    let subtitle: String?
+    if let listing {
+        if let price = listing.resellAmounts?.first(where: { $0.currency == .ton })?.amount.value, price > 0 {
+            subtitle = strings().starNftOnSaleFor(formatGramsText(price, maxDecimalPositions: 9))
+        } else {
+            subtitle = "On Sale" //TODOLANG
+        }
+    } else {
+        subtitle = collectible.kind == .other ? collectible.collectionName : nil
+    }
+    let listingAction: WalletCollectibleActionRowItem.Action? = listing.map { _ in
+        state.ownListing != nil ? .manageListing : .viewOnFragment
+    }
+    let header = WalletCollectibleHeroData(collectible: collectible, subtitle: subtitle, listingAction: listingAction, cardActions: state.cardActions)
     entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_collectible_header, equatable: .init(header), comparable: nil, item: { initialSize, stableId in
         let item = WalletCollectibleHeroRowItem(initialSize, stableId: stableId, context: context, environment: environment, collectible: collectible, displaysGift: collectible.kind == .gift, subtitle: header.subtitle, image: collectible.image, lottie: collectible.lottie, collectionAction: collectible.kind == .gift ? nil : collectible.collectionUrl.map { url in
             { environment.openExternalURL(url) }
-        }, modelSource: arguments.modelSource)
+        }, showsStatusPill: listing != nil, allowsMultilineStatus: listing != nil, usesListingGlass: listing != nil, modelSource: arguments.modelSource)
         item.updateHeader = { arguments.updateHeader($0, $1) }
         item.close = { arguments.close() }
         item.menu = { arguments.menu() }
         if collectible.kind == .gift {
-            item.detailsActions = WalletCollectibleActionRowItem(initialSize, stableId: stableId, collectible: collectible, cardActions: state.cardActions, arguments: arguments)
+            let actions = WalletCollectibleActionRowItem(initialSize, stableId: stableId, listingAction: header.listingAction, cardActions: state.cardActions, restrictsTrading: environment.restrictsCollectibleTrading, arguments: arguments)
+            item.detailsActions = actions.actions.isEmpty ? nil : actions
         }
         return item
     }))
     index += 1
 
-    if collectible.kind != .gift {
+    if collectible.kind != .gift, !environment.restrictsCollectibleTrading || !state.cardActions.isEmpty {
         entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_collectible_actions, equatable: .init("\(collectible.address)_\(collectible.kind)_\(state.cardActions)"), comparable: nil, item: { initialSize, stableId in
-            WalletCollectibleActionRowItem(initialSize, stableId: stableId, collectible: collectible, cardActions: state.cardActions, arguments: arguments)
+            WalletCollectibleActionRowItem(initialSize, stableId: stableId, listingAction: nil, cardActions: state.cardActions, restrictsTrading: environment.restrictsCollectibleTrading, arguments: arguments)
         }))
         index += 1
     }
@@ -862,9 +954,19 @@ private func walletCollectibleDetailsEntries(_ state: WalletCollectibleDetailsSt
         rows.append(.init(label: strings().walletCollectibleDetailsControllerCollection, value: collectionName, onClick: collectible.collectionUrl.map { url in { environment.openExternalURL(url) } }))
     }
     if collectible.kind == .gift {
-        if let ownerAddress = state.ownerAddress {
+        let ownListing = state.ownListing
+        let ownerAddress: String?
+        if let ownListing {
+            ownerAddress = (ownListing.isMySale ? collectible.nft?.ownerAddress : nil) ?? state.ownerAddress
+        } else if case let .address(address) = listing?.owner {
+            ownerAddress = address
+        } else {
+            ownerAddress = listing == nil ? state.ownerAddress : nil
+        }
+        if let ownerAddress {
             let address = WalletContext.transferAddress(from: ownerAddress) ?? ownerAddress
-            rows.append(.init(label: strings().walletCollectibleDetailsControllerOwner, value: address, isAddress: true, onClick: { walletCopyAddress(address, environment: environment, window: context.window) }))
+            let label = ownListing != nil ? "Seller Address" : strings().walletCollectibleDetailsControllerOwner //TODOLANG
+            rows.append(.init(label: label, value: address, isAddress: true, onClick: { walletCopyAddress(address, environment: environment, window: context.window) }))
         }
     }
     var remainingAttributeKeys = Set(collectible.attributes.keys)
@@ -998,6 +1100,7 @@ func WalletCollectibleDetailsController(context: any AccountContextProtocol, env
             current.resetFailedPageIfNeeded()
             guard current.currentIndex > 0 else { return current }
             current.currentAddress = current.collectibles[current.currentIndex - 1].address
+            current.refreshedListing = nil
             return current
         }
         fetchGiftTraits?()
@@ -1008,6 +1111,7 @@ func WalletCollectibleDetailsController(context: any AccountContextProtocol, env
             current.resetFailedPageIfNeeded()
             guard current.currentIndex + 1 < current.collectibles.count else { return current }
             current.currentAddress = current.collectibles[current.currentIndex + 1].address
+            current.refreshedListing = nil
             return current
         }
         fetchGiftTraits?()
@@ -1024,7 +1128,8 @@ func WalletCollectibleDetailsController(context: any AccountContextProtocol, env
     disposables.add(restoreDisposable)
     var transfer: (() -> Void)?
     transfer = {
-        guard isActive, let current = stateValue.with({ $0.collectible }) else { return }
+        let state = stateValue.with { $0 }
+        guard isActive, !environment.restrictsCollectibleTrading, state.listing == nil, let current = state.collectible else { return }
         if case let .wallet(info) = walletContext.stateValue.phase,
            let balance = walletContext.stateValue.balance.currentValue, balance < 100_000_000 {
             environment.verifyAlert(for: context.window, header: strings().walletTransactionControllerNotEnoughGramsTitle, information: strings().walletTransactionControllerCollectibleTopUpInfo, ok: strings().walletSettingsControllerTopUp, cancel: strings().walletSettingsControllerCancel, successHandler: { _ in
@@ -1041,8 +1146,9 @@ func WalletCollectibleDetailsController(context: any AccountContextProtocol, env
             restoreDisposable.set(walletRestoreSigningAccess(context: context, environment: environment, window: context.window, walletContext: walletContext, authorization: restoreAuthorization, retry: {
                 transfer?()
             }, next: {
-                guard isActive, stateValue.with({ $0.collectible?.address }) == current.address else { return }
-                presentTransfer(current)
+                let state = stateValue.with { $0 }
+                guard isActive, state.listing == nil, let updated = state.collectible, updated.address == current.address else { return }
+                presentTransfer(updated)
             }, failed: {}))
         case .enterRecoveryPhrase:
             showModal(with: WalletImportController(context: context, environment: environment, walletContext: walletContext, mode: .enterRecoveryPhrase, onImported: {}), for: context.window)
@@ -1057,8 +1163,13 @@ func WalletCollectibleDetailsController(context: any AccountContextProtocol, env
         })
     }
     let sell = {
-        guard let current = stateValue.with({ $0.collectible }), let url = walletCollectibleFragmentUrl(current) else { return }
-        environment.openExternalURL(url)
+        guard isActive, !environment.restrictsCollectibleTrading, let current = stateValue.with({ $0.collectible }) else { return }
+        if let gift = stateValue.with({ $0.ownListing }) {
+            close?()
+            environment.openGiftListing(gift)
+        } else if let url = walletCollectibleFragmentUrl(current) {
+            environment.openExternalURL(url)
+        }
     }
     let arguments = WalletCollectibleDetailsArguments(transfer: { transfer?() }, wear: wear, sell: sell)
     arguments.modelSource = { source in giftSource = source }
@@ -1156,18 +1267,30 @@ func WalletCollectibleDetailsController(context: any AccountContextProtocol, env
 
     disposables.add((walletContext.state
     |> deliverOnMainQueue).start(next: { walletState in
+        var shouldRefetchGift = false
         updateState { current in
             var current = current
+            let previousNft = current.collectible?.nft
             var items = walletState.collectibles.items
             if !items.contains(where: { $0.address == current.currentAddress }), let selected = current.collectible {
                 items.insert(selected, at: min(current.currentIndex, items.count))
             }
             current.collectibles = items
+            let currentNft = current.collectible?.nft
+            if currentNft?.gift != previousNft?.gift || currentNft?.ownerAddress != previousNft?.ownerAddress
+                || current.ownerAddress != walletState.walletAddress {
+                current.refreshedListing = nil
+                shouldRefetchGift = true
+            }
             current.updateCollectiblesState(walletState.collectibles)
             current.ownerAddress = walletState.walletAddress
             return current
         }
-        refreshCardActions()
+        if shouldRefetchGift, let fetchGiftTraits {
+            fetchGiftTraits()
+        } else {
+            refreshCardActions()
+        }
         loadMoreIfNeeded()
     }))
 
@@ -1188,17 +1311,23 @@ func WalletCollectibleDetailsController(context: any AccountContextProtocol, env
             }
             return current
         }
-        guard let current = stateValue.with({ $0.collectible }), current.kind == .gift, let slug = current.giftSlug else {
+        let state = stateValue.with { $0 }
+        guard let current = state.collectible, current.kind == .gift, let slug = current.giftSlug else {
             giftDisposable.set(nil)
             return
         }
+        let collectibleAddress = current.address
+        let inventoryNft = current.nft
+        let walletAddress = state.ownerAddress
         let remote = context.engine.payments.getUniqueStarGift(slug: slug)
-        |> map(Optional.init)
-        |> `catch` { _ -> Signal<StarGift.UniqueGift?, NoError> in .single(nil) }
-        giftDisposable.set((context.engine.payments.cachedUniqueStarGift(slug: slug)
+        |> map { (Optional($0), true) }
+        |> `catch` { _ -> Signal<(StarGift.UniqueGift?, Bool), NoError> in .single((nil, true)) }
+        let cached = context.engine.payments.cachedUniqueStarGift(slug: slug)
+        |> map { ($0, false) }
+        giftDisposable.set((cached
         |> then(remote)
-        |> deliverOnMainQueue).start(next: { gift in
-            guard let gift else { return }
+        |> deliverOnMainQueue).start(next: { gift, isRemote in
+            guard let gift, gift.slug == slug else { return }
             var traits: [String: WalletCollectibleGiftTrait] = [:]
             for attribute in gift.attributes {
                 switch attribute {
@@ -1211,6 +1340,14 @@ func WalletCollectibleDetailsController(context: any AccountContextProtocol, env
             updateState { current in
                 var current = current
                 guard current.collectible?.giftSlug == slug else { return current }
+                if isRemote, gift.isMySale || gift.isListedOnchain,
+                   gift.isMySale || inventoryNft?.gift?.isMySale != true,
+                   current.collectible?.address == collectibleAddress,
+                   current.collectible?.nft?.gift == inventoryNft?.gift,
+                   current.collectible?.nft?.ownerAddress == inventoryNft?.ownerAddress,
+                   current.ownerAddress == walletAddress {
+                    current.refreshedListing = gift
+                }
                 guard current.uniqueGift != gift || current.giftTraits.isEmpty else { return current }
                 current.uniqueGift = gift
                 current.giftTraits = traits
@@ -1309,14 +1446,16 @@ func WalletCollectibleDetailsController(context: any AccountContextProtocol, env
             let title = displayed ? strings().giftViewContextHideFromProfile : strings().giftViewContextShowOnProfile
             items.append(ContextMenuItem(title, handler: arguments.toggleProfile))
         }
-        if current.kind == .gift {
+        if current.kind == .gift, state.listing == nil, !environment.restrictsCollectibleTrading {
             items.append(ContextMenuItem(strings().giftContextTransfer, handler: arguments.transfer))
         }
         if let url = walletCollectibleExplorerUrl(context: context, environment: environment, address: current.address) {
             items.append(ContextMenuItem(strings().walletCollectibleDetailsControllerViewInExplorer, handler: { environment.openExternalURL(url) }))
         }
-        if current.kind == .gift {
-            items.append(ContextMenuItem(strings().walletCollectibleDetailsControllerContextSell, handler: sell))
+        if current.kind == .gift, !environment.restrictsCollectibleTrading {
+            let title = state.listing == nil ? strings().walletCollectibleDetailsControllerContextSell
+                : (state.ownListing != nil ? WalletCollectibleActionRowItem.Action.manageListing : .viewOnFragment).title
+            items.append(ContextMenuItem(title, handler: sell))
         }
         return items
     }

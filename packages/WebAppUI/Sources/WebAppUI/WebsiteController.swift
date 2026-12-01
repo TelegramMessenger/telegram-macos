@@ -1,6 +1,9 @@
+import ImageDecodeXPC
+import DocumentXPC
 import Cocoa
 import Foundation
 import WebKit
+import LockdownMode
 import TGUIKit
 import TelegramCore
 import Postbox
@@ -25,7 +28,6 @@ import FilePanels
 import TelegramLinks
 import PremiumStatusUI
 import SystemPermissions
-import Svg
 import LocalAuthentication
 
 
@@ -43,16 +45,19 @@ public func fetchFavicon(context: (any AccountContextProtocol), url: String, siz
     |> `catch` { _ -> Signal<Data?, NoError> in
         return .single(nil)
     }
-    |> map { data in
+    |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
+    |> mapToSignal { data -> Signal<NSImage?, NoError> in
         if let data {
-            if let image = NSImage(data: data) {
-                return image
-            } else if url.lowercased().contains(".svg"), let preparedData = prepareSvgImage(data) {
-                return renderPreparedImage(preparedData, size, .clear, System.backingScale)
+            return Signal { subscriber in
+                let importer = DocumentImageImport(faviconSize: size, scale: System.backingScale, allowSVG: url.lowercased().contains(".svg"), client: .fast)
+                importer.load(.data(data)) { image in
+                    subscriber.putNext(image)
+                    subscriber.putCompletion()
+                }
+                return ActionDisposable { importer.cancel() }
             }
-            return nil
         } else {
-            return nil
+            return .single(nil)
         }
     }
     |> beforeNext { image in
@@ -367,7 +372,7 @@ private class WebsiteView : View {
         self.webView.allowsLinkPreview = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -477,6 +482,7 @@ public final class WebsiteController : ModalViewController, WKNavigationDelegate
     
     public override func viewDidLoad() {
         super.viewDidLoad()
+        MiniAppAgentBridge.register(self)
         
         var title: String = ""
         if let parsedUrl = URL(string: url) {
@@ -536,6 +542,7 @@ public final class WebsiteController : ModalViewController, WKNavigationDelegate
                 }
             }
         }
+        LockdownMode.applyWebLockdown(to: configuration)
 
         if FastSettings.debugWebApp {
             configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
@@ -672,6 +679,13 @@ public final class WebsiteController : ModalViewController, WKNavigationDelegate
         self.webView.stopLoading()
     }
     
+    private func performNavigation(to url: URL?, action: @escaping () -> Void) {
+        guard let url else { return }
+        confirmLockdownCategory(for: window ?? context.window, category: .links, scope: .extended, title: "Open Link?", information: url.absoluteString, action: "Open Link", blockedInformation: "Links are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+            if confirmed { action() }
+        }
+    }
+
     public func reload() {
         self.webView.reload()
     }
@@ -691,14 +705,12 @@ public final class WebsiteController : ModalViewController, WKNavigationDelegate
     }
     
     public func navigateTo(address: String) {
-        let finalUrl = explicitUrl(address)
-        guard let url = URL(string: finalUrl) else {
-            return
+        guard let url = URL(string: explicitUrl(address)) else { return }
+        performNavigation(to: url) { [weak self] in
+            self?.webView.load(URLRequest(url: url))
         }
-        self.webView.load(URLRequest(url: url))
-    
     }
-    
+
     public func scrollToTop() {
     }
     
@@ -722,14 +734,23 @@ public final class WebsiteController : ModalViewController, WKNavigationDelegate
     
     @available(macOS 10.15, *)
     public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, preferences: WKWebpagePreferences, decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
-        decisionHandler(.allow, preferences)
+        self.webView(webView, decidePolicyFor: navigationAction) { policy in
+            decisionHandler(policy, preferences)
+        }
     }
-    
+
     public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if let _ = navigationAction.request.url?.absoluteString {
+        let rule = LockdownMode.effectiveRule(for: .links, scope: .baseline)
+        guard rule != .allow, navigationAction.navigationType == .linkActivated, navigationAction.targetFrame != nil, let url = navigationAction.request.url else {
             decisionHandler(.allow)
-        } else {
-            decisionHandler(.allow)
+            return
+        }
+        guard let window = self.window else {
+            decisionHandler(.cancel)
+            return
+        }
+        confirmLockdownCategory(for: window, category: .links, title: strings().websiteControllerOpenLinkTitle, information: url.absoluteString, action: strings().websiteControllerOpenLink, blockedInformation: "Links are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+            decisionHandler(confirmed ? .allow : .cancel)
         }
     }
 
@@ -774,7 +795,14 @@ public final class WebsiteController : ModalViewController, WKNavigationDelegate
             if let url = navigationAction.request.url?.absoluteString {
                 switch BrowserHooks.shared.classifyLink(context, url) {
                 case let .tonsite(link):
-                    self.browser.open(.tonsite(url: link))
+                    if LockdownMode.effectiveRule(for: .links, scope: .baseline) != .allow {
+                        guard let window = self.window else { return nil }
+                        confirmLockdownCategory(for: window, category: .links, scope: .baseline, title: strings().websiteControllerOpenLinkTitle, information: link, action: strings().websiteControllerOpenLink, blockedInformation: "Links are blocked by your Lockdown Mode settings.") { [weak self] confirmed in //TODOLANG
+                            if confirmed { self?.browser.open(.tonsite(url: link)) }
+                        }
+                    } else {
+                        self.browser.open(.tonsite(url: link))
+                    }
                 default:
                     BrowserHooks.shared.openLink(context, url, self.window, false, {})
                 }
@@ -1065,3 +1093,32 @@ private let eventProxySource = "var TelegramWebviewProxyProto = function() {}; "
     "}; " +
 "var TelegramWebviewProxy = new TelegramWebviewProxyProto();"
 
+
+extension WebsiteController: MiniAppAgentPage {
+    var agentWebView: WKWebView? {
+        return isLoaded() ? webView : nil
+    }
+
+    func agentInfo(id: Int) -> MiniAppAgentInfo {
+        let state: BrowserContentState? = _state
+        let title = state?.title ?? ""
+        return MiniAppAgentInfo(id: id, kind: "website", title: title.isEmpty ? defaultBarTitle : title, url: state?.url ?? url, bot: nil, botId: nil, mainButton: nil, secondaryButton: nil, hasBackButton: state?.canGoBack ?? false, hasSettings: false, isFront: MiniAppAgentBridge.isFront(isLoaded() ? view : nil))
+    }
+
+    func agentPress(_ control: MiniAppAgentControl) -> Bool {
+        switch control {
+        case .back:
+            guard _state?.canGoBack == true else {
+                return false
+            }
+            backButtonPressed()
+        case .reload:
+            reloadPage()
+        case .close:
+            browser.close(confirm: false)
+        case .main, .secondary, .settings:
+            return false
+        }
+        return true
+    }
+}

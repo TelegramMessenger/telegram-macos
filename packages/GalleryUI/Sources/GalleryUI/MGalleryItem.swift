@@ -446,7 +446,7 @@ private final class MGalleryItemView : NSView {
         }
     }
     
-    public required init?(coder decoder: NSCoder) {
+    public required convenience init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     public override var isOpaque: Bool {
@@ -518,6 +518,25 @@ public class MGalleryItem: NSObject, Comparable, Identifiable {
     public let entry:GalleryEntry
     public let context: any AccountContextProtocol
     public var cachedPeerData: CachedPeerData?
+
+    public var accessibilityIsVideo: Bool {
+        return self is MGalleryVideoItem || self is MGalleryExternalVideoItem
+    }
+
+    public var accessibilityText: String {
+        let kind: String
+        if accessibilityIsVideo {
+            kind = strings().voiceOverCommonVideo
+        } else if self is MGalleryGIFItem {
+            kind = strings().chatListGIF
+        } else {
+            kind = strings().voiceOverCommonPhoto
+        }
+        if let caption = entry.message?.text.trimmingCharacters(in: .whitespacesAndNewlines), !caption.isEmpty {
+            return kind + ", " + caption
+        }
+        return kind
+    }
     private var _pagerSize: NSSize
     private var captionSeized: Bool = false
     public var pagerSize:NSSize {

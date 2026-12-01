@@ -56,7 +56,7 @@ public class ContextInlineWebViewRowItem: TableRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return layout.attributedString.string
+        return TGUIKitAccessibility.spokenText(layout.attributedString)
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -121,7 +121,7 @@ public class ContextInlineWebViewRowView: TableRowView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

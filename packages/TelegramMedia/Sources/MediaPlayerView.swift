@@ -482,7 +482,7 @@ public final class MediaPlayerView: View {
         self.updateState()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -547,9 +547,13 @@ public final class MediaPlayerView: View {
         self.timer = nil
     }
 
-    public func reset() {
+    public func reset(removeImage: Bool = false) {
         self.invalidatePolling()
-        self.videoLayer?.flush()
+        if removeImage {
+            self.videoLayer?.flushAndRemoveImage()
+        } else {
+            self.videoLayer?.flush()
+        }
         self.updateState()
     }
 }

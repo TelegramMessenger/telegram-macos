@@ -14,12 +14,12 @@ public final class UserInfoResetPhotoItem : GeneralRowItem {
     private let _user: TelegramUser
     let nameLayout: TextViewLayout
     let context: any AccountContextProtocol
-    public init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, string: String, style: ControlStyle = blueActionButton, user: TelegramUser, image: TelegramMediaImage?, viewType: GeneralViewType, action: @escaping()->Void) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, string: String, style: ControlStyle = blueActionButton, user: TelegramUser, image: TelegramMediaImage?, viewType: GeneralViewType, customTheme: GeneralRowItem.Theme? = nil, action: @escaping()->Void) {
         self.image = image
         self._user = user
         self.context = context
         self.nameLayout = TextViewLayout(.initialize(string: string, color: style.foregroundColor, font: style.font))
-        super.init(initialSize, height: 42, stableId: stableId, viewType: viewType, action: action)
+        super.init(initialSize, height: 42, stableId: stableId, viewType: viewType, action: action, customTheme: customTheme)
     }
     
     var user: TelegramUser {
@@ -41,7 +41,7 @@ public final class UserInfoResetPhotoItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        let text = nameLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(nameLayout.attributedString)
         return text.isEmpty ? nil : text
     }
     
@@ -96,11 +96,19 @@ private final class UserInfoResetPhotoView: GeneralContainableRowView {
         }
     }
     
+    override var backdorColor: NSColor {
+        return (item as? GeneralRowItem)?.customTheme?.backgroundColor ?? super.backdorColor
+    }
+
+    override var borderColor: NSColor {
+        return (item as? GeneralRowItem)?.customTheme?.borderColor ?? super.borderColor
+    }
+
     var highlightColor: NSColor {
-        return theme.colors.grayHighlight
+        return (item as? GeneralRowItem)?.customTheme?.highlightColor ?? theme.colors.grayHighlight
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

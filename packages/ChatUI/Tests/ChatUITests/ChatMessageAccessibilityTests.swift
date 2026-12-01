@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+import TGUIKit
 @testable import ChatUI
 
 final class ChatMessageAccessibilityTests: XCTestCase {
@@ -44,7 +45,7 @@ final class ChatMessageAccessibilityTests: XCTestCase {
     }
 
     func testFileMusicAndSticker() {
-        XCTAssertEqual(make(.file(name: "report.pdf", size: 2_048_000)).value.components(separatedBy: "\n").first, "report.pdf. Size: 2 MB")
+        XCTAssertEqual(make(.file(name: "report.pdf", size: 2_048_000)).value.components(separatedBy: "\n").first, "report.pdf. Size: \(String.prettySized(with: Int64(2_048_000)))")
         XCTAssertEqual(make(.music(title: "Song", performer: nil, duration: nil)).value.components(separatedBy: "\n").first, "Song, by Unknown")
         XCTAssertEqual(make(.sticker(emoji: "😀")).label, "Sticker")
         XCTAssertEqual(make(.sticker(emoji: "😀")).value.components(separatedBy: "\n").first, "😀")

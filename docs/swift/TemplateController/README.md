@@ -19,7 +19,7 @@ Read this before building a new screen. Most list, settings and form screens are
 3. Remove the imports you do not use and make sure the package declares every module you keep, nothing more
 4. Put the screen's data in `State` and the row actions in `Arguments`
 5. Build the rows in `entries`
-6. Load data into the state and add every subscription to `actionsDisposable`
+6. Load data into the state. Add subscriptions that start once to `actionsDisposable`. Anything started again (polls, reloads, per-action requests) goes into its own `MetaDisposable` with `set`, disposed in `onDeinit`; see [MemoryAndLifetimes.md](../MemoryAndLifetimes.md)
 7. Replace the `" "` title with a string and open the screen
 
 ## Rows

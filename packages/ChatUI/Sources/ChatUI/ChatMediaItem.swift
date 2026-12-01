@@ -251,6 +251,7 @@ public class ChatMediaItem: ChatRowItem {
             self?.chatInteraction.focusMessageId(nil, .init(messageId: message.id, string: nil), .CenterEmpty)
         }, isWebpage: chatInteraction.isLogInteraction, presentation: .make(for: message, account: context.account, renderType: object.renderType, theme: theme), media: media, automaticDownload: downloadSettings.isDownloable(message), autoplayMedia: object.autoplayMedia, isRevealed: entry.isRevealed)
         
+        parameters.feedInteraction = chatInteraction
         self.parameters = parameters
         
         self.updateParameters()
@@ -330,7 +331,7 @@ public class ChatMediaItem: ChatRowItem {
                 let isSpoilerRevealed = chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id)
                 
                 let textLayout = FoldingTextLayout.make(caption, context: context, revealed: object.additionalData.quoteRevealed, takeLayout: { [chatInteraction] string in
-                    let textLayout = TextViewLayout(string, alignment: .left, selectText: theme.chat.selectText(isIncoming, object.renderType == .bubble), strokeLinks: object.renderType == .bubble, alwaysStaticItems: true, disableTooltips: false, mayItems: !message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData), spoilerColor: spoilerColor, isSpoilerRevealed: isSpoilerRevealed, onSpoilerReveal: { [weak chatInteraction] in
+                    let textLayout = TextViewLayout(string, alignment: .left, selectText: theme.chat.selectText(isIncoming, object.renderType == .bubble), strokeLinks: theme.chat.strokeLinks(isIncoming, object.renderType == .bubble), alwaysStaticItems: true, disableTooltips: false, mayItems: !message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData), spoilerColor: spoilerColor, isSpoilerRevealed: isSpoilerRevealed, onSpoilerReveal: { [weak chatInteraction] in
                         chatInteraction?.update({
                             $0.updatedInterfaceState({
                                 $0.withRevealedSpoiler(message.id)
@@ -352,6 +353,9 @@ public class ChatMediaItem: ChatRowItem {
             }
             
             let interactions = LinkHooks.shared.globalLinkExecutor()
+            interactions.processURL = { [weak chatInteraction] link in
+                chatInteraction?.processMessageLink(link, messageId: message.id)
+            }
             
             interactions.copyToClipboard = { text in
                 copyToClipboard(text)
@@ -431,6 +435,14 @@ public class ChatMediaItem: ChatRowItem {
     public override var identifier: String {
         return super.identifier
     }
+
+    public override func accessibilityPerformPress() -> Bool {
+        if chatInteraction.presentation.selectionState == nil, let view = view as? ChatMediaView, let content = view.contentNode, content.userInteractionEnabled {
+            content.executeInteraction(false)
+            return true
+        }
+        return super.accessibilityPerformPress()
+    }
    
     public func contentNode() -> ChatMediaContentView.Type {
         if let file = media as? TelegramMediaFile, message?.id.peerId.namespace == Namespaces.Peer.SecretChat, file.isAnimatedSticker, file.stickerReference == nil {
@@ -454,7 +466,7 @@ public class ChatMediaView: ChatRowView, ModalPreviewRowViewProtocol {
         super.init(frame: frameRect)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -658,7 +670,7 @@ public class ChatMediaView: ChatRowView, ModalPreviewRowViewProtocol {
         rightView.set(item: item, animated: false)
         rightView.blurBackground = self.rightView.blurBackground
         rightView.layer?.cornerRadius = self.rightView.layer!.cornerRadius
-        var rect = self.rightView.convert(self.rightView.bounds, to: contentNode)
+        var rect = rightViewFrame(in: contentNode)
         
         if contentNode.effectiveVisibleRect.minY < rect.midY && contentNode.effectiveVisibleRect.minY + contentNode.effectiveVisibleRect.height > rect.midY {
             rect.origin.y = contentNode.frame.height - rect.maxY

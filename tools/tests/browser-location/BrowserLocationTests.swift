@@ -1,7 +1,25 @@
 import Foundation
+import AppKit
 import CoreLocation
 import SwiftSignalKit
 import XCTest
+
+public extension CGFloat { static var text: CGFloat { 14 } }
+public extension NSFont {
+    static func normal(_ size: CGFloat) -> NSFont { .systemFont(ofSize: size) }
+    static func medium(_ size: CGFloat) -> NSFont { .systemFont(ofSize: size, weight: .medium) }
+    static func bold(_ size: CGFloat) -> NSFont { .boldSystemFont(ofSize: size) }
+}
+public struct Colors {
+    public var grayText: NSColor { .gray }
+    public var darkGrayText: NSColor { .darkGray }
+    public var accent: NSColor { .blue }
+}
+public struct Presentation { public let colors = Colors() }
+public let presentation = Presentation()
+public let theme = presentation
+__MARKDOWN__
+__BOLD__
 
 typealias PeerId = Int
 final class Peer { let id: Int; let displayTitle: String; init(_ id: Int) { self.id = id; displayTitle = "bot \(id)" } }
@@ -64,7 +82,7 @@ struct Strings {
     func webAppLocationPermissionSucceed(_ a: String) -> String { a }
 }
 func strings() -> Strings { .init() }
-func verifyAlert(for window: Window, information: String, ok: String, cancel: String, successHandler: @escaping (Bool) -> Void, cancelHandler: @escaping () -> Void) { window.prompts.append(Prompt({ successHandler(true) }, cancelHandler)) }
+func verifyAlert(for window: Window, information: String?, ok: String, cancel: String, successHandler: @escaping (Bool) -> Void, cancelHandler: @escaping () -> Void, attributedInfo: NSAttributedString? = nil) { window.prompts.append(Prompt({ successHandler(true) }, cancelHandler)) }
 func showModalText(for window: Window, text: String) { window.texts.append(text) }
 struct JSON {
     let data: [String: Any]
@@ -80,11 +98,12 @@ final class BrowserHooks {
 final class Queue { static let main = Queue(); static func mainQueue() -> Queue { main }; func after(_ delay: Double, _ action: @escaping () -> Void) { action() } }
 __SOURCE__
 class BaseController { func viewWillDisappear(_ animated: Bool) {}; func viewWillAppear(_ animated: Bool) {} }
-final class Resettable { func reset() {} }
+final class Resettable { func reset() {}; func cancel() {} }
 final class Controller: BaseController {
     var lastTouchTimestamp: Double?
     let context = Context(); var bot: Peer? = Peer(10); var window: Window? = Window()
     let locationAction = BrowserLocationAction(); var acceptsLocationRequests = true
+    let biometryOperation = Resettable()
     let emojiPermissionAction = Resettable()
     let emojiStatusAction = Resettable()
     let preparedShareAction = Resettable(); let apperanceDisposable = MetaDisposable()

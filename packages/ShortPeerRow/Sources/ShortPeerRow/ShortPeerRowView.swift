@@ -111,7 +111,7 @@ open class ShortPeerRowView: TableRowView, Notifable, ViewDisplayDelegate {
     }
     
     private func invokeIfNeededUp() {
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             super.mouseUp(with: event)
             if let item = item as? ShortPeerRowItem, let table = item.table, table.alwaysOpenRowsOnMouseUp, mouseInside() {
                 if item.enabled {
@@ -132,9 +132,9 @@ open class ShortPeerRowView: TableRowView, Notifable, ViewDisplayDelegate {
     }
     
     private func invokeIfNeededDown() {
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             super.mouseDown(with: event)
-            if let item = item as? ShortPeerRowItem, let table = item.table, !table.alwaysOpenRowsOnMouseUp, let event = NSApp.currentEvent, mouseInside() {
+            if let item = item as? ShortPeerRowItem, let table = item.table, !table.alwaysOpenRowsOnMouseUp, let event = Control.currentInteractionEvent, mouseInside() {
                 if item.enabled {
                     invokeAction(item, clickCount: event.clickCount)
                 }
@@ -173,12 +173,12 @@ open class ShortPeerRowView: TableRowView, Notifable, ViewDisplayDelegate {
             }
         }
         if item?.table?.getBackgroundColor() == .clear {
-            return isRowSelected ? theme.colors.accentSelect : item?.isHighlighted ?? false ? theme.colors.grayForeground : .clear
+            return isRowSelected ? theme.colors.listSelectionBackground : item?.isHighlighted ?? false ? theme.colors.grayForeground : .clear
         }
         if let item = item as? ShortPeerRowItem, item.alwaysHighlight {
             return item.isSelected ? theme.colors.grayForeground : theme.colors.background
         }
-        return isRowSelected ? theme.colors.accentSelect : item?.isHighlighted ?? false ? theme.colors.grayForeground : theme.colors.background
+        return isRowSelected ? theme.colors.listSelectionBackground : item?.isHighlighted ?? false ? theme.colors.grayForeground : theme.colors.background
     }
     
     open func takeStoryControl() -> NSView? {
@@ -188,7 +188,7 @@ open class ShortPeerRowView: TableRowView, Notifable, ViewDisplayDelegate {
         SetOpenStoryDisposable(self.image.pushLoadingStatus(signal: signal))
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -775,7 +775,8 @@ open class ShortPeerRowView: TableRowView, Notifable, ViewDisplayDelegate {
         super.set(item: item, animated: animated)
         
         
-        containerView.setCorners(item.viewType.corners, animated: animated && item.viewType != .legacy)
+        containerView.customCornerRadius = item.cardLayout?.cornerRadius
+        containerView.setCorners(item.cardCorners, animated: animated && item.viewType != .legacy)
         
         
         self.border = item.border
@@ -1049,7 +1050,7 @@ open class ShortPeerRowView: TableRowView, Notifable, ViewDisplayDelegate {
             updatePresentation(item: item, value: nil, animated: animated)
         }
         
-        if let customAction = (isRowSelected ? item.customActionTextSelected : item.customActionText) {
+        if let customAction = (isRowSelected && !theme.colors.hasSubtleListSelection ? item.customActionTextSelected : item.customActionText) {
             let current: TextView
             if let view = self.customAction {
                 current = view
@@ -1061,7 +1062,7 @@ open class ShortPeerRowView: TableRowView, Notifable, ViewDisplayDelegate {
                 containerView.addSubview(current)
             }
             current.update(customAction)
-            current.backgroundColor = isRowSelected ? theme.colors.underSelectedColor : theme.colors.accent
+            current.backgroundColor = isRowSelected && !theme.colors.hasSubtleListSelection ? theme.colors.underSelectedColor : theme.colors.accent
             current.setFrameSize(customAction.layoutSize.bounds.insetBy(dx: -8, dy: -4).size)
             current.layer?.cornerRadius = current.frame.height / 2
             
@@ -1121,7 +1122,7 @@ open class ShortPeerRowView: TableRowView, Notifable, ViewDisplayDelegate {
             current.update(displayLayout)
             current.setFrameSize(NSMakeSize(displayLayout.layoutSize.width + 4, displayLayout.layoutSize.height + 4))
             current.layer?.cornerRadius = .cornerRadius
-            current.background = item.isSelected ? theme.colors.underSelectedColor : theme.colors.grayText.withAlphaComponent(0.15)
+            current.background = item.isSelected && !theme.colors.hasSubtleListSelection ? theme.colors.underSelectedColor : theme.colors.grayText.withAlphaComponent(0.15)
         } else if let view = self.monoforumMessagesView {
             performSubviewRemoval(view, animated: animated)
             self.monoforumMessagesView = nil
@@ -1190,9 +1191,9 @@ open class ShortPeerRowView: TableRowView, Notifable, ViewDisplayDelegate {
             break
         default:
             if clickCount <= 1 {
-                if item.menuOnAction, let event = NSApp.currentEvent {
+                if item.menuOnAction, let event = Control.currentInteractionEvent {
                     showContextMenu(event)
-                } else if case .nextContext = item.type, let event = NSApp.currentEvent {
+                } else if case .nextContext = item.type, let event = Control.currentInteractionEvent {
                     showContextMenu(event)
                 } else if case .switchable = item.type, let switchView {
                     switchView.performToggle()
@@ -1232,7 +1233,7 @@ open class ShortPeerRowView: TableRowView, Notifable, ViewDisplayDelegate {
 
     
     private func updatePresentation(item: ShortPeerRowItem, value: SelectPeerPresentation?, animated: Bool) {
-        if value?.premiumRequired.contains(item.peerId) == true || item.drawStarsPaid != nil {
+        if value?.premiumRequired.contains(item.peerId) == true || item.drawStarsPaid != nil || item.photoBadge != nil {
             let current: ImageView
             var isNew = false
             if let view = self.photoBadge {
@@ -1260,7 +1261,7 @@ open class ShortPeerRowView: TableRowView, Notifable, ViewDisplayDelegate {
                 current.setFrameOrigin(NSMakePoint(self.image.bounds.minX + (self.image.bounds.width - current.frame.width) / 2, self.image.bounds.midY + 5))
             } else {
                 paidMessageBadgeCache = nil
-                current.image = theme.icons.premium_required_forward
+                current.image = value?.premiumRequired.contains(item.peerId) == true ? theme.icons.premium_required_forward : item.photoBadge ?? theme.icons.premium_required_forward
                 current.sizeToFit()
                 current.setFrameOrigin(NSMakePoint(self.image.bounds.maxX - current.frame.width / 2 + 5, self.image.bounds.midY + 5))
             }
@@ -1313,3 +1314,15 @@ open class ShortPeerRowView: TableRowView, Notifable, ViewDisplayDelegate {
         observedInteraction?.remove(observer: self)
     }
 }
+
+#if !SHARE
+extension ShortPeerRowView: PeerDropTarget {
+    public var dropTargetPeer: Peer? {
+        return (item as? ShortPeerRowItem)?.peer
+    }
+
+    public var dropTargetRect: NSRect {
+        return containerView.frame
+    }
+}
+#endif

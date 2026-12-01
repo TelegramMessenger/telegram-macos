@@ -41,7 +41,7 @@ public final class RichTextEditorView: NSView {
         // drives the host scroll.
         canvas.onCaretMoved = { [weak self] in self?.scrollCaretToVisible() }
     }
-    public required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
+    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) not used") }
 
     public override var isFlipped: Bool { true }
 
@@ -64,6 +64,11 @@ public final class RichTextEditorView: NSView {
     /// row inside a scrolling InputData table). In this mode the canvas is detached from the internal
     /// scroll view and hosted directly, so no NSScrollView remains in an NSTableView row's accessibility
     /// hierarchy.
+    public var accessibilityParentResolver: (() -> Any?)? {
+        get { canvas.accessibilityParentResolver }
+        set { canvas.accessibilityParentResolver = newValue }
+    }
+
     public var isScrollEnabled: Bool = true {
         didSet {
             guard oldValue != isScrollEnabled else { return }
@@ -220,10 +225,9 @@ public final class RichTextEditorView: NSView {
     /// debounces (~300ms from edits, never from selection), caches answers per (language, text) and
     /// applies them; the host only turns (language, text) into colours and calls `completion` on the main
     /// queue whenever it is ready. Answering late is expected; never answering leaves the block plain.
-    /// The editor cannot do this itself — it cannot see the app's libprisma wrapper (`CodeSyntax`).
     public func registerSyntaxHighlighter(
         _ provider: ((_ language: String, _ text: String,
-                      _ completion: @escaping ([RichTextSyntaxToken]) -> Void) -> Void)?
+                      _ completion: @escaping ([RichTextSyntaxToken]?) -> Void) -> Void)?
     ) {
         canvas.syntaxHighlighter = provider
         canvas.scheduleSyntaxHighlightPass()

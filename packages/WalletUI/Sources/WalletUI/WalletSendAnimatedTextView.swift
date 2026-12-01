@@ -137,7 +137,7 @@ final class WalletSendAnimatedTextView: NSView {
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(self.finishMotion), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

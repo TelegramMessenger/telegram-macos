@@ -44,6 +44,27 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
         private var starBackground: SimpleGradientLayer?
         
         private let parentWindow: Window?
+
+        override var accessibilityDefaultLabel: String? {
+            switch reaction {
+            case .stars:
+                return strings().voiceOverCommonStars
+            case let .builtin(value, _, _, _, _):
+                if case let .builtin(emoji) = value {
+                    return emoji
+                }
+                return strings().voiceOverCommonEmoji
+            case let .custom(_, _, file, _):
+                if let alt = file?.customEmojiText, !alt.isEmpty {
+                    return alt
+                }
+                return strings().voiceOverCommonEmoji
+            }
+        }
+
+        override func isAccessibilitySelected() -> Bool {
+            return reaction.isSelected
+        }
         
         required init(frame frameRect: NSRect, context: any AccountContextProtocol, reaction: ContextReaction, add: @escaping(MessageReaction.Reaction, Bool, NSRect?)->Void, addLarge: ((MessageReaction.Reaction, NSRect?)->Void)?, canSendReactions: @escaping () -> Bool, theme: TelegramPresentationTheme, message: Message?, parentWindow: Window? = nil) {
             
@@ -71,7 +92,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
                     starBackground?.type = .radial
                     starBackground?.colors =  [NSColor(0xFFAC04).withAlphaComponent(0.28),
                                                NSColor(0xFFCA35).withAlphaComponent(0.14),
-                                               NSColor(0xFFCA35).withAlphaComponent(0.0)].map { $0.cgColor }
+                                               NSColor(0xFFCA35).withAlphaComponent(0.0)].map { theme.contentFilter.apply($0).cgColor }
                     
                     starBackground?.startPoint = NSMakePoint(0.5, 0.5)
                     starBackground?.endPoint = NSMakePoint(1, 1)
@@ -139,7 +160,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
             |> deliverOnMainQueue
             
             disposable.set(signal.start(next: { [weak self] resourceData in
-                if let data = try? Data(contentsOf: URL.init(fileURLWithPath: resourceData.path)) {
+                if let data = resourceData.read() {
                     self?.selectAnimationData = data
                     if !isLite {
                         let apply:()->Void = {
@@ -361,7 +382,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
 //                self.imageView?.removeFromSuperview()
                             
                 appearDisposable.set(signal.start(next: { [weak self] resourceData in
-                    if let data = try? Data(contentsOf: URL.init(fileURLWithPath: resourceData.path)) {
+                    if let data = resourceData.read() {
                         if let timestamp = self?.timestamp, Date().timeIntervalSince1970 - timestamp > 0.1 {
                             return
                         }
@@ -374,7 +395,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
             
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -463,7 +484,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
             }
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -484,6 +505,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
     private let visualEffect = NSVisualEffectView(frame: .zero)
     private var glassContainer: NSView?
     private var glassShapes: [NSView] = []
+    private var menuBackdrop: (glass: NSView, clip: View, height: CGFloat)?
     private let radiusLayer: CGFloat?
     
     private var aboveTextView: TextView?
@@ -494,6 +516,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
     
     private let maskLayer = SimpleShapeLayer()
     private let backgroundColorView = View()
+    private let glassBackingMask = SimpleShapeLayer()
     private let shadowLayer = SimpleShapeLayer()
     private let presentation: TelegramPresentationTheme
     private var hasBubble: Bool
@@ -510,8 +533,9 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
         
         
         let theme = presentation
-        
-        if #available(macOS 26.0, *), System.liquidGlass, System.liquidGlassAvailable, !TelegramUtilsHooks.shared.isLite(.blur) {
+        let usesBlur = System.blurEnabled
+
+        if #available(macOS 26.0, *), System.liquidGlass, System.liquidGlassAvailable {
             let container = FlippedGlassEffectContainerView(frame: frameRect.size.bounds, flipped: true)
             container.spacing = 8
             let content = GlassContentView(frame: frameRect.size.bounds)
@@ -520,7 +544,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
             for _ in 0 ..< (hasBubble ? 2 : 1) {
                 let glass = NSGlassEffectView(frame: .zero)
                 glass.style = .regular
-                glass.tintColor = presentation.colors.background.withAlphaComponent(0.3)
+                glass.tintColor = nil
                 glass.appearance = appearance
                 content.addSubview(glass)
                 glassShapes.append(glass)
@@ -529,7 +553,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
             addSubview(container)
         }
         backgroundView.layer?.mask = maskLayer
-        if !TelegramUtilsHooks.shared.isLite(.blur) {
+        if usesBlur {
             self.visualEffect.state = .active
             self.visualEffect.wantsLayer = true
             self.visualEffect.blendingMode = hasBubble ? .behindWindow : .withinWindow
@@ -575,19 +599,17 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
         topGradient.shadowBackground = theme.colors.background.withAlphaComponent(1)
         topGradient.direction = .horizontal(false)
         
-        let usesMaterial: Bool
-        if #available(macOS 11.0, *), !TelegramUtilsHooks.shared.isLite(.blur) {
-            usesMaterial = true
+        if usesBlur, glassContainer == nil {
             visualEffect.material = .menu
             visualEffect.appearance = NSAppearance.themed(isDark: theme.colors.isDark)
-            backgroundColorView.backgroundColor = glassContainer == nil ? .menuFallbackVeil(isDark: theme.colors.isDark) : .clear
-        } else {
-            usesMaterial = false
-            backgroundColorView.backgroundColor = theme.colors.background
-        }
-        if #available(macOS 11.0, *), !TelegramUtilsHooks.shared.isLite(.blur), glassContainer == nil {
             backgroundView.addSubview(visualEffect)
         }
+        backgroundColorView.layer?.isOpaque = false
+        if glassContainer != nil {
+            backgroundColorView.layer?.mask = glassBackingMask
+        }
+        backgroundColorView.backgroundColor = AppMenu.Presentation(colors: theme.colors)
+            .backdropColor(nativeGlass: glassContainer != nil, blur: usesBlur)
         backgroundView.addSubview(backgroundColorView)
 
         
@@ -596,7 +618,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
         backgroundView.addSubview(scrollView)
         addSubview(showMore)
         
-        if !usesMaterial {
+        if !usesBlur && glassContainer == nil {
             backgroundView.addSubview(topGradient)
             backgroundView.addSubview(bottomGradient)
         }
@@ -786,7 +808,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
     }
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -830,6 +852,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
             if #available(macOS 26.0, *) {
                 (tail as? NSGlassEffectView)?.cornerRadius = size / 2
             }
+            self?.updateGlassBackingMask()
             CATransaction.commit()
             if progress >= 1 {
                 timer.invalidate()
@@ -849,6 +872,35 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
 
     public var canAppearFromCursor: Bool {
         return glassContainer != nil && hasBubble && !TelegramUtilsHooks.shared.isLite(.animations)
+    }
+
+    public func setMenuBackdropHeight(_ height: CGFloat) {
+        guard #available(macOS 26.0, *), let glassContainer, height > 0 else { return }
+
+        if let backdrop = menuBackdrop {
+            menuBackdrop = (backdrop.glass, backdrop.clip, height)
+        } else {
+            let glass = AppMenu.makeGlassBackdrop()
+            glass.appearance = NSAppearance.themed(isDark: presentation.colors.isDark)
+            let backing = View()
+            backing.layer?.isOpaque = false
+            backing.backgroundColor = AppMenu.Presentation(colors: presentation.colors)
+                .backdropColor(nativeGlass: true, blur: System.blurEnabled)
+            glass.contentView = backing
+
+            let clip = View()
+            clip.layer?.isOpaque = false
+            clip.addSubview(glass)
+            addSubview(clip, positioned: .below, relativeTo: glassContainer)
+            backgroundColorView.layer?.mask = nil
+            clip.layer?.mask = glassBackingMask
+            backgroundColorView.isHidden = true
+            glassContainer.isHidden = true
+            layer?.isOpaque = false
+            backgroundView.layer?.isOpaque = false
+            menuBackdrop = (glass, clip, height)
+        }
+        updateGlassBackingMask()
     }
 
     public func appearFromCursor(_ point: NSPoint) {
@@ -894,6 +946,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
             (pill as? NSGlassEffectView)?.cornerRadius = dot.height / 2
             (tail as? NSGlassEffectView)?.cornerRadius = 0
         }
+        updateGlassBackingMask()
 
         let duration: Double = 1.1
         let start = CACurrentMediaTime()
@@ -921,7 +974,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
             self.updateScroll()
         }
 
-        let timer = Foundation.Timer(timeInterval: 1.0 / 120.0, repeats: true) { timer in
+        let timer = Foundation.Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] timer in
             let seconds = CACurrentMediaTime() - start
             if seconds >= duration {
                 timer.invalidate()
@@ -957,6 +1010,8 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
                     (tail as? NSGlassEffectView)?.cornerRadius = tailSize / 2
                 }
             }
+
+            self?.updateGlassBackingMask()
 
             if let aboveTextView = hint {
                 let text = aboveTextView.frame
@@ -1049,6 +1104,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
             }
         }
         transition.updateFrame(view: backgroundColorView, frame: size.bounds)
+        updateGlassBackingMask()
         
         let showMoreInset = ContextAddReactionsListView.showMoreInset
         if let aboveText = aboveText {
@@ -1076,6 +1132,25 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
         return size.height + 6 - showMoreInset * 2
     }
     
+    private func updateGlassBackingMask() {
+        guard let pill = glassShapes.first?.frame else { return }
+        let path = CGMutablePath()
+        for shape in glassShapes where !shape.isHidden && !shape.frame.isEmpty {
+            let radius = min(20, shape.frame.height / 2)
+            path.addRoundedRect(in: shape.frame, cornerWidth: radius, cornerHeight: radius)
+        }
+        if let backdrop = menuBackdrop, let glassContainer {
+            // A shallow native glass view samples less of the backdrop than the menu.
+            let height = max(pill.height, backdrop.height)
+            backdrop.clip.frame = glassContainer.frame
+            backdrop.glass.frame = CGRect(x: pill.minX, y: pill.midY - height / 2, width: pill.width, height: height)
+            glassBackingMask.frame = backdrop.clip.bounds
+        } else {
+            glassBackingMask.frame = backgroundColorView.bounds
+        }
+        glassBackingMask.path = path
+    }
+
     private func glassShapeRects(rect: CGRect) -> [CGRect] {
         let bubbleRect = NSMakeRect(rect.width - 40, rect.maxY - 10, 20, 20)
         return [rect, bubbleRect]

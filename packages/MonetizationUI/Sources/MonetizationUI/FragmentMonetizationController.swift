@@ -1055,7 +1055,7 @@ private final class WithdrawInputView : GeneralRowView {
             needsLayout = true
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -1106,7 +1106,7 @@ private final class WithdrawInputView : GeneralRowView {
             needsLayout = true
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -1131,7 +1131,7 @@ private final class WithdrawInputView : GeneralRowView {
             layer?.cornerRadius = 10
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -1230,7 +1230,7 @@ private final class WithdrawInputView : GeneralRowView {
         return theme.colors.listBackground
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

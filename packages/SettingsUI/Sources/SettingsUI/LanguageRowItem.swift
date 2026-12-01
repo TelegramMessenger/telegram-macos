@@ -55,11 +55,11 @@ public class LanguageRowItem: GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
     
     public override var accessibilityValue: String? {
-        let value = locale.attributedString.string
+        let value = TGUIKitAccessibility.spokenText(locale.attributedString)
         return value.isEmpty ? nil : value
     }
     
@@ -175,7 +175,7 @@ public class LanguageRowView : TableRowView {
         ctx.fill(NSMakeRect(25, frame.height - .borderSize, frame.width - 50, .borderSize))
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

@@ -587,7 +587,7 @@ private final class ChatGiveawayRowView: ChatRowView {
             with.isSelectable = false
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -777,7 +777,7 @@ private final class ChatGiveawayRowView: ChatRowView {
         return bubbleCenteredContentFrame(item, base: super.contentFrameModifier(item))
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

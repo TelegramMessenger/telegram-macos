@@ -98,6 +98,10 @@ private final class AiResultRowItem: GeneralRowItem {
 }
 
 private final class AiResultRowView: GeneralContainableRowView {
+    required convenience init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
     private var richView: InstantPageV2View? = nil
 
     override func set(item: TableRowItem, animated: Bool = false) {

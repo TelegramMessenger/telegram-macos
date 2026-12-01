@@ -47,6 +47,16 @@ public class InstantPageViewController: GenericViewController<ScrollView> {
     private let actualizeDisposable = MetaDisposable()
     private let loadStoredStateDisposable = MetaDisposable()
     private let saveProgressDisposable = MetaDisposable()
+    private var codeHighlightObserver: NSObjectProtocol?
+    private var codeHighlights: [InstantPageCodeHighlight] = [] {
+        didSet {
+            let current = Set(self.codeHighlights.map(ObjectIdentifier.init))
+            for highlight in oldValue where !current.contains(ObjectIdentifier(highlight)) {
+                highlight.removeObserver(owner: self)
+            }
+        }
+    }
+    private var codeHighlightRefreshPending = false
     private var boundsObserver: NSObjectProtocol?
     private let loadWebpageDisposable = MetaDisposable()
     private let updateLayoutDisposable = MetaDisposable()
@@ -94,6 +104,13 @@ public class InstantPageViewController: GenericViewController<ScrollView> {
         noticeResizeWhenLoaded = false
     }
     
+    public var windowTitle: String {
+        if case let .Loaded(content) = webPage.content, let title = content.title, !title.isEmpty {
+            return title
+        }
+        return defaultBarTitle
+    }
+
     public override var defaultBarTitle: String {
         switch webPage.content {
         case .Loaded(let content):
@@ -136,6 +153,7 @@ public class InstantPageViewController: GenericViewController<ScrollView> {
                 }
             }
             self.currentLayout = nil
+            self.codeHighlights = []
             self.updateLayout()
             
             if case let .Loaded(content) = webPage.content, let instantPage = content.instantPage, instantPage.isComplete {
@@ -215,12 +233,15 @@ public class InstantPageViewController: GenericViewController<ScrollView> {
         }
         
         self.currentLayout = currentLayout
+        self.codeHighlights = currentLayout.codeHighlights
+        self.refreshCodeHighlights()
         self.currentLayoutTiles = currentLayoutTiles
         self.currentDetailsItems = currentDetailsItems
         self.currentLayoutItemsWithViews = currentLayoutItemsWithViews
         self.currentLayoutItemsWithLinks = currentLayoutItemsWithLinks
         self.distanceThresholdGroupCount = distanceThresholdGroupCount
         
+        (self.documentView as? InstantPageDocumentView)?.accessibilityTree.items = currentLayout.items
         self.documentView.setFrameSize(currentLayout.contentSize)
     }
     
@@ -501,7 +522,14 @@ public class InstantPageViewController: GenericViewController<ScrollView> {
         
         
         genericView.deltaCorner = -1
-        genericView.documentView = View(frame: genericView.bounds)
+        let documentView = InstantPageDocumentView(frame: genericView.bounds)
+        documentView.accessibilityTree.openUrl = { [weak self] url in
+            self?.openUrl(url)
+        }
+        documentView.accessibilityTree.effectiveFrame = { [weak self] item in
+            return self?.effectiveFrameForItem(item) ?? item.frame
+        }
+        genericView.documentView = documentView
         self.boundsObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: genericView.contentView, queue: nil, using: { [weak self] _ in
             guard let `self` = self else { return }
             self.updateVisibleItems(visibleBounds: self.genericView.contentView.bounds, animated: false)
@@ -511,6 +539,12 @@ public class InstantPageViewController: GenericViewController<ScrollView> {
         genericView.hasVerticalScroller = true
         selectManager = InstantPageSelectText(genericView)
         super.viewDidLoad()
+        self.codeHighlightObserver = NotificationCenter.default.addObserver(forName: instantPageCodeHighlightDidUpdate, object: nil, queue: .main) { [weak self] notification in
+            guard let keys = notification.object as? Set<InstantPageCodeHighlightKey> else {
+                return
+            }
+            self?.refreshCodeHighlights(keys: keys)
+        }
         
         var firstLoad: Bool = true
         
@@ -903,7 +937,36 @@ public class InstantPageViewController: GenericViewController<ScrollView> {
         _ = Int32((point.y + frame.height) / genericView.documentSize.height * 100.0)
     }
     
+    private func refreshCodeHighlights(keys: Set<InstantPageCodeHighlightKey>? = nil) {
+        for highlight in self.codeHighlights where keys?.contains(highlight.key) ?? true {
+            highlight.refresh(owner: self) { [weak self, weak highlight] changed in
+                guard changed, let self, let highlight,
+                      self.codeHighlights.contains(where: { $0 === highlight }),
+                      !self.codeHighlightRefreshPending else {
+                    return
+                }
+                self.codeHighlightRefreshPending = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { [weak self] in
+                    guard let self else {
+                        return
+                    }
+                    self.codeHighlightRefreshPending = false
+                    func invalidate(_ view: NSView) {
+                        view.needsDisplay = true
+                        for child in view.subviews {
+                            invalidate(child)
+                        }
+                    }
+                    invalidate(self.documentView)
+                }
+            }
+        }
+    }
+
     deinit {
+        if let codeHighlightObserver {
+            NotificationCenter.default.removeObserver(codeHighlightObserver)
+        }
         NotificationCenter.default.removeObserver(self)
         if let boundsObserver {
             NotificationCenter.default.removeObserver(boundsObserver)

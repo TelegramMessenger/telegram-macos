@@ -4,7 +4,7 @@
 extern "C" {
 #endif
     
-NSString *recognizeMRZ(CGImageRef input, CGRect *boundingRect);
+NSString *recognizeMRZ(CGImageRef input, CGRect *boundingRect, NSData *model);
 
 #ifdef __cplusplus
 }

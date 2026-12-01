@@ -45,7 +45,7 @@ private final class QrStudioCodeShapesLayer: SimpleLayer {
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -232,7 +232,7 @@ final class QrStudioPlaneLayer: SimpleLayer {
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -472,7 +472,7 @@ final class QrStudioCodeView: View {
         self.layer?.addSublayer(self.planeLayer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

@@ -33,7 +33,7 @@ final class ChatLoadingStoryRowView: ChatRowView {
         placeholder.setAccessibilityRole(.staticText)
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func set(item: TableRowItem, animated: Bool) {
         super.set(item: item, animated: animated)

@@ -20,6 +20,14 @@ final class WalletSendCommentBackgroundView: ImageView {
 
     private var parameters: Parameters?
 
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+    }
+
+    required convenience init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
         return nil
     }

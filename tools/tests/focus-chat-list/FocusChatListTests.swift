@@ -31,20 +31,20 @@ private struct TestPeer: Peer {
     }
 }
 
-public struct ChatListMessageTagSummaryResultCalculation {}
+public enum MessageCounterKind { case mention }
 
 __POSTBOX_PREDICATE__
 
 __FOCUS_COMPOSITION__
 
 private func includes(_ predicate: ChatListFilterPredicate, _ peerId: Int64, group: PeerGroupId = .root, associatedId: Int64? = nil) -> Bool {
-    predicate.includes(peer: TestPeer(peerId, associatedId: associatedId), groupId: group, isRemovedFromTotalUnreadCount: false, isUnread: true, isContact: false, messageTagSummaryResult: nil)
+    predicate.includes(peer: TestPeer(peerId, associatedId: associatedId), groupId: group, isRemovedFromTotalUnreadCount: false, isUnread: true, isContact: false, messageCounterResult: nil)
 }
 
 @main
 private enum Tests {
     static func main() {
-        let base = ChatListFilterPredicate(includePeerIds: [PeerId(1), PeerId(4)], excludePeerIds: [PeerId(9)], pinnedPeerIds: [PeerId(1), PeerId(2), PeerId(3)], messageTagSummary: nil, includeAdditionalPeerGroupIds: [Namespaces.PeerGroup.archive], include: { _, _, isUnread, _, _ in isUnread })
+        let base = ChatListFilterPredicate(includePeerIds: [PeerId(1), PeerId(4)], excludePeerIds: [PeerId(9)], pinnedPeerIds: [PeerId(1), PeerId(2), PeerId(3)], messageCounterKind: nil, includeAdditionalPeerGroupIds: [Namespaces.PeerGroup.archive], include: { _, _, isUnread, _, _ in isUnread })
         let allow = focusChatListPredicate(base, selection: .init(mode: .allowSelected, peerIds: [2, 4, 9, 10]), pinnedPeerIds: [], scope: .root(archivePeerIds: nil))
         precondition(allow.includePeerIds.isEmpty && allow.excludePeerIds.isEmpty)
         precondition(allow.pinnedPeerIds == [PeerId(2)])
@@ -84,7 +84,7 @@ private enum Tests {
         precondition(!focusAllowsChatListPeer(PeerId(7), selection: replaySelection, scope: .archive(peerIds: [PeerId(42)])))
         precondition(focusAllowsChatListPeer(PeerId(7), selection: replaySelection, scope: .root(archivePeerIds: nil)))
 
-        let aliasBase = ChatListFilterPredicate(includePeerIds: [PeerId(42)], excludePeerIds: [], pinnedPeerIds: [], messageTagSummary: nil, includeAdditionalPeerGroupIds: [Namespaces.PeerGroup.archive], include: { _, _, _, _, _ in false })
+        let aliasBase = ChatListFilterPredicate(includePeerIds: [PeerId(42)], excludePeerIds: [], pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: [Namespaces.PeerGroup.archive], include: { _, _, _, _, _ in false })
         let associatedAllow = focusChatListPredicate(aliasBase, selection: .init(mode: .allowSelected, peerIds: [42]), pinnedPeerIds: [], scope: .root(archivePeerIds: nil))
         precondition(!includes(associatedAllow, 7, associatedId: 42))
         precondition(includes(associatedAllow, 42))
@@ -102,7 +102,7 @@ private enum Tests {
         precondition(!focusAllowsChatListPeer(PeerId(7), selection: .init(mode: .allowSelected, peerIds: [7]), scope: .archive(peerIds: [PeerId(42)])))
         let archivePins = focusChatListPredicate(nil, selection: .init(mode: .allowSelected, peerIds: [7, 8, 9]), pinnedPeerIds: [PeerId(9), PeerId(8), PeerId(7)], scope: .archive(peerIds: [PeerId(7), PeerId(9)]))
         precondition(archivePins.pinnedPeerIds == [PeerId(9), PeerId(7)])
-        let explicitArchivedBase = ChatListFilterPredicate(includePeerIds: [PeerId(42)], excludePeerIds: [], pinnedPeerIds: [], messageTagSummary: nil, includeAdditionalPeerGroupIds: [], include: { _, _, _, _, _ in true })
+        let explicitArchivedBase = ChatListFilterPredicate(includePeerIds: [PeerId(42)], excludePeerIds: [], pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: [], include: { _, _, _, _, _ in true })
         let explicitArchived = focusChatListPredicate(explicitArchivedBase, selection: .init(mode: .allowSelected, peerIds: [7, 8, 9]), pinnedPeerIds: [], scope: .root(archivePeerIds: [PeerId(7), PeerId(8)]))
         precondition(explicitArchived.includeAdditionalPeerGroupIds == [Namespaces.PeerGroup.archive])
         precondition(includes(explicitArchived, 7, group: Namespaces.PeerGroup.archive, associatedId: 42))

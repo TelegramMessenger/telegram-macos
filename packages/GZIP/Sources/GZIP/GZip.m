@@ -52,36 +52,37 @@ NSData * _Nullable TGGUnzipData(NSData *data, uint sizeLimit)
     z_stream stream;
     stream.zalloc = Z_NULL;
     stream.zfree = Z_NULL;
+    stream.opaque = Z_NULL;
     stream.avail_in = (uint)data.length;
     stream.next_in = (Bytef *)data.bytes;
     stream.total_out = 0;
     stream.avail_out = 0;
     
-    NSMutableData *output = nil;
-    if (inflateInit2(&stream, 47) == Z_OK) {
-        int status = Z_OK;
-        output = [NSMutableData dataWithCapacity:data.length * 2];
-        while (status == Z_OK) {
-            if (sizeLimit > 0 && stream.total_out > sizeLimit) {
-                return nil;
-            }
-            
-            if (stream.total_out >= output.length) {
-                output.length = output.length + data.length / 2;
-            }
-            stream.next_out = (uint8_t *)output.mutableBytes + stream.total_out;
-            stream.avail_out = (uInt)(output.length - stream.total_out);
-            status = inflate(&stream, Z_SYNC_FLUSH);
-        }
-        if (inflateEnd(&stream) == Z_OK) {
-            if (status == Z_STREAM_END) {
-                output.length = stream.total_out;
-            } else if (sizeLimit > 0 && output.length > sizeLimit) {
-                return nil;
-            }
-        }
+    if (inflateInit2(&stream, 47) != Z_OK) {
+        return nil;
     }
     
+    NSUInteger ceiling = sizeLimit > 0 ? (NSUInteger)sizeLimit : NSUIntegerMax;
+    NSUInteger step = MAX(data.length / 2, (NSUInteger)4096);
+    NSMutableData *output = [NSMutableData dataWithLength:MIN(MAX(data.length * 2, step), ceiling)];
+    int status = Z_OK;
+    while (status == Z_OK) {
+        if (stream.total_out >= output.length) {
+            if (output.length >= ceiling) {
+                inflateEnd(&stream);
+                return nil;
+            }
+            output.length = MIN(output.length + step, ceiling);
+        }
+        stream.next_out = (uint8_t *)output.mutableBytes + stream.total_out;
+        stream.avail_out = (uInt)(output.length - stream.total_out);
+        status = inflate(&stream, Z_SYNC_FLUSH);
+    }
+    inflateEnd(&stream);
+    if (status != Z_STREAM_END) {
+        return nil;
+    }
+    output.length = stream.total_out;
     return output;
 }
 

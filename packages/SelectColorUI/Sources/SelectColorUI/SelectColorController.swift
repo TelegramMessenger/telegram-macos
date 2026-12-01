@@ -26,75 +26,25 @@ import InlineStickerLayer
 import AppAnalytics
 
 
-private final class CollectionRowItem : GeneralRowItem {
-    
-    struct Item : Comparable, Identifiable {
-        let value: SelectColorState.Collection
-        let index: Int
-        let selected: Bool
-        
-        var stableId: AnyHashable {
-            return value.stableId
-        }
-        static func < (lhs: Item, rhs: Item) -> Bool {
-            return lhs.index < rhs.index
-        }
-        
-        func makeItem(_ size: NSSize, arguments: Arguments) -> TableRowItem {
-            return FilterChipRowItem(size, stableId: stableId, context: arguments.context, text: self.text, selected: self.selected, select: { arguments.collection(self.value) })
-        }
-        
-        var text: NSAttributedString {
-            let attr = NSMutableAttributedString()
-            switch self.value {
-            case .all:
-                attr.append(
-                    string: strings().selectColorMyGifts,
-                    color: selected ? theme.colors.darkGrayText : theme.colors.listGrayText,
-                    font: .normal(.text)
-                )
-            case let .collection(value):
-                attr.append(
-                    string: "\(clown_space)\(value.title ?? "")",
-                    color: selected ? theme.colors.darkGrayText : theme.colors.listGrayText,
-                    font: .normal(.text)
-                )
-                attr.insertEmbedded(.embeddedAnimated(value.file, playPolicy: .framesCount(1)), for: clown)
-            }
-            return attr
-        }
-    }
-    
-    fileprivate let items: [Item]
-    fileprivate let selected: Int64?
-    fileprivate let context: (any AccountContextProtocol)?
-    fileprivate let arguments: Arguments?
-    fileprivate let _stableId: AnyHashable
-    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, filters: [SelectColorState.Collection], selected: Int64?, arguments: Arguments) {
-        var items: [Item] = []
-        for (i, filter) in filters.enumerated() {
-            items.append(.init(value: filter, index: i, selected: filter.stableId == selected))
-        }
-        self.items = items
-        self.context = context
+private final class CollectionRowItem: GeneralRowItem {
+    static let padding = GiftOptionsRowItem.tileSpacing + GiftOptionsRowItem.tileSurfaceInset * 2
+
+    let filters: [SelectColorState.Collection]
+    let selected: SelectColorState.Collection
+    let arguments: Arguments
+
+    init(_ initialSize: NSSize, stableId: AnyHashable, filters: [SelectColorState.Collection], selected: SelectColorState.Collection, arguments: Arguments) {
+        self.filters = filters
         self.selected = selected
         self.arguments = arguments
-        self._stableId = stableId
-        super.init(initialSize, viewType: .firstItem)
+        let height = GlassTabsView.height + Self.padding * 2 - GiftOptionsRowItem.tileSurfaceInset
+        super.init(initialSize, height: height, stableId: stableId, viewType: .firstItem)
     }
-    
+
     override var hasBorder: Bool {
         return false
     }
-    
-    override var stableId: AnyHashable {
-        return _stableId
-    }
-    
-    override var height: CGFloat {
-        return 50
-    }
-    
+
     override func viewClass() -> AnyClass {
         return CollectionFilterRowView.self
     }
@@ -103,95 +53,57 @@ private final class CollectionRowItem : GeneralRowItem {
         return strings().voiceOverCommonFilter
     }
 
-    override var accessibilityValue: String? {
-        return items.first(where: { $0.selected })?.text.string.replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespaces)
+    override var accessibilityRole: NSAccessibility.Role? {
+        return .tabGroup
     }
 }
 
-private final class CollectionFilterRowView : GeneralContainableRowView, TableViewDelegate {
-    
-    private var ignoreNextAnimation: Bool = false
+private final class CollectionFilterRowView: GeneralContainableRowView {
+    private let tabsView = GlassTabsView(frame: .zero)
 
-    
-    func selectionDidChange(row: Int, item: TableRowItem, byClick: Bool, isNew: Bool) {
-        if let item = item as? FilterChipRowItem {
-            item.select()
-        }
-    }
-    
-    func selectionWillChange(row: Int, item: TableRowItem, byClick: Bool) -> Bool {
-        return true
-    }
-    
-    func isSelectable(row: Int, item: TableRowItem) -> Bool {
-        return true
-    }
-    
-    private let tableView = HorizontalTableView(frame: .zero)
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        addSubview(tableView)
-        tableView.getBackgroundColor = {
-            .clear
+        addSubview(tabsView)
+        tabsView.didSelect = { [weak self] id in
+            guard let item = self?.item as? CollectionRowItem, let filter = item.filters.first(where: { $0.tabId == id }) else {
+                return
+            }
+            item.arguments.collection(filter)
         }
-        
-        
-        tableView.delegate = self
-        
-        tableView.layer?.masksToBounds = false
-        tableView.documentView?.layer?.masksToBounds = false
-        tableView.clipView.layer?.masksToBounds = false
-        
-        layout()
-
     }
-    
-    
-    required init?(coder: NSCoder) {
+
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
-    private var items: [CollectionRowItem.Item] = []
-    
+
+    override func isAccessibilityElement() -> Bool {
+        return false
+    }
+
+    override func updateColors() {
+        super.updateColors()
+        tabsView.groupAccessibilityLabel = strings().voiceOverCommonFilter
+        tabsView.updateLocalizationAndTheme(theme: theme)
+    }
+
     override func set(item: TableRowItem, animated: Bool) {
         super.set(item: item, animated: animated)
-        
         guard let item = item as? CollectionRowItem else {
             return
         }
-        
-        let animated = animated && !ignoreNextAnimation
-
-        
-        _ = item.context
-        let items = item.items
-        let arguments = item.arguments
-        
-        guard let arguments else {
-            return
-        }
-        
-        applyMergedRows(tableView, current: &self.items, items: items, animated: animated, makeItem: { item in
-            return item.makeItem(bounds.size, arguments: arguments)
-        })
-        
-        layout()
-                
+        tabsView.update(tabs: item.filters.map { $0.tab }, selected: item.selected.tabId, account: item.arguments.context.account, animated: animated)
+        updateLayout(size: bounds.size, transition: animated ? .animated(duration: 0.4, curve: .spring) : .immediate)
     }
-    
-    override func layout() {
-        super.layout()
-        if tableView.listHeight < bounds.width - 40 {
-            tableView.contentInsets = NSEdgeInsets(bottom: 0)
-            tableView.frame = focus(NSMakeSize(tableView.listHeight, 40))
-        } else {
-            tableView.contentInsets = NSEdgeInsets(bottom: 40)
-            tableView.frame = focus(NSMakeSize(bounds.width - 40, 40))
-        }
+
+    override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+        super.updateLayout(size: size, transition: transition)
+        let bounds = containerView.bounds
+        let padding = CollectionRowItem.padding
+        let tabsSize = tabsView.size(fitting: max(0, bounds.width - padding * 2))
+        let x = floorToScreenPixels(backingScaleFactor, (bounds.width - tabsSize.width) / 2)
+        tabsView.apply(frame: NSRect(origin: NSPoint(x: x, y: padding), size: tabsSize), transition: transition)
     }
 }
-
-
 
 
 private class GroupInfoRowItem : GeneralRowItem {
@@ -216,7 +128,7 @@ private class GroupInfoRowItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return text.attributedString.string
+        return TGUIKitAccessibility.spokenText(text.attributedString)
     }
 
     override var accessibilityRole: NSAccessibility.Role? {
@@ -261,7 +173,7 @@ private final class GroupInfoRowView: GeneralContainableRowView {
         self.textView.centerY(x: self.imageView.frame.maxX + item.viewType.innerInset.left)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -344,11 +256,11 @@ private class ProfilePreviewRowItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return nameLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(nameLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
-        return statusLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(statusLayout.attributedString)
     }
     
     
@@ -387,7 +299,7 @@ private final class ProfilePreviewRowView : GeneralContainableRowView {
         avatar.layer?.cornerRadius = avatar.frame.height / 2
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -646,7 +558,7 @@ private final class PreviewRowView : GeneralContainableRowView {
         itemsView.frame = backgroundView.bounds
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -746,15 +658,33 @@ private enum PeerNameColorEntry: Comparable, Identifiable {
         }
     }
     
-    func item(initialSize: NSSize, context: any AccountContextProtocol, getColor:@escaping(PeerColor)->PeerNameColors.Colors, action: @escaping (PeerColor) -> Void) -> PeerNameColorIconItem {
+    func item(initialSize: NSSize, context: any AccountContextProtocol, getColor:@escaping(PeerColor)->PeerNameColors.Colors, accessibilityName: (PeerColor) -> String, action: @escaping (PeerColor) -> Void) -> PeerNameColorIconItem {
         switch self {
             case let .color(_, color, selected):
-            return PeerNameColorIconItem(initialSize: initialSize, stableId: self.stableId, context: context, color: color, selected: selected, action: action, getColor: getColor)
+            return PeerNameColorIconItem(initialSize: initialSize, stableId: self.stableId, context: context, color: color, selected: selected, action: action, getColor: getColor, accessibilityName: accessibilityName(color))
         }
     }
 }
 
 
+
+func accessibilityColorName(_ colors: PeerNameColors.Colors) -> String {
+    let tones = [colors.main, colors.secondary, colors.tertiary].compactMap({ $0 })
+    var names: [String] = []
+    for color in tones {
+        let name = localizedString(color.accessibilityHueKey)
+        if !names.contains(name) {
+            names.append(name)
+        }
+    }
+    var parts = [strings().voiceOverCommonColor, names.dropFirst().reduce(names.first ?? "") { strings().voiceOverColorAnd($0, $1) }]
+    if tones.count == 2 {
+        parts.append(strings().voiceOverColorTwoTone)
+    } else if tones.count == 3 {
+        parts.append(strings().voiceOverColorThreeTone)
+    }
+    return parts.joined(separator: ", ")
+}
 
 private class PeerNameColorIconItem: TableRowItem {
     let color: PeerColor
@@ -762,12 +692,14 @@ private class PeerNameColorIconItem: TableRowItem {
     let action: (PeerColor) -> Void
     let context: any AccountContextProtocol
     let getColor:(PeerColor)->PeerNameColors.Colors
-    public init(initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, color: PeerColor, selected: Bool, action: @escaping (PeerColor) -> Void, getColor:@escaping(PeerColor)->PeerNameColors.Colors) {
+    let accessibilityName: String
+    public init(initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, color: PeerColor, selected: Bool, action: @escaping (PeerColor) -> Void, getColor:@escaping(PeerColor)->PeerNameColors.Colors, accessibilityName: String) {
         self.color = color
         self.selected = selected
         self.action = action
         self.context = context
         self.getColor = getColor
+        self.accessibilityName = accessibilityName
         super.init(initialSize, stableId: stableId)
     }
     
@@ -783,7 +715,7 @@ private class PeerNameColorIconItem: TableRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return strings().voiceOverCommonColor
+        return accessibilityName
     }
 }
 
@@ -801,7 +733,7 @@ private final class PeerNameColorIconView : ColorSwatchView {
         }, for: .Click)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -816,7 +748,7 @@ private final class PeerNameColorIconView : ColorSwatchView {
         let colors = item.getColor(item.color)
 
         update(fill: generateFillImage(nameColor: colors), ring: generateRingImage(nameColor: colors), selected: item.selected, animated: animated)
-        control.setAccessibilityLabel(strings().voiceOverCommonColor)
+        control.setAccessibilityLabel(item.accessibilityName)
         control.setAccessibilityValue(item.selected ? strings().voiceOverCommonSelected : nil)
     }
 }
@@ -878,6 +810,18 @@ private final class PeerNamesRowItem : GeneralRowItem {
     override var accessibilityLabel: String? {
         return strings().voiceOverCommonColor
     }
+
+    func accessibilityName(for color: PeerColor) -> String {
+        let names = colors.map { accessibilityColorName(getColor($0)) }
+        guard let index = colors.firstIndex(of: color) else {
+            return accessibilityColorName(getColor(color))
+        }
+        let duplicates = names.indices.filter { names[$0] == names[index] }
+        guard duplicates.count > 1, let position = duplicates.firstIndex(of: index) else {
+            return names[index]
+        }
+        return "\(names[index]), \(position + 1)"
+    }
 }
 
 private final class PeerNamesRowView : GeneralContainableRowView {
@@ -900,7 +844,7 @@ private final class PeerNamesRowView : GeneralContainableRowView {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -932,13 +876,13 @@ private final class PeerNamesRowView : GeneralContainableRowView {
         
         for (idx, entry, _) in indicesAndItems {
             let view = PeerNameColorIconView(frame: item.itemSize.bounds)
-            let item = entry.item(initialSize: bounds.size, context: item.context, getColor: item.getColor, action: item.selectAction)
+            let item = entry.item(initialSize: bounds.size, context: item.context, getColor: item.getColor, accessibilityName: item.accessibilityName(for:), action: item.selectAction)
             view.set(item: item, animated: animated)
             tableView.subviews.insert(view, at: idx)
         }
         for (idx, entry, _) in updateIndices {
             let item = item
-            let updatedItem = entry.item(initialSize: bounds.size, context: item.context, getColor: item.getColor, action: item.selectAction)
+            let updatedItem = entry.item(initialSize: bounds.size, context: item.context, getColor: item.getColor, accessibilityName: item.accessibilityName(for:), action: item.selectAction)
             (tableView.subviews[idx] as? PeerNameColorIconView)?.set(item: updatedItem, animated: animated)
         }
 
@@ -1011,6 +955,19 @@ struct SelectColorState : Equatable {
                 return value.id
             }
         }
+
+        var tabId: Int64 {
+            return stableId ?? -1
+        }
+
+        var tab: GlassTabsView.Tab {
+            switch self {
+            case .all:
+                return .init(id: tabId, title: strings().selectColorMyGifts)
+            case let .collection(gift):
+                return .init(id: tabId, title: gift.title ?? "", icons: [.init(id: gift.file.fileId, file: gift.file)])
+            }
+        }
     }
     
     var boostLevel: Int32 {
@@ -1030,8 +987,9 @@ struct SelectColorState : Equatable {
         
         if let id = selectedCollection.stableId {
             if let state = resaleState[id] {
-                return state.gifts.compactMap {
-                    $0.unique
+                return state.gifts.compactMap { gift in
+                    guard let unique = gift.unique, StarsHooks.shared.allowsGiftResaleListing(unique) else { return nil }
+                    return unique
                 }
             } else {
                 return []
@@ -1556,7 +1514,7 @@ private func entries(_ state: SelectColorState, arguments: Arguments) -> [InputD
             
             if !collections.isEmpty {
                 entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_collections, equatable: .init(state), comparable: nil, item: { initialSize, stableId in
-                    return CollectionRowItem(initialSize, stableId: stableId, context: arguments.context, filters: collections, selected: state.selectedCollection.stableId, arguments: arguments)
+                    return CollectionRowItem(initialSize, stableId: stableId, filters: collections, selected: state.selectedCollection, arguments: arguments)
                 }))
             } else {
                 entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: .init("_s_\(-1)"), equatable: nil, comparable: nil, item: { initialSize, stableId in
@@ -2431,6 +2389,9 @@ public func SelectColorController(context: any AccountContextProtocol, peer: Pee
         }
         if let stableId = value.stableId {
             let resaleContext = resaleContexts[stableId] ?? ResaleGiftsContext(account: context.account, giftId: stableId, forCrafting: false)
+            if StarsHooks.shared.restrictGiftResaleToStars {
+                resaleContext.updateCurrencyFilter(.stars)
+            }
             resaleContexts[stableId] = resaleContext
             resaleContextDisposable.set(resaleContext.state.start(next: { state in
                 updateState { current in
@@ -2448,7 +2409,8 @@ public func SelectColorController(context: any AccountContextProtocol, peer: Pee
     //    controller?.tableView.scroll(to: .top(id: InputDataEntryId.custom(_id_collections), innerId: nil, animated: true, focus: .init(focus: false), inset: -30))
         
     }, buyAndApply: { gift, needClose in
-        
+        guard !gift.isListedOnchain else { return }
+
         let state = stateValue.with { $0 }
         
         guard let collectionId = state.selectedCollection.stableId else {
@@ -2468,11 +2430,17 @@ public func SelectColorController(context: any AccountContextProtocol, peer: Pee
             }
             
             
-            let formAndMaybeValidatedInfo_Ton = context.engine.payments.fetchBotPaymentForm(source: .starGiftResale(slug: gift.slug, toPeerId: peerId, ton: true, hideName: true, text: nil, entities: nil), themeParams: nil)
+            let formAndMaybeValidatedInfo_Ton: Signal<BotPaymentForm?, BotPaymentFormRequestError>
+            if StarsHooks.shared.restrictGiftResaleToStars {
+                formAndMaybeValidatedInfo_Ton = .single(nil)
+            } else {
+                formAndMaybeValidatedInfo_Ton = context.engine.payments.fetchBotPaymentForm(source: .starGiftResale(slug: gift.slug, toPeerId: peerId, ton: true, hideName: true, text: nil, entities: nil), themeParams: nil)
+                |> map(Optional.init)
+            }
 
             _ = showModalProgress(signal: combineLatest(signal |> castError(BotPaymentFormRequestError.self), formAndMaybeValidatedInfo_Stars, formAndMaybeValidatedInfo_Ton), for: context.window).start(next: { peer, starsForm, tonForm in
-                if let peer {
-                    buyResellGift(gift, peer, starsForm ?? tonForm, tonForm, resaleContext, needClose)
+                if let peer, let form = starsForm ?? tonForm {
+                    buyResellGift(gift, peer, form, tonForm ?? form, resaleContext, needClose)
                 }
                 
             })
@@ -2819,7 +2787,7 @@ private final class BuyPanel : View {
         updateLocalizationAndTheme(theme: theme)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

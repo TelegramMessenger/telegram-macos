@@ -2,6 +2,7 @@ import Cocoa
 import TelegramCore
 import Postbox
 import ColorPalette
+import TGUIKit
 
 public extension StarGift.UniqueGift {
     var file: TelegramMediaFile? {
@@ -30,7 +31,7 @@ public extension StarGift.UniqueGift {
         for attribute in self.attributes {
             inner: switch attribute {
             case let .backdrop(_, _, _, _, patternColor, _, _):
-                return NSColor(UInt32(patternColor))
+                return presentation.contentFilter.apply(NSColor(UInt32(patternColor)))
             default:
                 break inner
             }
@@ -41,7 +42,7 @@ public extension StarGift.UniqueGift {
         for attribute in self.attributes {
             inner: switch attribute {
             case let .backdrop(_, _, innerColor, outerColor, _, _, _):
-                return [NSColor(UInt32(innerColor)), NSColor(UInt32(outerColor))]
+                return [NSColor(UInt32(innerColor)), NSColor(UInt32(outerColor))].map { presentation.contentFilter.apply($0) }
             default:
                 break inner
             }

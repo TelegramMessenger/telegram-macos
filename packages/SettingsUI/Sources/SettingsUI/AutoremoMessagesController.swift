@@ -90,9 +90,11 @@ private func entries(_ state: State, arguments: Arguments, onlyDelete: Bool) -> 
                 }
             }
 
-            return SelectSizeRowItem(initialSize, stableId: stableId, current: state.timeout, sizes: values, hasMarkers: false, titles: titles, viewType: .singleItem, selectAction: { index in
+            let item = SelectSizeRowItem(initialSize, stableId: stableId, current: state.timeout, sizes: values, hasMarkers: false, titles: titles, viewType: .singleItem, selectAction: { index in
                 arguments?.setTimeout(values[index])
             })
+            item.accessibilityName = strings().autoremoveMessagesHeader
+            return item
         }))
         index += 1
 
@@ -148,8 +150,12 @@ public func AutoremoveMessagesController(context: any AccountContextProtocol, pe
             thridTitle = strings().chatMessageDeleteForMeAndPerson(peer.displayTitle)
         }
         verifyAlert(for: context.window, information: peer is TelegramUser ? peer.id == context.peerId ? strings().peerInfoConfirmClearHistorySavedMesssages : canRemoveGlobally || peerId.namespace == Namespaces.Peer.SecretChat ? strings().peerInfoConfirmClearHistoryUserBothSides : strings().peerInfoConfirmClearHistoryUser : strings().peerInfoConfirmClearHistoryGroup, ok: strings().peerInfoConfirmClear, option: thridTitle, optionIsSelected: false, successHandler: { result in
-            _ = context.engine.messages.clearHistoryInteractively(peerId: peerId, threadId: nil, type: result == .thrid ? .forEveryone : .forLocalPeer).start()
-            close?()
+            confirmLockdownDestructiveAction(for: context.window, title: strings().peerInfoConfirmClear, information: peer.compactDisplayTitle, action: strings().peerInfoConfirmClear) { confirmed in
+                if confirmed {
+                    _ = context.engine.messages.clearHistoryInteractively(peerId: peerId, threadId: nil, type: result == .thrid ? .forEveryone : .forLocalPeer).start()
+                    close?()
+                }
+            }
         })
     })
 

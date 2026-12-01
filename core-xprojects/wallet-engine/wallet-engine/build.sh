@@ -1,13 +1,13 @@
-#!/bin/sh
+#!/bin/bash
 
-set -e
+set -euo pipefail
 set -x
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-SOURCE_DIR="$1"
-BUILD_DIR="$2"
-PACKAGE_DIR="$3"
+SOURCE_DIR="${1:-}"
+BUILD_DIR="${2:-}"
+PACKAGE_DIR="${3:-}"
 
 if [ -z "$SOURCE_DIR" ] || [ -z "$BUILD_DIR" ] || [ -z "$PACKAGE_DIR" ]; then
     echo "Usage: $0 SOURCE_DIR BUILD_DIR PACKAGE_DIR"
@@ -47,13 +47,21 @@ RUSTUP_BIN="$(dirname "$CARGO_BIN")/rustup"
 
 mkdir -p "$BUILD_DIR"
 
+REPOSITORY_ROOT="$(cd "$(dirname "$0")/../../.." && pwd -P)"
+. "$REPOSITORY_ROOT/buildbox/cache-paths.sh"
+telegram_configure_caches "$REPOSITORY_ROOT" "$BUILD_DIR"
+ENGINE_CARGO_DIR="$TELEGRAM_CARGO_CACHE_PATH/wallet-engine"
+mkdir -p "$ENGINE_CARGO_DIR"
+
 cd "$SOURCE_DIR"
 
 for RUST_TARGET in aarch64-apple-darwin x86_64-apple-darwin; do
     if [ -x "$RUSTUP_BIN" ]; then
         "$RUSTUP_BIN" target add "$RUST_TARGET" >/dev/null 2>&1 || true
     fi
-    MACOSX_DEPLOYMENT_TARGET="$DEPLOYMENT_TARGET" CARGO_TARGET_DIR="$BUILD_DIR/lib" "$CARGO_BIN" build \
+    PATH_REMAP="target.$RUST_TARGET.rustflags=[\"--remap-path-prefix=$HOME/.cargo=~/.cargo\", \"--remap-path-prefix=$REPOSITORY_ROOT=telegrammacos\"]"
+    MACOSX_DEPLOYMENT_TARGET="$DEPLOYMENT_TARGET" CARGO_TARGET_DIR="$ENGINE_CARGO_DIR/lib" "$CARGO_BIN" build \
+        --config "$PATH_REMAP" \
         --package wallet-engine \
         --release \
         --locked \
@@ -61,13 +69,13 @@ for RUST_TARGET in aarch64-apple-darwin x86_64-apple-darwin; do
 done
 
 lipo -create \
-    "$BUILD_DIR/lib/aarch64-apple-darwin/release/libwallet_engine.a" \
-    "$BUILD_DIR/lib/x86_64-apple-darwin/release/libwallet_engine.a" \
+    "$ENGINE_CARGO_DIR/lib/aarch64-apple-darwin/release/libwallet_engine.a" \
+    "$ENGINE_CARGO_DIR/lib/x86_64-apple-darwin/release/libwallet_engine.a" \
     -output "$BUILD_DIR/libwallet_engine.a"
 
-CARGO="$CARGO_BIN" CARGO_TARGET_DIR="$BUILD_DIR/xtask" "$CARGO_BIN" run \
+CARGO="$CARGO_BIN" CARGO_TARGET_DIR="$ENGINE_CARGO_DIR/xtask" "$CARGO_BIN" run \
     --manifest-path xtask/Cargo.toml \
-    --target-dir "$BUILD_DIR/xtask" \
+    --target-dir "$ENGINE_CARGO_DIR/xtask" \
     --locked \
     -- bindings swift
 

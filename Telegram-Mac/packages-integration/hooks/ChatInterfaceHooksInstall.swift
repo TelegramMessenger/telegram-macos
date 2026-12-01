@@ -3,8 +3,9 @@ import TGUIKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import CodeSyntax
 import ChatUI
+import TelegramMediaUtils
+import NewsUI
 
 extension ChatInteraction {
     var context: AccountContext {
@@ -25,7 +26,7 @@ extension ChatInteraction {
     }
 }
 
-extension SyntaxterTheme: @retroactive ChatInterfaceSyntaxTheme {
+extension SyntaxterTheme: ChatInterfaceSyntaxTheme {
 
 }
 
@@ -43,6 +44,8 @@ private func mapChatInterfaceInAppLink(_ link: inAppLink) -> ChatInterfaceInAppL
         return .external(link: link, confirm)
     case let .followResolvedName(link, username, postId, forceProfile, context, action, callback):
         return .followResolvedName(link: link, username: username, postId: postId, forceProfile: forceProfile, context: context, action: action, callback: callback)
+    case let .botInvite(link, _, _, _):
+        return .botInvite(link: link)
     case let .joinchat(link, hash, context, callback):
         return .joinchat(link: link, hash, context: context, callback: callback)
     case let .wallpaper(link, context, preview):
@@ -94,8 +97,10 @@ func installChatInterfaceUIHooks() {
         }
         let object = ShareCallbackPeerTypesObject(context, peerTypes: peerTypes, callback: { peerIds in
             if let peerId = peerIds.first {
-                let controller = ChatAdditionController(context: context, chatLocation: .peer(peerId), initialAction: .inputText(text: .init(inputText: text), behavior: .automatic))
-                context.bindings.rootNavigation().push(controller)
+                confirmLockdownChatNavigation(context: context, peerId: peerId) {
+                    let controller = ChatAdditionController(context: context, chatLocation: .peer(peerId), initialAction: .inputText(text: .init(inputText: text), behavior: .automatic))
+                    context.bindings.rootNavigation().push(controller)
+                }
             }
             return .complete()
         })
@@ -126,5 +131,7 @@ func installChatInterfaceUIHooks() {
         }
         let link = inApp(for: detectedUrl.nsstring, context: context, peerId: nil, openInfo: { _, _, _, _ in }, hashtag: { _ in }, command: { _ in }, applyProxy: { _ in }, confirm: false)
         return mapChatInterfaceInAppLink(link)
+    }, newsFeedEnabled: { context in
+        return isNewsTabShown(appConfiguration: context.appConfiguration)
     }))
 }

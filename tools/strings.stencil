@@ -32,19 +32,19 @@ import Foundation
 {{sp}}  {% set typesHasInt %}{% call hasIntType string.types %}{% endset %}
 {{sp}}  {% if string.key|hasSuffix:"_other" and typesHasInt == "" %}
 {{sp}}  {{accessModifier}} static func {{string.key|swiftIdentifier:"pretty"|lowerFirstWord|escapeReservedKeywords}}({% call parametersBlockWithInt string.types %}) -> String {
-{{sp}}    return {{enumName}}.tr("{{table}}", "{{string.key}}", {% call argumentsBlockWithInt string.types %})
+{{sp}}    return l10nFormat{% if string.types.count == 1 %}2{% elif string.types.count == 2 %}3{% elif string.types.count == 3 %}4{% elif string.types.count == 4 %}5{% elif string.types.count == 5 %}6{% endif %}({% call argumentsBlockWithInt string.types %}, L10nKeyId("{{string.key}}"))
 {{sp}}  }
 {{sp}}  {% else %}
 {{sp}}  {{accessModifier}} static func {{string.key|swiftIdentifier:"pretty"|lowerFirstWord|escapeReservedKeywords}}({% call parametersBlock string.types %}) -> String {
-{{sp}}    return {{enumName}}.tr("{{table}}", "{{string.key}}", {% call argumentsBlock string.types %})
+{{sp}}    return l10nFormat{{string.types.count}}({% call argumentsBlock string.types %}, L10nKeyId("{{string.key}}"))
 {{sp}}  }
 {{sp}}  {% endif %}
 {{sp}}  {% elif string.key|hasSuffix:"_other" %}
 {{sp}}  {{accessModifier}} static func {{string.key|swiftIdentifier:"pretty"|lowerFirstWord|escapeReservedKeywords}}(_ p1: Int) -> String {
-{{sp}}    return {{enumName}}.tr("{{table}}", "{{string.key}}", p1)
+{{sp}}    return l10nFormat1(p1, L10nKeyId("{{string.key}}"))
 {{sp}}  }
 {{sp}}  {% else %}
-{{sp}}  {{accessModifier}} static var {{string.key|swiftIdentifier:"pretty"|lowerFirstWord|escapeReservedKeywords}}: String  { return {{enumName}}.tr("{{table}}", "{{string.key}}") }
+{{sp}}  {{accessModifier}} static var {{string.key|swiftIdentifier:"pretty"|lowerFirstWord|escapeReservedKeywords}}: String  { return l10nString(L10nKeyId("{{string.key}}")) }
 {{sp}}  {% endif %}
 {{sp}}  {% endfor %}
 {{sp}}  {% for child in item.children %}
@@ -67,10 +67,128 @@ import Foundation
 }
 // swiftlint:enable identifier_name line_length type_body_length
 
-extension {{enumName}} {
-  private static func tr(_ table: String, _ key: String, _ args: CVarArg...) -> String {
-    return translate(key: key, args)
-  }
+private let l10nKeyOffsets: [UInt32] = [L10N_KEY_OFFSETS]
+private let l10nKeyBlob: StaticString = "L10N_KEY_BLOB"
+
+private func l10nKey(_ id: Int) -> String {
+  let start = Int(l10nKeyOffsets[id])
+  let end = Int(l10nKeyOffsets[id + 1])
+  return String(decoding: UnsafeBufferPointer(start: l10nKeyBlob.utf8Start + start, count: end - start), as: UTF8.self)
+}
+
+@inline(never)
+private func l10nString(_ id: Int) -> String {
+  return translate(key: l10nKey(id), [])
+}
+
+@inline(never)
+private func l10nFormat1(_ p1: String, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1])
+}
+
+@inline(never)
+private func l10nFormat1(_ p1: Int, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1])
+}
+
+@inline(never)
+private func l10nFormat2(_ p1: String, _ p2: String, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2])
+}
+
+@inline(never)
+private func l10nFormat2(_ p1: Int, _ p2: String, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2])
+}
+
+@inline(never)
+private func l10nFormat2(_ p1: String, _ p2: Int, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2])
+}
+
+@inline(never)
+private func l10nFormat2(_ p1: Int, _ p2: Int, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2])
+}
+
+@inline(never)
+private func l10nFormat3(_ p1: String, _ p2: String, _ p3: String, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2, p3])
+}
+
+@inline(never)
+private func l10nFormat3(_ p1: Int, _ p2: String, _ p3: String, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2, p3])
+}
+
+@inline(never)
+private func l10nFormat3(_ p1: String, _ p2: String, _ p3: Int, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2, p3])
+}
+
+@inline(never)
+private func l10nFormat3(_ p1: String, _ p2: Int, _ p3: String, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2, p3])
+}
+
+@inline(never)
+private func l10nFormat3(_ p1: String, _ p2: Int, _ p3: Int, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2, p3])
+}
+
+@inline(never)
+private func l10nFormat3(_ p1: Int, _ p2: Int, _ p3: String, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2, p3])
+}
+
+@inline(never)
+private func l10nFormat3(_ p1: Int, _ p2: String, _ p3: Int, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2, p3])
+}
+
+@inline(never)
+private func l10nFormat3(_ p1: Int, _ p2: Int, _ p3: Int, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2, p3])
+}
+
+@inline(never)
+private func l10nFormat4(_ p1: String, _ p2: String, _ p3: String, _ p4: String, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2, p3, p4])
+}
+
+@inline(never)
+private func l10nFormat5(_ p1: String, _ p2: String, _ p3: String, _ p4: String, _ p5: String, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2, p3, p4, p5])
+}
+
+@inline(never)
+private func l10nFormat1<P1: CVarArg>(_ p1: P1, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1])
+}
+
+@inline(never)
+private func l10nFormat2<P1: CVarArg, P2: CVarArg>(_ p1: P1, _ p2: P2, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2])
+}
+
+@inline(never)
+private func l10nFormat3<P1: CVarArg, P2: CVarArg, P3: CVarArg>(_ p1: P1, _ p2: P2, _ p3: P3, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2, p3])
+}
+
+@inline(never)
+private func l10nFormat4<P1: CVarArg, P2: CVarArg, P3: CVarArg, P4: CVarArg>(_ p1: P1, _ p2: P2, _ p3: P3, _ p4: P4, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2, p3, p4])
+}
+
+@inline(never)
+private func l10nFormat5<P1: CVarArg, P2: CVarArg, P3: CVarArg, P4: CVarArg, P5: CVarArg>(_ p1: P1, _ p2: P2, _ p3: P3, _ p4: P4, _ p5: P5, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2, p3, p4, p5])
+}
+
+@inline(never)
+private func l10nFormat6<P1: CVarArg, P2: CVarArg, P3: CVarArg, P4: CVarArg, P5: CVarArg, P6: CVarArg>(_ p1: P1, _ p2: P2, _ p3: P3, _ p4: P4, _ p5: P5, _ p6: P6, _ id: Int) -> String {
+  return translate(key: l10nKey(id), [p1, p2, p3, p4, p5, p6])
 }
 
 private final class BundleToken {}

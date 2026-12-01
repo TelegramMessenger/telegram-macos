@@ -4,8 +4,14 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ChatUI
+import ModelPreviewUI
+import ModelPreviewCore
 
 extension ChatRowItem: @retroactive ChatMediaParentRowItem {
+
+}
+
+extension ModelPreviewBubbleView: @retroactive ChatModelPreviewView {
 
 }
 
@@ -30,4 +36,15 @@ func installChatMediaUIHooks() {
         return StickerPackPreviewModalController(context, peerId: peerId, references: references.map(mapChatMediaStickerPackPreviewSource), analyticsContext: analyticsContext)
     }
     ChatMediaUIHooks.install(hooks)
+    installChatModelPreviewHooks()
+}
+
+private func installChatModelPreviewHooks() {
+    ChatModelPreviewHooks.install(ChatModelPreviewHooks(canPreview: { fileName, mimeType, fileSize in
+        return ModelPreviewStore.shared.canPreview(fileName: fileName, mimeType: mimeType, fileSize: fileSize)
+    }, makeView: {
+        return ModelPreviewBubbleView(frame: .zero)
+    }, open: { request in
+        showModelViewer(ModelViewerRequest(path: request.path, fileName: request.fileName, mimeType: request.mimeType, fileSize: request.fileSize, canOpenExternally: request.canOpenExternally, showInFinder: request.showInFinder, saveAs: request.saveAs), for: request.window, morphSource: request.morphSource)
+    }))
 }

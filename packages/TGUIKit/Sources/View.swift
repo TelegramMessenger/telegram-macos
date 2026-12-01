@@ -137,7 +137,7 @@ open class LayerBackedView : NSView, AppearanceViewProtocol {
         self.wantsLayer = true
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -379,6 +379,13 @@ open class View : NSView, CALayerDelegate, AppearanceViewProtocol {
 
     open override func isAccessibilityElement() -> Bool {
         return false
+    }
+
+    open override func accessibilityChildren() -> [Any]? {
+        if window?.contentView === self, let views = modalAccessibilityChildren(of: self) {
+            return NSAccessibility.unignoredChildren(from: views)
+        }
+        return super.accessibilityChildren().map(TGUIKitAccessibility.inReadingOrder)
     }
     
     public init() {

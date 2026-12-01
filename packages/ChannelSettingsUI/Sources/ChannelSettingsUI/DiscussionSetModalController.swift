@@ -67,7 +67,7 @@ private final class DiscussionSetView : View {
         return NSMakeSize(300, textView.frame.height + photoContainer.frame.height + 20 + 20 + 20)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

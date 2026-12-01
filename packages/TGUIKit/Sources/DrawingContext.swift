@@ -5,9 +5,13 @@ import SwiftSignalKit
 
 public final class ImageDataTransformation {
     public let data: ImageRenderData
+    public let prepare: ((TransformImageArguments, ImageRenderData, @escaping () -> Void) -> Void)?
     public let execute:(TransformImageArguments, ImageRenderData)->DrawingContext?
-    public init(data: ImageRenderData = ImageRenderData(nil, nil, false), execute:@escaping(TransformImageArguments, ImageRenderData)->DrawingContext? = { _, _ in return nil}) {
+    public let reloadable: Bool
+    public init(data: ImageRenderData = ImageRenderData(nil, nil, false), reloadable: Bool = false, prepare: ((TransformImageArguments, ImageRenderData, @escaping () -> Void) -> Void)? = nil, execute:@escaping(TransformImageArguments, ImageRenderData)->DrawingContext? = { _, _ in return nil}) {
         self.data = data
+        self.reloadable = reloadable
+        self.prepare = prepare
         self.execute = execute
     }
 }
@@ -36,7 +40,7 @@ public func generateImage(_ size: CGSize, contextGenerator: (CGSize, CGContext) 
 
 }
 
-public func generateDisplayImage(_ size: CGSize, contextGenerator: (CGSize, CGContext) -> Void, opaque: Bool = false, scale: CGFloat = System.backingScale) -> CGImage? {
+public func generateDisplayImage(_ size: CGSize, contextGenerator: (CGSize, CGContext) -> Void, opaque: Bool = false, scale: CGFloat = System.backingScale, target: DisplayColorTarget = .window, content: Bool = false) -> CGImage? {
     if size.width.isZero || size.height.isZero {
         return nil
     }
@@ -44,7 +48,7 @@ public func generateDisplayImage(_ size: CGSize, contextGenerator: (CGSize, CGCo
     context.withContext { c in
         contextGenerator(context.size, c)
     }
-    return context.generateDisplayImage()
+    return context.generateDisplayImage(target: target, content: content)
 }
 
 public func generateImage(_ size: CGSize, opaque: Bool = false, scale: CGFloat? = System.backingScale, rotatedContext: (CGSize, CGContext) -> Void) -> CGImage? {
@@ -58,10 +62,21 @@ public func generateImage(_ size: CGSize, opaque: Bool = false, scale: CGFloat? 
     return context.generateImage()
 }
 
+public func generateDisplayImage(_ size: CGSize, opaque: Bool = false, scale: CGFloat? = System.backingScale, rotatedContext: (CGSize, CGContext) -> Void) -> CGImage? {
+    if size.width.isZero || size.height.isZero {
+        return nil
+    }
+    let context = DrawingContext(size: size, scale: scale ?? 0.0, clear: false)
+    context.withFlippedContext(isHighQuality: true, horizontal: false, vertical: true, { ctx in
+        rotatedContext(size, ctx)
+    })
+    return context.generateDisplayImage()
+}
+
 
 
 public let deviceColorSpace: CGColorSpace = {
-    return CGColorSpaceCreateDeviceRGB()
+    return WindowColorSpace.usesSRGB ? WindowColorSpace.sRGB : CGColorSpaceCreateDeviceRGB()
 //
 //    if #available(OSX 10.11.2, *) {
 //        if let colorSpace = CGColorSpace(name: CGColorSpace.displayP3) {
@@ -87,10 +102,30 @@ private final class DisplayColorConversion {
     }
 }
 
-private let displayColorConversion: Atomic<DisplayColorConversion?> = Atomic(value: nil)
+public enum DisplayColorTarget {
+    case window
+    case viewer
+}
 
-public func setDisplayColorSpace(_ colorSpace: CGColorSpace?) {
+private let displayColorConversion: Atomic<DisplayColorConversion?> = Atomic(value: nil)
+private let viewerColorConversion: Atomic<DisplayColorConversion?> = Atomic(value: nil)
+
+private func colorConversion(_ target: DisplayColorTarget) -> Atomic<DisplayColorConversion?> {
+    switch target {
+    case .window:
+        return displayColorConversion
+    case .viewer:
+        return viewerColorConversion
+    }
+}
+
+public func currentDisplayColorSpace(_ target: DisplayColorTarget = .window) -> CGColorSpace? {
+    return colorConversion(target).with { $0?.colorSpace }
+}
+
+public func setDisplayColorSpace(_ colorSpace: CGColorSpace?, target: DisplayColorTarget = .window) {
     let settings = DeviceGraphicsContextSettings.shared
+    let displayColorConversion = colorConversion(target)
     guard let colorSpace = colorSpace, colorSpace.model == .rgb, !CFEqual(colorSpace, settings.colorSpace) else {
         _ = displayColorConversion.swap(nil)
         return
@@ -108,8 +143,8 @@ public func setDisplayColorSpace(_ colorSpace: CGColorSpace?) {
     }
 }
 
-public func convertPixelsToDisplayColorSpace(source: UnsafeRawPointer, destination: UnsafeMutableRawPointer, width: Int, height: Int, bytesPerRow: Int) -> CGColorSpace? {
-    guard width > 0, height > 0, let conversion = displayColorConversion.with({ $0 }) else {
+public func convertPixelsToDisplayColorSpace(source: UnsafeRawPointer, destination: UnsafeMutableRawPointer, width: Int, height: Int, bytesPerRow: Int, target: DisplayColorTarget = .window) -> CGColorSpace? {
+    guard width > 0, height > 0, let conversion = colorConversion(target).with({ $0 }) else {
         return nil
     }
     var sourceBuffer = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: source), height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: bytesPerRow)
@@ -128,7 +163,10 @@ public func convertPixelsToDisplayColorSpace(source: UnsafeRawPointer, destinati
 
 public func makeDisplayImage(_ image: CGImage) -> CGImage {
     let settings = DeviceGraphicsContextSettings.shared
-    guard displayColorConversion.with({ $0 }) != nil, let colorSpace = image.colorSpace, CFEqual(colorSpace, settings.colorSpace), image.bitsPerComponent == settings.bitsPerComponent, image.bitsPerPixel == settings.bitsPerPixel, image.bitmapInfo == settings.opaqueBitmapInfo, image.decode == nil else {
+    guard displayColorConversion.with({ $0 }) != nil else {
+        return WindowColorSpace.retagged(image)
+    }
+    guard let colorSpace = image.colorSpace, CFEqual(colorSpace, settings.colorSpace), image.bitsPerComponent == settings.bitsPerComponent, image.bitsPerPixel == settings.bitsPerPixel, image.bitmapInfo == settings.opaqueBitmapInfo, image.decode == nil else {
         return image
     }
     let length = image.bytesPerRow * image.height
@@ -267,6 +305,7 @@ public struct DeviceGraphicsContextSettings : Equatable {
 
 
 public class DrawingContext {
+    public var isContent: Bool = false
     public let size: CGSize
     public let scale: CGFloat
     public let scaledSize: CGSize
@@ -355,7 +394,17 @@ public class DrawingContext {
     }
     
     public func generateDisplayImage() -> CGImage? {
-        if let provider = self.provider, let displayColorSpace = convertPixelsToDisplayColorSpace(source: self.bytes, destination: self.bytes, width: Int(scaledSize.width), height: Int(scaledSize.height), bytesPerRow: self.bytesPerRow) {
+        return self.generateDisplayImage(target: .window)
+    }
+
+    public func generateDisplayImage(target: DisplayColorTarget, content: Bool = false) -> CGImage? {
+        if content || isContent {
+            let filter = presentation.contentFilter
+            if !filter.isIdentity {
+                filter.apply(self.bytes, width: Int(scaledSize.width), height: Int(scaledSize.height), bytesPerRow: self.bytesPerRow, bitsPerPixel: self.context.bitsPerPixel, bitsPerComponent: self.context.bitsPerComponent, bitmapInfo: self.context.bitmapInfo)
+            }
+        }
+        if let provider = self.provider, let displayColorSpace = convertPixelsToDisplayColorSpace(source: self.bytes, destination: self.bytes, width: Int(scaledSize.width), height: Int(scaledSize.height), bytesPerRow: self.bytesPerRow, target: target) {
             return CGImage(width: Int(scaledSize.width), height: Int(scaledSize.height), bitsPerComponent: self.context.bitsPerComponent, bitsPerPixel: self.context.bitsPerPixel, bytesPerRow: self.context.bytesPerRow, space: displayColorSpace, bitmapInfo: self.context.bitmapInfo, provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         }
         return self.generateImage()

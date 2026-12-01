@@ -114,13 +114,20 @@ final class FocusFilterCoordinator: FocusFilterPolicySource {
 
     private func publishCatalog() {
         guard retryTimer == nil else { return }
+        let readyIds = Set(accounts.compactMap { $0.value.catalog == nil ? nil : $0.key })
+        if readyIds != activeAccountIds {
+            catalogPublished([])
+        }
         do {
             let repository = try connectedRepository()
             guard let activeAccountIds, let catalog = catalogToPublish(activeIds: activeAccountIds, repository: repository) else { return }
             try repository.updateCatalog(catalog)
-            catalogPublished(Set(catalog.accounts.map(\.id)))
+            if readyIds == activeAccountIds {
+                catalogPublished(readyIds)
+            }
             retryDelay = 1
         } catch {
+            catalogPublished([])
             os_log("Unable to prepare Focus filter catalog: %{private}@", log: logger, type: .error, error.localizedDescription)
             scheduleRetry()
         }

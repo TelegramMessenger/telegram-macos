@@ -102,7 +102,7 @@ private final class SVideoPipControls : Control {
         return bufferingRanges.isEmpty
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -416,7 +416,7 @@ private class AdMessageView : Control {
             scaleOnClick = true
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -483,7 +483,7 @@ private class AdMessageView : Control {
         self.layout()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1219,7 +1219,7 @@ private final class SVideoControlsView : Control {
 
 
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1249,7 +1249,7 @@ private final class PreviewView : View {
         self.duration.centerX(y: frame.height - self.duration.frame.height + 1)
     }
     
-    public required init?(coder decoder: NSCoder) {
+    public required convenience init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -1422,9 +1422,24 @@ public class SVideoView: NSView {
         }
     }
 
-    public let mediaPlayer: (NSView & UniversalVideoContentView)
+    public private(set) var mediaPlayer: (NSView & UniversalVideoContentView)
     
     private let backgroundView: NSView = NSView()
+
+    func replace(mediaPlayer: (NSView & UniversalVideoContentView)) {
+        let previous = self.mediaPlayer
+        guard previous !== mediaPlayer else {
+            return
+        }
+        hideFrameStepOverlay()
+        hideScrubblerPreviewIfNeeded(live: true)
+        hideScrubblerPreviewIfNeeded(live: false)
+        self.mediaPlayer = mediaPlayer
+        self.controls.mediaPlayer = mediaPlayer
+        addSubview(mediaPlayer, positioned: .above, relativeTo: previous)
+        previous.removeFromSuperview()
+        updateLayout(size: frame.size, transition: .immediate)
+    }
     
     public override func layout() {
         super.layout()
@@ -1631,7 +1646,7 @@ public class SVideoView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

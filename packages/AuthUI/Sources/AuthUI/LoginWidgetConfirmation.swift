@@ -237,7 +237,9 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             })))
             index += 1
 
-            entries.append(.desc(sectionId: sectionId, index: index, text: .markdown(strings().loginWidgetPermissionApplyTo(state.bot._asPeer().displayTitle), linkHandler: { _ in }), data: .init(color: theme.colors.listGrayText, viewType: .textBottomItem)))
+            let values = MarkdownTemplateValues()
+            let permission = values.render(strings().loginWidgetPermissionApplyTo(values.insert(state.bot._asPeer().displayTitle)), attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(11.5), textColor: theme.colors.listGrayText), bold: MarkdownAttributeSet(font: .bold(11.5), textColor: theme.colors.listGrayText), link: MarkdownAttributeSet(font: .normal(11.5), textColor: theme.colors.link), linkAttribute: { _ in nil }), transform: { $0.detectBold(with: .bold(11.5)) })
+            entries.append(.desc(sectionId: sectionId, index: index, text: .attributed(permission), data: .init(color: theme.colors.listGrayText, detectBold: false, viewType: .textBottomItem)))
             index += 1
         }
 
@@ -349,7 +351,7 @@ private final class LoginWidgetHeaderView: GeneralRowView {
         accountGlass = glass
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -418,7 +420,8 @@ private final class LoginWidgetHeaderView: GeneralRowView {
         for menuItem in items {
             menu.addItem(menuItem)
         }
-        AppMenu.show(menu: menu, event: NSApp.currentEvent!, for: control)
+        guard let event = Control.currentInteractionEvent else { return }
+        AppMenu.show(menu: menu, event: event, for: control)
     }
 
     override func layout() {
@@ -458,7 +461,7 @@ private final class LoginWidgetDomainItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     override var accessibilityIncludesChildren: Bool {
@@ -480,7 +483,7 @@ private final class LoginWidgetDomainView: GeneralRowView {
         addSubview(textView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -533,11 +536,11 @@ private final class LoginWidgetNumbersItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
-        return subtitleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(subtitleLayout.attributedString)
     }
 
     override var height: CGFloat {
@@ -562,7 +565,7 @@ private final class LoginWidgetNumbersView: GeneralRowView {
         self.layer?.masksToBounds = false
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -584,7 +587,7 @@ private final class LoginWidgetNumbersView: GeneralRowView {
             _glassView = glass
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -701,7 +704,7 @@ private final class LoginWidgetButtonsView: GeneralRowView {
         addSubview(confirmButton)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -732,7 +735,7 @@ private final class LoginWidgetButtonsView: GeneralRowView {
         if !item.cancelOnly {
             let accentColor = item.confirmEnabled ? theme.colors.accent : theme.colors.accent.withAlphaComponent(0.5)
             confirmButton.set(background: .clear, for: .Normal)
-            confirmButton.set(color: .white, for: .Normal)
+            confirmButton.set(color: theme.colors.underSelectedColor, for: .Normal)
             confirmButton.setGlassEffect(tintColor: accentColor)
             confirmButton.set(font: .medium(.text), for: .Normal)
             confirmButton.set(text: strings().loginWidgetLogIn, for: .Normal)
@@ -981,7 +984,16 @@ public func LoginWidgetConfirmationController(context: any AccountContextProtoco
     }
 
     actionsDisposable.add(
-        (context.diceCache.animatedEmojies |> deliverOnMainQueue).start(next: { emojies in
+        ((.single(stateValue.with { $0 }) |> then(statePromise.get()))
+            |> map { Set($0.matchCodes ?? []) }
+            |> distinctUntilChanged
+            |> mapToSignal { codes -> Signal<[String: StickerPackItem], NoError> in
+                if codes.isEmpty {
+                    return .single([:])
+                }
+                return context.diceCache.animatedEmojies(for: codes)
+            }
+            |> deliverOnMainQueue).start(next: { emojies in
             updateState { current in
                 var current = current
                 current.animatedEmojiStickers = emojies

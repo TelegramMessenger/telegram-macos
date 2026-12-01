@@ -11,6 +11,7 @@ import TelegramCore
 import Postbox
 import WalletContext
 import AppAnalytics
+import HiddenChats
 
 
 enum WalletMainTab: Equatable {
@@ -78,6 +79,7 @@ struct WalletHomeState: Equatable {
     var gaslessDailyTransfers: Int32 = WalletConfiguration.defaultValue.transferGaslessDailyLimit
     var continuousTransactionLoading = false
     var pendingTransferAnimations: [String: WalletPendingTransferAnimation] = [:]
+    var hiddenChats: HiddenChatsVisibility = .unfiltered
 
     mutating func updateSuppressedCollectibles(previous: WalletContext.CollectiblesState?) {
         switch walletState?.phase {
@@ -102,6 +104,14 @@ struct WalletHomeState: Equatable {
             continuousTransactionLoading = false
         }
     }
+}
+
+@available(macOS 10.15, *)
+private func walletTransactionHidingPeer(_ transaction: WalletContext.Transaction, visibility: HiddenChatsVisibility) -> WalletContext.Transaction {
+    guard let peer = transaction.peer.peer, !visibility.allowsActivity(from: peer.id) else {
+        return transaction
+    }
+    return WalletContext.Transaction(id: transaction.id, presentationId: transaction.presentationId, transactionHash: transaction.transactionHash, logicalTime: transaction.logicalTime, timestamp: transaction.timestamp, direction: transaction.direction, amount: transaction.amount, fee: transaction.fee, gasless: transaction.gasless, peer: .address(transaction.peer.address ?? "", domain: nil), comment: transaction.comment, commentEncrypted: transaction.commentEncrypted, currency: transaction.currency, collectible: transaction.collectible, status: transaction.status, kind: transaction.kind, onchainGiftAction: transaction.onchainGiftAction)
 }
 
 private struct CardData: Equatable {
@@ -351,7 +361,7 @@ private func entries(_ state: WalletHomeState, arguments: Arguments) -> [InputDa
     var canLoadMore = false
     var isLoadingMore = false
     if let walletState = state.walletState {
-        transactions = walletVisibleTransactions(walletState.transactions.items)
+        transactions = walletVisibleTransactions(walletState.transactions.items).map { walletTransactionHidingPeer($0, visibility: state.hiddenChats) }
         canLoadMore = walletState.transactions.canLoadMore
         isLoadingMore = walletState.transactions.isLoadingMore
     }
@@ -396,12 +406,8 @@ private func entries(_ state: WalletHomeState, arguments: Arguments) -> [InputDa
         collectibles = walletState.collectibles.items.filter { !state.suppressedCollectibleAddresses.contains($0.address) }
     }
 
-    var selectedTab = state.selectedTab
-    if collectibles.isEmpty {
-        selectedTab = .transactions
-    }
-
-    let hasTabs = !collectibles.isEmpty
+    let hasTabs = !collectibles.isEmpty || state.walletState?.collectibles.canLoadMore == true
+    let selectedTab = hasTabs ? state.selectedTab : .transactions
 
     if hasTabs {
         entries.append(.sectionId(sectionId, type: .customModern(12)))
@@ -422,9 +428,16 @@ private func entries(_ state: WalletHomeState, arguments: Arguments) -> [InputDa
         entries.append(.sectionId(sectionId, type: .customModern(12)))
         sectionId += 1
 
-        entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_collectibles_grid, equatable: .init(collectibles), comparable: nil, item: { initialSize, stableId in
-            return WalletCollectablesRowItem(initialSize, stableId: stableId, context: arguments.context, environment: arguments.environment, collectibles: collectibles, stage: arguments.collectables, viewType: .singleItem, open: arguments.openCollectible)
-        }))
+        if collectibles.isEmpty, let page = state.walletState?.collectibles {
+            let mode: WalletLoadMoreMode = page.isRefreshing || page.isLoadingMore ? .loading : .showMore
+            entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_load_more, equatable: .init(mode), comparable: nil, item: { initialSize, stableId in
+                return WalletLoadMoreRowItem(initialSize, stableId: stableId, mode: mode, viewType: .singleItem, action: arguments.loadMore)
+            }))
+        } else {
+            entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_collectibles_grid, equatable: .init(collectibles), comparable: nil, item: { initialSize, stableId in
+                return WalletCollectablesRowItem(initialSize, stableId: stableId, context: arguments.context, environment: arguments.environment, collectibles: collectibles, stage: arguments.collectables, viewType: .singleItem, open: arguments.openCollectible)
+            }))
+        }
         index += 1
         if case .wallet? = state.walletState?.phase, collectibles.contains(where: { $0.kind == .gift }) {
             let footer = strings().walletControllerStickerGridFooter
@@ -820,7 +833,7 @@ public func WalletController(context: any AccountContextProtocol, environment: W
         }
         let (selectedTab, suppressedCollectibleAddresses) = stateValue.with { ($0.selectedTab, $0.suppressedCollectibleAddresses) }
         let hasCollectibles = walletState.collectibles.items.contains { !suppressedCollectibleAddresses.contains($0.address) }
-        if selectedTab == .collectibles && hasCollectibles {
+        if selectedTab == .collectibles && (hasCollectibles || walletState.collectibles.canLoadMore) {
             guard walletState.collectibles.canLoadMore, !walletState.collectibles.isRefreshing, !walletState.collectibles.isLoadingMore else {
                 return
             }
@@ -956,6 +969,15 @@ public func WalletController(context: any AccountContextProtocol, environment: W
         arguments.collectables.update(state: walletState, suppressed: stateValue.with { $0.suppressedCollectibleAddresses })
         if reloadsPreviousWallets {
             refreshPreviousWalletsBalanceImpl?()
+        }
+    }))
+
+    actionsDisposable.add((HiddenChatsContext.context(for: context.account).visibility
+    |> deliverOnMainQueue).start(next: { visibility in
+        updateState { current in
+            var current = current
+            current.hiddenChats = visibility
+            return current
         }
     }))
 
@@ -1460,7 +1482,7 @@ func walletTonConnectViewType(index: Int, count: Int) -> GeneralViewType {
 private struct WalletTonConnectState: Equatable {
     var walletState: WalletContext.State
     var accountName: String = ""
-    var iconData: Data?
+    var iconData: WalletDecodedAppIcon?
     var processing = false
 }
 
@@ -1510,7 +1532,7 @@ private func walletTonConnectEntries(_ state: WalletTonConnectState, context: an
     entries.append(.sectionId(sectionId, type: .customModern(4)))
     sectionId += 1
 
-    let appIcon = state.iconData.flatMap { NSImage(data: $0)?.precomposed() } ?? walletFallbackAppIcon(subject.applicationName)
+    let appIcon = state.iconData?.image ?? walletFallbackAppIcon(subject.applicationName)
     let applicationTitle: String
     switch subject {
     case .connection:
@@ -1881,11 +1903,11 @@ public func WalletTonConnectController(
         }
     }))
 
-    let iconSignal: Signal<Data?, NoError>
+    let iconSignal: Signal<WalletDecodedAppIcon?, NoError>
     if let requestingBot {
         iconSignal = environment.ownerAvatar(requestingBot, size: NSMakeSize(88, 88), font: .medium(40)) |> map { image in
-            guard let image else { return nil }
-            return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+            guard let image, let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return nil }
+            return WalletDecodedAppIcon(data: data, image: image)
         }
     } else {
         iconSignal = walletFetchAppIcon(context: context, icon: subject.icon)

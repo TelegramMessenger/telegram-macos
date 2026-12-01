@@ -13,7 +13,7 @@ public final class RadialGradientView: View {
         gradientLayer.endPoint   = CGPoint(x: 1.0, y: 1.0)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

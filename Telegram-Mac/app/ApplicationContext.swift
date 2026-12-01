@@ -2,20 +2,25 @@ import Foundation
 import WebKit
 import UserNotifications
 import TGUIKit
+import AIAssistantUI
 import AppAnalytics
 import InputDataUI
 import SwiftSignalKit
 import Postbox
 import TelegramCore
+import HiddenChats
 import Localization
 import InAppSettings
+import LockdownMode
+import TelegramMediaUtils
 import IOKit
-import CodeSyntax
 import SettingsUI
 import StoriesUI
 import PrivateCallScreen
 import DetectSpeech
 import WalletContext
+import LocalAnimations
+import EmojiData
 import AppKit
 
 
@@ -26,11 +31,11 @@ func openCommunity(_ communityId: PeerId, context: AccountContext) {
     context.bindings.mainViewController.chatList.navigationController?.push(CommunityListController(context, communityId: communityId))
 }
 
-func navigateToChat(navigation: NavigationViewController?, context: AccountContext, chatLocation:ChatLocation, mode: ChatMode = .history, focusTarget:ChatFocusTarget? = nil, initialAction: ChatInitialAction? = nil, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>? = nil, additional: Bool = false, animated: Bool = true, navigationStyle: ViewControllerStyle? = nil, callback:@escaping(ChatController)->Void = { _ in }) {
-    navigateToChat(navigation: navigation, context: context, chatLocation: chatLocation, mode: mode, focusTarget: focusTarget, initialAction: initialAction, chatLocationContextHolder: chatLocationContextHolder, additional: additional, animated: animated, navigationStyle: navigationStyle, callback: callback, analyticsContext: nil)
+func navigateToChat(navigation: NavigationViewController?, context: AccountContext, chatLocation:ChatLocation, mode: ChatMode = .history, focusTarget:ChatFocusTarget? = nil, initialAction: ChatInitialAction? = nil, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>? = nil, additional: Bool = false, animated: Bool = true, navigationStyle: ViewControllerStyle? = nil, newsRecommendationVisit: NewsRecommendationVisit? = nil, callback:@escaping(ChatController)->Void = { _ in }) {
+    navigateToChat(navigation: navigation, context: context, chatLocation: chatLocation, mode: mode, focusTarget: focusTarget, initialAction: initialAction, chatLocationContextHolder: chatLocationContextHolder, additional: additional, animated: animated, navigationStyle: navigationStyle, callback: callback, analyticsContext: nil, newsRecommendationVisit: newsRecommendationVisit)
 }
 
-func navigateToChat(navigation: NavigationViewController?, context: AccountContext, chatLocation:ChatLocation, mode: ChatMode = .history, focusTarget:ChatFocusTarget? = nil, initialAction: ChatInitialAction? = nil, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>? = nil, additional: Bool = false, animated: Bool = true, navigationStyle: ViewControllerStyle? = nil, callback:@escaping(ChatController)->Void = { _ in }, analyticsContext inheritedAnalyticsContext: AnalyticsContext?) {
+func navigateToChat(navigation: NavigationViewController?, context: AccountContext, chatLocation:ChatLocation, mode: ChatMode = .history, focusTarget:ChatFocusTarget? = nil, initialAction: ChatInitialAction? = nil, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>? = nil, additional: Bool = false, animated: Bool = true, navigationStyle: ViewControllerStyle? = nil, callback:@escaping(ChatController)->Void = { _ in }, analyticsContext inheritedAnalyticsContext: AnalyticsContext?, newsRecommendationVisit: NewsRecommendationVisit? = nil) {
         
     let context = appDelegate?.supportAccountContextValue?.getExternalContext(peerId: chatLocation.peerId, accountId: context.account.id) ?? context
     
@@ -65,6 +70,7 @@ func navigateToChat(navigation: NavigationViewController?, context: AccountConte
                 return ChatController(context: context, chatLocation: location, mode: mode, focusTarget: focusTarget, initialAction: initialAction, chatLocationContextHolder: chatLocationContextHolder)
             }
         }
+        controller.newsRecommendationVisit = newsRecommendationVisit
         navigation.push(controller, animated, style: navigationStyle)
         callback(controller)
 
@@ -75,8 +81,13 @@ func navigateToChat(navigation: NavigationViewController?, context: AccountConte
     
     _ = signal.start(next: { peer in
         
-        let checkNext:(Peer)->Void = { peer in
-            open(chatLocation, initialAction, mode)
+        let checkNext: (Peer) -> Void = { _ in
+            let showChat = { open(chatLocation, initialAction, mode) }
+            if (navigation?.controller as? ChatController)?.chatLocation.peerId == chatLocation.peerId {
+                showChat()
+            } else {
+                confirmLockdownChat(context: context, peerId: chatLocation.peerId, open: showChat)
+            }
         }
         
         if let peer = peer?._asPeer() {
@@ -232,7 +243,9 @@ final class UnauthorizedApplicationContext {
         rootController.alwaysAnimate = true
 
         account.shouldBeServiceTaskMaster.set(.single(.now))
-        
+        #if DEBUG
+        OfflineAccountSeed.runIfRequested(account: account, accountManager: sharedContext.accountManager)
+        #endif
     }
     
     func applyExternalLoginCode(_ code: String) {
@@ -250,6 +263,7 @@ final class UnauthorizedApplicationContext {
 
 
 enum ApplicationContextLaunchAction {
+    case openChat(PeerId)
     case navigate(ViewController)
     case preferences
     case story(PeerId)
@@ -351,6 +365,27 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
     private let leftController:MainViewController
     private let rightController:MajorNavigationController
     private let emptyController:EmptyChatViewController
+    private var hiddenEmptyController: EmptyChatViewController?
+    private var currentEmptyController: EmptyChatViewController {
+        return self.hiddenEmptyController ?? self.emptyController
+    }
+
+    func updateHiddenChatsMode(_ isPrivate: Bool, card: WidgetHiddenSpaceCard?) {
+        let previous = self.currentEmptyController
+        if isPrivate, let card = card {
+            self.hiddenEmptyController = EmptyChatViewController(context, hiddenSpace: card)
+        } else {
+            self.hiddenEmptyController = nil
+        }
+        self.context.cancelGlobalSearch.set(true)
+        if self.rightController.defaultEmpty === previous {
+            self.rightController.defaultEmpty = self.currentEmptyController
+        }
+        if self.rightController.empty === previous {
+            self.rightController.empty = self.currentEmptyController
+        }
+        self.rightController.gotoEmpty(false)
+    }
     
     private var entertainment: EntertainmentViewController?
     private var entertainmentSidebar: EntertainmentSidebarController?
@@ -380,6 +415,7 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
     private var tonConnectRequestId: String?
     private var tonConnectDismiss: (() -> Void)?
     private var tonConnectDiagnosticId: UUID?
+    private var tonConnectDiagnosticClose: (() -> Void)?
     private var tonConnectClosing = false
     private var tonConnectCancelled = false
     private var tonConnectHolderStorage: Any?
@@ -444,6 +480,11 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
     init(window: Window, context: AccountContext, launchSettings: LaunchSettings, callSession: PCallSession?, groupCallContext: GroupCallContext?, inlinePlayerContext: InlineAudioPlayerView.ContextObject?, folders: ChatListFolders?) {
         
         self.context = context
+        RemoteAnimations.shared.attach(account: context.account)
+        EmojiPanelStore.shared.warm()
+        #if DEBUG
+        RemoteAnimationsUploader.runIfRequested(account: context.account)
+        #endif
         emptyController = EmptyChatViewController(context)
         
         self.window = window
@@ -467,6 +508,8 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
         
         
         rightController = MajorNavigationController(ChatController.self, emptyController, context.window);
+        _ = HiddenChatsContext.context(for: context.account)
+        HiddenChatsCoordinator.shared.reconcilePins(context: context)
         rightController.set(header: NavigationHeader(52, initializer: { header, contextObject, view -> (NavigationHeaderView, CGFloat) in
             let newView = view ?? InlineAudioPlayerView(header)
             newView.update(with: contextObject)
@@ -592,7 +635,7 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
             self.view.splitView.mustMinimisize = false
         }
 
-        rightController.empty = emptyController
+        rightController.empty = currentEmptyController
 
         self.view.splitView.delegate = self
         self.view.splitView.update(true)
@@ -604,7 +647,7 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(handleSidebarWindowResize(_:)), name: NSWindow.didResizeNotification, object: window)
 
         let accountId = context.account.id
-        self.loggedOutDisposable.set(context.account.loggedOut.start(next: { value in
+        self.loggedOutDisposable.set((context.account.loggedOut |> deliverOnMainQueue).start(next: { value in
             if value {
                 let _ = logoutFromAccount(id: accountId, accountManager: context.sharedContext.accountManager, alreadyLoggedOutRemotely: false).start()
                 FastSettings.clear_uuid(context.account.id.int64)
@@ -701,6 +744,11 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
         }, with: self, for: .Nine, priority: .low, modifierFlags: [.command])
         
         window.set(handler: { _ -> KeyHandlerResult in
+            
+            if HiddenChatsContext.context(for: context.account).isPrivate {
+                HiddenChatsCoordinator.shared.leaveAll(animated: true)
+                return .invoked
+            }
             
             Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .lock))
             
@@ -968,6 +1016,10 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
                 self.leftController.tabController.select(index: self.leftController.chatIndex)
                 
                 if (necessary || context.layout != .single) {
+                    if LockdownMode.requiresChatAuthorization(scope: peerId.namespace == Namespaces.Peer.SecretChat ? .extended : .baseline), peerId.namespace == Namespaces.Peer.CloudUser || peerId.namespace == Namespaces.Peer.SecretChat, peerId != context.peerId {
+                        self.launchAction = .openChat(peerId)
+                        break
+                    }
                     let controller = ChatController(context: context, chatLocation: .peer(peerId))
                     controller.navigationController = self.rightController
                     controller.loadViewIfNeeded(self.rightController.bounds)
@@ -1187,6 +1239,9 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
             case let .navigate(controller):
                 leftController.tabController.select(index: leftController.chatIndex)
                 context.bindings.rootNavigation().push(controller, context.layout == .single)
+            case let .openChat(peerId):
+                leftController.tabController.select(index: leftController.chatIndex)
+                navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(peerId), animated: context.layout == .single)
             case .preferences:
                 leftController.tabController.select(index: leftController.settingsIndex)
             case let .story(peerId):
@@ -1281,7 +1336,7 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
                 leftController.viewDidAppear(false)
             }
         case .dual:
-            rightController.empty = emptyController
+            rightController.empty = currentEmptyController
             leftController.insets = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 0)
             let fixedCount = self.view.splitView.fixedControllerCount
             self.view.splitView.insertController(controller: leftController, proportion: SplitProportion(min: w, max: w), at: fixedCount)
@@ -1291,7 +1346,7 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
                 FastSettings.isMinimisize = true
                 self.view.splitView.mustMinimisize = true
             }
-            rightController.empty = emptyController
+            rightController.empty = currentEmptyController
             leftController.insets = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 0)
             let fixedCount = self.view.splitView.fixedControllerCount
             self.view.splitView.insertController(controller: leftController, proportion: SplitProportion(min: 90, max: 90), at: fixedCount)
@@ -1312,20 +1367,85 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
     }
 
     @available(macOS 10.15, *)
+    private func tonConnectDiagnosticText(_ failure: TonConnectFailure) -> String {
+        let suffix: String
+        let fallback: String
+        switch failure {
+        case .unavailable:
+            suffix = "Unavailable"
+            fallback = "This TON Connect request is no longer available." //TODOLANG
+        case .invalidLink:
+            suffix = "InvalidLink"
+            fallback = "This TON Connect link is invalid." //TODOLANG
+        case .conflictingLink:
+            suffix = "ConflictingLink"
+            fallback = "This app is already using a different connection request. Reconnect from the app." //TODOLANG
+        case .invalidManifest:
+            suffix = "InvalidManifest"
+            fallback = "Unable to load a valid manifest for this app." //TODOLANG
+        case .wrongNetwork:
+            suffix = "WrongNetwork"
+            fallback = "This app requested a different wallet network." //TODOLANG
+        case .bridgeUnavailable:
+            suffix = "BridgeUnavailable"
+            fallback = "The TON Connect response is waiting for network delivery." //TODOLANG
+        case .outcomeUnknown:
+            suffix = "OutcomeUnknown"
+            fallback = "This operation may already have been signed or sent. It will not be signed again. Check the wallet history." //TODOLANG
+        case .keyMismatch:
+            suffix = "KeyMismatch"
+            fallback = "This connection belongs to a different wallet key." //TODOLANG
+        case .expired:
+            suffix = "Expired"
+            fallback = "This TON Connect request has expired." //TODOLANG
+        case .handledElsewhere:
+            suffix = "HandledElsewhere"
+            fallback = "This request was handled on another device." //TODOLANG
+        case .insufficientBalance:
+            suffix = "InsufficientBalance"
+            fallback = "Not enough funds in the wallet to send this transaction." //TODOLANG
+        }
+        let key = "Wallet.TonConnect.Error.\(suffix)"
+        let localized = _NSLocalizedString(key)
+        return localized == key ? fallback : localized
+    }
+
+    @available(macOS 10.15, *)
     private func handleTonConnectState(_ state: WalletContext.TonConnectState, walletContext: WalletContext) {
         let isWalletAvailable = WalletConfiguration.with(appConfiguration: self.context.appConfiguration).isAvailable
         self.tonConnectHolder.latestState = state
+        if !state.presentationEnabled || self.tonConnectDiagnosticId != state.diagnostic?.id {
+            let close = self.tonConnectDiagnosticClose
+            self.tonConnectDiagnosticClose = nil
+            self.tonConnectDiagnosticId = nil
+            close?()
+        }
         if isWalletAvailable, state.presentationEnabled, let diagnostic = state.diagnostic, self.tonConnectDiagnosticId != diagnostic.id {
             self.tonConnectDiagnosticId = diagnostic.id
+            let message = self.tonConnectDiagnosticText(diagnostic.failure)
             if let requestId = diagnostic.requestId {
-                let data = ModalAlertData(title: nil, info: diagnostic.failure.message, ok: strings().walletTonConnectRetry, mode: .confirm(text: strings().alertCancel, isThird: false))
-                showModalAlert(for: self.window, data: data, completion: { [weak walletContext] _ in
+                let data = ModalAlertData(title: nil, info: message, ok: strings().walletTonConnectRetry, mode: .confirm(text: strings().alertCancel, isThird: false))
+                var handled = false
+                let close = showDismissableModalAlert(for: self.window, data: data, completion: { [weak walletContext] _ in
+                    handled = true
                     walletContext?.retryTonConnectRequest(id: requestId)
                 }, cancel: { [weak walletContext] in
+                    handled = true
                     walletContext?.closeTonConnectPresentation(id: requestId)
+                }, onDeinit: { [weak walletContext] in
+                    if !handled {
+                        walletContext?.closeTonConnectPresentation(id: requestId)
+                    }
                 })
+                self.tonConnectDiagnosticClose = {
+                    handled = true
+                    close()
+                }
             } else {
-                alert(for: self.window, header: nil, info: diagnostic.failure.message)
+                let diagnosticId = diagnostic.id
+                self.tonConnectDiagnosticClose = showDismissableModalAlert(for: self.window, data: ModalAlertData(title: nil, info: message), onDeinit: { [weak walletContext] in
+                    walletContext?.dismissTonConnectDiagnostic(id: diagnosticId)
+                })
             }
         }
         guard state.presentationEnabled, let active = state.active else {

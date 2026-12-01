@@ -35,11 +35,11 @@ public final class TitleAndInfoAlertItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return header.attributedString.string
+        return TGUIKitAccessibility.spokenText(header.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        let string = text.attributedString.string
+        let string = TGUIKitAccessibility.spokenText(text.attributedString)
         return string.isEmpty ? nil : string
     }
 
@@ -73,7 +73,7 @@ private final class TitleAndInfoAlertItemView: GeneralContainableRowView {
         addSubview(textView)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

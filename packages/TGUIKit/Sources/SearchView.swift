@@ -25,7 +25,7 @@ public class SearchTextField: BaseTextView {
     }
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -40,6 +40,20 @@ public class SearchTextField: BaseTextView {
 
     public override func accessibilitySubrole() -> NSAccessibility.Subrole? {
         return TGUIKitAccessibility.isEnabled ? .searchField : super.accessibilitySubrole()
+    }
+
+    public override func setAccessibilityValue(_ accessibilityValue: Any?) {
+        let text = (accessibilityValue as? String) ?? (accessibilityValue as? NSAttributedString)?.string ?? ""
+        string = text.replacingOccurrences(of: "\n", with: " ")
+        self.delegate?.textDidChange?(Notification(name: NSControl.textDidChangeNotification))
+    }
+
+    public override func accessibilitySetValue(_ value: Any?, forAttribute attribute: NSAccessibility.Attribute) {
+        if attribute == .value {
+            setAccessibilityValue(value)
+        } else {
+            super.accessibilitySetValue(value, forAttribute: attribute)
+        }
     }
     
     override public func becomeFirstResponder() -> Bool {
@@ -93,10 +107,12 @@ public final class CustomSearchController {
     fileprivate let icon: CGImage
     public let clickHandler:(Control, @escaping([SearchView.TagInfo], CGImage)->Void)->Void
     fileprivate let deleteTag:(Int)->Void
-    public init(clickHandler:@escaping(Control, @escaping([SearchView.TagInfo], CGImage)->Void)->Void, deleteTag:@escaping(Int)->Void, icon: CGImage) {
+    fileprivate let accessibilityLabel: String?
+    public init(clickHandler:@escaping(Control, @escaping([SearchView.TagInfo], CGImage)->Void)->Void, deleteTag:@escaping(Int)->Void, icon: CGImage, accessibilityLabel: String? = nil) {
         self.clickHandler = clickHandler
         self.icon = icon
         self.deleteTag = deleteTag
+        self.accessibilityLabel = accessibilityLabel
     }
     
 }
@@ -116,7 +132,7 @@ open class SearchView: OverlayControl, NSTextViewDelegate {
     }
 
     open override func accessibilityLabel() -> String? {
-        return placeholder.attributedString?.string ?? super.accessibilityLabel()
+        return placeholder.attributedString.map(TGUIKitAccessibility.spokenText) ?? super.accessibilityLabel()
     }
 
     open override func setAccessibilityFocused(_ accessibilityFocused: Bool) {
@@ -124,6 +140,20 @@ open class SearchView: OverlayControl, NSTextViewDelegate {
         if accessibilityFocused, input.isHidden {
             _ = accessibilityPerformPress()
         }
+    }
+
+    open override func setAccessibilityValue(_ accessibilityValue: Any?) {
+        if input.isHidden {
+            _ = accessibilityPerformPress()
+        }
+        input.setAccessibilityValue(accessibilityValue)
+    }
+
+    open override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if selector == #selector(setAccessibilityValue(_:)) {
+            return TGUIKitAccessibility.isEnabled
+        }
+        return super.isAccessibilitySelectorAllowed(selector)
     }
 
     
@@ -244,7 +274,8 @@ open class SearchView: OverlayControl, NSTextViewDelegate {
                 updateTags([], presentation.search.searchImage)
             }
             if let customSearchControl = customSearchControl {
-                search.isAccessibilityDecorative = false
+                search.isAccessibilityDecorative = customSearchControl.accessibilityLabel == nil
+                search.setAccessibilityLabel(customSearchControl.accessibilityLabel)
                 customSearchControl.clickHandlerIdentifier = search.set(handler: { [weak customSearchControl, weak self] control in
                     customSearchControl?.clickHandler(control, { titles, image  in
                         self?.updateTags(titles, image)
@@ -375,6 +406,20 @@ open class SearchView: OverlayControl, NSTextViewDelegate {
         input.backgroundColor = NSColor.clear
         input.delegate = self
         input.isRichText = false
+        input.allowsUndo = false
+        input.isAutomaticTextCompletionEnabled = false
+        input.isContinuousSpellCheckingEnabled = false
+        input.isGrammarCheckingEnabled = false
+        input.isAutomaticSpellingCorrectionEnabled = false
+        input.isAutomaticTextReplacementEnabled = false
+        input.isAutomaticQuoteSubstitutionEnabled = false
+        input.isAutomaticDashSubstitutionEnabled = false
+        if #available(macOS 14.0, *) {
+            input.inlinePredictionType = .no
+        }
+        if #available(macOS 15.0, *) {
+            input.writingToolsBehavior = .none
+        }
         
         input.textContainer?.widthTracksTextView = true
         input.textContainer?.heightTracksTextView = false
@@ -595,10 +640,6 @@ open class SearchView: OverlayControl, NSTextViewDelegate {
         }, with: self, priority: .modal)
     }
     
-    
-    open override func draw(_ layer: CALayer, in ctx: CGContext) {
-        super.draw(layer, in: ctx)
-    }
     
 
     
@@ -833,7 +874,7 @@ open class SearchView: OverlayControl, NSTextViewDelegate {
         change(state: .None, animated)
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

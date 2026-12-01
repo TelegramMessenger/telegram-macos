@@ -28,9 +28,12 @@ final class CrashReportStoreTests: XCTestCase {
     }
 
     @discardableResult
-    private func writeReport(name: String, procPath: String, bugType: String = "309", incident: String = UUID().uuidString, date: Date) throws -> URL {
+    private func writeReport(name: String, procPath: String, bugType: String = "309", incident: String = UUID().uuidString, bundleIdentifier: String? = nil, date: Date) throws -> URL {
         let header: [String: Any] = ["app_name": "Telegram", "app_version": "12.10", "build_version": "283256", "bug_type": bugType, "incident_id": incident]
-        let body: [String: Any] = ["procPath": procPath, "threads": [], "usedImages": []]
+        var body: [String: Any] = ["procPath": procPath, "threads": [], "usedImages": []]
+        if let bundleIdentifier {
+            body["bundleInfo"] = ["CFBundleIdentifier": bundleIdentifier, "CFBundleShortVersionString": "1.0", "CFBundleVersion": "3977"]
+        }
         var data = try JSONSerialization.data(withJSONObject: header)
         data.append(UInt8(ascii: "\n"))
         data.append(try JSONSerialization.data(withJSONObject: body, options: [.prettyPrinted]))
@@ -96,5 +99,42 @@ final class CrashReportStoreTests: XCTestCase {
     func testAMissingDirectoryGivesNoReports() {
         let store = CrashReportStore(handledKey: key, directory: directory.appendingPathComponent("missing"), executablePath: executable, homeDirectory: home, defaults: defaults)
         XCTAssertTrue(store.scan().isEmpty)
+    }
+
+    func testAnAppThatWasRenamedIsStillFoundUnderItsFormerName() throws {
+        let installed = Date(timeIntervalSince1970: 5_000_000)
+        let harness = CrashReportStore(handledKey: key + ".renamed", processName: "Dictator", formerNames: ["Teleharness"], bundleIdentifier: "org.telegram.agent-harness", directory: directory, defaults: defaults, now: installed)
+        let former = try writeReport(name: "Teleharness-2026-11-03-235714.ips", procPath: "/Applications/Teleharness.app/Contents/MacOS/Teleharness", incident: "A", bundleIdentifier: "org.telegram.agent-harness", date: installed.addingTimeInterval(10))
+        let current = try writeReport(name: "Dictator-2026-11-04-101010.ips", procPath: "/Applications/Teleharness.app/Contents/MacOS/Dictator", incident: "B", bundleIdentifier: "org.telegram.agent-harness", date: installed.addingTimeInterval(20))
+        _ = try writeReport(name: "Teleharness-other.ips", procPath: "/Applications/Other.app/Contents/MacOS/Other", bundleIdentifier: "org.telegram.agent-harness", date: installed.addingTimeInterval(30))
+        XCTAssertEqual(harness.scan().map { $0.url.lastPathComponent }, [current.lastPathComponent, former.lastPathComponent])
+    }
+
+    func testAnotherAppsCrashesAreFoundByBundleIdentifierWhereverItIsInstalled() throws {
+        let installed = Date(timeIntervalSince1970: 5_000_000)
+        let harness = CrashReportStore(handledKey: key + ".harness", processName: "Dictator", bundleIdentifier: "org.telegram.agent-harness", directory: directory, defaults: defaults, now: installed)
+        let applications = try writeReport(name: "Dictator-2026-11-03-235714.ips", procPath: "/Applications/Dictator.app/Contents/MacOS/Dictator", incident: "A", bundleIdentifier: "org.telegram.agent-harness", date: installed.addingTimeInterval(10))
+        let anywhere = try writeReport(name: "Dictator-2026-11-04-101010.ips", procPath: "/Users/USER/projects/agent-harness/bin/Dictator.app/Contents/MacOS/Dictator", incident: "B", bundleIdentifier: "org.telegram.agent-harness", date: installed.addingTimeInterval(20))
+        try writeReport(name: "Dictator-old.ips", procPath: "/Applications/Dictator.app/Contents/MacOS/Dictator", bundleIdentifier: "org.telegram.agent-harness", date: installed.addingTimeInterval(-10))
+        try writeReport(name: "Dictator-impostor.ips", procPath: "/Applications/Dictator.app/Contents/MacOS/Dictator", bundleIdentifier: "com.example.teleharness", date: installed.addingTimeInterval(30))
+        try writeReport(name: "Dictator-no-bundle.ips", procPath: "/Applications/Dictator.app/Contents/MacOS/Dictator", date: installed.addingTimeInterval(40))
+        try writeReport(name: "Dictator-helper.ips", procPath: "/Applications/Dictator.app/Contents/MacOS/agent-desktop", bundleIdentifier: "org.telegram.agent-harness", date: installed.addingTimeInterval(50))
+        try writeReport(name: "Dictator-hang.ips", procPath: "/Applications/Dictator.app/Contents/MacOS/Dictator", bugType: "288", bundleIdentifier: "org.telegram.agent-harness", date: installed.addingTimeInterval(60))
+        try writeReport(name: "Telegram-1.ips", procPath: executable, date: installed.addingTimeInterval(70))
+
+        let reports = harness.scan()
+        XCTAssertEqual(reports.map { $0.url.lastPathComponent }, [anywhere.lastPathComponent, applications.lastPathComponent])
+        XCTAssertTrue(store(now: installed).scan().allSatisfy { $0.url.lastPathComponent.hasPrefix("Telegram-") })
+
+        harness.markHandled(reports)
+        let handled = expectation(description: "handled")
+        _ = harness.reports.start(next: { reports in
+            if reports.isEmpty {
+                handled.fulfill()
+            }
+        })
+        wait(for: [handled], timeout: 5)
+        try writeReport(name: "Dictator-2026-11-05-000000.ips", procPath: "/Applications/Dictator.app/Contents/MacOS/Dictator", bundleIdentifier: "org.telegram.agent-harness", date: installed.addingTimeInterval(100))
+        XCTAssertEqual(harness.scan().map { $0.url.lastPathComponent }, ["Dictator-2026-11-05-000000.ips"])
     }
 }

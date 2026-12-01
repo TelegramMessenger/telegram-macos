@@ -70,9 +70,14 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         }))
     } else {
         for (_, timezone) in list.enumerated() {
-            entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_timezone(timezone), data: .init(name: timezone.title, color: theme.colors.text, type: timezone == state.selected ? .image(theme.icons.poll_selected) : .none, viewType: .legacy, description: timezone.gmtText, descTextColor: theme.colors.grayText, action: {
-                arguments.toggle(timezone)
-            })))
+            let selected = timezone == state.selected
+            entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_timezone(timezone), equatable: .init(TimezoneRowEquatable(timezone: timezone, selected: selected)), comparable: nil, item: { initialSize, stableId in
+                let item = GeneralInteractedRowItem(initialSize, stableId: stableId, name: timezone.title, nameStyle: ControlStyle(font: .normal(.title), foregroundColor: theme.colors.text), description: timezone.gmtText, descTextColor: theme.colors.grayText, type: selected ? .image(theme.icons.poll_selected) : .none, viewType: .legacy, action: {
+                    arguments.toggle(timezone)
+                })
+                item.accessibilityChoice = selected
+                return item
+            }))
         }
     }
     
@@ -83,6 +88,11 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     sectionId += 1
     
     return entries
+}
+
+private struct TimezoneRowEquatable: Equatable {
+    let timezone: TimeZoneList.Item
+    let selected: Bool
 }
 
 public func BusinessTimezonesController(context: (any AccountContextProtocol), timezones: [TimeZoneList.Item] = [], selected: TimeZoneList.Item, complete: @escaping(TimeZoneList.Item)->Void) -> InputDataModalController {

@@ -7,8 +7,14 @@ public enum ModalHeaderActiveState {
     case active
 }
 
+public protocol FloatingAboveModals: AnyObject {}
+
 private class ModalBackground : Control {
     var isOverlay: Bool = false
+
+    override func isAccessibilityElement() -> Bool {
+        return false
+    }
     var canRedirectScroll: Bool = false
     
     override var sendRightMouseAnyway: Bool {
@@ -479,7 +485,7 @@ private class ModalInteractionsContainer : View {
         }
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -655,6 +661,15 @@ private final class ModalHeaderView: View {
         case right
     }
 
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let ordered: [NSView] = [leftButton, titleView, subtitleView, rightButton].compactMap { $0 }.filter { $0.superview === self }
+        let rest = subviews.filter { view in !ordered.contains(where: { $0 === view }) }
+        return NSAccessibility.unignoredChildren(from: ordered + rest)
+    }
+
     private func headerData(_ side: Side) -> ModalHeaderData? {
         switch side {
         case .left:
@@ -729,6 +744,21 @@ private final class ModalHeaderView: View {
         default:
             button.sizeToFit()
         }
+        button.setAccessibilityLabel(ModalHeaderView.accessibilityLabel(for: data, side: side))
+        button.isAccessibilityDecorative = data.handler == nil && data.contextMenu == nil
+    }
+
+    private static func accessibilityLabel(for data: ModalHeaderData, side: Side) -> String? {
+        if let label = data.accessibilityLabel {
+            return label
+        }
+        if data.contextMenu != nil {
+            return localizedString("VoiceOver.Common.More")
+        }
+        if side == .left {
+            return localizedString(data.isCloseButton ? "VoiceOver.Common.Close" : "VoiceOver.Common.Back")
+        }
+        return nil
     }
 
     private func applyTitle(_ title: String, to button: TextButton) {
@@ -861,7 +891,7 @@ private final class ModalHeaderView: View {
         update(header: controller.modalHeader, animated: false)
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -889,12 +919,22 @@ private final class ModalHeaderView: View {
     }
 }
 
+private final class ModalContentContainerView: View {
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let headers = subviews.filter { $0 is ModalHeaderView }
+        return NSAccessibility.unignoredChildren(from: headers + subviews.filter { !($0 is ModalHeaderView) })
+    }
+}
+
 private class ModalContainerView: View {
     
     let container: View
     let borderView = View()
     required init(frame frameRect: NSRect) {
-        container = View(frame: frameRect.size.bounds)
+        container = ModalContentContainerView(frame: frameRect.size.bounds)
         super.init(frame: frameRect)
         super.addSubview(borderView)
         super.addSubview(container)
@@ -915,7 +955,7 @@ private class ModalContainerView: View {
         super.addSubview(view)
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -976,6 +1016,10 @@ public extension MorphCornerProviding {
 
 public protocol MorphHoldObserving: AnyObject {
     func morphHoldDidChange(_ isHeld: Bool)
+}
+
+public protocol MorphLiveLandingSource: AnyObject {
+    var morphLandingLayer: CALayer? { get }
 }
 
 // The control's effective visual corner radius and rounded-corner set for the morph: the largest corner
@@ -1352,17 +1396,17 @@ public class Modal: NSObject {
                 isDown = true
             }
             
-            if controller.redirectMouseAfterClosing, let event = NSApp.currentEvent {
+            if controller.redirectMouseAfterClosing, let event = Control.currentInteractionEvent {
                 control.performSuperMouseDown(event)
             }
         }, for: .Down)
         
         background.set(handler: { [weak self] control in
             guard let controller = self?.controller, let `self` = self else { return }
-            if controller.closable, !controller.view._mouseInside() && !self.container._mouseInside(), isDown {
-                controller.close()
+            if !controller.view._mouseInside() && !self.container._mouseInside(), isDown {
+                controller.modalBackgroundClick()
             }
-            if controller.redirectMouseAfterClosing, let event = NSApp.currentEvent {
+            if controller.redirectMouseAfterClosing, let event = Control.currentInteractionEvent {
                 control.performSuperMouseUp(event)
             }
             
@@ -1426,7 +1470,7 @@ public class Modal: NSObject {
     }
     
     func observableView(_ view: NSView, didAddSubview: NSView) {
-        if isOverlay {
+        if isOverlay, parentView == nil {
             var subviews = self.window.contentView!.subviews
             if let index = subviews.firstIndex(of: self.background) {
                 subviews.remove(at: index)
@@ -1622,12 +1666,21 @@ public class Modal: NSObject {
         var closeMorphSourceRect: NSRect? = nil
         var closeMorphControlCorner: CGFloat = 0
         var closeMorphControlCorners: CACornerMask = morphAllCorners
+        var liveControl: (layer: CALayer, host: NSView)?
         if animationType == .common, self.morphSource != nil {
             if let morphSourceView = self.morphCandidate() {
-                closeMorphSourceRect = self.background.convert(morphSourceView.bounds, from: morphSourceView)
-                let shape = morphControlShape(morphSourceView)
-                closeMorphControlCorner = shape.radius
-                closeMorphControlCorners = shape.corners
+                if let liveSource = morphSourceView as? MorphLiveLandingSource,
+                   morphSourceView === self.heldSource,
+                   self.container.container.frame.width >= 1, self.container.container.frame.height >= 1,
+                   let layer = liveSource.morphLandingLayer, let host = morphSourceView.superview {
+                    liveControl = (layer, host)
+                }
+                if !(morphSourceView is MorphLiveLandingSource) || liveControl != nil {
+                    closeMorphSourceRect = self.background.convert(morphSourceView.bounds, from: morphSourceView)
+                    let shape = morphControlShape(morphSourceView)
+                    closeMorphControlCorner = shape.radius
+                    closeMorphControlCorners = shape.corners
+                }
             } else if let stored = self.closeMorphRect, self.sourceImage != nil {
                 // The live source can't be re-resolved at close (e.g. the originating row is behind this
                 // modal and was replaced by a table reload, so it is no longer the held view and sits under
@@ -1642,7 +1695,7 @@ public class Modal: NSObject {
             // Fade only the dim backdrop's COLOR, not the layer opacity: the morphing
             // container is a child of `background`, so fading the layer's opacity would
             // make the sheet vanish before the morph finishes.
-            if let dimLayer = self.background.layer {
+            if liveControl == nil, let dimLayer = self.background.layer {
                 let fromColor = dimLayer.backgroundColor
                 dimLayer.backgroundColor = NSColor.clear.cgColor
                 let dim = CABasicAnimation(keyPath: "backgroundColor")
@@ -1665,15 +1718,20 @@ public class Modal: NSObject {
             // The control's position is still re-resolved live (`sourceRect` above), so a table reload moves
             // the morph target correctly; only truly dynamic pixels (an animating card) read as the open
             // frame, which is a far smaller artefact than losing the icons.
-            let closeControlImage = self.sourceImage
+            let closeControlImage = liveControl == nil ? self.sourceImage : nil
+            let startingFrame = liveControl != nil ? self.morph?.presentedOpeningFrame : nil
             self.morph?.cancel()
             let contentHolder = self.container.container
-            self.morph = ModalMorphTransition.close(host: self.background, realView: self.container, liveContent: contentHolder, restoreLiveContent: { [weak self] view in self?.container.reattachContent(view) }, controlImage: closeControlImage, modalImage: nil, backgroundColor: morphBackground, borderWidth: morphBorderWidth, borderColor: morphBorderColor, cornerRadius: self.controller?.cornerRadius ?? 10, controlCornerRadius: closeMorphControlCorner, controlCorners: closeMorphControlCorners, to: sourceRect, from: self.container.frame, completion: { [weak self, weak background] in
+            self.morph = ModalMorphTransition.close(host: self.background, realView: self.container, liveContent: contentHolder, restoreLiveContent: { [weak self] view in self?.container.reattachContent(view) }, controlImage: closeControlImage, modalImage: nil, backgroundColor: morphBackground, borderWidth: morphBorderWidth, borderColor: morphBorderColor, cornerRadius: self.controller?.cornerRadius ?? 10, controlCornerRadius: closeMorphControlCorner, controlCorners: closeMorphControlCorners, to: sourceRect, from: self.container.frame, liveControl: liveControl, startingFrame: startingFrame, completion: { [weak self, weak background] in
                 guard let self = self else {
                     background?.removeFromSuperview()
                     return
                 }
                 self.morph = nil
+                if liveControl != nil {
+                    self.finishClosing()
+                    return
+                }
                 self.releaseSource(animated: false, duration: 0)
                 background?.layer?.animateAlpha(from: 1, to: 0, duration: 0.15, removeOnCompletion: false, completion: { [weak background] _ in
                     background?.removeFromSuperview()
@@ -1684,6 +1742,10 @@ public class Modal: NSObject {
                 self.controller = nil
             })
             return
+        }
+        if self.heldSource is MorphLiveLandingSource {
+            self.morph?.cancel()
+            self.morph = nil
         }
         self.releaseSource(animated: false, duration: 0)
         switch animationType {
@@ -1744,6 +1806,7 @@ public class Modal: NSObject {
     
     private func finishClosing() {
         window.removeAllHandlers(for: self)
+        morph?.cancel()
         morph = nil
         releaseSource(animated: false, duration: 0)
         visualEffectView?.removeFromSuperview()
@@ -1870,6 +1933,9 @@ public class Modal: NSObject {
                                 }
                             }
                         }
+                        if belowView == nil {
+                            belowView = view.subviews.first(where: { $0 is FloatingAboveModals })
+                        }
                     }
                     
                     let background: NSView
@@ -1929,7 +1995,9 @@ public class Modal: NSObject {
                         let hasMorphBorder = !strongSelf.container.borderView.isHidden
                         let morphBorderWidth = hasMorphBorder ? (strongSelf.container.borderView.layer?.borderWidth ?? 0) : 0
                         let morphBorderColor = hasMorphBorder ? strongSelf.container.borderView.layer?.borderColor : nil
-                        strongSelf.closeMorphRect = sourceRect
+                        if !(morphSourceView is MorphLiveLandingSource) {
+                            strongSelf.closeMorphRect = sourceRect
+                        }
                         strongSelf.closeMorphCorner = controlCornerRadius
                         strongSelf.closeMorphCorners = shape.corners
                         let contentHolder = strongSelf.container.container
@@ -1990,6 +2058,35 @@ public class Modal: NSObject {
     
 }
 
+
+func modalAccessibilityChildren(of view: NSView) -> [NSView]? {
+    return Modal.accessibilityChildren(of: view)
+}
+
+extension Modal {
+    fileprivate static func accessibilityChildren(of view: NSView) -> [NSView]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return nil
+        }
+        let subviews = view.subviews
+        for modal in activeModals.reversed().compactMap({ $0.value }) where modal.parentView == nil && modal.window.contentView === view {
+            let root: NSView = modal.visualEffectView ?? modal.background
+            guard let index = subviews.firstIndex(of: root), !root.isHidden else {
+                continue
+            }
+            var visible = Array(subviews[index...])
+            if let controllerView = modal.controller?.view, let below = subviews.firstIndex(of: controllerView), below < index {
+                visible.insert(controllerView, at: 0)
+            }
+            return visible
+        }
+        return nil
+    }
+}
+
+public func activeModalControllers(for window: Window) -> [ViewController] {
+    return activeModals.compactMap { $0.value }.filter { $0.window === window }.compactMap { $0.controller }
+}
 
 public func hasModals() -> Bool {
     
@@ -2061,23 +2158,27 @@ public enum ModalAnimationCloseBehaviour : Equatable {
     case scaleToRect(NSRect, NSView)
 }
 
+public var modalWindowRedirect: ((Window) -> Window)?
+public var modalParentViewRedirect: ((Window) -> NSView?)?
+
 public func showModal(with controller:ModalViewController, for window:Window, isOverlay: Bool = false, animated: Bool = true, animationType: ModalAnimationType = .bottomToCenter, morphSource: (() -> NSView?)? = nil, morphSnapshot: ModalMorphContextSource.Snapshot? = nil) -> Void {
     assert(controller.modal == nil)
+    let redirectedWindow = modalWindowRedirect?(window) ?? window
     var morphSource = morphSource ?? (morphSnapshot == nil ? ModalMorphContextSource.current : nil)
     // A modal opened straight from a button's context menu (no explicit morphSource) morphs from that
     // owning button and back, like the attach menu — see ModalMorphContextSource.consumeOwner.
     if morphSource == nil, morphSnapshot == nil, let owner = ModalMorphContextSource.consumeOwner() {
         morphSource = { [weak owner] in owner }
     }
-    let overlayPresentation = ModalOverlayPresentation.resolve(for: window)
-    let window = overlayPresentation?.window ?? window
+    let overlayPresentation = ModalOverlayPresentation.resolve(for: redirectedWindow)
+    let window = overlayPresentation?.window ?? redirectedWindow
     for weakModal in activeModals {
         if overlayPresentation == nil, weakModal.value?.overlayPresentation == nil, weakModal.value?.controller?.className == controller.className, weakModal.value?.controller?.shouldCloseAllTheSameModals == true {
             weakModal.value?.close()
         }
     }
 
-    controller.modal = Modal(controller: controller, for: window, animated: animated, isOverlay: isOverlay, animationType: animationType, morphSource: morphSource, morphSnapshot: morphSnapshot)
+    controller.modal = Modal(controller: controller, for: window, animated: animated, isOverlay: isOverlay, animationType: animationType, parentView: modalParentViewRedirect?(window), morphSource: morphSource, morphSnapshot: morphSnapshot)
     controller.modal?.overlayPresentation = overlayPresentation
     window.makeKeyAndOrderFront(nil)
     controller.modal?.show()
@@ -2094,19 +2195,20 @@ public func closeModal(_ type: ModalViewController.Type) -> Void {
 
 public func showModal(with controller: NavigationViewController, for window:Window, isOverlay: Bool = false, animated: Bool = true, animationType: ModalAnimationType = .bottomToCenter, morphSource: (() -> NSView?)? = nil) -> Void {
     assert(controller.modal == nil)
+    let redirectedWindow = modalWindowRedirect?(window) ?? window
     var morphSource = morphSource ?? ModalMorphContextSource.current
     if morphSource == nil, let owner = ModalMorphContextSource.consumeOwner() {
         morphSource = { [weak owner] in owner }
     }
-    let overlayPresentation = ModalOverlayPresentation.resolve(for: window)
-    let window = overlayPresentation?.window ?? window
+    let overlayPresentation = ModalOverlayPresentation.resolve(for: redirectedWindow)
+    let window = overlayPresentation?.window ?? redirectedWindow
     for weakModal in activeModals {
         if overlayPresentation == nil, weakModal.value?.overlayPresentation == nil, weakModal.value?.controller?.className == controller.className {
             weakModal.value?.close()
         }
     }
 
-    controller.modal = Modal(controller: ModalController(controller), for: window, animated: animated, isOverlay: isOverlay, animationType: animationType, morphSource: morphSource)
+    controller.modal = Modal(controller: ModalController(controller), for: window, animated: animated, isOverlay: isOverlay, animationType: animationType, parentView: modalParentViewRedirect?(window), morphSource: morphSource)
     controller.modal?.overlayPresentation = overlayPresentation
     if overlayPresentation != nil {
         window.makeKeyAndOrderFront(nil)

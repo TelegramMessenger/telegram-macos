@@ -112,7 +112,7 @@ open class GeneralInteractedRowItem: GeneralRowItem {
             self.thumb = thumb
         }
         if case let .badge(text, color) = type {
-            self.badgeNode = .init(.initialize(string: text, color: .white, font: .medium(.short)), color)
+            self.badgeNode = .init(.initialize(string: text, color: color.lightness > 0.8 ? NSColor(0x000000) : .white, font: .medium(.short)), color)
         } else {
             self.badgeNode = nil
         }
@@ -203,7 +203,31 @@ open class GeneralInteractedRowItem: GeneralRowItem {
 
     open override var accessibilityLabel: String? {
         let title = nameAttributed?.string ?? name
-        return title.isEmpty ? nil : title
+        guard !title.isEmpty else {
+            return nil
+        }
+        guard let header = accessibilityDisambiguatingHeader(for: title) else {
+            return title
+        }
+        return "\(header), \(title)"
+    }
+
+    private func accessibilityDisambiguatingHeader(for title: String) -> String? {
+        guard let table, let header = accessibilityPrecedingHeader, !header.isEmpty else {
+            return nil
+        }
+        let ownIndex = index
+        var hasTwin = false
+        for i in 0 ..< table.count where i != ownIndex {
+            if let other = table.item(at: i) as? GeneralInteractedRowItem, (other.nameAttributed?.string ?? other.name) == title {
+                hasTwin = true
+                break
+            }
+        }
+        guard hasTwin else {
+            return nil
+        }
+        return header == header.uppercased() ? header.localizedCapitalized : header
     }
 
     open override var accessibilityValue: String? {
@@ -220,7 +244,11 @@ open class GeneralInteractedRowItem: GeneralRowItem {
             guard accessibilityHasSeparateSwitch else {
                 return nil
             }
-            return value ? strings().voiceOverCommonChecked : strings().voiceOverCommonUnchecked
+            let state = value ? strings().voiceOverCommonChecked : strings().voiceOverCommonUnchecked
+            guard let text = descLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), !text.isEmpty else {
+                return state
+            }
+            return "\(state), \(text)"
         default:
             return nil
         }
@@ -238,7 +266,12 @@ open class GeneralInteractedRowItem: GeneralRowItem {
         }
     }
 
+    public var accessibilityChoice: Bool?
+
     open override var accessibilityRole: NSAccessibility.Role? {
+        if accessibilityChoice != nil {
+            return .radioButton
+        }
         if accessibilityHasSeparateSwitch {
             return .button
         }
@@ -255,7 +288,10 @@ open class GeneralInteractedRowItem: GeneralRowItem {
     }
 
     open override var accessibilityHelp: String? {
-        guard let text = descLayout?.attributedString.string, !text.isEmpty else {
+        if accessibilityHasSeparateSwitch, case .switchable = type {
+            return nil
+        }
+        guard let text = descLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), !text.isEmpty else {
             return nil
         }
         return text
@@ -291,6 +327,9 @@ open class GeneralInteractedRowItem: GeneralRowItem {
     }
 
     open override var accessibilityToggleState: Bool? {
+        if let accessibilityChoice {
+            return accessibilityChoice
+        }
         if accessibilityHasSeparateSwitch {
             return nil
         }

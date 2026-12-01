@@ -17,14 +17,15 @@ import LocalAnimations
 import TelegramIconsTheme
 import SystemPermissions
 import TelegramMediaUtils
+import TelegramCallsCore
 
 
-public func CallSettingsModalController(_ sharedContext: any SharedAccountContextProtocol, presentation: TelegramPresentationTheme = theme) -> InputDataModalController {
+public func CallSettingsModalController(_ sharedContext: any SharedAccountContextProtocol, presentation: TelegramPresentationTheme = theme, captions: CallCaptions? = nil) -> InputDataModalController {
     
     var close: (()->Void)? = nil
 
     
-    let controller = CallSettingsController(sharedContext: sharedContext, presentation: presentation)
+    let controller = CallSettingsController(sharedContext: sharedContext, presentation: presentation, captions: captions)
     
     controller.getBackgroundColor = {
         return presentation.colors.listBackground

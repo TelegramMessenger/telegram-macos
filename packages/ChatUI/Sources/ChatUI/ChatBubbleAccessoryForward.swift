@@ -13,7 +13,7 @@ public class ChatBubbleAccessoryForward: Control {
         layer?.cornerRadius = .cornerRadius
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -53,10 +53,7 @@ public class ChatBubbleViaAccessory : Control {
         layer?.cornerRadius = .cornerRadius
     }
     
-    public override func draw(_ layer: CALayer, in ctx: CGContext) {
-    }
-    
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

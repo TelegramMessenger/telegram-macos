@@ -118,7 +118,7 @@ private final class EditImageCutoutView: View {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -231,8 +231,8 @@ public final class EditImageCutoutController: ModalViewController {
     public var onPreparationFailed: (() -> Void)?
     private let image: CGImage
     private let allowsWholeImage: Bool
-    private let doneMenu: ((URL, @escaping () -> Void) -> [ContextMenuItem])?
-    private let completion: (URL) -> Void
+    private let doneMenu: ((URL, CGSize, @escaping () -> Void) -> [ContextMenuItem])?
+    private let completion: (URL, CGSize) -> Void
     private let closeHandler: () -> Void
     private let disposable = MetaDisposable()
     private var subject: TextRecognizing.Subject?
@@ -241,7 +241,7 @@ public final class EditImageCutoutController: ModalViewController {
     private var isProcessing = false
     private var isClosing = false
 
-    public init(image: CGImage, allowsWholeImage: Bool = false, doneMenu: ((URL, @escaping () -> Void) -> [ContextMenuItem])? = nil, completion: @escaping (URL) -> Void, closeHandler: @escaping () -> Void) {
+    public init(image: CGImage, allowsWholeImage: Bool = false, doneMenu: ((URL, CGSize, @escaping () -> Void) -> [ContextMenuItem])? = nil, completion: @escaping (URL, CGSize) -> Void, closeHandler: @escaping () -> Void) {
         self.image = image
         self.allowsWholeImage = allowsWholeImage
         self.doneMenu = doneMenu
@@ -296,9 +296,10 @@ public final class EditImageCutoutController: ModalViewController {
 
     public override func viewDidLoad() {
         super.viewDidLoad()
+        TextRecognizing.prewarmSubjectLifting()
 
         genericView.photoControl.set(handler: { [weak self] control in
-            guard let self = self, let event = NSApp.currentEvent else {
+            guard let self = self, let event = Control.currentInteractionEvent else {
                 return
             }
             let point = control.convert(event.locationInWindow, from: nil)
@@ -405,40 +406,45 @@ public final class EditImageCutoutController: ModalViewController {
         let subject = self.subject
         let image = self.image
         let outline = self.outline
-        let signal: Signal<URL?, NoError> = Signal { subscriber in
-            var url: URL?
-            let data: Data?
+        let prepared = outline ? images?.outlined : images?.plain
+        let signal: Signal<(URL, CGSize)?, NoError> = Signal { subscriber in
+            var result: (URL, CGSize)?
+            let encoded: (data: Data, size: CGSize)?
             if let subject = subject {
-                data = subject.stickerData(outline: outline)
+                if let prepared, let data = subject.stickerData(outline: outline) {
+                    encoded = (data, prepared.size)
+                } else {
+                    encoded = nil
+                }
             } else {
-                data = stickerWebP(from: image)?.data
+                encoded = stickerWebP(from: image)
             }
-            if let data = data {
+            if let (data, size) = encoded {
                 let path = NSTemporaryDirectory() + "sticker_\(Int64.random(in: 0 ... Int64.max)).webp"
                 if (try? data.write(to: URL(fileURLWithPath: path))) != nil {
-                    url = URL(fileURLWithPath: path)
+                    result = (URL(fileURLWithPath: path), size)
                 }
             }
-            subscriber.putNext(url)
+            subscriber.putNext(result)
             subscriber.putCompletion()
             return EmptyDisposable
         }
         |> runOn(.concurrentDefaultQueue())
         |> deliverOnMainQueue
 
-        disposable.set(signal.start(next: { [weak self] url in
+        disposable.set(signal.start(next: { [weak self] result in
             guard let self = self else {
                 return
             }
-            if let url = url {
+            if let (url, size) = result {
                 self.onOutputPrepared?(subject != nil)
                 if let doneMenu = self.doneMenu {
                     self.isClosing = false
-                    self.showDoneMenu(doneMenu(url, { [weak self] in
+                    self.showDoneMenu(doneMenu(url, size, { [weak self] in
                         self?.cancel()
                     }))
                 } else {
-                    self.completion(url)
+                    self.completion(url, size)
                     self.close()
                 }
             } else {

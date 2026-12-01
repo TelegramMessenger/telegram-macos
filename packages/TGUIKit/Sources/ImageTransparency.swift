@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 
 private func supportsImageAlphaAnalysis(_ image: CGImage) -> Bool {
@@ -137,5 +138,13 @@ public func imageOrientationFromSource(_ source: CGImageSource) -> ImageOrientat
         }
     }
     
+    return .up
+}
+
+public func imageOrientationFromSource(_ source: RemoteImageSource) -> ImageOrientation {
+    if let properties = remoteImageSourceCopyPropertiesAtIndex(source, 0, nil),
+       let value = (properties as NSDictionary).object(forKey: kCGImagePropertyOrientation) as? NSNumber {
+        return orientationFromExif(orientation: value.intValue)
+    }
     return .up
 }

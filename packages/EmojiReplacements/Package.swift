@@ -9,19 +9,13 @@ let package = Package(
         .library(name: "EmojiReplacements", targets: ["EmojiReplacements"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
-        .package(name: "TGUIKit", path: "../TGUIKit"),
-        .package(name: "Strings", path: "../Strings"),
+        .package(name: "SharedCore", path: "../SharedCore"),
     ],
     targets: [
         .target(
             name: "EmojiReplacements",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
-                .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
-                .product(name: "Strings", package: "Strings", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
             ],
             path: "Sources/EmojiReplacements"),
     ]

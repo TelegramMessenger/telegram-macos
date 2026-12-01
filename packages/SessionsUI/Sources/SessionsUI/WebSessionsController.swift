@@ -16,6 +16,7 @@ import LocalAnimations
 import ColorPalette
 import DateUtils
 import TelegramIconsTheme
+import HiddenChats
 
 
 private final class WebSessionArguments {
@@ -204,7 +205,7 @@ private func prepareSessions(left:[AppearanceWrapperEntry<WebSessionEntry>], rig
     return TableUpdateTransition(deleted: removed, inserted: inserted, updated: updated, animated: true)
 }
 
-private func webAuthorizationEntries(webSessions: WebSessionsContextState, state: WebSessionsControllerState) -> [WebSessionEntry] {
+private func webAuthorizationEntries(webSessions: WebSessionsContextState, state: WebSessionsControllerState, hiddenChats: HiddenChatsVisibility) -> [WebSessionEntry] {
     var entries: [WebSessionEntry] = []
     
     
@@ -226,7 +227,7 @@ private func webAuthorizationEntries(webSessions: WebSessionsContextState, state
     sectionId += 1
     
     
-    let authorizations = webSessions.sessions.filter {!state.removedSessions.contains($0.hash)}
+    let authorizations = webSessions.sessions.filter {!state.removedSessions.contains($0.hash) && hiddenChats.allowsActivity(from: $0.botId)}
     
     if authorizations.count > 0 {
         entries.append(.description(sectionId: sectionId, index: index, text: strings().webAuthorizationsLoggedInDescrpiption, viewType: .textTopItem))
@@ -304,8 +305,8 @@ open class WebSessionsController<Context: AccountContextProtocol>: TableViewCont
         
         let previous: Atomic<[AppearanceWrapperEntry<WebSessionEntry>]> = Atomic(value: [])
         
-        let signal = combineLatest(context.webSessions.state, appearanceSignal, stateValue.get()) |> map { webSessions, appearance, state -> (TableUpdateTransition, WebSessionsContextState) in
-            let entries = webAuthorizationEntries(webSessions: webSessions, state: state).map {
+        let signal = combineLatest(context.webSessions.state, appearanceSignal, stateValue.get(), HiddenChatsContext.context(for: context.account).visibility) |> map { webSessions, appearance, state, hiddenChats -> (TableUpdateTransition, WebSessionsContextState) in
+            let entries = webAuthorizationEntries(webSessions: webSessions, state: state, hiddenChats: hiddenChats).map {
                 AppearanceWrapperEntry(entry: $0, appearance: appearance)
             }
             

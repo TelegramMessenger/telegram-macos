@@ -19,6 +19,26 @@ struct APResource { let complete: Bool; let progress: Float }
 struct Resource { let size: Int64? = 100 }
 enum ContentType { case audio }
 struct Reference {}
+enum LockdownRule { case allow, ask, never }
+enum Scope { case baseline, extended }
+final class TelegramMediaFile {
+    var rule: LockdownRule
+    init(_ rule: LockdownRule) { self.rule = rule }
+}
+enum LockdownContentPolicy {
+    static var automaticMediaRestricted = false
+    static var isEnabled = true
+    static func restrictsAutomaticMedia(scope: Scope) -> Bool { scope == .baseline && automaticMediaRestricted && isEnabled }
+}
+var fileConfirmations: [(Bool) -> Void] = []
+func lockdownFileRule(_ file: TelegramMediaFile, scope: Scope = .baseline) -> LockdownRule { LockdownContentPolicy.isEnabled && (scope == .baseline || file.rule == .never) ? file.rule : .allow }
+func confirmLockdownFileAction(_ file: TelegramMediaFile, for window: Int, scope: Scope = .baseline, title: String, information: String, action: String, completion: @escaping (Bool) -> Void) {
+    switch lockdownFileRule(file, scope: scope) {
+    case .allow: completion(true)
+    case .ask: fileConfirmations.append { completion($0 && file.rule != .never) }
+    case .never: completion(false)
+    }
+}
 final class MediaBox {
     func resourceRangesStatus(_ resource: Resource) -> Signal<Int, NoError> { .single(40) }
 }
@@ -29,6 +49,7 @@ func fetchedMediaResource(mediaBox: MediaBox, userLocation: Int, userContentType
     Signal { _ in prefetches += 1; return EmptyDisposable }
 }
 final class APSongItem: Equatable {
+    var mediaFile: TelegramMediaFile?
     struct Entry { struct Index { let id: Int }; let index: Index }
     let entry: Entry
     init(_ id: Int = 0) { entry = Entry(index: Entry.Index(id: id)) }
@@ -67,6 +88,7 @@ final class MediaPlayer {
     static var initialTimebase: Int?
     let statusPipe = ValuePipe<MediaPlayerStatus>()
     let timebasePipe = ValuePipe<Int?>()
+    let extractsAudioFeatures: Bool
     var statusSubscriptions = 0
     var timebaseSubscriptions = 0
     var pauses = 0
@@ -90,7 +112,10 @@ final class MediaPlayer {
             return ActionDisposable { [weak self] in self?.timebaseSubscriptions -= 1; inner.dispose() }
         }
     }
-    init(postbox: Postbox, userLocation: Int, userContentType: ContentType, reference: Reference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, enableSound: Bool, baseRate: Double, volume: Float, fetchAutomatically: Bool) { Self.instances.append(self) }
+    init(postbox: Postbox, userLocation: Int, userContentType: ContentType, reference: Reference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, enableSound: Bool, baseRate: Double, volume: Float, fetchAutomatically: Bool, extractsAudioFeatures: Bool) {
+        self.extractsAudioFeatures = extractsAudioFeatures
+        Self.instances.append(self)
+    }
     func play() { plays += 1 }
     func pause() { pauses += 1 }
     func seek(timestamp: Double) {}
@@ -110,6 +135,7 @@ class APController {
     var volume: Float = 1
     var mediaPlayer: MediaPlayer?
     var playbackGeneration: UInt64 = 0
+    var playlistGeneration: UInt64 = 0
     var song: APSongItem?
     var currentSong: APSongItem? { song }
     var _timebase: Int?
@@ -135,7 +161,9 @@ class APController {
     deinit { timer?.invalidate(); statusDisposable.dispose(); timebaseDisposable.dispose(); itemDisposable.dispose(); prevNextDisposable.dispose() }
     __PLAY__
     __TOGGLE__
+    __PAUSE__
     __RESUME__
+    __AUTHORIZE_PLAYBACK__
     __TIMEBASE__
     __STOP__
     __TIMER__
@@ -166,6 +194,8 @@ final class APChatVoiceController: APController {
     __VOICE__
 }
 
+final class APProfileSavedController: APController {}
+
 final class PlaybackTests: XCTestCase {
     override func setUp() {
         MediaPlayer.instances.removeAll()
@@ -173,6 +203,9 @@ final class PlaybackTests: XCTestCase {
         MediaPlayer.initialTimebase = nil
         clockTime = 100
         prefetches = 0
+        fileConfirmations.removeAll()
+        LockdownContentPolicy.automaticMediaRestricted = false
+        LockdownContentPolicy.isEnabled = true
     }
     func start() -> (APController, APSongItem, MediaPlayer) {
         let controller = APController(), item = APSongItem()
@@ -190,6 +223,79 @@ final class PlaybackTests: XCTestCase {
         DispatchQueue.global().async { body(); group.leave() }
         group.wait()
     }
+    func testOnlyProfileMusicEnablesAudioFeatureExtraction() {
+        let (regular, _, player) = start()
+        defer { regular.stop() }
+        XCTAssertFalse(player.extractsAudioFeatures)
+
+        let profile = APProfileSavedController()
+        profile.replace(APSongItem())
+        defer { profile.stop() }
+        XCTAssertEqual(profile.mediaPlayer?.extractsAudioFeatures, true)
+    }
+
+    func testDefaultAskStartsRiskyAudioWithoutAddingAPrompt() {
+        let controller = APController(), item = APSongItem()
+        item.mediaFile = TelegramMediaFile(.ask)
+        controller.song = item
+        controller.authorizePlayback(item) { controller.play(with: item) }
+        XCTAssertEqual(controller.mediaPlayer?.plays, 1)
+        XCTAssertTrue(fileConfirmations.isEmpty)
+    }
+
+    func testOffStartsRiskyAudioWithNeverStored() {
+        LockdownContentPolicy.isEnabled = false
+        let controller = APController(), item = APSongItem()
+        item.mediaFile = TelegramMediaFile(.never)
+        controller.song = item
+        controller.authorizePlayback(item) { controller.play(with: item) }
+        XCTAssertEqual(controller.mediaPlayer?.plays, 1)
+        XCTAssertTrue(fileConfirmations.isEmpty)
+    }
+
+    func testNeverDoesNotCreateAnAudioDecoder() {
+        let controller = APController(), item = APSongItem()
+        item.mediaFile = TelegramMediaFile(.never)
+        controller.song = item
+        controller.authorizePlayback(item) { controller.play(with: item) }
+        XCTAssertNil(controller.mediaPlayer)
+        XCTAssertTrue(fileConfirmations.isEmpty)
+        XCTAssertEqual(controller.state.status, .stopped)
+    }
+
+    func testRiskyAudioCannotResumeWhenNeverBecomesActive() {
+        let (controller, item, player) = start()
+        item.mediaFile = TelegramMediaFile(.never)
+        controller.state.status = .paused
+        XCTAssertTrue(controller.play())
+        XCTAssertEqual(player.plays, 1)
+        XCTAssertEqual(controller.state.status, .stopped)
+    }
+
+    func testNeighborPrefetchKeepsDefaultAskTracksAndBlocksNever() {
+        let (controller, item, _) = start()
+        let previous = APSongItem(1), next = APSongItem(2)
+        previous.mediaFile = TelegramMediaFile(.ask)
+        next.mediaFile = TelegramMediaFile(.never)
+        _ = controller.items.swap([previous, item, next])
+        item.pipe.putNext(APResource(complete: true, progress: 1))
+        XCTAssertEqual(prefetches, 1)
+        previous.mediaFile?.rule = .allow
+        item.pipe.putNext(APResource(complete: true, progress: 1))
+        XCTAssertEqual(prefetches, 2)
+    }
+
+    func testDefaultAutomaticMediaNeverPreservesBaseNeighborPrefetch() {
+        let (controller, item, _) = start()
+        _ = controller.items.swap([APSongItem(1), item, APSongItem(2)])
+        LockdownContentPolicy.automaticMediaRestricted = true
+        item.pipe.putNext(APResource(complete: true, progress: 1))
+        XCTAssertEqual(prefetches, 2)
+        LockdownContentPolicy.automaticMediaRestricted = false
+        item.pipe.putNext(APResource(complete: true, progress: 1))
+        XCTAssertEqual(prefetches, 4)
+    }
+
     func testVoiceMarksActiveMessageAndReleasesOnDeinit() {
         var controller: APChatVoiceController? = APChatVoiceController()
         let messages = controller!.context.engine.messages
@@ -284,6 +390,33 @@ final class PlaybackTests: XCTestCase {
         XCTAssertTrue(controller.play())
         XCTAssertEqual(controller.controlCenter.activations, 2)
         XCTAssertEqual(player.plays, 2)
+    }
+    func testPauseWhileBufferingStopsPendingPlayback() {
+        let (controller, item, player) = start()
+        item.state = .paused(current: 0, duration: 100, progress: 0)
+        XCTAssertTrue(controller.pause())
+        XCTAssertEqual(player.pauses, 1)
+        XCTAssertEqual(controller.state.status, .paused)
+    }
+    func testPauseWhileDownloadingStopsPendingPlayback() {
+        let (controller, item, player) = start()
+        item.state = .fetching(0.5)
+        XCTAssertTrue(controller.pause())
+        XCTAssertEqual(player.pauses, 1)
+        XCTAssertEqual(controller.state.status, .paused)
+    }
+    func testPauseWhenAlreadyPausedOrStoppedDoesNothing() {
+        let (controller, _, player) = start()
+        controller.state.status = .paused
+        XCTAssertFalse(controller.pause())
+        controller.state.status = .stopped
+        XCTAssertFalse(controller.pause())
+        XCTAssertEqual(player.pauses, 0)
+    }
+    func testPauseWithoutSongDoesNothing() {
+        let controller = APController()
+        controller.state.status = .playing
+        XCTAssertFalse(controller.pause())
     }
     func testToggleResumeActivatesSystemControls() {
         let (controller, _, player) = start()

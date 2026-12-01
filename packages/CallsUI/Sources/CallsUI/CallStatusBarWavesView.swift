@@ -117,29 +117,29 @@ final class CallStatusBarWavesView: View {
 
     var isFlat: Bool {
         get {
-            return self.shapesLayer.isFlat
+            return self.shapesLayer?.isFlat ?? false
         } set {
-            self.shapesLayer.isFlat = newValue
+            self.shapesLayer?.isFlat = newValue
         }
     }
 
     var isAnimating: Bool {
         get {
-            return self.shapesLayer.isAnimating
+            return self.shapesLayer?.isAnimating ?? false
         } set {
-            self.shapesLayer.isAnimating = newValue
+            self.shapesLayer?.isAnimating = newValue
         }
     }
 
     var isDarkAppearance: Bool {
         get {
-            return self.shapesLayer.isDarkAppearance
+            return self.shapesLayer?.isDarkAppearance ?? false
         } set {
-            self.shapesLayer.isDarkAppearance = newValue
+            self.shapesLayer?.isDarkAppearance = newValue
         }
     }
 
-    private let shapesLayer: LiquidGlassShapesLayer
+    private let shapesLayer: LiquidGlassShapesLayer?
     private let shapeMask = SimpleLayer()
     private let barMask = SimpleShapeLayer()
     private let overflowMask = SimpleGradientLayer()
@@ -150,17 +150,19 @@ final class CallStatusBarWavesView: View {
     private var barHeight: CGFloat = 0.0
 
     override init() {
-        self.shapesLayer = LiquidGlassShapesLayer(colors: (.white, .white))
+        self.shapesLayer = LiquidGlassShapesLayer.isAvailable ? LiquidGlassShapesLayer(colors: (.white, .white)) : nil
         self.waves = CallStatusBarWavesView.waveMotions.map(Wave.init(motion:))
 
         super.init()
 
         self.isEventLess = true
         self.backgroundColor = .clear
-        self.shapesLayer.glassMapScale = CGSize(width: 1.0, height: System.backingScale)
-        self.shapesLayer.source = self
-        self.shapesLayer.releasesSurfacesWhenHidden = true
-        self.layer?.addSublayer(self.shapesLayer)
+        self.shapesLayer?.glassMapScale = CGSize(width: 1.0, height: System.backingScale)
+        self.shapesLayer?.source = self
+        self.shapesLayer?.releasesSurfacesWhenHidden = true
+        if let shapesLayer = self.shapesLayer {
+            self.layer?.addSublayer(shapesLayer)
+        }
 
         self.barMask.fillColor = NSColor.white.cgColor
         self.overflowMask.colors = [NSColor.clear.cgColor, NSColor.clear.cgColor, NSColor.white.cgColor, NSColor.white.cgColor, NSColor.clear.cgColor, NSColor.clear.cgColor]
@@ -175,15 +177,15 @@ final class CallStatusBarWavesView: View {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     func update(barHeight: CGFloat) {
         self.barHeight = barHeight
-        self.shapesLayer.frame = CGRect(origin: CGPoint(), size: self.bounds.size)
-        self.shapesLayer.gradientLength = self.bounds.width * 2.0
-        self.shapesLayer.updateLayout()
+        self.shapesLayer?.frame = CGRect(origin: CGPoint(), size: self.bounds.size)
+        self.shapesLayer?.gradientLength = self.bounds.width * 2.0
+        self.shapesLayer?.updateLayout()
         self.updateShapeMask()
     }
 
@@ -197,18 +199,18 @@ final class CallStatusBarWavesView: View {
 
     func updateColors(_ colors: (NSColor, NSColor), animated: Bool) {
         self.colors = colors
-        self.shapesLayer.updateColors(self.windowColors(colors), animated: animated)
+        self.shapesLayer?.updateColors(self.windowColors(colors), animated: animated)
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        self.shapesLayer.isInWindow = self.window != nil
-        self.shapesLayer.updateColors(self.windowColors(self.colors), animated: false)
+        self.shapesLayer?.isInWindow = self.window != nil
+        self.shapesLayer?.updateColors(self.windowColors(self.colors), animated: false)
     }
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        self.shapesLayer.updateColors(self.windowColors(self.colors), animated: false)
+        self.shapesLayer?.updateColors(self.windowColors(self.colors), animated: false)
     }
 
     private func windowColors(_ colors: (NSColor, NSColor)) -> (NSColor, NSColor) {

@@ -42,6 +42,7 @@ func photoBackground(_ context: CGContext, _ size: CGSize) {
 }
 
 func recognizeSync(_ image: CGImage, timeout: TimeInterval = 30) -> TextRecognizing.Result? {
+    _ = RecognitionServiceBootstrap.installed
     let done = DispatchSemaphore(value: 0)
     var finished: TextRecognizing.Result?
     let disposable = TextRecognizing.recognize(image, postbox: nil, stableId: nil).start(next: { result in

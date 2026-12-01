@@ -40,22 +40,32 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     sectionId += 1
 
     let info = state.info
-    let text: String
+    let values = MarkdownTemplateValues()
+    let template: String
     if info.isOfficial {
-        text = strings().applyLanguageChangeLanguageOfficialText(info.title)
+        template = strings().applyLanguageChangeLanguageOfficialText(values.insert(info.title))
     } else {
         let percent = Int(Float(info.translatedStringCount) / Float(info.totalStringCount) * 100.0)
-        text = strings().applyLanguageChangeLanguageUnofficialText1(info.title, "\(percent)")
+        template = strings().applyLanguageChangeLanguageUnofficialText1(values.insert(info.title), "\(percent)")
     }
+    let text = values.render(template, attributes: MarkdownAttributes(
+        body: MarkdownAttributeSet(font: .normal(11.5), textColor: theme.colors.text),
+        bold: MarkdownAttributeSet(font: .bold(11.5), textColor: theme.colors.text),
+        link: MarkdownAttributeSet(font: .normal(11.5), textColor: theme.colors.link),
+        linkAttribute: { contents in
+            GeneralRowsHooks.shared.linkAttribute(contents, { _ in
+                arguments.openPlatform()
+            })
+        }
+    ), transform: { $0.detectBold(with: .bold(11.5)) })
 
     entries.append(.desc(
         sectionId: sectionId,
         index: index,
-        text: .markdown(text, linkHandler: { _ in
-            arguments.openPlatform()
-        }),
+        text: .attributed(text),
         data: InputDataGeneralTextData(
             color: theme.colors.text,
+            detectBold: false,
             viewType: .textTopItem,
             centerViewAlignment: true,
             alignment: .center

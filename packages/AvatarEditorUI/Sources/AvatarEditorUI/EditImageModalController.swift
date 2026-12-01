@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import AppAnalytics
 import Cocoa
 import TGUIKit
@@ -94,7 +95,7 @@ private final class EditImageView : View {
             addSubview(mover)
             
             mover.set(handler: { control in
-                if let event = NSApp.currentEvent {
+                if let event = Control.currentInteractionEvent {
                     if event.clickCount == 1 {
                         select()
                     } else if event.clickCount == 2 {
@@ -383,7 +384,7 @@ private final class EditImageView : View {
 
         }
         private func resize(_ direction: ResizeDirection, finish: Bool = false) {
-            guard let window = self.window, let resizer = self.resizer, let event = NSApp.currentEvent else {
+            guard let window = self.window, let resizer = self.resizer, let event = Control.currentInteractionEvent else {
                 return
             }
             let rect = resizer.makeRect(window.mouseLocationOutsideOfEventStream, aspect: !event.modifierFlags.contains(.shift))
@@ -394,7 +395,7 @@ private final class EditImageView : View {
             }
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -487,6 +488,7 @@ private final class EditImageView : View {
         reset.set(font: .medium(.title), for: .Normal)
         reset.set(color: .white, for: .Normal)
         reset.set(text: strings().editImageControlReset, for: .Normal)
+        reset.setAccessibilityLabel(strings().voiceOverCommonReset)
         _ = reset.sizeToFit()
         
         reset.autohighlight = false
@@ -510,6 +512,10 @@ private final class EditImageView : View {
         let multiplierY = self.imageView.image!.size.height / selectionRectView.frame.height
         let rect = NSMakeRect(selectionRectView.selectedRect.minX, selectionRectView.selectedRect.minY, selectionRectView.selectedRect.width, selectionRectView.selectedRect.height)
         return rect.apply(multiplier: NSMakeSize(multiplierX, multiplierY))
+    }
+
+    var selectedImageSize: NSSize {
+        return self.imageView.image!.size
     }
     
     fileprivate func updateVisibleCorners() {
@@ -597,7 +603,7 @@ private final class EditImageView : View {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -758,6 +764,9 @@ public class EditImageModalController: ModalViewController {
     private let editState: Atomic<EditedImageData>
     private let updateDisposable = MetaDisposable()
     private let updatedRectDisposable = MetaDisposable()
+    private let exportDisposable = MetaDisposable()
+    private var isExporting = false
+    private var exportGeneration: UInt64 = 0
     private var controls: EditImageControls!
     private let image: CGImage
     private let settings: EditControllerSettings
@@ -774,7 +783,20 @@ public class EditImageModalController: ModalViewController {
     public var onCancelled: (() -> Void)?
     private let confirm: ((Signal<URL, NoError>, @escaping()->Void)->Void)?
     
-    public init?(_ path: URL, context: any AccountContextProtocol, defaultData: EditedImageData? = nil, settings: EditControllerSettings = .plain, doneString: String? = nil, confirm: ((Signal<URL, NoError>, @escaping()->Void)->Void)? = nil, canCutOut: Bool = false, allowsAnimation: Bool = false) {
+    public static func load(_ path: URL, context: any AccountContextProtocol, defaultData: EditedImageData? = nil, settings: EditControllerSettings = .plain, doneString: String? = nil, confirm: ((Signal<URL, NoError>, @escaping()->Void)->Void)? = nil, canCutOut: Bool = false, allowsAnimation: Bool = false, completion: @escaping (EditImageModalController?) -> Void) {
+        ImageDecodeClient.synchronousQueue.async {
+            let image = isolatedEditorImage(contentsOf: path)
+            DispatchQueue.main.async {
+                guard let image else {
+                    completion(nil)
+                    return
+                }
+                completion(EditImageModalController(path, context: context, defaultData: defaultData, settings: settings, doneString: doneString, confirm: confirm, canCutOut: canCutOut, allowsAnimation: allowsAnimation, decodedImage: image))
+            }
+        }
+    }
+
+    public init?(_ path: URL, context: any AccountContextProtocol, defaultData: EditedImageData? = nil, settings: EditControllerSettings = .plain, doneString: String? = nil, confirm: ((Signal<URL, NoError>, @escaping()->Void)->Void)? = nil, canCutOut: Bool = false, allowsAnimation: Bool = false, decodedImage: CGImage) {
         self.canReset = defaultData != nil
         self.context = context
         self.confirm = confirm
@@ -784,10 +806,7 @@ public class EditImageModalController: ModalViewController {
         let initial = EditedImageData(originalUrl: path, selectedRect: .zero, dimensions: .none, isHorizontalFlipped: false, paintings: [], images: [])
         editState = Atomic(value: defaultData ?? initial)
 
-        guard let image = NSImage(contentsOf: path)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            return nil
-        }
-        self.image = image
+        self.image = decodedImage
         self.path = path
         self.settings = settings
         super.init()
@@ -802,6 +821,7 @@ public class EditImageModalController: ModalViewController {
         defer { analyticsPresentation.end() }
         hasClosed = true
         markAsClosed = true
+        exportDisposable.set(nil)
         onCancelled = nil
         super.close(animationType: animationType)
         
@@ -847,36 +867,38 @@ public class EditImageModalController: ModalViewController {
     }
     
     public override func returnKeyAction() -> KeyHandlerResult {
-        
-        guard !markAsClosed else { return .invoked }
-        
-        let currentData = self.editState.modify {$0}
-        let dataSignal = EditedImageData.generateNewUrl(data: currentData, selectedRect: self.genericView.selectedRect, allowsAnimation: allowsAnimation) |> map { ($0, $0 == currentData.originalUrl ? nil : currentData)}
-        
-        let promise: Promise<(URL, EditedImageData?)> = Promise()
-        promise.set(dataSignal)
-        
-        let invoke = { [weak self] in
-            guard let `self` = self, !self.markAsClosed else {
+        guard !markAsClosed, !isExporting else { return .invoked }
+        isExporting = true
+        exportGeneration &+= 1
+        let generation = exportGeneration
+        let currentData = self.editState.modify { $0 }
+        let dataSignal = EditedImageData.generateNewUrl(data: currentData, selectedRect: self.genericView.selectedRect, selectedImageSize: self.genericView.selectedImageSize, allowsAnimation: allowsAnimation) |> take(1) |> deliverOnMainQueue
+        exportDisposable.set(dataSignal.start(next: { [weak self] result in
+            guard let self, !self.markAsClosed, self.exportGeneration == generation else { return }
+            self.isExporting = false
+            guard case let .success(url) = result, self.editState.with({ $0 == currentData }) else {
+                showModalText(for: self.context.window, text: strings().editImageModalControllerSaveFailed)
                 return
             }
-            self.markAsClosed = true
-            self.resultValue.set(promise.get())
-            
-            let signal = self.resultValue.get() |> take(1) |> deliverOnMainQueue |> delay(0.1, queue: .mainQueue())
-            _ = signal.start(next: { [weak self] _ in
-                self?.close()
-            })
-        }
-        
-        if let confirm = self.confirm {
-            confirm(promise.get() |> map { $0.0 }, invoke)
-        } else {
-            invoke()
-        }
+            let invoke = { [weak self] in
+                guard let self, !self.markAsClosed, self.exportGeneration == generation else { return }
+                guard self.editState.with({ $0 == currentData }) else {
+                    showModalText(for: self.context.window, text: strings().editImageModalControllerEditsChanged)
+                    return
+                }
+                self.markAsClosed = true
+                self.resultValue.set(.single((url, url == currentData.originalUrl ? nil : currentData)))
+                self.close()
+            }
+            if let confirm = self.confirm {
+                confirm(.single(url), invoke)
+            } else {
+                invoke()
+            }
+        }))
         return .invoked
     }
-    
+
     public override func measure(size: NSSize) {
         if let contentSize = self.modal?.window.contentView?.frame.size {
             self.modal?.resize(with:genericView.contentSize(maxSize: NSMakeSize(contentSize.width - 80, contentSize.height - 160)), animated: false)
@@ -1010,7 +1032,7 @@ public class EditImageModalController: ModalViewController {
             return
         }
         genericView.hideElements(true)
-        let editor = EditImageCutoutController(image: image, completion: { [weak self] url in
+        let editor = EditImageCutoutController(image: image, completion: { [weak self] url, _ in
             self?.applyCutout(url)
         }, closeHandler: { [weak self] in
             guard let self, !self.markAsClosed else {
@@ -1130,25 +1152,42 @@ public class EditImageModalController: ModalViewController {
     }
     
     private func paste() {
-        self.pasteDisposable.set(AvatarEditorHooks.shared.pasteboardUrls(NSPasteboard.general, context).start(next: { [weak self] urls in
+        let subscription = MetaDisposable()
+        pasteDisposable.set(subscription)
+        subscription.set(AvatarEditorHooks.shared.pasteboardUrls(NSPasteboard.general, context).start(next: { [weak self] urls in
             self?.processPasteUrls(urls)
         }))
     }
     private func processPasteUrls(_ urls: [URL]) {
-        var images:[EditedImageData.Image] = []
-        for url in urls {
-            if let image = NSImage(contentsOf: url) {
-                let fitSize = NSMakeSize(max(min(genericView.imageView.frame.width / 2, image.size.width), 50), max(min(genericView.imageView.frame.height / 2, image.size.height), 50))
-                let size = image.size.aspectFitted(fitSize)
-                var rect = genericView.imageView.focus(size)
-                rect.origin.y = CGFloat.random(in: max(0, rect.origin.y - floor(rect.origin.y * 0.1)) ..< rect.origin.y + floor(rect.origin.y * 0.1))
-                rect.origin.x = CGFloat.random(in: max(0, rect.origin.x - floor(rect.origin.x * 0.1)) ..< rect.origin.x + floor(rect.origin.x * 0.1))
-
-                let multiplierW = genericView.imageView.image!.size.width / genericView.imageView.frame.width
-                let multiplierH = genericView.imageView.image!.size.height / genericView.imageView.frame.height
-                
-                images.append(.init(url: url, img: image, stableId: arc4random64(), rect: rect, multiplier: NSMakeSize(multiplierW, multiplierH), rotation: 0))
+        let decode = Signal<[(URL, NSImage)], NoError> { subscriber in
+            let images = urls.compactMap { url -> (URL, NSImage)? in
+                guard let data = isolatedImageData(contentsOf: url),
+                      let image = isolatedImportCGImage(data: data, maxPixelSize: ImageDecodeLimits.maximumSide, preservingSourceColorSpace: true) else { return nil }
+                return (url, NSImage(cgImage: image, size: image.size))
             }
+            subscriber.putNext(images)
+            subscriber.putCompletion()
+            return EmptyDisposable
+        } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> deliverOnMainQueue
+        pasteDisposable.set(decode.start(next: { [weak self] decoded in
+            guard let self, !self.hasClosed else { return }
+            self.addPastedImages(decoded)
+        }))
+    }
+
+    private func addPastedImages(_ decoded: [(URL, NSImage)]) {
+        var images:[EditedImageData.Image] = []
+        for (url, image) in decoded {
+            let fitSize = NSMakeSize(max(min(genericView.imageView.frame.width / 2, image.size.width), 50), max(min(genericView.imageView.frame.height / 2, image.size.height), 50))
+            let size = image.size.aspectFitted(fitSize)
+            var rect = genericView.imageView.focus(size)
+            rect.origin.y = CGFloat.random(in: max(0, rect.origin.y - floor(rect.origin.y * 0.1)) ..< rect.origin.y + floor(rect.origin.y * 0.1))
+            rect.origin.x = CGFloat.random(in: max(0, rect.origin.x - floor(rect.origin.x * 0.1)) ..< rect.origin.x + floor(rect.origin.x * 0.1))
+
+            let multiplierW = genericView.imageView.image!.size.width / genericView.imageView.frame.width
+            let multiplierH = genericView.imageView.image!.size.height / genericView.imageView.frame.height
+                
+            images.append(.init(url: url, img: image, stableId: arc4random64(), rect: rect, multiplier: NSMakeSize(multiplierW, multiplierH), rotation: 0))
         }
         updateValue { current in
             var current = current
@@ -1321,6 +1360,7 @@ public class EditImageModalController: ModalViewController {
     deinit {
         updateDisposable.dispose()
         updatedRectDisposable.dispose()
+        exportDisposable.dispose()
         pasteDisposable.dispose()
         closedDisposable.dispose()
     }

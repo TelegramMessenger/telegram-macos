@@ -40,7 +40,7 @@ open class NavigationHeaderView : View {
         fatalError("init(frame:) has not been implemented")
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -334,6 +334,10 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         return lock
     }
     
+    open override var agentScreen: AgentScreen {
+        return controller === self ? super.agentScreen : controller.agentScreen
+    }
+
     public private(set) var controller:ViewController {
         didSet {
             currentControllerDidChange()
@@ -360,6 +364,38 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
     var containerView:View = View(frame: NSZeroRect)
 
+    final class NavigationClippingView: View {
+        override func accessibilityChildren() -> [Any]? {
+            guard TGUIKitAccessibility.isEnabled else {
+                return super.accessibilityChildren()
+            }
+            let bars = subviews.filter { $0 is NavigationBarView }
+            let barElements = NSAccessibility.unignoredChildren(from: bars)
+            var content = NSAccessibility.unignoredChildren(from: subviews.filter { !($0 is NavigationBarView) })
+            guard let bar = bars.first(where: { !$0.isHidden }), let window = bar.window, !barElements.isEmpty else {
+                return barElements + content
+            }
+            let row = window.convertToScreen(bar.convert(bar.bounds, to: nil))
+            let inRow = content.filter { child in
+                guard let element = child as? NSAccessibilityProtocol else {
+                    return false
+                }
+                let frame = element.accessibilityFrame()
+                return frame.height > 0 && frame.height <= row.height + 4 && frame.midY >= row.minY && frame.midY <= row.maxY
+            }
+            guard !inRow.isEmpty else {
+                return barElements + content
+            }
+            content.removeAll { child in inRow.contains { $0 as AnyObject === child as AnyObject } }
+            let merged = (barElements + inRow).enumerated().sorted { lhs, rhs in
+                let left = (lhs.element as? NSAccessibilityProtocol)?.accessibilityFrame().minX ?? 0
+                let right = (rhs.element as? NSAccessibilityProtocol)?.accessibilityFrame().minX ?? 0
+                return left == right ? lhs.offset < rhs.offset : left < right
+            }.map(\.element)
+            return merged + content
+        }
+    }
+
     /// Per-controller wrapper view added inside `containerView`. Each pushed
     /// controller owns its own `ControllerContainer`, with its own
     /// `NavigationBarView` at the top and `contentView` below — so the bar is
@@ -380,7 +416,14 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         var trailingContentInset: CGFloat?
         public let backdropView: BackgroundView
         public let navigationEdgeBlur: EdgeEffectView
-        private let clippingView: View
+        private let clippingView: NavigationClippingView
+        private weak var customBackdrop: NSView?
+
+        func installBackdrop(_ view: NSView) {
+            customBackdrop = view
+            view.frame = backdropView.bounds
+            backdropView.addSubview(view, positioned: .above, relativeTo: nil)
+        }
         private var glassView: LiquidGlassView?
         private var edgeBlurLayout: (rect: NSRect, hasBar: Bool, barIsReal: Bool) = (rect: .zero, hasBar: false, barIsReal: false)
 
@@ -388,7 +431,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             self.navigationBar = NavigationBarView(frame: .zero)
             self.contentView = View(frame: .zero)
             self.trailingContentView = View(frame: .zero)
-            self.clippingView = View(frame: .zero)
+            self.clippingView = NavigationClippingView(frame: .zero)
             self.backdropView = BackgroundView(frame: .zero)
             self.navigationEdgeBlur = EdgeEffectView(frame: .zero)
             super.init(frame: frameRect)
@@ -447,7 +490,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             self.glassView = glass
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -472,6 +515,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             transition.updateFrame(view: clippingView, frame: rect)
             let backdropFrame = CGRect(origin: .zero, size: rect.size).insetBy(dx: 0, dy: -inset/2).offsetBy(dx: 0, dy: -inset/2)
             transition.updateFrame(view: backdropView, frame: backdropFrame)
+            if let customBackdrop {
+                transition.updateFrame(view: customBackdrop, frame: CGRect(origin: .zero, size: backdropFrame.size))
+            }
             transition.updateFrame(view: navigationBar, frame: NSMakeRect(slotLeadingInset, barOffset, max(0, rect.width - slotLeadingInset - slotTrailingInset), barHeight))
             navigationBar.isHidden = barHeight == 0
             transition.updateFrame(view: contentView, frame: NSMakeRect(0, contentTop, rect.width, max(0, rect.height - contentTop)))
@@ -546,6 +592,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
         if controller.wantsContainerGlass && radius > 0 {
             container.installGlass(cornerRadius: radius)
+        }
+        if let backdrop = controller.navigationBackdrop {
+            container.installBackdrop(backdrop)
         }
 
         container.navigationBar.navigation = self
@@ -622,7 +671,14 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         return controller.absorbsNavigationHeaderOverflow ? headerOverflow : 0
     }
 
+    private func headerInset(for controller: ViewController) -> CGFloat {
+        return controller.extendsBehindNavigationHeaders ? 0 : barInset + contentOverflow(for: controller)
+    }
+
     private func barOffset(for controller: ViewController) -> CGFloat {
+        if controller.extendsBehindNavigationHeaders {
+            return barInset + headerOverflow
+        }
         return controller.absorbsNavigationHeaderOverflow ? 0 : headerOverflow
     }
 
@@ -646,12 +702,13 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate
         updateHeaderFrames(transition: transition)
 
-        if controller.absorbsNavigationHeaderOverflow {
+        if controller.absorbsNavigationHeaderOverflow || controller.extendsBehindNavigationHeaders {
             updateActiveControllerLayout(barHeight: controller.barHeight, transition: transition)
         } else {
             let activeContainer = containerOf(controller)
-            activeContainer.updateInternalLayout(barHeight: controller.barHeight, slotLeadingInset: slotLeadingInset, slotTrailingInset: trailingInset(for: activeContainer), inset: activeContainer.frame.minY, barOffset: headerOverflow, transition: transition)
-            controller.updateNavigationHeaderOverflow(headerOverflow, transition: transition)
+            let chromeOffset = barOffset(for: controller)
+            activeContainer.updateInternalLayout(barHeight: controller.barHeight, slotLeadingInset: slotLeadingInset, slotTrailingInset: trailingInset(for: activeContainer), inset: activeContainer.frame.minY, barOffset: chromeOffset, transition: transition)
+            controller.updateNavigationHeaderOverflow(chromeOffset, transition: transition)
         }
     }
 
@@ -677,11 +734,16 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             return
         }
         container.isHidden = true
+        var pending: (container: ControllerContainer, controller: ViewController)? = (container, controller)
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, false, 2000001, { _, _ in
             autoreleasepool {
-                container.removeFromSuperview()
-                if controller.isLoaded(), controller.view.superview === container.contentView {
-                    controller.view.removeFromSuperview()
+                guard let discarded = pending else {
+                    return
+                }
+                pending = nil
+                discarded.container.removeFromSuperview()
+                if discarded.controller.isLoaded(), discarded.controller.view.superview === discarded.container.contentView {
+                    discarded.controller.view.removeFromSuperview()
                 }
             }
         })
@@ -762,7 +824,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
     }
     
-    var barInset: CGFloat {
+    public var barInset: CGFloat {
         var barInset: CGFloat = 0
         if let header = header, header.needShown {
             barInset += header.height
@@ -796,11 +858,10 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     internal func controllerFrame(for controller: ViewController, baseX: CGFloat = 0, width: CGFloat? = nil) -> NSRect {
         let insets = controller.insets
         let baseWidth = width ?? containerView.frame.width
-        let overflow = contentOverflow(for: controller)
         let x = baseX + insets.left
-        let y = barInset + overflow + insets.top
+        let y = headerInset(for: controller) + insets.top
         let w = max(0, baseWidth - insets.left - insets.right)
-        let h = max(0, containerView.frame.height - barInset - overflow - insets.top - insets.bottom)
+        let h = max(0, containerView.frame.height - y - insets.bottom)
         return NSMakeRect(x, y, w, h)
     }
     
@@ -1061,8 +1122,8 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
         do {
             let insets = controller.insets
-            let overflow = contentOverflow(for: controller)
-            setControllerFrame(controller, frame: NSMakeRect(point.x + insets.left, barInset + overflow + keepTop + insets.top, max(0, size.width - insets.left - insets.right), max(0, containerView.frame.height - barInset - overflow - keepTop - insets.top - insets.bottom)))
+            let y = headerInset(for: controller) + keepTop + insets.top
+            setControllerFrame(controller, frame: NSMakeRect(point.x + insets.left, y, max(0, size.width - insets.left - insets.right), max(0, containerView.frame.height - y - insets.bottom)))
         }
        
         
@@ -1365,6 +1426,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
     public func close(animated:Bool = true) ->Void {
         if stackCount > 1 && !isLocked {
+            if !stack.contains(where: { $0 === self.empty }) {
+                stack.insert(self.empty, at: 0)
+            }
             let controller = stack[0]
             while stack.last != self.empty {
                 let last = stack.removeLast()
@@ -1518,7 +1582,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                     
                     self.setControllerFrame(previous, frame: self.controllerFrame(for: previous, baseX: fullSlide ? -self.frame.width : 0))
 
-                    self.containerView.addSubview(previousContainer, positioned: .below, relativeTo: self.navigationBar)
+                    self.containerView.addSubview(previousContainer, positioned: .below, relativeTo: activeContainer)
 
 
                     let prevBackgroundView: NSView = View(frame: self.containerView.frame)

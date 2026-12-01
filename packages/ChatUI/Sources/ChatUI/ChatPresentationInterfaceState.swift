@@ -149,11 +149,28 @@ public enum ChatState : Equatable {
         }
     }
 
+    public struct NewsChannelData: Equatable {
+        public let peerId: PeerId
+        public let title: String
+        public let isMember: Bool
+        public let isMuted: Bool
+        public let isInNews: Bool
+        public init(peerId: PeerId, title: String, isMember: Bool, isMuted: Bool, isInNews: Bool) {
+            self.peerId = peerId
+            self.title = title
+            self.isMember = isMember
+            self.isMuted = isMuted
+            self.isInNews = isInNews
+        }
+    }
+
     case normal
     case selecting
     case block(String)
     case action(String, (ChatInteraction)->Void, right: AdditionAction?, left: AdditionAction?, accent: Bool = false)
+    case newsChannel(NewsChannelData, right: AdditionAction?, left: AdditionAction?)
     case botStart(String, (ChatInteraction)->Void)
+    case setup(ChatCustomSetupPanel)
     case channelWithDiscussion(discussionGroupId: PeerId?, leftAction: String, rightAction: String)
     case editing
     case recording(ChatRecordingState)
@@ -205,6 +222,12 @@ public func ==(lhs:ChatState, rhs:ChatState) -> Bool {
         } else {
             return false
         }
+    case let .newsChannel(lhsData, lhsRight, lhsLeft):
+        if case let .newsChannel(rhsData, rhsRight, rhsLeft) = rhs {
+            return lhsData == rhsData && lhsRight?.icon == rhsRight?.icon && lhsLeft?.icon == rhsLeft?.icon
+        } else {
+            return false
+        }
     case let .botStart(lhsAction,_):
         if case let .botStart(rhsAction, _) = rhs {
             return lhsAction == rhsAction
@@ -220,6 +243,12 @@ public func ==(lhs:ChatState, rhs:ChatState) -> Bool {
     case .frozen:
         if case .frozen = rhs {
             return true
+        } else {
+            return false
+        }
+    case let .setup(lhsPanel):
+        if case let .setup(rhsPanel) = rhs {
+            return lhsPanel == rhsPanel
         } else {
             return false
         }
@@ -246,11 +275,9 @@ public struct SavedMessageTagsValue : Equatable {
 }
 
 public struct ChatBotManagerData : Equatable {
-    public let bot: TelegramAccountConnectedBot
     public let peer: EnginePeer
     public let settings: PeerStatusSettings.ManagingBot
-    public init(bot: TelegramAccountConnectedBot, peer: EnginePeer, settings: PeerStatusSettings.ManagingBot) {
-        self.bot = bot
+    public init(peer: EnginePeer, settings: PeerStatusSettings.ManagingBot) {
         self.peer = peer
         self.settings = settings
     }
@@ -559,7 +586,7 @@ public class ChatPresentationInterfaceState: Equatable {
     public var canReplyInRestrictedMode: Bool {
         if state == .normal {
             return true
-        } else if case .restricted = state, let peer = self.peer, peer.isForumOrMonoForum, case .history = self.chatMode {
+        } else if case .restricted = state, let peer = self.peer, peer.isForumOrMonoForum, case .history = self.chatMode, self.chatLocation.threadId == nil {
             return true
         } else if let peer = peer, peer.isChannel {
             return peer.isChannel
@@ -571,7 +598,7 @@ public class ChatPresentationInterfaceState: Equatable {
     public var sendPaidMessageStars: StarsAmount? {
         if let _sendPaidMessageStars {
             return _sendPaidMessageStars.value > 0 ? _sendPaidMessageStars : nil
-        } else if let cachedData = cachedData as? CachedUserData {
+        } else if let cachedData = cachedData as? CachedUserData, chatLocation.peerId.namespace != Namespaces.Peer.SecretChat {
             return cachedData.sendPaidMessageStars.flatMap { $0.value > 0 ? $0 : nil }
         } else if let peer = peer as? TelegramChannel, !peer.isAdmin, let stars = peer.sendPaidMessageStars, stars.value > 0 {
             return stars
@@ -597,12 +624,21 @@ public class ChatPresentationInterfaceState: Equatable {
     
     public var state:ChatState {
         if self.selectionState == nil {
+            let hasInteractiveStart: Bool
+            if case .start(_, .interactive)? = initialAction {
+                hasInteractiveStart = true
+            } else {
+                hasInteractiveStart = false
+            }
+            let isInvitedBotChat = ((cachedData as? CachedUserData)?.peerStatusSettings ?? peerStatus?.peerStatusSettings)?.botInviterId != nil
             if ChatBotForumControls.showsStart(
                 isBot: (peer as? TelegramUser)?.botInfo != nil,
                 isScheduled: chatMode == .scheduled,
                 historyCount: historyCount,
                 threadId: chatLocation.threadId,
-                isBlocked: isBlocked == true
+                isBlocked: isBlocked == true,
+                hasInteractiveStart: hasInteractiveStart,
+                isInvitedBotChat: isInvitedBotChat
             ) {
                 if let initialAction = initialAction, case .start = initialAction {
                     return .botStart(strings().chatInputStartBot, { chatInteraction in
@@ -765,13 +801,15 @@ public class ChatPresentationInterfaceState: Equatable {
 
                 }
                 
+                let isInlineForumTopic = chatMode == .history && peer.isForum && chatLocation.threadId != nil
+                if chatMode.threadMode != nil || isInlineForumTopic,
+                   let data = threadInfo, data.isClosed,
+                   peer.adminRights == nil, !peer.flags.contains(.isCreator), !data.isOwnedByMe {
+                    return .restricted(strings().chatInputTopicClosed)
+                }
+
                 switch chatMode {
                 case .thread:
-                    if let data = threadInfo {
-                        if data.isClosed, peer.adminRights == nil && !peer.flags.contains(.isCreator) && !data.isOwnedByMe {
-                            return .restricted(strings().chatInputTopicClosed)
-                        }
-                    }
                     if peer.participationStatus == .left {
                         if peer.flags.contains(.joinToSend) || chatMode.isTopicMode {
                             return .action(strings().chatInputJoin, { chatInteraction in
@@ -832,7 +870,17 @@ public class ChatPresentationInterfaceState: Equatable {
                 }
                
                 
+                let isBroadcast: Bool
+                if case .broadcast = peer.info {
+                    isBroadcast = true
+                } else {
+                    isBroadcast = false
+                }
+
                 if peer.participationStatus == .left {
+                    if isBroadcast {
+                        return .newsChannel(.init(peerId: peer.id, title: peer.displayTitle, isMember: false, isMuted: false, isInNews: peer.flags.contains(.isInNews)), right: gift, left: nil)
+                    }
                     return .action(strings().chatInputJoin, { chatInteraction in
                         chatInteraction.joinChannel()
                     }, right: nil, left: nil, accent: true)
@@ -841,6 +889,9 @@ public class ChatPresentationInterfaceState: Equatable {
                         chatInteraction.removeAndCloseChat()
                     }, right: nil, left: nil)
                 } else if !peer.canSendMessage(chatMode.isThreadMode), let notificationSettings = notificationSettings, peer.isChannel {
+                    if isBroadcast {
+                        return .newsChannel(.init(peerId: peer.id, title: peer.displayTitle, isMember: true, isMuted: notificationSettings.isRemovedFromTotalUnreadCount(default: mutedByDefault), isInNews: peer.flags.contains(.isInNews)), right: gift, left: monoforum)
+                    }
                     return .action(notificationSettings.isRemovedFromTotalUnreadCount(default: mutedByDefault) ? strings().chatInputUnmute : strings().chatInputMute, { chatInteraction in
                         chatInteraction.toggleNotifications(nil)
                     }, right: gift, left: monoforum)
@@ -1523,7 +1574,7 @@ public class ChatPresentationInterfaceState: Equatable {
         
         var selectionState: ChatInterfaceSelectionState = self.selectionState?.withUpdatedSelectedIds(selectedIds) ?? ChatInterfaceSelectionState(selectedIds: selectedIds, lastSelectedId: nil)
         
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             if !event.modifierFlags.contains(.shift) {
                 if !isSelected {
                     selectionState = selectionState.withUpdatedLastSelected(messageId)

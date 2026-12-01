@@ -1,4 +1,5 @@
 import Cocoa
+import CoreLocation
 import AppAnalytics
 import TGUIKit
 import Postbox
@@ -28,12 +29,62 @@ public protocol StoryMediaParentController: AnyObject {
     func changeState()
 }
 
+public protocol StoryCanvasEdits {
+    var hasAnimation: Bool { get }
+    var mediaAreas: [MediaArea] { get }
+    func forPosting() -> any StoryCanvasEdits
+    func archive() throws -> Data
+    func renderPhoto(_ image: CGImage) -> CGImage
+    func videoOverlay(size: CGSize) -> ((Double) -> CGImage?)?
+    func animatedPhotoFrames(_ image: CGImage) -> ((Double) -> CGImage?)?
+    func renderAnimatedPhoto(_ image: CGImage) -> Signal<URL?, NoError>
+}
+
+public struct StoryCameraInsetTransform {
+    public let id: Int64
+    public var center: CGPoint
+    public var widthFraction: CGFloat
+    public var rotation: CGFloat
+
+    public init(id: Int64, center: CGPoint, widthFraction: CGFloat, rotation: CGFloat) {
+        self.id = id
+        self.center = center
+        self.widthFraction = widthFraction
+        self.rotation = rotation
+    }
+}
+
+public protocol StoryCameraInsetEdits: StoryCanvasEdits {
+    func cameraInset(at point: CGPoint) -> StoryCameraInsetTransform?
+    func placingCameraInset(_ transform: StoryCameraInsetTransform) -> any StoryCanvasEdits
+}
+
+public enum StoryCreationTool {
+    case draw
+    case text
+    case stickers
+    case link
+    case preview(CGPoint)
+}
+
+public struct StoryCanvasSetup {
+    public let tool: StoryCreationTool
+    public let sourceLocation: CLLocationCoordinate2D?
+    public let legacyLink: StoryCreationLink?
+    public let previewFrame: (CGSize) -> CGRect
+}
+
 public struct StoriesHooks {
     public let navigateToChat: (NavigationViewController?, any AccountContextProtocol, ChatLocation) -> Void
     public let pushPeerInfo: (NavigationViewController, any AccountContextProtocol, PeerId) -> Void
+    public let pushMyStories: (any AccountContextProtocol) -> Void
     public let pushStoryMedia: (any AccountContextProtocol, PeerId, PeerStoryListContext, Bool, Bool) -> Void
     public let generateLiveStreamBadge: (CGFloat, NSColor?) -> CGImage
     public let showListStory: (any AccountContextProtocol, StoryListContext, PeerId, StoryInitialIndex?) -> Void
+    public var makeStoryCanvas: ((any AccountContextProtocol, CGImage, StoryCanvasSetup, (any StoryCanvasEdits)?, @escaping ((any StoryCanvasEdits)?) -> Void, @escaping () -> Void) -> ViewController)?
+    public var restoreStoryCanvas: ((Data) throws -> any StoryCanvasEdits)?
+    public var makeStoryCameraInset: ((CGImage, CGRect, CGSize) -> (any StoryCanvasEdits)?)?
+    public var cropStoryPhoto: ((any AccountContextProtocol, Window, URL, @escaping (URL?) -> Void) -> Void)?
     public var showListStoryWithContext: ((any AccountContextProtocol, StoryListContext, PeerId, StoryInitialIndex?, AnalyticsContext) -> Void)?
     public func showListStoryObserved(_ context: any AccountContextProtocol, _ listContext: StoryListContext, _ peerId: PeerId, _ initialId: StoryInitialIndex?, analyticsContext: AnalyticsContext) {
         var origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
@@ -60,6 +111,7 @@ public struct StoriesHooks {
 
     public init(navigateToChat: @escaping (NavigationViewController?, any AccountContextProtocol, ChatLocation) -> Void,
                 pushPeerInfo: @escaping (NavigationViewController, any AccountContextProtocol, PeerId) -> Void,
+                pushMyStories: @escaping (any AccountContextProtocol) -> Void,
                 pushStoryMedia: @escaping (any AccountContextProtocol, PeerId, PeerStoryListContext, Bool, Bool) -> Void,
                 generateLiveStreamBadge: @escaping (CGFloat, NSColor?) -> CGImage,
                 showListStory: @escaping (any AccountContextProtocol, StoryListContext, PeerId, StoryInitialIndex?) -> Void,
@@ -76,6 +128,7 @@ public struct StoriesHooks {
                 storiesBlockedPeersContext: @escaping (any AccountContextProtocol) -> BlockedPeersContext) {
         self.navigateToChat = navigateToChat
         self.pushPeerInfo = pushPeerInfo
+        self.pushMyStories = pushMyStories
         self.pushStoryMedia = pushStoryMedia
         self.generateLiveStreamBadge = generateLiveStreamBadge
         self.showListStory = showListStory
@@ -113,6 +166,7 @@ public struct StoriesHooks {
 
     public static let placeholder = StoriesHooks(navigateToChat: { _, _, _ in
     }, pushPeerInfo: { _, _, _ in
+    }, pushMyStories: { _ in
     }, pushStoryMedia: { _, _, _, _, _ in
     }, generateLiveStreamBadge: { _, _ in
         generateImage(NSMakeSize(1, 1), rotatedContext: { size, ctx in

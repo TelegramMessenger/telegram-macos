@@ -3,7 +3,7 @@ import XCTest
 import WidgetSandbox
 @testable import HTMLBubbles
 
-final class CanvasGradientLifetimeTests: XCTestCase {
+final class CanvasGradientLifetimeTests: NovaTestCase {
     private final class Space: WidgetFeedSpace {
         var slots: [WidgetFeedSlot] = []
         var feedViewport: CGRect { CGRect(x: 0, y: 0, width: 120, height: 80) }

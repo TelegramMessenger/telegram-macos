@@ -16,6 +16,7 @@ import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
 import AppAnalytics
+import HiddenChats
 
 
 private final class StoryViewerEmptyRowItem : GeneralRowItem {
@@ -74,7 +75,7 @@ private final class StoryViewerEmptyRowItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return text.attributedString.string
+        return TGUIKitAccessibility.spokenText(text.attributedString)
     }
 }
 
@@ -98,7 +99,7 @@ private final class StoryViewerEmptyRowView : TableRowView {
         return .clear
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -283,7 +284,7 @@ private final class StoryViewerRowItem : GeneralRowItem {
     }
 
     override var accessibilityValue: String? {
-        var parts: [String] = [dateLayout.attributedString.string]
+        var parts: [String] = [TGUIKitAccessibility.spokenText(dateLayout.attributedString)]
         if case let .builtin(value) = reaction {
             parts.append(value)
         }
@@ -379,7 +380,7 @@ private final class StoryViewerRowView: GeneralRowView {
         container.scaleOnClick = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -572,6 +573,7 @@ private struct State : Equatable {
     var query: String = ""
     var peer: EnginePeer?
     var isChannel: Bool
+    var hiddenChats: HiddenChatsVisibility = .unfiltered
 }
 
 
@@ -622,7 +624,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         if !arguments.context.isPremium, state.item.views?.reactedCount == 0 {
             
         } else {
-            for item in list.items {
+            for item in list.items where state.hiddenChats.allowsActivity(from: item.peer.id) {
                 items.append(.init(peer: .init(item.peer._asPeer()), item: item, storyStats: item.storyStats, timestamp: item.timestamp, viewType: .legacy))
             }
         }
@@ -661,7 +663,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         } else {
             var additionHeight: CGFloat = 0
             if state.listMode == .everyone, state.query.isEmpty, !state.isChannel {
-                if list.totalCount == items.count, state.item.views?.seenCount != list.totalCount {
+                if list.totalCount == list.items.count, state.item.views?.seenCount != list.totalCount {
                     let text: String
                     if arguments.context.isPremium {
                         text = strings().storyViewersNotRecorded
@@ -714,6 +716,7 @@ private final class StoryViewersTopView : View {
         self.top = View(frame: NSMakeRect(0, 0, frameRect.width, 50))
         self.bottom = View(frame: NSMakeRect(0, 50, frameRect.width, 40))
         self.segmentControl = CatalinaStyledSegmentController(frame: NSMakeRect(0, 0, 240, 30))
+        self.segmentControl.accessibilityName = strings().voiceOverCommonFilter
         super.init(frame: frameRect)
         
         segmentControl.add(segment: .init(title: strings().storyViewersAll, handler: { [weak self] in
@@ -788,7 +791,7 @@ private final class StoryViewersTopView : View {
 
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1047,6 +1050,14 @@ func StoryViewersModalController<Context: AccountContextProtocol>(context: Conte
         updateState { current in
             var current = current
             current.peer = peer
+            return current
+        }
+    }))
+
+    actionsDisposable.add(HiddenChatsContext.context(for: context.account).visibility.start(next: { visibility in
+        updateState { current in
+            var current = current
+            current.hiddenChats = visibility
             return current
         }
     }))

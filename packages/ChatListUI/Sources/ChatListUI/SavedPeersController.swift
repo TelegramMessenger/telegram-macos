@@ -14,6 +14,7 @@ import MessageUtils
 import InputDataUI
 import ShortPeerRow
 import AppAnalytics
+import HiddenChats
 
 private final class Arguments {
     let context: any AccountContextProtocol
@@ -150,7 +151,11 @@ public func SavedPeersController(context: any AccountContextProtocol) -> InputDa
         statePromise.set(stateValue.modify (f))
     }
     
-    let view = chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: context.peerId), location: .Initial(0, nil), filter: nil, account: context.account)
+    let view = combineLatest(chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: context.peerId), location: .Initial(0, nil), filter: nil, account: context.account), HiddenChatsContext.context(for: context.account).visibility) |> map { view, visibility -> ChatListViewUpdate in
+        var view = view
+        view.list = visibility.apply(to: view.list)
+        return view
+    }
     
     actionsDisposable.add(view.start(next: { view in
         updateState { current in

@@ -29,13 +29,17 @@ public final class PaymentsCheckoutRecurrentRowItem : GeneralRowItem {
         self.toggle = toggle
         self.botName = botName
         
-        let text: String = isReccurent ? strings().paymentsRecurrentAccept(botName) : strings().paymentsNonRecurrentAccept(botName)
+        let values = MarkdownTemplateValues()
+        let text: String = isReccurent ? strings().paymentsRecurrentAccept(values.insert(botName)) : strings().paymentsNonRecurrentAccept(values.insert(botName))
         
-        let attr = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.link), linkAttribute: { contents in
+        let attr = values.render(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.link), linkAttribute: { contents in
             return (NSAttributedString.Key.link.rawValue, contents)
-        })).mutableCopy() as! NSMutableAttributedString
+        }), transform: { value in
+            let value = NSMutableAttributedString(attributedString: value)
+            value.detectBoldColorInString(with: .medium(.text))
+            return value
+        }).mutableCopy() as! NSMutableAttributedString
         
-        attr.detectBoldColorInString(with: .medium(.text))
 
         self.layout = .init(attr)
         
@@ -63,7 +67,7 @@ public final class PaymentsCheckoutRecurrentRowItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return layout.attributedString.string
+        return TGUIKitAccessibility.spokenText(layout.attributedString)
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -152,7 +156,7 @@ private final class PaymentsCheckoutRecurrentRowView : GeneralContainableRowView
     }
     
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

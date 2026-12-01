@@ -46,7 +46,7 @@ public final class StarsButtonEffectLayer: SimpleLayer {
         super.init(layer: layer)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -71,9 +71,10 @@ public final class StarsButtonEffectLayer: SimpleLayer {
     }
 
     private func updateEmitterColor(emitter: CAEmitterCell? = nil) {
-        let resolvedColor = color.cgColor
+        let shown = theme.contentFilter.apply(color)
+        let resolvedColor = shown.cgColor
         guard currentColor != resolvedColor, let emitter = emitter ?? emitterLayer.emitterCells?.first else { return }
-        let clearColor = color.withAlphaComponent(0.0).cgColor
+        let clearColor = shown.withAlphaComponent(0.0).cgColor
         let behavior = createEmitterBehavior(type: "colorOverLife")
         behavior.setValue([clearColor, resolvedColor, resolvedColor, clearColor], forKey: "colors")
         emitter.setValue([behavior], forKey: "emitterBehaviors")
@@ -118,7 +119,7 @@ public final class BadgeStarsViewEffect: View {
         self.layer?.addSublayer(self.dynamicEmitterLayer)
     }
     
-    public required init(coder: NSCoder) {
+    public required convenience init(coder: NSCoder) {
         preconditionFailure()
     }
     
@@ -371,7 +372,7 @@ public final class Star_SliderView : Control {
         var maybeFirst = true
         
         self.set(handler: { [weak self] control in
-            let point = NSApp.currentEvent?.locationInWindow ?? .zero
+            let point = Control.currentInteractionEvent?.locationInWindow ?? .zero
             let converted = control.superview?.convert(point, from: nil) ?? .zero
             let isControl = control.superview?.hitTest(converted) == control
             self?.checkAndUpdate(maybeToBalance: isControl)
@@ -456,7 +457,7 @@ public final class Star_SliderView : Control {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -609,7 +610,7 @@ public final class Star_BadgeView : View {
         effectLayer.update(size: size)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

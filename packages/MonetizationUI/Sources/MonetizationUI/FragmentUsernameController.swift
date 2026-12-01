@@ -110,7 +110,7 @@ private final class RowItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
 }
 
@@ -129,7 +129,7 @@ private final class RowView: GeneralContainableRowView {
             scaleOnClick = true
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -186,7 +186,7 @@ private final class RowView: GeneralContainableRowView {
         }, for: .Click)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

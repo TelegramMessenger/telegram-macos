@@ -20,7 +20,7 @@ final class ChatLayerRowView: ChatLayerSceneView {
         (statusNode?.layer as? ChatLayerHostedVisibility)?.hostDidMoveToWindow()
     }
 
-    func updateStatus(_ layer: (SimpleLayer & ChatLayerHostedVisibility)?, origin: NSPoint, animated: Bool, action: @escaping () -> Void) {
+    func updateStatus(_ layer: (SimpleLayer & ChatLayerHostedVisibility)?, label: String? = nil, origin: NSPoint, animated: Bool, action: @escaping () -> Void) {
         guard let layer else {
             guard let previous = statusNode else { return }
             restoreStatus(previous)
@@ -42,6 +42,7 @@ final class ChatLayerRowView: ChatLayerSceneView {
         }
         if let statusNode, statusNode.layer === layer {
             statusNode.action = action
+            statusNode.accessibilityLabel = label
         } else {
             if let previous = statusNode {
                 restoreStatus(previous)
@@ -54,7 +55,7 @@ final class ChatLayerRowView: ChatLayerSceneView {
             node.cursor = nil
             node.acceptsKeyboardFocus = false
             node.accessibilityRole = .button
-            node.accessibilityLabel = nil
+            node.accessibilityLabel = label
             node.frame = NSRect(origin: origin, size: layer.bounds.size)
             statusNode = node
             root.layer.zPosition = 1
@@ -66,6 +67,7 @@ final class ChatLayerRowView: ChatLayerSceneView {
 
     private(set) var adminBadgeNode: ChatLayerControlNode?
     private var adminBadgeText: ChatLayerTextNode?
+    private var adminBadgeTextMotion: MemberTagTextMotion?
     private var adminBadgeBackground: ChatLayerNode?
 
     var hasAdminBadgeNode: Bool { adminBadgeNode != nil }
@@ -84,12 +86,13 @@ final class ChatLayerRowView: ChatLayerSceneView {
     }
     #endif
 
-    func updateAdminBadge(_ layout: TextViewLayout?, origin: NSPoint, background: NSColor?, backgroundFrame: NSRect, interactive: Bool, animated: Bool, action: @escaping () -> Void) {
+    func updateAdminBadge(_ layout: TextViewLayout?, origin: NSPoint, background: NSColor?, backgroundFrame: NSRect, interactive: Bool, animated: Bool, animateText: Bool = false, action: @escaping () -> Void) {
         guard let layout else {
             removeAdminBadgeBackground(animated: animated)
             if let node = adminBadgeNode {
                 adminBadgeNode = nil
                 adminBadgeText = nil
+                adminBadgeTextMotion = nil
                 removeAdminBadgeNode(node, animated: animated)
             }
             return
@@ -113,9 +116,16 @@ final class ChatLayerRowView: ChatLayerSceneView {
             do { try root.setChildren(root.children + [node]) }
             catch { assertionFailure("Invalid admin badge tree") }
         }
+        let previousText = text.textLayout?.attributedString.string
+        let textChanged = animateText && previousText != layout.attributedString.string
         text.update(layout, knownHasFormattedDates: false)
         if text.frame.size != size {
             text.frame = NSRect(origin: .zero, size: size)
+        }
+        if textChanged || adminBadgeTextMotion != nil {
+            let motion = adminBadgeTextMotion ?? MemberTagTextMotion()
+            adminBadgeTextMotion = motion
+            motion.update(layout, previousText: previousText, source: text.drawingLayer, animated: animateText)
         }
         if node.frame.size != size {
             node.frame = NSRect(origin: node.frame.origin, size: size)
@@ -125,7 +135,7 @@ final class ChatLayerRowView: ChatLayerSceneView {
         node.scaleOnClick = interactive
         node.userInteractionEnabled = interactive
         node.accessibilityRole = interactive ? .button : nil
-        node.accessibilityLabel = interactive ? layout.attributedString.string : nil
+        node.accessibilityLabel = interactive ? TGUIKitAccessibility.spokenText(layout.attributedString) : nil
         if interactive {
             node.set(handler: { _ in action() }, for: .Click)
         }
@@ -146,7 +156,14 @@ final class ChatLayerRowView: ChatLayerSceneView {
                 catch { assertionFailure("Invalid admin badge tree") }
             }
             current.layer.backgroundColor = background.withAlphaComponent(0.2).cgColor
-            current.frame = backgroundFrame
+            if textChanged, previousText != nil {
+                current.updateFrame(backgroundFrame, transition: .animated(duration: 0.2, curve: .easeOut))
+            } else {
+                current.frame = backgroundFrame
+                if textChanged {
+                    current.layer.animateAlpha(from: 0, to: 1, duration: 0.2, timingFunction: .easeInEaseOut)
+                }
+            }
             current.layer.cornerRadius = backgroundFrame.height / 2
         } else {
             removeAdminBadgeBackground(animated: animated)
@@ -273,7 +290,7 @@ final class ChatLayerRowView: ChatLayerSceneView {
         super.init(frame: frameRect, deferred: true)
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func updateForwardHeader(_ layout: TextViewLayout?, frame: NSRect, animated: Bool) {
         guard let layout else {
@@ -349,6 +366,13 @@ final class ChatLayerRowView: ChatLayerSceneView {
             }
         }
         return super.accessibilityHitTest(point)
+    }
+
+    func revealSenderName() {
+        guard let layer = senderName?.layer else {
+            return
+        }
+        layer.animateAlpha(from: 0, to: 1, duration: 0.3)
     }
 
     func updateSenderName(_ layout: TextViewLayout?, toolTip: String?, frame: NSRect, animated: Bool) {

@@ -35,6 +35,8 @@ final class ChatInputSendButton {
 final class ListeningWidthHarness {
     let sendButton = ChatInputSendButton()
     var isTranscribing = false
+    var hasChips = false
+    var hasStagedFiles = false
     var springsFieldMerge = false
     var layoutCount = 0
     var lastLayoutAnimated = false

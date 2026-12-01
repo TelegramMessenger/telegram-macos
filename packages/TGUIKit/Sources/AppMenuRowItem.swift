@@ -6,6 +6,13 @@ public protocol AppMenuItemImageDrawable : NSView {
     func updateState(_ controlState: ControlState)
     func setColor(_ color: NSColor)
     func isEqual(to other: ContextMenuItem) -> Bool
+    var indicatesChecked: Bool { get }
+}
+
+public extension AppMenuItemImageDrawable {
+    var indicatesChecked: Bool {
+        return false
+    }
 }
 
 open class AppMenuBasicItem : TableRowItem {
@@ -59,7 +66,7 @@ open class AppMenuBasicItemView: TableRowView {
         containerView.layer?.cornerRadius = .cornerRadius
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -114,7 +121,7 @@ private final class AppMenuSeparatorItemView: AppMenuBasicItemView {
         super.init(frame: frameRect)
         addSubview(view)
     }
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     override var backdorColor: NSColor {
@@ -201,12 +208,14 @@ open class AppMenuRowItem : AppMenuBasicItem {
     }
 
     open override var accessibilityLabel: String? {
-        let title = item.attributedTitle?.string ?? text.attributedString.string
+        let title = item.attributedTitle?.string ?? TGUIKitAccessibility.spokenText(text.attributedString)
         return title.isEmpty ? item.title : title
     }
 
+    var drawableIndicatesChecked: Bool = false
+
     open override var accessibilityValue: String? {
-        if item.state == .on {
+        if item.state == .on || drawableIndicatesChecked {
             return localizedString("VoiceOver.Common.Checked")
         }
         return nil
@@ -544,7 +553,7 @@ open class AppMenuRowView: AppMenuBasicItemView {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -709,6 +718,8 @@ open class AppMenuRowView: AppMenuBasicItemView {
             drawable = nil
         }
         
+        item.drawableIndicatesChecked = drawable?.indicatesChecked ?? false
+
         if let drawable = drawable {
             if drawable.superview != containerView {
                 contentView.addSubview(drawable)

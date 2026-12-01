@@ -11,6 +11,7 @@ import TelegramUtils
 import GeneralRows
 import StoriesUI
 import InlineStickerLayer
+import HiddenChats
 
 public class ChatListRevealItem: TableStickItem {
     fileprivate let action:((ChatListFilter)->Void)?
@@ -82,8 +83,9 @@ public class ChatListRevealItem: TableStickItem {
             guard case let .filter(_, _, _, data) = filter else {
                 return .single(false)
             }
+            let visibility = HiddenChatsContext.context(for: context.account).current
             return context.engine.data.get(
-                EngineDataList(data.includePeers.peers.map(TelegramEngine.EngineData.Item.Peer.NotificationSettings.init(id:)))
+                EngineDataList(data.includePeers.peers.filter { visibility.allowsActivity(from: $0) }.map(TelegramEngine.EngineData.Item.Peer.NotificationSettings.init(id:)))
             )
             |> map { list -> Bool in
                 for item in list {
@@ -295,11 +297,12 @@ public final class ChatListRevealView : TableStickView {
         }
         
         segmentView.updateItems(items, animated: animated)
+        let movable = ChatListAgentsFolder.movableTabs(item.tabs)
         let range: NSRange
         if context.isPremium {
-            range = NSMakeRange(0, items.count)
+            range = NSMakeRange(0, movable)
         } else {
-            range = NSMakeRange(1, items.count - 1)
+            range = NSMakeRange(1, max(0, movable - 1))
         }
         segmentView.resortRange = range
         segmentView.resortHandler = { from, to in
@@ -366,7 +369,7 @@ public final class ChatListRevealView : TableStickView {
          + 10)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

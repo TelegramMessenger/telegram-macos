@@ -42,5 +42,7 @@ func installPhoneCallUIHooks() {
             return
         }
         applyGroupCallResult(sharedContext.concrete, callContext)
+    }, isPasscodeLocked: {
+        return appDelegate?.isPasscodeLockedValue() ?? false
     }))
 }

@@ -28,7 +28,7 @@ private func focusFolderIdentity(_ peer: Peer) -> PeerId {
 }
 
 func focusChatListPredicate(_ base: ChatListFilterPredicate?, selection: FocusFilterSelection, pinnedPeerIds: [PeerId], scope: ChatListFocusScope) -> ChatListFilterPredicate {
-    var predicate = base ?? ChatListFilterPredicate(includePeerIds: [], excludePeerIds: [], pinnedPeerIds: pinnedPeerIds, messageTagSummary: nil, includeAdditionalPeerGroupIds: [], include: { _, _, _, _, _ in true })
+    var predicate = base ?? ChatListFilterPredicate(includePeerIds: [], excludePeerIds: [], pinnedPeerIds: pinnedPeerIds, messageCounterKind: nil, includeAdditionalPeerGroupIds: [], include: { _, _, _, _, _ in true })
     let baseInclude = predicate.include
     let baseIncludePeerIds = predicate.includePeerIds
     let baseExcludePeerIds = predicate.excludePeerIds
@@ -46,7 +46,7 @@ func focusChatListPredicate(_ base: ChatListFilterPredicate?, selection: FocusFi
             predicate.includeAdditionalPeerGroupIds.append(Namespaces.PeerGroup.archive)
         }
     }
-    predicate.include = { peer, isMuted, isUnread, isContact, tagSummary in
+    predicate.include = { peer, isMuted, isUnread, isContact, messageCounterResult in
         guard focusAllowsChatListPeer(peer.id, selection: selection, scope: scope) else {
             return false
         }
@@ -60,7 +60,7 @@ func focusChatListPredicate(_ base: ChatListFilterPredicate?, selection: FocusFi
         if case let .root(archivePeerIds) = scope, !baseIncludesArchive, archivePeerIds?.contains(peer.id) == true {
             return false
         }
-        return baseInclude(peer, isMuted, isUnread, isContact, tagSummary)
+        return baseInclude(peer, isMuted, isUnread, isContact, messageCounterResult)
     }
     return predicate
 }

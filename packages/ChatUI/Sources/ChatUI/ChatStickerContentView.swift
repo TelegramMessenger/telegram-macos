@@ -19,7 +19,7 @@ public class ChatStickerContentView: ChatMediaContentView {
     private let statusDisposable = MetaDisposable()
     private var image:TransformImageView = TransformImageView()
     private var placeholderView: StickerShimmerEffectView?
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

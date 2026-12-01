@@ -57,6 +57,7 @@ public final class KeyboardGlobalHandler {
     
 
     private var monitors: [Any?] = []
+    private var observers: [NSObjectProtocol] = []
 
     private var keyDownHandler: Handler?
     private var keyUpHandler: Handler?
@@ -153,6 +154,14 @@ public final class KeyboardGlobalHandler {
                 self.process(event)
                 return event
             }))
+            observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main, using: { [weak self] _ in
+                self?.releaseHeldInput()
+            }))
+            if case let .local(window) = mode, let window = window.value {
+                observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main, using: { [weak self] _ in
+                    self?.releaseHeldInput()
+                }))
+            }
         }
     }
     
@@ -161,6 +170,9 @@ public final class KeyboardGlobalHandler {
             if let monitor = monitor {
                 NSEvent.removeMonitor(monitor)
             }
+        }
+        for observer in observers {
+            NotificationCenter.default.removeObserver(observer)
         }
         if let eventTap = eventTap {
             CGEvent.tapEnable(tap: eventTap, enable: false)
@@ -198,13 +210,39 @@ public final class KeyboardGlobalHandler {
         return total
     }
     
-    @discardableResult private func process(_ event: NSEvent) -> Bool {
-        
+    private func releasesHeldInput(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .keyUp:
+            return currentDownStake.contains(where: { $0.keyCode == event.keyCode })
+        case .otherMouseUp:
+            return currentOtherMouseDownStake.contains(where: { $0.buttonNumber == event.buttonNumber })
+        case .flagsChanged:
+            return currentFlagsStake.contains(where: { $0.keyCode == event.keyCode })
+        default:
+            return false
+        }
+    }
+
+    func releaseHeldInput() {
+        guard activeCount > 0 else {
+            return
+        }
+        currentDownStake.removeAll()
+        currentFlagsStake.removeAll()
+        currentOtherMouseDownStake.removeAll()
+        applyStake(false)
+        downStake.removeAll()
+        flagsStake.removeAll()
+        otherMouseDownStake.removeAll()
+    }
+
+    @discardableResult func process(_ event: NSEvent) -> Bool {
+
         switch mode {
         case .global:
             break
         case let .local(window):
-            if window.value?.windowNumber != event.windowNumber {
+            if window.value?.windowNumber != event.windowNumber, !releasesHeldInput(event) {
                 return false
             }
         }

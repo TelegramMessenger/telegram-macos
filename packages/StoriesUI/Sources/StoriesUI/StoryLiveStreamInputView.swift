@@ -61,6 +61,7 @@ private let toggle_image_up_unread: CGImage = generateImage(NSMakeSize(24, 24), 
 final class StoryLiveStreamInputView : Control, StoryInput {
     
     private let rtfAttachmentsDisposable = MetaDisposable()
+    private let richTextImportDisposable = ChatDocumentPasteCoordinator()
     private var recordingView: StoryRecordingView?
     private var story: StoryContentItem?
     private var sendAsView: ChatInputSendAsView?
@@ -220,15 +221,16 @@ final class StoryLiveStreamInputView : Control, StoryInput {
                         chatInteraction.appendText(state.attributedString())
                         return true
                     }
-                } else if let data = pasteboard.data(forType: .rtf) {
-                    if let attributed = (try? NSAttributedString(data: data, options: [NSAttributedString.DocumentReadingOptionKey.documentType: NSAttributedString.DocumentType.rtfd], documentAttributes: nil)) ?? (try? NSAttributedString(data: data, options: [NSAttributedString.DocumentReadingOptionKey.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil))  {
-                        
+                }
+                if let imported = InputPasteboardParser.attributedText(pasteboard) {
+                    richTextImportDisposable.paste(imported, interaction: chatInteraction) { [weak self, weak chatInteraction] attributed, insert in
+                        guard let self, let chatInteraction else { return }
                         let (attributed, _) = attributed.applyRtf()
                         
-                        chatInteraction.appendText(attributed)
+                        insert(attributed)
 
-                        return true
                     }
+                    return true
                 }
             }
             return !result
@@ -455,7 +457,7 @@ final class StoryLiveStreamInputView : Control, StoryInput {
         self.updateInputSize(size: size, animated: animated)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -496,6 +498,7 @@ final class StoryLiveStreamInputView : Control, StoryInput {
     
     deinit {
         rtfAttachmentsDisposable.dispose()
+        richTextImportDisposable.dispose()
     }
     
     func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {

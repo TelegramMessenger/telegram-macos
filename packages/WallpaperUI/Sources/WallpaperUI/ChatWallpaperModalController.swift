@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import TelegramCore
 import ThemeSettings
@@ -9,6 +10,7 @@ import Localization
 import TelegramContext
 import TelegramUtils
 import TelegramTheme
+import ColorPalette
 import GeneralRows
 import InputDataUI
 import AlertsUI
@@ -129,7 +131,7 @@ private final class ChatWallpaperRowView: GeneralContainableRowView {
             wallpaperView.layer?.masksToBounds = true
         }
 
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
@@ -138,8 +140,36 @@ private final class ChatWallpaperRowView: GeneralContainableRowView {
             self.context = context
             wallpaperView.setWallpaper(account: context.account, wallpaper: entry.wallpaper, size: frame.size)
             checkmark.isHidden = !entry.selected
+            setAccessibilityLabel(strings().voiceOverWallpaperItem(entry.index + 1, Cell.accessibilityKind(entry.wallpaper)))
             setAccessibilityValue(entry.selected ? strings().voiceOverCommonSelected : nil)
             needsLayout = true
+        }
+
+        var deleteAction: (() -> Void)?
+
+        override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+            guard let deleteAction else { return nil }
+            return [NSAccessibilityCustomAction(name: strings().messageContextDelete, handler: {
+                deleteAction()
+                return true
+            })]
+        }
+
+        private static func accessibilityKind(_ wallpaper: Wallpaper) -> String {
+            switch wallpaper {
+            case .none, .builtin:
+                return strings().chatWallpaperEmpty
+            case let .color(color):
+                return localizedString(NSColor(rgb: color & 0xffffff).accessibilityHueKey)
+            case .gradient:
+                return strings().voiceOverWallpaperGradient
+            case let .file(_, _, _, isPattern, _):
+                return isPattern ? strings().voiceOverWallpaperPattern : strings().voiceOverWallpaperPhoto
+            case .image, .custom:
+                return strings().voiceOverWallpaperPhoto
+            case let .emoticon(emoticon):
+                return emoticon
+            }
         }
 
         override func layout() {
@@ -159,7 +189,7 @@ private final class ChatWallpaperRowView: GeneralContainableRowView {
         addSubview(content)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -187,7 +217,22 @@ private final class ChatWallpaperRowView: GeneralContainableRowView {
         layout()
 
         for (i, subview) in content.subviews.enumerated() {
-            (subview as? Cell)?.set(entry: item.entries[i], context: item.context)
+            guard let cell = subview as? Cell else { continue }
+            let entry = item.entries[i]
+            cell.set(entry: entry, context: item.context)
+            switch entry.wallpaper {
+            case .builtin, .none:
+                cell.deleteAction = nil
+            default:
+                if let telegramWallpaper = entry.telegramWallpaper, !entry.selected {
+                    let interaction = item.interaction
+                    cell.deleteAction = {
+                        interaction.deleteWallpaper(entry.wallpaper, telegramWallpaper)
+                    }
+                } else {
+                    cell.deleteAction = nil
+                }
+            }
         }
     }
 
@@ -241,6 +286,7 @@ private func entries(_ state: State, context: any AccountContextProtocol, intera
 public func ChatWallpaperModalController(_ context: any AccountContextProtocol, selected: Wallpaper = theme.wallpaper.wallpaper, source: WallpaperSource = .none, onComplete: ((TelegramWallpaper?) -> Void)? = nil) -> InputDataModalController {
 
     let actionsDisposable = DisposableSet()
+    let importDisposable = MetaDisposable()
 
     var close: (() -> Void)? = nil
 
@@ -364,46 +410,37 @@ public func ChatWallpaperModalController(_ context: any AccountContextProtocol, 
         controller.analyticsScreen = .settingsAppearanceWallpaper
     }
 
+    controller.willDisappear = { _ in
+        importDisposable.set(nil)
+    }
+
     controller.onDeinit = {
         actionsDisposable.dispose()
+        importDisposable.dispose()
     }
 
     let modalInteractions = ModalInteractions(acceptTitle: strings().chatWPSelectFromFile, accept: {
         filePanel(with: photoExts, allowMultiple: false, for: context.window, completion: { paths in
             if let path = paths?.first {
-                let size = fs(path)
-                if let size = size, size < 10 * 1024 * 1024, let image = NSImage(contentsOf: URL(fileURLWithPath: path))?.cgImage(forProposedRect: nil, context: nil, hints: nil), image.size.width > 500 && image.size.height > 500 {
-
-                    let options = NSMutableDictionary()
-                    options.setValue(90 as NSNumber, forKey: kCGImageDestinationImageMaxPixelSize as String)
-                    var representations: [TelegramMediaImageRepresentation] = []
-                    let colorQuality: Float = 0.1
-                    options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-                    let mutableData: CFMutableData = NSMutableData() as CFMutableData
-
-                    if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, nil) {
-                        CGImageDestinationAddImage(colorDestination, image, options as CFDictionary)
-                        if CGImageDestinationFinalize(colorDestination) {
-                            let thumdResource = LocalFileMediaResource(fileId: arc4random64())
-                            context.account.postbox.mediaBox.storeResourceData(thumdResource.id, data: mutableData as Data)
-                            representations.append(TelegramMediaImageRepresentation(dimensions: PixelDimensions(image.size.aspectFitted(NSMakeSize(90, 90))), resource: thumdResource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
-                        }
+                let read = Signal<Data?, NoError> { subscriber in
+                    var data: Data?
+                    if let size = fs(path), size < 10 * 1024 * 1024 {
+                        data = isolatedImageData(contentsOf: URL(fileURLWithPath: path))
                     }
-
-                    let data = try? Data(contentsOf: URL(fileURLWithPath: path))
-                    guard let data = data else {
-                        return
+                    subscriber.putNext(data)
+                    subscriber.putCompletion()
+                    return EmptyDisposable
+                } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
+                let load = read |> mapToSignal { data -> Signal<[TelegramMediaImageRepresentation]?, NoError> in
+                    return data.map { importWallpaperImage(postbox: context.account.postbox, data: $0) } ?? .single(nil)
+                } |> deliverOnMainQueue
+                importDisposable.set(load.start(next: { representations in
+                    if let representations {
+                        showModal(with: WallpaperPreviewController(context, wallpaper: .image(representations, settings: WallpaperSettings()), source: source, onComplete: onComplete), for: context.window)
+                    } else {
+                        alert(for: context.window, header: appName, info: strings().appearanceCustomBackgroundFileError)
                     }
-                    let resource = LocalFileMediaResource(fileId: arc4random64(), size: Int64(data.count))
-                    context.account.postbox.mediaBox.storeResourceData(resource.id, data: data)
-
-                    representations.append(TelegramMediaImageRepresentation(dimensions: PixelDimensions(image.size), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
-
-                    showModal(with: WallpaperPreviewController(context, wallpaper: .image(representations, settings: WallpaperSettings()), source: source, onComplete: onComplete), for: context.window)
-
-                } else {
-                    alert(for: context.window, header: appName, info: strings().appearanceCustomBackgroundFileError)
-                }
+                }))
             }
         })
     }, singleButton: true)

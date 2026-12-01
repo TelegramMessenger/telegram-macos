@@ -132,7 +132,7 @@ enum FocusCatalogCoordinatorTests {
         shared.set(active: [first, second], info: [first])
         first.snapshots.set(.single(snapshot(1, "First")))
         wait("Reconnect, preserve pending membership, and remove logged-out account") {
-            !observed.with { $0 } && published.with { $0 } == [1, 2]
+            !observed.with { $0 } && published.with { $0 } == [] && repository.policy.catalog.accounts.map(\.id) == [1, 2]
         }
         let retained = repository.policy.catalog
         precondition(retained.accounts.map(\.id) == [1, 2])
@@ -145,11 +145,11 @@ enum FocusCatalogCoordinatorTests {
         _ = repository.failNextWrite.swap(true)
         shared.set(active: [first, second], info: [first, second])
         second.snapshots.set(.single(FocusFilterCatalog()))
-        wait("Write failure") { repository.failures.with { $0 } == 1 }
+        wait("Write failure withdraws picker access") { repository.failures.with { $0 } == 1 && published.with { $0 } == [] }
         first.snapshots.set(.single(snapshot(1, "Latest")))
         wait("Automatic retry of the current snapshots") {
             let catalog = repository.policy.catalog
-            return catalog.chats == snapshot(1, "Latest").chats && catalog.folders == snapshot(1, "Latest").folders
+            return published.with { $0 } == [1, 2] && catalog.chats == snapshot(1, "Latest").chats && catalog.folders == snapshot(1, "Latest").folders
         }
         precondition(repository.policy.catalog.accounts.map(\.id) == [1, 2])
 
@@ -158,7 +158,7 @@ enum FocusCatalogCoordinatorTests {
         first.snapshots.set(.single(snapshot(1, "While new account loads")))
         wait("Hide unknown and logged-out accounts while publishing the ready account") {
             let catalog = repository.policy.catalog
-            return published.with { $0 } == [1] && catalog.accounts.map(\.id) == [1]
+            return published.with { $0 } == [] && catalog.accounts.map(\.id) == [1]
                 && catalog.chats == snapshot(1, "While new account loads").chats
                 && catalog.folders == snapshot(1, "While new account loads").folders
         }

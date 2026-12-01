@@ -183,7 +183,7 @@ public final class GroupCallParticipantRowItem : GeneralRowItem {
     }
 
     public override var accessibilityValue: String? {
-        var parts: [String] = [statusLayout.attributedString.string]
+        var parts: [String] = [TGUIKitAccessibility.spokenText(statusLayout.attributedString)]
         if data.isSpeaking, data.state?.muteState == nil, parts[0] != strings().voiceChatStatusSpeaking {
             parts.append(strings().voiceChatStatusSpeaking)
         }
@@ -191,7 +191,7 @@ public final class GroupCallParticipantRowItem : GeneralRowItem {
             parts.append(strings().voiceOverCommonMuted)
         }
         if let volume = volume {
-            parts.append(volume.attributedString.string)
+            parts.append(TGUIKitAccessibility.spokenText(volume.attributedString))
         }
         return parts.joined(separator: ", ")
     }
@@ -425,7 +425,7 @@ public final class VerticalContainerView : GeneralContainableRowView, GroupCallP
             shadowView.shadowBackground = NSColor.black.withAlphaComponent(0.3)
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -633,7 +633,7 @@ public final class VerticalContainerView : GeneralContainableRowView, GroupCallP
         needsLayout = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -659,7 +659,7 @@ private final class HorizontalContainerView : GeneralContainableRowView, GroupCa
             super.init(frame: frameRect)
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -719,7 +719,7 @@ private final class HorizontalContainerView : GeneralContainableRowView, GroupCa
             }
             if item.data.state != nil {
                 _ = item.menuItems(in: .zero).start(next: { [weak self] items in
-                    if let event = NSApp.currentEvent, let button = self?.button {
+                    if let event = Control.currentInteractionEvent, let button = self?.button {
                         let menu = ContextMenu()
                         menu.appearance = darkPalette.appearance
                         for item in items {
@@ -731,8 +731,8 @@ private final class HorizontalContainerView : GeneralContainableRowView, GroupCa
             } 
         }, for: .Down)
         
-        containerView.set(handler: { [weak self] _ in
-            if let event = NSApp.currentEvent {
+        containerView.set(handler: { [weak self] control in
+            if let event = control.interactionEvent {
                 self?.showContextMenu(event)
             }
         }, for: .Click)
@@ -1030,7 +1030,7 @@ private final class HorizontalContainerView : GeneralContainableRowView, GroupCa
         return darkPalette.appearance
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -1138,7 +1138,7 @@ private final class GroupCallParticipantRowView : GeneralContainableRowView, Gro
         return darkPalette.appearance
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

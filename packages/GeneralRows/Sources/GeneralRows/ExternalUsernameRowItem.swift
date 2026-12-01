@@ -40,11 +40,11 @@ public final class ExternalUsernameRowItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return status.attributedString.string
+        return TGUIKitAccessibility.spokenText(status.attributedString)
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -76,7 +76,7 @@ private final class ExternalUsernameRowView: GeneralContainableRowView {
         addSubview(status)
         addSubview(imageView)
         
-        resort.setAccessibilityLabel(strings().voiceOverCommonReorder)
+        resort.isAccessibilityDecorative = true
         imageView.isAccessibilityDecorative = true
         
         title.isSelectable = false
@@ -87,19 +87,19 @@ private final class ExternalUsernameRowView: GeneralContainableRowView {
 
         
         resort.set(handler: { [weak self] _ in
-            if let event = NSApp.currentEvent {
+            if let event = Control.currentInteractionEvent {
                 self?.mouseDown(with: event)
             }
         }, for: .Down)
         
         resort.set(handler: { [weak self] _ in
-            if let event = NSApp.currentEvent {
+            if let event = Control.currentInteractionEvent {
                 self?.mouseDragged(with: event)
             }
         }, for: .MouseDragging)
         
         resort.set(handler: { [weak self] _ in
-            if let event = NSApp.currentEvent {
+            if let event = Control.currentInteractionEvent {
                 self?.mouseUp(with: event)
             }
         }, for: .Up)
@@ -118,7 +118,7 @@ private final class ExternalUsernameRowView: GeneralContainableRowView {
         containerView.set(background: backdorColor.lighter(), for: .Highlight)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -153,7 +153,7 @@ private final class ExternalUsernameRowView: GeneralContainableRowView {
         imageView.contentGravity = .center
         if item.username.flags.contains(.isActive) {
             imageView.background = theme.colors.accent
-            imageView.image = TelegramThemeHooks.shared.image(.iconExportedInvitationLink).precomposed(.white)
+            imageView.image = TelegramThemeHooks.shared.image(.iconExportedInvitationLink).precomposed(theme.colors.underSelectedColor)
         } else {
             imageView.background = theme.colors.grayBackground.darker()
             imageView.image = TelegramThemeHooks.shared.image(.iconExportedInvitationExpired).precomposed(.white)

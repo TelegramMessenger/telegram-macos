@@ -58,7 +58,7 @@ final class ChatRemovalUndoView: Control {
         _ = undoButton.sizeToFit(NSMakeSize(24, 0), NSMakeSize(0, ChatRemovalUndoView.height), thatFit: false)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -137,7 +137,7 @@ final class ChatRemovalUndoView: Control {
 
         let view = ImageView(frame: secondsView.bounds)
         view.image = countdownDigitImage(value, size: secondsView.frame.size)
-        view.isAccessibilityDecorative = true
+        view.setAccessibilityLabel("\(value)")
 
         if animated {
             for previous in secondsView.subviews {

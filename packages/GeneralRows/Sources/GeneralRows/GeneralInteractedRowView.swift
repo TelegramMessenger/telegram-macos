@@ -250,11 +250,12 @@ open class GeneralInteractedRowView: GeneralContainableRowView, ViewDisplayDeleg
             
             nextView.opacity = item.enabled ? 1.0 : 0.7
             
+            containerView.customCornerRadius = item.cardLayout?.cornerRadius
             switch item.viewType {
             case .legacy:
                 containerView.setCorners([], animated: false)
             case .modern:
-                containerView.setCorners(self.isResorting ? GeneralViewItemCorners.all : item.viewType.corners, animated: animated)
+                containerView.setCorners(self.isResorting ? GeneralViewItemCorners.all : item.cardCorners, animated: animated)
             }
             
             switch item.type {
@@ -473,7 +474,7 @@ open class GeneralInteractedRowView: GeneralContainableRowView, ViewDisplayDeleg
         }, for: .Down)
         
         containerView.set(handler: { [weak self] _ in
-            if let event = NSApp.currentEvent {
+            if let event = Control.currentInteractionEvent {
                 self?.mouseDragged(with: event)
             }
         }, for: .MouseDragging)
@@ -483,7 +484,7 @@ open class GeneralInteractedRowView: GeneralContainableRowView, ViewDisplayDeleg
         }, for: .Up)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -514,7 +515,7 @@ open class GeneralInteractedRowView: GeneralContainableRowView, ViewDisplayDeleg
             if let textView = self.textView {
                 switch item.type {
                 case let .contextSelector(_, items):
-                    if let event = NSApp.currentEvent {
+                    if let event = Control.currentInteractionEvent {
                         if items.contains(where: { ($0.menu as? ContextMenu)?.isShown == true }) {
                             return
                         }
@@ -549,7 +550,7 @@ open class GeneralInteractedRowView: GeneralContainableRowView, ViewDisplayDeleg
         }
     }
     private func invokeIfNeededUp() {
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             guard let item = item as? GeneralInteractedRowItem else {
                 return
             }
@@ -564,7 +565,7 @@ open class GeneralInteractedRowView: GeneralContainableRowView, ViewDisplayDeleg
         
     }
     private func invokeIfNeededDown() {
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             guard let item = item as? GeneralInteractedRowItem else {
                 return
             }

@@ -32,6 +32,38 @@ public final class MarkdownAttributes {
     }
 }
 
+public final class MarkdownTemplateValues {
+    private let prefix = "TGMDVALUE" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+    private var values: [(String, String)] = []
+    private var remainingUnits = 400_000
+
+    public init() {}
+
+    public func insert(_ value: String) -> String {
+        guard values.count < 256, remainingUnits > 0 else { return "" }
+        let text = String(decoding: value.utf16.prefix(remainingUnits), as: UTF16.self)
+        remainingUnits -= text.utf16.count
+        let marker = prefix + "N\(values.count)END"
+        values.append((marker, text))
+        return marker
+    }
+
+    public func render(_ template: String, attributes: MarkdownAttributes, textAlignment: NSTextAlignment = .natural, transform: (NSAttributedString) -> NSAttributedString = { $0 }) -> NSAttributedString {
+        let result = NSMutableAttributedString(attributedString: transform(parseMarkdownIntoAttributedString(template, attributes: attributes, textAlignment: textAlignment)))
+        for (marker, value) in values {
+            var end = result.length
+            while end > 0 {
+                let range = (result.string as NSString).range(of: marker, options: .backwards, range: NSRange(location: 0, length: end))
+                guard range.location != NSNotFound else { break }
+                let available = max(0, 400_000 - result.length + range.length)
+                result.replaceCharacters(in: range, with: String(decoding: value.utf16.prefix(available), as: UTF16.self))
+                end = range.location
+            }
+        }
+        return result
+    }
+}
+
 public func escapedPlaintextForMarkdown(_ string: String) -> String {
     let nsString = string as NSString
     var remainingRange = NSMakeRange(0, nsString.length)
@@ -60,6 +92,7 @@ public func parseMarkdownIntoAttributedString(_ string: String, attributes: Mark
     let nsString = string as NSString
     let result = NSMutableAttributedString()
     var remainingRange = NSMakeRange(0, nsString.length)
+    var linkScan = MarkdownLinkScan()
     
     var bodyAttributes: [NSAttributedString.Key: Any] = [NSAttributedString.Key.font: attributes.body.font, NSAttributedString.Key.foregroundColor: attributes.body.textColor, NSAttributedString.Key.paragraphStyle: paragraphStyleWithAlignment(textAlignment)]
     if !attributes.body.additionalAttributes.isEmpty {
@@ -79,7 +112,7 @@ public func parseMarkdownIntoAttributedString(_ string: String, attributes: Mark
             let character = nsString.character(at: range.location)
             if character == UInt16(("[" as UnicodeScalar).value) {
                 remainingRange = NSMakeRange(range.location + range.length, remainingRange.location + remainingRange.length - (range.location + range.length))
-                if let (parsedLinkText, parsedLinkContents) = parseLink(string: nsString, remainingRange: &remainingRange) {
+                if let (parsedLinkText, parsedLinkContents) = parseLink(string: nsString, remainingRange: &remainingRange, scan: &linkScan) {
                     var linkAttributes: [NSAttributedString.Key: Any] = [NSAttributedString.Key.font: attributes.link.font, NSAttributedString.Key.foregroundColor: attributes.link.textColor, NSAttributedString.Key.paragraphStyle: paragraphStyleWithAlignment(textAlignment)]
                     if !attributes.body.additionalAttributes.isEmpty {
                         for (key, value) in attributes.link.additionalAttributes {
@@ -128,59 +161,60 @@ public func parseMarkdownIntoAttributedString(_ string: String, attributes: Mark
     return result
 }
 
-private func parseLink(string: NSString, remainingRange: inout NSRange) -> (text: String, contents: String)? {
+private struct MarkdownDelimiterScan {
+    private var searchedFrom = Int.max
+    private var found: Int?
+
+    mutating func nextUnescaped(_ delimiter: UInt16, from start: Int, in string: NSString, limit: Int) -> Int? {
+        if start >= searchedFrom, found.map({ start <= $0 }) ?? true {
+            return found
+        }
+        let escape = UInt16(("\\" as UnicodeScalar).value)
+        var index = start
+        var result: Int?
+        while index < limit {
+            if string.character(at: index) == delimiter, !(index > 0 && string.character(at: index - 1) == escape) {
+                result = index
+                break
+            }
+            index += 1
+        }
+        searchedFrom = start
+        found = result
+        return result
+    }
+}
+
+private struct MarkdownLinkScan {
+    var closingSquareBrace = MarkdownDelimiterScan()
+    var closingRoundBrace = MarkdownDelimiterScan()
+}
+
+private func parseLink(string: NSString, remainingRange: inout NSRange, scan: inout MarkdownLinkScan) -> (text: String, contents: String)? {
     var localRemainingRange = remainingRange
     let maxRange = NSMaxRange(remainingRange)
 
-    // 1. Find unescaped closing square bracket ']'
-    var closingSquareBraceIndex: Int?
-    var i = localRemainingRange.location
-    while i < maxRange {
-        let char = string.character(at: i)
-        if char == UInt16(("]" as UnicodeScalar).value),
-           !(i > 0 && string.character(at: i - 1) == UInt16(("\\" as UnicodeScalar).value)) {
-            closingSquareBraceIndex = i
-            break
-        }
-        i += 1
-    }
-    guard let closeBracket = closingSquareBraceIndex else {
+    guard let closeBracket = scan.closingSquareBrace.nextUnescaped(UInt16(("]" as UnicodeScalar).value), from: localRemainingRange.location, in: string, limit: maxRange) else {
         return nil
     }
 
-    // 2. Prepare to search for ( and )
     localRemainingRange = NSMakeRange(closeBracket + 1, maxRange - (closeBracket + 1))
 
-    // 3. Check if the next character is unescaped '('
     guard localRemainingRange.length > 0,
           string.character(at: localRemainingRange.location) == UInt16(("(" as UnicodeScalar).value) else {
         return nil
     }
 
-    // 4. Find unescaped closing parenthesis ')'
-    var closingRoundBraceIndex: Int?
-    i = localRemainingRange.location + 1
-    while i < maxRange {
-        let char = string.character(at: i)
-        if char == UInt16((")" as UnicodeScalar).value),
-           !(i > 0 && string.character(at: i - 1) == UInt16(("\\" as UnicodeScalar).value)) {
-            closingRoundBraceIndex = i
-            break
-        }
-        i += 1
-    }
-    guard let closeParen = closingRoundBraceIndex else {
+    guard let closeParen = scan.closingRoundBrace.nextUnescaped(UInt16((")" as UnicodeScalar).value), from: localRemainingRange.location + 1, in: string, limit: maxRange) else {
         return nil
     }
 
-    // 5. Extract text and contents
     let linkTextRange = NSRange(location: remainingRange.location, length: closeBracket - remainingRange.location)
     let linkContentRange = NSRange(location: localRemainingRange.location + 1, length: closeParen - (localRemainingRange.location + 1))
 
     let rawText = string.substring(with: linkTextRange)
     let rawContents = string.substring(with: linkContentRange)
 
-    // 6. Unescape markdown
     func unescape(_ s: String) -> String {
         var result = ""
         var escape = false
@@ -197,7 +231,6 @@ private func parseLink(string: NSString, remainingRange: inout NSRange) -> (text
         return result
     }
 
-    // 7. Update remaining range
     remainingRange = NSMakeRange(closeParen + 1, maxRange - (closeParen + 1))
 
     return (unescape(rawText), unescape(rawContents))

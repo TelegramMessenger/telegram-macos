@@ -9,26 +9,23 @@ import TelegramTheme
 
 private final class SidebarActionRows: ForumSidebarRowsContent {
     let view = NSView(frame: .zero)
-    var isSelecting = false
-    var selectionChanged: ((Bool) -> Void)?
     var updates = 0
     func update(items: [EngineChatList.Item], selectedThreadId: Int64?, kind: ChatSidebarKind, parentPeer: EngineRenderedPeer) { updates += 1 }
     func search(query: String?, peerId: PeerId, loadingUpdated: @escaping (Bool) -> Void) { loadingUpdated(false) }
     func selectSearchResult() { }
-    func setSelecting(_ selecting: Bool) { isSelecting = selecting; selectionChanged?(selecting) }
 }
 
 final class ForumSidebarActionsTests: XCTestCase {
     override func setUp() { super.setUp(); UITestBootstrap.install(); applyMacEnglishStrings() }
 
     func testForumOwnerMenuContainsEveryRequestedActionInOrder() {
-        XCTAssertEqual(ForumSidebarMenuPolicy.actions(kind: .forum, canCreateTopics: true, canInviteMembers: true), [.mute, .newTopic, .addMembers, .select])
+        XCTAssertEqual(ForumSidebarMenuPolicy.actions(kind: .forum, canCreateTopics: true, canInviteMembers: true), [.mute, .newTopic, .addMembers])
     }
 
-    func testRestrictedForumMenuKeepsMuteAndSelect() {
-        XCTAssertEqual(ForumSidebarMenuPolicy.actions(kind: .forum, canCreateTopics: false, canInviteMembers: false), [.mute, .select])
-        XCTAssertEqual(ForumSidebarMenuPolicy.actions(kind: .forum, canCreateTopics: true, canInviteMembers: false), [.mute, .newTopic, .select])
-        XCTAssertEqual(ForumSidebarMenuPolicy.actions(kind: .forum, canCreateTopics: false, canInviteMembers: true), [.mute, .addMembers, .select])
+    func testRestrictedForumMenuKeepsAllowedActions() {
+        XCTAssertEqual(ForumSidebarMenuPolicy.actions(kind: .forum, canCreateTopics: false, canInviteMembers: false), [.mute])
+        XCTAssertEqual(ForumSidebarMenuPolicy.actions(kind: .forum, canCreateTopics: true, canInviteMembers: false), [.mute, .newTopic])
+        XCTAssertEqual(ForumSidebarMenuPolicy.actions(kind: .forum, canCreateTopics: false, canInviteMembers: true), [.mute, .addMembers])
     }
 
     func testSavedAndChannelMessagesUseTheirOwnMenus() {
@@ -62,24 +59,6 @@ final class ForumSidebarActionsTests: XCTestCase {
         XCTAssertEqual(createClicks, 1)
     }
 
-    func testSelectionReplacesCreateWithDoneAndEscapeCancels() throws {
-        let (view, rows) = sidebar()
-        let content = try XCTUnwrap(view.subviews.first)
-        let done = try XCTUnwrap(content.subviews.compactMap { $0 as? TextButton }.first { $0.frame.minY == 9 })
-        let create = try XCTUnwrap(content.subviews.compactMap { $0 as? TextButton }.first { $0.frame.height == 44 })
-        view.beginSelection()
-        view.layoutSubtreeIfNeeded()
-        XCTAssertTrue(rows.isSelecting)
-        XCTAssertTrue(create.isHidden)
-        XCTAssertFalse(done.isHidden)
-        done.send(event: .Click)
-        XCTAssertFalse(rows.isSelecting)
-        view.beginSelection()
-        XCTAssertTrue(view.cancelSelection())
-        XCTAssertFalse(rows.isSelecting)
-        XCTAssertFalse(view.cancelSelection())
-    }
-
     func testRestrictedAndSavedSidebarsHideUnavailableControls() throws {
         let (restricted, _) = sidebar(creator: false)
         let create = try XCTUnwrap(restricted.subviews.first?.subviews.compactMap { $0 as? TextButton }.first { $0.frame.height == 44 })
@@ -95,34 +74,24 @@ final class ForumSidebarActionsTests: XCTestCase {
             let title = try XCTUnwrap(content.subviews.compactMap { $0 as? NSTextField }.first)
             XCTAssertEqual(title.frame.minX, 10)
             XCTAssertEqual(title.frame.maxX, width - 10)
-            view.beginSelection()
-            view.layoutSubtreeIfNeeded()
-            XCTAssertLessThanOrEqual(title.frame.maxX, width - 50)
             for child in content.subviews { XCTAssertGreaterThanOrEqual(child.frame.width, 0) }
         }
     }
-    func testNativeHeaderRendersBrowsingAndSelectionStates() throws {
+
+    func testNativeSidebarRendersBrowsingHeader() throws {
         let (view, _) = sidebar()
-        var previous: PixelBuffer?
-        for selecting in [false, true] {
-            if selecting { view.beginSelection() }
-            let pixels = ViewSnapshot.render(view)
-            XCTAssertGreaterThan(pixels.pixels(darkerThan: 180), 100)
-            if let previous { XCTAssertGreaterThan(pixels.differingPixels(from: previous), 100) }
-            previous = pixels
-            var bytes = pixels.bytes
-            let context = try XCTUnwrap(CGContext(data: &bytes, width: pixels.width, height: pixels.height, bitsPerComponent: 8, bytesPerRow: pixels.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            let png = try XCTUnwrap(NSBitmapImageRep(cgImage: try XCTUnwrap(context.makeImage())).representation(using: .png, properties: [:]))
-            let name = selecting ? "forum-sidebar-selection-header" : "forum-sidebar-browsing-header"
-            let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
-            attachment.name = name
-            attachment.lifetime = .keepAlways
-            add(attachment)
-            if let output = ProcessInfo.processInfo.environment["FORUM_ACTIONS_HARNESS_OUTPUT"] {
-                try FileManager.default.createDirectory(atPath: output, withIntermediateDirectories: true)
-                try png.write(to: URL(fileURLWithPath: output).appendingPathComponent(name + ".png"))
-            }
+        let pixels = ViewSnapshot.render(view)
+        XCTAssertGreaterThan(pixels.pixels(darkerThan: 180), 100)
+        var bytes = pixels.bytes
+        let context = try XCTUnwrap(CGContext(data: &bytes, width: pixels.width, height: pixels.height, bitsPerComponent: 8, bytesPerRow: pixels.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let png = try XCTUnwrap(NSBitmapImageRep(cgImage: try XCTUnwrap(context.makeImage())).representation(using: .png, properties: [:]))
+        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+        attachment.name = "forum-sidebar-browsing-header"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let output = ProcessInfo.processInfo.environment["FORUM_ACTIONS_HARNESS_OUTPUT"] {
+            try FileManager.default.createDirectory(atPath: output, withIntermediateDirectories: true)
+            try png.write(to: URL(fileURLWithPath: output).appendingPathComponent("forum-sidebar-browsing-header.png"))
         }
     }
-
 }

@@ -15,6 +15,7 @@ fail() {
 [ -d "$APP" ] || fail "$APP was not built"
 
 python3 "$SOURCE_DIR/buildbox/verify-no-labs.py" "$APP"
+python3 -I "$SOURCE_DIR/buildbox/verify-x86_64-loading.py" "$APP"
 
 set -- "$APP/Contents/Info.plist" "$APP/Contents/Extensions/FocusIntents.appex/Contents/Info.plist"
 share="$APP/Contents/PlugIns/TelegramShare.appex"

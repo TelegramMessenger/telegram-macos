@@ -75,7 +75,7 @@ private final class SelfPresentationPlaceholder : View {
     }
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -153,7 +153,7 @@ public final class GroupCallMainVideoContainerView: Control {
         
         self.set(handler: { [weak self] control in
             if let data = self?.participant {
-                if let menuItems = self?.arguments?.contextMenuItems(data), let event = NSApp.currentEvent {
+                if let menuItems = self?.arguments?.contextMenuItems(data), let event = Control.currentInteractionEvent {
                     ContextMenu.show(items: menuItems, view: control, event: event, presentation: .current(TelegramThemeHooks.shared.darkAppearance().colors), isLegacy: false)
                 }
             }
@@ -184,7 +184,7 @@ public final class GroupCallMainVideoContainerView: Control {
         return true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -396,6 +396,7 @@ public final class GroupCallMainVideoContainerView: Control {
             
             if let videoView = videoView {
                 
+                videoView.isCovered = selfPresentation
                 videoView._change(opacity: isPaused ? 0 : 1, animated: animated)
                 
                 let prevIsPaused = self.participant?.isVideoPaused(peer.endpointId) == true

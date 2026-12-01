@@ -212,7 +212,7 @@ private final class PremiumBoardingView : View {
             textView.center()
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -290,7 +290,7 @@ private final class PremiumBoardingView : View {
             titleView.center()
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -402,7 +402,7 @@ private final class PremiumBoardingView : View {
         self.updateScroll(tableView.scrollPosition().current, animated: false)
     }
         
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

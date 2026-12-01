@@ -15,16 +15,20 @@ private final class CatalogProbe: @unchecked Sendable {
     private var deniedState = FocusCatalogAccessState.locked
     private var remainingChecks: Int?
     private var revokeOnRead = false
+    private var currentCatalog = catalog
+    private var nextCatalog: FocusFilterCatalog?
     private var readCount = 0
     private var permissionCheckCount = 0
 
-    func reset(allowed: Bool, remainingChecks: Int? = nil, revokeOnRead: Bool = false, deniedState: FocusCatalogAccessState = .locked) {
+    func reset(allowed: Bool, remainingChecks: Int? = nil, revokeOnRead: Bool = false, deniedState: FocusCatalogAccessState = .locked, currentCatalog: FocusFilterCatalog = catalog, nextCatalog: FocusFilterCatalog? = nil) {
         lock.lock()
         defer { lock.unlock() }
         self.accessState = allowed ? .accessible : deniedState
         self.deniedState = deniedState
         self.remainingChecks = remainingChecks
         self.revokeOnRead = revokeOnRead
+        self.currentCatalog = currentCatalog
+        self.nextCatalog = nextCatalog
         readCount = 0
         permissionCheckCount = 0
     }
@@ -48,7 +52,14 @@ private final class CatalogProbe: @unchecked Sendable {
         if revokeOnRead {
             accessState = deniedState
         }
-        return catalog
+        if let nextCatalog {
+            defer {
+                currentCatalog = nextCatalog
+                self.nextCatalog = nil
+            }
+            return currentCatalog
+        }
+        return currentCatalog
     }
 
     var counts: (reads: Int, checks: Int) {
@@ -69,6 +80,10 @@ enum FocusIntentStorage {
     static var catalogAccessState: FocusCatalogAccessState { probe.state() }
 
     static func loadCatalog() -> FocusFilterCatalog { probe.read() }
+
+    static func isChatVisible(_ id: String) -> Bool {
+        probe.read().chats.contains { $0.id.rawValue == id }
+    }
 
     static func withRequest<Result>(_ body: () throws -> Result) rethrows -> Result {
         try body()
@@ -278,6 +293,12 @@ private func testExistingDisplayRedaction() async throws {
     try expect(account.displayRepresentation.title == "Private account (6123456789)", "unlocked account display")
     try expect(folder.displayRepresentation.subtitle == "Private account (6123456789)", "unlocked folder subtitle")
     try expect(chat.displayRepresentation.title == "Private chat (-1001234567)", "unlocked chat display")
+    FocusIntentStorage.probe.reset(allowed: true, currentCatalog: .init(accounts: catalog.accounts))
+    try expect(chat.displayRepresentation.title == "Unavailable chat" && chat.displayRepresentation.subtitle == nil, "existing entity redacts a newly hidden peer")
+    let hiddenChat = try await FocusChatQuery().entities(for: [chat.id])[0]
+    try expect(hiddenChat.id == chat.id && hiddenChat.telegramChatId == nil && hiddenChat.displayRepresentation.subtitle == nil, "saved hidden chat retains only its rule identity on display")
+    try expect(try await FocusChatQuery().suggestedEntities().isEmpty, "hidden chat excluded from suggestions")
+    try expect(try await FocusChatQuery().entities(matching: "-1001234567").isEmpty, "hidden chat excluded from numeric search")
     FocusIntentStorage.probe.reset(allowed: false)
     let displays = [account.displayRepresentation, folder.displayRepresentation, chat.displayRepresentation]
     for (display, expected) in zip(displays, ["Locked account", "Locked folder", "Locked chat"]) {
@@ -305,6 +326,19 @@ private func testExistingDisplayRedaction() async throws {
     try expect(chat.displayRepresentation.subtitle == "Private account (6123456789)", "existing chat subtitle restores after unlock")
 }
 
+private func testVisibilityChangesDuringProjection() async throws {
+    let query = FocusChatQuery()
+    let probe = FocusIntentStorage.probe
+    probe.reset(allowed: true, nextCatalog: .init())
+    let resolved = try await query.entities(for: ["-71:42"])
+    try expect(resolved.count == 1 && resolved[0].id == "-71:42" && resolved[0].telegramChatId == nil, "stale query preserves the saved ID and redacts its label")
+    let chat = QueryCase.queries(probe: nil)[2]
+    for operation in [chat.suggest, { try await chat.search("Private chat") }] {
+        probe.reset(allowed: true, nextCatalog: .init())
+        try await expectDenied(operation, state: .unavailable, context: "hidden membership changed during query")
+    }
+}
+
 @main
 private enum FocusCatalogQueryTests {
     static func main() async throws {
@@ -313,6 +347,7 @@ private enum FocusCatalogQueryTests {
         try await testRevokedQueries()
         try await testDefaultAccessWiring()
         try await testExistingDisplayRedaction()
+        try await testVisibilityChangesDuringProjection()
         print("PASS: production catalog queries, search, revocation, live display redaction and stable saved IDs (AppIntents fixture)")
     }
 }

@@ -59,7 +59,7 @@ func searchPeerFolderContains(_ filter: ChatListFilter, peer: Peer, state: Searc
     guard state.groupId != nil || predicate.includePeerIds.contains(peer.id) else {
         return false
     }
-    return predicate.includes(peer: peer, groupId: state.pinGroupId, isRemovedFromTotalUnreadCount: state.isMuted, isUnread: state.isUnread, isContact: state.isContact, messageTagSummaryResult: state.hasUnreadMention)
+    return predicate.includes(peer: peer, groupId: state.pinGroupId, isRemovedFromTotalUnreadCount: state.isMuted, isUnread: state.isUnread, isContact: state.isContact, messageCounterResult: state.hasUnreadMention)
 }
 
 func searchPeerFolderUpdate(_ filter: ChatListFilter, peer: Peer, state: SearchPeerFolderState, limit: Int) -> SearchPeerFolderUpdate {
@@ -199,14 +199,13 @@ func searchPeerContextMenuItems(peer: Peer, context: any AccountContextProtocol,
             } else {
                 isMuted = resolvedIsRemovedFromTotalUnreadCount(globalSettings: transaction.getGlobalNotificationSettings(), peer: currentPeer, peerSettings: settings)
             }
-            let mentionCount = transaction.getMessageTagSummary(peerId: peerId, threadId: nil, tagMask: .unseenPersonalMessage, namespace: Namespaces.Message.Cloud, customTag: nil)?.count ?? 0
-            let pendingMentionCount = transaction.getPendingMessageActionsSummary(peerId: peerId, type: .consumeUnseenPersonalMessage, namespace: Namespaces.Message.Cloud) ?? 0
+            let mentionCount = transaction.getMessageCounterStats(MessageCounterKey(peerId: peerId, threadId: nil, kind: .mention))?.count ?? 0
             let folders = SearchPeerFolderState(
                 groupId: chatIndex?.0 ?? transaction.getPeerChatListInclusion(peerId).groupId,
                 isMuted: isMuted,
                 isUnread: readCounters.isUnread,
                 isContact: transaction.isPeerContact(peerId: notificationPeerId),
-                hasUnreadMention: mentionCount > pendingMentionCount,
+                hasUnreadMention: mentionCount > 0,
                 communityCategories: communityCategories
             )
             let isSelf = peerId == context.peerId

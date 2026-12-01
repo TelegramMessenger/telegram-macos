@@ -18,6 +18,7 @@ PROJECTS=(
     core-xprojects/tde2e/tde2e.xcodeproj/project.pbxproj
     core-xprojects/wallet-engine/WalletEngine.xcodeproj/project.pbxproj
     core-xprojects/mtproto-engine/MTProtoEngine.xcodeproj/project.pbxproj
+    core-xprojects/nova-engine/NovaEngine.xcodeproj/project.pbxproj
 )
 TELEGRAM_CORE_MANIFEST=submodules/telegram-ios/submodules/TelegramCore/Package.swift
 SHADER_MANIFESTS=(

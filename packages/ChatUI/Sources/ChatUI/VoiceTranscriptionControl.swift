@@ -81,7 +81,7 @@ public final class VoiceTranscriptionControl: Control {
         self.layer?.cornerRadius = 8
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -99,6 +99,14 @@ public final class VoiceTranscriptionControl: Control {
         }
         let previousState = self.state
         self.state = state
+        switch state {
+        case .expanded:
+            setAccessibilityLabel(strings().voiceOverChatTranscriptionHide)
+        case .locked:
+            setAccessibilityLabel(strings().voiceOverChatTranscriptionTranscribePremium)
+        case .possible, .collapsed:
+            setAccessibilityLabel(strings().voiceOverChatTranscriptionTranscribe)
+        }
         
         let size = self.frame.size
         let cornerRadius = self.layer?.cornerRadius ?? 8

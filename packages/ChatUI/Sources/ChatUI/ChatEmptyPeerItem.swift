@@ -48,6 +48,8 @@ public class ChatEmptyPeerItem: TableRowItem {
     public override var animatable: Bool { false }
     public override var index: Int { -1000 }
     public override var height: CGFloat { table?.frame.height ?? initialSize.height }
+    var bottomObstruction: CGFloat = 0
+    static let obstructionGap: CGFloat = 16
 
     public init(_ initialSize: NSSize, chatInteraction: ChatInteraction, theme: TelegramPresentationTheme) {
         self.chatInteraction = chatInteraction
@@ -85,7 +87,7 @@ public class ChatEmptyPeerItem: TableRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        let text = textViewLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(textViewLayout.attributedString)
         return text.isEmpty ? nil : text
     }
 
@@ -121,7 +123,13 @@ public class ChatEmptyPeerItem: TableRowItem {
             content.lineSpacing = nil
             attr.append(string: strings().chatEmptyChat, color: textColor, font: .medium(.text))
         case let .customChatContents(contents):
-            fillCustomChatContentsContent(into: &content, kind: contents.kind, theme: theme)
+            if let note = contents.emptyNote {
+                attr.append(string: note.title, color: textColor, font: .medium(.text))
+                attr.append(string: "\n\n")
+                attr.append(string: note.text, color: textColor, font: .normal(.text))
+            } else {
+                fillCustomChatContentsContent(into: &content, kind: contents.kind, theme: theme)
+            }
         case let .customLink(contents):
             fillCustomLinkContent(into: &content, link: contents.link, theme: theme)
         }
@@ -217,6 +225,14 @@ public class ChatEmptyPeerItem: TableRowItem {
             attr.append(string: strings().chatEmptySearchHashtag, color: textColor, font: .medium(.text))
         case .htmlDemo:
             attr.append(string: strings().chatEmptyChat, color: textColor, font: .medium(.text))
+        case .aiAssistant:
+            attr.append(string: strings().chatEmptyPeerItemWhatCanIDoForYou, color: textColor, font: .medium(.text))
+            attr.append(string: "\n\n")
+            attr.append(string: strings().chatEmptyPeerItemAssistantCapabilities, color: textColor, font: .normal(.text))
+            attr.append(string: "\n\n")
+            attr.append(string: strings().chatEmptyPeerItemAssistantExamples, color: theme.colors.grayText, font: .normal(.text))
+            attr.append(string: "\n\n")
+            attr.append(string: strings().chatEmptyPeerItemAssistantPrivacy, color: theme.colors.grayText, font: .normal(.short))
         }
     }
 
@@ -418,12 +434,13 @@ public class ChatEmptyPeerItem: TableRowItem {
         self.textViewLayout.interactions = LinkHooks.shared.globalLinkExecutor()
         self.sticker = intro.stickerFile ?? greetingSticker?.file
 
-        let info = parseMarkdownIntoAttributedString(strings().chatEmptyBusinessIntroHow(user.compactDisplayTitle), attributes: .init(
+        let markdownValues = MarkdownTemplateValues()
+        let info = markdownValues.render(strings().chatEmptyBusinessIntroHow(markdownValues.insert(user.compactDisplayTitle)), attributes: .init(
             body: .init(font: .normal(.text), textColor: theme.colors.text),
             bold: .init(font: .medium(.text), textColor: theme.colors.text),
             link: .init(font: .normal(.text), textColor: theme.colors.accent),
             linkAttribute: { _ in (NSAttributedString.Key.foregroundColor.rawValue, theme.colors.accent) }
-        )).detectBold(with: .medium(.text))
+        ), transform: { $0.detectBold(with: .medium(.text)) })
 
         let introInfo = TextViewLayout(info, alignment: .center)
         introInfo.interactions = LinkHooks.shared.globalLinkExecutor()
@@ -471,7 +488,7 @@ public class ChatEmptyPeerView: TableRowView {
         textView.textView.disableBackgroundDrawing = true
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -483,7 +500,10 @@ public class ChatEmptyPeerView: TableRowView {
         super.set(item: item)
         guard let item = item as? ChatEmptyPeerItem else { return }
 
-        bgView.customTint = item.presentation.colors.background
+        let assistant = item.chatInteraction.assistantLayout
+        bgView.customTint = assistant ? item.presentation.colors.background.withAlphaComponent(0.4) : item.presentation.colors.background
+        bgView.hasBorder = assistant
+        bgView.hasShadow = assistant
         reparent(into: bgView)
 
         configureImageView(item: item, bgView: bgView)
@@ -687,7 +707,11 @@ public class ChatEmptyPeerView: TableRowView {
             : 0
 
         bgView.setFrameSize(NSMakeSize(bgWidth, totalHeight))
-        transition.updateFrame(view: bgView, frame: bgView.centerFrame().offsetBy(dx: xOffset, dy: 0))
+        var bgFrame = bgView.centerFrame().offsetBy(dx: xOffset, dy: 0)
+        if item.bottomObstruction > 0 {
+            bgFrame.origin.y = max(0, min(bgFrame.minY, frame.height - item.bottomObstruction - ChatEmptyPeerItem.obstructionGap - bgFrame.height))
+        }
+        transition.updateFrame(view: bgView, frame: bgFrame)
 
         layoutMainStack(transition: transition)
 

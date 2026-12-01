@@ -11,6 +11,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
+        .package(name: "twidget", path: "../../third-party/twidget"),
     ],
     targets: [
         .target(
@@ -25,12 +26,14 @@ let package = Package(
             dependencies: [
                 "WidgetEngineXPC",
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
+                .product(name: "WidgetSandboxNova", package: "WidgetSandbox"),
                 .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),
+                .product(name: "LiteHTML", package: "twidget"),
             ],
             path: "Sources/WidgetEngineServer"),
         .testTarget(
             name: "WidgetEngineXPCTests",
-            dependencies: ["WidgetEngineXPC", "WidgetEngineServer", .product(name: "WidgetSandbox", package: "WidgetSandbox")],
+            dependencies: ["WidgetEngineXPC", "WidgetEngineServer", .product(name: "WidgetSandbox", package: "WidgetSandbox"), .product(name: "WidgetSandboxNova", package: "WidgetSandbox")],
             path: "Tests/WidgetEngineXPCTests"),
     ]
 )

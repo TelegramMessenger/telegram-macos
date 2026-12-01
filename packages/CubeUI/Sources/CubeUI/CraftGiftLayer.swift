@@ -37,7 +37,7 @@ public final class CraftGiftLayer: SimpleLayer, CubeMountableLayer {
         rarityBadge.isHidden = true
         addSublayer(rarityBadge)
 
-        rarityLabel.font = NSFont.boldSystemFont(ofSize: 9)
+        rarityLabel.font = NSFont.themed(9, weight: .bold)
         rarityLabel.fontSize = 9
         rarityLabel.foregroundColor = NSColor.white.cgColor
         rarityLabel.alignmentMode = .center
@@ -76,7 +76,7 @@ public final class CraftGiftLayer: SimpleLayer, CubeMountableLayer {
         super.init(layer: layer)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -212,7 +212,7 @@ public final class CraftResultLayer: SimpleLayer {
         super.init(layer: layer)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -320,7 +320,7 @@ public final class CraftSideFaceLayer: SimpleLayer {
         super.init(layer: layer)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -406,7 +406,7 @@ public final class EmptySlotLayer: SimpleLayer {
         super.init(layer: layer)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

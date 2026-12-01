@@ -18,6 +18,18 @@ open class TableStickView: TableRowView {
         
     }
     
+    private var isAccessibilityDuplicate: Bool {
+        return !(superview is NSTableView) && item?.accessibilityHasContent == true
+    }
+
+    open override func isAccessibilityElement() -> Bool {
+        return isAccessibilityDuplicate ? false : super.isAccessibilityElement()
+    }
+
+    open override func accessibilityChildren() -> [Any]? {
+        return isAccessibilityDuplicate ? [] : super.accessibilityChildren()
+    }
+
     open override var backdorColor: NSColor {
         return .clear
     }

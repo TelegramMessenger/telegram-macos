@@ -28,4 +28,4 @@ Other facts established here:
 
 ## Status
 
-Not byte-exact on the app's default (wide-gamut) window with theme colors, so not shipped. The in-app Time Profiler capture of a 16,000 pt/s fling puts text glyph rasterization at about 2 % of the main thread and none of the hitching frames (history merges, see `docs/perflab/chat-optimization-log.md`), which bounds what moving it off main can buy on this machine.
+Not byte-exact on the app's default (wide-gamut) window with theme colors, so not shipped. The in-app Time Profiler capture of a 16,000 pt/s fling puts text glyph rasterization at about 2 % of the main thread and none of the hitching frames (history merges), which bounds what moving it off main can buy on this machine.

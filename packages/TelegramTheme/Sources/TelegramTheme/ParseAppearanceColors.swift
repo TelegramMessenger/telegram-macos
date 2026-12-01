@@ -341,7 +341,14 @@ private func generateThemeName(_ accentColor: NSColor) -> String {
 
 
 public func importPalette(_ path: String) -> ColorPalette? {
-    if let fs = fs(path), fs <= 30 * 1014 * 1024, let data = try? String(contentsOf: URL(fileURLWithPath: path)) {
+    guard let fs = fs(path), fs <= 30 * 1014 * 1024, let data = try? String(contentsOf: URL(fileURLWithPath: path)) else {
+        return nil
+    }
+    return importPalette(contents: data)
+}
+
+public func importPalette(contents data: String) -> ColorPalette? {
+    if data.utf8.count <= 30 * 1014 * 1024 {
         let lines = data.components(separatedBy: "\n").filter({!$0.isEmpty})
         
         var isDark: Bool = false

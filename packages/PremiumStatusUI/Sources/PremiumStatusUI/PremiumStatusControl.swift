@@ -12,6 +12,7 @@ import TelegramUtils
 import TelegramTheme
 import InAppSettings
 import InlineStickerLayer
+import Localization
 
 
 public final class StarsEffectLayer: SimpleLayer {
@@ -43,7 +44,7 @@ public final class StarsEffectLayer: SimpleLayer {
         super.init(layer: layer)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -75,8 +76,9 @@ public final class StarsEffectLayer: SimpleLayer {
         }
         
         if needsSetup || colorChanged {
-            let clearColor = color.withAlphaComponent(0.0).cgColor
-            let visibleColor = color.withAlphaComponent(0.58).cgColor
+            let shown = theme.contentFilter.apply(color)
+            let clearColor = shown.withAlphaComponent(0.0).cgColor
+            let visibleColor = shown.withAlphaComponent(0.58).cgColor
             let staticColorBehavior = createEmitterBehavior(type: "colorOverLife")
             staticColorBehavior.setValue([clearColor, visibleColor, visibleColor, clearColor], forKey: "colors")
             emitter.setValue([staticColorBehavior], forKey: "emitterBehaviors")
@@ -124,7 +126,7 @@ final class PremiumStatusRenderer {
             self.size = size
             self.loops = loops
             self.isSelected = isSelected
-            self.tint = isSelected ? theme.colors.underSelectedColor : color ?? theme.colors.accent
+            self.tint = isSelected ? theme.colors.listSelectionText : color ?? theme.colors.accent
             self.hasCustomColor = color != nil
         }
 
@@ -136,7 +138,7 @@ final class PremiumStatusRenderer {
             guard matchesSource(account: account, inlinePacksContext: inlinePacksContext, loops: loops), self.size == size else {
                 return false
             }
-            let tint = isSelected ? theme.colors.underSelectedColor : color ?? theme.colors.accent
+            let tint = isSelected ? theme.colors.listSelectionText : color ?? theme.colors.accent
             let sameTint = self.isSelected == isSelected && (self.tint === tint || self.tint.isEqual(tint))
             if sameTint && self.hasCustomColor == (color != nil) {
                 return true
@@ -219,7 +221,7 @@ final class PremiumStatusRenderer {
                 if isBig {
                     let color = color ?? theme.colors.accent
                     if isSelected {
-                        let under = theme.colors.underSelectedColor
+                        let under = theme.colors.listSelectionText
                         image = theme.resourceCache.image(Int32(color.rgb + 1000), {
                             generatePremium(false, color: under)
                         })
@@ -230,7 +232,7 @@ final class PremiumStatusRenderer {
                     }
                 } else {
                     if isSelected {
-                        let under = theme.colors.underSelectedColor
+                        let under = theme.colors.listSelectionText
                         image = theme.resourceCache.image(Int32(under.rgb + 1003), {
                             return generatePremium(false, color: under, small: true)
                         })
@@ -274,7 +276,7 @@ final class PremiumStatusRenderer {
                 if let file = file {
                     if isDefaultStatusesPackId(file.emojiReference) || file.paintToText {
                         if isSelected {
-                            colors.append(.init(keyPath: "", color: theme.colors.underSelectedColor))
+                            colors.append(.init(keyPath: "", color: theme.colors.listSelectionText))
                         } else {
                             colors.append(.init(keyPath: "", color: color ?? theme.colors.accent))
                         }
@@ -365,7 +367,7 @@ final class PremiumStatusRenderer {
             let side = floor(availableSize.width * 1.25)
             let starsFrame = CGRect(origin: NSMakePoint(0, 0), size: availableSize).focus(CGSize(width: side, height: side))
             starsLayer.frame = starsFrame.offsetBy(dx: imageLayer != nil ? imageLayer!.frame.width : 0, dy: 0)
-            starsLayer.update(color: isSelected ? theme.colors.underSelectedColor : NSColor(UInt32(innerColor)), size: starsFrame.size)
+            starsLayer.update(color: isSelected ? theme.colors.listSelectionText : NSColor(UInt32(innerColor)), size: starsFrame.size)
             
         } else {
             if let starsLayer = self.starsLayer {
@@ -416,7 +418,7 @@ public final class PremiumStatusControl : Control, PremiumStatusRenderHost {
         layer?.masksToBounds = false
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -441,6 +443,39 @@ public final class PremiumStatusControl : Control, PremiumStatusRenderHost {
     
     public func set(_ peer: Peer, account: Account, inlinePacksContext: InlineStickersContext?, left: Bool, color: NSColor?, isSelected: Bool, isBig: Bool, animated: Bool, playTwice: Bool = true, isLite: Bool, autoupdate: Bool = true) {
         renderer.set(peer, account: account, inlinePacksContext: inlinePacksContext, left: left, color: color, isSelected: isSelected, isBig: isBig, animated: animated, playTwice: playTwice, isLite: isLite, autoupdate: autoupdate)
+        setAccessibilityLabel(PremiumStatusControl.accessibilityLabel(peer, left: left))
+    }
+
+    public static func accessibilityTrustLabel(_ peer: Peer) -> String? {
+        if peer.isScam {
+            return strings().voiceOverCommonScam
+        }
+        if peer.isFake {
+            return strings().voiceOverCommonFake
+        }
+        if peer.isVerified || peer.verificationIconFileId != nil {
+            return strings().voiceOverCommonVerified
+        }
+        return nil
+    }
+
+    public static func accessibilityLabel(_ peer: Peer, left: Bool) -> String? {
+        if peer.isScam {
+            return strings().voiceOverCommonScam
+        }
+        if peer.isFake {
+            return strings().voiceOverCommonFake
+        }
+        if peer.isVerified || (left && peer.verificationIconFileId != nil) {
+            return strings().voiceOverCommonVerified
+        }
+        if peer.emojiStatus != nil {
+            return strings().voiceOverCommonEmojiStatus
+        }
+        if peer.isPremium {
+            return strings().voiceOverCommonPremium
+        }
+        return nil
     }
     
     @objc public func updateAnimatableContent() -> Void {
@@ -532,7 +567,7 @@ public final class PremiumStatusLayer: SimpleLayer, PremiumStatusRenderHost {
         super.init(layer: layer)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

@@ -42,7 +42,7 @@ struct FocusAccountQuery: EntityStringQuery {
     private let catalogAccess: FocusEntityCatalogAccess
 
     init() {
-        self.init(catalogProvider: { FocusIntentStorage.loadCatalog() })
+        self.catalogAccess = .live
     }
 
     init(catalogProvider: @escaping @Sendable () -> FocusFilterCatalog, accessState: @escaping @Sendable () -> FocusCatalogAccessState = { FocusIntentStorage.catalogAccessState }) {
@@ -117,7 +117,7 @@ struct FocusFolderQuery: EntityStringQuery {
     private let catalogAccess: FocusEntityCatalogAccess
 
     init() {
-        self.init(catalogProvider: { FocusIntentStorage.loadCatalog() })
+        self.catalogAccess = .live
     }
 
     init(catalogProvider: @escaping @Sendable () -> FocusFilterCatalog, accessState: @escaping @Sendable () -> FocusCatalogAccessState = { FocusIntentStorage.catalogAccessState }) {
@@ -183,7 +183,9 @@ struct FocusChatEntity: AppEntity, Hashable {
         case .unavailable:
             return DisplayRepresentation(title: "Unavailable chat")
         case .accessible:
-            break
+            guard FocusIntentStorage.isChatVisible(id) else {
+                return DisplayRepresentation(title: "Unavailable chat")
+            }
         }
         if let telegramChatId {
             return DisplayRepresentation(title: "\(title) (\(String(telegramChatId)))", subtitle: "\(accountTitle)")
@@ -196,7 +198,7 @@ struct FocusChatQuery: EntityStringQuery {
     private let catalogAccess: FocusEntityCatalogAccess
 
     init() {
-        self.init(catalogProvider: { FocusIntentStorage.loadCatalog() })
+        self.catalogAccess = .live
     }
 
     init(catalogProvider: @escaping @Sendable () -> FocusFilterCatalog, accessState: @escaping @Sendable () -> FocusCatalogAccessState = { FocusIntentStorage.catalogAccessState }) {
@@ -226,6 +228,12 @@ private struct FocusEntityCatalogAccess {
     let catalogProvider: @Sendable () -> FocusFilterCatalog
     let accessState: @Sendable () -> FocusCatalogAccessState
 
+    var isCurrent: @Sendable (FocusFilterCatalog) -> Bool = { _ in true }
+
+    static var live: Self {
+        Self(catalogProvider: { FocusIntentStorage.loadCatalog() }, accessState: { FocusIntentStorage.catalogAccessState }, isCurrent: { $0 == FocusIntentStorage.loadCatalog() })
+    }
+
     func resolve<Result>(_ projection: (FocusEntityCatalog) -> Result) -> Result {
         guard accessState() == .accessible else {
             return projection(FocusEntityCatalog(FocusFilterCatalog()))
@@ -235,7 +243,7 @@ private struct FocusEntityCatalogAccess {
             return projection(FocusEntityCatalog(FocusFilterCatalog()))
         }
         let result = projection(FocusEntityCatalog(catalog))
-        guard accessState() == .accessible else {
+        guard accessState() == .accessible, isCurrent(catalog) else {
             return projection(FocusEntityCatalog(FocusFilterCatalog()))
         }
         return result
@@ -258,6 +266,7 @@ private struct FocusEntityCatalogAccess {
         try requireAccess()
         let result = projection(FocusEntityCatalog(catalog))
         try requireAccess()
+        guard isCurrent(catalog) else { throw FocusStorageError.verificationUnavailable }
         return result
     }
 }

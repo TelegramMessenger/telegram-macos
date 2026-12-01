@@ -8,6 +8,7 @@ import Localization
 import TelegramCallsCore
 import TelegramTheme
 import TelegramUtils
+import CallVideoLayer
 
 
 private final class NoStreamView : View {
@@ -71,7 +72,7 @@ private final class NoStreamView : View {
         super.layout()
         updateLayout(size: frame.size, transition: .immediate)
     }
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -83,6 +84,15 @@ public final class GroupCallView : View {
         case invisible
     }
     
+    private let captionView = CallCaptionView(frame: .zero)
+    private var captionTableBottom: CGFloat?
+
+    func setCaptionText(_ text: String) {
+        if captionView.setText(text) {
+            needsLayout = true
+        }
+    }
+
     private var controlsMode: ControlsMode = .normal
 
     public let peersTable: TableView = TableView(frame: NSMakeRect(0, 0, 340, 329))
@@ -204,6 +214,7 @@ public final class GroupCallView : View {
         
         addSubview(content)
 
+        addSubview(captionView)
         addSubview(controlsContainer)
         addSubview(titleView)
 
@@ -439,23 +450,10 @@ public final class GroupCallView : View {
         liquidGlassBackgroundView.updateLayout(size: size, transition: transition)
 
         
-        peersTableContainer.setFrameSize(NSMakeSize(substrateRect().width, peersTableContainer.frame.height))
-        peersTable.setFrameSize(NSMakeSize(tableRect.width, peersTable.frame.height))
-        
-        transition.updateFrame(view: peersTable, frame: tableRect)
-
-        transition.updateFrame(view: peersTableContainer, frame: substrateRect())
-        if let glassTableBackgroundView {
-            let frame = substrateRect()
-            ContainedViewLayoutTransition.immediate.updateFrame(view: glassTableBackgroundView, frame: frame)
-            glassTableBackgroundView.updateLayout(size: frame.size, transition: .immediate)
-        }
+        let showsSideTable = hasVideo && state?.hideParticipants == false
         if hasVideo {
-            if isFullScreen, state?.hideParticipants == true {
-                transition.updateFrame(view: controlsContainer, frame: controlsContainer.centerFrameX(y: size.height - controlsContainer.frame.height + 75))
-            } else {
-                transition.updateFrame(view: controlsContainer, frame: controlsContainer.centerFrameX(y: size.height - controlsContainer.frame.height + 75, addition: -peersTable.frame.width / 2))
-            }
+            let offset = showsSideTable ? -GroupCallTheme.tileTableWidth / 2 : 0
+            transition.updateFrame(view: controlsContainer, frame: controlsContainer.centerFrameX(y: size.height - controlsContainer.frame.height + 75, addition: offset))
         } else {
             if isVideo {
                 transition.updateFrame(view: controlsContainer, frame: controlsContainer.centerFrameX(y: size.height - controlsContainer.frame.height + 100))
@@ -467,8 +465,33 @@ public final class GroupCallView : View {
         let titleRect = NSMakeRect(0, 0, frame.width, 54)
         transition.updateFrame(view: titleView, frame: titleRect)
         titleView.updateLayout(size: titleRect.size, transition: transition)
+
+        if let current = speakingTooltipView {
+            let hasTable = isFullScreen && state?.hideParticipants == false
+            transition.updateFrame(view: current, frame: current.centerFrameX(y: 60, addition: hasTable ? -GroupCallTheme.tileTableWidth / 2 : 0))
+        }
         
         controlsContainer.updateLayout(size: controlsContainer.frame.size, transition: transition)
+        let captionTop = max(titleRect.maxY, speakingTooltipView?.endFrame.maxY ?? 0) + 12
+        let captionBottom = controlsContainer.endFrame.minY + controlsContainer.captionAnchorY - 10
+        let captionRight = size.width - (showsSideTable ? GroupCallTheme.tileTableWidth + 17 : 18)
+        let captionArea = CGRect(x: 18, y: captionTop, width: max(0, captionRight - 18), height: max(0, captionBottom - captionTop))
+        let captionBlocked = state?.showConferenceKey == true || sendMessageView != nil
+        captionView.updateLayout(in: captionBlocked ? .zero : captionArea, transition: transition)
+        let captionExclusionTop: CGFloat? = captionView.isHidden ? nil : max(captionTop, captionBottom - CallCaptionView.maximumHeight) - 8
+        captionTableBottom = hasVideo ? nil : captionExclusionTop
+
+        let tableFrame = tableRect
+        peersTableContainer.setFrameSize(NSMakeSize(tableFrame.width, peersTableContainer.frame.height))
+        peersTable.setFrameSize(NSMakeSize(tableFrame.width, peersTable.frame.height))
+        transition.updateFrame(view: peersTable, frame: tableFrame)
+
+        let substrateFrame = substrateRect()
+        transition.updateFrame(view: peersTableContainer, frame: substrateFrame)
+        if let glassTableBackgroundView {
+            ContainedViewLayoutTransition.immediate.updateFrame(view: glassTableBackgroundView, frame: substrateFrame)
+            glassTableBackgroundView.updateLayout(size: substrateFrame.size, transition: .immediate)
+        }
        
         if let tileView = self.tileView {
             let size = tileView.getSize(videoRect.size)
@@ -493,11 +516,6 @@ public final class GroupCallView : View {
             let rect = tableRect
             transition.updateFrame(view: scheduleView, frame: rect)
             scheduleView.updateLayout(size: rect.size, transition: transition)
-        }
-        
-        if let current = speakingTooltipView {
-            let hasTable = isFullScreen && state?.hideParticipants == false
-            transition.updateFrame(view: current, frame: current.centerFrameX(y: 60, addition: hasTable ? (-peersTable.frame.width / 2) : 0))
         }
         
         if let view = noStreamView {
@@ -554,6 +572,7 @@ public final class GroupCallView : View {
                 rect.origin.y = size.height - 130
             }
             view.controlsRect = rect
+            view.captionsTop = captionExclusionTop
             view.updateLayout(size: view.frame.size, transition: transition)
         }
     }
@@ -609,6 +628,9 @@ public final class GroupCallView : View {
             rect.size.height -= emojiOffset
         }
 
+        if let captionTableBottom {
+            rect.size.height = max(0, min(rect.height, captionTableBottom - rect.minY))
+        }
         return rect
     }
     
@@ -1050,7 +1072,7 @@ public final class GroupCallView : View {
         updateMouse(animated: false, isReal: false)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     public required init(frame frameRect: NSRect) {

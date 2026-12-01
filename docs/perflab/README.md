@@ -39,7 +39,7 @@ Reports go to `~/Library/Group Containers/6N38VWS5BX.ru.keepcoder.Telegram/debug
 
 ## Emoji panel lab
 
-Hosts `EmojiesController(mode: .emoji)` in a 360x520 window.
+Hosts `EmojiesController(mode: .emoji)` in a 360x520 window; `-PerfLabPanel stickers` hosts `NStickersViewController` and `-PerfLabPanel gifs` hosts `GifKeyboardController` instead.
 
 | Scenario | What it measures |
 |---|---|
@@ -48,6 +48,7 @@ Hosts `EmojiesController(mode: .emoji)` in a 360x520 window.
 | `shimmer` | Scroll with the panel's emoji caches dropped and fetching disabled: placeholders only |
 | `shimmeridle` | 8 s without input on placeholders only |
 | `cold` | Scroll with caches dropped and real fetching, then time until every on-screen emoji loaded (`settle`) |
+| `release` | Scrolls to `-PerfLabReleaseOffset` (1500 pt), then footprint and malloc in use while shown, hidden, and after the hidden panel releases its data (`releaseDataNow`, what the 5-minute timer does); then time from `viewWillAppear` to `ready` and to the first committed frame, main-thread CPU and the scroll offset (`shownOffset` before, `*Offset` after), for the rebuilt (`cold*`), the kept (`warm*`) and the released-then-prepared (`prepared*`, what `prepareForPresentation` does on chat open) panel. Works for all three panels |
 
 `shimmer`, `shimmeridle` and `cold` delete the panel's emoji files from the Debug account's media cache; they download again when needed.
 
@@ -123,6 +124,98 @@ Every phase also reports `cpuCores`, `mainThreadBusyPercent`, `footprintMB`, `st
 ```sh
 tools/perflab/run.sh video-player base -PerfLabScenarios hls,direct -PerfLabVideoCount 3
 tools/perflab/run.sh video-player new -PerfLabScenarios hls,direct -PerfLabVideoCount 3 -PerfLabMessageIds 45896,45882,45877,45304,45240
+```
+
+## Gallery release lab
+
+`-PerfLab gallery-release` checks gallery player retention (`docs/STATE_MACHINES.md`, MEDIA-M10) in the real chat gallery, with no input and nothing sent, read or marked. It needs no scenarios; every check is an entry in `checks` (`check_<name>` 1/0, a `PASS`/`FAIL` note with the numbers), and `timeline` lists every step with item states.
+
+1. Media: the newest run of 4 consecutive photos/videos in Saved Messages that starts with a video of at least `-PerfLabMinDuration` (8) s and holds 2+ videos, preferring a video right after it and cached files. With fewer than 3 videos there it tries the broadcast channels in the chat list. `-PerfLabPeerId`, `-PerfLabSource channel`, `-PerfLabFirstMessageId` and `-PerfLabPrefer native|chunked|hls` (player of the first video) pin the choice.
+2. Opens `showChatGallery` on the first video, plays it 3 s, pages forward 3 times and back 3 times 1.5 s apart (`pager.next()`/`prev()`), then enters and leaves picture-in-picture, jumps from the playing video to 3 pages away and back (`pager.select(by:)`, the thumbnail path: pending release on disappear, restore on appear), and closes the gallery.
+3. GIFs: up to 4 cached Saved Messages GIFs (padded with the run's photos) in `showGalleryMedia`, paged the same way. `-PerfLabGif 0` skips it.
+
+| Check | Passes when |
+|---|---|
+| `distantReleased`, `stepInvariants` | At every step, played videos more than one page away have `ReleasedVideoContentView`, neighbours have a live player |
+| `releasedPlayersFreed`, `pictureInPictureFreesOthers`, `gifReleasedPlayerFreed` | The released player objects are deallocated |
+| `resumeSaved`, `jumpResumeSaved`, `gifResumeSaved` | The saved resume position is within 1 s (GIF 0.5 s) of where playback stopped |
+| `playsAfterReturn`, `resumedNearSaved`, `secondResumed`, `jumpBackPlays`, `jumpBackResumedNearSaved`, `gifPlaysAfterReturn`, `gifResumedNearSaved` | Back on the item, `.playing` within `-PerfLabResumeTimeout` (2) s, starting within 1 s of the saved position |
+| `advancesAfterReturn`, `jumpBackAdvances`, `gifKeepsPlaying` | Still playing 2 s later (videos under 30 s loop) |
+| `singlePlayer`, `onlyCurrentPlays` | Sampled every 0.1 s: never two videos `.playing` for 0.5 s, and no video other than the current (or PiP) one |
+| `pictureInPictureKeepsOnlyItsItem`, `pictureInPictureExit` | PiP closes the gallery and releases every other played video; leaving it shows the same item, live |
+| `closedSilently`, `gifGalleryClosed` | Nothing plays after close |
+| `pagedAwayImageMemory`, `gifPagedAwayImageMemory`, `gifIdleImageMemory` | Three pages away (and after the GIF idle), the pager holds no `NSPageController` template snapshots and dirty "CG Image" memory is within 2 MB of the point before the gallery opened |
+| `gifPagedAwayFootprint` | Footprint three pages away is within 12 MB of `gifForward1` (two GIFs live) |
+| `gifContentOnReturn` | Each GIF paged back to already shows its preview image when `prev()` returns |
+
+Footprint, malloc in use and dirty "CG Image" memory are recorded at `beforeOpen`, `playingFirst`, `pagedAway` (5 s after the last page), `afterReturn`, `pictureInPicture`, `afterClose` (+10 s) and the `gif*` points, with the pager's `NSPageController` template snapshots (`pageTemplates_<point>`) and reusable view controllers (`reusablePageControllers_<point>`) while the gallery is open; `-PerfLabFootprintDump a,b` also writes `footprint -j` category dumps for those points next to the report. `pageCall_video*`/`pageCall_gif*` time the synchronous `next()`/`prev()` calls. `-PerfLabPageTemplates keep` restores AppKit's template image cache as the control (the image memory checks then fail). The videos play with sound.
+
+```sh
+tools/perflab/run.sh gallery-release base
+tools/perflab/run.sh gallery-release native -PerfLabPrefer native -PerfLabFootprintDump pagedAway,afterClose
+```
+
+## Session soak lab
+
+`-PerfLab session-soak` (`Telegram-Mac/app/SessionSoakLab.swift`) simulates a heavy session on the real account and reports what stays alive after the screens close. Nothing is sent, read or marked: `ChatReadOnlyLab.isEnabled` (ChatUI, DEBUG) turns off read marking, interactive reading of mentions and reactions, view counting and sponsored messages for every chat the lab opens.
+
+1. Picks `-PerfLabChats` (10) chats from the main list with no unread messages, unread mark, unseen mentions, reactions, poll votes or stories, no draft and no sensitive or restricted content; never secret chats, bots, forums, Saved Messages or service chats. Groups and channels with at least 10 local photos/videos come first. `-PerfLabSkipChats n` starts further down the list; a chat that does not open within 20 s is replaced by the next one.
+2. For each chat: opens it the way the chat list does (`navigateToChat`), scrolls up until `-PerfLabScrollMessages` (150) messages were on screen, back to the bottom, opens the profile through `chatInteraction.openInfo`, switches to the Media tab, scrolls into the grid, then goes back to the chat and to the chat list. Then the account's own profile on the Gifts tab (`-PerfLabGifts 0` skips it).
+3. Weak references to every `ChatController`, `ChatInteraction`, `PeerInfoController`, their `TableView`s, `GlassTabsView`s and the media grid tables; `-PerfLabIdleSeconds` (60) idle after returning.
+
+Points (`point-*` entries): `baseline` (chat list settled, before any chat), `chat<i>Deep` (in the media grid), `giftsDeep`, `afterReturn` and `afterIdle`, each with footprint, malloc in use and the `footprint -j` categories (`coreAnimationMB`, `ioSurfaceMB`, `cgImageMB`, `ioAcceleratorGraphicsMB`, malloc regions). A 0.25 s sampler records the peak and a `series` of every 4 MB change; a jump of 40 MB over the last 2 s writes a `footprint -j` dump (`spikes`, `graphicsSpikeMB` for Metal driver memory).
+
+`baseline` and `afterIdle` memgraphs are saved in `-PerfLabArtifacts` (default `perf-lab/session-soak-<label>`, `-PerfLabMemgraph 0` skips them), with `heap` class counts of both and `heap --diffFrom` of the objects allocated since the baseline that are still alive (`heap` entry). `-PerfLabSnapshots 1` saves a window PNG of each profile.
+
+| Check | Passes when |
+|---|---|
+| `retainedControllers` | No `ChatController`, `ChatInteraction` or `PeerInfoController` of a closed screen is alive after the idle |
+| `retainedViews` | None of the tracked views and tables is alive |
+| `heapScreenInstances` | Screen class instance counts in the idle memgraph are not above the baseline |
+| `footprintAfterIdle` | Footprint after the idle is within `-PerfLabFootprintLimit` (40) MB of the baseline |
+| `chatsOpened` | All requested chats opened |
+
+Finding owners: relaunch with `open -n <app> --env MallocStackLogging=lite --args -PerfLab session-soak ...`, then `heap --diffFrom=baseline.memgraph --addresses=all afterIdle.memgraph` and `malloc_history afterIdle.memgraph <address>` (footprint numbers of such a run include the stack logs).
+
+```sh
+tools/perflab/run.sh session-soak base
+tools/perflab/run.sh session-soak quick -PerfLabChats 3 -PerfLabIdleSeconds 20 -PerfLabMemgraph 0
+```
+
+## Active use lab
+
+`-PerfLab active-use` (`Telegram-Mac/app/ActiveUseLab.swift`) drives one session of typical use and reports the footprint distribution, for the goal "under 100 MB in 90% of active use". Reading is off as in the soak lab (`ChatReadOnlyLab`).
+
+Phases, in order: `settle`, `baseline`, `chat0…chatN` (open each chat, scroll up `-PerfLabScrollSteps` × `-PerfLabScrollStep` px, back to the latest), `gallery` (the newest photo or video of the first chat, `-PerfLabGalleryPages` pages, close), `panels` (the chat's emoji panel: scroll, stickers tab, scroll, close), `reactions` (the reaction picker of a visible message), `search` (types `-PerfLabSearch` into the chat list search, clears it), `switch` (`-PerfLabSwitchRounds` rounds over the first `-PerfLabSwitchChats` chats), `idle` (`-PerfLabIdleSeconds`), `afterIdle`.
+
+Chats are the first `-PerfLabChats` (6) read groups, channels and users with at least 20 photos and videos among the newest 80 chats, ordered by peer id. The summary prints `-PerfLabPeers <ids>`; pass it to repeat a run on the same chats.
+
+The footprint is sampled every `-PerfLabSampleInterval` (1 s); `footprint -j` category dumps run every `-PerfLabCategoryEvery` (5) s during active use. The summary (`summary` entry, also `<report>.summary.txt`, printed by run.sh) has:
+
+- `p50MB`, `p90MB`, `maxMB` and `shareUnderTarget` (share of samples under `-PerfLabTargetMB`, 100) over the active window (first chat open to the end of `switch`);
+- `phase_<name>_deltaMB` and `phase_<name>_maxMB`, and the `phases` note;
+- `p90Categories` (the category dump nearest to the p90 value), `maxDumpCategories`, `activeCategoryAverages` and `avg_<category>`;
+- `baselineMB`, `afterIdleMB` with `categories_baseline` and `categories_afterIdle`.
+- `glass` note ("glass at phase start" in the summary): at each phase start, the views in visible windows and their `NSGlassEffectView`s counted as visible (`v`), hidden or under a hidden ancestor (`h`) or outside the visible rect (`o`), grouped by the first two non-wrapper ancestors. Glass outside every window (detached screens, reuse pools) is not counted; compare with the `heap` count of `AdaptiveGlassEffectView`.
+
+```sh
+PERFLAB_APP=<Debug Telegram.app> tools/perflab/run.sh active-use base
+PERFLAB_APP=<Debug Telegram.app> tools/perflab/run.sh active-use again -PerfLabPeers <ids from the first summary>
+```
+
+The default scenario above is a stress test. `-PerfLabScenario typical` reads like a person: the first `-PerfLabChats` (8) read chats of the main list in chat-list order (same safety filters, no media requirement), each opened, scrolled up `-PerfLabScrollSteps` (4) × `-PerfLabScrollStep` (400) px with `-PerfLabScrollInterval` (1.5) s pauses and read for `-PerfLabReadSeconds` (3) s. Then one photo in the gallery for `-PerfLabGallerySeconds` (3) s (the newest photo of the latest read chat with at least 5 photos), the emoji panel once for `-PerfLabPanelSeconds` (3) s (in the latest read user or group chat when the current chat has no input field; hovered when a click does not open it because the account opens the panel on hover, which also makes the stress scenario's `panels` phase a no-op there), `-PerfLabSwitchChats` (2) earlier chats again, then the idle. The summary is the same. Pin the chats of the first run with `-PerfLabPeers` (the order is kept) so later runs and builds read the same chats.
+
+`-PerfLabScenario resize` opens the first chat, scrolls up 6 × 400 px and drags the window width by `-PerfLabResizeDelta` (160) px in `-PerfLabResizeSteps` (30) steps of one frame and back, `-PerfLabResizeCycles` (4) times. It reports the synchronous `setFrame(_:display:)` time per step (`resizeStepP50Ms`, `resizeStepP90Ms`, `resizeStepMaxMs`) and the main-thread CPU in the 0.8 s after each drag (`resizeSettlesMs`, the deferred layout of the rows that were off screen).
+
+`-PerfLabPostEvents 1` posts an application-defined event at every phase start, chat open and scroll step, the way real input reaches the event loop. AppKit lets go of a closed chat's views, tables and items only after the next event, so without events every chat the lab leaves stays alive until something else posts one (the stress scenario held up to 4 previous chats with about 22 glass views and a full table each; on the same build it measured p50 102 / p90 122 MB without events and 92 / 99 MB with them). It is on by default for `typical` and off for the stress scenario, whose numbers stay comparable with older runs.
+
+`-PerfLabHeapCensus A,B` (any scenario, diagnostic only: `heap` suspends the app for a few seconds) runs `heap` at every phase start and prints instance counts and bytes of the listed classes (subclasses and KVO classes included by suffix) as "heap at phase start".
+
+```sh
+tools/perflab/run.sh active-use typical1 -PerfLabScenario typical
+tools/perflab/run.sh active-use typical2 -PerfLabScenario typical -PerfLabPeers <ids from typical1>
+tools/perflab/run.sh active-use resize1 -PerfLabScenario resize -PerfLabPeers <one chat with long texts>
+tools/perflab/run.sh active-use census -PerfLabHeapCensus AdaptiveGlassEffectView,ChatInteraction,TextViewPreparedText
 ```
 
 ## Peer media lab

@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import TelegramCore
 import InAppSettings
@@ -31,7 +32,7 @@ private func cloudThemeData(context: any AccountContextProtocol, theme: Telegram
         let resourceData = context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1)
         
         let dataDisposable = resourceData.start(next: { data in
-            if let palette = importPalette(data.path) {
+            if let palette = data.read().flatMap({ String(data: $0, encoding: .utf8) }).flatMap({ importPalette(contents: $0) }) {
                 var wallpaper: Signal<TelegramWallpaper?, GetWallpaperError> = .single(nil)
                 var newSettings: WallpaperSettings = WallpaperSettings()
                 switch palette.wallpaper {
@@ -87,7 +88,7 @@ private func cloudThemeData(context: any AccountContextProtocol, theme: Telegram
 
 private func generateThumb(palette: ColorPalette, bubbled: Bool, wallpaper: Wallpaper, emoticonThemes: [(ChatTheme, TelegramPresentationTheme)]) -> Signal<CGImage, NoError> {
     return Signal { subscriber in
-        let image = generateImage(NSMakeSize(80, 55), rotatedContext: { size, ctx in
+        let image = generateDisplayImage(NSMakeSize(80, 55), rotatedContext: { size, ctx in
             let rect = NSMakeRect(0, 0, size.width, size.height)
             ctx.clear(rect)
             ctx.round(size, 10)
@@ -103,14 +104,14 @@ private func generateThumb(palette: ColorPalette, bubbled: Bool, wallpaper: Wall
                 case let .gradient(_, colors, rotation):
                     backgroundMode = .gradient(colors: colors.map { NSColor(argb: $0).withAlphaComponent(1.0) }, rotation: rotation)
                 case let .image(representation, settings):
-                    if let resource = largestImageRepresentation(representation)?.resource, let image = downsampledImage(contentsOfFile: wallpaperPath(resource, settings: settings), maxPixelSize: max(size.width, size.height) * System.backingScale) {
+                    if let resource = largestImageRepresentation(representation)?.resource, let image = MediaBoxContent.read(path: wallpaperPath(resource, settings: settings)).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
                         backgroundMode = .background(image: image, intensity: settings.intensity, colors: settings.colors.map { NSColor(argb: $0) }, rotation: settings.rotation, metadata: nil)
                     } else {
                         backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
                     }
                     
                 case let .file(_, file, settings, _, _):
-                    if let image = downsampledImage(contentsOfFile: wallpaperPath(file.resource, settings: settings), maxPixelSize: max(size.width, size.height) * System.backingScale) {
+                    if let image = MediaBoxContent.read(path: wallpaperPath(file.resource, settings: settings)).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
                         backgroundMode = .background(image: image, intensity: settings.intensity, colors: settings.colors.map { NSColor(argb: $0) }, rotation: settings.rotation, metadata: nil)
                     } else {
                         backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
@@ -118,7 +119,7 @@ private func generateThumb(palette: ColorPalette, bubbled: Bool, wallpaper: Wall
                 case .none:
                     backgroundMode = .color(color: palette.chatBackground)
                 case let .custom(representation, blurred):
-                    if let image = downsampledImage(contentsOfFile: wallpaperPath(representation.resource, settings: WallpaperSettings(blur: blurred)), maxPixelSize: max(size.width, size.height) * System.backingScale) {
+                    if let image = MediaBoxContent.read(path: wallpaperPath(representation.resource, settings: WallpaperSettings(blur: blurred))).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
                         backgroundMode = .background(image: image, intensity: nil, colors: nil, rotation: nil, metadata: nil)
                     } else {
                         backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
@@ -204,13 +205,13 @@ private func generateThumb(palette: ColorPalette, bubbled: Bool, wallpaper: Wall
         subscriber.putCompletion()
         
         return EmptyDisposable
-    } |> runOn(Queue.concurrentDefaultQueue())
+    } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
 }
 
 
 private func generateWidgetThumb(palette: ColorPalette, bubbled: Bool, wallpaper: Wallpaper, emoticonThemes: [(ChatTheme, TelegramPresentationTheme)]) -> Signal<CGImage, NoError> {
     return Signal { subscriber in
-        let image = generateImage(NSMakeSize(132, 86), rotatedContext: { size, ctx in
+        let image = generateDisplayImage(NSMakeSize(132, 86), rotatedContext: { size, ctx in
             let rect = NSMakeRect(0, 0, size.width, size.height)
             ctx.clear(rect)
             ctx.round(size, 17)
@@ -226,14 +227,14 @@ private func generateWidgetThumb(palette: ColorPalette, bubbled: Bool, wallpaper
                 case let .gradient(_, colors, rotation):
                     backgroundMode = .gradient(colors: colors.map { NSColor(argb: $0).withAlphaComponent(1.0) }, rotation: rotation)
                 case let .image(representation, settings):
-                    if let resource = largestImageRepresentation(representation)?.resource, let image = downsampledImage(contentsOfFile: wallpaperPath(resource, settings: settings), maxPixelSize: max(size.width, size.height) * System.backingScale) {
+                    if let resource = largestImageRepresentation(representation)?.resource, let image = MediaBoxContent.read(path: wallpaperPath(resource, settings: settings)).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
                         backgroundMode = .background(image: image, intensity: settings.intensity, colors: settings.colors.map { NSColor(argb: $0) }, rotation: settings.rotation, metadata: nil)
                     } else {
                         backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
                     }
                     
                 case let .file(_, file, settings, _, _):
-                    if let image = downsampledImage(contentsOfFile: wallpaperPath(file.resource, settings: settings), maxPixelSize: max(size.width, size.height) * System.backingScale) {
+                    if let image = MediaBoxContent.read(path: wallpaperPath(file.resource, settings: settings)).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
                         backgroundMode = .background(image: image, intensity: settings.intensity, colors: settings.colors.map { NSColor(argb: $0) }, rotation: settings.rotation, metadata: nil)
                     } else {
                         backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
@@ -241,7 +242,7 @@ private func generateWidgetThumb(palette: ColorPalette, bubbled: Bool, wallpaper
                 case .none:
                     backgroundMode = .color(color: palette.chatBackground)
                 case let .custom(representation, blurred):
-                    if let image = downsampledImage(contentsOfFile: wallpaperPath(representation.resource, settings: WallpaperSettings(blur: blurred)), maxPixelSize: max(size.width, size.height) * System.backingScale) {
+                    if let image = MediaBoxContent.read(path: wallpaperPath(representation.resource, settings: WallpaperSettings(blur: blurred))).flatMap({ downsampledImage(data: $0, maxPixelSize: max(size.width, size.height) * System.backingScale) }) {
                         backgroundMode = .background(image: image, intensity: nil, colors: nil, rotation: nil, metadata: nil)
                     } else {
                         backgroundMode = TelegramPresentationTheme.defaultBackground(palette)
@@ -377,12 +378,12 @@ private func generateWidgetThumb(palette: ColorPalette, bubbled: Bool, wallpaper
         subscriber.putCompletion()
         
         return EmptyDisposable
-    } |> runOn(Queue.concurrentDefaultQueue())
+    } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
 }
 
 public func generateChatThemeThumb(palette: ColorPalette, bubbled: Bool, backgroundMode: TableBackgroundMode) -> Signal<CGImage, NoError> {
     return Signal { subscriber in
-        let image = generateImage(NSMakeSize(70, 80), rotatedContext: { size, ctx in
+        let image = generateDisplayImage(NSMakeSize(70, 80), rotatedContext: { size, ctx in
             let rect = NSMakeRect(0, 0, size.width, size.height)
             ctx.clear(rect)
             ctx.round(size, 10)

@@ -49,7 +49,7 @@ private class ShadowView: View {
         setup()
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -149,7 +149,7 @@ private final class InfoHelpView : NSVisualEffectView {
         shimmer?.frame = bounds
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -178,6 +178,14 @@ final class PeerCallScreenView : Control {
     private let backgroundLayer_fallback: AnimatedGradientBackgroundView?
     
     private var photoView: PeerCallPhotoView?
+    private let captionView = CallCaptionView(frame: .zero)
+
+    func setCaptionText(_ text: String) {
+        if captionView.setText(text) {
+            needsLayout = true
+        }
+    }
+
     private let statusView = PeerCallStatusView(frame: NSMakeRect(0, 0, 300, 58))
     
     private let settingsView = ImageButton()
@@ -265,6 +273,7 @@ final class PeerCallScreenView : Control {
         addPeerView.sizeToFit()
         
         addSubview(addPeerView)
+        addSubview(captionView)
         
         actions.layer?.masksToBounds = false
         
@@ -295,7 +304,18 @@ final class PeerCallScreenView : Control {
         }
     }
     
+    private func updateVideoPaused() {
+        let paused = !self.animationsActive
+        if let view = self.videoViewState?.incomingView, view.isPaused != paused {
+            view.isPaused = paused
+        }
+        if let view = self.videoViewState?.outgoingView, view.isPaused != paused {
+            view.isPaused = paused
+        }
+    }
+    
     private func updateAnimationsActivity() {
+        self.updateVideoPaused()
         let active = self.animationsActive
         self.backgroundLayer?.isInHierarchy = active
         if let photoView = self.photoView {
@@ -404,7 +424,7 @@ final class PeerCallScreenView : Control {
         return true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -436,7 +456,7 @@ final class PeerCallScreenView : Control {
         self.backgroundLayer?.renderSpec = RenderLayerSpec(size: RenderSize(width: Int(size.width), height: Int(size.height)), edgeInset: 0)
                 
         if let photoView {
-            transition.updateFrame(view: photoView, frame: photoView.centerFrameX(y: floorToScreenPixels(size.height / 3) - 50))
+            transition.updateFrame(view: photoView, frame: photoView.centerFrameX(y: floorToScreenPixels(size.height / 3) - 78))
             photoView.updateLayout(size: photoView.frame.size, transition: transition)
         }
         
@@ -496,7 +516,8 @@ final class PeerCallScreenView : Control {
             transition.updateFrame(view: keyoverlay, frame: size.bounds)
         }
         
-        transition.updateFrame(view: actions, frame: NSMakeRect(0, size.height - 70 - 40, size.width, 70))
+        let actionsFrame = CGRect(x: 0, y: size.height - 70 - 40, width: size.width, height: 70)
+        transition.updateFrame(view: actions, frame: actionsFrame)
 
         if let view = participantsView {
             transition.updateFrame(view: view, frame: view.centerFrameX(y: statusView.frame.maxY + 10))
@@ -514,13 +535,30 @@ final class PeerCallScreenView : Control {
             x += action.frame.width + 36
         }
         
-        var y: CGFloat = size.height - 70 - 40
+        var y = actionsFrame.minY
         for tooltip in tooltipsViews {
             y -= (tooltip.frame.height + 10)
             transition.updateFrame(view: tooltip, frame: tooltip.centerFrameX(y: y))
             transition.updateAlpha(view: tooltip, alpha: hideOutside ? 0 : 1)
             tooltip.reveal(animated: transition.isAnimated)
         }
+
+        let top = max(statusView.endFrame.maxY, statusTooltip?.endFrame.maxY ?? 0, participantsView?.endFrame.maxY ?? 0) + 8
+        var captionArea = CGRect(x: 18, y: top, width: max(0, size.width - 36), height: max(0, y - 10 - top))
+        if let video = videoLink_small {
+            let previewFrame = video.endFrame.insetBy(dx: -10, dy: -10)
+            let captionBand = CGRect(x: captionArea.minX, y: max(captionArea.minY, captionArea.maxY - CallCaptionView.maximumHeight), width: captionArea.width, height: min(captionArea.height, CallCaptionView.maximumHeight))
+            if captionBand.intersects(previewFrame) {
+                if previewFrame.midX < captionArea.midX {
+                    let right = captionArea.maxX
+                    captionArea.origin.x = previewFrame.maxX
+                    captionArea.size.width = max(0, right - previewFrame.maxX)
+                } else {
+                    captionArea.size.width = max(0, previewFrame.minX - captionArea.minX)
+                }
+            }
+        }
+        captionView.updateLayout(in: state.secretKeyViewState == .revealed ? .zero : captionArea, transition: transition)
     }
     
     func updateAudioLevel(_ value: Float) {
@@ -568,6 +606,7 @@ final class PeerCallScreenView : Control {
         self.state = state
         self.arguments = arguments
         self.videoViewState = videoViewState
+        self.updateVideoPaused()
         
         if state.externalState.conferenceReference != nil, firstUpdate {
             self.videoMagnify = .topRight

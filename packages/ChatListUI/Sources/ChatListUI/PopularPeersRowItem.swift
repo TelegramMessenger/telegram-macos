@@ -197,7 +197,7 @@ private final class PopularPeerItemView : HorizontalRowView {
             imageView.setSignal(generateEmptyPhoto(imageView.frame.size, type: .icon(colors: theme.colors.peerColors(4), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(imageView.frame.size.width - 20, imageView.frame.size.height - 20)), cornerRadius: nil), bubble: false) |> map {($0, false)})
             text = strings().searchPopularArticles
             if unreadCount > 0 {
-                let node = BadgeNode(NSAttributedString.initialize(string: "\(unreadCount)", color: .white, font: .medium(11)), theme.chatList.badgeBackgroundColor)
+                let node = BadgeNode(NSAttributedString.initialize(string: "\(unreadCount)", color: theme.colors.underSelectedColor, font: .medium(11)), theme.chatList.badgeBackgroundColor)
                 node.view = badgeView
                 self.badgeNode = node
                 badgeView.setFrameSize(node.size)
@@ -228,7 +228,8 @@ private final class PopularPeerItemView : HorizontalRowView {
                     count = nil
                 }
                 if let unreadCount = count {
-                    let node = BadgeNode(.initialize(string: "\(unreadCount)", color: .white, font: .medium(11)), isMuted ? theme.chatList.badgeMutedBackgroundColor : theme.chatList.badgeBackgroundColor)
+                    let mutedTextColor = theme.colors.parent.isMonochrome ? theme.chatList.badgeMutedTextColor : .white
+                    let node = BadgeNode(.initialize(string: "\(unreadCount)", color: isMuted ? mutedTextColor : theme.colors.underSelectedColor, font: .medium(11)), isMuted ? theme.chatList.badgeMutedBackgroundColor : theme.chatList.badgeBackgroundColor)
                     node.view = badgeView
                     self.badgeNode = node
                     badgeView.setFrameSize(node.size)
@@ -256,7 +257,7 @@ private final class PopularPeerItemView : HorizontalRowView {
         activeImage.setFrameOrigin(imageView.frame.maxX - activeImage.frame.width - 1, imageView.frame.maxY - 12)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -344,7 +345,7 @@ private final class PopularPeersRowView : TableRowView {
         separator.backgroundColor = theme.colors.border
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

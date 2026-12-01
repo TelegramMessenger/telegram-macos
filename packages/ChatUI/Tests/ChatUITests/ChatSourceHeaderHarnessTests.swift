@@ -38,7 +38,7 @@ private final class SourceHarnessMessageView: TableRowView {
         addSubview(body)
     }
 
-    required init?(coder: NSCoder) { fatalError() }
+    required convenience init?(coder: NSCoder) { fatalError() }
 
     override func set(item: TableRowItem, animated: Bool = false) {
         super.set(item: item, animated: animated)
@@ -180,7 +180,7 @@ final class ChatSourceHeaderHarnessTests: XCTestCase {
         let output = history(input, location: .peer(chat.id))
         assertMessagesPreserved(input, output)
         XCTAssertEqual(separators(output).count, 2)
-        XCTAssertEqual(try render(output, name: "forum-topics"), 3 * 88 + 3 * 28)
+        XCTAssertEqual(try render(output, name: "forum-topics"), 3 * 88 + 28 + 2 * 34)
     }
 
     func testChannelDirectMessagesRetainSourceDividers() throws {

@@ -18,6 +18,26 @@ open class CodeEntryControl : View {
         
         public var locked: Bool = false
 
+        public override var accessibilityDefaultLabel: String? {
+            let elements = superview?.subviews.compactMap { $0 as? CodeEntryElement } ?? [self]
+            let index = elements.firstIndex(of: self) ?? 0
+            return String(format: localizedString("VoiceOver.Common.DigitOf"), index + 1, elements.count)
+        }
+
+        public override func accessibilityRole() -> NSAccessibility.Role? {
+            guard isAccessibilityElement() else {
+                return super.accessibilityRole()
+            }
+            return .textField
+        }
+
+        public override func accessibilityValue() -> Any? {
+            guard isAccessibilityElement() else {
+                return super.accessibilityValue()
+            }
+            return value
+        }
+
         public required init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
             layer?.cornerRadius = 10
@@ -171,7 +191,7 @@ open class CodeEntryControl : View {
             inputKey(nil, animated: true)
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -313,7 +333,7 @@ open class CodeEntryControl : View {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

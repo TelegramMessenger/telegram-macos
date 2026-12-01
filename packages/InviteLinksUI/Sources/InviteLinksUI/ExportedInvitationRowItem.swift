@@ -167,11 +167,11 @@ public class ExportedInvitationRowItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return linkTextLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(linkTextLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return usageTextLayout?.attributedString.string
+        return usageTextLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)
     }
     
     public override func viewClass() -> AnyClass {
@@ -202,21 +202,22 @@ private final class ExportedInvitationRowView : GeneralContainableRowView {
         addSubview(linkContainer)
         linkContainer.layer?.cornerRadius = 10
         linkContainer.addSubview(linkView)
-        addSubview(share)
-        share.layer?.cornerRadius = 10
-        share._thatFit = true
-
         addSubview(copy)
         copy.layer?.cornerRadius = 10
         copy._thatFit = true
 
+        addSubview(share)
+        share.layer?.cornerRadius = 10
+        share._thatFit = true
+
         linkView.userInteractionEnabled = false
         linkView.isSelectable = false
+        linkView.isAccessibilityDecorative = true
         
         
         linkContainer.addSubview(actions)
         actions.setAccessibilityLabel(strings().voiceOverCommonMore)
-        linkContainer.setAccessibilityLabel(strings().voiceOverCommonCopy)
+        linkContainer.setAccessibilityLabel(strings().voiceOverCommonLink)
         
         addSubview(usageContainer)
         
@@ -242,7 +243,7 @@ private final class ExportedInvitationRowView : GeneralContainableRowView {
         }, for: .Click)
         
         actions.set(handler: { [weak self] control in
-            guard let event = NSApp.currentEvent else {
+            guard let event = control.interactionEvent else {
                 return
             }
             self?.showContextMenu(event)
@@ -325,7 +326,7 @@ private final class ExportedInvitationRowView : GeneralContainableRowView {
         actions.sizeToFit()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -335,7 +336,8 @@ private final class ExportedInvitationRowView : GeneralContainableRowView {
         guard let item = item as? ExportedInvitationRowItem else {
             return
         }
-        usageContainer.setAccessibilityLabel(item.usageTextLayout?.attributedString.string)
+        usageContainer.setAccessibilityLabel(item.usageTextLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText))
+        usageContainer.isAccessibilityDecorative = item.usageTextLayout == nil
         
         let duration: Double = 0.4
         let timingFunction: CAMediaTimingFunctionName = .spring
@@ -416,6 +418,7 @@ private final class ExportedInvitationRowView : GeneralContainableRowView {
         copy.userInteractionEnabled = item.copyItem != nil
 
         linkView.update(item.linkTextLayout)
+        linkContainer.setAccessibilityValue(TGUIKitAccessibility.spokenText(item.linkTextLayout.attributedString))
      
         usageTextView.update(item.usageTextLayout)
         needsLayout = true

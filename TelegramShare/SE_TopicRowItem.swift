@@ -405,7 +405,7 @@ private final class SE_LottieLoadView : View {
             let size = self.frame.size
             
             self.loadResourceDisposable.set((data |> map { resourceData -> Data? in
-                if resourceData.complete, file.mimeType != "video/webm", let data = try? Data(contentsOf: URL(fileURLWithPath: resourceData.path), options: [.mappedIfSafe]) {
+                if resourceData.complete, file.mimeType != "video/webm", let data = resourceData.read() {
                     return data
                 }
                 return nil
@@ -483,7 +483,7 @@ final class SE_TopicRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return nameLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(nameLayout.attributedString)
     }
 
     override var accessibilityIncludesChildren: Bool {

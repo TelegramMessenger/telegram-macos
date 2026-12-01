@@ -104,11 +104,11 @@ private final class HeaderItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
     
     override var accessibilityValue: String? {
-        return [infoLayout.attributedString.string, upcomingLayout?.attributedString.string].compactMap { $0 }.joined(separator: ", ")
+        return [TGUIKitAccessibility.spokenText(infoLayout.attributedString), upcomingLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)].compactMap { $0 }.joined(separator: ", ")
     }
     
     public override func viewClass() -> AnyClass {
@@ -223,7 +223,7 @@ private final class HeaderView: GeneralRowView {
         return .clear
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -238,7 +238,7 @@ private final class HeaderView: GeneralRowView {
         (itemView as? StarsStickerView)?.updateStarsSticker(file: item.gift.generic!.file, size: itemView.frame.size, context: item.arguments.context, colors: [], playback: .standard, animated: animated)
         
         if let background = item.gift.generic?.background {
-            backgroundView.colors = [NSColor(UInt32(background.centerColor)), NSColor(UInt32(background.edgeColor))]
+            backgroundView.colors = [NSColor(UInt32(background.centerColor)), NSColor(UInt32(background.edgeColor))].map { theme.contentFilter.apply($0) }
         }
         
         if let upcomingLayout = item.upcomingLayout {

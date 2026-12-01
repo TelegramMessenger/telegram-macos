@@ -8,6 +8,7 @@ import Localization
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
+import TelegramMediaUtils
 import GeneralRows
 import AvatarUI
 import ChatUI
@@ -50,11 +51,11 @@ public final class ChatListAddBirthdayItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
     
     public override var accessibilityValue: String? {
-        return info.attributedString.string
+        return TGUIKitAccessibility.spokenText(info.attributedString)
     }
     
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -119,8 +120,9 @@ public final class ChatListBirthdayItem : GeneralRowItem {
         let context = self.context
         for birthday in birthdays {
             items.append(ReactionPeerMenu(title: birthday.peer._asPeer().displayTitle, handler: { [weak self] in
-                self?.context.bindings.rootNavigation().push(ChatListUIHooks.shared.makeChatAdditionController(context, .peer(birthday.peer.id)))
-                
+                confirmLockdownChatNavigation(context: context, peerId: birthday.peer.id) { [weak self] in
+                    self?.context.bindings.rootNavigation().push(ChatListUIHooks.shared.makeChatAdditionController(context, .peer(birthday.peer.id)))
+                }
             }, peer: birthday.peer._asPeer(), context: context, reaction: nil))
         }
         
@@ -146,11 +148,11 @@ public final class ChatListBirthdayItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
     
     public override var accessibilityValue: String? {
-        return info.attributedString.string
+        return TGUIKitAccessibility.spokenText(info.attributedString)
     }
     
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -247,7 +249,7 @@ private final class ChatListBirthdayView : TableRowView {
         dismiss.centerY(x: container.frame.width - 10 - dismiss.frame.width)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -264,7 +266,7 @@ private final class ChatListBirthdayView : TableRowView {
         
         self.titleView.update(item.title)
         self.infoView.update(item.info)
-        overlay.setAccessibilityLabel(item.title.attributedString.string)
+        overlay.setAccessibilityLabel(TGUIKitAccessibility.spokenText(item.title.attributedString))
         
         dismiss.set(image: TelegramThemeHooks.shared.image(.iconVoiceChatTooltipClose).precomposed(theme.colors.grayIcon), for: .Normal)
         dismiss.autohighlight = false
@@ -404,7 +406,7 @@ private final class ChatListAddBirthdayView : TableRowView {
         dismiss.centerY(x: container.frame.width - 10 - dismiss.frame.width)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -421,7 +423,7 @@ private final class ChatListAddBirthdayView : TableRowView {
 
         self.titleView.update(item.title)
         self.infoView.update(item.info)
-        overlay.setAccessibilityLabel(item.title.attributedString.string)
+        overlay.setAccessibilityLabel(TGUIKitAccessibility.spokenText(item.title.attributedString))
 
         dismiss.set(image: TelegramThemeHooks.shared.image(.iconVoiceChatTooltipClose).precomposed(theme.colors.grayIcon), for: .Normal)
         dismiss.autohighlight = false

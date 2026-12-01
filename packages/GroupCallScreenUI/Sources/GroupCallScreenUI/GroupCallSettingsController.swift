@@ -104,7 +104,7 @@ public final class GroupCallSettingsView : View {
         updateLocalizationAndTheme(theme: theme)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -181,7 +181,9 @@ private func _id_peer(_ id:PeerId) -> InputDataIdentifier {
     return InputDataIdentifier("_id_peer_\(id.toInt64())")
 }
 
-private func groupCallSettingsEntries(callState: GroupCallUIState, devices: IODevices, uiState: GroupCallSettingsState, settings: VoiceCallSettings, context: any AccountContextProtocol, peer: Peer?, accountPeer: Peer, joinAsPeerId: PeerId, inviteLinks: GroupCallInviteLinks?, arguments: Arguments) -> [InputDataEntry] {
+private let _id_live_captions = InputDataIdentifier("_id_live_captions")
+
+private func groupCallSettingsEntries(captionState: Bool?, captions: CallCaptions?, callState: GroupCallUIState, devices: IODevices, uiState: GroupCallSettingsState, settings: VoiceCallSettings, context: any AccountContextProtocol, peer: Peer?, accountPeer: Peer, joinAsPeerId: PeerId, inviteLinks: GroupCallInviteLinks?, arguments: Arguments) -> [InputDataEntry] {
     
     var entries:[InputDataEntry] = []
     let theme = GroupCallTheme.customTheme
@@ -603,6 +605,14 @@ private func groupCallSettingsEntries(callState: GroupCallUIState, devices: IODe
     entries.append(.sectionId(sectionId, type: .customModern(20)))
     sectionId += 1
     
+    if let captionState, let captions {
+        let title = "Live Captions" //TODOLANG
+        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_live_captions, data: .init(name: title, color: theme.textColor, type: .switchable(captionState), viewType: .singleItem, action: { [weak captions] in
+            captions?.setEnabled(!captionState)
+        }, theme: theme)))
+        entries.append(.sectionId(sectionId + 1, type: .normal))
+    }
+
     return entries
 }
 
@@ -945,7 +955,7 @@ public final class GroupCallSettingsController : ModalViewController {
                 }, presentation: TelegramThemeHooks.shared.darkAppearance())
             }
         }, shareInviteLink: { [weak self] inviteLinks in
-            guard let self, let window = self.window else {
+            guard let self, let window = self.window, !callActionBlockedByPasscodeLock(window) else {
                 return
             }
             
@@ -1016,8 +1026,14 @@ public final class GroupCallSettingsController : ModalViewController {
             peer = .single(nil)
         }
         
-        let signal: Signal<TableUpdateTransition, NoError> = combineLatest(queue: prepareQueue, CallsCoreHooks.shared.devicesContext(sharedContext).signal, voiceCallSettings(sharedContext.accountManager), appearanceSignal, peer, self.call.account.postbox.loadedPeerWithId(context.peerId), joinAsPeer, self.callState, statePromise.get()) |> mapToQueue { devices, settings, appearance, peer, accountPeer, joinAsPeerId, state, uiState in
-            let entries = groupCallSettingsEntries(callState: state, devices: devices, uiState: uiState, settings: settings, context: context, peer: peer, accountPeer: accountPeer, joinAsPeerId: joinAsPeerId, inviteLinks: nil, arguments: arguments).map { AppearanceWrapperEntry(entry: $0, appearance: appearance) }
+        let captions = (self.call as? PresentationGroupCallImpl)?.captions
+        let captionState: Signal<Bool?, NoError> = captions.map { captions in
+            combineLatest(captions.available, captions.enabled) |> map { available, enabled in available ? enabled : nil }
+        } ?? .single(nil)
+        let presentationState = combineLatest(self.callState, statePromise.get(), captionState)
+        let signal: Signal<TableUpdateTransition, NoError> = combineLatest(queue: prepareQueue, CallsCoreHooks.shared.devicesContext(sharedContext).signal, voiceCallSettings(sharedContext.accountManager), appearanceSignal, peer, self.call.account.postbox.loadedPeerWithId(context.peerId), joinAsPeer, presentationState) |> mapToQueue { devices, settings, appearance, peer, accountPeer, joinAsPeerId, presentationState in
+            let (state, uiState, captionState) = presentationState
+            let entries = groupCallSettingsEntries(captionState: captionState, captions: captions, callState: state, devices: devices, uiState: uiState, settings: settings, context: context, peer: peer, accountPeer: accountPeer, joinAsPeerId: joinAsPeerId, inviteLinks: nil, arguments: arguments).map { AppearanceWrapperEntry(entry: $0, appearance: appearance) }
             return prepareInputDataTransition(left: previousEntries.swap(entries), right: entries, animated: true, searchState: nil, initialSize: initialSize.with { $0 }, arguments: inputDataArguments, onMainQueue: false)
         } |> deliverOnMainQueue
 

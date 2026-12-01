@@ -739,7 +739,7 @@ private final class StoryViewController: Control, Notifable {
                 avatar.center()
             }
             
-            required init?(coder: NSCoder) {
+            required convenience init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
             }
         }
@@ -789,7 +789,7 @@ private final class StoryViewController: Control, Notifable {
             }
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -1056,7 +1056,7 @@ private final class StoryViewController: Control, Notifable {
             transition.updateFrame(view: button, frame: button.centerFrameY(x: size.width - button.frame.width - 16))
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -1074,6 +1074,17 @@ private final class StoryViewController: Control, Notifable {
     private let next_button: NavigationButton = NavigationButton(frame: .zero)
     private let prev_button: NavigationButton = NavigationButton(frame: .zero)
     private let close: ImageButton = ImageButton()
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled, let children = super.accessibilityChildren() else {
+            return super.accessibilityChildren()
+        }
+        let isPrev: (Any) -> Bool = { ($0 as AnyObject) === self.prev_button }
+        let isNext: (Any) -> Bool = { ($0 as AnyObject) === self.next_button }
+        let isClose: (Any) -> Bool = { ($0 as AnyObject) === self.close }
+        let content = children.filter { !isPrev($0) && !isNext($0) && !isClose($0) }
+        return children.filter(isPrev) + content + children.filter(isNext) + children.filter(isClose)
+    }
 
     private let leftTop = Control()
     private let leftBottom = Control()
@@ -1159,7 +1170,7 @@ private final class StoryViewController: Control, Notifable {
             guard let `self` = self else {
                 return
             }
-            if let event = NSApp.currentEvent {
+            if let event = Control.currentInteractionEvent {
                 let point = self.convert(event.locationInWindow, from: nil)
                 if NSPointInRect(point, control.frame) {
                     if self.isInputFocused {
@@ -1219,7 +1230,7 @@ private final class StoryViewController: Control, Notifable {
         
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1239,7 +1250,7 @@ private final class StoryViewController: Control, Notifable {
     }
     
     func notify(with value: Any, oldValue: Any, animated: Bool) {
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             if !self.inTransition {
                 self.updatePrevNextControls(event, animated: animated)
             }
@@ -1331,7 +1342,7 @@ private final class StoryViewController: Control, Notifable {
         var updated: Bool = false
         arguments?.interaction.update(animated: false, { current in
             var current = current
-            updated = current.storyId != state.slice?.item.storyItem.id
+            updated = current.entryId != state.slice?.peer.id || current.storyId != state.slice?.item.storyItem.id
             current.entryId = state.slice?.peer.id
             current.storyId = state.slice?.item.storyItem.id
             current.canRecordVoice = state.slice?.additionalPeerData.areVoiceMessagesAvailable == true
@@ -1343,7 +1354,9 @@ private final class StoryViewController: Control, Notifable {
                 current.mouseDown = false
                 current.longDown = false
                 current.isAreaActivated = false
-                
+                _ = current.mediaCall?.call?.leave(terminateIfPossible: false).start()
+                current.mediaCall = nil
+
                 if case let .liveStream(liveStream) = state.slice?.item.storyItem.media {
                     
                     let initialCall = EngineGroupCallDescription(
@@ -1352,7 +1365,7 @@ private final class StoryViewController: Control, Notifable {
                         title: nil,
                         scheduleTimestamp: nil,
                         subscribedToScheduled: false,
-                        isStream: true
+                        isStream: liveStream.kind == .rtmp
                     )
                     current.mediaCall = .init(call: PresentationGroupCallImpl(
                         accountContext: context,
@@ -1371,9 +1384,6 @@ private final class StoryViewController: Control, Notifable {
                         initialOutput: .init(isMuted: true),
                         isLiveStream: true
                     ), test: NSApp.currentEvent?.modifierFlags.contains(.command) == true)
-                } else {
-                    _ = current.mediaCall?.call?.leave(terminateIfPossible: false).start()
-                    current.mediaCall = nil
                 }
                 
             }
@@ -1442,7 +1452,7 @@ private final class StoryViewController: Control, Notifable {
             self.close.send(event: .Click)
         }
         
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             self.updatePrevNextControls(event)
         }
         
@@ -1605,7 +1615,7 @@ private final class StoryViewController: Control, Notifable {
         
         
         
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             self.updatePrevNextControls(event)
         }
     }
@@ -2501,7 +2511,7 @@ public final class StoryModalController<Context: AccountContextProtocol> : Modal
                     closeAllModals(window: context.window)
                 }
                 
-                if let view = view, let event = NSApp.currentEvent {
+                if let view = view, let event = Control.currentInteractionEvent {
                     
                     let data = context.engine.data.subscribe(
                         TelegramEngine.EngineData.Item.Peer.Peer(id: peerId),
@@ -2661,6 +2671,7 @@ public final class StoryModalController<Context: AccountContextProtocol> : Modal
             let call = interactions.presentation.mediaCall?.call
             guard interactions.presentation.mediaCall == nil || call != nil else { return }
             let replyIsCurrent = interactions.captureReplyValidity()
+            chatInteraction.invalidateDocumentPastes()
             let sendAction = chatInteraction.captureDeferredSendAction()
             let draftAction = chatInteraction.captureDeferredSendAction()
             let clearSubmittedDraft: Bool
@@ -2723,25 +2734,24 @@ public final class StoryModalController<Context: AccountContextProtocol> : Modal
                 enqueue(origin)
             }
             let state = self.chatInteraction.presentation
-            if let payStars = state.sendPaidMessageStars, let peer = state.peer, let starsState = state.starsState {
+            if let payStars = state.sendPaidMessageStars, let peer = state.peer {
                 let starsPrice = Int(payStars.value)
                 let amount = strings().starListItemCountOther(starsPrice)
                 let messagesCount = 1
-                if !state.alwaysPaidMessage {
+                if chatPaidMessageNeedsConfirmation(self.chatInteraction) {
                     let messageCountText = strings().chatPayStarsConfirmMessagesOther(messagesCount)
                     verifyChatSendPayment(for: chatInteraction.interactionContext.window, header: strings().chatPayStarsConfirmTitle, information: strings().chatPayStarsConfirmText(peer.displayTitle, amount, amount, messageCountText), ok: strings().chatPayStarsConfirmPayOther(messagesCount), option: strings().chatPayStarsConfirmCheckbox, analyticsContext: analyticsContext, successHandler: { result in
                         guard let origin = resolveOrigin() else { return }
                         let presentation = origin.beginPresentation()
                         defer { presentation.end() }
-                        if (context.starsContext.currentState?.balance.value ?? starsState.balance.value) >= starsPrice {
-                            chatInteraction.update { $0.withUpdatedAlwaysPaidMessage(result == .thrid) }
-                            if result == .thrid { FastSettings.toggleCofirmPaid(peer.id, price: starsPrice) }
+                        if chatPaidMessageBalanceCovers(chatInteraction, starsPrice) {
+                            chatPaidMessageRememberChoice(chatInteraction, peerId: peer.id, price: payStars, result: result)
                             enqueue(origin)
                         } else {
                             purchase(Int64(starsPrice), origin)
                         }
                     })
-                } else if (context.starsContext.currentState?.balance.value ?? starsState.balance.value) >= starsPrice {
+                } else if chatPaidMessageBalanceCovers(chatInteraction, starsPrice) {
                     invoke()
                 } else if let origin = resolveOrigin() {
                     purchase(Int64(starsPrice), origin)
@@ -3182,6 +3192,9 @@ public final class StoryModalController<Context: AccountContextProtocol> : Modal
                 showModal(with: StoryFoundListController(context: context, source: .mediaArea(area), presentation: darkAppearance, analyticsContext: origin), for: context.window)
             case let .channelMessage(_, messageId):
                 openChat(messageId.peerId, messageId, nil)
+                if messageId.namespace == Namespaces.Message.Cloud {
+                    context.engine.feed.reportEvent(peerId: messageId.peerId, messageId: messageId.id, action: .openPost, surface: .story)
+                }
             case let .link(_, url):
                 let link = StoriesHooks.shared.makeInAppLink(url.nsstring, context, { peerId, toChat, messageId, initialAction in
                     if toChat {
@@ -3419,20 +3432,19 @@ public final class StoryModalController<Context: AccountContextProtocol> : Modal
                 self.purchaseStarsForReply(amount: Int64(price), origin: origin, cancelled: { stickerRequest?.end() }, send: enqueue)
             }
             let state = self.chatInteraction.presentation
-            if let payStars = state.sendPaidMessageStars, let peer = state.peer, let starsState = state.starsState {
+            if let payStars = state.sendPaidMessageStars, let peer = state.peer {
                 let starsPrice = Int(payStars.value)
                 let amount = strings().starListItemCountOther(starsPrice)
                 let messagesCount = 1
-                if !state.alwaysPaidMessage {
+                if chatPaidMessageNeedsConfirmation(self.chatInteraction) {
                     let messageCountText = strings().chatPayStarsConfirmMessagesOther(messagesCount)
                     stickerRequest?.step(.openConfirmation)
                     verifyChatSendPayment(for: chatInteraction.interactionContext.window, header: strings().chatPayStarsConfirmTitle, information: strings().chatPayStarsConfirmText(peer.displayTitle, amount, amount, messageCountText), ok: strings().chatPayStarsConfirmPayOther(messagesCount), option: strings().chatPayStarsConfirmCheckbox, analyticsContext: analyticsContext, successHandler: { result in
                         guard let origin = resolveOrigin() else { return }
                         let presentation = origin.beginPresentation()
                         defer { presentation.end() }
-                        if (context.starsContext.currentState?.balance.value ?? starsState.balance.value) >= starsPrice {
-                            chatInteraction.update { $0.withUpdatedAlwaysPaidMessage(result == .thrid) }
-                            if result == .thrid { FastSettings.toggleCofirmPaid(peer.id, price: starsPrice) }
+                        if chatPaidMessageBalanceCovers(chatInteraction, starsPrice) {
+                            chatPaidMessageRememberChoice(chatInteraction, peerId: peer.id, price: payStars, result: result)
                             enqueue(origin)
                         } else {
                             purchase(starsPrice, origin)
@@ -3446,7 +3458,7 @@ public final class StoryModalController<Context: AccountContextProtocol> : Modal
                     }, dismissed: {
                         if !awaitingTopUp { stickerRequest?.end() }
                     })
-                } else if (context.starsContext.currentState?.balance.value ?? starsState.balance.value) >= starsPrice {
+                } else if chatPaidMessageBalanceCovers(chatInteraction, starsPrice) {
                     invoke()
                 } else if let origin = resolveOrigin() {
                     purchase(starsPrice, origin)
@@ -3699,22 +3711,19 @@ public final class StoryModalController<Context: AccountContextProtocol> : Modal
                 self.purchaseStarsForReply(amount: Int64(price), origin: origin, cancelled: { recordingRequest?.end() }, send: enqueue)
             }
             let presentation = self.chatInteraction.presentation
-            if let payStars = presentation.sendPaidMessageStars, let peer = presentation.peer, let starsState = presentation.starsState {
+            if let payStars = presentation.sendPaidMessageStars, let peer = presentation.peer {
                 let starsPrice = Int(payStars.value)
                 let amount = strings().starListItemCountOther(starsPrice)
                 let messagesCount = 1
-                if !presentation.alwaysPaidMessage {
+                if chatPaidMessageNeedsConfirmation(self.chatInteraction) {
                     let messageCountText = strings().chatPayStarsConfirmMessagesOther(messagesCount)
                     recordingRequest?.step(.openConfirmation)
                     verifyChatSendPayment(for: chatInteraction.interactionContext.window, header: strings().chatPayStarsConfirmTitle, information: strings().chatPayStarsConfirmText(peer.displayTitle, amount, amount, messageCountText), ok: strings().chatPayStarsConfirmPayOther(messagesCount), option: strings().chatPayStarsConfirmCheckbox, analyticsContext: analyticsContext, successHandler: { result in
                         guard let origin = resolveSendContext() else { return }
                         let presentation = origin.beginPresentation()
                         defer { presentation.end() }
-                        if (context.starsContext.currentState?.balance.value ?? starsState.balance.value) >= starsPrice {
-                            chatInteraction.update({ current in
-                                current.withUpdatedAlwaysPaidMessage(result == .thrid)
-                            })
-                            FastSettings.toggleCofirmPaid(peer.id, price: starsPrice)
+                        if chatPaidMessageBalanceCovers(chatInteraction, starsPrice) {
+                            chatPaidMessageRememberChoice(chatInteraction, peerId: peer.id, price: payStars, result: result)
                             enqueue(origin)
                         } else {
                             purchase(starsPrice, origin)
@@ -3728,7 +3737,7 @@ public final class StoryModalController<Context: AccountContextProtocol> : Modal
                     }, dismissed: {
                         if !awaitingTopUp { recordingRequest?.end() }
                     })
-                } else if (context.starsContext.currentState?.balance.value ?? starsState.balance.value) >= starsPrice {
+                } else if chatPaidMessageBalanceCovers(chatInteraction, starsPrice) {
                     invoke()
                 } else if let origin = resolveSendContext() {
                     purchase(starsPrice, origin)
@@ -4273,9 +4282,11 @@ public final class StoryModalController<Context: AccountContextProtocol> : Modal
     }
     
     private var closed: Bool = false
+    private let imageCacheLease = StoryImageCacheLease()
     
     public override func close(animationType: ModalAnimationCloseBehaviour = .common) {
         paidReplyDisposable.dispose()
+        imageCacheLease.end()
         if !self.closed {
             super.close(animationType: .common)
         }

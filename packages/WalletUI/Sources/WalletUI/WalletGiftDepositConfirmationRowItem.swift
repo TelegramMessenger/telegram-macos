@@ -74,7 +74,9 @@ final class WalletGiftDepositConfirmationRowItem: GeneralRowItem {
     override var height: CGFloat { feeLayout == nil ? pathY + 24 : feeY + 16 }
 
     override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        let path = pathLayouts.map { TGUIKitAccessibility.spokenText($0.attributedString) }.joined(separator: " › ")
+        let parts = [textLayout, nameLayout, phoneLayout, locationLayout].compactMap { $0.map { TGUIKitAccessibility.spokenText($0.attributedString) } } + [path, feeLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)].compactMap { $0 }
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
@@ -125,7 +127,7 @@ private final class WalletGiftDepositConfirmationRowView: TableRowView {
         }
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override var backdorColor: NSColor { .clear }
 

@@ -121,6 +121,12 @@ public final class GroupCallContext {
     deinit {
         presentDisposable.dispose()
         removeDisposable.dispose()
+        if !Thread.isMainThread {
+            let interface = (controller, navigation, window, presentTransition)
+            DispatchQueue.main.async {
+                withExtendedLifetime(interface) {}
+            }
+        }
     }
     
     public func present(source: CallWindowSource? = nil) {
@@ -156,7 +162,7 @@ public final class GroupCallContext {
         
     }
     private func invikeClose(last: Bool) {
-        if last {
+        if last, callSlot(GroupCallScreenUIHooks.shared.getCrossAccountGroupCall(call.sharedContext), removing: self) == nil {
             GroupCallScreenUIHooks.shared.updateCurrentGroupCallValue(call.sharedContext, nil)
         }
         closeAllModals(window: window.window)

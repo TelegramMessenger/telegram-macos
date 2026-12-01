@@ -35,6 +35,28 @@ class LabExclusionTests(unittest.TestCase):
         self.compile("int main(void) { return 0; }")
         verifier.verify(self.app)
 
+    def compile_symbol_with_invalid_utf8(self, name):
+        source = self.root / "fixture.s"
+        symbol = b'"_' + name + b'_\xc3(end"'
+        source.write_bytes(
+            b".text\n.globl _main\n_main:\nmovl $0, %eax\nretq\n"
+            + b".globl " + symbol + b"\n" + symbol + b":\nretq\n"
+        )
+        subprocess.run(
+            ["xcrun", "clang", "-arch", "x86_64", "-mmacosx-version-min=10.13",
+             str(source), "-o", str(self.mac / "Telegram")],
+            check=True, capture_output=True,
+        )
+
+    def test_non_utf8_symbol_in_clean_binary(self):
+        self.compile_symbol_with_invalid_utf8(b"fixture")
+        verifier.verify(self.app)
+
+    def test_non_utf8_symbol_does_not_hide_lab_marker(self):
+        self.compile_symbol_with_invalid_utf8(b"PerfLabLeak")
+        with self.assertRaisesRegex(ValueError, "lab code.*PerfLab"):
+            verifier.verify(self.app)
+
     def test_debug_source_reference_is_not_lab_code(self):
         self.compile("int main(void) { return 0; }", debug=True, source_name="PerfLabFixture.c")
         verifier.verify(self.app)

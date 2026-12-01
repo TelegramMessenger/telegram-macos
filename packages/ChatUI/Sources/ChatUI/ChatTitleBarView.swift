@@ -511,7 +511,7 @@ class ChatTitleBarView: TitledBarView, InteractionContentViewProtocol {
     
 
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -802,6 +802,14 @@ class ChatTitleBarView: TitledBarView, InteractionContentViewProtocol {
             }
             
             if text == nil || !text!.isEqual(to: result.title) || force {
+                if let previous = text?.string, previous != result.title.string, chatInteraction.mode.customChatContents != nil, window != nil, !chatInteraction.context.isLite(.animations) {
+                    let transition = CATransition()
+                    transition.type = .push
+                    transition.subtype = .fromTop
+                    transition.duration = 0.42
+                    transition.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
+                    containerView.layer?.add(transition, forKey: "titleChange")
+                }
                 text = result.title
             }
             if let presence = result.presence {

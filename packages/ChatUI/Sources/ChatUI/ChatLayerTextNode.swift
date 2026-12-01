@@ -265,7 +265,7 @@ final class ChatLayerTextNode: ChatLayerNode {
             }
         }
         drawingLayer.update(layout, size: frame?.size ?? size)
-        accessibilityValue = layout?.attributedString.string
+        accessibilityValue = layout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)
         accessibilityRole = accessibilityValue?.isEmpty == false ? .staticText : nil
         let nextFrame = frame ?? NSRect(origin: self.frame.origin, size: drawingLayer.textSize)
         updateFrame(nextFrame, transition: transition)
@@ -279,6 +279,22 @@ final class ChatLayerTextNode: ChatLayerNode {
             guard bindingVersion == version else { return }
             linkState = nil
         }
+    }
+
+    private var accessibilityLinkCache: (layout: TextViewLayout, elements: [ChatLayerTextLinkAccessibilityElement])?
+
+    override func accessibilityLinkChildren() -> [Any] {
+        guard hasLinks, let layout = textLayout else { return [] }
+        if let cache = accessibilityLinkCache, cache.layout === layout { return cache.elements }
+        let elements = layout.accessibilityLinks.map { ChatLayerTextLinkAccessibilityElement(node: self, layout: layout, link: $0.link, range: $0.range, text: $0.text) }
+        accessibilityLinkCache = (layout, elements)
+        return elements
+    }
+
+    fileprivate func accessibilityScreenFrame(_ rect: NSRect) -> NSRect {
+        guard let scene, let window = scene.window else { return .zero }
+        let local = layer.convert(rect, to: scene.root.layer)
+        return window.convertToScreen(scene.convert(local, to: nil))
     }
 
     func synchronizeLinkToolTips(force: Bool) { linkState?.synchronizeToolTips(force: force) }
@@ -887,4 +903,38 @@ final class ChatLayerTextNode: ChatLayerNode {
     }
 
     deinit { menuState?.dispose() }
+}
+
+private final class ChatLayerTextLinkAccessibilityElement: NSAccessibilityElement {
+    private weak var node: ChatLayerTextNode?
+    private weak var layout: TextViewLayout?
+    private let link: Any
+    private let range: NSRange
+    private let text: String
+
+    init(node: ChatLayerTextNode, layout: TextViewLayout, link: Any, range: NSRange, text: String) {
+        self.node = node
+        self.layout = layout
+        self.link = link
+        self.range = range
+        self.text = text
+        super.init()
+    }
+
+    override func isAccessibilityElement() -> Bool { return true }
+    override func accessibilityRole() -> NSAccessibility.Role? { return .link }
+    override func accessibilityLabel() -> String? { return text }
+    override func accessibilityParent() -> Any? { return node?.accessibilityContainer() }
+    override func isAccessibilityEnabled() -> Bool { return node?.isEffectivelyEnabled ?? false }
+
+    override func accessibilityFrame() -> NSRect {
+        guard let node, let layout, node.textLayout === layout, let frame = layout.linkFrame(range) else { return .zero }
+        return node.accessibilityScreenFrame(frame)
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let node, let layout, node.textLayout === layout else { return false }
+        layout.interactions.processURL(link)
+        return true
+    }
 }

@@ -20,7 +20,20 @@ import ChatUI
 import InputDataUI
 import AppAnalytics
 
-enum PeerMediaMonthEntry : TableItemListNodeEntry {
+func updateMediaDateAppearance(in table: TableView, profileTheme: GeneralRowItem.Theme?) {
+    table.enumerateItems { item in
+        (item as? PeerMediaDateItem)?.setProfileTheme(profileTheme)
+        return true
+    }
+    table.updateLocalizationAndTheme(theme: theme)
+    table.enumerateExistingItemViews { _, view in
+        if view.item is PeerMediaDateItem {
+            view.updateColors()
+        }
+    }
+}
+
+enum PeerMediaMonthEntry: Comparable, Identifiable {
     case line(index: MessageIndex, stableId: MessageIndex, items: [Message], galleryType: GalleryAppearType, viewType: GeneralViewType, gap: Int)
     case date(index: MessageIndex)
     case section(index: MessageIndex)
@@ -62,12 +75,14 @@ enum PeerMediaMonthEntry : TableItemListNodeEntry {
         }
     }
     
-    func item(_ arguments: PeerMediaPhotosArguments, initialSize: NSSize) -> TableRowItem {
+    func item(_ arguments: PeerMediaPhotosArguments, initialSize: NSSize, profileTheme: GeneralRowItem.Theme?) -> TableRowItem {
         switch self {
         case let .line(_, stableId, items, galleryType, viewType, gap):
-            return PeerPhotosMonthItem(initialSize, stableId: stableId, viewType: viewType, context: arguments.context, chatInteraction: arguments.chatInteraction, items: items, gap: gap, galleryType: galleryType, gallery: arguments.gallery)
-        case .date:
-            return PeerMediaDateItem(initialSize, index: index, stableId: stableId)
+            let item = PeerPhotosMonthItem(initialSize, stableId: stableId, viewType: viewType, context: arguments.context, chatInteraction: arguments.chatInteraction, items: items, gap: gap, galleryType: galleryType, gallery: arguments.gallery)
+            item.profileSelectedImage = profileTheme?.selectedImage
+            return item
+        case let .date(index):
+            return PeerMediaDateItem(initialSize, index: index, stableId: stableId, customTheme: profileTheme)
         case .section:
             return GeneralRowItem(initialSize, height: 20, stableId: stableId, viewType: .separator)
         }
@@ -255,9 +270,9 @@ func peerMediaMonthEntries(messages: [Message], perRowCount: Int, timeDifference
     return entries
 }
 
-fileprivate func prepareTransition(left:[AppearanceWrapperEntry<PeerMediaMonthEntry>], right: [AppearanceWrapperEntry<PeerMediaMonthEntry>], animated: Bool, scrollPostion: ChatHistoryViewScrollPosition?, updateType: ChatHistoryViewUpdateType?, side: TableSavingSide?, initialSize:NSSize, arguments: PeerMediaPhotosArguments) -> TableUpdateTransition {
+fileprivate func prepareTransition(left:[AppearanceWrapperEntry<PeerMediaMonthEntry>], right: [AppearanceWrapperEntry<PeerMediaMonthEntry>], animated: Bool, scrollPostion: ChatHistoryViewScrollPosition?, updateType: ChatHistoryViewUpdateType?, side: TableSavingSide?, initialSize:NSSize, arguments: PeerMediaPhotosArguments, profileTheme: GeneralRowItem.Theme?) -> TableUpdateTransition {
     let (removed, inserted, updated) = proccessEntriesWithoutReverse(left, right: right) { entry -> TableRowItem in
-        return entry.entry.item(arguments, initialSize: initialSize)
+        return entry.entry.item(arguments, initialSize: initialSize, profileTheme: profileTheme)
     }
     
     var scrollState: TableScrollState = .none(nil)
@@ -348,7 +363,9 @@ open class PeerMediaPhotosController<Context: AccountContextProtocol>: TableView
     private let historyDisposable = MetaDisposable()
     private let chatInteraction: ChatInteraction
     private let previous: Atomic<[AppearanceWrapperEntry<PeerMediaMonthEntry>]> = Atomic(value: [])
+    private let profileTheme = Atomic<GeneralRowItem.Theme?>(value: nil)
     private let tags: MessageTags
+    private let isEmbeddedInProfile: Bool
     private var isExternalSearch: Bool = false
     private let location: ValuePromise<ChatHistoryLocation> = ValuePromise(ignoreRepeated: false)
     private var locationValue: ChatHistoryLocation? = nil
@@ -394,11 +411,12 @@ open class PeerMediaPhotosController<Context: AccountContextProtocol>: TableView
         }
     }
     
-    public init(_ context: Context, chatInteraction: ChatInteraction, threadInfo: ThreadInfo?, peerId: PeerId, tags: MessageTags) {
+    public init(_ context: Context, chatInteraction: ChatInteraction, threadInfo: ThreadInfo?, peerId: PeerId, tags: MessageTags, isEmbeddedInProfile: Bool = false) {
         self.peerId = peerId
         self.threadInfo = threadInfo
         self.chatInteraction = chatInteraction
         self.tags = tags
+        self.isEmbeddedInProfile = isEmbeddedInProfile
         super.init(context)
         bar = .init(height: 0)
         if tags.contains(.gif) {
@@ -422,6 +440,31 @@ open class PeerMediaPhotosController<Context: AccountContextProtocol>: TableView
         
         updatePerRowCount?(self.perRowCount)
     }
+
+    public func setProfileTheme(_ appearance: GeneralRowItem.Theme?) {
+        guard profileTheme.swap(appearance) != appearance else { return }
+        if isLoaded() {
+            applyProfileTheme()
+        }
+    }
+
+    private func applyProfileTheme() {
+        let profileTheme = self.profileTheme.with { $0 }
+        let isTransparent = isEmbeddedInProfile || profileTheme != nil
+        genericView.getBackgroundColor = { isTransparent ? .clear : theme.colors.background }
+        genericView.layer?.backgroundColor = genericView.getBackgroundColor().cgColor
+        genericView.emptyItem = PeerMediaEmptyRowItem(.zero, tags: tags, customTheme: profileTheme)
+        genericView.enumerateItems { item in
+            (item as? PeerPhotosMonthItem)?.profileSelectedImage = profileTheme?.selectedImage
+            return true
+        }
+        updateMediaDateAppearance(in: genericView, profileTheme: profileTheme)
+        genericView.enumerateExistingItemViews { _, view in
+            if !(view.item is PeerMediaDateItem) {
+                view.updateColors()
+            }
+        }
+    }
     
     public override func viewDidLoad() {
         super.viewDidLoad()
@@ -435,9 +478,7 @@ open class PeerMediaPhotosController<Context: AccountContextProtocol>: TableView
         }
         #endif
 
-        self.genericView.getBackgroundColor = {
-            theme.colors.background
-        }
+        applyProfileTheme()
                 
         let context = self.context
         let peerId = self.peerId
@@ -453,7 +494,6 @@ open class PeerMediaPhotosController<Context: AccountContextProtocol>: TableView
         
         self.genericView.needUpdateVisibleAfterScroll = true
         self.searchState.set(.single(SearchState(state: .None, request: nil)))
-        self.genericView.emptyItem = PeerMediaEmptyRowItem(NSZeroSize, tags: self.tags)
         
 
         let requestCount = perPageCount()
@@ -637,26 +677,37 @@ open class PeerMediaPhotosController<Context: AccountContextProtocol>: TableView
         }))
         
         let previous = self.previous
+        let previousState = Atomic<PeerMediaPhotosState?>(value: nil)
         let gridHint: Atomic<PeerMediaGridHint?> = Atomic(value: nil)
         
 
         
-        let transition: Signal<(TableUpdateTransition, PeerMediaPhotosState), NoError> = combineLatest(queue: prepareQueue, state.get(), appearanceSignal) |> map { state, appearance in
+        let profileTheme = self.profileTheme
+        let transition: Signal<(TableUpdateTransition, PeerMediaPhotosState, GeneralRowItem.Theme?), NoError> = combineLatest(queue: prepareQueue, state.get(), appearanceSignal) |> map { state, appearance in
+            let currentTheme = profileTheme.with { $0 }
             let monthEntries = peerMediaMonthEntries(messages: state.messages, perRowCount: state.perRowCount, timeDifference: Int32(context.timeDifference), isExternalSearch: isExternalSearch, bounds: isExternalSearch ? .complete : PeerMediaGridBounds(view: state.view), hint: gridHint.with { $0 })
             _ = gridHint.modify { ($0 ?? PeerMediaGridHint(perRowCount: state.perRowCount)).recording(monthEntries, perRowCount: state.perRowCount) }
             let entries = monthEntries.map { AppearanceWrapperEntry(entry: $0, appearance: appearance) }
-            return (prepareTransition(left: previous.swap(entries), right: entries, animated: animated.swap(true), scrollPostion: state.scrollPosition, updateType: state.updateType, side: state.side, initialSize: initialSize.with { $0 }, arguments: arguments), state)
+            let historyChanged = previousState.swap(state) != state
+            return (prepareTransition(left: previous.swap(entries), right: entries, animated: animated.swap(true), scrollPostion: historyChanged ? state.scrollPosition : nil, updateType: historyChanged ? state.updateType : nil, side: state.side, initialSize: initialSize.with { $0 }, arguments: arguments, profileTheme: currentTheme), state, currentTheme)
         } |> deliverOnMainQueue
         
         
         var previousSearch: SearchState = SearchState(state: .None, request: nil)
         
         
-        disposable.set(transition.start(next: { [weak self] transition, state in
+        disposable.set(transition.start(next: { [weak self] transition, state, preparedTheme in
             guard let `self` = self else {
                 return
             }
             
+            let theme = profileTheme.with { $0 }
+            if preparedTheme != theme {
+                for (_, item) in transition.inserted + transition.updated {
+                    (item as? PeerMediaDateItem)?.setProfileTheme(theme)
+                    (item as? PeerPhotosMonthItem)?.profileSelectedImage = theme?.selectedImage
+                }
+            }
             if previousSearch != state.searchState {
                 self.scrollup()
             }

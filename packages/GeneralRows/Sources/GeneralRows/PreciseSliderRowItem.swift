@@ -44,6 +44,9 @@ public final class PrecieSliderRowItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
+        if let header = accessibilityPrecedingHeader {
+            return header
+        }
         if markers.count >= 2, let first = markers.first, let last = markers.last {
             return "\(first) – \(last)"
         }
@@ -51,7 +54,7 @@ public final class PrecieSliderRowItem : GeneralRowItem {
     }
 
     public override var accessibilityValue: String? {
-        return markers.count >= 2 ? accessibilityCurrentValue : nil
+        return markers.count >= 2 || accessibilityPrecedingHeader != nil ? accessibilityCurrentValue : nil
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -69,6 +72,14 @@ public final class PrecieSliderRowItem : GeneralRowItem {
         accessibilityLiveValue = value
         update(value)
         return true
+    }
+
+    public override func accessibilityPerformIncrement() -> Bool {
+        return accessibilityStep(0.1)
+    }
+
+    public override func accessibilityPerformDecrement() -> Bool {
+        return accessibilityStep(-0.1)
     }
 
     public override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
@@ -106,6 +117,7 @@ private final class PrecieSliderRowView : GeneralContainableRowView {
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         addSubview(slider)
+        valueButton.setAccessibilityLabel(strings().voiceOverCommonSetPrice)
         valueButton.isHidden = true
         valueButton.scaleOnClick = true
         valueButton.layer?.cornerRadius = 8
@@ -121,7 +133,7 @@ private final class PrecieSliderRowView : GeneralContainableRowView {
         return item.customTheme?.backgroundColor ?? super.backdorColor
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

@@ -38,11 +38,11 @@ func focusTelegramChatId(_ peerId: PeerId) -> Int64? {
     }
 }
 
-func focusAccountCatalog(transaction: Transaction, accountId: Int64, filters: [ChatListFilter], communityCategories: [PeerId: ChatListFilterPeerCategories]) -> FocusFilterCatalog {
+func focusAccountCatalog(transaction: Transaction, accountId: Int64, filters: [ChatListFilter], communityCategories: [PeerId: ChatListFilterPeerCategories], hiddenPeerIds: Set<PeerId>) -> FocusFilterCatalog {
     let groups: [PeerGroupId] = [.root, Namespaces.PeerGroup.archive]
     var peers: [PeerId: (peer: Peer, groupId: PeerGroupId)] = [:]
     for groupId in groups {
-        for peer in transaction.getChatListPeers(groupId: groupId, filterPredicate: nil, additionalFilter: nil) {
+        for peer in transaction.getChatListPeers(groupId: groupId, filterPredicate: nil, additionalFilter: nil) where isPublicFocusPeer(peer, hiddenPeerIds: hiddenPeerIds) {
             peers[peer.id] = (peer, groupId)
         }
     }
@@ -76,4 +76,13 @@ private func focusCatalogFolders(transaction: Transaction, accountId: Int64, pee
     return zip(filters, members).map { filter, peerIds in
         FocusCatalogFolder(id: FocusFolderIdentifier(accountId: accountId, folderId: filter.id), title: filter.title, peerIds: peerIds)
     }.sorted { $0.id.folderId < $1.id.folderId }
+}
+
+func isPublicFocusPeer(_ peer: Peer, hiddenPeerIds: Set<PeerId>) -> Bool {
+    if hiddenPeerIds.isEmpty { return true }
+    guard !hiddenPeerIds.contains(peer.id) else { return false }
+    if let associatedId = peer.associatedPeerId {
+        return !hiddenPeerIds.contains(associatedId)
+    }
+    return true
 }

@@ -60,7 +60,12 @@ extension GroupInfoEntry : Equatable {
     }
 }
 
-private func groupPeersEntries<Context: AccountContextProtocol>(state: GroupPeersState, isEditing: Bool, viewAndStories: (PeerView, [PeerId: PeerStoryStats]), inputActivities: [PeerId: PeerInputActivity], memberListState: ChannelMemberListState, arguments: GroupPeersArguments<Context>) -> [InputDataEntry] {
+private struct MemberRowAppearance<Context: AccountContextProtocol>: Equatable {
+    let entry: GroupInfoEntry<Context>
+    let profileTheme: GeneralRowItem.Theme?
+}
+
+private func groupPeersEntries<Context: AccountContextProtocol>(state: GroupPeersState, isEditing: Bool, viewAndStories: (PeerView, [PeerId: PeerStoryStats]), inputActivities: [PeerId: PeerInputActivity], memberListState: ChannelMemberListState, profileTheme: GeneralRowItem.Theme?, arguments: GroupPeersArguments<Context>) -> [InputDataEntry] {
     var entries: [InputDataEntry] = []
     
     var sectionId:Int32 = 0
@@ -97,7 +102,7 @@ private func groupPeersEntries<Context: AccountContextProtocol>(state: GroupPeer
         for item in block {
             switch item {
             case let .member(_, _, _, peer, presence, inputActivity, stories, memberStatus, editing, menuItems, enabled, viewType, badgeAction):
-                entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_peer_id(peer!.id), equatable: InputDataEquatable(item), comparable: nil, item: { initialSize, stableId in
+                entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_peer_id(peer!.id), equatable: .init(MemberRowAppearance(entry: item, profileTheme: profileTheme)), comparable: nil, item: { initialSize, stableId in
                     let label: String
                     var isAdmin: Bool = false
                     var badgeType: AdminBadgeType = .none
@@ -118,13 +123,13 @@ private func groupPeersEntries<Context: AccountContextProtocol>(state: GroupPeer
                     let peer = peer!
 
                     var string:String = strings().peerStatusRecently
-                    var color:NSColor = theme.colors.grayText
+                    var color:NSColor = profileTheme?.grayTextColor ?? theme.colors.grayText
 
                     if let peer = peer as? TelegramUser, let botInfo = peer.botInfo {
                         string = botInfo.flags.contains(.hasAccessToChatHistory) || isAdmin ? strings().peerInfoBotStatusHasAccess : strings().peerInfoBotStatusHasNoAccess
                     } else if let presence = presence as? TelegramUserPresence {
                         let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
-                        (string, _, color) = stringAndActivityForUserPresence(presence, timeDifference: arguments.context.timeDifference, relativeTo: Int32(timestamp))
+                        (string, _, color) = stringAndActivityForUserPresence(presence, timeDifference: arguments.context.timeDifference, relativeTo: Int32(timestamp), customTheme: profileTheme)
                     }
 
                     let interactionType:ShortPeerItemInteractionType
@@ -145,17 +150,17 @@ private func groupPeersEntries<Context: AccountContextProtocol>(state: GroupPeer
                         generalType = .context(label)
                     }
 
-                    return ShortPeerRowItem(initialSize, peer: peer, account: arguments.context.account, context: arguments.context, stableId: stableId, enabled: enabled, height: 36 + 16, photoSize: NSMakeSize(36, 36), titleStyle: ControlStyle(font: .medium(12.5), foregroundColor: theme.colors.text), statusStyle: ControlStyle(font: NSFont.normal(12.5), foregroundColor:color), status: string, inset: NSEdgeInsets(left: 0, right: 0), drawSeparatorIgnoringInset: true, interactionType: interactionType, generalType: generalType, viewType: viewType, action:{
+                    return ShortPeerRowItem(initialSize, peer: peer, account: arguments.context.account, context: arguments.context, stableId: stableId, enabled: enabled, height: 36 + 16, photoSize: NSMakeSize(36, 36), titleStyle: ControlStyle(font: .medium(12.5), foregroundColor: profileTheme?.textColor ?? theme.colors.text), statusStyle: ControlStyle(font: NSFont.normal(12.5), foregroundColor: color), status: string, inset: NSEdgeInsets(left: 0, right: 0), drawSeparatorIgnoringInset: true, interactionType: interactionType, generalType: generalType, viewType: viewType, action:{
                         arguments.peerInfo(peer.id)
                     }, contextMenuItems: {
                         return .single(menuItems)
-                    }, inputActivity: inputActivity, highlightVerified: true, customTheme: .initialize(theme), story: stories?.subscriptionItem(peer), openStory: arguments.openStory, fullSize: true, badgeAction: badgeAction)
+                    }, inputActivity: inputActivity, highlightVerified: true, customTheme: profileTheme ?? .initialize(theme), story: stories?.subscriptionItem(peer), openStory: arguments.openStory, fullSize: true, badgeAction: badgeAction)
                 }))
             case let .showMore(_, _, viewType):
-                entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: InputDataIdentifier("_id_show_more"), equatable: nil, comparable: nil, item: { initialSize, stableId in
-                    return GeneralInteractedRowItem(initialSize, stableId: stableId, name: strings().peerInfoShowMore, nameStyle: blueActionButton, type: .none, viewType: viewType, action: {
+                entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: InputDataIdentifier("_id_show_more"), equatable: .init(profileTheme), comparable: nil, item: { initialSize, stableId in
+                    return GeneralInteractedRowItem(initialSize, stableId: stableId, name: strings().peerInfoShowMore, nameStyle: profileTheme.map { ControlStyle(font: blueActionButton.font, foregroundColor: $0.accentColor) } ?? blueActionButton, type: .none, viewType: viewType, action: {
                         arguments.showMore()
-                    }, thumb: GeneralThumbAdditional(thumb: theme.icons.chatSearchUp, textInset: 52, thumbInset: 4), inset: NSEdgeInsetsZero)
+                    }, thumb: GeneralThumbAdditional(thumb: profileTheme.map { theme.icons.chatSearchUp.highlight(color: $0.accentColor) } ?? theme.icons.chatSearchUp, textInset: 52, thumbInset: 4), inset: NSEdgeInsetsZero, customTheme: profileTheme)
                 }))
             default:
                 break
@@ -434,7 +439,7 @@ private func groupPeersEntries<Context: AccountContextProtocol>(state: GroupPeer
                         menu.addItem(ContextMenuItem(strings().channelMemberEditTag, handler: {
                             arguments.openInfo(sortedParticipants[i])
                         }, itemImage: MenuAnimation.menu_tag_rename.value))
-                        if let event = NSApp.currentEvent {
+                        if let event = Control.currentInteractionEvent {
                             AppMenu(menu: menu).show(event: event, view: view)
                         }
                     }
@@ -494,7 +499,7 @@ private func groupPeersEntries<Context: AccountContextProtocol>(state: GroupPeer
     return entries
 }
 
-func PeerMediaGroupMembersController<Context: AccountContextProtocol>(context: Context, peerId: PeerId, editing: Signal<Bool, NoError>, analyticsContext: AnalyticsContext? = nil) -> InputDataController {
+func PeerMediaGroupMembersController<Context: AccountContextProtocol>(context: Context, peerId: PeerId, editing: Signal<Bool, NoError>, profileTheme: Signal<GeneralRowItem.Theme?, NoError> = .single(nil), analyticsContext: AnalyticsContext? = nil) -> InputDataController {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
     let presentation = origin.beginPresentation()
     defer { presentation.end() }
@@ -641,8 +646,8 @@ func PeerMediaGroupMembersController<Context: AccountContextProtocol>(context: C
     }
     
     
-    let dataSignal = origin.preservingPresentation(combineLatest(queue: prepareQueue, statePromise.get(), peerViewAndStories, channelMembersPromise.get(), inputActivity, editing)) |> map {
-        return InputDataSignalValue(entries: groupPeersEntries(state: $0, isEditing: $4, viewAndStories: $1, inputActivities: $3, memberListState: $2, arguments: arguments))
+    let dataSignal = origin.preservingPresentation(combineLatest(queue: .mainQueue(), statePromise.get(), peerViewAndStories, channelMembersPromise.get(), inputActivity, editing, profileTheme)) |> map {
+        return InputDataSignalValue(entries: groupPeersEntries(state: $0, isEditing: $4, viewAndStories: $1, inputActivities: $3, memberListState: $2, profileTheme: $5, arguments: arguments))
     }
     
     let controller = InputDataController(dataSignal: dataSignal, title: "")

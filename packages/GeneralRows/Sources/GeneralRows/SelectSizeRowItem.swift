@@ -42,7 +42,12 @@ public class SelectSizeRowItem: GeneralRowItem {
         return nil
     }
 
+    public var accessibilityName: String?
+
     public override var accessibilityLabel: String? {
+        if let name = accessibilityName ?? accessibilityPrecedingHeader {
+            return name
+        }
         guard let first = accessibilityTitle(at: 0), let last = accessibilityTitle(at: sizes.count - 1) else {
             return nil
         }
@@ -61,15 +66,12 @@ public class SelectSizeRowItem: GeneralRowItem {
         return false
     }
 
-    public override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
-        return [
-            NSAccessibilityCustomAction(name: strings().voiceOverCommonUp, handler: { [weak self] in
-                return self?.accessibilityStep(1) ?? false
-            }),
-            NSAccessibilityCustomAction(name: strings().voiceOverCommonDown, handler: { [weak self] in
-                return self?.accessibilityStep(-1) ?? false
-            })
-        ]
+    public override func accessibilityPerformIncrement() -> Bool {
+        return accessibilityStep(1)
+    }
+
+    public override func accessibilityPerformDecrement() -> Bool {
+        return accessibilityStep(-1)
     }
 
     public override func accessibilityPerformPress() -> Bool {
@@ -680,7 +682,7 @@ private class SelectSizeRowView : TableRowView, ViewDisplayDelegate {
         containerView.needsDisplay = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

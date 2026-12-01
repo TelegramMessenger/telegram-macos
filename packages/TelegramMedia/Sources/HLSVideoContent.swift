@@ -126,7 +126,7 @@ public final class HLSVideoContent : UniversalVideoContent {
                 if !data.complete {
                     return
                 }
-                guard let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)), let text = String(data: data, encoding: .utf8), let playlist = try? HLSMediaPlaylist.parse(text) else {
+                guard let data = data.read(), let text = String(data: data, encoding: .utf8), let playlist = try? HLSMediaPlaylist.parse(text) else {
                     subscriber.putNext(nil)
                     subscriber.putCompletion()
                     return

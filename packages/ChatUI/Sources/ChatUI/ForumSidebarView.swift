@@ -12,15 +12,6 @@ public protocol ForumSidebarRowsContent: AnyObject {
     func update(items: [EngineChatList.Item], selectedThreadId: Int64?, kind: ChatSidebarKind, parentPeer: EngineRenderedPeer)
     func search(query: String?, peerId: PeerId, loadingUpdated: @escaping (Bool) -> Void)
     func selectSearchResult()
-    var isSelecting: Bool { get }
-    var selectionChanged: ((Bool) -> Void)? { get set }
-    func setSelecting(_ selecting: Bool)
-}
-
-public extension ForumSidebarRowsContent {
-    var isSelecting: Bool { false }
-    var selectionChanged: ((Bool) -> Void)? { get { nil } set { } }
-    func setSelecting(_ selecting: Bool) { }
 }
 
 final class ForumSidebarView: View {
@@ -28,8 +19,6 @@ final class ForumSidebarView: View {
     private let titleLabel = NSTextField(labelWithString: "")
     private let searchView = SearchView(frame: .zero)
     private let newTopicButton = TextButton()
-    private let doneButton = TextButton()
-    private var canCreateTopics = false
     private let bottomShadowView = EdgeEffectView()
     private let separator = View(frame: .zero)
     private var rowsContent: (any ForumSidebarRowsContent)?
@@ -49,11 +38,6 @@ final class ForumSidebarView: View {
                 self?.onSelect?(threadId, messageId)
             })
         }
-        self.rowsContent?.selectionChanged = { [weak self] _ in self?.updateControls() }
-        doneButton.set(text: strings().modalDone, for: .Normal)
-        doneButton.set(font: .medium(13), for: .Normal)
-        doneButton.set(handler: { [weak self] _ in self?.rowsContent?.setSelecting(false) }, for: .Click)
-        contentView.addSubview(doneButton)
         wantsLayer = true
         layer?.cornerRadius = 20
         layer?.masksToBounds = false
@@ -81,7 +65,6 @@ final class ForumSidebarView: View {
         newTopicButton.layer?.cornerRadius = 22
         newTopicButton.set(text: strings().forumTopicTitleCreate, for: .Normal)
         newTopicButton.set(font: .medium(15), for: .Normal)
-        newTopicButton.set(color: .white, for: .Normal)
         newTopicButton.setAccessibilityLabel(strings().forumTopicTitleCreate)
         newTopicButton.set(handler: { [weak self] _ in self?.onNewTopic?() }, for: .Click)
         bottomShadowView.isEventLess = true
@@ -102,11 +85,11 @@ final class ForumSidebarView: View {
         backgroundColor = theme.colors.background
         contentView.backgroundColor = theme.colors.background
         titleLabel.textColor = theme.colors.text
-        doneButton.set(color: theme.colors.accent, for: .Normal)
         searchView.searchTheme = .init(theme.colors.background, theme.search.searchImage, theme.search.clearImage, {
             strings().chatListSearchPlaceholder
         }, theme.search.textColor, theme.search.placeholderColor)
         searchView.layer?.borderColor = theme.colors.border.withAlphaComponent(0.75).cgColor
+        newTopicButton.set(color: theme.colors.underSelectedColor, for: .Normal)
         newTopicButton.set(background: theme.colors.accent, for: .Normal)
         newTopicButton.set(background: theme.colors.accent.withAlphaComponent(0.8), for: .Highlight)
         separator.backgroundColor = theme.colors.border.withAlphaComponent(0.55)
@@ -117,7 +100,7 @@ final class ForumSidebarView: View {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -135,32 +118,11 @@ final class ForumSidebarView: View {
         self.items = items
         self.selectedThreadId = selectedThreadId
         titleLabel.stringValue = title
-        canCreateTopics = kind.showsNewTopic && (parentPeer.peer?._asPeer() as? TelegramChannel)?.hasPermission(.createTopics) == true
-        updateControls()
+        let canCreateTopics = kind.showsNewTopic && (parentPeer.peer?._asPeer() as? TelegramChannel)?.hasPermission(.createTopics) == true
+        newTopicButton.isHidden = !canCreateTopics
+        bottomShadowView.isHidden = !canCreateTopics
         updateRows()
         needsLayout = true
-    }
-
-    private func updateControls() {
-        let selecting = rowsContent?.isSelecting == true
-        searchView.userInteractionEnabled = !selecting
-        newTopicButton.isHidden = !canCreateTopics || selecting
-        bottomShadowView.isHidden = !canCreateTopics || selecting
-        doneButton.isHidden = !selecting
-        needsLayout = true
-    }
-
-    func rowsSelectionEnded() { _ = cancelSelection() }
-
-    func cancelSelection() -> Bool {
-        guard rowsContent?.isSelecting == true else { return false }
-        rowsContent?.setSelecting(false)
-        return true
-    }
-
-    func beginSelection() {
-        cancelSearch()
-        rowsContent?.setSelecting(true)
     }
 
     private func updateRows() {
@@ -169,7 +131,6 @@ final class ForumSidebarView: View {
     }
 
     func focusSearch() {
-        guard rowsContent?.isSelecting != true else { return }
         searchView.change(state: .Focus, true)
         window?.makeFirstResponder(searchView.input)
     }
@@ -191,9 +152,8 @@ final class ForumSidebarView: View {
         layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: 20, cornerHeight: 20, transform: nil)
         contentView.frame = bounds
         let titleHeight = titleLabel.intrinsicContentSize.height
-        let titleInset: CGFloat = rowsContent?.isSelecting == true ? 58 : 10
+        let titleInset: CGFloat = 10
         titleLabel.frame = NSMakeRect(titleInset, floor((50 - titleHeight) / 2), max(0, bounds.width - titleInset * 2), titleHeight)
-        doneButton.frame = NSMakeRect(max(0, bounds.width - 60), 9, 50, 32)
         searchView.frame = NSMakeRect(10, 50, max(0, bounds.width - 20), 30)
         searchView.updateLayout(size: searchView.frame.size, transition: .immediate)
         let rowsTop: CGFloat = 90
@@ -292,7 +252,6 @@ final class ForumSidebarController: GenericViewController<ForumSidebarView>, Tra
     override func viewDidDisappear(_ animated: Bool) {
         context.window.removeAllHandlers(for: self)
         genericView.cancelSearch()
-        genericView.rowsSelectionEnded()
         super.viewDidDisappear(animated)
     }
 
@@ -308,7 +267,6 @@ final class ForumSidebarController: GenericViewController<ForumSidebarView>, Tra
     }
 
     override func escapeKeyAction() -> KeyHandlerResult {
-        if genericView.cancelSelection() { return .invoked }
         if compactOverlay {
             onDismiss?()
             return .invoked

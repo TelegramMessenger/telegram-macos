@@ -343,7 +343,7 @@ public class StatisticRowView: TableRowView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -370,7 +370,7 @@ public class StatisticLoadingRowItem: GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return errorTextLayout?.attributedString.string ?? strings().voiceOverCommonLoading
+        return errorTextLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText) ?? strings().voiceOverCommonLoading
     }
 
     public override var accessibilityIncludesChildren: Bool {
@@ -476,7 +476,7 @@ public class StatisticLoadingRowView: TableRowView {
         needsLayout = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

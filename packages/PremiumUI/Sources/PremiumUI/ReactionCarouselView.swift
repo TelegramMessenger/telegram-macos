@@ -82,7 +82,7 @@ private final class ReactionView : Control {
         imageView.set(arguments: arguments)
 
         disposable.set(signal.start(next: { [weak self] resourceData in
-            if let data = try? Data(contentsOf: URL.init(fileURLWithPath: resourceData.path)) {
+            if let data = resourceData.read() {
                 self?.selectAnimationData = data
                 self?.apply(data, key: "select", policy: .framesCount(1))
             }
@@ -140,7 +140,7 @@ private final class ReactionView : Control {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -185,7 +185,7 @@ public final class ReactionCarouselView: View {
         }
 
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -239,7 +239,7 @@ public final class ReactionCarouselView: View {
         self.setup()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -362,7 +362,7 @@ public final class ReactionCarouselView: View {
             |> filter { $0.complete }
             |> take(1)
             |> map { data in
-                if let data = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
+                if let data = data.read() {
                     return LottieAnimation(compressed: data, key: .init(key: .bundle("_reaction_e_\(value)"), size: animationSize, backingScale: Int(System.backingScale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd)
                 } else {
                   return nil

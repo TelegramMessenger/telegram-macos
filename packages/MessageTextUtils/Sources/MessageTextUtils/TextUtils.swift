@@ -1,4 +1,5 @@
 import Cocoa
+import FoundationUtils
 import TelegramCore
 import TGCurrencyFormatter
 import Postbox
@@ -49,18 +50,9 @@ public func pullText(from message:Message, mediaViewType: MessageTextMediaViewTy
     }
     
     
-    if message.id.peerId == servicePeerId || message.id.peerId == verifyCodePeerId, message.flags.contains(.Incoming), !notifications, message.id.namespace == Namespaces.Message.Cloud {
-        let regexPattern = #"[\d\-]{3,7}"#
-        do {
-            let regex = try NSRegularExpression(pattern: regexPattern, options: [])
-            let range = NSRange(location: 0, length: messageText.utf16.count)
-            
-            let matches = regex.matches(in: messageText, range: range)
-            for match in matches {
-                messageText = messageText.spoiler(match.range)
-            }
-        } catch {
-            print("Error creating regular expression: \(error.localizedDescription)")
+    if message.id.peerId == servicePeerId || message.id.peerId == verifyCodePeerId, message.id.namespace == Namespaces.Message.Cloud {
+        for range in loginCodeRanges(in: messageText) {
+            messageText = messageText.spoiler(range)
         }
     }
     
@@ -285,7 +277,7 @@ public func chatListText(account:Account, for message:Message?, messagesCount: I
 
         mutableAttributedText.append(textAttr)
         
-        mutableAttributedText.setSelected(color: theme.colors.underSelectedColor, range: mutableAttributedText.range)
+        mutableAttributedText.setSelected(color: theme.colors.listSelectionGrayText, range: mutableAttributedText.range)
         
         return mutableAttributedText.trimNewLinesToSpace
     }
@@ -310,7 +302,7 @@ public func chatListText(account:Account, for message:Message?, messagesCount: I
                     
                 }
             }
-            subAttr.setSelected(color: theme.colors.underSelectedColor, range: subAttr.range)
+            subAttr.setSelected(color: theme.colors.listSelectionGrayText, range: subAttr.range)
             if subAttr.length > 0 {
                 return subAttr
             }
@@ -327,8 +319,10 @@ public func chatListText(account:Account, for message:Message?, messagesCount: I
             if !preview.text.isEmpty {
                 let attr = NSMutableAttributedString()
                 _ = attr.append(string: preview.text, color: theme.chatList.grayTextColor, font: .normal(.text))
-                InlineStickerItem.apply(to: attr, associatedMedia: message.associatedMedia, entities: preview.entities, isPremium: isPremium, ignoreSpoiler: true)
-                attr.setSelected(color: theme.colors.underSelectedColor, range: attr.range)
+                if !notifications {
+                    InlineStickerItem.apply(to: attr, associatedMedia: message.associatedMedia, entities: preview.entities, isPremium: isPremium, ignoreSpoiler: true)
+                }
+                attr.setSelected(color: theme.colors.listSelectionGrayText, range: attr.range)
                 return attr
             }
         }
@@ -336,7 +330,7 @@ public func chatListText(account:Account, for message:Message?, messagesCount: I
         if message.text.isEmpty && message.media.isEmpty {
             let attr = NSMutableAttributedString()
             _ = attr.append(string: strings().chatListUnsupportedMessage, color: theme.chatList.grayTextColor, font: .normal(.text))
-            attr.setSelected(color: theme.colors.underSelectedColor, range: attr.range)
+            attr.setSelected(color: theme.colors.listSelectionGrayText, range: attr.range)
             return attr
         }
         
@@ -393,7 +387,7 @@ public func chatListText(account:Account, for message:Message?, messagesCount: I
                 _ = attributedText.append(string: messageText as String, color: theme.chatList.grayTextColor, font: .normal(.text))
             }
             
-            attributedText.setSelected(color: theme.colors.underSelectedColor, range: attributedText.range)
+            attributedText.setSelected(color: theme.colors.listSelectionGrayText, range: attributedText.range)
             
             if let media = message.media.first as? TelegramMediaPoll, !notifications {
                 InlineStickerItem.apply(to: attributedText, associatedMedia: message.associatedMedia, entities: media.textEntities, isPremium: true, offset: 3)
@@ -420,7 +414,7 @@ public func chatListText(account:Account, for message:Message?, messagesCount: I
             let gramTransferText = isReplied || folder ? nil : incomingGramTransferPreviewText(message, accountPeerId: account.peerId, includeDiamond: notifications)
             _ = attributedText.append(string: gramTransferText ?? service.0, color: theme.chatList.grayTextColor, font: .normal(.text))
             attributedText.detectBoldColorInString(with: .normal(.text))
-            attributedText.setSelected(color: theme.colors.underSelectedColor, range: attributedText.range)
+            attributedText.setSelected(color: theme.colors.listSelectionGrayText, range: attributedText.range)
             
             if case let .paymentSent(currency, _, _, _, _) = action.action {
                 if currency == XTR {
@@ -447,7 +441,7 @@ public func chatListText(account:Account, for message:Message?, messagesCount: I
                 text = strings().serviceMessageExpiredVideoMessage
             }
             _ = attributedText.append(string: text, color: theme.chatList.grayTextColor, font: .normal(.text))
-            attributedText.setSelected(color: theme.colors.underSelectedColor,range: attributedText.range)
+            attributedText.setSelected(color: theme.colors.listSelectionGrayText,range: attributedText.range)
         }
         
         var effective: Message = message
@@ -610,7 +604,7 @@ func incomingGramTransferPreviewText(_ message: Message, accountPeerId: PeerId, 
         return nil
     }
     for media in message.media {
-        guard let action = media as? TelegramMediaAction, case let .gramTransfer(amount, _, _, _, _) = action.action else {
+        guard let action = media as? TelegramMediaAction, case let .gramTransfer(amount, _, _, _, _, _) = action.action else {
             continue
         }
         let amountText = (includeDiamond ? "💎" : "") + formatGramsText(amount, maxDecimalPositions: 3)
@@ -789,6 +783,13 @@ public func serviceMessageText(_ message:Message, account:Account, isReplied: Bo
             }
         case let .paymentSent(currency, totalAmount, _,  _, _):
             text = strings().chatListServicePaymentSent(TGCurrencyFormatter.shared().formatAmount(totalAmount, currency: currency))
+        case let .starGiftOnchainOffer(offer):
+            let price = walletGramsUnitText(formatTonAmountText(offer.amount, maxDecimalPositions: nil))
+            if let gift = offer.gift.unique {
+                text = strings().textUtilsOnchainGiftOfferDetails(gift.title, Int(gift.number), price)
+            } else {
+                text = strings().textUtilsOnchainGiftOffer(price)
+            }
         case .unknown:
             break
         case .customText(let value, _, _):
@@ -1402,7 +1403,7 @@ public func serviceMessageText(_ message:Message, account:Account, isReplied: Bo
             } else {
                 text = strings().chatServicePremiumGiftSent(authorName, formatted)
             }
-        case let .gramTransfer(amount, _, _, _, _):
+        case let .gramTransfer(amount, _, _, _, _, _):
             let amountText = formatGramsText(amount, maxDecimalPositions: 3)
             if authorId == account.peerId {
                 text = strings().chatServiceGramTransferYou(peer.compactDisplayTitle, amountText)
@@ -1526,6 +1527,12 @@ public func serviceMessageText(_ message:Message, account:Account, isReplied: Bo
             text = serviceText.text
             if serviceText.peerRange.location != NSNotFound, serviceText.peerRange.length > 0 {
                 entities.append(.init(range: serviceText.peerRange.location ..< NSMaxRange(serviceText.peerRange), type: .TextMention(peerId: message.id.peerId)))
+            }
+        case let .botInvite(inviterId):
+            let invitation = botInvitationServiceText(message: message, inviterId: inviterId)
+            text = invitation.text
+            if let range = invitation.inviterRange {
+                entities.append(.init(range: range.location ..< NSMaxRange(range), type: .TextMention(peerId: inviterId)))
             }
         case let .managedBotCreated(botId):
             let botName = message.peers[botId]?.displayTitle ?? ""

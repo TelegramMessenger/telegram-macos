@@ -27,7 +27,7 @@ class StorageMediaCell : MediaCell {
             self.backgroundColor = NSColor.black.withAlphaComponent(0.8)
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -82,7 +82,7 @@ class StorageMediaCell : MediaCell {
         addSubview(accessory)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -336,7 +336,7 @@ private final class StorageUsageMediaCellsView : GeneralContainableRowView {
             } else {
                 switch event {
                 case .Click:
-                    if let event = NSApp.currentEvent {
+                    if let event = Control.currentInteractionEvent {
                         self.showContextMenu(event)
                     }
                 default:
@@ -347,6 +347,20 @@ private final class StorageUsageMediaCellsView : GeneralContainableRowView {
     }
 
     private var haveToSelectOnDrag: Bool = false
+
+    private func accessibilityActivate(_ messageId: MessageId, cell: NSView?) {
+        guard let item = self.item as? StorageUsageMediaCells, let cell, let window = window else {
+            return
+        }
+        if item.getSelected(messageId) != nil {
+            item.toggle(messageId, nil)
+            return
+        }
+        let point = cell.convert(NSMakePoint(cell.bounds.midX, cell.bounds.midY), to: nil)
+        if let event = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+            showContextMenu(event)
+        }
+    }
     
     
     private weak var currentMouseCell: MediaCell?
@@ -384,7 +398,7 @@ private final class StorageUsageMediaCellsView : GeneralContainableRowView {
     }
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -460,6 +474,10 @@ private final class StorageUsageMediaCellsView : GeneralContainableRowView {
                 }
 
                 view.frame = layout.frame
+                let messageId = layout.message.id
+                view.accessibilityOpen = { [weak self, weak view] in
+                    self?.accessibilityActivate(messageId, cell: view)
+                }
             } else {
                 if let view = self.contentViews[i] {
                     unused.append(view)

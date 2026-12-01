@@ -98,6 +98,7 @@ private final class ChatListFilterRecommendedView : GeneralContainableRowView {
         button.set(font: .medium(.text), for: .Normal)
         button.set(color: theme.colors.underSelectedColor, for: .Normal)
         button.set(text: strings().chatListFilterRecommendedAdd, for: .Normal)
+        button.setAccessibilityLabel([strings().chatListFilterRecommendedAdd, item.accessibilityLabel].compactMap { $0 }.joined(separator: ", "))
         _ = button.sizeToFit(NSMakeSize(8, 8))
         button.layer?.cornerRadius = button.frame.height / 2
 
@@ -109,7 +110,7 @@ private final class ChatListFilterRecommendedView : GeneralContainableRowView {
         needsLayout = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

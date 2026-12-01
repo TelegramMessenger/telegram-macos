@@ -473,6 +473,30 @@ struct NewPollState : Equatable {
     public var shouldShowTooltipForQuiz: Bool {
         return self.mode.isQuiz && !self.options.contains(where: { $0.selected })
     }
+
+    var agentPayload: PollAgentPayload? {
+        guard textState.textInputState().messageTextEntities().isEmpty else {
+            return nil
+        }
+        let filled = options.filter { !$0.text.trimmed.isEmpty }
+        guard filled.allSatisfy({ $0.textState.textInputState().messageTextEntities().isEmpty }) else {
+            return nil
+        }
+        return PollAgentPayload(kind: mode.isQuiz ? "quiz" : "poll", question: title.trimmed, options: filled.map { $0.text.trimmed }, questionLimit: Int(maxTextLength), optionLimit: Int(maxOptionLength))
+    }
+
+    func withAgentPayload(_ payload: PollAgentPayload) -> NewPollState {
+        var state = self
+        state.textState = Updated_ChatTextInputState(inputText: NSAttributedString(string: payload.question))
+        var rewritten = payload.options.makeIterator()
+        state.options = options.map { option in
+            guard !option.text.trimmed.isEmpty, let text = rewritten.next() else {
+                return option
+            }
+            return option.withUpdatedText(Updated_ChatTextInputState(inputText: NSAttributedString(string: text)))
+        }
+        return state
+    }
     
     public func media(accountPeerId: PeerId) -> TelegramMediaPoll {
         var options: [TelegramMediaPollOption] = []
@@ -759,11 +783,13 @@ private func entries(_ state: NewPollState, arguments: Arguments, canBePublic: B
         let tuple = Tuple(option: option, placeholder: placeholder, viewType: viewType, rightItem: rightItem)
 
         entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: option.identifier, equatable: .init(tuple), comparable: nil, item: { initialSize, stableId in
-            return InputTextDataRowItem(initialSize, stableId: stableId, context: arguments.context, state: tuple.option.textState, viewType: tuple.viewType, placeholder: tuple.placeholder, inputPlaceholder: strings().newPollOptionsPlaceholder, rightItem: tuple.rightItem, filter: { text in
+            let item = InputTextDataRowItem(initialSize, stableId: stableId, context: arguments.context, state: tuple.option.textState, viewType: tuple.viewType, placeholder: tuple.placeholder, inputPlaceholder: strings().newPollOptionsPlaceholder, rightItem: tuple.rightItem, filter: { text in
                 return text.trimmingCharacters(in: CharacterSet.newlines)
             }, updateState: { state in
                 arguments.updateOptionState(option.identifier, state)
             }, limit: maxOptionLength, hasEmoji: arguments.context.isPremium)
+            item.accessibilityName = "\(strings().newPollOptionsPlaceholder) \(i + 1)"
+            return item
         }))
     }
     if state.options.count < optionsLimit {
@@ -1062,7 +1088,7 @@ private func generateLocationPollThumbnail(latitude: Double, longitude: Double, 
                 if let cgImage = snapshot.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                     ctx.draw(cgImage, in: CGRect(origin: .zero, size: thumbSize))
                 }
-                let pin = TelegramThemeHooks.shared.image(.iconLocationPin).precomposed(.white)
+                let pin = TelegramThemeHooks.shared.image(.iconLocationPin).precomposed(theme.colors.underSelectedColor)
                 let pinBg: CGFloat = 10
                 let pinBgRect = CGRect(x: (thumbSize.width - pinBg) / 2, y: (thumbSize.height - pinBg) / 2, width: pinBg, height: pinBg)
                 ctx.setFillColor(theme.colors.accent.cgColor)
@@ -1137,8 +1163,7 @@ public func NewPollController(chatInteraction: any NewPollChatInteraction, isQui
            let data = try? Data(contentsOf: URL(fileURLWithPath: resource.localFilePath)) {
             var thumbnailData: Data?
             if let smallRep = firstImageRepresentation(image.representations) {
-                let path = context.account.postbox.mediaBox.resourcePath(smallRep.resource)
-                thumbnailData = try? Data(contentsOf: URL(fileURLWithPath: path))
+                thumbnailData = MediaBoxContent.read(path: context.account.postbox.mediaBox.resourceStoragePath(smallRep.resource))
             }
             uploadSignal = standaloneUploadedImage(
                 postbox: context.account.postbox,
@@ -1152,8 +1177,7 @@ public func NewPollController(chatInteraction: any NewPollChatInteraction, isQui
         } else if let file = preparedMedia as? TelegramMediaFile {
             var thumbnailData: Data?
             if let smallRep = firstImageRepresentation(file.previewRepresentations) {
-                let path = context.account.postbox.mediaBox.resourcePath(smallRep.resource)
-                thumbnailData = try? Data(contentsOf: URL(fileURLWithPath: path))
+                thumbnailData = MediaBoxContent.read(path: context.account.postbox.mediaBox.resourceStoragePath(smallRep.resource))
             }
             thumbnailData = thumbnailData ?? file.immediateThumbnailData
             uploadSignal = standaloneUploadedFile(
@@ -1216,12 +1240,26 @@ public func NewPollController(chatInteraction: any NewPollChatInteraction, isQui
     }
 
     let generateAndUpload: (String, Bool, String, InputDataIdentifier?) -> Void = { path, isFile, slotKey, optionId in
-  
-        let container = MediaSenderContainer(path: path, isFile: isFile)
-        let signal = PollResultsHooks.shared.generateMedia(container, context.account, false)
-        |> deliverOnMainQueue
+        let preparedPath: Signal<String, NoError>
+        if !isFile, photoExts.contains(path.nsstring.pathExtension.lowercased()) {
+            preparedPath = isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { image -> Signal<String, NoError> in
+                guard let image else { return .single(path) }
+                return putToTemp(image: image, compress: true)
+            }
+        } else {
+            preparedPath = .single(path)
+        }
+        let signal = preparedPath |> mapToSignal { path -> Signal<(Media, String), NoError> in
+            let container = MediaSenderContainer(path: path, isFile: isFile)
+            return PollResultsHooks.shared.generateMedia(container, context.account, false) |> map { media, _ in
+                return (media, path)
+            }
+        } |> deliverOnMainQueue
 
-        let disposable = signal.start(next: { media, _ in
+        let preparation = MetaDisposable()
+        uploadDisposables.set(nil, forKey: slotKey)
+        uploadDisposables.set(preparation, forKey: slotKey + "_gen")
+        preparation.set(signal.start(next: { media, path in
             if let optionId = optionId {
                 updateState { $0.withUpdatedOptionMedia(optionId, .file(path: path, thumbnail: nil, media: media)) }
             } else if slotKey == "solution" {
@@ -1230,8 +1268,7 @@ public func NewPollController(chatInteraction: any NewPollChatInteraction, isQui
                 updateState { $0.withUpdatedDescriptionMedia(.file(path: path, thumbnail: nil, media: media)) }
             }
             uploadPollMedia(media, slotKey, nil, optionId)
-        })
-        uploadDisposables.set(disposable, forKey: slotKey + "_gen")
+        }))
     }
 
     let showAttachMenu: (InputDataIdentifier?, Control) -> Void = { [stickersController] optionId, control in
@@ -1249,14 +1286,7 @@ public func NewPollController(chatInteraction: any NewPollChatInteraction, isQui
         menu.addItem(ContextMenuItem(strings().newPollAttachPhotoVideo, handler: {
             filePanel(with: mediaExts, allowMultiple: false, for: context.window) { paths in
                 guard let path = paths?.first else { return }
-                let ext = path.nsstring.pathExtension.lowercased()
-                if photoExts.contains(ext), let image = NSImage(contentsOfFile: path) {
-                    _ = (putToTemp(image: image, compress: true) |> deliverOnMainQueue).start(next: { tempPath in
-                        generateAndUpload(tempPath, false, slotKey, optionId)
-                    })
-                } else {
-                    generateAndUpload(path, false, slotKey, optionId)
-                }
+                generateAndUpload(path, false, slotKey, optionId)
             }
         }, itemImage: MenuAnimation.menu_shared_media.value))
 
@@ -1323,7 +1353,7 @@ public func NewPollController(chatInteraction: any NewPollChatInteraction, isQui
             }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
         }
 
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             AppMenu.show(menu: menu, event: event, for: control)
         }
     }
@@ -1425,14 +1455,7 @@ public func NewPollController(chatInteraction: any NewPollChatInteraction, isQui
         menu.addItem(ContextMenuItem(strings().newPollAttachPhotoVideo, handler: {
             filePanel(with: mediaExts, allowMultiple: false, for: context.window) { paths in
                 guard let path = paths?.first else { return }
-                let ext = path.nsstring.pathExtension.lowercased()
-                if photoExts.contains(ext), let image = NSImage(contentsOfFile: path) {
-                    _ = (putToTemp(image: image, compress: true) |> deliverOnMainQueue).start(next: { tempPath in
-                        generateAndUpload(tempPath, false, "solution", nil)
-                    })
-                } else {
-                    generateAndUpload(path, false, "solution", nil)
-                }
+                generateAndUpload(path, false, "solution", nil)
             }
         }, itemImage: MenuAnimation.menu_shared_media.value))
         menu.addItem(ContextMenuItem(strings().newPollAttachFile, handler: {
@@ -1462,7 +1485,7 @@ public func NewPollController(chatInteraction: any NewPollChatInteraction, isQui
             }, itemImage: MenuAnimation.menu_delete.value))
         }
 
-        if let event = NSApp.currentEvent {
+        if let event = Control.currentInteractionEvent {
             AppMenu.show(menu: menu, event: event, for: control)
         }
     }, toggleRestrictToSubscribers: {
@@ -1499,14 +1522,62 @@ public func NewPollController(chatInteraction: any NewPollChatInteraction, isQui
     
     var close: (() -> Void)? = nil
     
-    
+    var agentPending: (token: Int, disposable: MetaDisposable, finish: (() -> Void)?)? = nil
+    var agentToken = 0
+    var agentGlowTarget: (() -> (CALayer, NSRect, CGFloat)?)? = nil
+
+    let sendPoll: (NewPollState) -> Void = { state in
+        let state = state.forSending(isPremium: context.isPremium)
+        LocationHooks.shared.confirmSend(chatInteraction) {
+            chatInteraction.sendPollMedias([state.media(accountPeerId: context.peerId)], state.descriptionState.textInputState(), false, nil, false, nil, false, nil, false)
+            close?()
+        }
+    }
+
+    let cancelAgentRewrite: () -> Void = {
+        if let pending = agentPending {
+            agentPending = nil
+            pending.disposable.dispose()
+            pending.finish?()
+        }
+    }
     
     let checkAndSend:() -> Void = {
         let state = stateValue.with { $0 }.forSending(isPremium: context.isPremium)
 
         if state.isEnabled && !state.shouldShowTooltipForQuiz {
-            chatInteraction.sendPollMedias([state.media(accountPeerId: context.peerId)], state.descriptionState.textInputState(), false, nil, false, nil, false, nil, false)
-            close?()
+            if agentPending != nil {
+                cancelAgentRewrite()
+                sendPoll(state)
+                return
+            }
+            guard let payload = state.agentPayload, let encoded = payload.encoded, let signal = PollResultsHooks.shared.agentRewrite?(chatInteraction.pollPeerId, encoded) else {
+                sendPoll(state)
+                return
+            }
+            agentToken += 1
+            let token = agentToken
+            let disposable = MetaDisposable()
+            let finish = agentGlowTarget?().flatMap { target in
+                PollResultsHooks.shared.agentGlow?(target.0, target.1, target.2)
+            }
+            agentPending = (token, disposable, finish)
+            disposable.set((signal |> take(1) |> deliverOnMainQueue).start(next: { text in
+                guard let pending = agentPending, pending.token == token else {
+                    return
+                }
+                agentPending = nil
+                pending.finish?()
+                let current = stateValue.with { $0 }.forSending(isPremium: context.isPremium)
+                guard current.agentPayload == payload, current.isEnabled, !current.shouldShowTooltipForQuiz, current.uploadingMedia.isEmpty else {
+                    return
+                }
+                if text != encoded, let rewritten = payload.decode(text) {
+                    sendPoll(current.withAgentPayload(rewritten))
+                } else {
+                    sendPoll(current)
+                }
+            }))
         } else if state.shouldShowTooltipForQuiz {
             showTooltipForQuiz?()
         }
@@ -1804,7 +1875,18 @@ public func NewPollController(chatInteraction: any NewPollChatInteraction, isQui
     }
     
     
+    agentGlowTarget = { [weak controller] in
+        guard let controller, let host = controller.view.layer, let row = controller.tableView.item(stableId: InputDataEntryId.custom(_id_input_title))?.view as? GeneralContainableRowView, row.visibleRect.height == row.frame.height, row.containerView.frame.width > 0 else {
+            return nil
+        }
+        return (host, controller.view.convert(row.containerView.bounds, from: row.containerView), 10)
+    }
+    controller.didDisappear = { _ in
+        cancelAgentRewrite()
+    }
+
     let modalController = InputDataModalController(controller, modalInteractions: interactions, closeHandler: { f in
+        cancelAgentRewrite()
         let state = stateValue.with { $0 }
         
         if !state.title.isEmpty || !state.descriptionState.string.isEmpty || !state.options.filter({!$0.text.isEmpty}).isEmpty {

@@ -73,24 +73,32 @@ final class HLSNativePartStore {
                 combined.reserveCapacity(initData.count + segmentData.count)
                 combined.append(initData)
                 combined.append(segmentData)
-                guard let _ = try? combined.write(to: URL(fileURLWithPath: tempFile.path), options: .atomic), let trackTiming = HLSNativePartStore.trackTiming(data: combined, path: tempFile.path), let timing = HLSPartTiming.range(audio: trackTiming.audio, video: trackTiming.video) else {
+                guard let _ = try? combined.write(to: URL(fileURLWithPath: tempFile.path), options: .atomic) else {
                     TempBox.shared.dispose(tempFile)
                     subscriber.putNext(nil)
                     subscriber.putCompletion()
                     return
                 }
-                if isCancelled.with({ $0 }) {
-                    TempBox.shared.dispose(tempFile)
-                    return
+                isolatedMediaTiming(path: tempFile.path, fragment: true) { trackTiming in
+                    guard !isCancelled.with({ $0 }) else {
+                        TempBox.shared.dispose(tempFile)
+                        return
+                    }
+                    guard let trackTiming, let timing = HLSPartTiming.range(audio: trackTiming.audio, video: trackTiming.video) else {
+                        TempBox.shared.dispose(tempFile)
+                        subscriber.putNext(nil)
+                        subscriber.putCompletion()
+                        return
+                    }
+                    subscriber.putNext(ChunkMediaPlayerPart(
+                        startTime: timing.start,
+                        endTime: timing.end,
+                        content: ChunkMediaPlayerPart.TempFile(file: tempFile, ignoreAudioEditList: true),
+                        codecName: trackTiming.videoCodecName,
+                        offsetTime: 0.0
+                    ))
+                    subscriber.putCompletion()
                 }
-                subscriber.putNext(ChunkMediaPlayerPart(
-                    startTime: timing.start,
-                    endTime: timing.end,
-                    content: ChunkMediaPlayerPart.TempFile(file: tempFile, ignoreAudioEditList: true),
-                    codecName: trackTiming.videoCodecName,
-                    offsetTime: 0.0
-                ))
-                subscriber.putCompletion()
             })
             return ActionDisposable {
                 let _ = isCancelled.swap(true)
@@ -118,16 +126,6 @@ final class HLSNativePartStore {
                 completion(.failed)
             }
         })
-    }
-
-    static func trackTiming(data: Data, path: String) -> (audio: (start: Double, duration: Double)?, video: (start: Double, duration: Double)?, videoCodecName: String?)? {
-        if let info = HLSFragmentTiming.parse(data) {
-            return (info.audio.map { ($0.start, $0.duration) }, info.video.map { ($0.start, $0.duration) }, info.videoCodecName)
-        }
-        guard let mediaInfo = extractFFMpegMediaInfo(path: path) else {
-            return nil
-        }
-        return (mediaInfo.audio.map { ($0.startTime.seconds, $0.duration.seconds) }, mediaInfo.video.map { ($0.startTime.seconds, $0.duration.seconds) }, mediaInfo.video?.codecName)
     }
 
     func parts(for buffered: [HLSBufferedPart]) -> [ChunkMediaPlayerPart] {

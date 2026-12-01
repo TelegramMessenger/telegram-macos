@@ -52,7 +52,7 @@ private final class GroupCallSpeakingView : View {
         textView.centerY(x: animationView.frame.maxX - 2)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -108,7 +108,7 @@ private final class GroupCallRecordingView : Control {
         indicator.center()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -133,7 +133,7 @@ public final class GroupCallTitleView : Control {
     private var accessibilityStatus: String?
 
     public override var accessibilityDefaultLabel: String? {
-        let parts = [titleView.textLayout?.attributedString.string, accessibilityStatus].compactMap { $0 }.filter { !$0.isEmpty }
+        let parts = [titleView.textLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), accessibilityStatus].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
     
@@ -462,7 +462,7 @@ public final class GroupCallTitleView : Control {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

@@ -24,6 +24,7 @@ public enum ChatHistoryInAppLink {
     case external(link: String, Bool)
     case followResolvedName(link: String, username: String, postId: Int32?, forceProfile: Bool, context: any AccountContextProtocol, action: ChatInitialAction?, callback: (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)
     case comments(link: String, username: String, context: any AccountContextProtocol, threadId: Int32, commentId: Int32?)
+    case botInvite
     case joinchat(link: String, String, context: any AccountContextProtocol, callback: (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)
     case wallpaper(link: String, context: any AccountContextProtocol, preview: WallpaperPreview)
     case folder(link: String, slug: String, context: any AccountContextProtocol)
@@ -174,17 +175,20 @@ public protocol ChatWalletCardView: View {
 
 @available(macOS 10.15, *)
 public struct ChatHistoryWalletHooks {
+    public let withWalletAvailability: (any AccountContextProtocol, @escaping (Bool) -> Void) -> Void
     public let walletContext: (any AccountContextProtocol) -> (any ChatWalletContext)?
     public let makeWalletTransactionController: (any AccountContextProtocol, any ChatWalletContext, ChatServiceItem.WalletTransferData, Int32, Bool) -> InputDataModalController
     public let makeWalletGramInfoController: (any AccountContextProtocol, any ChatWalletContext) -> InputDataModalController
     public let makeCardView: (NSRect) -> any ChatWalletCardView
     public let resolveTonAddress: (any AccountContextProtocol, any ChatWalletContext, String) -> Signal<ChatWalletTonAddress?, NoError>
 
-    public init(walletContext: @escaping (any AccountContextProtocol) -> (any ChatWalletContext)?,
+    public init(withWalletAvailability: @escaping (any AccountContextProtocol, @escaping (Bool) -> Void) -> Void,
+                walletContext: @escaping (any AccountContextProtocol) -> (any ChatWalletContext)?,
                 makeWalletTransactionController: @escaping (any AccountContextProtocol, any ChatWalletContext, ChatServiceItem.WalletTransferData, Int32, Bool) -> InputDataModalController,
                 makeWalletGramInfoController: @escaping (any AccountContextProtocol, any ChatWalletContext) -> InputDataModalController,
                 makeCardView: @escaping (NSRect) -> any ChatWalletCardView,
                 resolveTonAddress: @escaping (any AccountContextProtocol, any ChatWalletContext, String) -> Signal<ChatWalletTonAddress?, NoError>) {
+        self.withWalletAvailability = withWalletAvailability
         self.walletContext = walletContext
         self.makeWalletTransactionController = makeWalletTransactionController
         self.makeWalletGramInfoController = makeWalletGramInfoController
@@ -242,6 +246,7 @@ public struct ChatHistoryUIHooks {
     public let giftLink: (String, String, any AccountContextProtocol) -> ChatHistoryInAppLinkValue
     public let inAppLink: (NSString, (any AccountContextProtocol)?, PeerId?, MessageId?, ((PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)?, ((String) -> Void)?, ((String) -> Void)?, ((ProxyServerSettings) -> Void)?, Bool) -> ChatHistoryInAppLinkValue
     public let executeLink: (Any) -> Void
+    public var executeTrackedMessageLink: ((Any, @escaping (EngineFeedAction) -> Void) -> Void)?
     public var executeLinkWithContext: ((Any, AnalyticsContext) -> Void)?
     public let detectLinks: (NSMutableAttributedString, ParsingType, Bool, (any AccountContextProtocol)?, NSColor, ((PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)?, ((String) -> Void)?, ((String) -> Void)?, ((ProxyServerSettings) -> Void)?, Bool) -> Void
     public let copyContextText: (LinkType) -> String

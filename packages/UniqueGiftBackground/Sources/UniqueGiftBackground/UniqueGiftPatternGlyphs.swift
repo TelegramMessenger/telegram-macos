@@ -10,16 +10,14 @@ import UniqueGiftRenderer
 public final class UniqueGiftPatternGlyphs {
     public static let shared = UniqueGiftPatternGlyphs()
 
-    private static let capacity = 64
     private static let queue = Queue(name: "org.telegram.uniqueGiftPatternGlyphs", qos: .userInitiated)
 
-    private var glyphs: [Int64: UniqueGiftGlyph] = [:]
-    private var recent: [Int64] = []
+    private let glyphs = UniqueGiftGlyphCache(capacity: 64, idleTimeout: 10.0 * 60.0)
     private var loading: [Int64: (disposable: Disposable, subscribers: Bag<(UniqueGiftGlyph) -> Void>)] = [:]
 
     public func cachedGlyph(fileId: Int64) -> UniqueGiftGlyph? {
         assert(Thread.isMainThread)
-        return self.glyphs[fileId]
+        return self.glyphs.glyph(for: fileId)
     }
 
     public func glyph(context: any AccountContextProtocol, pattern: UniqueGiftBackgroundContent.Pattern) -> Signal<UniqueGiftGlyph, NoError> {
@@ -29,19 +27,22 @@ public final class UniqueGiftPatternGlyphs {
             guard let self = self else {
                 return EmptyDisposable
             }
-            if let glyph = self.glyphs[fileId] {
+            if let glyph = self.glyphs.glyph(for: fileId) {
                 subscriber.putNext(glyph)
                 subscriber.putCompletion()
                 return EmptyDisposable
             }
             let index: Int
+            let bag: Bag<(UniqueGiftGlyph) -> Void>
             if let loading = self.loading[fileId] {
+                bag = loading.subscribers
                 index = loading.subscribers.add({ glyph in
                     subscriber.putNext(glyph)
                     subscriber.putCompletion()
                 })
             } else {
                 let subscribers = Bag<(UniqueGiftGlyph) -> Void>()
+                bag = subscribers
                 index = subscribers.add({ glyph in
                     subscriber.putNext(glyph)
                     subscriber.putCompletion()
@@ -54,7 +55,7 @@ public final class UniqueGiftPatternGlyphs {
             }
             return ActionDisposable { [weak self] in
                 Queue.mainQueue().async {
-                    guard let self = self, let loading = self.loading[fileId] else {
+                    guard let self = self, let loading = self.loading[fileId], loading.subscribers === bag else {
                         return
                     }
                     loading.subscribers.remove(index)
@@ -70,16 +71,10 @@ public final class UniqueGiftPatternGlyphs {
     public func removeAll() {
         assert(Thread.isMainThread)
         self.glyphs.removeAll()
-        self.recent.removeAll()
     }
 
     private func complete(fileId: Int64, glyph: UniqueGiftGlyph) {
-        self.glyphs[fileId] = glyph
-        self.recent.removeAll(where: { $0 == fileId })
-        self.recent.append(fileId)
-        if self.recent.count > UniqueGiftPatternGlyphs.capacity {
-            self.glyphs.removeValue(forKey: self.recent.removeFirst())
-        }
+        self.glyphs.set(glyph, for: fileId)
         guard let loading = self.loading.removeValue(forKey: fileId) else {
             return
         }

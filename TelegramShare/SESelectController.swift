@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import TGUIKit
 import SwiftSignalKit
@@ -694,8 +695,8 @@ class ShareObject {
                                 requestIfNeeded()
                             })
                             if k != total {
-                                attachments[i].loadItem(forTypeIdentifier: kUTTypeImage as String, options: nil, completionHandler: { (coding, error) in
-                                    if let data = (coding as? NSImage)?.tiffRepresentation {
+                                attachments[i].loadDataRepresentation(forTypeIdentifier: kUTTypeImage as String, completionHandler: { (data, error) in
+                                    if let data = data {
                                         signals.append(self.sendMedia(nil, data, to:peerId, threadId: threadId))
                                         k += 1
                                         requestIfNeeded()
@@ -715,60 +716,32 @@ class ShareObject {
     
     private func prepareMedia(_ path: URL?, _ pasteData: Data? = nil) -> Signal<StandaloneMedia, NoError> {
         return Signal { subscriber in
-            
             let data = pasteData ?? (path != nil ? try? Data(contentsOf: path!) : nil)
-            
             if let data = data {
-                var forceImage: Bool = false
-                if let _ = NSImage(data: data) {
-                    if let path = path {
-                        let mimeType = MIMEType(path.path)
-                        if mimeType.hasPrefix("image/") && !mimeType.hasSuffix("gif") {
-                            forceImage = true
-                        }
-                    } else {
-                        forceImage = true
-                    }
-                }
-                
-                if forceImage {
+                let mimeType = path.map { MIMEType($0.path) } ?? "application/octet-stream"
+                let fileName = path?.lastPathComponent ?? "Unnamed.file"
+                let wantsImage = path == nil || (mimeType.hasPrefix("image/") && !mimeType.hasSuffix("gif"))
+                if wantsImage {
                     let options = NSMutableDictionary()
                     options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
                     options.setValue(1280 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
                     options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-                    
-                    if let imageSource = CGImageSourceCreateWithData(data as CFData, nil) {
-                        let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options)
-                        if let image = image, let data = NSImage(cgImage: image, size: image.backingSize).tiffRepresentation(using: .jpeg, factor: 0.83) {
-                            let imageRep = NSBitmapImageRep(data: data)
-                            if let data = imageRep?.representation(using: .jpeg, properties: [:]) {
-                                subscriber.putNext(StandaloneMedia.image(data))
-                            }
-                        }
+                    if let imageSource = remoteImageSourceCreateWithData(data as CFData, nil),
+                       let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options),
+                       let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.83]) {
+                        subscriber.putNext(StandaloneMedia.image(jpeg))
+                        subscriber.putCompletion()
+                        return EmptyDisposable
                     }
-
-                } else {
-                    var mimeType: String = "application/octet-stream"
-                    let fileName: String
-                    if let path = path {
-                        mimeType = MIMEType(path.path)
-                        fileName = path.path.nsstring.lastPathComponent
-                    } else {
-                        fileName = "Unnamed.file"
-                    }
-                    
-                    subscriber.putNext(StandaloneMedia.file(data: data, mimeType: mimeType, attributes: [.FileName(fileName: fileName)]))
+                    Logger.shared.log("ShareImageDecode", "Image preparation unavailable; sending original bytes as a file")
                 }
-                
+                subscriber.putNext(StandaloneMedia.file(data: data, mimeType: mimeType, attributes: [.FileName(fileName: fileName)]))
             }
-            
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(queue)
     }
-    
-    
-    
+
     private func sendMedia(_ path:URL?, _ data: Data? = nil, to peerId:PeerId, threadId: Int32?) -> Signal<Float, NoError> {
         return Signal<Float, NoError>.single(0) |> then(prepareMedia(path, data) |> mapToSignal { media -> Signal<Float, NoError> in
             return standaloneSendMessage(account: self.context.account, peerId: peerId, text: "", attributes: [], media: media, replyToMessageId: nil, threadId: threadId) |> `catch` {_ in return .complete()}
@@ -884,7 +857,55 @@ func ==(lhs:SelectablePeersEntry, rhs:SelectablePeersEntry) -> Bool {
 
 
 
-fileprivate func prepareEntries(from:[SelectablePeersEntry]?, to:[SelectablePeersEntry], context: AccountContext, initialSize:NSSize, animated:Bool, selectInteraction:SelectPeerInteraction) -> Signal<TableEntriesTransition<[SelectablePeersEntry]>, NoError> {
+private struct SEHiddenChatsSettings: Codable {
+    let p: [Int64]?
+}
+
+private struct SEHiddenChatsAccountEntry: Codable {
+    let u: Int64
+    let s: SEHiddenChatsSettings
+}
+
+private struct SEHiddenChatsSharedData: Codable {
+    let e: [SEHiddenChatsAccountEntry]?
+}
+
+private let seHiddenChatsKey = applicationSpecificPreferencesKey(1101)
+private let seHiddenPeerIds = Atomic<Set<PeerId>>(value: Set())
+
+private func seHiddenChats(context: AccountContext) -> Signal<Set<PeerId>, NoError> {
+    let userId = context.account.peerId.toInt64()
+    let legacy = context.account.postbox.preferencesView(keys: [seHiddenChatsKey]) |> map { view -> Set<PeerId> in
+        let ids = view.values[seHiddenChatsKey]?.get(SEHiddenChatsSettings.self)?.p ?? []
+        return Set(ids.map { PeerId($0) })
+    }
+    let shared = context.sharedContext.accountManager.sharedData(keys: [seHiddenChatsKey]) |> map { view -> Set<PeerId> in
+        let entries = view.entries[seHiddenChatsKey]?.get(SEHiddenChatsSharedData.self)?.e ?? []
+        let ids = entries.first(where: { $0.u == userId })?.s.p ?? []
+        return Set(ids.map { PeerId($0) })
+    }
+    return combineLatest(legacy, shared) |> map { $0.union($1) } |> take(1) |> map { value in
+        _ = seHiddenPeerIds.swap(value)
+        return value
+    }
+}
+
+private func seFilterHidden(_ entries: [SelectablePeersEntry]) -> [SelectablePeersEntry] {
+    let hidden = seHiddenPeerIds.with { $0 }
+    guard !hidden.isEmpty else {
+        return entries
+    }
+    return entries.filter { entry in
+        if case let .plain(peer, _) = entry {
+            return !hidden.contains(peer.id) && !(peer.associatedPeerId.map { hidden.contains($0) } ?? false)
+        }
+        return true
+    }
+}
+
+fileprivate func prepareEntries(from unfilteredFrom:[SelectablePeersEntry]?, to unfilteredTo:[SelectablePeersEntry], context: AccountContext, initialSize:NSSize, animated:Bool, selectInteraction:SelectPeerInteraction) -> Signal<TableEntriesTransition<[SelectablePeersEntry]>, NoError> {
+    let from = unfilteredFrom.map(seFilterHidden)
+    let to = seFilterHidden(unfilteredTo)
     
     return Signal {subscriber in
         let (deleted,inserted,updated) = proccessEntries(from, right: to, { entry -> TableRowItem in
@@ -1276,7 +1297,9 @@ class SESelectController: GenericViewController<ShareModalView>, Notifable, Tabl
         let inSearchSelected = self.inSearchSelected
         
         let chatList: Signal<(EngineChatList, FilterData), NoError> = filter.get() |> mapToSignal { data in
-            let signal = chatListViewForLocation(chatListLocation: .chatList(groupId: .root), location: .Initial(100, nil), filter: data.filter, account: context.account) |> take(1)
+            let signal = seHiddenChats(context: context) |> mapToSignal { _ in
+                return chatListViewForLocation(chatListLocation: .chatList(groupId: .root), location: .Initial(100, nil), filter: data.filter, account: context.account) |> take(1)
+            }
             return  signal |> map { view in
                 return (view.list, data)
             }

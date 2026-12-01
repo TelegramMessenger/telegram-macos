@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>common.turn.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld turno</string>
+			<key>many</key>
+			<string>%ld turnos</string>
+			<key>other</key>
+			<string>%ld turnos</string>
+		</dict>
+	</dict>
+	<key>loopCommands.stopped</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>🔁 Se detuvo %ld bucle.</string>
+			<key>many</key>
+			<string>🔁 Se detuvieron %ld bucles.</string>
+			<key>other</key>
+			<string>🔁 Se detuvieron %ld bucles.</string>
+		</dict>
+	</dict>
+	<key>common.chat.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld chat</string>
+			<key>many</key>
+			<string>%ld chats</string>
+			<key>other</key>
+			<string>%ld chats</string>
+		</dict>
+	</dict>
+	<key>common.run.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld ejecución</string>
+			<key>many</key>
+			<string>%ld ejecuciones</string>
+			<key>other</key>
+			<string>%ld ejecuciones</string>
+		</dict>
+	</dict>
+	<key>command.plugin.tools</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld herramienta</string>
+			<key>many</key>
+			<string>%ld herramientas</string>
+			<key>other</key>
+			<string>%ld herramientas</string>
+		</dict>
+	</dict>
+	<key>command.general.moreModels</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>
+… y %ld más</string>
+			<key>many</key>
+			<string>
+… y %ld más</string>
+			<key>other</key>
+			<string>
+… y %ld más</string>
+		</dict>
+	</dict>
+	<key>task.askAgents</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Consultando a %ld agente</string>
+			<key>many</key>
+			<string>Consultando a %ld agentes</string>
+			<key>other</key>
+			<string>Consultando a %ld agentes</string>
+		</dict>
+	</dict>
+	<key>telegramReply.unreadMessages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>**%ld mensaje sin leer**</string>
+			<key>many</key>
+			<string>**%ld mensajes sin leer**</string>
+			<key>other</key>
+			<string>**%ld mensajes sin leer**</string>
+		</dict>
+	</dict>
+	<key>telegramReply.lastMessages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>**«%2$@»: el último %1$ld mensaje**</string>
+			<key>many</key>
+			<string>**«%2$@»: los últimos %1$ld mensajes**</string>
+			<key>other</key>
+			<string>**«%2$@»: los últimos %1$ld mensajes**</string>
+		</dict>
+	</dict>
+	<key>telegramReply.inChats</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>en %ld chat</string>
+			<key>many</key>
+			<string>en %ld chats</string>
+			<key>other</key>
+			<string>en %ld chats</string>
+		</dict>
+	</dict>
+	<key>diagnostic.appUpdates.dictator.couldn.t.replace.itself.with.after.tries.download.it.again.and.move.it.to.applications</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Dictator no pudo sustituirse por %1$@ tras %2$ld intento. Descárgalo de nuevo y muévelo a Aplicaciones.</string>
+			<key>many</key>
+			<string>Dictator no pudo sustituirse por %1$@ tras %2$ld intentos. Descárgalo de nuevo y muévelo a Aplicaciones.</string>
+			<key>other</key>
+			<string>Dictator no pudo sustituirse por %1$@ tras %2$ld intentos. Descárgalo de nuevo y muévelo a Aplicaciones.</string>
+		</dict>
+	</dict>
+	<key>diagnostic.automations.the.agent.couldn.t.check.new.message.s.the.next.run.looks.at.them.again</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>No se pudo revisar %1$ld mensaje nuevo. Se revisará en la próxima ejecución: %2$@</string>
+			<key>many</key>
+			<string>No se pudieron revisar %1$ld mensajes nuevos. Se revisarán en la próxima ejecución: %2$@</string>
+			<key>other</key>
+			<string>No se pudieron revisar %1$ld mensajes nuevos. Se revisarán en la próxima ejecución: %2$@</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

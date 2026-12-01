@@ -25,8 +25,10 @@ import InlineStickerLayer
 private extension TelegramMediaPoll {
     func translated(_ poll: TranslationMessageAttribute) -> TelegramMediaPoll {
         var options: [TelegramMediaPollOption] = self.options
-        for (i, option) in options.enumerated() {
-            options[i] = .init(text: poll.additional[i].text, entities: poll.additional[i].entities, opaqueIdentifier: option.opaqueIdentifier, media: option.media, date: option.date, addedBy: option.addedBy)
+        if poll.additional.count == options.count {
+            for (i, option) in options.enumerated() {
+                options[i] = .init(text: poll.additional[i].text, entities: poll.additional[i].entities, opaqueIdentifier: option.opaqueIdentifier, media: option.media, date: option.date, addedBy: option.addedBy)
+            }
         }
 
         let solution: TelegramMediaPollResults.Solution?
@@ -602,7 +604,7 @@ public class ChatPollItem: ChatRowItem {
             }, openTonAddress: { [weak chatInteraction] address in
                 chatInteraction?.openTonAddressContextMenu(address)
             }, ignoreLinks: !object.additionalData.canHighlightLinks && isIncoming).mutableCopy() as! NSMutableAttributedString
-            let layout = TextViewLayout(descAttr, selectText: self.presentation.chat.selectText(isIncoming, renderType == .bubble), strokeLinks: renderType == .bubble, alwaysStaticItems: true, disableTooltips: false, mayItems: canCopyText)
+            let layout = TextViewLayout(descAttr, selectText: self.presentation.chat.selectText(isIncoming, renderType == .bubble), strokeLinks: self.presentation.chat.strokeLinks(isIncoming, renderType == .bubble), alwaysStaticItems: true, disableTooltips: false, mayItems: canCopyText)
             layout.interactions = LinkHooks.shared.globalLinkExecutor()
             layout.interactions.copy = { [weak self] in
                 return self?.copyBlocked() ?? true
@@ -1065,7 +1067,7 @@ public final class ChatPollItemView : ChatRowView {
     
 
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1265,7 +1267,7 @@ private final class PollOptionView : Control {
         }, for: .Click)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1523,7 +1525,7 @@ private final class PollOptionView : Control {
                 if option.isMultipleSelected {
                     sv.image = option.isMultipleChoice ? option.presentation.chat.pollSquareSelection(option.isIncoming, option.isBubbled, icons: option.presentation.icons) : option.presentation.chat.pollSelection(option.isIncoming, option.isBubbled, icons: option.presentation.icons)
                 } else {
-                    sv.image = option.isMultipleChoice ? option.presentation.chat.pollSquareUnselected(option.isIncoming, option.isBubbled) : option.presentation.chat.pollOptionUnselectedImage(option.isIncoming, option.isBubbled)
+                    sv.image = option.isMultipleChoice ? option.presentation.chat.pollSquareUnselected(option.isIncoming, option.isBubbled, icons: option.presentation.icons) : option.presentation.chat.pollOptionUnselectedImage(option.isIncoming, option.isBubbled, icons: option.presentation.icons)
                 }
                 sv.sizeToFit()
                 
@@ -2173,6 +2175,7 @@ private final class PollView : Control {
             current.setFrameSize(NSMakeSize(avatarWidth, current.mergedImageSize))
             current.frame = CGRect(origin: NSMakePoint(typeView.frame.maxX + 6, typeView.frame.minY), size: current.frame.size)
             current.update(context: item.context, peers: avatarPeers, message: message, synchronousLoad: false)
+            current.setAccessibilityLabel(strings().voiceOverChatPollRecentVoters + ", " + avatarPeers.map { $0.displayTitle }.joined(separator: ", "))
             current.removeAllHandlers()
             current.set(handler: { [weak item] _ in
                 if let text = item?.actionButtonText, text != strings().chatPollSubmitVote, item?.actionButtonIsEnabled == true {
@@ -2395,7 +2398,7 @@ private final class PollView : Control {
         updateLayout(item: item, size: self.frame.size, transition: .immediate)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

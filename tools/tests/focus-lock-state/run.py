@@ -9,6 +9,8 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "Telegram-Mac/account/SharedNotificationManager.swift"
+PASSCODE_TRIGGER = ROOT / "packages/PasscodeUI/Sources/PasscodeUI/PasscodeLockTrigger.swift"
+AGENT_POLICY = ROOT / "packages/LocalAgent/Sources/LocalAgent/LocalAgentLockPolicy.swift"
 
 
 def declaration(source, marker):
@@ -30,6 +32,8 @@ def harness(source):
         "struct LockNotificationsData", "private struct PasscodeLockRequest",
         "private func screenLockState("
     )]
+    types.append(declaration(PASSCODE_TRIGGER.read_text(), "public final class PasscodeLockDeferral"))
+    types.append(AGENT_POLICY.read_text())
     methods = [declaration(source, marker) for marker in (
         "private(set) var _lockedValue:",
         "private func publishCatalogAccess()",
@@ -37,28 +41,36 @@ def harness(source):
         "private func observeScreenLock(",
         "private func updateCatalogAccounts(active:",
         "private func updateCatalogAccounts(published:",
-        "private func reconcileCatalogAccounts()",
-        "private func finishLogout()",
+        "private var localWipeOutcome:",
+        "private func updatePasscodeDeferral()",
+        "private func agentAccess(for",
+        "private func updateAgentAccess()",
+        "func deferUntilPasscodeUnlock(",
         "private func beginPasscodeLockRequest()",
         "private func automaticPasscodeLockRequest(",
         "private func isCurrentPasscodeLockRequest(",
         "private func receivePasscodeLockRequest(",
         "private func completePasscodeLockRequest(",
-        "private func revokeCatalogAccess()",
+        "private func didCommitLocalWipe()",
     )]
     return "\n".join([
         "import Foundation",
         "#if canImport(CoreGraphics)\nimport CoreGraphics\n#else\nlet kCGSessionOnConsoleKey = \"console\"\nlet kCGSessionLoginDoneKey = \"logged-in\"\n#endif",
         *types,
         """
-struct Signal<Value> {
+enum NoError {}
+struct Signal<Value, ErrorType> {
     static func single(_ value: Value) -> Self { Self() }
 }
 final class Promise<Value> {
-    func set(_ signal: Signal<Value>) {}
+    func set(_ signal: Signal<Value, NoError>) {}
 }
 enum PasscodeSession {
     static func setApplicationAvailable(_ available: Bool) {}
+}
+final class MediaBoxPlaintextLeaseStore {
+    static let shared = MediaBoxPlaintextLeaseStore()
+    func purgeAll() {}
 }
 final class ScreenLockValue {
     func set(_ value: Bool) {}
@@ -68,8 +80,13 @@ final class LockStateHarness {
     var lastKnownScreenLock: Bool?
     var activeCatalogAccounts = Set<Int64>()
     var publishedCatalogAccounts: Set<Int64>?
-    var loggingOutAccounts: Set<Int64>?
-    var didFinishLogout = false
+    var hasPasscodeState = false
+    var passcodeEnabled: Bool? = true
+    var agentScreenLocked = false
+    var appliedAgentAccess: LocalAgentAccessLock?
+    let passcodeLockDeferral = PasscodeLockDeferral()
+
+    func applyAgentAccess(_ value: LocalAgentAccessLock) { appliedAgentAccess = value }
     let screenLocked = Promise<LockNotificationsData>()
     var didUpdateLocked: ((LockNotificationsData) -> Void)?
     var passcodeLockRequestId = UUID()
@@ -81,6 +98,7 @@ final class LockStateHarness {
         self.hasVerifiedUnlock = initialUnlockVerified
         self.catalogAccessUpdated = catalogAccessUpdated
         catalogAccessUpdated(false)
+        updatePasscodeDeferral()
         publishCatalogAccess()
     }
 """,

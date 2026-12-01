@@ -1,3 +1,5 @@
+import ImageDecodeXPC
+import HiddenChats
 import Cocoa
 import Postbox
 import TelegramCore
@@ -311,13 +313,15 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
                 return putToTemp(image: image, compress: true)
             } |> deliverOnMainQueue
             _ = signal.start(next: { [weak self] path in
-                guard let controller = EditImageModalController(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true)) else { return }
-                showModal(with: controller, for: context.window, animationType: .scaleCenter)
-                _ = (controller.result |> take(1)).start(next: { [weak self] url, _ in
-                    self?.updatePhoto(url.path)
-                })
-                controller.onClose = {
-                    removeFile(at: path)
+                EditImageModalController.load(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true)) { [weak self] controller in
+                    guard let self, let controller else { return }
+                    showModal(with: controller, for: context.window, animationType: .scaleCenter)
+                    _ = (controller.result |> take(1)).start(next: { [weak self] url, _ in
+                        self?.updatePhoto(url.path)
+                    })
+                    controller.onClose = {
+                        removeFile(at: path)
+                    }
                 }
             })
         }
@@ -336,12 +340,16 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
             
             items.append(.init(strings().editAvatarPhotoOrVideo, handler: {
                 filePanel(with: photoExts + videoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { paths in
-                    if let path = paths?.first, let image = NSImage(contentsOfFile: path) {
-                        updatePhoto(.single(image))
-                    } else if let path = paths?.first {
-                        selectVideoAvatar(context: context, path: path, localize: strings().videoAvatarChooseDescChannel, signal: { signal in
-                            updateVideo(signal)
-                        })
+                    if let path = paths?.first {
+                        isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
+                            if let image {
+                                updatePhoto(.single(image))
+                            } else {
+                                selectVideoAvatar(context: context, path: path, localize: strings().videoAvatarChooseDescChannel, signal: { signal in
+                                    updateVideo(signal)
+                                })
+                            }
+                        }
                     }
                 })
             }, itemImage: MenuAnimation.menu_shared_media.value))
@@ -351,7 +359,7 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
             }, itemImage: MenuAnimation.menu_view_sticker_set.value))
             
             
-            if let control = control, let event = NSApp.currentEvent {
+            if let control = control, let event = control.interactionEvent {
                 let menu = ContextMenu()
                 for item in items {
                     menu.addItem(item)
@@ -360,12 +368,16 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
                 value.show(event: event, view: control)
             } else {
                 filePanel(with: photoExts + videoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { paths in
-                    if let path = paths?.first, let image = NSImage(contentsOfFile: path) {
-                        updatePhoto(.single(image))
-                    } else if let path = paths?.first {
-                        selectVideoAvatar(context: context, path: path, localize: strings().videoAvatarChooseDescChannel, signal: { signal in
-                            updateVideo(signal)
-                        })
+                    if let path = paths?.first {
+                        isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
+                            if let image {
+                                updatePhoto(.single(image))
+                            } else {
+                                selectVideoAvatar(context: context, path: path, localize: strings().videoAvatarChooseDescChannel, signal: { signal in
+                                    updateVideo(signal)
+                                })
+                            }
+                        }
                     }
                 })
             }
@@ -390,16 +402,16 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
         let peerId = self.peerId
         
         
-        let updateSignal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = signal
+        let updateSignal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = prepareAvatarVideoImages(signal, includeCompleted: false)
         |> castError(UploadPeerPhotoError.self)
-            |> mapToSignal { state in
+            |> mapToSignal { state, image in
                 switch state {
                 case .error:
                     return .fail(.generic)
-                case let .start(path):
+                case .start:
                     updateState { (state) -> ChannelInfoState in
                         return state.withUpdatedUpdatingPhotoState { previous -> PeerInfoUpdatingPhotoState? in
-                            return PeerInfoUpdatingPhotoState(progress: 0, image: NSImage(contentsOfFile: path)?._cgImage, cancel: cancel)
+                            return PeerInfoUpdatingPhotoState(progress: 0, image: image?._cgImage, cancel: cancel)
                         }
                     }
                     return .next(.progress(0))
@@ -463,16 +475,16 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
         let context = self.context
         let peerId = self.peerId
 
-        let updateSignal = Signal<String, NoError>.single(path) |> map { path -> TelegramMediaResource in
-            return LocalFileReferenceMediaResource(localFilePath: path, randomId: arc4random64())
-        } |> beforeNext { resource in
+        let updateSignal = isolatedImageSignal(URL(fileURLWithPath: path)) |> beforeNext { image in
             
             updateState { (state) -> ChannelInfoState in
                 return state.withUpdatedUpdatingPhotoState { previous -> PeerInfoUpdatingPhotoState? in
-                    return PeerInfoUpdatingPhotoState(progress: 0, image: NSImage(contentsOfFile: path)?.cgImage(forProposedRect: nil, context: nil, hints: nil), cancel: cancel)
+                    return PeerInfoUpdatingPhotoState(progress: 0, image: image?._cgImage, cancel: cancel)
                 }
             }
             
+        } |> map { _ -> TelegramMediaResource in
+            return LocalFileReferenceMediaResource(localFilePath: path, randomId: arc4random64())
         } |> castError(UploadPeerPhotoError.self) |> mapToSignal { resource -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> in
             return context.engine.peers.updatePeerPhoto(peerId: peerId, photo: context.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource(resource)), mapResourceToAvatarSizes: { resource, representations in
                 return mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
@@ -573,6 +585,18 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
     }
     
     func join_channel() {
+        let context = self.context
+        let peerId = self.peerId
+        if HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId) {
+            _ = HiddenChatsContext.context(for: context.account).releaseFromMain(peerId).start()
+            _ = (context.account.postbox.transaction { $0.getPeer(peerId) } |> deliverOnMainQueue).start(next: { [weak self] peer in
+                if let channel = peer as? TelegramChannel, channel.participationStatus != .member {
+                    joinChannel(context: context, peerId: peerId)
+                }
+                self?.pushViewController(ChatController(context: context, chatLocation: .peer(peerId)))
+            })
+            return
+        }
         joinChannel(context: context, peerId: peerId)
         pushViewController(ChatController(context: context, chatLocation: .peer(peerId)))
     }
@@ -646,7 +670,7 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
     case report(sectionId: ChannelInfoSection, viewType: GeneralViewType)
     case leave(sectionId: ChannelInfoSection, isCreator: Bool, viewType: GeneralViewType)
     
-    case media(sectionId: ChannelInfoSection, controller: PeerMediaController<Context>, isVisible: Bool, viewType: GeneralViewType)
+    case media(sectionId: ChannelInfoSection, controller: PeerMediaControllerHandle<Context>, isVisible: Bool, viewType: GeneralViewType)
     case section(Int)
     
     func withUpdatedViewType(_ viewType: GeneralViewType) -> ChannelInfoEntry {
@@ -1113,13 +1137,14 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
     
     func item<C: AccountContextProtocol>(initialSize:NSSize, arguments:PeerInfoArguments<C>) -> TableRowItem {
         let arguments = arguments as! ChannelInfoArguments<Context>
+        let actionCardTheme: GeneralRowItem.Theme? = (arguments.state as! ChannelInfoState).editingState == nil ? .init(cardLayout: PeerInfoCardAppearance.cardLayout) : nil
         switch self {
         case let .info(_, peerView, editable, updatingPhotoState, stories, mutedByDefault, viewType):
             return PeerInfoHeadItem(initialSize, stableId: stableId.hashValue, context: arguments.context, arguments: arguments, peerView: peerView, threadData: nil, threadId: nil, stories: stories, viewType: viewType, editing: editable, updatingPhotoState: updatingPhotoState, updatePhoto: arguments.updateChannelPhoto, giftsContext: arguments.getStarGiftsContext?(), mutedByDefault: mutedByDefault)
         case let .scam(_, title, text, viewType):
-            return TextAndLabelItem(initialSize, stableId:stableId.hashValue, label: title, copyMenuText: strings().textCopy, labelColor: theme.colors.redUI, text: text, context: arguments.context, viewType: viewType, detectLinks:false)
+            return TextAndLabelItem(initialSize, stableId:stableId.hashValue, label: title, copyMenuText: strings().textCopy, labelColor: theme.colors.redUI, text: text, context: arguments.context, viewType: viewType, profileStyle: true, detectLinks:false)
         case let .about(_, text, viewType):
-            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: strings().peerInfoInfo, copyMenuText: strings().textCopyLabelAbout, text:text, context: arguments.context, viewType: viewType, detectLinks:true, openInfo: { peerId, toChat, postId, _ in
+            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: strings().peerInfoInfo, copyMenuText: strings().textCopyLabelAbout, text:text, context: arguments.context, viewType: viewType, profileStyle: true, detectLinks:true, openInfo: { peerId, toChat, postId, _ in
                 if toChat {
                     arguments.peerChat(peerId, postId: postId)
                 } else {
@@ -1146,7 +1171,7 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             }
             ChatHistoryLink.detectLinks(attr, type: [.Links], color: theme.colors.listGrayText)
 
-            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: .attributed(attr), viewType: viewType, context: arguments.context)
+            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: .attributed(attr), viewType: viewType, context: arguments.context, customTheme: actionCardTheme)
         case let .userName(_, value, viewType):
             let link = "@\(value[0].username)"
             
@@ -1170,13 +1195,13 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             interactions.localizeLinkCopy = LinkHooks.shared.globalLinkExecutor().localizeLinkCopy
 
             
-            return  TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: strings().peerInfoSharelink, copyMenuText: strings().textCopyLabelShareLink, labelColor: theme.colors.text, text: text, context: arguments.context, viewType: viewType, detectLinks: true, isTextSelectable: value.count > 1, callback: arguments.share, selectFullWord: true, _copyToClipboard: {
+            return  TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: strings().peerInfoSharelink, copyMenuText: strings().textCopyLabelShareLink, labelColor: theme.colors.text, text: text, context: arguments.context, viewType: viewType, profileStyle: true, detectLinks: true, isTextSelectable: value.count > 1, callback: arguments.share, selectFullWord: true, _copyToClipboard: {
                 arguments.copy(link)
             }, linkInteractions: interactions, qrCode: { control in
                 arguments.openQrStudio(from: control)
             })
         case let .peerId(_, value, viewType):
-            return  TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: "PEER ID", copyMenuText: strings().textCopyText, text: value, context: arguments.context, viewType: viewType, canCopy: true, _copyToClipboard: {
+            return  TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: "PEER ID", copyMenuText: strings().textCopyText, text: value, context: arguments.context, viewType: viewType, profileStyle: true, canCopy: true, _copyToClipboard: {
                 arguments.copy(value)
             })
         case let .report(_, viewType):
@@ -1184,13 +1209,13 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
                 arguments.report()
             })
         case let .members(_, count, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoSubscribers, icon: theme.icons.peerInfoMembers, type: .nextContext(count != nil && count! > 0 ? "\(count!)" : ""), viewType: viewType, action: arguments.members)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoSubscribers, icon: theme.icons.peerInfoMembers, type: .nextContext(count != nil && count! > 0 ? "\(count!)" : ""), viewType: viewType, action: arguments.members, customTheme: actionCardTheme)
         case let .admins(_, count, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoAdministrators, icon: theme.icons.peerInfoAdmins, type: .nextContext(count != nil && count! > 0 ? "\(count!)" : ""), viewType: viewType, action: arguments.admins)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoAdministrators, icon: theme.icons.peerInfoAdmins, type: .nextContext(count != nil && count! > 0 ? "\(count!)" : ""), viewType: viewType, action: arguments.admins, customTheme: actionCardTheme)
         case let .recent(_, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoRecentActions, icon: theme.icons.peerInfoRecentActions, type: .next, viewType: viewType, action: arguments.eventLog)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoRecentActions, icon: theme.icons.peerInfoRecentActions, type: .next, viewType: viewType, action: arguments.eventLog, customTheme: actionCardTheme)
         case let .blocked(_, count, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoRemovedUsers, icon: theme.icons.profile_removed, type: .nextContext(count != nil && count! > 0 ? "\(count!)" : ""), viewType: viewType, action: arguments.blocked)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoRemovedUsers, icon: theme.icons.profile_removed, type: .nextContext(count != nil && count! > 0 ? "\(count!)" : ""), viewType: viewType, action: arguments.blocked, customTheme: actionCardTheme)
         case let .link(_, addressName: addressName, viewType):
             return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoChannelType, icon: theme.icons.profile_channel_type, type: .context(addressName.isEmpty ? strings().channelPrivate : strings().channelPublic), viewType: viewType, action: arguments.visibilitySetup)
         case let .inviteLinks(_, count, viewType):
@@ -1232,14 +1257,14 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
                 arguments.toggleAutoTranslate(value: !enabled)
             }, enabled: level >= targetLevel, disabledAction: arguments.openBoostInfo, afterNameImage: level >= targetLevel ? nil : generateDisclosureActionBoostLevelBadgeImage(text: strings().boostBadgeLevelPLus(Int(targetLevel))))
         case let .stats(_, datacenterId, monetization, stars, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoStatAndBoosts, icon: theme.icons.profile_channel_stats, type: .next, viewType: viewType, action: {
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoStatAndBoosts, icon: theme.icons.profile_channel_stats, type: .next, viewType: viewType, action: {
                 arguments.stats(datacenterId, monetization: monetization, stars: stars)
-            })
+            }, customTheme: actionCardTheme)
         case let .balance(_, ton, stars, canSeeTon, canSeeStars, viewType):
             let icon = generateTonAndStarBalanceIcon(ton: ton, stars: stars)
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotEditBalance, icon: theme.icons.peerInfoBalance, type: .nextImage(icon), viewType: viewType, action: {
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotEditBalance, icon: theme.icons.peerInfoBalance, type: .nextImage(icon), viewType: viewType, action: {
                 arguments.openStats(canSeeTon: canSeeTon, canSeeStars: canSeeStars)
-            })
+            }, customTheme: actionCardTheme)
         case let .setTitle(_, text, viewType):
             return InputDataRowItem(initialSize, stableId: stableId.hashValue, mode: .plain, error: nil, viewType: viewType, currentText: text, placeholder: nil, inputPlaceholder: strings().peerInfoChannelTitlePleceholder, filter: { $0 }, updated: arguments.updateEditingName, limit: 255)
         case let .aboutInput(_, text, viewType):
@@ -1249,9 +1274,9 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         case let .leave(_, isCreator, viewType):
             return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: isCreator ? strings().peerInfoDeleteChannel : strings().peerInfoLeaveChannel, nameStyle:redActionButton, type: .none, viewType: viewType, action: arguments.delete)
         case let .media(_, controller, isVisible, viewType):
-            return PeerMediaBlockRowItem(initialSize, stableId: stableId.hashValue, controller: controller, isVisible: isVisible, viewType: viewType)
+            return PeerMediaBlockRowItem(initialSize, stableId: stableId.hashValue, controller: controller.controller, isVisible: isVisible, viewType: viewType)
         case .section(_):
-            return GeneralRowItem(initialSize, height: 20, stableId: stableId.hashValue, viewType: .separator)
+            return GeneralRowItem(initialSize, height: PeerInfoView<Context>.profileSectionSpacing, stableId: stableId.hashValue, viewType: .separator)
         }
     }
 }
@@ -1293,7 +1318,7 @@ func channelInfoEntries<Context: AccountContextProtocol>(view: PeerView, argumen
     }
 
     
-    if let channel = peerViewMainPeer(view) as? TelegramChannel {
+    if let channel = peerInfoMainPeer(view, context: arguments.context) as? TelegramChannel {
         
         if let editingState = state.editingState {
             if channel.hasPermission(.changeInfo) {
@@ -1441,7 +1466,7 @@ func channelInfoEntries<Context: AccountContextProtocol>(view: PeerView, argumen
     }
     
     if mediaTabsData.loaded && !mediaTabsData.collections.isEmpty, let controller = arguments.mediaController() {
-        entries.append(.media(sectionId: ChannelInfoSection.media, controller: controller, isVisible: state.editingState == nil, viewType: .singleItem))
+        entries.append(.media(sectionId: ChannelInfoSection.media, controller: PeerMediaControllerHandle(controller), isVisible: state.editingState == nil, viewType: .singleItem))
     }
     
     var items:[ChannelInfoEntry<Context>] = []

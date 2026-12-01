@@ -1591,7 +1591,7 @@ function GoToMessage(messageId) {
     var element = document.getElementById("message" + messageId);
     if (element) {
         var hash = "#go_to_message" + messageId;
-        if (location.hash != hash) {
+        if (!window.TGXViewer && location.hash != hash) {
             location.hash = hash;
         }
         ScrollToElement(element, function () {
@@ -1696,12 +1696,19 @@ function GoBack(anchor) {
         var el;
         if (isVideo(href)) {
             el = document.createElement('video');
-            el.src = href;
             el.controls = true;
             el.autoplay = true;
             el.loop = true;
         } else {
             el = document.createElement('img');
+        }
+        if (window.TGXMedia) {
+            window.TGXMedia(href, function (url) {
+                if (current === i) {
+                    el.src = url;
+                }
+            });
+        } else {
             el.src = href;
         }
         el.className = 'lightbox_media';

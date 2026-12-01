@@ -77,7 +77,7 @@ class TopicInfoState: PeerInfoState {
 enum TopicInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
     case info(section:Int, view: PeerView, threadPeer: EnginePeer?, editingState: Bool, threadData: MessageHistoryThreadData, threadId: Int64, viewType: GeneralViewType)
     case addressName(section:Int, name:String, viewType: GeneralViewType)
-    case media(section:Int, controller: PeerMediaController<Context>, isVisible: Bool, viewType: GeneralViewType)
+    case media(section:Int, controller: PeerMediaControllerHandle<Context>, isVisible: Bool, viewType: GeneralViewType)
     case section(Int)
     
     func withUpdatedViewType(_ viewType: GeneralViewType) -> TopicInfoEntry {
@@ -242,7 +242,7 @@ enum TopicInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
                 arguments.copy(link)
             })
         case let .media(_, controller, isVisible, viewType):
-            return PeerMediaBlockRowItem(initialSize, stableId: stableId.hashValue, controller: controller, isVisible: isVisible, viewType: viewType)
+            return PeerMediaBlockRowItem(initialSize, stableId: stableId.hashValue, controller: controller.controller, isVisible: isVisible, viewType: viewType)
         case .section:
             return GeneralRowItem(initialSize, height: 20, stableId: stableId.hashValue, viewType: .separator)
         }
@@ -289,7 +289,7 @@ func topicInfoEntries<Context: AccountContextProtocol>(view: PeerView, threadDat
         applyBlock(aboutBlock)
 
         if mediaTabsData.loaded && !mediaTabsData.collections.isEmpty, let controller = arguments.mediaController() {
-            entries.append(.media(section: TopicInfoSection.media.rawValue, controller: controller, isVisible: state.editingState == nil, viewType: .singleItem))
+            entries.append(.media(section: TopicInfoSection.media.rawValue, controller: PeerMediaControllerHandle(controller), isVisible: state.editingState == nil, viewType: .singleItem))
         }
         
         var items:[TopicInfoEntry<Context>] = []

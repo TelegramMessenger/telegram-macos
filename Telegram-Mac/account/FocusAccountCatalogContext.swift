@@ -1,11 +1,19 @@
 import Foundation
 import FocusFilterCore
+import HiddenChats
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
 
+extension HiddenChatsVisibility {
+    var focusHiddenPeerIds: Set<PeerId> {
+        hiddenPeerIds.union(privatePeerIds ?? [])
+    }
+}
+
 private struct FocusCatalogSnapshotInput {
+    let hiddenPeerIds: Set<PeerId>
     let filters: [ChatListFilter]
     let communityCategories: [PeerId: ChatListFilterPeerCategories]
 }
@@ -19,6 +27,7 @@ final class FocusAccountCatalogContext {
     private let updated: () -> Void
     private let changesDisposable = MetaDisposable()
     private let snapshotDisposable = MetaDisposable()
+    private var hiddenPeerIds: Set<PeerId>?
     private var pending: FocusCatalogSnapshotInput?
     private var timer: SwiftSignalKit.Timer?
     private var snapshotInProgress = false
@@ -29,24 +38,28 @@ final class FocusAccountCatalogContext {
         self.queue = queue
         self.updated = updated
 
-        let summaryKey = ChatListEntryMessageTagSummaryKey(tag: .unseenPersonalMessage, actionType: PendingMessageActionType.consumeUnseenPersonalMessage)
-        let summaries = ChatListEntrySummaryComponents(components: [
-            summaryKey: .init(
-                tagSummary: .init(namespace: Namespaces.Message.Cloud),
-                actionsSummary: .init(namespace: Namespaces.Message.Cloud)
-            )
-        ])
+        let summaries = ChatListEntrySummaryComponents(counterKinds: [.mention])
         let localEntryLimit = Int(Int32.max) / 2
-        let rootChanges = account.postbox.tailChatListView(groupId: .root, count: localEntryLimit, summaryComponents: summaries)
+        let rootChanges = account.postbox.tailChatListView(groupId: .root, filterPredicate: nil, count: localEntryLimit, summaryComponents: summaries)
         |> map { _ in () }
-        let archiveChanges = account.postbox.tailChatListView(groupId: Namespaces.PeerGroup.archive, count: localEntryLimit, summaryComponents: summaries)
+        let archiveChanges = account.postbox.tailChatListView(groupId: Namespaces.PeerGroup.archive, filterPredicate: nil, count: localEntryLimit, summaryComponents: summaries)
         |> map { _ in () }
         let contactChanges = account.postbox.contactPeerIdsView() |> map { _ in () }
         let filters = TelegramEngine(account: account).peers.updatedChatListFilters()
-        self.changesDisposable.set((combineLatest(rootChanges, archiveChanges, filters, communityFilterCategories(account: account), contactChanges)
-        |> deliverOn(queue)).start(next: { [weak self] _, _, filters, categories, _ in
+        let hiddenPeers = HiddenChatsContext.context(for: account).visibility
+        |> map { $0.focusHiddenPeerIds }
+        |> distinctUntilChanged
+        self.changesDisposable.set((combineLatest(rootChanges, archiveChanges, filters, communityFilterCategories(account: account), contactChanges, hiddenPeers)
+        |> deliverOn(queue)).start(next: { [weak self] _, _, filters, categories, _, hiddenPeerIds in
             guard let self = self else { return }
-            self.pending = FocusCatalogSnapshotInput(filters: filters, communityCategories: categories)
+            if self.hiddenPeerIds != hiddenPeerIds {
+                self.hiddenPeerIds = hiddenPeerIds
+                if self.catalog != nil {
+                    self.catalog = nil
+                    self.updated()
+                }
+            }
+            self.pending = FocusCatalogSnapshotInput(hiddenPeerIds: hiddenPeerIds, filters: filters, communityCategories: categories)
             self.scheduleSnapshot()
         }))
     }
@@ -68,11 +81,11 @@ final class FocusAccountCatalogContext {
         self.snapshotInProgress = true
         let account = self.account
         self.snapshotDisposable.set((account.postbox.transaction { transaction in
-            focusAccountCatalog(transaction: transaction, accountId: account.id.int64, filters: pending.filters, communityCategories: pending.communityCategories)
+            focusAccountCatalog(transaction: transaction, accountId: account.id.int64, filters: pending.filters, communityCategories: pending.communityCategories, hiddenPeerIds: pending.hiddenPeerIds)
         } |> deliverOn(queue)).start(next: { [weak self] catalog in
             guard let self = self else { return }
             self.snapshotInProgress = false
-            if self.catalog != catalog {
+            if self.hiddenPeerIds == pending.hiddenPeerIds, self.catalog != catalog {
                 self.catalog = catalog
                 self.updated()
             }

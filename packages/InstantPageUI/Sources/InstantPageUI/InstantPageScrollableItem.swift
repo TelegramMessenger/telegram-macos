@@ -33,7 +33,7 @@ public final class InstantPageScrollableContentView: View {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -129,7 +129,7 @@ public final class InstantPageScrollableView: ScrollView, InstantPageView {
     }
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

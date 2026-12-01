@@ -64,6 +64,15 @@ public final class PremiumBoardingFeaturesView: View {
         playbackDisposable?.dispose()
     }
     
+    public override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled else {
+            return super.accessibilityChildren()
+        }
+        let ordered: [NSView] = [dismiss, contentView, bottomView]
+        let rest = subviews.filter { view in !ordered.contains(where: { $0 === view }) }
+        return NSAccessibility.unignoredChildren(from: ordered + rest)
+    }
+
     public func next() {
         slideView.next(animated: true)
     }
@@ -480,7 +489,7 @@ public final class PremiumBoardingFeaturesView: View {
         needsLayout = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

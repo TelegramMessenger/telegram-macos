@@ -62,6 +62,7 @@ private final class CustomAccentColorView : View {
         segmentContainer.backgroundColor = theme.colors.background
         
         segmentContainer.addSubview(segmentControl.view)
+        segmentControl.accessibilityName = strings().voiceOverSegmentApplyColorTo
         self.addSubview(segmentContainer)
         
         
@@ -89,7 +90,7 @@ private final class CustomAccentColorView : View {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

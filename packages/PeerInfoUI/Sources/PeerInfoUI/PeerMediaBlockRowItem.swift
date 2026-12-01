@@ -12,8 +12,8 @@ class PeerMediaBlockRowItem<Context: AccountContextProtocol>: GeneralRowItem {
     
     fileprivate var temporaryHeight: CGFloat?
     fileprivate let listener: TableScrollListener
-    fileprivate let controller: PeerMediaController<Context>
-    fileprivate let isMediaVisible: Bool
+    let controller: PeerMediaController<Context>
+    let isMediaVisible: Bool
     init(_ initialSize: NSSize, stableId: AnyHashable, controller: PeerMediaController<Context>, isVisible: Bool, viewType: GeneralViewType) {
         self.controller = controller
         self.isMediaVisible = isVisible
@@ -81,12 +81,21 @@ private final class PeerMediaBlockRowView<Context: AccountContextProtocol> : Tab
     }
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     override var backdorColor: NSColor {
         return .clear
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled, let item = item as? PeerMediaBlockRowItem<Context>, item.controller.isLoaded() else {
+            return super.accessibilityChildren()
+        }
+        let container = item.controller.genericView
+        container.accessibilityHost = isAccessibilityElement() ? accessibilityStandIn : self
+        return [container]
     }
     
     private func updateOrigin() {
@@ -113,8 +122,8 @@ private final class PeerMediaBlockRowView<Context: AccountContextProtocol> : Tab
     
     override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
-        
-        guard let item = item as? PeerMediaBlockRowItem<Context> else {
+
+        guard superview != nil, let item = item as? PeerMediaBlockRowItem<Context> else {
             return
         }
         
@@ -172,11 +181,13 @@ private final class PeerMediaBlockRowView<Context: AccountContextProtocol> : Tab
                 let itemY = table.rectOf(item: item).minY
                 let offsetY = table.liveDocumentOffset.y
 
-                scrollInner = offsetY + 64 >= itemY
+                let navigationHeight = PeerInfoView<Context>.navigationHeight
+                let pinned = PeerInfoCardAppearance.tabsArePinned(paneTop: itemY, scroll: offsetY, navigationBottom: navigationHeight)
+                scrollInner = pinned
                 let mediaTable = item.controller.genericView.mainTable
                 if let mediaTable = mediaTable {
                     
-                    let offset = offsetY + 64 - itemY
+                    let offset = offsetY + navigationHeight - itemY
                     var updated = max(0, offset)
                     if mediaTable.documentSize.height <= item.height, updated > 0 {
                         updated = max(updated, 0)
@@ -198,11 +209,7 @@ private final class PeerMediaBlockRowView<Context: AccountContextProtocol> : Tab
 
                     
                     item.controller.view.frame = NSMakeRect(0, max(0, itemY), self.frame.width, item.height)
-                    
-                    let point = item.controller.view.frame.origin
-
-                    item.controller.setProfileBlockVisible(offsetY + 64 >= point.y)
-                }
+                                    }
             }
             
             item.table?.addScroll(listener: item.listener)

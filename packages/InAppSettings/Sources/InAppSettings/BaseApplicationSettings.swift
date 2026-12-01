@@ -101,9 +101,6 @@ public class BaseApplicationSettings: Codable, Equatable {
         public func increase() -> TranslatePaywall {
             return .init(timestamp: self.timestamp, count: self.count + 1)
         }
-        public func flush() -> TranslatePaywall {
-            return .init(timestamp: Int32(Date().timeIntervalSince1970) + 7 * 24 * 60 * 60, count: 1)
-        }
     }
     
     public let handleInAppKeys: Bool

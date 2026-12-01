@@ -33,9 +33,10 @@ private func chatListFocusQueryUpdates(_ request: ChatListFocusRequest, support:
         case .archive:
             queryLocation = .chatList(groupId: .root)
         }
-        return chatListViewForLocation(chatListLocation: queryLocation, location: request.location, filter: request.filter, account: request.account, predicateTransform: { base in
+        let updates = chatListViewForLocation(chatListLocation: queryLocation, location: request.location, filter: request.filter, account: request.account, predicateTransform: { base in
             focusChatListPredicate(base, selection: request.selection, pinnedPeerIds: query.pinnedPeerIds, scope: query.scope)
-        }) |> map { ChatListFocusUpdate(view: $0) }
+        })
+        return request.visibleUpdates(updates) |> map { ChatListFocusUpdate(view: $0) }
     }
 }
 
@@ -57,12 +58,12 @@ private func chatListFocusResult(_ update: ChatListFocusUpdate, request: ChatLis
     return ChatListFocusViewUpdate(view: update.view.withUpdatedList(list, type: repeated ? .Generic : nil), hiddenByFocus: hiddenByFocus)
 }
 
-func focusFilteredChatListView(chatListLocation: ChatListControllerLocation, location: ChatListIndexRequest, filter: ChatListFilter?, account: Account, selection: FocusFilterSelection?, policies: Signal<FocusFilterPolicy, NoError>) -> Signal<ChatListFocusViewUpdate, NoError> {
+func focusFilteredChatListView(chatListLocation: ChatListControllerLocation, location: ChatListIndexRequest, filter: ChatListFilter?, account: Account, selection: FocusFilterSelection?, policies: Signal<FocusFilterPolicy, NoError>, visibleUpdates: @escaping ChatListVisibilityTransform) -> Signal<ChatListFocusViewUpdate, NoError> {
     guard let selection, case let .chatList(groupId) = chatListLocation else {
-        return chatListViewForLocation(chatListLocation: chatListLocation, location: location, filter: filter, account: account)
-        |> map { ChatListFocusViewUpdate(view: $0, hiddenByFocus: false) }
+        let updates = chatListViewForLocation(chatListLocation: chatListLocation, location: location, filter: filter, account: account)
+        return visibleUpdates(updates) |> map { ChatListFocusViewUpdate(view: $0, hiddenByFocus: false) }
     }
-    let request = ChatListFocusRequest(groupId: groupId, location: location, filter: filter, account: account, selection: selection)
+    let request = ChatListFocusRequest(groupId: groupId, location: location, filter: filter, account: account, selection: selection, visibleUpdates: visibleUpdates)
     let support = chatListFocusSupport(request, policies: policies)
     let sharedSupport = Promise<ChatListFocusSupport>(initializeOnFirstAccess: support)
     let filtered = chatListFocusQueryUpdates(request, support: sharedSupport.get())

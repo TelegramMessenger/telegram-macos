@@ -11,6 +11,8 @@ public final class FilterChipRowItem : GeneralRowItem {
     fileprivate let selected: Bool
     public let select: ()->Void
     private let contextMenu: (()->[ContextMenuItem])?
+    public var isAction: Bool = false
+    public var selectionFill: NSColor?
     
     public init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, text: NSAttributedString, selected: Bool, select: @escaping()->Void, contextMenu: (()->[ContextMenuItem])? = nil) {
         self.context = context
@@ -42,15 +44,15 @@ public final class FilterChipRowItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return layout.attributedString.string
+        return TGUIKitAccessibility.spokenText(layout.attributedString)
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
-        return .radioButton
+        return isAction ? .button : .radioButton
     }
 
     public override var accessibilityToggleState: Bool? {
-        return selected
+        return isAction ? nil : selected
     }
 
     public override var accessibilityIncludesChildren: Bool {
@@ -71,7 +73,7 @@ private final class FilterChipRowView : HorizontalRowView {
         return .clear
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -97,7 +99,7 @@ private final class FilterChipRowView : HorizontalRowView {
                 self.selectedView = current
                 isNew = true
             }
-            current.backgroundColor = theme.colors.listGrayText.withAlphaComponent(0.15)
+            current.backgroundColor = item.selectionFill ?? theme.colors.listGrayText.withAlphaComponent(0.15)
             current.frame = textView.frame.insetBy(dx: -10, dy: -5)
             current.layer?.cornerRadius = current.frame.height / 2
             if isNew, animated {

@@ -1,6 +1,11 @@
 import FocusFilterCore
 import FocusFilterInfrastructure
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 
 enum FocusIntentStorage {
     static let lifecycle = FocusExtensionLifecycle.start()
@@ -41,21 +46,74 @@ enum FocusIntentStorage {
         try repository.get()
     }
 
+    private static let pickerCatalog = FocusIntentResource<FocusPickerCatalogReader> {
+        FocusPickerCatalogReader(persistence: FocusFilterFilePersistence(directory: try resolveLocation().directory))
+    }
+
     static func loadCatalog() -> FocusFilterCatalog {
-        guard isCatalogAccessible else { return FocusFilterCatalog() }
+        currentPickerCatalog()?.catalog ?? FocusFilterCatalog()
+    }
+
+    static func isChatVisible(_ id: String) -> Bool {
+        guard let identifier = FocusChatIdentifier(rawValue: id) else { return false }
+        return currentPickerCatalog()?.chatIds.contains(identifier) == true
+    }
+
+    private static func currentPickerCatalog() -> FocusPickerCatalogReader.Snapshot? {
+        guard isCatalogAccessible else { return nil }
         do {
-            let repository = try store()
-            repository.reload()
-            let catalog = repository.policy.catalog
-            return isCatalogAccessible ? catalog : FocusFilterCatalog()
+            let snapshot = try pickerCatalog.get().read()
+            return isCatalogAccessible ? snapshot : nil
         } catch {
             logReadFailure(error)
-            return FocusFilterCatalog()
+            return nil
         }
     }
 
     private static func logReadFailure(_ error: Error) {
         NSLog("Telegram Focus catalog unavailable: %@", error.localizedDescription)
+    }
+}
+
+final class FocusPickerCatalogReader {
+    struct Snapshot {
+        let catalog: FocusFilterCatalog
+        let chatIds: Set<FocusChatIdentifier>
+    }
+
+    private let lock = NSLock()
+    private let persistence: FocusFilterFilePersistence
+    private var cached: (file: FileHandle, identity: stat, snapshot: Snapshot)?
+
+    init(persistence: FocusFilterFilePersistence) {
+        self.persistence = persistence
+    }
+
+    func read() throws -> Snapshot {
+        lock.lock()
+        defer { lock.unlock() }
+        let url = persistence.catalogURL
+        if let cached, isCurrent(cached.identity, at: url) { return cached.snapshot }
+        cached = nil
+        let file = try FileHandle(forReadingFrom: url)
+        var identity = stat()
+        guard fstat(file.fileDescriptor, &identity) == 0 else { throw FocusStorageError.verificationUnavailable }
+        let catalog = try persistence.loadCatalog()
+        let snapshot = Snapshot(catalog: catalog, chatIds: Set(catalog.chats.map(\.id)))
+        guard isCurrent(identity, at: url) else { throw FocusStorageError.verificationUnavailable }
+        cached = (file, identity, snapshot)
+        return snapshot
+    }
+
+    private func isCurrent(_ identity: stat, at url: URL) -> Bool {
+        var current = stat()
+        guard stat(url.path, &current) == 0, current.st_dev == identity.st_dev, current.st_ino == identity.st_ino else { return false }
+        #if canImport(Darwin)
+        let change = current.st_ctimespec, previous = identity.st_ctimespec
+        #else
+        let change = current.st_ctim, previous = identity.st_ctim
+        #endif
+        return change.tv_sec == previous.tv_sec && change.tv_nsec == previous.tv_nsec
     }
 }
 

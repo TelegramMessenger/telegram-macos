@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import TGUIKit
 import TelegramCore
@@ -458,8 +459,10 @@ public func EditAccountInfoController<Context: AccountContextProtocol>(context: 
             guard isCurrent() else { return EmptyDisposable }
             let updateSignal = image |> take(1) |> mapToSignal {
                 putToTemp(image: $0, compress: true) |> take(1)
-            } |> deliverOnMainQueue |> mapToSignal { path -> Signal<URL, NoError> in
-                guard isCurrent(), let controller = EditImageModalController(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true)) else { return .complete() }
+            } |> mapToSignal { path in
+                isolatedImageSignal(URL(fileURLWithPath: path)) |> map { (path, $0) }
+            } |> deliverOnMainQueue |> mapToSignal { path, image -> Signal<URL, NoError> in
+                guard isCurrent(), let image = image?._cgImage, let controller = EditImageModalController(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true), decodedImage: image) else { return .complete() }
                 showModal(with: controller, for: context.window, animationType: .scaleCenter)
                 guard isCurrent() else { return .complete() }
                 return controller.result |> take(1) |> map { $0.0 }
@@ -504,10 +507,10 @@ public func EditAccountInfoController<Context: AccountContextProtocol>(context: 
         photoAction.start { isCurrent in
             updateState { $0.withoutUpdatingPhotoState() }
             guard isCurrent() else { return EmptyDisposable }
-            let updateSignal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = signal
+            let updateSignal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = prepareAvatarVideoImages(signal, includeCompleted: true)
             |> deliverOnMainQueue
-            |> take(until: { state in
-                switch state {
+            |> take(until: { value in
+                switch value.0 {
                 case .error, .complete:
                     return SignalTakeAction(passthrough: true, complete: true)
                 default:
@@ -515,15 +518,15 @@ public func EditAccountInfoController<Context: AccountContextProtocol>(context: 
                 }
             })
             |> castError(UploadPeerPhotoError.self)
-            |> mapToSignal { state in
+            |> mapToSignal { state, image in
                 guard isCurrent() else { return .complete() }
                 switch state {
                 case .error:
                     return .fail(.generic)
-                case let .start(path):
+                case .start:
                     updateState { state in
                         state.withUpdatedUpdatingPhotoState { _ in
-                            PeerInfoUpdatingPhotoState(progress: 0, image: NSImage(contentsOfFile: path)?._cgImage, cancel: cancel)
+                            PeerInfoUpdatingPhotoState(progress: 0, image: image?._cgImage, cancel: cancel)
                         }
                     }
                     return .single(.progress(0))
@@ -532,7 +535,7 @@ public func EditAccountInfoController<Context: AccountContextProtocol>(context: 
                 case let .complete(thumb, video, keyFrame):
                     updateState { state in
                         state.withUpdatedUpdatingPhotoState { current in
-                            current ?? PeerInfoUpdatingPhotoState(progress: 0.2, image: NSImage(contentsOfFile: thumb)?._cgImage, cancel: cancel)
+                            current ?? PeerInfoUpdatingPhotoState(progress: 0.2, image: image?._cgImage, cancel: cancel)
                         }
                     }
                     guard isCurrent() else { return .complete() }
@@ -605,14 +608,17 @@ public func EditAccountInfoController<Context: AccountContextProtocol>(context: 
         var items:[ContextMenuItem] = []
         
         items.append(.init(strings().editAvatarPhotoOrVideo, handler: {
-            guard let selected = avatarAcquisition.start(canPresent: canPresent, selected: { (paths: [String]?) in
-                if let path = paths?.first, let image = NSImage(contentsOfFile: path) {
-                    updatePhoto(.single(image))
-                } else if let path = paths?.first {
-                    selectVideoAvatar(context: context, path: path, localize: strings().videoAvatarChooseDescProfile, signal: { signal in
-                        updateVideo(signal)
-                    })
-                }
+            guard let selected = avatarAcquisition.start(canPresent: canPresent, selected: { [weak avatarAcquisition] (paths: [String]?) in
+                guard let path = paths?.first, let decoded = avatarAcquisition?.start(canPresent: canPresent, selected: { (image: NSImage?) in
+                    if let image {
+                        updatePhoto(.single(image))
+                    } else {
+                        selectVideoAvatar(context: context, path: path, localize: strings().videoAvatarChooseDescProfile, signal: { signal in
+                            updateVideo(signal)
+                        })
+                    }
+                }) else { return }
+                isolatedImage(contentsOf: URL(fileURLWithPath: path), completion: decoded)
             }) else { return }
             filePanel(with: photoExts + videoExts, allowMultiple: false, canChooseDirectories: false, for: window, completion: selected)
         }, itemImage: MenuAnimation.menu_shared_media.value))
@@ -622,7 +628,7 @@ public func EditAccountInfoController<Context: AccountContextProtocol>(context: 
             showModal(with: AvatarConstructorController(context, target: .avatar, videoSignal: selected), for: window)
         }, itemImage: MenuAnimation.menu_view_sticker_set.value))
         
-        if let event = NSApp.currentEvent {
+        if let event = control.interactionEvent {
             let menu = ContextMenu()
             for item in items {
                 menu.addItem(item)

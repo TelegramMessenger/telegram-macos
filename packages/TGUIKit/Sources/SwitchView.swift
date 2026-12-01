@@ -9,7 +9,11 @@ public struct SwitchViewAppearance : Equatable {
     let borderColor: NSColor
     public init(backgroundColor: NSColor, stateOnColor: NSColor, stateOffColor: NSColor, disabledColor: NSColor, borderColor: NSColor) {
         self.backgroundColor = backgroundColor
-        self.stateOnColor = stateOnColor
+        if let rgb = stateOnColor.usingColorSpace(.deviceRGB), rgb.lightness > 0.8, rgb.hsb.1 < 0.1 {
+            self.stateOnColor = NSColor(0x8a8a8a).withAlphaComponent(rgb.alphaComponent)
+        } else {
+            self.stateOnColor = stateOnColor
+        }
         self.stateOffColor = stateOffColor
         self.disabledColor = disabledColor
         self.borderColor = borderColor
@@ -204,7 +208,7 @@ public class SwitchView: Control {
         }
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

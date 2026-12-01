@@ -1,4 +1,5 @@
 import Cocoa
+import LockdownMode
 import HTMLBubbles
 import TGUIKit
 import TelegramCore
@@ -78,7 +79,7 @@ public class ContextListRowItem: TableRowItem {
                 fileResource = file.resource
                 if file.isMusic || file.isVoice {
                     vClass = ContextListAudioView.self
-                    audioWrapper = APSingleWrapper(resource: fileResource!, name: values.title, performer: values.description, duration: file.duration, id: result.maybeId)
+                    audioWrapper = APSingleWrapper(resource: fileResource!, name: values.title, performer: values.description, duration: file.duration, id: result.maybeId, file: file)
                 } else if file.isVideo && file.isAnimated {
                     vClass = ContextListGIFView.self
                 }
@@ -126,16 +127,17 @@ public class ContextListRowItem: TableRowItem {
         if let t = result.title {
             title = t
         }
-        _ = attr.append(string: title , color: theme.colors.text, font: .medium(.text))
+        let titleRange = attr.append(string: title , color: theme.colors.text, font: .medium(.text))
+        attr.addAttribute(.selectedColor, value: theme.colors.listSelectionText, range: titleRange)
         if let description = result.description {
             _ = attr.append(string:"\n")
-            _ = attr.append(string: description, color: theme.colors.grayText, font: NSFont.normal(FontSize.text))
+            let descriptionRange = attr.append(string: description, color: theme.colors.grayText, font: NSFont.normal(FontSize.text))
+            attr.addAttribute(.selectedColor, value: theme.colors.listSelectionGrayText, range: descriptionRange)
         }
-        attr.addAttribute(.selectedColor, value: NSColor.white, range: attr.range)
 
         self.text = attr.copy() as! NSAttributedString
         super.init(initialSize)
-        if case let .widget(media, _, _, _) = result.message {
+        if LockdownMode.effectiveRule(for: .miniApps, scope: .extended) == .allow, case let .widget(media, _, _, _) = result.message {
             widgetState = HTMLWidgetStore.preview(widget: media, locale: appCurrentLanguage.languageCode)
             vClass = ContextListWidgetView.self
         }
@@ -183,7 +185,7 @@ public class ContextListRowItem: TableRowItem {
 public class ContextListRowView : TableRowView {
 
     public override var backdorColor: NSColor {
-        return item?.isSelected ?? false ? theme.colors.accentSelect : theme.colors.background
+        return item?.isSelected ?? false ? theme.colors.listSelectionBackground : theme.colors.elevatedBackground
     }
     public override func draw(_ layer: CALayer, in ctx: CGContext) {
         super.draw(layer, in: ctx)
@@ -209,7 +211,7 @@ public class ContextListRowView : TableRowView {
         needsLayout = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -229,7 +231,7 @@ public class ContextListImageView : TableRowView {
     }
     
     public override var backdorColor: NSColor {
-        return item?.isSelected ?? false ? theme.colors.accentSelect : theme.colors.background
+        return item?.isSelected ?? false ? theme.colors.listSelectionBackground : theme.colors.elevatedBackground
     }
     
     public override func layout() {
@@ -273,7 +275,7 @@ public class ContextListImageView : TableRowView {
         needsDisplay = true
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -294,7 +296,7 @@ public class ContextListGIFView : ContextListRowView {
     
 
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -377,7 +379,7 @@ public class ContextListAudioView : ContextListRowView, APDelegate {
     
     public func checkState(animated: Bool = false) {
         
-        progressView.theme = RadialProgressTheme(backgroundColor: theme.colors.accent, foregroundColor: .white, icon: theme.icons.chatMusicPlay, iconInset:NSEdgeInsets(left:1))
+        progressView.theme = RadialProgressTheme(backgroundColor: theme.colors.accent, foregroundColor: theme.colors.underSelectedColor, icon: theme.icons.chatMusicPlay, iconInset:NSEdgeInsets(left:1))
         
         switch fetchStatus {
         case let .Fetching(_, progress), let .Paused(progress):
@@ -427,7 +429,7 @@ public class ContextListAudioView : ContextListRowView, APDelegate {
         checkState()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -468,7 +470,7 @@ final class ContextWidgetRowItem: ContextListRowItem, HTMLTwidgetRow {
 
     override func prepare(_ selected: Bool) {
         if let title = result.title, !title.isEmpty {
-            let layout = TextViewLayout(.initialize(string: title, color: selected ? theme.colors.underSelectedColor : theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 2, truncationType: .end)
+            let layout = TextViewLayout(.initialize(string: title, color: selected ? theme.colors.listSelectionText : theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 2, truncationType: .end)
             layout.measure(width: max(1, width - 24))
             titleLayout = layout
         } else {
@@ -509,7 +511,7 @@ private final class ContextListWidgetView: TableRowView {
         previewContainer.addSubview(preview)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -545,7 +547,7 @@ private final class ContextListWidgetView: TableRowView {
     }
 
     override var backdorColor: NSColor {
-        return item?.isSelected == true ? theme.colors.accentSelect : theme.colors.background
+        return item?.isSelected == true ? theme.colors.listSelectionBackground : theme.colors.elevatedBackground
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {

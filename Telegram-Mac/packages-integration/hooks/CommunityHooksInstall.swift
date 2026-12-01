@@ -36,14 +36,16 @@ func installCommunityUIHooks() {
         guard let context = context as? AccountContext else {
             return
         }
-        guard let cropController = EditImageModalController(url, context: context, settings: .disableSizes(dimensions: .square, circle: true)) else {
-            return
+        EditImageModalController.load(url, context: context, settings: .disableSizes(dimensions: .square, circle: true)) { cropController in
+            guard let cropController else {
+                return
+            }
+            showModal(with: cropController, for: context.window, animationType: .scaleCenter)
+            _ = cropController.result.start(next: { url, _ in
+                completed(url)
+            })
+            cropController.onClose = closed
         }
-        showModal(with: cropController, for: context.window, animationType: .scaleCenter)
-        _ = cropController.result.start(next: { url, _ in
-            completed(url)
-        })
-        cropController.onClose = closed
     }, openBlacklist: { context, communityId in
         guard let context = context as? AccountContext else {
             return

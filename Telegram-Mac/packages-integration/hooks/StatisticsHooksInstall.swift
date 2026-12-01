@@ -7,6 +7,7 @@ import SwiftSignalKit
 import LocalAnimations
 import GeneralRows
 import StatisticsUI
+import TelegramMediaUtils
 
 extension MediaAnimatedStickerView: @retroactive StatisticsStickerView {
 
@@ -35,9 +36,13 @@ func installStatisticsUIHooks() {
         let origin = Analytics.shared.unresolvedContext()
         let lifetime = origin.beginPresentation()
         defer { lifetime.end() }
-        let controller = ChatAdditionController(context: context, chatLocation: .peer(messageId.peerId), focusTarget: .init(messageId: messageId))
-        controller.inheritAnalyticsContext(origin)
-        context.bindings.rootNavigation().push(controller) },
+        confirmLockdownChatNavigation(context: context, peerId: messageId.peerId) {
+            let lifetime = origin.beginPresentation()
+            defer { lifetime.end() }
+            let controller = ChatAdditionController(context: context, chatLocation: .peer(messageId.peerId), focusTarget: .init(messageId: messageId))
+            controller.inheritAnalyticsContext(origin)
+            context.bindings.rootNavigation().push(controller)
+        } },
         showStory: { context, peerId, storyId in
         StoryModalController.ShowSingleStory(context: context as! AccountContext, storyId: .init(peerId: peerId, id: storyId), initialId: nil) },
         shareLink: { context, link in
@@ -50,9 +55,13 @@ func installStatisticsUIHooks() {
     }
     hooks.openMessageWithContext = { context, messageId, analyticsContext in
         guard let context = context as? AccountContext else { return }
-        let controller = ChatAdditionController(context: context, chatLocation: .peer(messageId.peerId), focusTarget: .init(messageId: messageId))
-        controller.inheritAnalyticsContext(analyticsContext)
-        context.bindings.rootNavigation().push(controller)
+        confirmLockdownChatNavigation(context: context, peerId: messageId.peerId) {
+            let lifetime = analyticsContext.beginPresentation()
+            defer { lifetime.end() }
+            let controller = ChatAdditionController(context: context, chatLocation: .peer(messageId.peerId), focusTarget: .init(messageId: messageId))
+            controller.inheritAnalyticsContext(analyticsContext)
+            context.bindings.rootNavigation().push(controller)
+        }
     }
     hooks.openPeerInfoWithContext = { context, peerId, analyticsContext in
         guard let context = context as? AccountContext else { return }

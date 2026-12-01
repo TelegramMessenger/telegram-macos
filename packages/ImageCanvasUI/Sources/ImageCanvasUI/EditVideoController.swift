@@ -71,7 +71,7 @@ private final class EditVideoPlayerView: View {
         layer?.addSublayer(playerLayer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -116,7 +116,7 @@ private func qualityIcon(_ text: String, color: NSColor) -> CGImage {
         context.setLineWidth(2.0 - 1.0 / System.backingScale)
         context.addPath(CGPath(roundedRect: rect, cornerWidth: 5, cornerHeight: 5, transform: nil))
         context.strokePath()
-        let font = NSFont.systemFont(ofSize: 11, weight: .bold)
+        let font = NSFont.themed(11, weight: .bold)
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color]))
         let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
         context.textPosition = CGPoint(x: rect.midX - bounds.width / 2.0 - bounds.minX, y: rect.midY - bounds.height / 2.0 - bounds.minY)
@@ -165,7 +165,7 @@ private final class EditVideoView: View {
     let videoControl = Control()
     let playButton = ImageButton()
     let mute: ImageButton
-    let scrubber = EditVideoScrubberView(frame: .zero)
+    let scrubber = VideoScrubberView(frame: .zero)
     let cancel = makeEditVideoCancelButton()
     let done = makeEditVideoDoneButton()
     let crop: ImageButton
@@ -202,7 +202,7 @@ private final class EditVideoView: View {
         addSubview(quality)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -233,8 +233,8 @@ private final class EditVideoView: View {
         layoutEditVideoRow(in: self, y: rowY, cancel: cancel, done: done, center: [crop, paint, tools, quality])
 
         let scrubberWidth = min(frame.width - 32, 720)
-        let scrubberY = rowY - 16 - EditVideoScrubberView.height
-        scrubber.frame = NSMakeRect(floor((frame.width - scrubberWidth) / 2.0), scrubberY, scrubberWidth, EditVideoScrubberView.height)
+        let scrubberY = rowY - 16 - VideoScrubberView.height
+        scrubber.frame = NSMakeRect(floor((frame.width - scrubberWidth) / 2.0), scrubberY, scrubberWidth, VideoScrubberView.height)
 
         let top: CGFloat = 24
         let bottom = scrubberY - 12 - mute.frame.height - 8
@@ -259,6 +259,11 @@ public final class EditVideoController: ModalViewController {
     private var overlay: CGImage?
     private let completion: (URL, EditedVideoData?) -> Void
     public var onCancelled: (() -> Void)?
+    public var preventsOutsideDismissal = false
+    public var opensCanvasOnAppearance = false
+    public var initialCanvasTool: EditImageCanvasController.InitialTool?
+
+    public override var closable: Bool { !preventsOutsideDismissal }
     private let item: AVPlayerItem
     private let player: AVPlayer
     private var timeObserver: Any?
@@ -471,7 +476,7 @@ public final class EditVideoController: ModalViewController {
     }
 
     private func showQualityMenu(_ control: Control) {
-        guard !isGif, let event = NSApp.currentEvent else {
+        guard !isGif, let event = Control.currentInteractionEvent else {
             return
         }
         let menu = ContextMenu(presentation: .current(nightAccentPalette))
@@ -514,6 +519,8 @@ public final class EditVideoController: ModalViewController {
             self?.renderOverlay()
             self?.refreshPreview()
         }, closeHandler: {}, alone: true)
+        editor.initialTool = initialCanvasTool
+        initialCanvasTool = nil
         editor.analyticsContext = self.analyticsContext ?? Analytics.shared.unresolvedContext()
         showModal(with: editor, for: window, animated: false, animationType: .alpha)
     }
@@ -536,8 +543,8 @@ public final class EditVideoController: ModalViewController {
         let width = genericView.scrubber.stripWidth
         guard presentationActive, !isClosing, width.isFinite, width > 1, duration.isFinite, duration > 0, displaySize.width.isFinite, displaySize.height.isFinite, displaySize.width > 0, displaySize.height > 0 else { return }
         let aspect = max(0.5, displaySize.width / displaySize.height)
-        let thumbWidth = ceil(EditVideoScrubberView.stripHeight * aspect)
-        let thumbnailSize = NSMakeSize(thumbWidth, EditVideoScrubberView.stripHeight)
+        let thumbWidth = ceil(VideoScrubberView.stripHeight * aspect)
+        let thumbnailSize = NSMakeSize(thumbWidth, VideoScrubberView.stripHeight)
         let pixelSize = thumbnailSize.multipliedByScreenScale()
         guard pixelSize.width.isFinite, pixelSize.height.isFinite, pixelSize.width > 0, pixelSize.height > 0, pixelSize.width <= 4096, pixelSize.height <= 4096, let count = Int(exactly: ceil(width / thumbWidth)), count > 0, count <= 4096 else { return }
         guard count != thumbnailsCount || pixelSize != thumbnailsSize else { return }
@@ -559,9 +566,7 @@ public final class EditVideoController: ModalViewController {
             return
         }
         if !hasChanges {
-            isClosing = true
-            pause()
-            close()
+            cancel()
             return
         }
         if !data.hasChanges(duration: duration) {
@@ -713,6 +718,10 @@ public final class EditVideoController: ModalViewController {
         super.viewDidAppear(animated)
         presentationActive = true
         updateThumbnailsIfNeeded()
+        if opensCanvasOnAppearance {
+            opensCanvasOnAppearance = false
+            Queue.mainQueue().async { [weak self] in self?.openPaint() }
+        }
         window?.set(handler: { [weak self] _ -> KeyHandlerResult in
             self?.togglePlay()
             return .invoked

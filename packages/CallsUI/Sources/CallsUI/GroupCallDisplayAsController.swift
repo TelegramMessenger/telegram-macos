@@ -28,7 +28,7 @@ private final class DisplayMeAsHeaderItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 
     public override var accessibilityIncludesChildren: Bool {
@@ -71,7 +71,7 @@ private final class DisplayMeAsHeaderView : TableRowView {
         needsLayout = true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

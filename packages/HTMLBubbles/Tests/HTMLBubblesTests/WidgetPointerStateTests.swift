@@ -4,7 +4,7 @@ import WidgetSandbox
 import TwidgetRenderer
 @testable import HTMLBubbles
 
-final class WidgetPointerStateTests: XCTestCase {
+final class WidgetPointerStateTests: NovaTestCase {
     final class Space: WidgetFeedSpace {
         var slots: [WidgetFeedSlot] = []
         var feedViewport: CGRect { return CGRect(x: 0, y: 0, width: 440, height: 700) }
@@ -83,6 +83,19 @@ final class WidgetPointerStateTests: XCTestCase {
             }
             return [color.redComponent, color.greenComponent, color.blueComponent].map { Int(($0 * 255).rounded()) }
         }
+    }
+
+    func testTheBubbleViewNeverParsesAWidgetItselfOnPointerEvents() throws {
+        let harness = try Harness(self, html: try interactionHTML())
+        defer { harness.close() }
+        let location = harness.bubble.convert(NSPoint(x: 40, y: 40), to: nil)
+        let time = ProcessInfo.processInfo.systemUptime
+        let number = harness.window.windowNumber
+        let moved = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: location, modifierFlags: [], timestamp: time, windowNumber: number, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+        let exited = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseExited, location: location, modifierFlags: [], timestamp: time, windowNumber: number, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+        harness.bubble.mouseMoved(with: moved)
+        harness.bubble.mouseExited(with: exited)
+        pump(0.4)
     }
 
     func testHoverPaintsInsideABubbleWhenTheViewGetsTheMove() throws {

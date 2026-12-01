@@ -31,6 +31,15 @@ public class WPContentView: Control, MultipleSelectable, ModalPreviewRowViewProt
     
     public private(set) var containerView:View = View()
     public private(set) var content:WPLayout?
+
+    public override var accessibilityDefaultLabel: String? {
+        guard let content = content?.content else {
+            return nil
+        }
+        let site = content.websiteName ?? content.displayUrl
+        let parts = [site, content.title, self.content?.action_text?.localizedCapitalized].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
     private var action: TextButton? = nil
     
     
@@ -77,7 +86,7 @@ public class WPContentView: Control, MultipleSelectable, ModalPreviewRowViewProt
         self.init(frame: .zero)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

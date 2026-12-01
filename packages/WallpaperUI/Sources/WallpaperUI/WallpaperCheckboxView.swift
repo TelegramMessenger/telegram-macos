@@ -38,7 +38,7 @@ private final class BlurCheckbox : View {
         super.init(frame: frameRect)
         
     }
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -186,6 +186,14 @@ public final class WallpaperCheckboxView : Control {
         }
     }
 
+    public override func accessibilityRole() -> NSAccessibility.Role? {
+        return isAccessibilityElement() ? .checkBox : super.accessibilityRole()
+    }
+
+    public override func accessibilityValue() -> Any? {
+        return NSNumber(value: isSelected)
+    }
+
     private var colors: ColorsListView?
 
     public required init(frame frameRect: NSRect, title: String) {
@@ -288,7 +296,7 @@ public final class WallpaperCheckboxView : Control {
     }
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -375,7 +383,7 @@ public final class WallpaperPlayRotateView : Control {
     }
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

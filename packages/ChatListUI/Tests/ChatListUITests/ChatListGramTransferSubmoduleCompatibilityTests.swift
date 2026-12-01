@@ -60,7 +60,7 @@ private func submoduleIncomingGramTransferPreview(message: Message, accountPeerI
         return nil
     }
     for media in message.media {
-        guard let media = media as? TelegramMediaAction, case let .gramTransfer(amount, _, _, _, _) = media.action else {
+        guard let media = media as? TelegramMediaAction, case let .gramTransfer(amount, _, _, _, _, _) = media.action else {
             continue
         }
         let currencyGrams: (Int32) -> String = { value in
@@ -147,7 +147,7 @@ final class ChatListGramTransferSubmoduleCompatibilityTests: XCTestCase {
     }
 
     private func transfer(_ amount: Int64) -> TelegramMediaAction {
-        return TelegramMediaAction(action: .gramTransfer(amount: amount, peerAddress: "", transactionId: "transaction", comment: nil, commentEncrypted: false))
+        return TelegramMediaAction(action: .gramTransfer(amount: amount, peerAddress: "", transactionId: "transaction", comment: nil, commentEncrypted: false, onrampProviderName: nil))
     }
 
     private let amounts: [Int64] = [1_000_000_000, 5_000_000_000, 1_500_000_000, 2_000_500_000, 1, 123_456_789, 999_999_999, 10_000_000_000_000, 1_234_567_891_000_000]
@@ -214,7 +214,7 @@ final class ChatListGramTransferSubmoduleCompatibilityTests: XCTestCase {
         let service = collapsed(try source("submodules/telegram-ios/submodules/TelegramStringFormatting/Sources/ServiceMessageStrings.swift"))
         for line in [
             "guard message.effectivelyIncoming(accountPeerId) else { return nil }",
-            "guard let media = media as? TelegramMediaAction, case let .gramTransfer(amount, _, _, _, _) = media.action else { continue }",
+            "guard let media = media as? TelegramMediaAction, case let .gramTransfer(amount, _, _, _, _, _) = media.action else { continue }",
             "let amountText = formatTonAmountText(amount, dateTimeFormat: dateTimeFormat, maxDecimalPositions: 3, formatString: strings.Currency_Grams)",
             "let prefix = includeDiamond ? \"💎\" : \"\"",
             "if message.id.peerId.isTelegramNotifications { formatted = strings.Notification_GramTransferUnknown(prefix + amountText) } else { formatted = strings.Notification_GramTransfer_Compact(prefix + amountText) }"
@@ -513,7 +513,8 @@ final class ChatListGramTransferSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertGreaterThan(checkedDiamond, 400)
 
         let row = collapsed(try source("packages/ChatListUI/Sources/ChatListUI/ChatListRowItem.swift"))
-        XCTAssertTrue(row.contains(collapsed("badgeNode = BadgeNode(.initialize(string: \"\\(unreadCount)\", color: theme.chatList.badgeTextColor, font: .medium(.small)), isMuted ? theme.chatList.badgeMutedBackgroundColor : theme.chatList.badgeBackgroundColor)")))
+        XCTAssertTrue(row.contains(collapsed("let badgeBackgroundColor = isMuted ? theme.chatList.badgeMutedBackgroundColor : theme.chatList.badgeBackgroundColor")))
+        XCTAssertTrue(row.contains(collapsed("badgeNode = BadgeNode(.initialize(string: \"\\(unreadCount)\", color: badgeTextColor, font: .medium(.small)), badgeBackgroundColor)")))
         let resources = collapsed(try source("submodules/telegram-ios/submodules/TelegramPresentationData/Sources/Resources/PresentationResourcesChatList.swift"))
         XCTAssertTrue(resources.contains(collapsed("""
             } else {

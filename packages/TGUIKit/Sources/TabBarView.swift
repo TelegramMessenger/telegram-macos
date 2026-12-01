@@ -190,7 +190,7 @@ public class TabBarView: View {
         }
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -870,6 +870,10 @@ public class TabBarView: View {
 
     public override func accessibilityRole() -> NSAccessibility.Role? {
         return .tabGroup
+    }
+
+    public override func accessibilityLabel() -> String? {
+        return super.accessibilityLabel() ?? localizedString("VoiceOver.Common.Tabs")
     }
 
     public override func accessibilityChildren() -> [Any]? {

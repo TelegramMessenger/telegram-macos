@@ -64,11 +64,34 @@ private let _id_input_new_passcode = InputDataIdentifier("_id_input_new_passcode
 private let _id_input_re_new_passcode = InputDataIdentifier("_id_input_re_new_passcode")
 
 private let _id_input_current = InputDataIdentifier("_id_input_current")
+private let _id_passcode_strength = InputDataIdentifier("_id_passcode_strength")
+
+private func appendPasscodeStrength(_ entries: inout [InputDataEntry], sectionId: Int32, index: inout Int32, state: PasscodeState) {
+    let strength = PasscodeStrength(passcode: state.data[_id_input_new_passcode]?.stringValue ?? "")
+    entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: _id_passcode_strength, equatable: InputDataEquatable(strength), comparable: nil, item: { initialSize, stableId in
+        return PasscodeStrengthRowItem(initialSize, stableId: stableId, strength: strength, viewType: .modern(position: .single, insets: NSEdgeInsetsMake(0, 14, 0, 14)))
+    }))
+    index += 1
+}
 
 private let passcodeWalletDisableWarning = strings().passcodeControllerWalletDisableWarning
 private let passcodeWalletProtectionInfo = strings().passcodeControllerWalletProtectionInfo
 private let passcodeSyncFailedText = strings().passcodeControllerSyncFailed
+private let passcodeRecoveryRequiredText = strings().passcodeControllersRecoveryRequired
 private let passcodeWalletProtectionFailedText = strings().passcodeControllerWalletProtectionFailed
+private let passcodeWalletResetHeader = strings().passcodeControllersWalletResetHeader
+private let passcodeWalletResetConfirm = strings().passcodeControllersWalletResetConfirm
+private let passcodeWalletResetConsequence = strings().passcodeControllersWalletResetConsequence
+private let passcodeWalletResetAcknowledgement = strings().passcodeControllersWalletResetAcknowledgement
+
+private func passcodeWalletResetText(_ error: PasscodeCredentialSyncError) -> String {
+    switch error {
+    case .walletPasscodeWithoutDatabasePasscode:
+        return strings().passcodeControllersWalletEarlierPasscode + passcodeWalletResetConsequence
+    default:
+        return strings().passcodeControllersWalletDifferentPasscode + passcodeWalletResetConsequence
+    }
+}
 
 private func passcodeCooldownText(_ seconds: Int) -> String {
     return strings().passcodeControllerCooldownOther(seconds)
@@ -95,6 +118,7 @@ private func passcodeEntries(_ state: PasscodeState) -> [InputDataEntry] {
         
         entries.append(InputDataEntry.input(sectionId: sectionId, index: index, value: .string(state.data[_id_input_re_new_passcode]?.stringValue), error: state.errors[_id_input_re_new_passcode], identifier: _id_input_re_new_passcode, mode: .secure, data: InputDataRowData(viewType: .lastItem), placeholder: nil, inputPlaceholder: strings().passcodeControllerReEnterPasscodePlaceholder, filter: { $0 }, limit: 255))
         index += 1
+        appendPasscodeStrength(&entries, sectionId: sectionId, index: &index, state: state)
         
         
     case .change:
@@ -117,6 +141,7 @@ private func passcodeEntries(_ state: PasscodeState) -> [InputDataEntry] {
         
         entries.append(InputDataEntry.input(sectionId: sectionId, index: index, value: .string(state.data[_id_input_re_new_passcode]?.stringValue), error: state.errors[_id_input_re_new_passcode], identifier: _id_input_re_new_passcode, mode: .secure, data: InputDataRowData(viewType: .lastItem), placeholder: nil, inputPlaceholder: strings().passcodeControllerReEnterPasscodePlaceholder, filter: { $0 }, limit: 255))
         index += 1
+        appendPasscodeStrength(&entries, sectionId: sectionId, index: &index, state: state)
         
         
         
@@ -155,6 +180,12 @@ private func passcodeCredentialSyncCompletion(_ completion: @escaping PasscodeCr
         }
     }
 }
+
+#if DEBUG
+func passcodeInstallEntries(passcode: String) -> [InputDataEntry] {
+    return passcodeEntries(PasscodeState(mode: .install, data: [_id_input_new_passcode: .string(passcode)], errors: [:], walletProtectionEnabled: false))
+}
+#endif
 
 public func PasscodeController(sharedContext: (any SharedAccountContextProtocol), mode: PasscodeMode, installsForWallet: Bool = false) -> ViewController {
     
@@ -197,14 +228,55 @@ public func PasscodeController(sharedContext: (any SharedAccountContextProtocol)
         }
     }
 
+    let confirmWalletReset: PasscodeWalletResetConfirmation = { error, decide in
+        guard let window = weakController?.window else {
+            decide(false)
+            return
+        }
+        var decided = false
+        let answer: (Bool) -> Void = { confirmed in
+            guard !decided else {
+                return
+            }
+            decided = true
+            decide(confirmed)
+        }
+        var data = ModalAlertData(title: passcodeWalletResetHeader, info: passcodeWalletResetText(error), ok: passcodeWalletResetConfirm, options: [.init(string: passcodeWalletResetAcknowledgement, isSelected: false, mandatory: true)], mode: .confirm(text: strings().alertCancel, isThird: false))
+        data.isDestructive = true
+        showModalAlert(for: window, data: data, completion: { result in
+            answer(result.selected[0] == true)
+        }, cancel: {
+            answer(false)
+        }, onDeinit: {
+            answer(false)
+        })
+    }
+
     let rootPath = sharedContext.accountManager.basePath.nsstring.deletingLastPathComponent
     let verifyCurrent: (String) -> Bool = { current in
+        guard current != AppEncryptionParameters.defaultKey() else {
+            return false
+        }
         let appEncryption = AppEncryptionParameters(path: rootPath)
         appEncryption.applyPasscode(current)
         return appEncryption.decrypt() != nil
     }
 
     let commitPasscode: (PostboxAccessChallengeData, @escaping () -> Void, Result<Void, PasscodeCredentialSyncError>, @escaping (InputDataValidation) -> Void) -> Void = { challenge, applyEncryption, result, f in
+        guard case .success = result else {
+            let text: String
+            switch result {
+            case let .failure(error) where error.requiresWalletProtectionReset:
+                f(.fail(.none))
+                return
+            case .failure(.recoveryRequired):
+                text = passcodeRecoveryRequiredText
+            default:
+                text = passcodeSyncFailedText
+            }
+            f(.fail(.alert(text)))
+            return
+        }
         applyEncryption()
         actionsDisposable.add((sharedContext.accountManager.transaction { transaction in
             transaction.setAccessChallengeData(challenge)
@@ -253,6 +325,12 @@ public func PasscodeController(sharedContext: (any SharedAccountContextProtocol)
                         $0.withUpdatedError(InputDataValueError(description: strings().passcodeControllerErrorDifferent, target: .data), for: _id_input_re_new_passcode)
                     }
                 }
+                if passcode == AppEncryptionParameters.defaultKey() {
+                    fields[_id_input_new_passcode] = .shake
+                    updateState {
+                        $0.withUpdatedError(InputDataValueError(description: strings().passcodeControllerErrorCurrent, target: .data), for: _id_input_new_passcode)
+                    }
+                }
                 if passcode.isEmpty {
                     fields[_id_input_new_passcode] = .shake
                     shouldMakeNextResponderAfterTransition = _id_input_new_passcode
@@ -266,10 +344,11 @@ public func PasscodeController(sharedContext: (any SharedAccountContextProtocol)
                 if !fields.isEmpty {
                     f(.fail(.fields(fields)))
                 } else {
-                    PasscodeCredentialHooks.shared.passcodeInstalled(passcode, passcodeCredentialSyncCompletion({ result in
+                    let hooks = PasscodeCredentialHooks.shared
+                    hooks.recoveringWalletProtection(current: nil, confirm: confirmWalletReset, operation: { hooks.passcodeInstalled(passcode, $0) }, completion: passcodeCredentialSyncCompletion({ result in
                         let commit: () -> Void = {
                             commitPasscode(.plaintextPassword(value: ""), {
-                                sharedContext.appEncryptionValue.change(passcode)
+                                sharedContext.appEncryptionValue.applyPasscode(passcode)
                             }, result, f)
                         }
                         guard installsForWallet else {
@@ -317,6 +396,12 @@ public func PasscodeController(sharedContext: (any SharedAccountContextProtocol)
                         $0.withUpdatedError(InputDataValueError(description: strings().passcodeControllerErrorDifferent, target: .data), for: _id_input_re_new_passcode)
                     }
                 }
+                if passcode == AppEncryptionParameters.defaultKey() {
+                    fields[_id_input_new_passcode] = .shake
+                    updateState {
+                        $0.withUpdatedError(InputDataValueError(description: strings().passcodeControllerErrorCurrent, target: .data), for: _id_input_new_passcode)
+                    }
+                }
                 if passcode.isEmpty {
                     fields[_id_input_new_passcode] = .shake
                     if shouldMakeNextResponderAfterTransition == nil {
@@ -332,7 +417,8 @@ public func PasscodeController(sharedContext: (any SharedAccountContextProtocol)
                 if !fields.isEmpty {
                     f(.fail(.fields(fields)))
                 } else {
-                    PasscodeCredentialHooks.shared.passcodeChanged(current, passcode, passcodeCredentialSyncCompletion({ result in
+                    let hooks = PasscodeCredentialHooks.shared
+                    hooks.recoveringWalletProtection(current: current, confirm: confirmWalletReset, operation: { hooks.passcodeChanged(current, passcode, $0) }, completion: passcodeCredentialSyncCompletion({ result in
                         if case let .failure(.cooldown(seconds)) = result {
                             updateState {
                                 $0.withUpdatedError(InputDataValueError(description: passcodeCooldownText(seconds), target: .data), for: _id_input_current)
@@ -341,7 +427,7 @@ public func PasscodeController(sharedContext: (any SharedAccountContextProtocol)
                             return
                         }
                         commitPasscode(.plaintextPassword(value: ""), {
-                            sharedContext.appEncryptionValue.change(passcode)
+                            sharedContext.appEncryptionValue.applyPasscode(passcode)
                         }, result, f)
                     }))
                 }
@@ -355,7 +441,8 @@ public func PasscodeController(sharedContext: (any SharedAccountContextProtocol)
                     f(.fail(.fields([_id_input_current : .shake])))
                     
                 } else {
-                    PasscodeCredentialHooks.shared.passcodeDisabled(current, passcodeCredentialSyncCompletion({ result in
+                    let hooks = PasscodeCredentialHooks.shared
+                    hooks.recoveringWalletProtection(current: current, confirm: confirmWalletReset, operation: { hooks.passcodeDisabled(current, $0) }, completion: passcodeCredentialSyncCompletion({ result in
                         if case let .failure(.cooldown(seconds)) = result {
                             updateState {
                                 $0.withUpdatedError(InputDataValueError(description: passcodeCooldownText(seconds), target: .data), for: _id_input_current)
@@ -364,7 +451,7 @@ public func PasscodeController(sharedContext: (any SharedAccountContextProtocol)
                             return
                         }
                         commitPasscode(.none, {
-                            sharedContext.appEncryptionValue.remove()
+                            sharedContext.appEncryptionValue.applyPasscode(AppEncryptionParameters.defaultKey())
                         }, result, f)
                     }))
                 }
@@ -384,7 +471,7 @@ public func PasscodeController(sharedContext: (any SharedAccountContextProtocol)
                 } else {
                     update = PasscodeCredentialHooks.shared.setWalletProtection
                 }
-                update(enabled, current, passcodeCredentialSyncCompletion({ result in
+                PasscodeCredentialHooks.shared.recoveringWalletProtection(current: current, confirm: confirmWalletReset, operation: { update(enabled, current, $0) }, completion: passcodeCredentialSyncCompletion({ result in
                     switch result {
                     case .success:
                         f(.success(.navigationBackWithPushAnimation))
@@ -402,6 +489,10 @@ public func PasscodeController(sharedContext: (any SharedAccountContextProtocol)
                             f(.fail(.fields([_id_input_current : .shake])))
                         case .failed:
                             f(.fail(.alert(passcodeWalletProtectionFailedText)))
+                        case .recoveryRequired:
+                            f(.fail(.alert(passcodeRecoveryRequiredText)))
+                        case .walletPasscodeWithoutDatabasePasscode, .walletPasscodeMismatch:
+                            f(.fail(.none))
                         }
                     }
                 }))

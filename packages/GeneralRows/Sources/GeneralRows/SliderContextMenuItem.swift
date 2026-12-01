@@ -29,7 +29,7 @@ public final class SliderContextMenuItem : ContextMenuItem {
         super.init("")
     }
     
-    public required init(coder decoder: NSCoder) {
+    public required convenience init(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
         
@@ -87,15 +87,12 @@ private final class SliderContextMenuRowItem : AppMenuBasicItem {
         return false
     }
 
-    override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
-        return [
-            NSAccessibilityCustomAction(name: strings().voiceOverCommonUp, handler: { [weak self] in
-                return self?.adjustVolume(1) ?? false
-            }),
-            NSAccessibilityCustomAction(name: strings().voiceOverCommonDown, handler: { [weak self] in
-                return self?.adjustVolume(-1) ?? false
-            })
-        ]
+    override func accessibilityPerformIncrement() -> Bool {
+        return adjustVolume(1)
+    }
+
+    override func accessibilityPerformDecrement() -> Bool {
+        return adjustVolume(-1)
     }
 
     override func accessibilityPerformPress() -> Bool {
@@ -143,7 +140,7 @@ private final class SliderContextMenuRowView : AppMenuBasicItemView {
     deinit {
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

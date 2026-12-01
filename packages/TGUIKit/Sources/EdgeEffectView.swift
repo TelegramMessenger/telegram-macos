@@ -11,14 +11,15 @@ public final class EdgeEffectView: View {
     public struct Blur {
         public let rect: NSRect
         public let edgeSize: CGFloat
+        public let radius: CGFloat
 
-        public init(rect: NSRect, edgeSize: CGFloat) {
+        public init(rect: NSRect, edgeSize: CGFloat, radius: CGFloat = 1) {
             self.rect = rect
             self.edgeSize = edgeSize
+            self.radius = radius
         }
     }
 
-    private static let blurRadius: CGFloat = 1.0
     private static let blurCaptureDensity: CGFloat = 1.5
 
     private let gradientLayer: SimpleGradientLayer
@@ -38,7 +39,7 @@ public final class EdgeEffectView: View {
         commonInit()
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -70,7 +71,7 @@ public final class EdgeEffectView: View {
         let bounds = NSRect(origin: .zero, size: rect.size)
         transition.updateFrame(layer: gradientLayer, frame: bounds)
         applyHorizontalMask(bounds: bounds, fade: horizontalFade, transition: transition)
-        updateBlur(frame: blur?.rect.offsetBy(dx: -rect.minX, dy: -rect.minY), edge: edge, edgeSize: blur?.edgeSize ?? 0, transition: transition)
+        updateBlur(blur, relativeTo: rect.origin, edge: edge, transition: transition)
 
         if let applied = appliedGradient, applied.color.isEqual(color), applied.alpha == alpha, applied.edge == edge, applied.edgeSize == edgeSize, applied.height == bounds.height {
             if case .immediate = transition {
@@ -141,8 +142,8 @@ public final class EdgeEffectView: View {
         }
     }
 
-    private func updateBlur(frame: NSRect?, edge: Edge, edgeSize: CGFloat, transition: ContainedViewLayoutTransition) {
-        guard let frame = frame else {
+    private func updateBlur(_ blur: Blur?, relativeTo origin: CGPoint, edge: Edge, transition: ContainedViewLayoutTransition) {
+        guard let blur else {
             if let blurEffect = self.blurEffect {
                 blurEffect.layer.removeFromSuperlayer()
                 self.blurEffect = nil
@@ -152,19 +153,21 @@ public final class EdgeEffectView: View {
 
         var blurTransition = transition
         let blurEffect: VariableBlurEffect
-        if let current = self.blurEffect {
+        if let current = self.blurEffect, current.maxBlurRadius == blur.radius {
             blurEffect = current
         } else {
-            guard let created = VariableBlurEffect(maxBlurRadius: EdgeEffectView.blurRadius) else {
+            guard let created = VariableBlurEffect(maxBlurRadius: blur.radius) else {
                 return
             }
+            self.blurEffect?.layer.removeFromSuperlayer()
             blurEffect = created
             self.blurEffect = created
             layer?.insertSublayer(created.layer, below: gradientLayer)
             updateBlurScale()
             blurTransition = .immediate
         }
-        blurEffect.update(frame: frame, gradientHeight: min(frame.height, max(1.0, edgeSize)), position: edge == .bottom ? .top : .bottom, transition: blurTransition)
+        let frame = blur.rect.offsetBy(dx: -origin.x, dy: -origin.y)
+        blurEffect.update(frame: frame, gradientHeight: min(frame.height, max(1.0, blur.edgeSize)), position: edge == .bottom ? .top : .bottom, transition: blurTransition)
     }
 
     private func updateBlurScale() {
@@ -379,7 +382,7 @@ final class VariableBlurEffect {
     private static let maxMaskHeight: CGFloat = 2048.0
 
     let layer: CALayer
-    private let maxBlurRadius: CGFloat
+    fileprivate let maxBlurRadius: CGFloat
     private let maskSourceLayer: CALayer?
     private let layerDelegate = _EE2SimpleLayerDelegate()
     private var maskKey: MaskKey?

@@ -108,10 +108,10 @@ private final class StylePreviewHeaderRowItem : GeneralRowItem {
         return h
     }
     override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
     override var accessibilityValue: String? {
-        return subtitleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(subtitleLayout.attributedString)
     }
     override var accessibilityIncludesChildren: Bool {
         return false
@@ -137,7 +137,7 @@ private final class StylePreviewHeaderRowView : TableRowView {
         subtitleView.isSelectable = false
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -217,11 +217,11 @@ private final class BeforeAfterRowItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return "\(beforeLabelLayout.attributedString.string): \(beforeLayout.attributedString.string)"
+        return "\(TGUIKitAccessibility.spokenText(beforeLabelLayout.attributedString)): \(TGUIKitAccessibility.spokenText(beforeLayout.attributedString))"
     }
 
     override var accessibilityValue: String? {
-        return "\(afterLabelLayout.attributedString.string): \(afterLayout.attributedString.string)"
+        return "\(TGUIKitAccessibility.spokenText(afterLabelLayout.attributedString)): \(TGUIKitAccessibility.spokenText(afterLayout.attributedString))"
     }
 
     override var accessibilityIncludesChildren: Bool {
@@ -257,7 +257,7 @@ private final class BeforeAfterRowView : GeneralContainableRowView {
         afterText.isSelectable = false
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

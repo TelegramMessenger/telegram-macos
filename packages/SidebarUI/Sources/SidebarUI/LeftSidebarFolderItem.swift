@@ -11,6 +11,7 @@ import TGUIKit
 import TelegramCore
 import SwiftSignalKit
 import AppAnalytics
+import HiddenChats
 
 class LeftSidebarFolderItem: TableRowItem {
 
@@ -119,8 +120,9 @@ class LeftSidebarFolderItem: TableRowItem {
             guard case let .filter(_, _, _, data) = filter else {
                 return .single(false)
             }
+            let visibility = HiddenChatsContext.context(for: context.account).current
             return context.engine.data.get(
-                EngineDataList(data.includePeers.peers.map(TelegramEngine.EngineData.Item.Peer.NotificationSettings.init(id:)))
+                EngineDataList(data.includePeers.peers.filter { visibility.allowsActivity(from: $0) }.map(TelegramEngine.EngineData.Item.Peer.NotificationSettings.init(id:)))
             )
             |> map { list -> Bool in
                 for item in list {
@@ -278,7 +280,7 @@ private final class LeftSidebarFolderView : TableRowView {
         badgeView.setFrameOrigin(NSMakePoint(imageView.frame.maxX - floorToScreenPixels(badgeView.frame.width / 2) - 4, imageView.frame.minY - 4))
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

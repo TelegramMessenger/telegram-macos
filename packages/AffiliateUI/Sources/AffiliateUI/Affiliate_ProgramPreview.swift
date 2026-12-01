@@ -57,7 +57,12 @@ private final class HeaderItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
+    }
+
+    override var accessibilityValue: String? {
+        let info = TGUIKitAccessibility.spokenText(infoLayout.attributedString)
+        return info.isEmpty ? nil : info
     }
 }
 
@@ -82,7 +87,7 @@ private final class HeaderItemView : GeneralRowView {
             layer?.cornerRadius = 12.5
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -175,7 +180,7 @@ private final class HeaderItemView : GeneralRowView {
         toPeer.setFrameSize(NSMakeSize(80, 80))
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -330,7 +335,11 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     
     let revenueLayout: TextViewLayout = .init(revenueAttr, maximumNumberOfLines: 1)
     
-    rows.append(.init(left: .init(.initialize(string: strings().affiliateProgramDailyRevenueText(state.program.revenue.stringValue), color: theme.colors.text, font: .normal(.text)), maximumNumberOfLines: 1), right: .init(name: revenueLayout)))
+    let revenueToken = "\u{1}"
+    let revenueTitle = strings().affiliateProgramDailyRevenueText(revenueToken).components(separatedBy: revenueToken)[0].trimmingCharacters(in: CharacterSet(charactersIn: ":#* ").union(.whitespaces))
+    var revenueRight = InputDataTableBasedItem.Row.Right(name: revenueLayout)
+    revenueRight.accessibilityName = "\(state.program.revenue.stringValue) \(strings().voiceOverCommonStars)"
+    rows.append(.init(left: .init(.initialize(string: revenueTitle, color: theme.colors.text, font: .normal(.text)), maximumNumberOfLines: 1), right: revenueRight))
 
     
     entries.append(.custom(sectionId: sectionId, index: index, value: .none, identifier: .init("stats"), equatable: .init(state), comparable: nil, item: { initialSize, stableId in

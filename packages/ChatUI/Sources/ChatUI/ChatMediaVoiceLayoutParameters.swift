@@ -51,13 +51,15 @@ public class ChatMediaVoiceLayoutParameters : ChatMediaLayoutParameters {
         public let isTranslateLoading: Bool
         public let fontColor: NSColor
         public let backgroundColor: NSColor
-        public init(state: TranscribeState, text: FoldingTextLayout?, isPending: Bool, isTranslateLoading: Bool = false, fontColor: NSColor, backgroundColor: NSColor) {
+        public let timedWords: [LocalVoiceTranscript.TimedWord]
+        public init(state: TranscribeState, text: FoldingTextLayout?, isPending: Bool, isTranslateLoading: Bool = false, fontColor: NSColor, backgroundColor: NSColor, timedWords: [LocalVoiceTranscript.TimedWord] = []) {
             self.state = state
             self.text = text
             self.isPending = isPending
             self.isTranslateLoading = isTranslateLoading
             self.fontColor = fontColor
             self.backgroundColor = backgroundColor
+            self.timedWords = timedWords
         }
 
         public let dotsSize: NSSize = NSMakeSize(18, 18)

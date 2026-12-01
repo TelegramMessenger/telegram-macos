@@ -192,9 +192,21 @@ extension StarGift.UniqueGift {
     }
 }
 
-public func getTransferAttributesRows(gift unique: StarGift.UniqueGift, includeValue: Bool = true) -> [InputDataTableBasedItem.Row] {
+private func showStarGiftActionLocked(window: Window, onDeinit: @escaping () -> Void = {}) {
+    if StarsHooks.shared.restrictGiftResaleToStars {
+        alert(for: window, header: strings().starGiftActionLockedTitle, info: strings().starGiftActionLockedText, onDeinit: onDeinit)
+    } else {
+        verifyAlert(for: window, header: strings().starGiftActionLockedTitle, information: strings().starGiftActionLockedText, ok: strings().starGiftActionLockedOpen, successHandler: { _ in
+            LinkHooks.shared.openExternalLink(strings().starGiftActionLockedURL, false)
+        }, onDeinit: onDeinit)
+    }
+}
+
+public func getTransferAttributesRows(gift unique: StarGift.UniqueGift, includeValue: Bool = true, orderForSale: Bool = false) -> [InputDataTableBasedItem.Row] {
+    let order: [StarGift.UniqueGift.Attribute.AttributeType] = [.model, .pattern, .backdrop]
+    let attributes = orderForSale ? order.flatMap { type in unique.attributes.filter { $0.attributeType == type } } : unique.attributes
     var rows: [InputDataTableBasedItem.Row] = []
-    for attr in unique.attributes {
+    for attr in attributes {
         switch attr {
         case .model(let name, _, let rarity, _):
             rows.append(.init(left: .init(.initialize(string: strings().giftUniqueModel, color: theme.colors.text, font: .normal(.text))), right: .init(name: .init(.initialize(string: name, color: theme.colors.text, font: .normal(.text))), badge: .init(text: rarity.badgeText, color: rarity.badgeColor, callback: {}))))
@@ -232,12 +244,14 @@ public final class TransferUniqueGiftHeaderItem : GeneralRowItem {
         case transfer
         case sell
         case resetTheme
+        case onchainConfirmation(String)
     }
     fileprivate let transferType: TransferType
     fileprivate let gift: StarGift.UniqueGift
-    fileprivate let toPeer: EnginePeer
+    fileprivate let toPeer: EnginePeer?
     fileprivate let context: (any AccountContextProtocol)
     fileprivate let layout: TextViewLayout
+    fileprivate let close: (() -> Void)?
     
     fileprivate let onlyTonLayout: TextViewLayout?
     
@@ -258,8 +272,9 @@ public final class TransferUniqueGiftHeaderItem : GeneralRowItem {
         self.redraw(animated: true)
     }
     
-    public init(_ initialSize: NSSize, stableId: AnyHashable, gift: StarGift.UniqueGift, toPeer: EnginePeer, context: (any AccountContextProtocol), transferType: TransferType = .transfer, buyForSelected: CurrencyAmount.Currency = .stars, callback: @escaping (CurrencyAmount.Currency)->Void = { _ in }) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable, gift: StarGift.UniqueGift, toPeer: EnginePeer? = nil, context: (any AccountContextProtocol), transferType: TransferType = .transfer, buyForSelected: CurrencyAmount.Currency = .stars, close: (() -> Void)? = nil, callback: @escaping (CurrencyAmount.Currency)->Void = { _ in }) {
         self.transferType = transferType
+        self.close = close
         self.buyForSelected = buyForSelected
         self.callback = callback
         self.gift = gift
@@ -269,7 +284,7 @@ public final class TransferUniqueGiftHeaderItem : GeneralRowItem {
         case .transfer:
             self.layout = TextViewLayout(
                 .initialize(
-                    string: toPeer.id == context.peerId
+                    string: toPeer?.id == context.peerId
                         ? strings().giftWithdrawTitle
                         : strings().giftTransferConfirmationTitle,
                     color: theme.colors.text,
@@ -292,6 +307,8 @@ public final class TransferUniqueGiftHeaderItem : GeneralRowItem {
                     font: .medium(.title)
                 )
             )
+        case let .onchainConfirmation(title):
+            self.layout = TextViewLayout(.initialize(string: title, color: theme.colors.text, font: .bold(.title)))
         case .sell:
             self.layout = TextViewLayout(
                 .initialize(
@@ -303,7 +320,7 @@ public final class TransferUniqueGiftHeaderItem : GeneralRowItem {
         }
         layout.measure(width: .greatestFiniteMagnitude)
 
-        if case let .buy(onlyTon) = transferType {
+        if case let .buy(onlyTon) = transferType, !StarsHooks.shared.restrictGiftResaleToStars {
             if onlyTon {
                 self.onlyTonLayout = .init(
                     .initialize(
@@ -348,6 +365,9 @@ public final class TransferUniqueGiftHeaderItem : GeneralRowItem {
         }
 
         var height: CGFloat = 120
+        if case .onchainConfirmation = transferType {
+            height += StarGiftOnchainOfferCard.artworkSize - 60
+        }
         if let onlyTonLayout {
             height += onlyTonLayout.layoutSize.height
         } else if let _ = buyForTon {
@@ -358,11 +378,11 @@ public final class TransferUniqueGiftHeaderItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return layout.attributedString.string
+        return TGUIKitAccessibility.spokenText(layout.attributedString)
     }
     
     public override var accessibilityValue: String? {
-        return [gift.title + " #\(gift.number)", toPeer._asPeer().displayTitle].joined(separator: ", ")
+        return [gift.title + " #\(gift.number)", toPeer?._asPeer().displayTitle].compactMap { $0 }.joined(separator: ", ")
     }
     
     public override func viewClass() -> AnyClass {
@@ -380,6 +400,8 @@ private final class TransferHeaderView : GeneralRowView {
     
     private let transferContainer = View()
     
+    private let badgeView = GiftNumberBadgeView(frame: .zero)
+    private var closeButton: ImageButton?
     private let backgroundView = UniqueGiftBackgroundView(frame: NSMakeRect(0, 0, 60, 60))
     
     private var buyFor: View?
@@ -393,6 +415,7 @@ private final class TransferHeaderView : GeneralRowView {
         
         transferContainer.addSubview(backgroundView)
         transferContainer.addSubview(giftView)
+        transferContainer.addSubview(badgeView)
         
         transferContainer.backgroundColor = .clear
         
@@ -420,7 +443,7 @@ private final class TransferHeaderView : GeneralRowView {
         return .clear
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -435,6 +458,8 @@ private final class TransferHeaderView : GeneralRowView {
         switch item.transferType {
         case .buy, .transfer, .sell:
             chevron.image = TelegramThemeHooks.shared.image(.iconAffiliateChevron).precomposed(theme.colors.grayIcon.withAlphaComponent(0.8))
+        case .onchainConfirmation:
+            chevron.image = nil
         case .resetTheme:
             chevron.image = TelegramThemeHooks.shared.image(.iconGiftThemeUndo).precomposed(theme.colors.grayIcon.withAlphaComponent(0.8))
         }
@@ -442,16 +467,53 @@ private final class TransferHeaderView : GeneralRowView {
         
         textView.update(item.layout)
         
-        container.setFrameSize(NSMakeSize(transferContainer.frame.width + avatar.frame.width + 45, 70))
+        let giftOnly: Bool
+        let artworkSize: CGFloat
+        if case .onchainConfirmation = item.transferType {
+            giftOnly = true
+            artworkSize = StarGiftOnchainOfferCard.artworkSize
+        } else {
+            giftOnly = false
+            artworkSize = 60
+        }
+        transferContainer.setFrameSize(NSMakeSize(artworkSize, artworkSize))
+        let stickerSize = giftOnly ? StarGiftOnchainOfferCard.artworkStickerSize : 50
+        giftView.setFrameSize(NSMakeSize(stickerSize, stickerSize))
+        giftView.center()
+        if let close = item.close {
+            let button = closeButton ?? ImageButton(frame: NSMakeRect(10, 10, 36, 36))
+            if closeButton == nil {
+                addSubview(button)
+                closeButton = button
+            }
+            button.set(image: TelegramThemeHooks.shared.image(.iconPipClose).precomposed(theme.colors.text), for: .Normal)
+            button.setGlassEffect(size: NSMakeSize(36, 36), forceAppearance: theme.appearance.glassAppearance)
+            button.setAccessibilityLabel(strings().voiceOverCommonClose)
+            button.setSingle(handler: { _ in close() }, for: .Click)
+        } else {
+            closeButton?.removeFromSuperview()
+            closeButton = nil
+        }
+        badgeView.update(gift: item.gift, style: giftOnly ? .number : nil, artworkSize: transferContainer.bounds.size)
+        if giftOnly {
+            badgeView.frame = GiftRibbonView.cardFrame(in: transferContainer.bounds.size)
+        }
+        chevron.isHidden = giftOnly
+        avatar.isHidden = giftOnly
+        let width = giftOnly ? transferContainer.frame.width : transferContainer.frame.width + avatar.frame.width + 45
+        container.setFrameSize(NSMakeSize(width, artworkSize + 10))
         
         if item.transferType == .sell {
             avatar.setSignal(generateEmptyPhoto(avatar.frame.size, type: .icon(colors: (top: theme.colors.listBackground, bottom: theme.colors.listBackground), icon: TelegramThemeHooks.shared.image(.iconMarket).precomposed(), iconSize: avatar.frame.size, cornerRadius: nil), bubble: false) |> map {($0, false)})
-        } else if item.toPeer.id == item.context.peerId, item.transferType == .transfer {
+        } else if item.toPeer?.id == item.context.peerId, item.transferType == .transfer {
             avatar.setSignal(generateEmptyPhoto(avatar.frame.size, type: .icon(colors: (top: theme.colors.listBackground, bottom: theme.colors.listBackground), icon: TelegramThemeHooks.shared.image(.iconStarTransactionRowFragment).precomposed(), iconSize: avatar.frame.size, cornerRadius: nil), bubble: false) |> map {($0, false)})
-        } else {
-            avatar.setPeer(account: item.context.account, peer: item.toPeer._asPeer())
+        } else if let toPeer = item.toPeer {
+            avatar.setPeer(account: item.context.account, peer: toPeer._asPeer())
         }
-        (giftView as? StarsStickerView)?.updateStarsSticker(file: item.gift.file!, size: giftView.frame.size, context: item.context, colors: [], playback: .standard, animated: animated)
+        if let file = item.gift.file {
+            (giftView as? StarsStickerView)?.updateStarsSticker(file: file, size: giftView.frame.size, context: item.context, colors: [], playback: .standard, animated: animated)
+        }
+        giftView.isHidden = item.gift.file == nil
         
         
         if let onlyTonLayout = item.onlyTonLayout {
@@ -547,7 +609,8 @@ private final class TransferHeaderView : GeneralRowView {
         
         if let content = UniqueGiftBackgroundContent(gift: item.gift) {
             self.backgroundView.isHidden = false
-            self.backgroundView.update(context: item.context, content: content, style: .item(giftCenterY: 30, cornerRadius: 10))
+            let cornerRadius = giftOnly ? StarGiftOnchainOfferCard.artworkCornerRadius : 10
+            self.backgroundView.update(context: item.context, content: content, style: .item(giftCenterY: artworkSize / 2, cornerRadius: cornerRadius))
         } else {
             self.backgroundView.isHidden = true
         }
@@ -738,7 +801,7 @@ private final class RowItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return headerLayout?.attributedString.string ?? options.first?.header.attributedString.string
+        return headerLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText) ?? options.first.map { TGUIKitAccessibility.spokenText($0.header.attributedString) }
     }
     
     public override func viewClass() -> AnyClass {
@@ -772,7 +835,7 @@ private final class RowView: GeneralContainableRowView {
     }
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -856,7 +919,7 @@ private final class RowView: GeneralContainableRowView {
         nameView.update(item.nameEnabledLayout)
         nameToggle.set(selected: item.nameEnabled, animated: animated)
         nameToggle.isAccessibilityDecorative = true
-        nameControl.setAccessibilityLabel(item.nameEnabledLayout?.attributedString.string)
+        nameControl.setAccessibilityLabel(item.nameEnabledLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText))
         nameControl.setAccessibilityValue(item.nameEnabled ? strings().voiceOverCommonChecked : strings().voiceOverCommonUnchecked)
         
         nameControl.setSingle(handler: { [weak item] _ in
@@ -942,6 +1005,9 @@ private final class HeaderItem : GeneralRowItem {
         default:
             self.uniqueGift = nil
         }
+        let canManageListing = state.gift.unique.map {
+            $0.isListedOnchain && StarsHooks.shared.canManageOnchainGift?(context, $0) == true
+        } ?? false
 
         self.patterns = attributes.compactMap { attribute in
             switch attribute {
@@ -981,17 +1047,18 @@ private final class HeaderItem : GeneralRowItem {
             self.info = .init(.init(), alignment: .center)
             
             self.onSaleLayout = nil
-        } else if state.canManage, let uniqueGift = state.gift.unique, let resell = uniqueGift.resell {
+        } else if let uniqueGift = state.gift.unique, state.canManage || canManageListing,
+                  let resell = uniqueGift.usesOnchainSale ? uniqueGift.resell(.ton) : uniqueGift.resell {
+            let font = NSFont.normal(.short)
             let attr = NSMutableAttributedString()
-            attr.append(string: strings().starNftOnSaleFor(clown_space), color: darkPalette.background, font: .medium(.title))
-            if resell.currency == .ton {
-                attr.insertEmbedded(.embedded(name: "Icon_Ton_Currency", color: darkPalette.background, resize: false), for: clown)
-            } else {
-                attr.insertEmbedded(.embedded(name: XTR_ICON, color: darkPalette.background, resize: false), for: clown)
-            }
-            attr.append(string: resell.formatted, color: darkPalette.background, font: .medium(.title))
+            let amount = resell.currency == .ton ? formatTonAmountText(resell.amount.value, maxDecimalPositions: nil) : resell.formatted
+            attr.append(string: strings().starNftOnSaleFor(clown_space + amount), color: .white, font: font)
+            let currencyIcon = resell.currency == .ton ? "Icon_Ton_Balance_Filled" : XTR_ICON
+            let attachment = NSMutableAttributedString(attributedString: .embedded(name: currencyIcon, color: .white, resize: true))
+            attachment.addAttribute(.font, value: font, range: attachment.range)
+            attachment.addAttribute(TGUIKitAccessibility.spokenTextAttribute, value: resell.currency == .ton ? TON : strings().voiceOverCommonStars, range: attachment.range)
+            attr.insertEmbedded(attachment, for: clown)
             self.onSaleLayout = .init(attr, alignment: .center)
-            self.onSaleLayout?.measure(width: .greatestFiniteMagnitude)
             
             if let sender = state.headerGiftMessage?.sender {
                 self.info = HeaderItem.senderInfo(sender)
@@ -1033,18 +1100,34 @@ private final class HeaderItem : GeneralRowItem {
         
         switch source {
         case .quickLook(_, _):
-            if let uniqueGift = uniqueGift, let owner = state.owner, owner.id == context.peerId || owner._asPeer().groupAccess.canManageGifts || owner.id == uniqueGift.hostPeerId {
+            func wearItem(_ gift: StarGift.UniqueGift, color: NSColor) -> ActionItem {
+                return .init(context: context, title: state.weared ? strings().starNftTakeOff : strings().starNftWear, image: TelegramThemeHooks.shared.image(.iconNFTWear).precomposed(.white), action: {
+                    arguments.toggleWear(gift)
+                }, color: color)
+            }
+            if let uniqueGift, canManageListing {
+                if !state.isConfirmingOnchainSale {
+                    let actionColor: NSColor = (uniqueGift.backdrop?.first?.lightness ?? 1.0) > 0.8 ? .black : .white
+                    actions = StarsHooks.shared.restrictGiftResaleToStars ? [] : [.init(context: context, title: strings().starGiftNftControllerChangePrice, image: TelegramThemeHooks.shared.image(.iconNftSell).precomposed(.white), action: {
+                        arguments.sellNft(uniqueGift, true)
+                    }, color: actionColor), .init(context: context, title: strings().starGiftNftControllerRemoveListing, image: TelegramThemeHooks.shared.image(.iconNftUnlist).precomposed(.white), action: {
+                        arguments.sellNft(uniqueGift, false)
+                    }, color: actionColor)]
+                    if uniqueGift.giftAddress != nil, uniqueGift.hostPeerId == context.peerId, state.owner?.id == context.peerId {
+                        actions.insert(wearItem(uniqueGift, color: actionColor), at: min(1, actions.count))
+                    }
+                }
+            } else if let uniqueGift, !uniqueGift.isMySale, let owner = state.owner, owner.id == context.peerId || owner._asPeer().groupAccess.canManageGifts || owner.id == uniqueGift.hostPeerId {
                 let actionColor: NSColor = (uniqueGift.backdrop?.first?.lightness ?? 1.0) > 0.8 ? .black : .white
                 actions = [.init(context: context, title: strings().starNftTransfer, image: TelegramThemeHooks.shared.image(.iconNFTTransfer).precomposed(.white), action: {
                     arguments.transfer()
-                }, locked: uniqueGift.hostPeerId != nil, color: actionColor), .init(context: context, title: state.weared ? strings().starNftTakeOff : strings().starNftWear, image: TelegramThemeHooks.shared.image(.iconNFTWear).precomposed(.white), action: {
-                    arguments.toggleWear(uniqueGift)
-                }, color: actionColor)]
+                }, locked: uniqueGift.hostPeerId != nil, color: actionColor), wearItem(uniqueGift, color: actionColor)]
 
-                if case .starGift = state.purpose {
-                    actions.append(.init(context: context, title: uniqueGift.resellStars(context) != nil ? strings().starNftUnlist : strings().starNftSell, image: TelegramThemeHooks.shared.image(uniqueGift.resellStars(context) != nil ? .iconNftUnlist : .iconNftSell).precomposed(.white), action: {
+                if case .starGift = state.purpose, !uniqueGift.usesOnchainSale || !StarsHooks.shared.restrictGiftResaleToStars {
+                    let isListed = uniqueGift.usesOnchainSale ? uniqueGift.isListedOnchain : uniqueGift.resellStars(context) != nil
+                    actions.append(.init(context: context, title: isListed ? strings().starNftUnlist : strings().starNftSell, image: TelegramThemeHooks.shared.image(isListed ? .iconNftUnlist : .iconNftSell).precomposed(.white), action: {
                         arguments.sellNft(uniqueGift, false)
-                    }, locked: uniqueGift.hostPeerId != nil, color: actionColor))
+                    }, locked: !uniqueGift.usesOnchainSale && uniqueGift.hostPeerId != nil, color: actionColor))
                 } else {
                     actions.append(.init(context: context, title: strings().starNftShare, image: TelegramThemeHooks.shared.image(.iconNFTShare).precomposed(.white), action: {
                         arguments.shareNft(uniqueGift)
@@ -1063,33 +1146,21 @@ private final class HeaderItem : GeneralRowItem {
     
     public func makeNextPattern() {
         if !converted {
-            patternIndex = Int.random(in: 0..<patterns.count)
-            backdropIndex = Int.random(in: 0..<backdrops.count)
-            modelIndex = Int.random(in: 0..<models.count)
-        }
-        
-    }
-    
-    public var model: TelegramMediaFile {
-        switch self.models[self.modelIndex] {
-        case let .model(_, file, _, _):
-            return file
-        default:
-            fatalError()
+            patternIndex = patterns.indices.randomElement() ?? 0
+            backdropIndex = backdrops.indices.randomElement() ?? 0
+            modelIndex = models.indices.randomElement() ?? 0
         }
     }
-    public var pattern: TelegramMediaFile {
-        return self.patterns[self.patternIndex]
+
+    public var model: TelegramMediaFile? {
+        guard models.indices.contains(modelIndex), case let .model(_, file, _, _) = models[modelIndex] else { return nil }
+        return file
     }
-    
-    public var patternColor: NSColor {
-        let value = self.backdrops[self.backdropIndex]
-        switch value {
-        case let .backdrop(_, _, _, _, patternColor, _, _):
-            return NSColor(UInt32(bitPattern: patternColor))
-        default:
-            fatalError()
-        }
+
+    public var patternColor: NSColor? {
+        guard backdrops.indices.contains(backdropIndex),
+              case let .backdrop(_, _, _, _, patternColor, _, _) = backdrops[backdropIndex] else { return nil }
+        return theme.contentFilter.apply(NSColor(UInt32(bitPattern: patternColor)))
     }
 
     public var cyclesVariants: Bool {
@@ -1108,6 +1179,10 @@ private final class HeaderItem : GeneralRowItem {
         return .init(attr, maximumNumberOfLines: 1, alignment: .center)
     }
 
+    var onSalePillHeight: CGFloat {
+        return max(20, (onSaleLayout?.layoutSize.height ?? 0) + 4)
+    }
+
     var stacksOnSaleAboveInfo: Bool {
         return onSaleLayout != nil && state.headerGiftMessage?.sender != nil
     }
@@ -1117,9 +1192,10 @@ private final class HeaderItem : GeneralRowItem {
 
         self.title.measure(width: width - 40)
         self.info?.measure(width: width - 40)
+        self.onSaleLayout?.measure(width: max(1, width - 36))
         self.giftMessage?.makeSize(width: width - 80)
 
-        if state.author != nil, case .preview = state.source {
+        if state.author != nil, case .preview = state.source, let patternColor {
             self.info?.generateAutoBlock(backgroundColor: patternColor.withAlphaComponent(0.4))
         }
 
@@ -1146,8 +1222,10 @@ private final class HeaderItem : GeneralRowItem {
             height += giftMessage.height
         }
 
-        if stacksOnSaleAboveInfo, let onSaleLayout {
-            height += onSaleLayout.layoutSize.height + 8 + 6
+        if stacksOnSaleAboveInfo {
+            height += onSalePillHeight + 6
+        } else if onSaleLayout != nil {
+            height += onSalePillHeight - 20
         }
 
         if !actions.isEmpty {
@@ -1162,21 +1240,19 @@ private final class HeaderItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
     
     override var accessibilityValue: String? {
-        let value = (onSaleLayout ?? info)?.attributedString.string
+        let value = (onSaleLayout ?? info).map { TGUIKitAccessibility.spokenText($0.attributedString) }
         return value?.isEmpty == false ? value : nil
     }
     
     public var backgroundContent: UniqueGiftBackgroundContent? {
-        switch self.backdrops[self.backdropIndex] {
-        case let .backdrop(_, _, inner, outer, patternColor, _, _):
-            return UniqueGiftBackgroundContent(colors: UniqueGiftColors(center: inner, edge: outer, pattern: patternColor), pattern: .file(self.pattern))
-        default:
-            return nil
-        }
+        guard backdrops.indices.contains(backdropIndex),
+              case let .backdrop(_, _, inner, outer, patternColor, _, _) = backdrops[backdropIndex] else { return nil }
+        let pattern: UniqueGiftBackgroundContent.Pattern? = patterns.indices.contains(patternIndex) ? .file(patterns[patternIndex]) : nil
+        return UniqueGiftBackgroundContent(colors: UniqueGiftColors(center: inner, edge: outer, pattern: patternColor), pattern: pattern)
     }
 }
 
@@ -1215,13 +1291,13 @@ private final class HeaderView : GeneralRowView {
             imageView.isAccessibilityDecorative = true
         }
 
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
 
         public func set(item: HeaderItem.ActionItem, glassTint: NSColor?, fill: NSColor) {
             self.textView.set(text: item.title, context: item.context)
-            self.setAccessibilityLabel(item.title.attributedString.string)
+            self.setAccessibilityLabel(TGUIKitAccessibility.spokenText(item.title.attributedString))
             self.imageView.image = item.image
             self.imageView.sizeToFit()
 
@@ -1288,7 +1364,7 @@ private final class HeaderView : GeneralRowView {
 
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1330,13 +1406,15 @@ private final class HeaderView : GeneralRowView {
             return
         }
         
-        let iconColor: NSColor = (item.uniqueGift?.backdrop?.first?.lightness ?? 1.0) > 0.8 ? NSColor(0x000000) : NSColor(0xffffff)
+        let backdrop = item.uniqueGift?.backdrop
+        let headerTint = item.state.isStandaloneOnchainPreview ? backdrop?.last : backdrop?.first
+        let iconColor: NSColor = (headerTint?.lightness ?? 1.0) > 0.8 ? .black : .white
 
         dismiss.set(image: TelegramThemeHooks.shared.image(.iconPipClose).precomposed(iconColor), for: .Normal)
         dismiss.scaleOnClick = true
         dismiss.autohighlight = false
-        dismiss.setGlassEffect(size: NSMakeSize(36, 36), tintColor: item.uniqueGift?.backdrop?.first, forceAppearance: .forceLight)
-        dismiss.glassTintColor = item.uniqueGift?.backdrop?.first
+        dismiss.setGlassEffect(size: NSMakeSize(36, 36), tintColor: headerTint, forceAppearance: .forceLight)
+        dismiss.glassTintColor = headerTint
         dismiss.sizeToFit(.zero, NSMakeSize(36, 36), thatFit: true)
         dismiss.setAccessibilityLabel(strings().voiceOverCommonClose)
 
@@ -1359,9 +1437,8 @@ private final class HeaderView : GeneralRowView {
                 current.setAccessibilityLabel(strings().voiceOverCommonMore)
             }
             current.set(image: TelegramThemeHooks.shared.image(.iconChatActions).precomposed(iconColor), for: .Normal)
-            current.setGlassEffect(size: NSMakeSize(36, 36), tintColor: item.uniqueGift?.backdrop?.first, forceAppearance: .forceLight)
-
-            current.glassTintColor = item.uniqueGift?.backdrop?.first
+            current.setGlassEffect(size: NSMakeSize(36, 36), tintColor: headerTint, forceAppearance: .forceLight)
+            current.glassTintColor = headerTint
             current.sizeToFit(.zero, NSMakeSize(36, 36), thatFit: true)
 
             current.contextMenu = {
@@ -1375,7 +1452,7 @@ private final class HeaderView : GeneralRowView {
                     menu.addItem(ContextMenuItem(pinnedInfo.pinnedInfo ? strings().messageContextUnpin : strings().messageContextPin, handler: item.arguments.togglePin, itemImage: pinnedInfo.pinnedInfo ? MenuAnimation.menu_unpin.value : MenuAnimation.menu_pin.value))
                 }
 
-                menu.addItem(ContextMenuItem(strings().contextCopy, handler: {
+                menu.addItem(ContextMenuItem(strings().modalCopyLink, handler: {
                     item.arguments.copyNftLink(uniqueGift)
                 }, itemImage: MenuAnimation.menu_copy_link.value))
                 
@@ -1396,10 +1473,10 @@ private final class HeaderView : GeneralRowView {
                     }
                 }
                 
-                if case let .peerId(peerId) = uniqueGift.owner, peerId == item.arguments.context.peerId || owner?.groupAccess.isCreator == true {
+                if !uniqueGift.isMySale, case let .peerId(peerId) = uniqueGift.owner, peerId == item.arguments.context.peerId || owner?.groupAccess.isCreator == true {
                     
                     
-                    if let visibility {
+                    if let visibility, !item.state.acceptsOnchainGift {
                         menu.addItem(ContextMenuItem(visibility.saved ? strings().giftViewContextHideFromProfile : strings().giftViewContextShowOnProfile, handler: item.arguments.toggleProfileVisibility, itemImage: visibility.saved ? MenuAnimation.menu_eye_slash.value : MenuAnimation.menu_eye.value))
                     }
                                         
@@ -1418,11 +1495,55 @@ private final class HeaderView : GeneralRowView {
                     }
                 }
                 
-                if let moveToGifts = StarsHooks.shared.giftMoveToGiftsAction(item.arguments.context, item.arguments.context.window, uniqueGift) {
+                let onchainSale = uniqueGift.usesOnchainSale
+                if !item.state.isConfirmingOnchainSale, !onchainSale || !StarsHooks.shared.restrictGiftResaleToStars, StarsHooks.shared.canManageOnchainGift?(item.arguments.context, uniqueGift) == true {
+                    if !onchainSale {
+                        let isListed = uniqueGift.resell != nil
+                        let title = isListed ? strings().starNftUnlist : strings().starNftSell
+                        menu.addItem(ContextMenuItem(title, handler: {
+                            item.arguments.sellNft(uniqueGift, false)
+                        }, itemImage: MenuAnimation.menu_fragment_list.value))
+                        if isListed {
+                            menu.addItem(ContextMenuItem(strings().starNftPriceEdit, handler: {
+                                item.arguments.sellNft(uniqueGift, true)
+                            }, itemImage: MenuAnimation.menu_edit.value))
+                        }
+                    } else if uniqueGift.isListedOnchain {
+                        let icon = TelegramThemeHooks.shared.image(.iconNftUnlist)
+                        let fixedSale = uniqueGift.canChangeOnchainSalePrice
+                        let changeTitle = fixedSale ? strings().starGiftNftControllerChangePrice : strings().starGiftNftControllerChangeFragmentPrice
+                        let removeTitle = fixedSale ? strings().starGiftNftControllerRemoveListing : strings().starGiftNftControllerRemoveFromFragment
+                        menu.addItem(ContextMenuItem(changeTitle, handler: {
+                            item.arguments.sellNft(uniqueGift, true)
+                        }, itemImage: MenuAnimation.menu_edit.value))
+                        menu.addItem(ContextMenuItem(removeTitle, handler: {
+                            item.arguments.sellNft(uniqueGift, false)
+                        }, image: NSImage(cgImage: icon.precomposed(theme.colors.text), size: icon.size)))
+                    } else if !uniqueGift.isMySale {
+                        let title = strings().starGiftNftControllerListOnBlockchain
+                        menu.addItem(ContextMenuItem(title, handler: {
+                            item.arguments.sellNft(uniqueGift, false)
+                        }, itemImage: MenuAnimation.menu_fragment_list.value))
+                    }
+                }
+                if !onchainSale, !StarsHooks.shared.restrictGiftResaleToStars, let moveToGifts = StarsHooks.shared.giftMoveToGiftsAction(item.arguments.context, item.arguments.context.window, uniqueGift) {
                     menu.addItem(ContextMenuItem(strings().giftTransferMoveToGifts, handler: moveToGifts, itemImage: MenuAnimation.menu_replace.value))
                 }
 
-                if !item.state.canManage, let peer = item.state.owner {
+                if !StarsHooks.shared.restrictGiftResaleToStars, StarsHooks.shared.canMakeOnchainGiftOffer?(item.arguments.context, uniqueGift) == true {
+                    menu.addItem(ContextMenuItem(strings().starGiftNftOfferToBuy, handler: {
+                        let context = item.arguments.context
+                        let window = item.arguments.window()
+                        let controller = StarGiftOnchainOfferController(context: context, window: window, gift: uniqueGift, submit: { amount, duration, fundingForm in
+                            guard let sendOffer = StarsHooks.shared.sendOnchainGiftOffer else {
+                                fundingForm?.finishPreparation()
+                                return
+                            }
+                            sendOffer(context, window, uniqueGift, amount, duration, fundingForm)
+                        })
+                        showModal(with: controller, for: window)
+                    }, itemImage: MenuAnimation.menu_paid.value))
+                } else if !uniqueGift.isMySale, !item.state.canManage, let peer = item.state.owner {
                     menu.addItem(ContextMenuItem(strings().starGiftNftOfferToBuy, handler: {
                         item.arguments.makeOffer(uniqueGift, peer)
                     }, itemImage: MenuAnimation.menu_paid.value))
@@ -1509,7 +1630,11 @@ private final class HeaderView : GeneralRowView {
                 return
             }
             self.updateBackground(animated: true)
-            (self.giftView as? StarsStickerView)?.updateStarsSticker(file: item.model, size: giftView.frame.size, context: item.context, colors: [], playback: .standard, animated: animated)
+            let model = item.model
+            self.giftView.isHidden = model == nil
+            if let model {
+                (self.giftView as? StarsStickerView)?.updateStarsSticker(file: model, size: giftView.frame.size, context: item.context, colors: [], playback: .standard, animated: animated)
+            }
         }
         
         self.timer?.invalidate()
@@ -1591,7 +1716,7 @@ private final class HeaderView : GeneralRowView {
             let context = item.context
             
             infoView.setSingle(handler: { [weak item] view in
-                if let event = NSApp.currentEvent {
+                if let event = Control.currentInteractionEvent {
                     let data = context.engine.data.subscribe(
                         TelegramEngine.EngineData.Item.Peer.Peer(id: author.id),
                         TelegramEngine.EngineData.Item.Peer.AboutText(id: author.id)
@@ -1707,18 +1832,18 @@ private final class HeaderView : GeneralRowView {
                 self.addSubview(current)
             }
 
-            current.set(text: displayLayout, context: item.context)
-            current.setFrameSize(NSMakeSize(displayLayout.layoutSize.width + 16, displayLayout.layoutSize.height + 8))
+            current.set(text: displayLayout, context: item.context, insetEmoji: 3)
+            current.setFrameSize(NSMakeSize(displayLayout.layoutSize.width + 16, item.onSalePillHeight))
             current.layer?.cornerRadius = current.frame.height / 2
 
             if self.onSaleGlass == nil {
-                let glass = LiquidGlassView(frame: current.bounds, cornerRadius: current.frame.height / 2, hasShadow: true, hasBorder: true, forceAppearance: .forceLight)
-                glass.autoresizingMask = [.width, .height]
+                let glass = LiquidGlassView(frame: current.bounds, cornerRadius: current.frame.height / 2, hasShadow: false, hasBorder: true, tintAlpha: 0.2, forceAppearance: .forceDark)
+                glass.isEventLess = true
                 self.onSaleGlass = glass
                 current.addSubview(glass, positioned: .below, relativeTo: nil)
             }
             self.onSaleGlass?.cornerRadius = current.frame.height / 2
-            self.onSaleGlass?.customTint = item.uniqueGift?.backdrop?.first
+            self.onSaleGlass?.customTint = item.uniqueGift?.backdrop?.first?.withAlphaComponent(0.55)
             current.layer?.masksToBounds = false
             current.interactiveGlassView = self.onSaleGlass
 
@@ -1754,11 +1879,9 @@ private final class HeaderView : GeneralRowView {
         if let ownerActions {
             infoView.centerX(y: ownerActions.frame.minY - 20 - 15 - messageHeight)
             variantsView?.centerX(y: ownerActions.frame.minY - 20 - 10)
-            onSaleView?.centerX(y: ownerActions.frame.minY - 20 - 15 - messageHeight)
         } else {
             infoView.centerX(y: size.height - 20 - 20 - messageHeight)
             variantsView?.centerX(y: size.height - 20 - 15)
-            onSaleView?.centerX(y: size.height - 20 - 15 - messageHeight)
         }
 
         if let messageView {
@@ -1766,8 +1889,18 @@ private final class HeaderView : GeneralRowView {
         }
 
         let titleAnchorY: CGFloat
-        if let onSaleView, (item as? HeaderItem)?.stacksOnSaleAboveInfo == true {
-            onSaleView.centerX(y: infoView.frame.minY - onSaleView.frame.height - 6)
+        if let onSaleView, let header = item as? HeaderItem, let layout = header.onSaleLayout {
+            let pillSize = NSMakeSize(layout.layoutSize.width + 16, header.onSalePillHeight)
+            if onSaleView.frame.size != pillSize {
+                onSaleView.set(text: layout, context: header.context, insetEmoji: 3)
+                onSaleView.setFrameSize(pillSize)
+            }
+            onSaleView.layer?.cornerRadius = onSaleView.frame.height / 2
+            onSaleGlass?.frame = onSaleView.bounds
+            onSaleGlass?.cornerRadius = onSaleView.frame.height / 2
+            onSaleGlass?.updateLayout(size: onSaleView.bounds.size, transition: .immediate)
+            let pillBottom = header.stacksOnSaleAboveInfo ? infoView.frame.minY - 6 : infoView.frame.minY + 20
+            onSaleView.centerX(y: pillBottom - onSaleView.frame.height)
             titleAnchorY = onSaleView.frame.minY
         } else {
             titleAnchorY = infoView.frame.minY
@@ -1821,6 +1954,7 @@ private final class Arguments {
     public let openValue:(StarGift.UniqueGift)->Void
     public let setAsTheme:(StarGift.UniqueGift)->Void
     public let deleteOriginalInfo:(StarGift.UniqueGift, NSAttributedString)->Void
+    public let window: () -> Window
     public let makeOffer:(StarGift.UniqueGift, EnginePeer)->Void
     public let showModels:(StarGift, StarGift_Builder_Section)->Void
 
@@ -1853,6 +1987,7 @@ private final class Arguments {
         self.openValue = { gift in withGiftModalSource(for: window()) { openValue(gift) } }
         self.setAsTheme = { gift in withGiftModalSource(for: window()) { setAsTheme(gift) } }
         self.deleteOriginalInfo = { gift, text in withGiftModalSource(for: window()) { deleteOriginalInfo(gift, text) } }
+        self.window = window
         self.makeOffer = { gift, peer in withGiftModalSource(for: window()) { makeOffer(gift, peer) } }
         self.showModels = { gift, section in withGiftModalSource(for: window()) { showModels(gift, section) } }
         self.startCrafting = startCrafting
@@ -1917,6 +2052,9 @@ private struct State : Equatable {
     public var myTonBalance: StarsAmount?
     public var tonAddress: String? = nil
     public var savedToProfileOverride: Bool?
+    var acceptsOnchainGift = false
+    var isBuyingForAnotherPeer = false
+    public var isConfirmingOnchainSale = false
 
     public var profileVisibility: (reference: StarGiftReference, saved: Bool)? {
         guard case .quickLook = source, let purpose, case let .starGift(_, _, _, _, _, savedToProfile, _, _, _, _, _, _, reference, _, _, _, _, _, _, _, _, _, _, _) = purpose, let reference else {
@@ -1929,6 +2067,14 @@ private struct State : Equatable {
     public var ownerName: String?
     
     public var isTonOwner: Bool = false
+
+    fileprivate var isStandaloneOnchainPreview: Bool {
+        guard case .quickLook = source, let gift = gift.unique, gift.giftAddress != nil,
+              gift.hostPeerId == nil, case .address = gift.owner else {
+            return false
+        }
+        return true
+    }
     
     public var accountPeerId: PeerId
     
@@ -2088,7 +2234,18 @@ private struct State : Equatable {
         return nil
     }
 
+    func canBuyOnchainGift(_ gift: StarGift.UniqueGift, context: any AccountContextProtocol) -> Bool {
+        return !StarsHooks.shared.restrictGiftResaleToStars && gift.isListedOnchain && (!isBuyingForAnotherPeer || gift.flags.contains(.isFixedSale))
+            && StarsHooks.shared.canManageOnchainGift?(context, gift) != true
+    }
+
     public func okText(_ context: (any AccountContextProtocol)) -> String {
+        if isConfirmingOnchainSale {
+            return strings().starGiftNftControllerWaitingForConfirmation
+        }
+        if acceptsOnchainGift {
+            return "Accept Gift" //TODOLANG
+        }
         switch source {
         case .preview:
             return strings().modalOK
@@ -2116,7 +2273,13 @@ private struct State : Equatable {
                     break
                 }
             }
-            if let resellStars = gift.resell {
+            if gift.usesOnchainSale {
+                if canBuyOnchainGift(gift, context: context), let price = gift.resell(.ton) {
+                    return strings().starNftBuyFor(walletGramsUnitText(formatTonAmountText(price.amount.value, maxDecimalPositions: nil)))
+                }
+                return strings().modalOK
+            }
+            if let resellStars = gift.resell, StarsHooks.shared.allowsGiftResaleListing(gift) {
                 return strings().starNftBuyFor(resellStars.fullyFormatted)
             }
             return strings().modalOK
@@ -2391,19 +2554,19 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             let ownerAttr: NSAttributedString
             
             if let peer = state.owner {
-                ownerAttr = parseMarkdownIntoAttributedString("[\(peer._asPeer().displayTitle)](owner)", attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.accentIcon), linkAttribute: { contents in
-                    return (NSAttributedString.Key.link.rawValue, contents)
-                }))
+                ownerAttr = NSAttributedString(string: String(decoding: peer._asPeer().displayTitle.utf16.prefix(400_000), as: UTF16.self), attributes: [.font: NSFont.medium(.text), .foregroundColor: theme.colors.accentIcon, .link: "owner"])
             } else if let ownerName = state.ownerName {
-                if state.isTonOwner {
-                    ownerAttr = parseMarkdownIntoAttributedString("[\(ownerName.prefixWithDots(20, mode: .middle))](\(ownerName))", attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.accentIcon), linkAttribute: { contents in
-                        return (NSAttributedString.Key.link.rawValue, contents)
-                    }))
+                if state.isStandaloneOnchainPreview, let address = StarsHooks.shared.onchainGiftOwnerAddressLayout?(ownerName) {
+                    let attributedAddress = NSMutableAttributedString(attributedString: address)
+                    attributedAddress.addAttribute(.link, value: ownerName, range: NSRange(location: 0, length: attributedAddress.length))
+                    ownerAttr = attributedAddress
+                } else if state.isTonOwner {
+                    ownerAttr = NSAttributedString(string: String(decoding: ownerName.prefixWithDots(20, mode: .middle).utf16.prefix(400_000), as: UTF16.self), attributes: [.font: NSFont.medium(.text), .foregroundColor: theme.colors.accentIcon, .link: ownerName])
                 } else {
                     ownerAttr = .initialize(string: ownerName, color: theme.colors.text, font: .normal(.text))
                 }
             } else {
-                ownerAttr = .init()
+                ownerAttr = .initialize(string: "—", color: theme.colors.grayText, font: .normal(.text))
             }
             
             let ownerText: TextViewLayout = .init(ownerAttr, maximumNumberOfLines: state.isTonOwner ? 3 : 1, alwaysStaticItems: true)
@@ -2460,19 +2623,17 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             
             
             if isBlockchainTelegram, let address = state.gift.unique?.giftAddress {
-                let ownerAttr = parseMarkdownIntoAttributedString("[\(address.prefixWithDots(20, mode: .middle))](\(address))", attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.accentIcon), linkAttribute: { contents in
-                    return (NSAttributedString.Key.link.rawValue, contents)
-                }))
+                let ownerAttr = NSAttributedString(string: address.prefixWithDots(20, mode: .middle), attributes: [.font: NSFont.medium(.text), .foregroundColor: theme.colors.accentIcon, .link: address])
                 
                 let layout = TextViewLayout(ownerAttr)
                 layout.interactions.processURL = { _ in
                     LinkHooks.shared.openExternalLink(explorerUrl + address, false)
                 }
                 
-                rows.append(.init(left: .init(.initialize(string:strings().giftUniqueOwner, color: theme.colors.text, font: .normal(.text))), right: .init(name: layout, leftView: nil, rightView: nil, badge: nil)))
+                rows.append(.init(left: .init(.initialize(string:strings().giftUniqueOwner, color: theme.colors.text, font: .normal(.text))), right: .init(name: layout, leftView: nil, rightView: nil, badge: nil), minimumHeight: 40))
             }
             
-            rows.append(.init(left: .init(.initialize(string: isBlockchainTelegram ? strings().giftUniqueTelegram : strings().giftUniqueOwner, color: theme.colors.text, font: .normal(.text))), right: .init(name: ownerText, leftView: leftView, rightView: rightView, badge: nil)))
+            rows.append(.init(left: .init(.initialize(string: isBlockchainTelegram ? strings().giftUniqueTelegram : strings().giftUniqueOwner, color: theme.colors.text, font: .normal(.text))), right: .init(name: ownerText, leftView: leftView, rightView: rightView, badge: nil), minimumHeight: 40))
             
             switch state.gift {
             case let .unique(gift):
@@ -2527,6 +2688,15 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
                 rows.append(.init(left: .init(.initialize(string: strings().starTransactionAvailability, color: theme.colors.text, font: .normal(.text))), right: .init(name: .init(.initialize(string: strings().starTransactionGiftUpgradeIssued(Int(gift.availability.issued).formattedWithSeparator, Int(gift.availability.total).formattedWithSeparator), color: theme.colors.text, font: .normal(.text))))))
 
                 if let valueAmount = gift.valueAmount, let currency = gift.valueCurrency {
+                    let value: String
+                    if state.isStandaloneOnchainPreview {
+                        let formatter = setupCurrencyNumberFormatter(currency: currency)
+                        formatter.minimumFractionDigits = 0
+                        let amount = NSDecimalNumber(mantissa: valueAmount.magnitude, exponent: -Int16(currencyDecimalDigits(currency)), isNegative: valueAmount < 0)
+                        value = "~" + (formatter.string(from: amount) ?? formatCurrencyAmount(valueAmount, currency: currency))
+                    } else {
+                        value = formatCurrencyAmount(valueAmount, currency: currency)
+                    }
                     rows.append(.init(
                         left: .init(.initialize(
                             string: strings().starGiftValueRowLabel,
@@ -2535,7 +2705,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
                         )),
                         right: .init(
                             name: .init(.initialize(
-                                string: formatCurrencyAmount(valueAmount, currency: currency),
+                                string: value,
                                 color: theme.colors.text,
                                 font: .normal(.text)
                             )),
@@ -2600,7 +2770,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
                 return InputDataTableBasedItem(initialSize, stableId: stableId, viewType: .singleItem, rows: rows, context: arguments.context)
             }))
 
-            if let visibility = state.profileVisibility, state.takeNextUpgradeGift == nil {
+            if let visibility = state.profileVisibility, !state.acceptsOnchainGift, state.takeNextUpgradeGift == nil {
                 index += 1
                 entries.append(.desc(sectionId: sectionId, index: index, text: .markdown(visibility.saved ? strings().starTransactionStarGiftShownInProfile : strings().starTransactionStarGiftHidInProfile, linkHandler: { _ in
                     arguments.toggleProfileVisibility()
@@ -2609,7 +2779,8 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
             }
             
             
-            if let address = state.gift.unique?.giftAddress, state.gift.unique?.hostPeerId == nil, case .address = state.gift.unique?.owner {
+            if !state.isStandaloneOnchainPreview, let address = state.gift.unique?.giftAddress,
+               state.gift.unique?.hostPeerId == nil, case .address = state.gift.unique?.owner {
                 entries.append(.desc(sectionId: sectionId, index: index, text: .markdown(strings().starGiftOnBlockchainInfo, linkHandler: { _ in
                     LinkHooks.shared.openExternalLink(explorerUrl + address, false)
                 }), data: .init(viewType: .singleItem, fontSize: 13, centerViewAlignment: true, alignment: .center)))
@@ -2636,7 +2807,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
     }
 
     if !state.okText(arguments.context).isEmpty {
-        entries.append(.sectionId(sectionId, type: .customModern(10)))
+        entries.append(.sectionId(sectionId, type: .customModern(20)))
         sectionId += 1
     }
 
@@ -2757,7 +2928,7 @@ public struct GiftPinnedInfo : Equatable {
     }
 }
 
-public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift: StarGift, source: StarGiftNftSource, transaction: StarsContext.State.Transaction? = nil, purpose: Star_TransactionPurpose? = nil, giftsContext: ProfileGiftsContext? = nil, resaleContext: ResaleGiftsContext? = nil, pinnedInfo: GiftPinnedInfo? = nil, toPeerId: PeerId? = nil, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)? = nil) -> InputDataModalController {
+public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift: StarGift, source: StarGiftNftSource, transaction: StarsContext.State.Transaction? = nil, purpose: Star_TransactionPurpose? = nil, giftsContext: ProfileGiftsContext? = nil, resaleContext: ResaleGiftsContext? = nil, pinnedInfo: GiftPinnedInfo? = nil, toPeerId: PeerId? = nil, acceptsOnchainGift: Bool = false, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)? = nil) -> InputDataModalController {
 
     
     
@@ -2784,7 +2955,9 @@ public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift:
     }
     
     
-    let initialState = State(source: source, gift: gift, ignoreUpgradeGifts: Set(), transaction: transaction, converted: source.isQuickLook, purpose: purpose, attributes: source.attributes, accountPeerId: context.peerId, pinnedInfo: pinnedInfo)
+    var initialState = State(source: source, gift: gift, ignoreUpgradeGifts: Set(), transaction: transaction, converted: source.isQuickLook, purpose: purpose, attributes: source.attributes, accountPeerId: context.peerId, pinnedInfo: pinnedInfo)
+    initialState.acceptsOnchainGift = acceptsOnchainGift
+    initialState.isBuyingForAnotherPeer = toPeerId != context.peerId
     
     var close:(()->Void)? = nil
     var closeWithoutMorph:(()->Void)? = nil
@@ -2818,7 +2991,9 @@ public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift:
             case let .peerId(peerId):
                 ownerPeerId = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
             default:
-                if let hostPeerId = unique.hostPeerId {
+                if let hostPeerId = unique.hostPeerId,
+                   !unique.isListedOnchain || (hostPeerId == context.peerId && unique.giftAddress != nil
+                       && StarsHooks.shared.canManageOnchainGift?(context, unique) == true) {
                     ownerPeerId = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: hostPeerId)) |> map { peer in
                         if let peer {
                             if peer.id == context.peerId || peer._asPeer().groupAccess.canManageGifts {
@@ -2915,28 +3090,21 @@ public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift:
         break
     }
     
+    let opensManagedListing = purpose == nil && gift.unique.map {
+        $0.isListedOnchain && StarsHooks.shared.canManageOnchainGift?(context, $0) == true
+    } == true
     actionsDisposable.add(combineLatest(giftsContext.state, nextUpgradeContext.state).startStrict(next: { state, nextState in
-        let unique = state.gifts.first(where: { $0.gift.unique?.slug == gift.unique?.slug })
-        
-        if let unique = unique?.gift.unique {
-            updateState { current in
-                var current = current
+        let unique = state.gifts.first(where: { $0.gift.unique?.slug == gift.unique?.slug })?.gift.unique
+        updateState { current in
+            var current = current
+            current._nextUpgradeGifts = nextState.filteredGifts
+            if let unique, !opensManagedListing, gift.unique?.isMySale != true, current.gift.unique?.isMySale != true {
                 current.gift = .unique(unique)
-                current._nextUpgradeGifts = nextState.filteredGifts
-                switch current.source {
-                case let .quickLook(peer, _):
+                if case let .quickLook(peer, _) = current.source {
                     current.source = .quickLook(peer, unique)
-                default:
-                    break
                 }
-                return current
             }
-        } else {
-            updateState { current in
-                var current = current
-                current._nextUpgradeGifts = nextState.filteredGifts
-                return current
-            }
+            return current
         }
         
     }))
@@ -2953,6 +3121,153 @@ public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift:
    
     
     
+    let onchainRefresh = MetaDisposable()
+    actionsDisposable.add(onchainRefresh)
+
+    func setOnchainSaleConfirming(_ isConfirming: Bool) {
+        updateState { current in
+            var current = current
+            current.isConfirmingOnchainSale = isConfirming
+            return current
+        }
+    }
+
+    func refreshOnchainGift(_ slug: String, matches: ((StarGift.UniqueGift) -> Signal<Bool, NoError>)? = nil, indexed: ((StarGift.UniqueGift) -> Void)? = nil, refreshed: ((StarGift.UniqueGift) -> Void)? = nil) {
+        let request = context.engine.payments.getUniqueStarGift(slug: slug)
+        |> map(Optional.init)
+        |> `catch` { _ in Signal<StarGift.UniqueGift?, NoError>.single(nil) }
+        let result: Signal<StarGift.UniqueGift?, NoError>
+        if let matches {
+            result = ((request |> then(Signal<StarGift.UniqueGift?, NoError>.complete() |> delay(2.0, queue: .mainQueue()))) |> restart)
+            |> mapToSignal { updated -> Signal<StarGift.UniqueGift?, NoError> in
+                guard let updated else { return .complete() }
+                return matches(updated)
+                |> filter { $0 }
+                |> map { _ in updated }
+            }
+            |> take(1)
+            |> timeout(60.0, queue: .mainQueue(), alternate: .single(nil))
+        } else {
+            result = request
+        }
+        let receive: (StarGift.UniqueGift?) -> Void = { updated in
+            if let indexed {
+                if let updated {
+                    indexed(updated)
+                }
+                guard wearAction.isActive else { return }
+            }
+            resaleContext?.reload()
+            guard stateValue.with({ $0.gift.unique?.slug }) == slug else { return }
+            if matches != nil {
+                setOnchainSaleConfirming(false)
+            }
+            guard let updated else {
+                if matches != nil, getController?()?.window != nil {
+                    showModalText(for: window, text: strings().starGiftNftControllerTransactionPending)
+                }
+                return
+            }
+            updateState { current in
+                var current = current
+                current.gift = .unique(updated)
+                switch current.source {
+                case let .quickLook(peer, _): current.source = .quickLook(peer, updated)
+                case let .previewWear(peer, _): current.source = .previewWear(peer, updated)
+                default: break
+                }
+                return current
+            }
+            refreshed?(updated)
+        }
+        let delivery = result |> deliverOnMainQueue
+        if indexed != nil {
+            onchainRefresh.set(nil)
+            _ = delivery.startStandalone(next: receive)
+        } else {
+            onchainRefresh.set(delivery.start(next: receive))
+        }
+    }
+
+    func performOnchainGiftAction(_ gift: StarGift.UniqueGift, action: StarGiftOnchainSaleAction, relist: Bool = false) {
+        StarsHooks.shared.performOnchainGiftAction?(context, window, gift, action, { releaseHold in
+            setOnchainSaleConfirming(true)
+            let matches: (StarGift.UniqueGift) -> Signal<Bool, NoError>
+            switch action {
+            case let .buy(_, recipientId, _, _, _):
+                let buyerId = recipientId?.toInt64() ?? context.peerId.toInt64()
+                matches = { updated in
+                    guard !updated.isListedOnchain else { return .single(false) }
+                    if let ownerId = updated.owner?.peerId {
+                        return .single(ownerId.toInt64() == buyerId)
+                    }
+                    if buyerId == context.peerId.toInt64() {
+                        return .single(StarsHooks.shared.canManageOnchainGift?(context, updated) == true)
+                    }
+                    guard case let .address(address) = updated.owner else { return .single(false) }
+                    return context.engine.wallet.getUserAddresses(addresses: [address])
+                    |> map { addresses in addresses.contains(where: { $0.userId?.toInt64() == buyerId }) }
+                    |> `catch` { _ in .single(false) }
+                }
+            case .cancel:
+                matches = { updated in
+                    .single(updated.id == gift.id && updated.slug == gift.slug && !updated.isListedOnchain
+                        && (updated.owner?.peerId == context.peerId
+                            || (!updated.isMySale && StarsHooks.shared.canManageOnchainGift?(context, updated) == true)))
+                }
+            case let .list(amount), let .changePrice(amount):
+                matches = { updated in
+                    .single(updated.isListedOnchain && updated.resell(.ton)?.amount.value == amount
+                        && StarsHooks.shared.canManageOnchainGift?(context, updated) == true)
+                }
+            }
+            let indexed: ((StarGift.UniqueGift) -> Void)?
+            switch action {
+            case .cancel:
+                let reference = purpose?.reference ?? .slug(slug: gift.slug)
+                indexed = { updated in
+                    giftsContext.updateUniqueGiftLocally(reference: reference, gift: updated, confirmed: true)
+                    releaseHold()
+                }
+            case .changePrice:
+                indexed = { _ in releaseHold() }
+            default:
+                indexed = nil
+            }
+            refreshOnchainGift(gift.slug, matches: matches, indexed: indexed) { updated in
+                if indexed == nil {
+                    releaseHold()
+                }
+                switch action {
+                case let .buy(_, recipientId, _, _, _):
+                    close?()
+                    let isGift = recipientId != nil && recipientId != context.peerId
+                    let text = isGift ? strings().starGiftNftControllerGiftDeliveredToRecipient : strings().starGiftNftControllerGiftPurchased
+                    showModalText(for: window, text: text)
+                case .list:
+                    showModalText(for: window, text: strings().starGiftNftControllerGiftListed)
+                case .changePrice:
+                    showModalText(for: window, text: strings().starGiftNftControllerListingPriceUpdated)
+                case .cancel:
+                    if relist, getController?()?.window != nil {
+                        showFragmentGiftPrice(context: context, window: window, initialAmount: gift.resell(.ton)?.amount.value) { amount in
+                            performOnchainGiftAction(updated, action: .list(amount: amount))
+                        }
+                    } else {
+                        showModalText(for: window, text: strings().starGiftNftControllerListingRemoved)
+                    }
+                }
+            }
+        }, { error in
+            switch error {
+            case .priceChanged, .notForSale, .saleActive, .saleInactive, .notOwner, .itemNotFound:
+                refreshOnchainGift(gift.slug)
+            default:
+                break
+            }
+        })
+    }
+
     let buyResellGift:(StarGift.UniqueGift, EnginePeer, BotPaymentForm, BotPaymentForm)->Void = { [weak giftsContext, weak resaleContext] gift, peer, starsForm, tonForm in
 
         var buyForSelected: CurrencyAmount.Currency = gift.resellForTonOnly ? .ton : .stars
@@ -2994,12 +3309,7 @@ public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift:
 
         var payStep: ((Updated_ChatTextInputState?, Bool) -> Void)? = nil
         payStep = { message, isMessagePublic in
-            let messageText = message?.inputText.string ?? ""
-            let text: String? = messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : messageText
-            var entities: [MessageTextEntity]? = text != nil ? message?.textInputState().messageTextEntities() : nil
-            if entities?.isEmpty == true {
-                entities = nil
-            }
+            let (text, entities) = giftPurchaseMessage(message)
             let hideName = !isMessagePublic
 
             let form = buyForSelected == .stars ? starsForm : tonForm
@@ -3204,15 +3514,7 @@ public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift:
         
         if let gift = state.gift.unique, gift.hostPeerId != nil, gift.giftAddress != nil {
             let lockedPresentation = analyticsContext.beginPresentation()
-            verifyAlert(
-                for: window,
-                header: strings().starGiftActionLockedTitle,
-                information: strings().starGiftActionLockedText,
-                ok: strings().starGiftActionLockedOpen,
-                successHandler: { _ in
-                    LinkHooks.shared.openExternalLink(strings().starGiftActionLockedURL, false)
-                }, onDeinit: { lockedPresentation.end() }
-            )
+            showStarGiftActionLocked(window: window, onDeinit: { lockedPresentation.end() })
             return
         }
         
@@ -3250,8 +3552,14 @@ public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift:
                 return
             }
             dismiss()
-            _ = transferContext.preservingPresentation(giftsContext.transferStarGift(prepaid: transferStars == nil, reference: reference, peerId: peer.id)).startStandalone()
-            _ = transferContext.preservingPresentation(showModalSuccess(for: context.window, icon: theme.icons.successModalProgress, delay: 1.5)).start()
+            _ = transferContext.preservingPresentation(starGiftTransferOutcome(giftsContext.transferStarGift(prepaid: transferStars == nil, reference: reference, peerId: peer.id))).startStandalone(next: { outcome in
+                switch outcome {
+                case .transferred:
+                    _ = transferContext.preservingPresentation(showModalSuccess(for: context.window, icon: theme.icons.successModalProgress, delay: 1.5)).start()
+                case let .failed(error):
+                    presentStarGiftTransferFailure(error, window: context.window)
+                }
+            })
             close?()
         })
     }, copyNftLink: { gift in
@@ -3260,30 +3568,83 @@ public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift:
     }, shareNft: { gift in
         StarsHooks.shared.shareLink(context, gift.link(context), window)
     }, sellNft: { gift, updatePrice in
-        
+        if gift.usesOnchainSale {
+            guard !stateValue.with({ $0.isConfirmingOnchainSale }), !StarsHooks.shared.restrictGiftResaleToStars,
+                  StarsHooks.shared.canManageOnchainGift?(context, gift) == true else { return }
+            if gift.isListedOnchain {
+                if gift.canChangeOnchainSalePrice, updatePrice {
+                    let title = strings().starGiftNftControllerChangePrice
+                    showFragmentGiftPrice(context: context, window: window, initialAmount: gift.resell(.ton)?.amount.value, title: title, isChangingPrice: true) { amount in
+                        guard amount != gift.resell(.ton)?.amount.value else { return }
+                        performOnchainGiftAction(gift, action: .changePrice(amount: amount))
+                    }
+                } else {
+                    performOnchainGiftAction(gift, action: .cancel, relist: updatePrice)
+                }
+            } else {
+                let title = strings().starGiftNftControllerListOnBlockchain
+                showFragmentGiftPrice(context: context, window: window, initialAmount: nil, title: title) { amount in
+                    performOnchainGiftAction(gift, action: .list(amount: amount))
+                }
+            }
+            return
+        }
+        if StarsHooks.shared.canManageOnchainGift?(context, gift) == true {
+            let updateListing: (CurrencyAmount?) -> Void = { price in
+                let request = context.engine.payments.updateStarGiftResalePrice(reference: .slug(slug: gift.slug), price: price)
+                _ = showModalProgress(signal: request, for: window).startStandalone(error: { _ in
+                    alert(for: window, info: strings().unknownError)
+                }, completed: {
+                    refreshOnchainGift(gift.slug)
+                })
+            }
+            if gift.resell != nil, !updatePrice {
+                verifyAlert(for: window, header: strings().giftUnlistConfirmTitle, information: strings().giftUnlistConfirmText, ok: strings().giftUnlistConfirmOk, successHandler: { _ in
+                    updateListing(nil)
+                })
+            } else {
+                showModal(with: sellNft(context: context, resellPrice: gift.resellAmounts, defaultCurrency: gift.resellForTonOnly ? .ton : .stars, gift: gift, callback: updateListing), for: window)
+            }
+            return
+        }
+
         let state = stateValue.with { $0 }
-        
+
         if !state.canManage {
             return
         }
-        
+
         if let gift = state.gift.unique, gift.hostPeerId != nil, gift.giftAddress != nil {
-            verifyAlert(
-                for: window,
-                header: strings().starGiftActionLockedTitle,
-                information: strings().starGiftActionLockedText,
-                ok: strings().starGiftActionLockedOpen,
-                successHandler: { _ in
-                    LinkHooks.shared.openExternalLink(strings().starGiftActionLockedURL, false)
-                }
-            )
+            showStarGiftActionLocked(window: window)
             return
         }
         
         if case let .starGift(_, _, _, _, _, _, _, _, _, _, _, _, reference, _, _, _, canResaleDate, _, _, _, _, _, _, _) = state.purpose {
             if let _ = gift.resellStars(context), !updatePrice, let reference {
                 verifyAlert(for: window, header: strings().giftUnlistConfirmTitle, information: strings().giftUnlistConfirmText, ok: strings().giftUnlistConfirmOk, successHandler: { _ in
-                    _ = showModalProgress(signal: giftsContext.updateStarGiftResellPrice(reference: reference, price: nil, id: gift.id), for: window).startStandalone()
+                    let ownProfile = giftsContext.peerId == context.peerId && gift.owner?.peerId == context.peerId
+                    let request = giftsContext.updateStarGiftResellPrice(reference: reference, price: nil, id: gift.id)
+                    |> beforeCompleted {
+                        guard ownProfile, let latest = stateValue.with({ $0.gift.unique }),
+                              latest.id == gift.id, latest.owner?.peerId == context.peerId, !latest.usesOnchainSale else { return }
+                        let unlisted = latest.withResellAmounts(nil).withResellForTonOnly(false)
+                        giftsContext.updateUniqueGiftLocally(reference: reference, gift: unlisted, confirmed: true)
+                    }
+                    |> `catch` { error -> Signal<Never, UpdateStarGiftPriceError> in
+                        guard ownProfile, !gift.slug.isEmpty, case .generic = error else { return .fail(error) }
+                        return context.engine.payments.getUniqueStarGift(slug: gift.slug)
+                        |> map { gift -> StarGift.UniqueGift? in gift }
+                        |> `catch` { _ in Signal<StarGift.UniqueGift?, NoError>.single(nil) }
+                        |> castError(UpdateStarGiftPriceError.self)
+                        |> mapToSignal { updated -> Signal<Never, UpdateStarGiftPriceError> in
+                            guard let updated, updated.id == gift.id, updated.slug == gift.slug,
+                                  updated.owner?.peerId == context.peerId, updated.resellAmounts?.isEmpty != false,
+                                  !updated.isListedOnchain, !updated.isMySale else { return .fail(error) }
+                            giftsContext.updateUniqueGiftLocally(reference: reference, gift: updated, confirmed: true)
+                            return .complete()
+                        }
+                    }
+                    _ = showModalProgress(signal: request, for: window).startStandalone()
                 })
             } else if let reference {
                 
@@ -3659,7 +4020,7 @@ public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift:
     })
 
     arguments.toggleProfileVisibility = {
-        guard let visibility = stateValue.with({ $0.profileVisibility }) else {
+        guard let visibility = stateValue.with({ $0.acceptsOnchainGift ? nil : $0.profileVisibility }) else {
             return
         }
         let added = !visibility.saved
@@ -3715,16 +4076,68 @@ public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift:
         craftContextDisposables.dispose()
     }
 
+    weak var onchainGiftComposer: InputDataModalController?
+    var loadingOnchainGiftRecipient = false
+    var onchainGiftDraft: (slug: String, text: Updated_ChatTextInputState, isPublic: Bool)?
+
     let validateGift: ([InputDataIdentifier: InputDataValue]) -> InputDataValidation = { [weak giftsContext, weak controller] _ in
         guard let controller, wearAction.isActive else { return .none }
         let morphSource = ModalMorphContextSource.current
         let state = stateValue.with { $0 }
+        guard !state.isConfirmingOnchainSale else { return .none }
+        if state.acceptsOnchainGift, let visibility = state.profileVisibility, !visibility.saved, case let .message(messageId) = visibility.reference {
+            setOnchainSaleConfirming(true)
+            _ = (context.engine.payments.acceptOnchainStarGift(messageId: messageId) |> deliverOnMainQueue).startStandalone(next: { accepted in
+                guard wearAction.isActive else { return }
+                setOnchainSaleConfirming(false)
+                if accepted {
+                    giftsContext?.reload()
+                    close?()
+                } else {
+                    showModalText(for: window, text: strings().unknownError)
+                }
+            })
+            return .none
+        }
         _ = stateValue.with { $0.closeOnOk }
         
         switch state.source {
         case .preview:
             close?()
         case let .quickLook(peer, gift):
+            if gift.usesOnchainSale {
+                if !state.canBuyOnchainGift(gift, context: context) {
+                    close?()
+                } else if let price = gift.resell(.ton)?.amount.value, price > 0 {
+                    if toPeerId == context.peerId {
+                        performOnchainGiftAction(gift, action: .buy(expectedAmount: price, peerId: nil, hideName: true, text: nil, entities: nil))
+                    } else if onchainGiftComposer == nil, !loadingOnchainGiftRecipient {
+                        loadingOnchainGiftRecipient = true
+                        _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: toPeerId))
+                        |> deliverOnMainQueue).startStandalone(next: { [weak controller] recipient in
+                            loadingOnchainGiftRecipient = false
+                            guard let controller, controller.isLoaded(), controller.view.window != nil, wearAction.isActive else { return }
+                            guard let recipient else {
+                                showModalText(for: window, text: strings().unknownError)
+                                return
+                            }
+                            let draft = onchainGiftDraft?.slug == gift.slug ? onchainGiftDraft : nil
+                            let composer = StarGift_AddMessage_Controller(context: context, gift: gift, toPeer: recipient, initialText: draft?.text ?? .init(), isPublic: draft?.isPublic ?? false) { [weak controller] message, isPublic in
+                                guard let controller, controller.isLoaded(), controller.view.window != nil, wearAction.isActive else { return }
+                                onchainGiftDraft = (gift.slug, message, isPublic)
+                                let (text, entities) = giftPurchaseMessage(message)
+                                performOnchainGiftAction(gift, action: .buy(expectedAmount: price, peerId: recipient.id, hideName: !isPublic, text: text, entities: entities))
+                            }
+                            onchainGiftComposer = composer
+                            showModal(with: composer, for: window)
+                        })
+                    }
+                } else {
+                    refreshOnchainGift(gift.slug)
+                }
+                return .none
+            }
+
             var giftReference: StarGiftReference?
             if let purpose = state.purpose, case let .starGift(_, _, _, _, _, _, _, _, _, _, _, _, reference, _, _, _, _, _, _, _, _, _, _, _) = purpose {
                 giftReference = reference
@@ -3771,7 +4184,7 @@ public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift:
                 } else {
                     close?()
                 }
-            } else if let _ = gift.resell {
+            } else if let _ = gift.resell, StarsHooks.shared.allowsGiftResaleListing(gift) {
                 let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: toPeerId)) |> deliverOnMainQueue
 
 
@@ -3785,12 +4198,18 @@ public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift:
 
 
 
-                let formAndMaybeValidatedInfo_Ton = context.engine.payments.fetchBotPaymentForm(source: .starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: true, hideName: true, text: nil, entities: nil), themeParams: nil)
+                let formAndMaybeValidatedInfo_Ton: Signal<BotPaymentForm?, BotPaymentFormRequestError>
+                if StarsHooks.shared.restrictGiftResaleToStars {
+                    formAndMaybeValidatedInfo_Ton = .single(nil)
+                } else {
+                    formAndMaybeValidatedInfo_Ton = context.engine.payments.fetchBotPaymentForm(source: .starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: true, hideName: true, text: nil, entities: nil), themeParams: nil)
+                    |> map(Optional.init)
+                }
 
                 _ = showModalProgress(signal: combineLatest(signal |> castError(BotPaymentFormRequestError.self), formAndMaybeValidatedInfo_Stars, formAndMaybeValidatedInfo_Ton), for: window).start(next: { peer, starsForm, tonForm in
-                    if let peer {
+                    if let peer, let form = starsForm ?? tonForm {
                         ModalMorphContextSource.withSource(morphSource) {
-                            buyResellGift(gift, peer, starsForm ?? tonForm, tonForm)
+                            buyResellGift(gift, peer, form, tonForm ?? form)
                         }
                     }
 
@@ -3955,7 +4374,9 @@ public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift:
     controller.contextObject = (giftsContext, nextUpgradeContext)
 
     controller.afterTransaction = { [weak modalInteractions, weak modalController] _ in
-        let okText = stateValue.with { $0.okText(context) }
+        let state = stateValue.with { $0 }
+        let okText = state.okText(context)
+        modalInteractions?.updateEnables(!state.isConfirmingOnchainSale)
         modalInteractions?.updateDone { button in
             button.isHidden = okText.isEmpty
             button.set(text: okText, for: .Normal)
@@ -4037,7 +4458,7 @@ private final class SellNftInputItem : GeneralRowItem {
     }
     
     override var accessibilityValue: String? {
-        let value = usdLayout.attributedString.string
+        let value = TGUIKitAccessibility.spokenText(usdLayout.attributedString)
         return value.isEmpty ? nil : value
     }
     
@@ -4064,7 +4485,7 @@ private final class SellNftInputView : GeneralRowView {
             layer?.cornerRadius = 10
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -4191,7 +4612,7 @@ private final class SellNftInputView : GeneralRowView {
         return theme.colors.listBackground
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -4282,38 +4703,39 @@ private func sellNftEntries(_ state: SellNftState, arguments: SellNftArguments) 
    
     entries.append(.desc(sectionId: sectionId, index: index, text: .markdown(text, linkHandler: { _ in }), data: .init(color: theme.colors.listGrayText, viewType: .textBottomItem)))
     index += 1
-    
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-    
-    
-    entries.append(.general(
-        sectionId: sectionId,
-        index: index,
-        value: .none,
-        error: nil,
-        identifier: _id_only_ton,
-        data: .init(
-            name: strings().starSellTonOnlyAccept,
-            color: theme.colors.text,
-            type: .switchable(state.currency == .ton),
-            viewType: .singleItem,
-            action: arguments.toggleOnlyTon,
-            autoswitch: false
-        )
-    ))
 
-    entries.append(.desc(
-        sectionId: sectionId,
-        index: index,
-        text: .plain(strings().starSellTonDescription),
-        data: .init(
-            color: theme.colors.listGrayText,
-            viewType: .textBottomItem
-        )
-    ))
+    if !StarsHooks.shared.restrictGiftResaleToStars {
+        entries.append(.sectionId(sectionId, type: .normal))
+        sectionId += 1
 
-    index += 1
+        entries.append(.general(
+            sectionId: sectionId,
+            index: index,
+            value: .none,
+            error: nil,
+            identifier: _id_only_ton,
+            data: .init(
+                name: strings().starSellTonOnlyAccept,
+                color: theme.colors.text,
+                type: .switchable(state.currency == .ton),
+                viewType: .singleItem,
+                action: arguments.toggleOnlyTon,
+                autoswitch: false
+            )
+        ))
+
+        entries.append(.desc(
+            sectionId: sectionId,
+            index: index,
+            text: .plain(strings().starSellTonDescription),
+            data: .init(
+                color: theme.colors.listGrayText,
+                viewType: .textBottomItem
+            )
+        ))
+
+        index += 1
+    }
 
 
     
@@ -4339,9 +4761,9 @@ private func sellNftEntries(_ state: SellNftState, arguments: SellNftArguments) 
 
 
 private func sellNft(context: (any AccountContextProtocol), resellPrice: [CurrencyAmount]?, defaultCurrency: CurrencyAmount.Currency, gift: StarGift.UniqueGift, callback:@escaping(CurrencyAmount)->Void) -> InputDataModalController {
-    
-    
-    
+
+    let defaultCurrency: CurrencyAmount.Currency = StarsHooks.shared.restrictGiftResaleToStars ? .stars : defaultCurrency
+
     let string: String
     if let resellPrice = resellPrice {
         switch defaultCurrency {
@@ -4413,6 +4835,9 @@ private func sellNft(context: (any AccountContextProtocol), resellPrice: [Curren
                 inputState = .init(inputText: .initialize(string: "\(safeInt)"))
             case .ton:
                 inputState = .init(inputText: .initialize(string: "\((doubleValue * 100).rounded() / 100)"))
+            }
+            if inputState.string == value.string {
+                inputState = value
             }
         } else {
             inputState = value
@@ -4553,7 +4978,16 @@ private func sellNft(context: (any AccountContextProtocol), resellPrice: [Curren
 }
 
 
+private func giftPurchaseMessage(_ message: Updated_ChatTextInputState?) -> (String?, [MessageTextEntity]?) {
+    guard let message, !message.inputText.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        return (nil, nil)
+    }
+    let entities = message.textInputState().messageTextEntities()
+    return (message.inputText.string, entities.isEmpty ? nil : entities)
+}
+
 private let addGiftMessageBackgroundColors: [NSColor] = [0xdbddbb, 0x6ba587, 0xd5d88d, 0x88b884].map { NSColor(argb: $0) }
+private let addGiftMessageGlassTint = NSColor(0x3a624c)
 
 private final class AddGiftMessageArguments {
     public let context: (any AccountContextProtocol)
@@ -4613,7 +5047,7 @@ private final class AddGiftMessagePublicItem: GeneralRowItem {
     public init(_ initialSize: NSSize, stableId: AnyHashable, isPublic: Bool, toggle: @escaping()->Void) {
         self.isPublic = isPublic
         self.toggle = toggle
-        self.layout = TextViewLayout(.initialize(string: strings().starGiftAddMessageMakePublic, color: darkPalette.background, font: .normal(.text)))
+        self.layout = TextViewLayout(.initialize(string: strings().starGiftAddMessageMakePublic, color: .white, font: .normal(.text)))
         self.layout.measure(width: 260)
         super.init(initialSize, stableId: stableId)
     }
@@ -4623,7 +5057,7 @@ private final class AddGiftMessagePublicItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return layout.attributedString.string
+        return TGUIKitAccessibility.spokenText(layout.attributedString)
     }
 
     override var accessibilityRole: NSAccessibility.Role? {
@@ -4650,14 +5084,15 @@ private final class AddGiftMessagePublicItem: GeneralRowItem {
 
 private final class AddGiftMessagePublicView: TableRowView {
     private let control = Control()
-    private let glass = LiquidGlassView(frame: NSZeroRect, cornerRadius: 15, hasShadow: true, hasBorder: true, customTint: addGiftMessageBackgroundColors[1].darker(amount: 0.1))
-    private let selecting = SelectingControl(unselectedImage: generateChatGroupToggleUnselected(foregroundColor: darkPalette.background.withAlphaComponent(0.8), backgroundColor: NSColor.black.withAlphaComponent(0.01)), selectedImage: theme.icons.chatToggleSelected)
+    private let glass = LiquidGlassView(frame: NSZeroRect, cornerRadius: 15, hasShadow: true, hasBorder: true, forceAppearance: .forceLight, customTint: addGiftMessageGlassTint)
+    private let selecting = SelectingControl(unselectedImage: generateChatGroupToggleUnselected(foregroundColor: NSColor.white.withAlphaComponent(0.8), backgroundColor: NSColor.black.withAlphaComponent(0.01)), selectedImage: theme.icons.chatToggleSelected)
     private let textView = TextView()
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
 
         control.addSubview(glass)
+        control.interactiveGlassView = glass
         control.addSubview(selecting)
         control.addSubview(textView)
         addSubview(control)
@@ -4672,7 +5107,7 @@ private final class AddGiftMessagePublicView: TableRowView {
         control.scaleOnClick = true
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -4717,7 +5152,7 @@ private final class AddGiftMessageInputView : View {
     private static let buttonInset: CGFloat = 4
 
     private let context: (any AccountContextProtocol)
-    private let inputGlass = LiquidGlassView(frame: NSZeroRect, cornerRadius: 18, hasShadow: true, hasBorder: true)
+    private let inputGlass = LiquidGlassView(frame: NSZeroRect, cornerRadius: 18, hasShadow: true, hasBorder: true, forceAppearance: .forceLight, customTint: addGiftMessageGlassTint)
     public let textView: UITextView = UITextView(frame: NSMakeRect(0, 0, 100, 22))
     private let emojiButton = ImageButton()
     private let sendButton = ImageButton()
@@ -4750,7 +5185,18 @@ private final class AddGiftMessageInputView : View {
         textView.interactions.min_height = 18
         textView.interactions.max_height = 120
         textView.placeholder = strings().starGiftAddMessageInputPlaceholder
-        textView.inputTheme = theme.inputTheme
+        let inputTheme = theme.inputTheme
+        let inputAccent = NSColor(0xebf5ff)
+        textView.inputTheme = .init(
+            quote: inputTheme.quote,
+            indicatorColor: inputAccent,
+            backgroundColor: .clear,
+            selectingColor: NSColor(0x17456b),
+            textColor: .white,
+            accentColor: inputAccent,
+            grayTextColor: .white,
+            fontSize: inputTheme.fontSize
+        )
 
         textView.interactions.inputDidUpdate = { [weak self] state in
             guard let self else { return }
@@ -4767,11 +5213,11 @@ private final class AddGiftMessageInputView : View {
 
         emojiButton.autohighlight = false
         emojiButton.scaleOnClick = true
-        emojiButton.set(image: TelegramThemeHooks.shared.image(.iconCustomEmojiSmall).precomposed(theme.colors.grayIcon), for: .Normal)
+        emojiButton.set(image: TelegramThemeHooks.shared.image(.iconCustomEmojiSmall).precomposed(.white), for: .Normal)
         emojiButton.sizeToFit()
         emojiButton.setAccessibilityLabel(strings().voiceOverCommonEmoji)
 
-        let plane = TelegramThemeHooks.shared.image(.iconSendMessage).precomposed(.white)
+        let plane = TelegramThemeHooks.shared.image(.iconSendMessage).precomposed(theme.colors.underSelectedColor)
         let planeIcon = generateImage(NSMakeSize(16, 16), contextGenerator: { size, ctx in
             ctx.clear(size.bounds)
             ctx.draw(plane, in: size.bounds)
@@ -4800,7 +5246,7 @@ private final class AddGiftMessageInputView : View {
         fatalError("init(frame:) has not been implemented")
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -4827,7 +5273,7 @@ private final class AddGiftMessageInputView : View {
     private func updateLimitCounter(with state: Updated_ChatTextInputState) {
         let remaining = Int(limit) - state.inputText.string.count
         if remaining < 5 {
-            let color: NSColor = remaining < 0 ? theme.colors.redUI : theme.colors.grayText
+            let color: NSColor = remaining < 0 ? NSColor(0xfff4f2) : .white
             let layout = TextViewLayout(.initialize(string: "\(max(remaining, -999))", color: color, font: .normal(.small)))
             layout.measure(width: .greatestFiniteMagnitude)
             limitView.update(layout)
@@ -4906,7 +5352,7 @@ private final class AddGiftMessageServiceTextItem : GeneralRowItem {
 
     public init(_ initialSize: NSSize, stableId: AnyHashable, text: String) {
         let attr = NSMutableAttributedString()
-        attr.append(string: text, color: darkPalette.background, font: .normal(.text))
+        attr.append(string: text, color: .white, font: .normal(.text))
         attr.detectBoldColorInString(with: .medium(.text))
         self.layout = TextViewLayout(attr, alignment: .center)
         self.layout.measure(width: 300)
@@ -4918,7 +5364,7 @@ private final class AddGiftMessageServiceTextItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return layout.attributedString.string
+        return TGUIKitAccessibility.spokenText(layout.attributedString)
     }
 
     override var accessibilityIncludesChildren: Bool {
@@ -4932,7 +5378,7 @@ private final class AddGiftMessageServiceTextItem : GeneralRowItem {
 
 private final class AddGiftMessageServiceTextView : TableRowView {
     private let container = View()
-    private let glass = LiquidGlassView(frame: NSZeroRect, cornerRadius: 15, hasShadow: true, hasBorder: true, customTint: addGiftMessageBackgroundColors[1].darker(amount: 0.1))
+    private let glass = LiquidGlassView(frame: NSZeroRect, cornerRadius: 15, hasShadow: true, hasBorder: true, forceAppearance: .forceLight, customTint: addGiftMessageGlassTint)
     private let textView = TextView()
 
     public required init(frame frameRect: NSRect) {
@@ -4949,7 +5395,7 @@ private final class AddGiftMessageServiceTextView : TableRowView {
         textView.disableBackgroundDrawing = true
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -5047,9 +5493,9 @@ private func addGiftMessageEntries(_ state: AddGiftMessageState, gift: StarGift.
     return entries
 }
 
-public func StarGift_AddMessage_Controller(context: (any AccountContextProtocol), gift: StarGift.UniqueGift, toPeer: EnginePeer, send: @escaping(Updated_ChatTextInputState, Bool)->Void) -> InputDataModalController {
+public func StarGift_AddMessage_Controller(context: (any AccountContextProtocol), gift: StarGift.UniqueGift, toPeer: EnginePeer, initialText: Updated_ChatTextInputState = .init(), isPublic: Bool = false, send: @escaping(Updated_ChatTextInputState, Bool)->Void) -> InputDataModalController {
 
-    let initialState = AddGiftMessageState()
+    let initialState = AddGiftMessageState(textState: initialText, isPublic: isPublic)
 
     let statePromise = ValuePromise(initialState, ignoreRepeated: true)
     let stateValue = Atomic(value: initialState)
@@ -5059,6 +5505,7 @@ public func StarGift_AddMessage_Controller(context: (any AccountContextProtocol)
 
     var close: (() -> Void)? = nil
     var shakeOnOverLimit: (() -> Void)? = nil
+    var submitted = false
 
     let maxTextLength = context.appConfiguration.getGeneralValue("stargifts_message_length_max", orElse: 255)
 
@@ -5076,13 +5523,15 @@ public func StarGift_AddMessage_Controller(context: (any AccountContextProtocol)
             return current
         }
     }, send: {
+        guard !submitted else { return }
         let state = stateValue.with { $0 }
         guard state.textState.inputText.string.count <= Int(maxTextLength) else {
             shakeOnOverLimit?()
             return
         }
-        send(state.textState, state.isPublic)
+        submitted = true
         close?()
+        send(state.textState, state.isPublic)
     })
 
     let signal = statePromise.get() |> deliverOnPrepareQueue |> map { state in
@@ -5119,8 +5568,8 @@ public func StarGift_AddMessage_Controller(context: (any AccountContextProtocol)
     let dismiss = ImageButton()
     dismiss.scaleOnClick = true
     dismiss.autohighlight = false
-    dismiss.set(image: TelegramThemeHooks.shared.image(.iconPipClose).precomposed(theme.colors.grayText), for: .Normal)
-    dismiss.setGlassEffect(size: NSMakeSize(36, 36), tintColor: backgroundColors[1].darker(amount: 0.1))
+    dismiss.set(image: TelegramThemeHooks.shared.image(.iconPipClose).precomposed(.white), for: .Normal)
+    dismiss.setGlassEffect(size: NSMakeSize(36, 36), tintColor: addGiftMessageGlassTint, forceAppearance: .forceLight)
     dismiss.sizeToFit(.zero, NSMakeSize(36, 36), thatFit: true)
     dismiss.setFrameOrigin(NSMakePoint(10, 10))
     dismiss.setAccessibilityLabel(strings().voiceOverCommonClose)
@@ -5147,6 +5596,10 @@ public func StarGift_AddMessage_Controller(context: (any AccountContextProtocol)
     inputView.stateDidChange = { [weak inputView] state in
         inputView?.updateInputHeight(animated: true)
         arguments.updateState(state, inputView?.idealHeight ?? 56)
+    }
+
+    if !initialText.inputText.string.isEmpty {
+        inputView.textView.interactions.update { _ in initialText }
     }
 
     dismiss.set(handler: { [weak modalController] _ in

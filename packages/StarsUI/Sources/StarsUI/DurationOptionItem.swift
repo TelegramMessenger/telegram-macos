@@ -75,11 +75,11 @@ public final class DurationOptionItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        return [discount?.attributedString.string, desc.attributedString.string, total.attributedString.string].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        return [discount.map(\.attributedString).map(TGUIKitAccessibility.spokenText), TGUIKitAccessibility.spokenText(desc.attributedString), TGUIKitAccessibility.spokenText(total.attributedString)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -135,7 +135,7 @@ private final class DurationOptionItemView : GeneralContainableRowView {
         }, for: .Click)
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

@@ -1,5 +1,7 @@
 import Cocoa
 import TGUIKit
+import GeneralRows
+import InputDataUI
 import TelegramCore
 
 import SwiftSignalKit
@@ -25,11 +27,13 @@ import WebAppUI
 import InlineStickerLayer
 import AppAnalytics
 import ComponentsUI
+import HiddenChats
 
 struct UserInfoPersonalChannel : Equatable {
     let peer: EnginePeer
     let message: EngineMessage?
     let subscribers: Int32?
+    let isLoading: Bool
 }
 
 
@@ -37,6 +41,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     let peerId:PeerId
     let context: Context
     let isAd: Bool
+    var openedFromChat = false
     let pushViewController:(ViewController) -> Void
     private let avatarExpandedLock = NSLock()
     private var avatarExpandedValue: Bool = false
@@ -141,16 +146,28 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
     
     func enableTranslate() {
-        let peerId = self.peerId
-        _ = context.engine.messages.togglePeerMessagesTranslationHidden(peerId: peerId, hidden: false).start()
-        
-        let chat = self.pullNavigation()?.first({ $0 is ChatController<Context> }) as? ChatController<Context>
-        chat?.chatInteraction.toggleTranslate()
-        
-        self.pullNavigation()?.back()
+        let navigation = pullNavigation()
+        let previousChat = (navigation?.previousController as? ChatController<Context>).flatMap { $0.chatInteraction.peerId == peerId ? $0 : nil }
+        if HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId) {
+            if let chatInteraction = previousChat?.chatInteraction, let to = chatInteraction.presentation.translateState?.to {
+                chatInteraction.translateTo(to)
+            }
+        } else {
+            _ = updateChatTranslationStateInteractively(engine: context.engine, peerId: peerId, { current in
+                var current = current
+                current.isEnabled = true
+                return current
+            }).startStandalone()
+        }
+        _ = context.engine.messages.togglePeerMessagesTranslationHidden(peerId: peerId, hidden: false).startStandalone()
 
+        if let navigation = navigation, previousChat != nil {
+            navigation.back()
+        } else {
+            peerChat(peerId)
+        }
     }
-    
+
     func eventLog() {
         let context = self.context
         let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue
@@ -225,6 +242,18 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         pushViewController(ChatAdditionController(context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: postId)))
     }
     
+    func searchChat() {
+        if let navigation = pullNavigation(), let chat = navigation.previousController as? ChatController<Context>,
+           chat.chatLocation.peerId == peerId, chat.chatLocation.threadId == nil {
+            navigation.back()
+            chat.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) }
+        } else {
+            let chat = ChatAdditionController(context: context, chatLocation: .peer(peerId))
+            chat.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) }
+            pushViewController(chat)
+        }
+    }
+
     func openStory(_ initialId: StoryInitialIndex?) {
         StoryModalController<Context>.ShowStories(context: context, isHidden: false, initialId: initialId, singlePeer: true, analyticsContext: captureAnalyticsContext())
     }
@@ -328,13 +357,28 @@ private struct PeerInfoSortableStableId: Hashable {
 
 private struct PeerInfoSortableEntry: Identifiable, Comparable {
     let entry: PeerInfoEntry
+    let contactEditTheme: GeneralRowItem.Theme?
+    let isEditing: Bool
     
+    func item<Context: AccountContextProtocol>(initialSize: NSSize, arguments: PeerInfoArguments<Context>) -> TableRowItem {
+        let item: TableRowItem
+        if let entry = entry as? UserInfoEntry<Context> {
+            item = entry.item(initialSize: initialSize, arguments: arguments, contactEditTheme: contactEditTheme)
+        } else {
+            item = entry.item(initialSize: initialSize, arguments: arguments)
+        }
+        if !(item is PeerInfoHeadItem<Context>), !(item is PeerMediaBlockRowItem<Context>) {
+            PeerInfoCardAppearance.applyCardLayout(to: item)
+        }
+        return item
+    }
+
     var stableId: PeerInfoSortableStableId {
         return PeerInfoSortableStableId(id: self.entry.stableId)
     }
     
     static func ==(lhs: PeerInfoSortableEntry, rhs: PeerInfoSortableEntry) -> Bool {
-        return lhs.entry.isEqual(to: rhs.entry)
+        return lhs.contactEditTheme == rhs.contactEditTheme && lhs.isEditing == rhs.isEditing && lhs.entry.isEqual(to: rhs.entry)
     }
     
     static func <(lhs: PeerInfoSortableEntry, rhs: PeerInfoSortableEntry) -> Bool {
@@ -363,7 +407,7 @@ fileprivate func prepareEntries<Context: AccountContextProtocol>(from:[Appearanc
             let index:Int = 0
             
             for i in index ..< entries.count {
-                let item = entries[i].entry.entry.item(initialSize: initialSize, arguments: arguments)
+                let item = entries[i].entry.item(initialSize: initialSize, arguments: arguments)
                 height += item.height
                 firstInsertion.append((i, item))
                 if initialSize.height < height {
@@ -382,7 +426,7 @@ fileprivate func prepareEntries<Context: AccountContextProtocol>(from:[Appearanc
                     
                     for i in initialIndex ..< entries.count {
                         let item:TableRowItem
-                        item = entries[i].entry.entry.item(initialSize: initialSize, arguments: arguments)
+                        item = entries[i].entry.item(initialSize: initialSize, arguments: arguments)
                         insertions.append((i, item))
                     }
                     subscriber.putNext(TableUpdateTransition(deleted: [], inserted: insertions, updated: updates, state: .none(nil)))
@@ -391,7 +435,7 @@ fileprivate func prepareEntries<Context: AccountContextProtocol>(from:[Appearanc
             }
         } else {
             let (deleted,inserted, updated) = proccessEntriesWithoutReverse(from, right: to, { (peerInfoSortableEntry) -> TableRowItem in
-                return peerInfoSortableEntry.entry.entry.item(initialSize: initialSize, arguments: arguments)
+                return peerInfoSortableEntry.entry.item(initialSize: initialSize, arguments: arguments)
             })
             
             subscriber.putNext(TableUpdateTransition(deleted: deleted, inserted: inserted, updated: updated, animated: animated, state: animated ? .none(nil) : .saveVisible(.lower, false), grouping: true, animateVisibleOnly: false))
@@ -407,15 +451,68 @@ fileprivate func prepareEntries<Context: AccountContextProtocol>(from:[Appearanc
 }
 
 public final class PeerInfoView<Context: AccountContextProtocol> : View {
+    static var navigationHeight: CGFloat { NavigationBarStyle.defaultHeight }
+    static var profileSectionSpacing: CGFloat { 16 }
     let tableView: TableView
     let navigationBarView = NavigationBarView(frame: .zero)
-    private let navBgView = View()
+    let profileIdentity = PeerInfoHeaderIdentityView(frame: .zero)
+    private weak var profileIdentityItem: PeerInfoHeadItem<Context>?
+    weak var profileMediaPane: PeerMediaBlockRowItem<Context>?
+    private var profileSubtitleTransition = ProfileSubtitleTransition()
+    private var profileSubtitleLink: SharedDisplayLinkDriver.Link?
+    private var profileOwnsNavigationTitle = true
+    private weak var embeddedMediaCenter: TitledBarView?
+    private weak var profileCenterForMedia: BarView?
+    private weak var leftBar: BarView?
+    private weak var rightBar: BarView?
+    private let navBgView = EdgeEffectView()
+    private let profileBackdrop = PeerInfoBackgroundView(frame: .zero)
+    private let profileClub: ProfileGiftDropLayer? = ProfileGiftDropLayer.isAvailable ? ProfileGiftDropLayer(pass: .club) : nil
+    private let sharedClub = SimpleLayer()
+    private var profileNight: CGFloat = 0
+    let pushBackdrop: PeerInfoBackgroundView = {
+        let view = PeerInfoBackgroundView(frame: .zero)
+        view.usesProfileGradient = true
+        view.isEventLess = true
+        view.alphaValue = 0
+        return view
+    }()
+    let profilePatternView = View(frame: .zero)
+    private(set) var profileCardAppearance: PeerInfoCardAppearance?
+    private(set) var isEditingContact = false
+    private var navigationHeaderHeight: CGFloat = 0
     private var navigationOverflow: CGFloat = 0
+    private var navigationBackdropOverPhoto = false
     public required init(frame frameRect: NSRect) {
         tableView = .init(frame: frameRect.size.bounds)
         super.init(frame: frameRect)
+        profileBackdrop.usesProfileGradient = true
+        profileBackdrop.layer?.masksToBounds = true
+        profileBackdrop.isEventLess = true
+        profileBackdrop.alphaValue = 0
+        addSubview(profileBackdrop)
+        if let profileClub {
+            profileClub.isHidden = true
+            profileClub.cloneLayers = [sharedClub]
+            profileBackdrop.layer?.addSublayer(profileClub)
+        }
+        pushBackdrop.layer?.addSublayer(sharedClub)
+        profilePatternView.isEventLess = true
+        profilePatternView.isHidden = true
+        addSubview(profilePatternView)
         addSubview(tableView)
+        navBgView.isEventLess = true
+        navBgView.alphaValue = 0
         addSubview(navBgView)
+        profileIdentity.isHidden = true
+        profileIdentity.forwardScroll = { [weak tableView] event in tableView?.scrollWheel(with: event) }
+        addSubview(profileIdentity)
+        tableView.getBackgroundColor = { .clear }
+        tableView.afterSetupItem = { [weak self] row, _ in
+            self?.updateProfileCard(row)
+        }
+        backgroundColor = theme.colors.listBackground
+        navigationBarView.isEventLess = true
         addSubview(navigationBarView)
         updateEdgeShadowOpacity(0)
                 
@@ -448,12 +545,111 @@ public final class PeerInfoView<Context: AccountContextProtocol> : View {
     
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
+        backgroundColor = theme.colors.listBackground
+        updateNavigationBackdrop()
     }
+
+    func setProfileGradient(_ colors: [NSColor]?, editingContact: Bool) {
+        let wasEditingContact = isEditingContact
+        isEditingContact = editingContact
+        let hadColor = profileCardAppearance != nil
+        let gradientChanged = colors.map { $0 != profileBackdrop.gradient } ?? false
+        if let colors, let edge = colors.last {
+            if gradientChanged {
+                profileBackdrop.gradient = colors
+                pushBackdrop.gradient = colors
+                profileCardAppearance = PeerInfoCardAppearance(edge: edge)
+            } else if !hadColor {
+                profileCardAppearance = PeerInfoCardAppearance(edge: edge)
+            }
+        } else {
+            profileCardAppearance = nil
+        }
+        let hasColor = profileCardAppearance != nil
+        profilePatternView.isHidden = !hasColor || editingContact
+        if hadColor != hasColor {
+            profileBackdrop.alphaValue = hasColor ? 1 : 0
+            pushBackdrop.alphaValue = hasColor ? 1 : 0
+        }
+        if !hasColor || editingContact {
+            setProfileMusicLighting(night: 0, avatar: .zero, pulse: .silence, lights: [])
+        }
+        if gradientChanged || hadColor != hasColor {
+            updateNavigationBackdrop()
+            layoutProfileIdentity()
+        }
+        if hadColor || hasColor || wasEditingContact != editingContact {
+            updateProfileCards()
+        }
+    }
+
+    func setProfileMusicLighting(night: CGFloat, avatar: CGRect, pulse: ProfileOrbitPulse, lights: [Float]) {
+        let night = profileCardAppearance != nil && !isEditingContact && ProfileGiftDropLayer.supportsClubLighting ? night : 0
+        if night > 0.001 {
+            let color = profileBackdrop.profileGradientColor(at: avatar.midY).usingColorSpace(.sRGB) ?? .white
+            let fallback = color.blended(withFraction: 0.3, of: .white) ?? color
+            profileClub?.updateClub(in: profileBackdrop, extendingTo: pushBackdrop, mirror: sharedClub, avatar: avatar, night: night, pulse: pulse, fallback: fallback, lights: lights)
+        } else {
+            profileClub?.hideClub()
+        }
+        if abs(profileNight - night) >= 0.01 || (night == 0 && profileNight != 0) {
+            profileNight = night
+            updateProfileCards()
+        }
+    }
+
+    private func profileCardBackdrop(at y: CGFloat) -> NSColor {
+        let color = profileBackdrop.profileGradientColor(at: y)
+        guard profileNight > 0 else { return color }
+        return color.blended(withFraction: 0.5 * profileNight, of: .black) ?? color
+    }
+
+    private func updateProfileCards() {
+        tableView.enumerateVisibleViews { updateProfileCard($0) }
+    }
+
+    private func updateProfileCard(_ row: TableRowView) {
+        guard let item = row.item as? GeneralRowItem else { return }
+
+        let card: GeneralRowContainerView?
+        let appearance: PeerInfoCardAppearance?
+        if let details = row as? PeerInfoColoredRow {
+            appearance = profileCardAppearance
+            details.setProfileAppearance(appearance)
+            card = details.profileCardContainer
+        } else {
+            appearance = isEditingContact && item.customTheme?.cardLayout == PeerInfoCardAppearance.cardLayout ? profileCardAppearance : nil
+            card = (row as? GeneralContainableRowView)?.containerView ?? (row as? InputDataRowView)?.containerView
+        }
+
+        guard let card else { return }
+        guard let appearance else {
+            card.setBackgroundGradient(nil)
+            return
+        }
+
+        let rowY = tableView.rectOf(index: item.index).minY
+        let cardY = row.convert(card.bounds, from: card).minY
+        let screenY = tableView.frame.minY + rowY + cardY - tableView.liveDocumentOffset.y
+        appearance.updateCard(card, screenY: screenY, backdropAt: profileCardBackdrop(at:))
+        (row as? TextAndLabelRowView)?.updateProfileMoreBackground { y in
+            appearance.fill(over: profileCardBackdrop(at: screenY + y))
+        }
+    }
+
+    func profileColor(at y: CGFloat) -> NSColor? {
+        return profileCardAppearance.map { _ in profileBackdrop.profileGradientColor(at: y) }
+    }
+
     
     
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+        profileSubtitleLink?.invalidate()
     }
     
     public override func layout() {
@@ -471,33 +667,222 @@ public final class PeerInfoView<Context: AccountContextProtocol> : View {
     }
 
     func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        let reserved = DetachedWindowControls.reservedWidth(in: window)
-        let leading = reserved > 0 ? reserved - DetachedWindowHeaderLayout.sideInset : 0
-        transition.updateFrame(view: navigationBarView, frame: NSMakeRect(leading, navigationOverflow, max(0, size.width - leading), 64))
-        transition.updateFrame(view: navBgView, frame: NSMakeRect(0, navigationOverflow, size.width, 64))
-        transition.updateFrame(view: tableView, frame: NSMakeRect(0, 0, size.width, size.height))
+        let layout = PeerInfoCardAppearance.viewportLayout(size: size, cardInset: cardInset, headerHeight: navigationHeaderHeight, navigationOverflow: navigationOverflow, navigationHeight: Self.navigationHeight)
+        let reservedWidth = DetachedWindowControls.reservedWidth(in: window)
+        let leading = max(0, reservedWidth - DetachedWindowHeaderLayout.sideInset - layout.navigation.minX)
+        let navigationFrame = CGRect(x: layout.navigation.minX + leading, y: layout.navigation.minY,
+                                     width: max(0, layout.navigation.width - leading), height: layout.navigation.height)
+        let navigationResized = navigationBarView.frame.size != navigationFrame.size
+        transition.updateFrame(view: navigationBarView, frame: navigationFrame)
+        if navigationResized {
+            navigationBarView.needsLayout = true
+            navigationBarView.layoutSubtreeIfNeeded()
+        }
+        updateNavigationBackdrop(transition: transition)
+        transition.updateFrame(view: profileBackdrop, frame: layout.background)
+        transition.updateFrame(view: profilePatternView, frame: layout.background)
+        let previousSize = tableView.frame.size
+        let previousScrollOrigin = tableView.clipView.bounds.origin
+        transition.updateFrame(view: tableView, frame: layout.content)
+        if previousSize.height != tableView.frame.height,
+           let media = tableView.lastItem as? PeerMediaBlockRowItem<Context>, media.isMediaVisible {
+            tableView.tile()
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                tableView.view.noteHeightOfRows(withIndexesChanged: IndexSet(integer: media.index))
+            }
+            if previousSize.width == tableView.frame.width, tableView.clipView.bounds.origin != previousScrollOrigin {
+                var bounds = tableView.clipView.bounds
+                bounds.origin = previousScrollOrigin
+                tableView.clipView.scroll(to: tableView.clipView.constrainBoundsRect(bounds).origin)
+                tableView.reflectScrolledClipView(tableView.clipView)
+            }
+        }
+        updateBotProfileWidgetViewport(height: layout.content.height)
+        layoutProfileIdentity()
+        if profileCardAppearance != nil {
+            updateProfileCards()
+        }
     }
 
-    func updateNavigationOverflow(_ overflow: CGFloat, transition: ContainedViewLayoutTransition) {
-        guard navigationOverflow != overflow else {
+    @discardableResult
+    func updateProfileIdentity(_ item: PeerInfoHeadItem<Context>?) -> Bool {
+        profileIdentityItem = item.flatMap { $0.canPinProfileIdentity ? $0 : nil }
+        if profileOwnsNavigationTitle != (profileIdentityItem != nil) {
+            updateEmbeddedMediaCenter(animated: false)
+        }
+        profileIdentity.isHidden = profileIdentityItem == nil || !profileOwnsNavigationTitle
+        return layoutProfileIdentity()
+    }
+
+    func refreshProfileIdentity(for item: PeerInfoHeadItem<Context>) {
+        if profileIdentityItem === item {
+            layoutProfileIdentity()
+        }
+    }
+
+    @discardableResult
+    fileprivate func layoutProfileIdentity() -> Bool {
+        guard let item = profileIdentityItem, item.table === tableView else {
+            profileSubtitleTransition = ProfileSubtitleTransition()
+            profileSubtitleLink?.invalidate()
+            profileSubtitleLink = nil
+            profileIdentity.cancelSubtitleSlide()
+            return false
+        }
+        profileIdentity.update(item, animated: false)
+        let stack = item.profileHeaderStack
+        let rowTop = tableView.frame.minY + tableView.rectOf(item: item).minY + item.inset.top - tableView.liveDocumentOffset.y
+        let navigation = navigationBarView.frame
+        let centerX = tableView.frame.midX
+        let leading = navigation.minX + (leftBar?.frame.maxX ?? 0)
+        let trailing = rightBar.flatMap { $0.frame.width > 0 ? navigation.minX + $0.frame.minX : nil } ?? navigation.maxX
+        let availableWidth = max(1, 2 * (min(centerX - leading, trailing - centerX) - 8))
+        let pane = profileMediaPane.flatMap { pane in
+            profileOwnsNavigationTitle && pane.table === tableView && pane.controller.view.superview === tableView.documentView ? pane : nil
+        }
+        let subtitle = pane?.controller.profileSubtitle
+        let distanceToPin = pane.map { tableView.rectOf(item: $0).minY - tableView.liveDocumentOffset.y - Self.navigationHeight }
+        let now = CACurrentMediaTime()
+        let animated = window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        profileSubtitleTransition.update(distanceToPin: distanceToPin, at: now, animated: animated)
+        if profileSubtitleTransition.isAnimating(at: now) {
+            if profileSubtitleLink == nil {
+                profileSubtitleLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: .max) { [weak self] _ in
+                    self?.layoutProfileIdentity()
+                }
+            }
+        } else {
+            profileSubtitleLink?.invalidate()
+            profileSubtitleLink = nil
+        }
+        let subtitleFrame = profileSubtitleTransition.frame(at: now, sameText: profileIdentity.matchesProfileSubtitle(subtitle))
+        let pinned = profileIdentity.place(centerX: centerX, nameCenterY: rowTop + stack.nameCenterY,
+                                           statusCenterY: rowTop + stack.statusCenterY, navigation: navigation,
+                                           availableWidth: availableWidth, colored: profileCardAppearance != nil,
+                                           mediaSubtitle: subtitleFrame.showsPane ? subtitle : nil,
+                                           subtitleOpacity: subtitleFrame.opacity, subtitleOffsetY: subtitleFrame.offsetY,
+                                           animateSubtitleSlide: animated && !profileSubtitleTransition.isAnimating(at: now),
+                                           transition: .immediate)
+        return pinned
+    }
+
+    private func updateNavigationBackdrop(transition: ContainedViewLayoutTransition = .immediate) {
+        guard !navBgView.isHidden else { return }
+        let barFrame = CGRect(x: cardInset, y: navigationBarView.frame.minY,
+                              width: max(0, bounds.width - cardInset * 2), height: navigationBarView.frame.height)
+        guard !barFrame.isEmpty else { return }
+        let color = profileColor(at: barFrame.midY) ?? theme.colors.listBackground
+        navBgView.updateProfileNavigation(barFrame: barFrame, color: color, overPhoto: navigationBackdropOverPhoto, blurEnabled: System.blurEnabled, transition: transition)
+    }
+
+    private(set) var cardInset: CGFloat = 0
+
+    func setCard(inset: CGFloat, cornerRadius: CGFloat, transition: ContainedViewLayoutTransition = .immediate) {
+        guard cardInset != inset || tableView.layer?.cornerRadius != cornerRadius else {
             return
         }
+        cardInset = inset
+        navBgView.isHidden = inset > 0
+        if let layer = tableView.layer {
+            let previous = layer.cornerRadius
+            layer.cornerRadius = cornerRadius
+            if #available(macOS 10.15, *) {
+                layer.cornerCurve = .continuous
+            }
+            if case let .animated(duration, _) = transition, previous != cornerRadius {
+                layer.masksToBounds = true
+                layer.animate(from: NSNumber(value: Float(previous)), to: NSNumber(value: Float(cornerRadius)), keyPath: "cornerRadius", timingFunction: .easeInEaseOut, duration: duration, completion: { [weak layer] _ in
+                    if let layer, layer.cornerRadius == 0 {
+                        layer.masksToBounds = false
+                    }
+                })
+            } else {
+                layer.masksToBounds = cornerRadius > 0
+            }
+        }
+        updateLayout(size: frame.size, transition: transition)
+    }
+
+    var botProfileWidgetActionBar: BotProfileWidgetActionBar? {
+        didSet {
+            guard oldValue !== botProfileWidgetActionBar else {
+                return
+            }
+            oldValue?.removeFromSuperview()
+            if let bar = botProfileWidgetActionBar {
+                tableView.addSubview(bar, positioned: .above, relativeTo: tableView.contentView)
+                bar.frame = BotProfileWidgetPolicy.actionBarFrame(in: tableView.frame.size)
+            }
+        }
+    }
+
+    func updateBotProfileWidgetViewport(height: CGFloat) {
+        botProfileWidgetActionBar?.frame = BotProfileWidgetPolicy.actionBarFrame(in: tableView.frame.size)
+        guard cardInset > 0, height > 0 else {
+            return
+        }
+        tableView.enumerateItems { item in
+            if let item = item as? BotProfileWidgetRowItem {
+                item.updateViewport(height: height, navigationOverflow: navigationOverflow)
+                return false
+            }
+            return true
+        }
+    }
+
+    func updateNavigationOverflow(_ overflow: CGFloat, headerHeight: CGFloat, transition: ContainedViewLayoutTransition) {
+        guard navigationOverflow != overflow || navigationHeaderHeight != headerHeight else {
+            return
+        }
+        navigationHeaderHeight = headerHeight
         navigationOverflow = overflow
         updateLayout(size: frame.size, transition: transition)
     }
     
-    func set(leftBar: BarView, centerView: BarView, rightView: BarView, controller: ViewController, animated: Bool) {
-        
+    @discardableResult
+    private func updateEmbeddedMediaCenter(animated: Bool) -> Bool {
+        guard let embeddedMediaCenter, let profileCenterForMedia else { return false }
+        let usesIdentity = profileIdentityItem != nil
+        installCenterView(usesIdentity ? profileCenterForMedia : embeddedMediaCenter, profileOwnsTitle: usesIdentity, animated: animated)
+        return true
+    }
+
+    func setCenterView(_ centerView: BarView, profileOwnsTitle: Bool, animated: Bool, profileCenterForMedia: BarView? = nil) {
+        embeddedMediaCenter = profileCenterForMedia == nil ? nil : centerView as? TitledBarView
+        self.profileCenterForMedia = profileCenterForMedia
+        if !updateEmbeddedMediaCenter(animated: animated) {
+            installCenterView(centerView, profileOwnsTitle: profileOwnsTitle, animated: animated)
+        }
+    }
+
+    private func installCenterView(_ centerView: BarView, profileOwnsTitle: Bool, animated: Bool) {
+        let ownerChanged = profileOwnsNavigationTitle != profileOwnsTitle
+        profileOwnsNavigationTitle = profileOwnsTitle
+        profileIdentity.isHidden = profileIdentityItem == nil || !profileOwnsTitle
+        navigationBarView.switchCenterView(centerView, animation: animated && !ownerChanged ? .crossfade : .none)
+    }
+
+    func set(leftBar: BarView, centerView: BarView, rightView: BarView, controller: ViewController, animated: Bool,
+             profileOwnsTitle: Bool = true, profileCenterForMedia: BarView? = nil) {
+        self.leftBar = leftBar
+        self.rightBar = rightView
         let transition: ContainedViewLayoutTransition = .immediate
         navigationBarView.switchLeftView(leftBar, animation: animated ? .crossfade : .none)
-        navigationBarView.switchCenterView(centerView, animation: animated ? .crossfade : .none)
+        setCenterView(centerView, profileOwnsTitle: profileOwnsTitle, animated: animated, profileCenterForMedia: profileCenterForMedia)
         navigationBarView.switchRightView(rightView, animation: animated ? .crossfade : .none)
         
         self.updateLayout(size: self.frame.size, transition: transition)
     }
     
-    fileprivate func updateScrollState(_ state: PeerInfoController<Context>.ScrollState, animated: Bool) {
-        self.navBgView.change(opacity: state == .pageIn ? 1 : 0, animated: animated)
+    fileprivate func updateScrollState(_ state: PeerInfoController<Context>.ScrollState, expandedPhotoScroll: CGFloat = 0, animated: Bool) {
+        let overPhoto = expandedPhotoScroll > 0
+        if navigationBackdropOverPhoto != overPhoto {
+            navigationBackdropOverPhoto = overPhoto
+            updateNavigationBackdrop()
+        }
+        let opacity = state == .pageIn ? CGFloat(1) : min(1, expandedPhotoScroll / 24)
+        navBgView.change(opacity: opacity, animated: animated && !overPhoto)
     }
 
     fileprivate func updateEdgeShadowOpacity(_ opacity: CGFloat) {
@@ -515,17 +900,32 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
     
     private let updatedChannelParticipants:MetaDisposable = MetaDisposable()
     public let peerId:PeerId
-    let peer: Peer
+    public let peer: Peer
+
+    public override var agentScreen: AgentScreen {
+        var screen = super.agentScreen
+        screen.kind = "profile"
+        screen.peerId = peerId.toInt64()
+        return screen
+    }
     
     private let arguments:Promise<PeerInfoArguments<Context>> = Promise()
     
-    private let peerView:Atomic<PeerView?> = Atomic(value: nil)
+    let peerView:Atomic<PeerView?> = Atomic(value: nil)
     private var _groupArguments:GroupInfoArguments<Context>!
-    private var _userArguments:UserInfoArguments<Context>!
+    var _userArguments:UserInfoArguments<Context>!
     private var _channelArguments:ChannelInfoArguments<Context>!
     private var _topicArguments:TopicInfoArguments<Context>!
 
     private let peerInputActivitiesDisposable = MetaDisposable()
+
+    var botProfileWidgetTitle: (title: String, status: String?)?
+    weak var botProfileMoreButton: ImageButton?
+    var botProfileWidgetTitleBar: BotProfileWidgetTitleBar?
+    var botProfileWidgetShowsInfo: Bool?
+    var botProfileWidgetChatDisposable: MetaDisposable?
+    var botProfileWidgetChatIsEmpty: Bool?
+    var botProfileWidgetIsStarting = false
     
     private var argumentsAction: DisposableSet = DisposableSet()
     var disposable:MetaDisposable = MetaDisposable()
@@ -550,14 +950,20 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
     
     private var scrollState: ScrollState = .pageUp
     
-    private func updateScrollState(_ state: ScrollState, animated: Bool) {
+    func applyBotProfileWidgetScrollState(_ shown: Bool) {
+        if shown { genericView.updateProfileIdentity(nil) }
+        updateScrollState(shown ? .pageIn : .pageUp, animated: false)
+        genericView.updateScrollState(shown || nameColor == nil ? .pageIn : scrollState, animated: false)
+    }
+
+    private func updateScrollState(_ state: ScrollState, expandedPhotoScroll: CGFloat = 0, animated: Bool) {
         if state != self.scrollState {
             self.scrollState = state
             self.requestUpdateBackBar()
             self.requestUpdateCenterBar()
             self.requestUpdateRightBar()
-            genericView.updateScrollState(state, animated: animated)
         }
+        genericView.updateScrollState(state, expandedPhotoScroll: expandedPhotoScroll, animated: animated)
     }
     
     public override func requestUpdateBackBar() {
@@ -568,12 +974,8 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
     }
     
     public override func requestUpdateCenterBar() {
-        if scrollState == .pageIn {
-            setCenterTitle(defaultBarTitle)
-        } else {
-            setCenterTitle("")
-        }
-        setCenterStatus(defaultBarStatus)
+        setCenterTitle(botProfileWidgetTitle?.title ?? "")
+        setCenterStatus(botProfileWidgetTitle?.status)
         _centerBar.style = barPresentation
     }
     public override func requestUpdateRightBar() {
@@ -581,7 +983,22 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
     }
     
     public override var defaultBarTitle: String {
+        if let botProfileWidgetTitle {
+            return botProfileWidgetTitle.title
+        }
+        if threadInfo == nil, state == .Normal {
+            return peerView.with { value in
+                value.flatMap(peerViewMainPeer)?.displayTitle ?? peer.displayTitle
+            }
+        }
         return localizedString("Telegram.PeerInfoController")
+    }
+
+    public override var defaultBarStatus: String? {
+        if let botProfileWidgetTitle {
+            return botProfileWidgetTitle.status
+        }
+        return super.defaultBarStatus
     }
     
     public override func setCenterTitle(_ text:String) {
@@ -599,31 +1016,40 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
         return PeerInfoHeadItem<Context>.nameColor(peer)
     }
     
-    public override var barHeight: CGFloat {
-        return 0
+    public override var extendsBehindNavigationHeaders: Bool { true }
+    public override var containerCornerRadius: CGFloat { 0 }
+    public override var navigationBackdrop: NSView? { genericView.pushBackdrop }
+    public override var prefersImmediateStackReplacement: Bool {
+        return (navigationController?.slotLeadingInset ?? 0) > 0
     }
 
-    public override var containerCornerRadius: CGFloat {
-        return context.isExternal ? 0 : super.containerCornerRadius
+    public override var barHeight: CGFloat {
+        return 0
     }
 
     public override func updateNavigationHeaderOverflow(_ overflow: CGFloat, transition: ContainedViewLayoutTransition) {
         super.updateNavigationHeaderOverflow(overflow, transition: transition)
         if isLoaded() {
-            genericView.updateNavigationOverflow(overflow, transition: transition)
+            let headerHeight = navigationController?.barInset ?? overflow
+            genericView.updateNavigationOverflow(overflow - headerHeight, headerHeight: headerHeight, transition: transition)
         }
     }
     
     public override var barPresentation: ControlStyle {
-        return .init(foregroundColor: theme.colors.text, backgroundColor: .clear, highlightColor: .clear, borderColor: .clear, grayTextColor: theme.colors.grayText, textColor: theme.colors.text)
+        let color: NSColor = profileNavigationIsColored ? .white : theme.colors.text
+        let secondary = profileNavigationIsColored ? color.withAlphaComponent(0.7) : theme.colors.grayText
+        return .init(foregroundColor: color, backgroundColor: .clear, highlightColor: .clear, borderColor: .clear, grayTextColor: secondary, textColor: color)
+
     }
     
     public override func swapNavigationBar(leftView: BarView?, centerView: BarView?, rightView: BarView?, animation: NavigationBarSwapAnimation) {
-        if leftView == leftBarView {
-            self.genericView.set(leftBar: _leftBar, centerView: _centerBar, rightView: _rightBar, controller: self, animated: animation == .crossfade)
-        } else {
-            self.genericView.set(leftBar: _leftBar, centerView: centerView ?? _centerBar, rightView: rightView ?? _rightBar, controller: self, animated: animation == .crossfade)
-        }
+        let restoringProfile = leftView == leftBarView
+        let center: BarView = restoringProfile ? _centerBar : centerView ?? _centerBar
+        let right: BarView = restoringProfile ? _rightBar : rightView ?? _rightBar
+        let embeddedProfileCenter: BarView? = mediaController.isProfileBlockVisible && center === mediaController.centerBarView ? _centerBar : nil
+        genericView.set(leftBar: _leftBar, centerView: center, rightView: right, controller: self,
+                        animated: animation == .crossfade, profileOwnsTitle: center === _centerBar,
+                        profileCenterForMedia: embeddedProfileCenter)
     }
     
     public static func push(navigation: NavigationViewController, context: Context, peerId: PeerId, threadInfo: ThreadInfo? = nil, stories: PeerExpiringStoryListContext? = nil, isAd: Bool = false, source: Source = .none, animated: Bool = true, mediaMode: PeerMediaCollectionMode? = nil, shake: Bool = true, starGiftsProfile: ProfileGiftsContext? = nil, albumId: Int32? = nil, initialState: ViewControllerState = .Normal, analyticsContext: AnalyticsContext? = nil) {
@@ -853,15 +1279,21 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
         updatedChannelParticipants.dispose()
         peerInputActivitiesDisposable.dispose()
         argumentsAction.dispose()
+        botProfileWidgetChatDisposable?.dispose()
         window?.removeAllHandlers(for: self)
+        profileAvatarMorph?.cancel()
     }
     
     public override func viewDidResized(_ size: NSSize) {
         super.viewDidResized(size)
-        updateNavigationGlassTint()
+        updateProfileAppearance()
     }
     
     private var isBirthdayPlayable = true
+    private weak var profileMorphChat: ChatController<Context>?
+    private var profileMorphPending = true
+    private var profileLeavesStack = false
+    private var profileAvatarMorph: ProfileAvatarMorph?
     
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
@@ -946,7 +1378,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
             }
             
                 
-            _ = combineLatest(context.diceCache.animationEffect(for: emoji) |> take(1), yearStickers).startStandalone(next: { [weak item, weak self] values, yearStickers in
+            _ = (combineLatest(context.diceCache.animationEffect(for: emoji) |> take(1), yearStickers) |> deliverOnMainQueue).startStandalone(next: { [weak item, weak self] values, yearStickers in
                 if let file = values.first, let itemView = item?.view {
                     
                     let layer = InlineStickerView(account: context.account, file: file.2, size: NSMakeSize(300, 300), playPolicy: .onceEnd)
@@ -1000,6 +1432,19 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
         _userArguments?.setEmojiPermissionRequestsActive(false)
         super.viewWillDisappear(animated)
         window?.removeAllHandlers(for: self)
+        profileAvatarMorph?.cancel()
+        profileAvatarMorph = nil
+        if animated, profileLeavesStack {
+            keepRowsWhileSlidingOut()
+            morphProfileAvatar(opening: false)
+        }
+    }
+
+    private func keepRowsWhileSlidingOut() {
+        let tables = [genericView.tableView, mediaController.isLoaded() ? mediaController.genericView.mainTable : nil]
+        for table in tables.compactMap({ $0 }) {
+            table.preserveRowsDuringPresentationTransition(rows: table.visibleRows(), duration: animationStyle.duration * 2)
+        }
     }
     
     public override func viewDidDisappear(_ animated: Bool) {
@@ -1013,6 +1458,71 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
         PeerInfoNavigationHooks.shared.prefetchQrStudio(context, peer)
         if initialState == .Edit {
             update(with: initialState)
+        }
+        if profileMorphPending {
+            profileMorphPending = false
+            if animated, let chat = navigationController?.controller as? ChatController<Context>,
+               chat.chatLocation.peerId == peerId, chat.chatLocation.threadId == nil, chat.consumeProfileOpenedFromHeader() {
+                profileMorphChat = chat
+                morphProfileAvatar(opening: true)
+            }
+        }
+    }
+
+    public override func didRemovedFromStack() {
+        super.didRemovedFromStack()
+        profileLeavesStack = true
+    }
+
+    private var profileMorphAvatar: (view: NSView, cornerRadius: CGFloat)? {
+        var avatar: (view: NSView, cornerRadius: CGFloat)?
+        genericView.tableView.enumerateItems { item in
+            if let header = item as? PeerInfoHeadItem<Context> {
+                avatar = header.profileMorphAvatar
+                return false
+            }
+            return true
+        }
+        return avatar
+    }
+
+    private func morphProfileAvatar(opening: Bool) {
+        ProfileAvatarMorph.cancelActive()
+        guard let chat = profileMorphChat, threadInfo == nil, state == .Normal, !ModalMorphTransition.reduceMotion(),
+              let window = opening ? chat.window : self.window, !window.inLiveSwiping,
+              abs(genericView.tableView.liveDocumentOffset.y) <= 8, let avatar = profileMorphAvatar,
+              let resting = opening ? chat.headerAvatarView : avatar.view, resting.window === window,
+              let restingImage = ModalMorphTransition.snapshotImage(resting) else {
+            return
+        }
+        let restingRect = resting.convert(resting.bounds, to: nil)
+        DispatchQueue.main.async { [weak self, weak chat] in
+            guard let self, let chat, let navigation = chat.navigationController else {
+                return
+            }
+            let destination: ViewController = opening ? self : chat
+            guard navigation.controller === destination, let chatAvatar = opening ? resting : chat.headerAvatarView,
+                  chatAvatar.window === window, !opening || avatar.view.window === window else {
+                return
+            }
+            let chatEnd = ProfileAvatarMorph.End(view: chatAvatar,
+                                                 rect: opening ? restingRect : chatAvatar.convert(chatAvatar.bounds, to: nil),
+                                                 image: opening ? restingImage : ModalMorphTransition.snapshotImage(chatAvatar),
+                                                 cornerRadius: chatAvatar.frame.height / 2)
+            let profileEnd = ProfileAvatarMorph.End(view: avatar.view,
+                                                    rect: opening ? avatar.view.convert(avatar.view.bounds, to: nil) : restingRect,
+                                                    image: opening ? ModalMorphTransition.snapshotImage(avatar.view) : restingImage,
+                                                    cornerRadius: avatar.cornerRadius)
+            let morph = ProfileAvatarMorph.start(host: navigation.view, opening: opening, chat: chatEnd, profile: profileEnd,
+                                                 isCurrent: { [weak navigation, weak destination] in
+                guard let navigation, let destination else {
+                    return false
+                }
+                return navigation.controller === destination
+            })
+            if opening {
+                self.profileAvatarMorph = morph
+            }
         }
     }
     
@@ -1034,39 +1544,120 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
         return .invokeNext
     }
     
-    private func updateNavigationGlassTint() {
-        let genericView = self.genericView
-        var header: (frame: NSRect, color: NSColor)?
-        genericView.tableView.enumerateItems(with: { item in
+    private func updateProfileScrollState(animated: Bool) {
+        if botProfileWidgetTitle != nil {
+            genericView.updateProfileIdentity(nil)
+            return
+        }
+        let table = genericView.tableView
+        var header: PeerInfoHeadItem<Context>?
+        table.enumerateItems(with: { item in
             if let item = item as? PeerInfoHeadItem<Context> {
-                if let color = item.navigationButtonColor, let view = item.headerContainerView {
-                    header = (genericView.convert(view.bounds, from: view), color)
-                }
+                header = item
                 return false
             }
             return true
         })
-        let back = (_leftBar as? BackNavigationBar)?.button
-        let visibleButtons = ([back].compactMap { $0 } + stackedBar.buttons).filter { !$0.isHidden }
-        let tint: NSColor? = header.flatMap { header in
-            let overHeader = visibleButtons.contains(where: { button in
-                let frame = genericView.convert(button.bounds, from: button)
-                return frame.midX > header.frame.minX && frame.midX < header.frame.maxX && frame.maxY < header.frame.maxY
-            })
-            return overHeader ? header.color : nil
+        let pinned = genericView.updateProfileIdentity(header)
+        let expandedPhotoScroll = header?.usesProfileLayout == true && header?.isAvatarExpanded == true
+            ? max(0, table.liveDocumentOffset.y) : 0
+        updateScrollState(pinned ? .pageIn : .pageUp, expandedPhotoScroll: expandedPhotoScroll, animated: animated)
+    }
+
+    private func updateProfileAppearance() {
+        let view = genericView
+        let table = view.tableView
+        var gradient: [NSColor]?
+        var mediaPane: PeerMediaBlockRowItem<Context>?
+        var editingContact = false
+        table.enumerateItems { item in
+            if let header = item as? PeerInfoHeadItem<Context> {
+                editingContact = header.usesProfileEditLayout
+                if header.usesProfileCover, header.colorfulProfile {
+                    gradient = header.backgroundGradient
+                }
+            }
+            if let pane = item as? PeerMediaBlockRowItem<Context>, pane.isMediaVisible {
+                mediaPane = pane
+                return false
+            }
+            return true
         }
-        if tint == navigationGlassTint {
-            return
+        let isPinned = mediaPane.map {
+            PeerInfoCardAppearance.tabsArePinned(paneTop: table.rectOf(item: $0).minY, scroll: table.liveDocumentOffset.y, navigationBottom: PeerInfoView<Context>.navigationHeight)
+        } ?? false
+        let mediaIsEmbedded = mediaController.isLoaded() && mediaController.genericView.superview === table.documentView
+            && mediaController.genericView.mainTable != nil
+        view.profileMediaPane = mediaIsEmbedded ? mediaPane : nil
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        view.setProfileGradient(gradient, editingContact: editingContact)
+        mediaController.setProfileAppearance(view.profileCardAppearance)
+        updateNavigationGlassTint()
+        if mediaIsEmbedded {
+            mediaController.setProfileBlockVisible(isPinned)
         }
-        navigationGlassTint = tint
-        back?.glassTintColor = tint
-        for button in stackedBar.buttons {
+        CATransaction.commit()
+    }
+
+    private func updateNavigationGlassTint() {
+        let view = genericView
+        var expandedPhoto = false
+        view.tableView.enumerateItems { item in
+            if let header = item as? PeerInfoHeadItem<Context> {
+                expandedPhoto = header.isAvatarExpanded
+                return false
+            }
+            return true
+        }
+        let tint = expandedPhoto ? NSColor.black.withAlphaComponent(0.3) :
+            view.profileColor(at: view.navigationBarView.frame.midY).map(PeerInfoCardAppearance.controlTint)
+        let colored = tint != nil
+        if colored != profileNavigationIsColored {
+            profileNavigationIsColored = colored
+            requestUpdateBackBar()
+            requestUpdateCenterBar()
+            requestUpdateRightBar()
+        }
+        (_leftBar as? BackNavigationBar)?.button.glassTintColor = tint
+        let mediaButtons = mediaController.isLoaded() ? mediaController.stackedBar.buttons : []
+        for button in stackedBar.buttons + mediaButtons {
+            (button as? TextButton)?.set(color: colored ? .white : theme.colors.text, for: .Normal)
             button.glassTintColor = tint
             (button.additionalGlassEffectView as? LiquidGlassView)?.customTint = tint
         }
     }
     
-    private var navigationGlassTint: NSColor?
+    func showBotProfileWidgetCenterBar(_ bar: BarView?) {
+        genericView.setCenterView(bar ?? _centerBar, profileOwnsTitle: bar == nil, animated: true)
+    }
+
+    func botProfileWidgetPillLimits() -> (minX: CGFloat, maxX: CGFloat) {
+        let bar = genericView.navigationBarView
+        let spacing = BotProfileWidgetTitleBar.backSpacing
+        var minX: CGFloat = 12
+        if let back = (_leftBar as? BackNavigationBar)?.button, back.superview != nil, !back.isHidden {
+            minX = bar.convert(back.bounds, from: back).maxX + spacing
+        }
+        var maxX = bar.frame.width - 12
+        if let right = _rightBar, right.superview === bar, right.frame.width > 0 {
+            maxX = right.frame.minX - spacing
+        }
+        return (minX: minX, maxX: max(minX, maxX))
+    }
+
+    func detachProfileMediaBlock() {
+        guard mediaController.isLoaded(), mediaController.view.superview === genericView.tableView.documentView else {
+            return
+        }
+        genericView.profileMediaPane = nil
+        mediaController.setProfileBlockVisible(false)
+        mediaController.view.removeFromSuperview()
+    }
+
+
+    private var profileNavigationIsColored = false
     private var _leftBar: BarView!
     private var _centerBar: TitledBarView!
     private var _rightBar: BarView!
@@ -1080,12 +1671,25 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
 
         _centerBar.userInteractionEnabled = false
         _centerBar.isEventLess = true
+        _centerBar.containerView.isEventLess = true
         
         genericView.set(leftBar: _leftBar, centerView: _centerBar, rightView: _rightBar , controller: self, animated: false)
 
+        mediaController.embeddedSubtitleChanged = { [weak self] in
+            self?.genericView.layoutProfileIdentity()
+        }
+
         super.viewDidLoad()
-        
-        genericView.updateScrollState(nameColor != nil ? scrollState : .pageIn, animated: false)
+
+        if let chat = navigationController?.controller as? ChatController<Context>,
+           chat.chatLocation.peerId == peerId, chat.chatLocation.threadId == nil {
+            _userArguments.openedFromChat = true
+        }
+
+        genericView.updateScrollState(scrollState, animated: false)
+        if threadInfo == nil, state == .Normal {
+            requestUpdateCenterBar()
+        }
         if nameColor != nil {
             genericView.updateEdgeShadowOpacity(0)
         }
@@ -1094,15 +1698,12 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
         genericView.layer?.masksToBounds = false
         
         genericView.tableView.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
-            self?.updateNavigationGlassTint()
+            self?.updateProfileAppearance()
+            self?.updateProfileScrollState(animated: true)
         }))
         
         self.genericView.tableView.hasVerticalScroller = false
         self.genericView.tableView.verticalScrollElasticity = .none
-        
-        self.genericView.tableView.getBackgroundColor = {
-            theme.colors.listBackground
-        }
         
         if peer.isChannel {
             _ = context.engine.peers.requestRecommendedChannels(peerId: peerId, forceUpdate: true).startStandalone()
@@ -1144,6 +1745,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
             self._userArguments?.peer = peer
 
             let avatarExpandedDidChange: () -> Void = { [weak self] in
+                self?.updateProfileScrollState(animated: true)
                 self?.updateNavigationGlassTint()
             }
             self._topicArguments?.avatarExpandedDidChange = avatarExpandedDidChange
@@ -1213,12 +1815,12 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
                 switch value {
                 case let .known(channel):
                     if let channel = channel {
-                        let message = context.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: channel.peerId, threadId: nil), index: .upperBound, anchorIndex: .upperBound, count: 10, fixedCombinedReadStates: nil) |> map {
-                            $0.0.entries.last?.message
+                        let history = context.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: channel.peerId, threadId: nil), index: .upperBound, anchorIndex: .upperBound, count: 10, fixedCombinedReadStates: nil) |> map {
+                            ($0.0.entries.last?.message, $0.0.isLoading)
                         }
-                        return combineLatest(context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: channel.peerId)), message) |> map { peer, message in
+                        return combineLatest(context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: channel.peerId)), history) |> map { peer, history in
                             if let peer {
-                                return UserInfoPersonalChannel(peer: peer, message: message.flatMap(EngineMessage.init), subscribers: channel.subscriberCount)
+                                return UserInfoPersonalChannel(peer: peer, message: history.0.flatMap(EngineMessage.init), subscribers: channel.subscriberCount, isLoading: history.1)
                             } else {
                                 return nil
                             }
@@ -1321,7 +1923,16 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
             |> mapToQueue { view, state, appearance, inputActivities, channelMembers, mediaTabsData, _, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, stories, personalChannel, revenueState, tonRevenueState, webAppPermissionsState, savedMuicProfileState, globalNotificationSettings -> Signal<(PeerView, TableUpdateTransition, MessageHistoryThreadData?, EnginePeer?), NoError> in
                     
                     
-                let entries:[AppearanceWrapperEntry<PeerInfoSortableEntry>] = peerInfoEntries(view: view, threadData: threadData, threadPeer: threadPeer, arguments: arguments, inputActivities: inputActivities, channelMembers: channelMembers, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, source: source, stories: stories, personalChannel: personalChannel, revenueState: revenueState, tonRevenueState: tonRevenueState, webAppPermissionsState: webAppPermissionsState, savedMuicProfileState: savedMuicProfileState, globalNotificationSettings: globalNotificationSettings).map({PeerInfoSortableEntry(entry: $0)}).map({AppearanceWrapperEntry(entry: $0, appearance: appearance)})
+                let contactEditTheme: GeneralRowItem.Theme?
+                if (state as? UserInfoState)?.editingState != nil, PeerInfoHeadItem<Context>.usesContactEditor(for: view) {
+                    let peer = peerViewMainPeer(view)
+                    let edge = PeerInfoHeadItem<Context>.nameColor(peer) == nil ? nil : PeerInfoHeadItem<Context>.profileGradient(for: peer, context: context, dark: theme.colors.isDark).last
+                    contactEditTheme = PeerInfoCardAppearance.contactEditTheme(edge: edge)
+                } else {
+                    contactEditTheme = nil
+                }
+                let isEditing = (state as? UserInfoState)?.editingState != nil || (state as? GroupInfoState)?.editingState != nil || (state as? ChannelInfoState)?.editingState != nil
+                let entries:[AppearanceWrapperEntry<PeerInfoSortableEntry>] = peerInfoEntries(view: view, threadData: threadData, threadPeer: threadPeer, arguments: arguments, inputActivities: inputActivities, channelMembers: channelMembers, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, source: source, stories: stories, personalChannel: personalChannel, revenueState: revenueState, tonRevenueState: tonRevenueState, webAppPermissionsState: webAppPermissionsState, savedMuicProfileState: savedMuicProfileState, globalNotificationSettings: globalNotificationSettings).map({PeerInfoSortableEntry(entry: $0, contactEditTheme: contactEditTheme, isEditing: isEditing)}).map({AppearanceWrapperEntry(entry: $0, appearance: appearance)})
                     let previous = previousEntries.swap(entries)
                     return prepareEntries(from: previous, to: entries, account: context.account, initialSize: initialSize.modify({$0}), peerId: peerId, arguments:arguments, animated: previous != nil) |> runOn(onMainQueue.swap(false) ? .mainQueue() : prepareQueue) |> map { (view, $0, threadData, threadPeer) }
                     
@@ -1336,7 +1947,10 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
         disposable.set(transition.start(next: { [weak self] (peerView, transition, threadData, threadPeer) in
             
             _ = self?.peerView.swap(peerView)
-            
+            if let peer = peerViewMainPeer(peerView), peer is TelegramUser {
+                self?._userArguments.configureAgent(peer: peer)
+            }
+
             let editable:Bool
             if let peer = peerViewMainPeer(peerView) {
                 if let peer = peer as? TelegramChannel {
@@ -1373,9 +1987,18 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
                 editable = false
             }
             self?.set(editable: editable)
+            self?.refreshBotProfileWidgetChrome()
             
             self?.genericView.tableView.merge(with:transition)
-            self?.updateNavigationGlassTint()
+            if let self, self.botProfileWidgetTitle != nil {
+                self.genericView.updateBotProfileWidgetViewport(height: self.genericView.tableView.endFrame.height)
+                self.detachProfileMediaBlock()
+            }
+            self?.updateProfileAppearance()
+            self?.updateProfileScrollState(animated: false)
+            if self?.scrollState == .pageIn {
+                self?.requestUpdateCenterBar()
+            }
             self?.readyOnce()
             
             if let peer = peerViewMainPeer(peerView) {

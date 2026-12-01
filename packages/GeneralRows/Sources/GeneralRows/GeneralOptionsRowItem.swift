@@ -46,7 +46,7 @@ public final class GeneralOptionsRowItem : GeneralRowItem {
 
     public override var accessibilityLabel: String? {
         let lines: [String] = options.map { option in
-            [option.header.attributedString.string, option.text.attributedString.string].filter { !$0.isEmpty }.joined(separator: ", ")
+            [TGUIKitAccessibility.spokenText(option.header.attributedString), TGUIKitAccessibility.spokenText(option.text.attributedString)].filter { !$0.isEmpty }.joined(separator: ", ")
         }.filter { !$0.isEmpty }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
@@ -69,7 +69,7 @@ private final class RowView: GeneralContainableRowView {
         addSubview(optionsView)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

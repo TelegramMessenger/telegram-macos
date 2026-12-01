@@ -1,28 +1,36 @@
 import Cocoa
 import SwiftSignalKit
 import TGUIKit
-fileprivate var mimestore:[String:String] = [:]
-fileprivate var extensionstore:[String:String] = [:]
 
+private enum MimeTableColumn {
+    case fileExtension
+    case mimeType
+}
 
-public func initializeMimeStore() {
-    assertOnMainThread()
-    if mimestore.isEmpty && extensionstore.isEmpty {
-        let path = Bundle.main.path(forResource: "mime-types", ofType: "txt")
-        let content = try? String(contentsOfFile: path ?? "")
-        let mimes = content?.components(separatedBy: CharacterSet.newlines)
-        
-        if let mimes = mimes {
-            for mime in mimes {
-                let single = mime.components(separatedBy: ":")
-                if single.count == 2 {
-                    extensionstore[single[0]] = single[1]
-                    mimestore[single[1]] = single[0]
-                }
-            }
+private func loadMimeTable(keyedBy key: MimeTableColumn) -> [String: String] {
+    guard let path = Bundle.main.path(forResource: "mime-types", ofType: "txt"), let content = FileManager.default.contents(atPath: path) else {
+        return [:]
+    }
+    var table: [String: String] = [:]
+    for line in content.split(whereSeparator: { $0 >= 0x0A && $0 <= 0x0D }) {
+        let parts = line.split(separator: 0x3A, omittingEmptySubsequences: false)
+        guard parts.count == 2 else {
+            continue
+        }
+        let fileExtension = String(decoding: parts[0], as: UTF8.self)
+        let mimeType = String(decoding: parts[1], as: UTF8.self)
+        switch key {
+        case .fileExtension:
+            table[fileExtension] = mimeType
+        case .mimeType:
+            table[mimeType] = fileExtension
         }
     }
+    return table
 }
+
+private let mimeTypeByExtension: [String: String] = loadMimeTable(keyedBy: .fileExtension)
+private let extensionByMimeType: [String: String] = loadMimeTable(keyedBy: .mimeType)
 
 public func resourceType(mimeType:String? = nil, orExt:String? = nil) -> Signal<String?, NoError> {
     
@@ -32,14 +40,12 @@ public func resourceType(mimeType:String? = nil, orExt:String? = nil) -> Signal<
     
     return Signal<String?, NoError> { (subscriber) -> Disposable in
         
-        initializeMimeStore()
-        
         var result:String?
         
         if let mimeType = mimeType {
-            result = mimestore[mimeType]
+            result = extensionByMimeType[mimeType]
         } else if let orExt = orExt {
-            result = extensionstore[orExt.lowercased()]
+            result = mimeTypeByExtension[orExt.lowercased()]
         }
         
         subscriber.putNext(result)
@@ -53,7 +59,7 @@ public func resourceType(mimeType:String? = nil, orExt:String? = nil) -> Signal<
 public func MIMEType(_ path: String, isExt: Bool = false) -> String {
     let fileExtension = isExt ? path.lowercased() : path.nsstring.pathExtension.lowercased()
     if !fileExtension.isEmpty {
-        if let ext = extensionstore[fileExtension] {
+        if let ext = mimeTypeByExtension[fileExtension] {
             return ext
         } else {
             if !fileExtension.isEmpty {
@@ -78,7 +84,7 @@ public func MIMEType(_ path: String, isExt: Bool = false) -> String {
 }
 
 public func fileExt(_ mimeType: String) -> String? {
-    if let ext = mimestore[mimeType] {
+    if let ext = extensionByMimeType[mimeType] {
         return ext
     }
     return nil

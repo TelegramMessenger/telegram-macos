@@ -87,3 +87,46 @@ extension TextViewLayerTests {
         XCTAssertFalse(layer.needsDisplay())
     }
 }
+
+extension TextViewLayerTests {
+    private func colored(_ parts: [(String, NSColor)]) -> TextViewLayout {
+        let string = NSMutableAttributedString()
+        for (text, color) in parts {
+            string.append(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: color]))
+        }
+        let layout = TextViewLayout(string)
+        layout.measure(width: 300)
+        return layout
+    }
+
+    func testOnlyTextWithSeveralGlyphColorsCountsAsMultiColored() {
+        XCTAssertFalse(colored([("plain ", .black), ("text", .black)]).drawsSeveralGlyphColors)
+        XCTAssertTrue(colored([("plain ", .black), ("link", .systemBlue)]).drawsSeveralGlyphColors)
+        XCTAssertTrue(colored([("rocket 🚀", .black)]).drawsSeveralGlyphColors)
+        XCTAssertFalse(colored([("hidden ", .clear), ("text", .black)]).drawsSeveralGlyphColors)
+        XCTAssertFalse(TextViewLayout(NSAttributedString(string: "")).drawsSeveralGlyphColors)
+    }
+
+    func testSpoilersAndPartialDrawingAreNotTreatedAsMultiColored() {
+        let string = NSMutableAttributedString(string: "secret link", attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black])
+        string.addAttribute(.foregroundColor, value: NSColor.systemBlue, range: NSRange(location: 7, length: 4))
+        string.addAttribute(TextInputAttributes.spoiler, value: true, range: NSRange(location: 0, length: 6))
+        let spoiler = TextViewLayout(string)
+        spoiler.measure(width: 300)
+        XCTAssertFalse(spoiler.drawsSeveralGlyphColors)
+        let partial = colored([("plain ", .black), ("link", .systemBlue)])
+        partial.maxGlyphDrawCount = 3
+        XCTAssertFalse(partial.drawsSeveralGlyphColors)
+    }
+
+    func testExplicitContentsFormatIsKeptForMultiColoredText() {
+        let layer = TextViewLayer()
+        layer.contentsFormat = .RGBA16Float
+        let value = colored([("plain ", .black), ("link", .systemBlue)])
+        layer.bounds = CGRect(origin: .zero, size: value.layoutSize)
+        layer.update(value)
+        layer.display()
+        XCTAssertEqual(layer.contentsFormat, .RGBA16Float)
+        XCTAssertFalse(layer.needsDisplay())
+    }
+}

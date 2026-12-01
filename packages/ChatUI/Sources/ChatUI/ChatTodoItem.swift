@@ -275,9 +275,13 @@ public class ChatRowTodoItem: ChatRowItem {
     
     private func markCompleted(_ option: TelegramMediaTodo.Item, canFinish: Bool, for control: Control) {
         guard let message = message else { return }
-        
+
         let context = self.context
-        
+
+        if let contents = chatInteraction.mode.customChatContents, contents.toggleChecklistItem(message.id, item: option.id) {
+            return
+        }
+
         if message.forwardInfo != nil {
             showModalText(for: context.window, text: strings().chatMessageTodoEditForwardedError)
             return
@@ -407,7 +411,7 @@ public final class ChatTodoItemView : ChatRowView {
     
 
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -726,7 +730,7 @@ private final class TodoOptionView : Control {
             transition.updateFrame(view: authorView, frame: rect)
         }
     }
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -838,7 +842,7 @@ private final class TodoView : Control {
         super.layout()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

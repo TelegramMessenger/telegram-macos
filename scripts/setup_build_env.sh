@@ -93,7 +93,7 @@ fi
 # ---------------------------------------------------------------------------
 log "Initialising git submodules (recursive)"
 if ! git -C "$REPO_DIR" -c url.https://github.com/.insteadOf=git@github.com: \
-    -c url.https://gitlab.com/.insteadOf=git@gitlab.com: submodule update --init --recursive; then
+    submodule update --init --recursive; then
   die "Submodule initialization failed. Resolve the Git error above and rerun this script."
 fi
 

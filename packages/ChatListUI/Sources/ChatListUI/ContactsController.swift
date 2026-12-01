@@ -3,6 +3,7 @@ import TGUIKit
 import SwiftSignalKit
 import Postbox
 import TelegramCore
+import HiddenChats
 import Localization
 import TelegramTheme
 import TelegramContext
@@ -349,10 +350,16 @@ open class ContactsController<Context: AccountContextProtocol>: PeersListControl
         
         let sortState = self.stateUpdater |> map { $0.contactsSort } |> distinctUntilChanged
         
-        let transition = combineLatest(queue: prepareQueue, contacts, accountPeer, sortState, appearanceSignal)
-            |> mapToQueue { view, accountPeer, sortState, appearance -> Signal<TableUpdateTransition, NoError> in
+        let transition = combineLatest(queue: prepareQueue, contacts, accountPeer, sortState, appearanceSignal, HiddenChatsContext.context(for: context.account).visibility)
+            |> mapToQueue { view, accountPeer, sortState, appearance, hiddenChats -> Signal<TableUpdateTransition, NoError> in
                 let first:Bool = !first.swap(true)
                 let entries = entriesForView(view, storyList: nil, sort: sortState, accountPeer: accountPeer)
+                    .filter { entry in
+                        if case let .peer(peer, _, _, _) = entry {
+                            return hiddenChats.isVisible(peer.id)
+                        }
+                        return true
+                    }
                     .map { AppearanceWrapperEntry(entry: $0, appearance: appearance) }
 
                 return prepareEntries(from: previousEntries.swap(entries), to: entries, context: context, initialSize: initialSize.with { $0 }, arguments: arguments, animated: !first) |> runOn(first ? .mainQueue() : prepareQueue)

@@ -18,6 +18,7 @@ import GalleryUI
 import PeerMediaUI
 import ChatUI
 import AppAnalytics
+import HiddenChats
 
 
 private struct DownloadItem: Equatable {
@@ -276,7 +277,10 @@ public func DownloadsController<Context: AccountContextProtocol>(context: Contex
     }
         
     
-    actionsDisposable.add(combineLatest(queue: .mainQueue(), searchValue, downloadItems).start(next: { search, values in
+    let visibleDownloadItems = combineLatest(queue: .mainQueue(), downloadItems, HiddenChatsContext.context(for: context.account).visibility) |> map { values, visibility -> (inProgressItems: [DownloadItem], doneItems: [RenderedRecentDownloadItem]) in
+        return (values.inProgressItems.filter { visibility.isVisible($0.message) }, values.doneItems.filter { visibility.isVisible($0.message) })
+    }
+    actionsDisposable.add(combineLatest(queue: .mainQueue(), searchValue, visibleDownloadItems).start(next: { search, values in
         
         let sf:(TelegramMediaFile)->Bool = { file -> Bool in
             if let filename = file.fileName {

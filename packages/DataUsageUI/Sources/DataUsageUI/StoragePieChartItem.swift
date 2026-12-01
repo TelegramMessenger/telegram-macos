@@ -35,13 +35,7 @@ public class StoragePieChartItem : GeneralRowItem {
         return 200
     }
     public override var accessibilityLabel: String? {
-        if let peer = peer {
-            return peer.displayTitle
-        }
-        return dynamicText
-    }
-    public override var accessibilityValue: String? {
-        return peer != nil ? dynamicText : nil
+        return dynamicText.isEmpty ? nil : dynamicText
     }
     public override func viewClass() -> AnyClass {
         return StoragePieChartItemView.self
@@ -52,6 +46,7 @@ private class StoragePieChartItemView : GeneralRowView {
     private var avatar: AvatarControl?
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        pieChart.isAccessibilityDecorative = true
         addSubview(pieChart)
     }
     
@@ -60,7 +55,7 @@ private class StoragePieChartItemView : GeneralRowView {
         pieChart.center()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

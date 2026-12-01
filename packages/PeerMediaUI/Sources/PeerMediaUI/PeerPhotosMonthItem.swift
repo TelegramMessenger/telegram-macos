@@ -28,6 +28,7 @@ public class PeerPhotosMonthItem: GeneralRowItem {
     fileprivate let galleryType: GalleryAppearType
     fileprivate let gallery: (Message, GalleryAppearType)->Void
     private let gap: Int
+    var profileSelectedImage: CGImage?
     public init(_ initialSize: NSSize, stableId: AnyHashable, viewType: GeneralViewType, context: any AccountContextProtocol, chatInteraction: ChatInteraction, items: [Message], gap: Int = 0, galleryType: GalleryAppearType, gallery: @escaping(Message, GalleryAppearType)->Void) {
         self.items = items
         self.gap = gap
@@ -178,6 +179,9 @@ public class PeerPhotosMonthItem: GeneralRowItem {
     }
 
     private func accessibilityName(for message: Message) -> String {
+        if let file = message.anyMedia as? TelegramMediaFile, file.isAnimated {
+            return strings().chatListGIF
+        }
         if let file = message.anyMedia as? TelegramMediaFile, file.isVideo {
             return strings().voiceOverCommonVideo
         }
@@ -185,10 +189,28 @@ public class PeerPhotosMonthItem: GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return items.map { accessibilityName(for: $0) }.joined(separator: ", ")
+        if items.count == 1, let message = items.first {
+            return accessibilityName(for: message)
+        }
+        return strings().sharedMediaMediaCountOther(items.count)
+    }
+
+    public override var accessibilityRole: NSAccessibility.Role? {
+        return items.count == 1 ? .button : super.accessibilityRole
+    }
+
+    public override func accessibilityPerformPress() -> Bool {
+        guard items.count == 1, let message = items.first else {
+            return super.accessibilityPerformPress()
+        }
+        gallery(message, galleryType)
+        return true
     }
 
     public override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
+        guard items.count > 1 else {
+            return nil
+        }
         return items.enumerated().map { index, message in
             NSAccessibilityCustomAction(name: "\(accessibilityName(for: message)) \(index + 1)", handler: { [weak self] in
                 guard let self = self else {
@@ -363,12 +385,12 @@ private final class PeerPhotosMonthView : TableRowView, Notifable {
     }
        
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     override var backdorColor: NSColor {
-        return theme.colors.background
+        return item?.table?.getBackgroundColor() ?? theme.colors.background
     }
     
     override func updateColors() {
@@ -377,6 +399,9 @@ private final class PeerPhotosMonthView : TableRowView, Notifable {
         }
         self.backgroundColor = item.viewType.rowBackground
         containerView.set(background: self.backdorColor, for: .Normal)
+        for view in contentViews {
+            view?.selectedControlImage = item.profileSelectedImage
+        }
     }
     
     override func viewDidMoveToSuperview() {
@@ -415,7 +440,15 @@ private final class PeerPhotosMonthView : TableRowView, Notifable {
             } else {
                 view = self.contentViews[i]!
             }
+            view.selectedControlImage = item.profileSelectedImage
             view.update(layout: layout, selected: presentation.state == .selecting ? presentation.isSelectedMessageId(layout.message.id) : nil, context: item.context, table: item.table, animated: animated)
+            let message = layout.message
+            view.accessibilityOpen = { [weak item] in
+                guard let item else {
+                    return
+                }
+                item.gallery(message, item.galleryType)
+            }
 
             view.frame = layout.frame
         }

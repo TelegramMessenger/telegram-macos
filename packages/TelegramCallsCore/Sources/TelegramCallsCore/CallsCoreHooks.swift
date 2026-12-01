@@ -14,6 +14,7 @@ public struct CallsCoreHooks {
     public let presentUpgradedConferenceCall: (any SharedAccountContextProtocol, PresentationGroupCallImpl, any AccountContextProtocol, Window) -> Void
     public let presentScreenCapturePicker: (DevicesContext, Bool, @escaping (VideoSourceMac, Bool) -> Void) -> NSWindow?
     public let showCall: (PCallSession) -> Void
+    public let removeCall: (PCallSession) -> Void
     public let accountContext: (AccountRecordId) -> (any AccountContextProtocol)?
     public let activeWindow: () -> Window?
     public let cachedGroupCallContexts: (any AccountContextProtocol) -> AccountGroupCallContextCacheImpl
@@ -24,6 +25,7 @@ public struct CallsCoreHooks {
     public init(presentUpgradedConferenceCall: @escaping (any SharedAccountContextProtocol, PresentationGroupCallImpl, any AccountContextProtocol, Window) -> Void,
                 presentScreenCapturePicker: @escaping (DevicesContext, Bool, @escaping (VideoSourceMac, Bool) -> Void) -> NSWindow?,
                 showCall: @escaping (PCallSession) -> Void,
+                removeCall: @escaping (PCallSession) -> Void,
                 accountContext: @escaping (AccountRecordId) -> (any AccountContextProtocol)?,
                 activeWindow: @escaping () -> Window?,
                 cachedGroupCallContexts: @escaping (any AccountContextProtocol) -> AccountGroupCallContextCacheImpl,
@@ -33,6 +35,7 @@ public struct CallsCoreHooks {
         self.presentUpgradedConferenceCall = presentUpgradedConferenceCall
         self.presentScreenCapturePicker = presentScreenCapturePicker
         self.showCall = showCall
+        self.removeCall = removeCall
         self.accountContext = accountContext
         self.activeWindow = activeWindow
         self.cachedGroupCallContexts = cachedGroupCallContexts

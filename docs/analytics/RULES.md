@@ -3,7 +3,7 @@
 Version: schema 1 (draft)
 Source of truth: [`events.yaml`](events.yaml). This document explains the rules; the YAML is what clients implement.
 
-Privacy rules restrict whether an event may be collected at all. A name or value in the registry does not grant collection permission. [PLAN.md](PLAN.md) separates current implementation gaps from the proposed interaction vocabulary.
+Privacy rules restrict whether an event may be collected at all. A name or value in the registry does not grant collection permission.
 
 The goal is one shared event vocabulary for every Telegram client (macOS, iOS, Android, Desktop, Web), so that usage can be compared across platforms without per-client mapping tables.
 
@@ -118,7 +118,7 @@ Added by the client's analytics layer to every event, never at call sites:
 
 These rules are part of the contract. A client that breaks them is not compliant with the schema.
 
-- Secret-chat activity is unconditionally excluded, including creation/opening, descendant screens, menus, previews, editors, failures and delayed callbacks. No collection, recorder state, debug payload, persistence or transport is allowed. Never emit an exclusion/suppression event. See PLAN.md §3 for the boundary and transition policy.
+- Secret-chat activity is unconditionally excluded, including creation/opening, descendant screens, menus, previews, editors, failures and delayed callbacks. No collection, recorder state, debug payload, persistence or transport is allowed. Never emit an exclusion/suppression event.
 - Resolve and propagate privacy/account scope before recording. Unknown scope is denied; a missing `peer_type` is not permission. Recheck before enqueue and dispatch. Legacy direct logging must obey the same exclusion.
 - Disable and opt-out stop collection as well as transport and purge pending product analytics. Revoked flows cannot be replayed on re-enable. Account changes must not redirect events or flows to another account.
 - No message text, captions, search queries, usernames, names, phone numbers, links or file names.

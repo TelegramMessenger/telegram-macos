@@ -124,7 +124,7 @@ final class ChatAccessoryIconLayer: SimpleLayer {
     }
 
     override init(layer: Any) { super.init(layer: layer) }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func update(_ image: CGImage) {
         contents = image
@@ -144,7 +144,7 @@ private final class StarsView: View {
         self.layer?.addSublayer(self.staticEmitterLayer)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -390,7 +390,7 @@ public class ChatAccessoryView : Button {
 
     public override var accessibilityDefaultLabel: String? {
         if model is ChatLoadingReferenceModel { return strings().messagesReplyLoadingLoading }
-        let parts = [headerContent.textLayout?.attributedString.string, messageContent.textLayout?.attributedString.string].compactMap { $0 }.filter { !$0.isEmpty }
+        let parts = [headerContent.textLayout, messageContent.textLayout].compactMap { $0.map(\.attributedString).map(TGUIKitAccessibility.spokenText) }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: ". ")
     }
 
@@ -899,7 +899,7 @@ public class ChatAccessoryView : Button {
 
 
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

@@ -1,7 +1,6 @@
 import Foundation
 import Postbox
 import TelegramCore
-import LiteHTML
 import Localization
 
 public struct HTMLDemoCommand {
@@ -74,14 +73,10 @@ public enum HTMLDemoCatalog {
     }
 
     public static let conversations: [HTMLDemoConversation] = {
-        LHImages.registerDemoImages()
         return HTMLDemoConversation.load(from: fixture("chats"))
     }()
 
     private static let table: [(String, String, String, [Int])] = [
-        ("chicken", "Chicken Cross, a 3D game: hop across the roads", "13-3d-lab", [0]),
-        ("three", "three.js scene drawn with Metal", "13-3d-lab", [1]),
-        ("chess3d", "3D chess against the bot", "13-3d-lab", [2]),
         ("easing", "Easing curves, animated by a script", "12-motion-lab", [1]),
         ("launch", "Release card with falling confetti", "12-motion-lab", [2]),
         ("music", "Music player with a live equalizer", "12-motion-lab", [4]),
@@ -148,7 +143,7 @@ public enum HTMLDemoCatalog {
         ("images", "Images and SF Symbols", "03-stress-test", [15]),
     ]
 
-    private static let featured: [String] = ["chicken", "chess3d", "three", "streaming", "slots", "tictactoe", "chess", "poll", "boardingpass", "product", "revenue", "pr", "faq"]
+    private static let featured: [String] = ["streaming", "slots", "tictactoe", "chess", "poll", "boardingpass", "product", "revenue", "pr", "faq"]
 
     public static let commands: [HTMLDemoCommand] = table.map {
         HTMLDemoCommand(command: $0.0, description: $0.1, conversationId: $0.2, messageIndices: $0.3)
@@ -263,7 +258,7 @@ public enum HTMLDemoCatalog {
         let chips = featured.map { command in
             "<a class=\"chip\" href=\"chat:send?text=/\(command)\">/\(command)</a>"
         }.joined(separator: " ")
-        let logo = engine == .litehtml || engine == .litehtmlGPU || engine == .litehtmlBefore ? "<img src=\"data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%2764%27%20height=%2764%27%20viewBox=%270%200%2064%2064%27%3E%3Cdefs%3E%3ClinearGradient%20id=%27g%27%20x1=%270%27%20y1=%271%27%20x2=%271%27%20y2=%270%27%3E%3Cstop%20offset=%270%27%20stop-color=%27%237f5af0%27/%3E%3Cstop%20offset=%271%27%20stop-color=%27%232cb67d%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width=%2764%27%20height=%2764%27%20rx=%2714%27%20fill=%27url%28%23g%29%27/%3E%3Cpath%20d=%27M24.5%2024.5L16%2032L24.5%2039.5M39.5%2024.5L48%2032L39.5%2039.5M35.5%2022L28.5%2042%27%20fill=%27none%27%20stroke=%27%23ffffff%27%20stroke-width=%273.6%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27/%3E%3C/svg%3E\" style=\"width: 44px; height: 44px; margin-right: 12px\">" : ""
+        let logo = ""
         return """
         <div class="card pad" style="width: 380px; max-width: 100%">
           <div class="row">

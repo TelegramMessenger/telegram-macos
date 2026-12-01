@@ -19,7 +19,7 @@ public final class StackedBarView: BarView {
         addSubview(glassWrapper)
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -105,6 +105,13 @@ public final class StackedBarView: BarView {
     public func change(opacity: CGFloat, for button: ImageButton, animated: Bool = true) {
         button.change(opacity: opacity, animated: animated)
         ghosts[ObjectIdentifier(button)]?.isHidden = opacity <= 0
+    }
+
+    public override func accessibilityChildren() -> [Any]? {
+        let children = super.accessibilityChildren() ?? []
+        let ordered = NSAccessibility.unignoredChildren(from: buttons)
+        let rest = children.filter { child in !ordered.contains(where: { ($0 as AnyObject) === (child as AnyObject) }) }
+        return ordered + rest
     }
 
     private var visibleButtons: [ImageButton] {

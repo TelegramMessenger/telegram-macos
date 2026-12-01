@@ -27,6 +27,12 @@ public final class ConnectingStatusView: Control {
     private var isExpanded: Bool = false
     private(set) var expandedSize: NSSize = ConnectingStatusView.collapsedSize
 
+    public override var isHidden: Bool {
+        didSet {
+            glassView.isHidden = isHidden
+        }
+    }
+
     public required init(frame frameRect: NSRect) {
         self.glassView = LiquidGlassView(frame: frameRect.size.bounds, cornerRadius: frameRect.height / 2, hasShadow: true, hasBorder: true, tintAlpha: 0.5)
         self.progressView = InfiniteProgressView(color: theme.colors.text, lineWidth: 2.0)
@@ -35,6 +41,7 @@ public final class ConnectingStatusView: Control {
         self.backgroundColor = .clear
         self.layer?.masksToBounds = false
 
+        glassView.parksWhenHidden = true
         addSubview(glassView)
         addSubview(textClippingView)
         addSubview(progressView)

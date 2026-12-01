@@ -20,6 +20,15 @@ public class SelectingControl: Control {
         return NSNumber(value: isSelected ? 1 : 0)
     }
 
+    public var accessibilityPress: (() -> Bool)?
+
+    public override func accessibilityPerformPress() -> Bool {
+        if let accessibilityPress {
+            return accessibilityPress()
+        }
+        return super.accessibilityPerformPress()
+    }
+
     public init(unselectedImage:CGImage, selectedImage:CGImage, selected: Bool = false) {
         self.unselectedImage = unselectedImage
         self.selectedImage = selectedImage
@@ -84,7 +93,7 @@ public class SelectingControl: Control {
         }
     }
 
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -92,8 +101,4 @@ public class SelectingControl: Control {
         fatalError("init(frame:) has not been implemented")
     }
 
-    public override func draw(_ layer: CALayer, in ctx: CGContext) {
-        
-    }
-    
 }

@@ -96,12 +96,12 @@ private final class RowItem : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return gift.title ?? titleLayout.attributedString.string
+        return gift.title ?? TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
     
     override var accessibilityValue: String? {
-        let info = infoLayout.attributedString.string.replacingOccurrences(of: clown, with: "")
-        return [titleLayout.attributedString.string, info].joined(separator: ", ")
+        let info = TGUIKitAccessibility.spokenText(infoLayout.attributedString).replacingOccurrences(of: clown, with: "")
+        return [TGUIKitAccessibility.spokenText(titleLayout.attributedString), info].joined(separator: ", ")
     }
     
     public override func viewClass() -> AnyClass {
@@ -147,7 +147,7 @@ private final class RowView : GeneralContainableRowView {
             needsLayout = true
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -180,7 +180,7 @@ private final class RowView : GeneralContainableRowView {
         }, for: .Click)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

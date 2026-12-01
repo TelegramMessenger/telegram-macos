@@ -40,6 +40,11 @@ struct ChatPresentationInterfaceState {
     var effectiveInput = InputState()
     var interfaceState = InterfaceState()
     var presence = 0
+    func withUpdatedEffectiveInputState(_ input: InputState) -> ChatPresentationInterfaceState {
+        var result = self
+        result.effectiveInput = input
+        return result
+    }
 }
 
 __DEFERRED_SOURCE__
@@ -63,6 +68,7 @@ private final class ChatInteraction {
     let composerForwardPreparation = ComposerPreparationFixture()
     private static var nextAccountId: Int64 = 100
     private var deferredSendRevision = UUID()
+    private var documentPasteRevision = UUID()
     var presentation = ChatPresentationInterfaceState()
     let context: DraftContext
     let peerId: DraftPeerId
@@ -91,6 +97,19 @@ __RICH_INVALIDATION__
 private typealias InteractionFixture = ChatInteraction
 
 final class DeferredSendTests: XCTestCase {
+    func testPasteTokenSurvivesTypingButNotSendOrComposerChange() {
+        let fixture = InteractionFixture()
+        let first = fixture.captureDocumentPasteAction()
+        fixture.update { $0.effectiveInput.inputText = "typed" }
+        fixture.update { $0.effectiveInput.selectionRange = 1..<1 }
+        XCTAssertTrue(first.isAvailable)
+        fixture.invalidateDeferredSendActions()
+        XCTAssertFalse(first.isAvailable)
+        let second = fixture.captureDocumentPasteAction()
+        fixture.update { $0.chatLocation += 1 }
+        XCTAssertFalse(second.isAvailable)
+    }
+
     func testEachSendRelevantChangeInvalidatesPendingAction() {
         let changes: [(String, (inout ChatPresentationInterfaceState) -> Void)] = [
             ("location", { $0.chatLocation = 1 }),

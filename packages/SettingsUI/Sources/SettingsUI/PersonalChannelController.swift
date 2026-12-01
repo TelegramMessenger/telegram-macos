@@ -13,6 +13,7 @@ import ShortPeerRow
 import InputDataUI
 import LocalAnimations
 import AppAnalytics
+import HiddenChats
 
 private final class EmptyChannelRow : GeneralRowItem {
     let layout: TextViewLayout
@@ -46,7 +47,7 @@ private final class EmptyChannelRow : GeneralRowItem {
     }
     
     override var accessibilityLabel: String? {
-        return layout.attributedString.string
+        return TGUIKitAccessibility.spokenText(layout.attributedString)
     }
 }
 
@@ -59,7 +60,7 @@ private final class EmptyChannelRowView : GeneralContainableRowView {
         addSubview(stickerView)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -199,9 +200,9 @@ public func PersonalChannelController(context: any AccountContextProtocol) -> In
     
     var close:(()->Void)? = nil
 
-    let adminedChannelsWithParticipants: Signal<[SendAsPeer], NoError> = context.engine.peers.adminedPublicChannels(scope: .forPersonalProfile)
-    |> map { peers -> [SendAsPeer] in
-        return peers.map({ .init(peer: $0.peer, subscribers: $0.subscriberCount.flatMap { Int32($0) }, isPremiumRequired: false) })
+    let adminedChannelsWithParticipants: Signal<[SendAsPeer], NoError> = combineLatest(context.engine.peers.adminedPublicChannels(scope: .forPersonalProfile), HiddenChatsContext.context(for: context.account).visibility)
+    |> map { peers, visibility -> [SendAsPeer] in
+        return peers.filter { visibility.isVisible($0.peer.id) }.map({ .init(peer: $0.peer, subscribers: $0.subscriberCount.flatMap { Int32($0) }, isPremiumRequired: false) })
 
     }
     

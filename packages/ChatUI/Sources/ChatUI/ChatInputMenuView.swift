@@ -19,6 +19,10 @@ import ChatHistoryModel
 import LocalAnimations
 
 public final class ChatInputMenuView : View {
+    private var chatTheme: TelegramPresentationTheme?
+    private var theme: TelegramPresentationTheme {
+        return chatInputResolvedTheme(chatTheme)
+    }
     private let button = Control()
     private let glass = LiquidGlassView(frame: NSZeroRect, cornerRadius: 999, hasShadow: false, hasBorder: false)
     private let accentFill = View(frame: NSZeroRect)
@@ -178,6 +182,7 @@ public final class ChatInputMenuView : View {
     }
 
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
+        self.chatTheme = theme as? TelegramPresentationTheme
         super.updateLocalizationAndTheme(theme: theme)
         button.set(background: .clear, for: .Normal)
         button.set(background: .clear, for: .Hover)
@@ -230,7 +235,7 @@ public final class ChatInputMenuView : View {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

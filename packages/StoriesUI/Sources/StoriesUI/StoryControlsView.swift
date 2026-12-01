@@ -53,7 +53,7 @@ private final class RepostView : View {
         self.imageView.isAccessibilityDecorative = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -117,7 +117,7 @@ private final class AuthorView : View {
         nameView.isAccessibilityDecorative = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -154,6 +154,22 @@ private final class AuthorView : View {
 }
 
 final class StoryControlsView : Control {
+
+    override var accessibilityDefaultLabel: String? {
+        return strings().voiceOverCommonStory
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        guard TGUIKitAccessibility.isEnabled, let children = super.accessibilityChildren() else {
+            return super.accessibilityChildren()
+        }
+        let frameOf: (Any) -> NSRect = { ($0 as? NSAccessibilityProtocol)?.accessibilityFrame() ?? .zero }
+        return children.enumerated().sorted { lhs, rhs in
+            let left = frameOf(lhs.element).minX
+            let right = frameOf(rhs.element).minX
+            return left == right ? lhs.offset < rhs.offset : left < right
+        }.map(\.element)
+    }
     
     private let avatar = AvatarControl(font: .avatar(13))
     private var liveAvatarIndicator: View? = nil
@@ -479,7 +495,8 @@ final class StoryControlsView : Control {
                 self.liveAvatarIndicator = current
             }
             current.layer?.cornerRadius = current.frame.height / 2
-            current.layer?.borderColor = AvatarStoryIndicatorComponent.ActiveColors.default.stream[0].cgColor
+            let ringColor = theme.colors.parent.isMonochrome ? NSColor.white : AvatarStoryIndicatorComponent.ActiveColors.default.stream[0]
+            current.layer?.borderColor = ringColor.cgColor
             current.layer?.borderWidth = 1
         } else if let view = liveAvatarIndicator {
             performSubviewRemoval(view, animated: animated)
@@ -528,7 +545,7 @@ final class StoryControlsView : Control {
     deinit {
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

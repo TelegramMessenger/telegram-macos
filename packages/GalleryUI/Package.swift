@@ -3,13 +3,12 @@
 import PackageDescription
 
 let deps: [(String, String)] = [
+    ("DocumentXPC", "../DocumentXPC"),
     ("SecureIdUtils", "../SecureIdUtils"),
-    ("TGUIKit", "../TGUIKit"),
-    ("KeyboardKey", "../KeyboardKey"),
+    ("SharedCore", "../SharedCore"),
+    ("HiddenChats", "../HiddenChats"),
+    ("LockdownMode", "../LockdownMode"),
     ("InstantPageUI", "../InstantPageUI"),
-    ("ColorPalette", "../ColorPalette"),
-    ("InAppSettings", "../InAppSettings"),
-    ("Localization", "../Localization"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
@@ -23,7 +22,6 @@ let deps: [(String, String)] = [
     ("MessageUtils", "../MessageUtils"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
-    ("ObjcUtils", "../ObjcUtils"),
     ("InAppVideoServices", "../InAppVideoServices"),
     ("TextRecognizing", "../TextRecognizing"),
     ("ExternalVideoUtils", "../ExternalVideoUtils"),
@@ -31,12 +29,8 @@ let deps: [(String, String)] = [
     ("InputTextView", "../InputTextView"),
     ("CaptureExclusion", "../CaptureExclusion"),
     ("FilePanels", "../FilePanels"),
-    ("FoundationUtils", "../FoundationUtils"),
-    ("RangeSet", "../../submodules/telegram-ios/submodules/Utils/RangeSet"),
     ("TelegramMediaPlayer", "../../submodules/telegram-ios/submodules/MediaPlayer"),
-    ("TelegramApi", "../../submodules/telegram-ios/submodules/TelegramApi"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
-    ("TelegramMediaResources", "../TelegramMediaResources"),
     ("InputDataUI", "../InputDataUI"),
     ("PerfLab", "../PerfLab"),
     ("AppAnalytics", "../AppAnalytics"),
@@ -49,27 +43,20 @@ let package = Package(
         .library(name: "GalleryUI", targets: ["GalleryUI"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
-        .package(name: "InputView", path: "../InputView"),
+        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "GalleryUI",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/GalleryUI"),
         .testTarget(
             name: "GalleryUITests",
             dependencies: [
                 "GalleryUI",
-                .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
-                .product(name: "KeyboardKey", package: "KeyboardKey", condition: nil),
-                .product(name: "InputView", package: "InputView", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "rnoise", package: "rnoise"),
             ],
             path: "Tests/GalleryUITests"),
     ]

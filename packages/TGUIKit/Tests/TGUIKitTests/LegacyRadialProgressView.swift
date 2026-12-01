@@ -155,7 +155,7 @@ private class LegacyRadialProgressOverlayLayer {
         }
     }
     
-    required init?(coder aDecoder: NSCoder) {
+    required convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -212,7 +212,7 @@ final class LegacyRadialProgressView: Control {
     }
     
     
-    required init?(coder aDecoder: NSCoder) {
+    required convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

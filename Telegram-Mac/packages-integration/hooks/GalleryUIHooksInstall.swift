@@ -8,6 +8,7 @@ import GalleryUI
 import LocalAnimations
 import InlineStickers
 import ColorPalette
+import TelegramMediaUtils
 
 extension MediaAnimatedStickerView: @retroactive GalleryStickerView {
     public func updateSticker(animation: LocalAnimatedSticker, size: NSSize, context: any AccountContextProtocol) {
@@ -42,7 +43,9 @@ func installGalleryUIHooks() {
                     (navigation.controller as? ChatController)?.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), TableScrollState.CenterEmpty)
                 }
             } else {
-                navigation.push(ChatAdditionController(context: context, chatLocation: .peer(peerId), focusTarget: messageId != nil ? .init(messageId: messageId!) : nil, initialAction: initialAction))
+                confirmLockdownChatNavigation(context: context, peerId: peerId) {
+                    navigation.push(ChatAdditionController(context: context, chatLocation: .peer(peerId), focusTarget: messageId != nil ? .init(messageId: messageId!) : nil, initialAction: initialAction))
+                }
             }
         } else {
             PeerInfoController.push(navigation: navigation, context: context, peerId: peerId)
@@ -69,15 +72,24 @@ func installGalleryUIHooks() {
                         (controller as? ChatController)?.chatInteraction.focusMessageId(nil, .init(messageId: postId, string: nil), TableScrollState.CenterEmpty)
                     }
                 } else {
-                    navigation.push(ChatAdditionController(context: context, chatLocation: .peer(peerId), focusTarget: postId != nil ? .init(messageId: postId!) : nil, initialAction: action))
+                    confirmLockdownChatNavigation(context: context, peerId: peerId) {
+                        navigation.push(ChatAdditionController(context: context, chatLocation: .peer(peerId), focusTarget: postId != nil ? .init(messageId: postId!) : nil, initialAction: action))
+                    }
                 }
             } else {
                 PeerInfoController.push(navigation: navigation, context: context, peerId: peerId)
             }
             close()
         }, botCommand: { commandText in
-            _ = Sender.enqueue(input: ChatTextInputState(inputText: commandText), context: context, peerId: message.id.peerId, replyId: nil, threadId: message.threadId, atDate: nil).start()
             close()
+            let input = ChatTextInputState(inputText: commandText)
+            guard let chatInteraction = (context.bindings.rootNavigation().controller as? ChatController)?.chatInteraction, chatInteraction.peerId == message.id.peerId else {
+                _ = Sender.enqueue(input: input, context: context, peerId: message.id.peerId, replyId: nil, threadId: message.threadId, atDate: nil).start()
+                return
+            }
+            confirmChatPaidMessages(chatInteraction, count: chatPaidMessageTextCount(input), analyticsContext: chatInteraction.captureAnalyticsContext(), invoke: { [weak chatInteraction] in
+                _ = Sender.enqueue(input: input, context: context, peerId: message.id.peerId, replyId: nil, threadId: message.threadId, atDate: nil, sendPaidMessageStars: chatInteraction?.presentation.sendPaidMessageStars).start()
+            })
         }, hashtag: { hashtag in
             context.bindings.globalSearch(hashtag, message.id.peerId, nil)
             close()
@@ -170,7 +182,12 @@ func installGalleryUIHooks() {
             return nil
         }
         return { [weak controller] path in
-            controller?.chatInteraction.sendMedia([MediaSenderContainer(path: path, isFile: false)])
+            guard let chatInteraction = controller?.chatInteraction else {
+                return
+            }
+            confirmChatPaidMessages(chatInteraction, count: 1, analyticsContext: chatInteraction.captureAnalyticsContext(), invoke: { [weak chatInteraction] in
+                chatInteraction?.sendMedia([MediaSenderContainer(path: path, isFile: false)])
+            })
         }
     })
     hooks.showShareWithContext = { context, message, messages, window, analyticsContext in

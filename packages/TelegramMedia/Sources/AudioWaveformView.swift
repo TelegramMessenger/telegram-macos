@@ -72,7 +72,7 @@ fileprivate class AudioWaveformContainerView : SimpleLayer {
         self.needsDisplayOnBoundsChange = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -243,7 +243,7 @@ public class AudioWaveformView: View {
         self.backgroundView.revealProgress = progress
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -282,7 +282,7 @@ public class SparksView: View {
         self.layer?.addSublayer(drawingLayer)
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

@@ -79,7 +79,7 @@ public final class LiquidGlassLensView: NSView {
         contentMask.fillColor = NSColor.black.cgColor
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         return nil
     }
 

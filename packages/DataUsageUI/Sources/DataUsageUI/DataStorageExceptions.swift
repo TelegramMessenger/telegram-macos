@@ -15,6 +15,7 @@ import AlertsUI
 import LocalAnimations
 import ShortPeerRow
 import AppAnalytics
+import HiddenChats
 
 private final class Arguments {
     let context: any AccountContextProtocol
@@ -214,11 +215,11 @@ func DataStorageExceptions(context: any AccountContextProtocol, category: CacheS
         }
     }
     
-    actionsDisposable.add(combineLatest(accountSpecificCacheSettingsAndPeers, cacheSettingsPromise.get()).start(next: { exceptions, settings in
+    actionsDisposable.add(combineLatest(accountSpecificCacheSettingsAndPeers, cacheSettingsPromise.get(), HiddenChatsContext.context(for: context.account).visibility).start(next: { exceptions, settings, visibility in
         updateState { current in
             var current = current
             current.settings = settings
-            current.exceptions = exceptions
+            current.exceptions = exceptions.filter { visibility.isVisible($0.peer.peer.id) }
             return current
         }
     }))

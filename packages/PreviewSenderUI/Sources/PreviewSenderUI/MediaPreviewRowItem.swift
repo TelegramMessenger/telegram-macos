@@ -191,10 +191,6 @@ fileprivate class MediaPreviewRowView : TableRowView, ModalPreviewRowViewProtoco
         _ = contentNode?.previewMediaIfPossible()
     }
     
-    override func draw(_ dirtyRect: NSRect) {
-        
-    }
-    
     override func updateMouse(animated: Bool) {
         guard let window = window, let table = item?.table else {
             editControl.isHidden = true
@@ -305,7 +301,7 @@ final class MediaPreviewRenderingView: View {
         layer?.masksToBounds = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

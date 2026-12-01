@@ -41,11 +41,11 @@ public final class ChatListSystemDeprecatedItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return title.attributedString.string
+        return TGUIKitAccessibility.spokenText(title.attributedString)
     }
     
     public override var accessibilityValue: String? {
-        return text.attributedString.string
+        return TGUIKitAccessibility.spokenText(text.attributedString)
     }
     
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -104,7 +104,7 @@ private final class ChatListSystemDeprecatedItemView : TableRowView {
     }
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -126,7 +126,7 @@ private final class ChatListSystemDeprecatedItemView : TableRowView {
             return
         }
         title.update(item.title)
-        control.setAccessibilityLabel(item.title.attributedString.string)
+        control.setAccessibilityLabel(TGUIKitAccessibility.spokenText(item.title.attributedString))
         text.update(item.text)
         
         control.set(background: theme.colors.background, for: .Normal)

@@ -31,10 +31,11 @@ public class ReplyModel: ChatAccessoryModel {
     private let customHeader: String?
     private let translate: ChatLiveTranslateContext.State.Result?
     private let forceClassic: Bool
+    private let plainHeader: Bool
     private(set) var pollIcon: CGImage?
     private let quote: EngineMessageReplyQuote?
     private let innerSubject: EngineMessageReplyInnerSubject?
-    public init(message: Message?, replyMessageId:MessageId, context: any AccountContextProtocol, replyMessage:Message? = nil, quote: EngineMessageReplyQuote? = nil, innerSubject: EngineMessageReplyInnerSubject? = nil, isPinned: Bool = false, autodownload: Bool = false, presentation: ChatAccessoryPresentation? = nil, headerAsName: Bool = false, customHeader: String? = nil, drawLine: Bool = true, makesizeCallback: (()->Void)? = nil, dismissReply: (()->Void)? = nil, translate: ChatLiveTranslateContext.State.Result? = nil, forceClassic: Bool = false) {
+    public init(message: Message?, replyMessageId:MessageId, context: any AccountContextProtocol, replyMessage:Message? = nil, quote: EngineMessageReplyQuote? = nil, innerSubject: EngineMessageReplyInnerSubject? = nil, isPinned: Bool = false, autodownload: Bool = false, presentation: ChatAccessoryPresentation? = nil, headerAsName: Bool = false, customHeader: String? = nil, drawLine: Bool = true, makesizeCallback: (()->Void)? = nil, dismissReply: (()->Void)? = nil, translate: ChatLiveTranslateContext.State.Result? = nil, forceClassic: Bool = false, plainHeader: Bool = false) {
         self.parent = message
         self.replyMessageId = replyMessageId
         self.isPinned = isPinned
@@ -45,6 +46,7 @@ public class ReplyModel: ChatAccessoryModel {
         self.customHeader = customHeader
         self.translate = translate
         self.forceClassic = forceClassic
+        self.plainHeader = plainHeader
         self.quote = quote
         self.innerSubject = innerSubject
         super.init(context: context, presentation: presentation, drawLine: drawLine)
@@ -352,7 +354,7 @@ public class ReplyModel: ChatAccessoryModel {
                 let header = NSMutableAttributedString()
                 header.append(string: !isPinned || headerAsName ? title : strings().chatHeaderPinnedMessage, color: presentation.colors.secondary ?? presentation.colors.main, font: .medium(.text))
                 
-                if let parent = self.parent, parent.id.peerId != replyMessageId.peerId {
+                if !plainHeader, let parent = self.parent, parent.id.peerId != replyMessageId.peerId {
                     if let peer = message.peers[message.id.peerId] {
                         if peer.isChannel {
                             header.insert(.embedded(name: "Icon_Reply_Channel", color: presentation.colors.main, resize: false), at: 0)
@@ -376,7 +378,8 @@ public class ReplyModel: ChatAccessoryModel {
             }
             
             
-            self.message = .init(attr, maximumNumberOfLines: quote != nil && message.replyAttribute == nil && self.modelType == .modern ? 8 : 1, cutout: self.cutout)
+            let maximumNumberOfLines: Int32 = quote != nil && message.replyAttribute == nil && self.modelType == .modern ? 8 : 1
+            self.message = .init(attr.previewPrefix(lines: Int(maximumNumberOfLines)), maximumNumberOfLines: maximumNumberOfLines, cutout: self.cutout)
         } else {
             self.header = nil
             self.message = .init(.initialize(string: isLoading ? strings().messagesReplyLoadingLoading : strings().messagesDeletedMessage, color: presentation.enabledText, font: .normal(.text)), maximumNumberOfLines: 1, cutout: self.cutout)

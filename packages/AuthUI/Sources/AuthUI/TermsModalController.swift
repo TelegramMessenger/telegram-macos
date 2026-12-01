@@ -8,6 +8,7 @@ import Localization
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
+import TelegramMediaUtils
 import GeneralRows
 import AlertsUI
 import Strings
@@ -52,7 +53,7 @@ private final class TermsView : View {
         needsLayout = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -100,7 +101,10 @@ public class TermsModalController: ModalViewController {
                         break
                     case let .result(peer):
                         if let peer = peer {
-                            self.context.bindings.rootNavigation().push(AuthUIHooks.shared.makeChatController(self.context, .peer(peer._asPeer().id)))
+                            confirmLockdownChatNavigation(context: self.context, peerId: peer.id) { [weak self] in
+                                guard let self else { return }
+                                self.context.bindings.rootNavigation().push(AuthUIHooks.shared.makeChatController(self.context, .peer(peer.id)))
+                            }
                         }
                     }
                 })

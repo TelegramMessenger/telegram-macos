@@ -1,43 +1,38 @@
 import Cocoa
-import Foundation
-import TGUIKit
-import TelegramCore
-import Postbox
-import SwiftSignalKit
 import Localization
-import ColorPalette
-import InAppSettings
+import TelegramCore
 import TelegramTheme
-import TelegramContext
-import TelegramUtils
-import GeneralRows
-import InputDataUI
-import AvatarUI
-import AlertsUI
-import TelegramMediaUtils
-import TelegramMedia
-import LocalAnimations
-import CurrencyFormat
-import PremiumStatusUI
-import SceneEffects
-import DustLayer
-import InAppPurchaseManager
-import ObjcUtils
-import PremiumUI
-import CalendarUtils
-import DateUtils
-import LokiRng
-import FoundationUtils
-import InputView
-import InputTextView
+import TGUIKit
+import UniqueGiftBackground
 
-public func generateGiftBadgeBackground(background: CGImage, text: String, textColor: NSColor = NSColor.white) -> CGImage {
-    let textImage = generateGiftBadgeText(size: background.systemSize, text: text, textColor: textColor)
-    return generateImage(background.systemSize, contextGenerator: { size, ctx in
-        ctx.clear(CGRect(origin: .zero, size: size))
-        ctx.draw(background, in: size.bounds)
-        ctx.draw(textImage, in: size.bounds)
-    })!
+public final class GiftNumberBadgeView: GiftRibbonView {
+    public enum Style {
+        case number
+        case sold
+    }
+
+    public func update(gift: StarGift.UniqueGift, style: Style?, artworkSize: NSSize) {
+        guard let style else {
+            isHidden = true
+            return
+        }
+
+        let colors: [NSColor]
+        let text: String
+        switch style {
+        case .number:
+            colors = StarGift.unique(gift).backdropColor?.last.map(GiftRibbonPalette.collectible(outer:)) ?? GiftRibbonPalette.blue(isDark: theme.colors.isDark)
+            text = "#\(gift.number)"
+        case .sold:
+            colors = GiftRibbonPalette.red(isDark: theme.colors.isDark)
+            text = strings().chatServiceGiftRibbonSold
+        }
+
+        update(text: text, colors: colors)
+        isHidden = false
+        let side = floor(min(artworkSize.width, artworkSize.height) / 2)
+        frame = NSMakeRect(artworkSize.width - side, 0, side, side)
+    }
 }
 
 public func generateTextIcon_NewBadge_Flipped(bgColor: NSColor, textColor: NSColor) -> CGImage {
@@ -45,19 +40,5 @@ public func generateTextIcon_NewBadge_Flipped(bgColor: NSColor, textColor: NSCol
     return generateImage(image.systemSize, rotatedContext: { size, ctx in
         ctx.clear(size.bounds)
         ctx.draw(image, in: image.systemSize.bounds)
-    })!
-}
-
-
-public func generateGiftBadgeText(size: NSSize, text: String, textColor: NSColor = NSColor.white) -> CGImage {
-    let textNode = TextNode.layoutText(.initialize(string: text, color: textColor, font: .bold(.small)), nil, 1, .end, NSMakeSize(.greatestFiniteMagnitude, 20), nil, false, .center)
-    return generateImage(size, rotatedContext: { size, ctx in
-        ctx.clear(CGRect(origin: .zero, size: size))
-        ctx.saveGState()
-        ctx.translateBy(x: size.width / 2, y: size.height / 2)
-        ctx.rotate(by: CGFloat.pi / 4)
-        ctx.translateBy(x: -size.width / 2, y: -size.height / 2)
-        textNode.1.draw(size.bounds.focus(textNode.0.size).offsetBy(dx: 0, dy: -10), in: ctx, backingScaleFactor: System.backingScale, backgroundColor: .clear)
-        ctx.restoreGState()
     })!
 }

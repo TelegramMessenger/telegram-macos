@@ -3,7 +3,6 @@ import TGUIKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import CodeSyntax
 import RichTextEditorUI
 import RichTextEditorCore
 import ChatUI
@@ -112,17 +111,19 @@ func installChatInputUIHooks() {
         let presentationTheme = theme()
         let themeKeys = generateSyntaxThemeParams(presentationTheme, bubbled: false, isIncoming: false)
         let fontSize: CGFloat = 14
-        guard let syntaxTheme = SyntaxterTheme(dark: presentationTheme.colors.isDark,
+        let syntaxTheme = SyntaxterTheme(dark: presentationTheme.colors.isDark,
                                                textColor: presentationTheme.colors.text,
                                                textFont: .code(fontSize),
                                                italicFont: .italicMonospace(fontSize),
                                                mediumFont: .semiboldMonospace(fontSize),
-                                               themeKeys: themeKeys) else {
-            completion([])
-            return
-        }
-        DispatchQueue.global(qos: .userInitiated).async {
-            let highlighted = CodeSyntax.syntax(code: code, language: language, theme: syntaxTheme)
+                                               themeKeys: themeKeys)
+        CodeSyntax.syntax(code: code, language: language, theme: syntaxTheme) { highlighted in
+            guard let highlighted else {
+                DispatchQueue.main.async {
+                    completion(nil)
+                }
+                return
+            }
             var tokens: [RichTextSyntaxToken] = []
             highlighted.enumerateAttribute(.foregroundColor, in: NSMakeRange(0, highlighted.length), options: []) { value, range, _ in
                 if let color = value as? NSColor {

@@ -1,7 +1,5 @@
 import Cocoa
 import Darwin
-import HTMLScript
-import HTML3D
 import WidgetSandbox
 
 final class HTMLRenderStats {
@@ -63,9 +61,6 @@ final class HTMLBubbleStatsOverlay {
         let time: Double
         let app: Double
         let render: HTMLRenderStats.Snapshot
-        let script: Double
-        let scriptFrames: Int
-        let scene: HTML3DStats?
         let sandbox: Double
         let rendererSeconds: Double?
     }
@@ -91,10 +86,7 @@ final class HTMLBubbleStatsOverlay {
     static let padding: CGFloat = 4
 
     static func lineCount(_ state: HTMLBubbleState) -> Int {
-        if state.engine.usesWidgetSandbox {
-            return 4
-        }
-        return state.scene3D != nil ? 6 : 4
+        return 4
     }
 
     struct SourceSize: Equatable {
@@ -195,7 +187,7 @@ final class HTMLBubbleStatsOverlay {
         let render = state.renderStats.snapshot
         let sandbox = state.twidgetSandboxStats
         let renderer = state.twidgetRendererStats
-        let sample = Sample(time: CACurrentMediaTime(), app: HTMLProcessUsage.appCPUSeconds(), render: render, script: state.scriptMilliseconds, scriptFrames: state.scriptFrames, scene: state.scene3D?.stats, sandbox: sandbox?.jsMs ?? 0, rendererSeconds: renderer.map { ($0.update + $0.draw) / 1000 })
+        let sample = Sample(time: CACurrentMediaTime(), app: HTMLProcessUsage.appCPUSeconds(), render: render, sandbox: sandbox?.jsMs ?? 0, rendererSeconds: renderer.map { ($0.update + $0.draw) / 1000 })
         defer {
             previous = sample
         }
@@ -207,7 +199,7 @@ final class HTMLBubbleStatsOverlay {
         let megabytes: (UInt64) -> String = { String(format: "%.0f MB", Double($0) / 1_048_576) }
         var lines: [String] = []
         if state.engine.usesWidgetSandbox {
-            var line = "\(state.engine.title)  QuickJS \(percent((sample.sandbox - previous.sandbox) / 1000))"
+            var line = "\(state.engine.title)  Nova \(percent((sample.sandbox - previous.sandbox) / 1000))"
             if let sandbox = sandbox {
                 line += " · heap \(megabytes(UInt64(sandbox.memoryBytes)))"
             }
@@ -223,33 +215,7 @@ final class HTMLBubbleStatsOverlay {
             let cpu = Double(sample.render.cpuNanoseconds - previous.render.cpuNanoseconds) / 1_000_000_000
             let perFrame = renders > 0 ? cpu * 1000 / Double(renders) : sample.render.lastMilliseconds
             lines.append(String(format: "%@  %.2f ms × %.0f/s = %@", state.engine.title, perFrame, Double(renders) / elapsed, percent(cpu)))
-            let scriptSeconds = (sample.script - previous.script) / 1000
-            let scriptFrames = sample.scriptFrames - previous.scriptFrames
-            var script = "JS \(percent(scriptSeconds))"
-            if scriptFrames > 0 {
-                script += String(format: " · %.0f/s × %.2f ms", Double(scriptFrames) / elapsed, scriptSeconds * 1000 / Double(scriptFrames))
-            }
-            lines.append(script + " · bitmaps \(String(format: "%.1f MB", Double(bitmapBytes) / 1_048_576))")
-            if let scene = sample.scene, let before = previous.scene {
-                let frames = scene.frames - before.frames
-                let skipped = max(0, (scene.submitted - before.submitted) - frames)
-                var line = String(format: "3D %.0f fps", Double(frames) / elapsed)
-                if skipped > 1 {
-                    line += String(format: " (%.0f/s skipped)", Double(skipped) / elapsed)
-                }
-                if !scene.gpuTimed {
-                    line += " · GPU –"
-                } else if frames > 0 {
-                    let gpu = scene.gpuSeconds - before.gpuSeconds
-                    line += String(format: " · GPU %.2f ms ", gpu * 1000 / Double(frames)) + "(\(percent(gpu)))"
-                }
-                if frames > 0 {
-                    line += String(format: " · CPU %.2f ms", (scene.cpuSeconds - before.cpuSeconds) * 1000 / Double(frames))
-                }
-                lines.append(line)
-                let triangles = scene.triangles >= 1000 ? String(format: "%.0fk", Double(scene.triangles) / 1000) : "\(scene.triangles)"
-                lines.append("3D \(scene.draws) draws · \(triangles) tris · GPU memory \(megabytes(UInt64(scene.memoryBytes)))")
-            }
+            lines.append("bitmaps \(String(format: "%.1f MB", Double(bitmapBytes) / 1_048_576))")
         }
         let sourceSize: SourceSize
         if let cachedSize = cachedSize, cachedSize.version == state.contentVersion {
@@ -262,7 +228,7 @@ final class HTMLBubbleStatsOverlay {
         let scope = state.engine == .webKit ? "App only (excludes WebKit)" : "App"
         lines.append("\(scope) \(percent(sample.app - previous.app)) · \(megabytes(HTMLProcessUsage.appFootprint()))")
         let text = NSAttributedString(string: lines.joined(separator: "\n"), attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium),
+            .font: NSFont.digits(10, weight: .medium),
             .foregroundColor: NSColor.white
         ])
         let size = text.size()

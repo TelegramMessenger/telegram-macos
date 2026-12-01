@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Foundation
 
 
@@ -20,9 +21,21 @@ public final class Auth_SignupHeader : View {
     private let header: TextView = TextView()
     private let desc: TextView = TextView()
     
+    private var selectedImage: CGImage?
+    private var selectedImageGeneration = 0
     public private(set) var selectedPath: String? {
         didSet {
+            selectedImageGeneration += 1
+            let generation = selectedImageGeneration
+            selectedImage = nil
             updateLocalizationAndTheme(theme: theme)
+            if let path = selectedPath {
+                isolatedImage(contentsOf: URL(fileURLWithPath: path)) { [weak self] image in
+                    guard let self, self.selectedImageGeneration == generation else { return }
+                    self.selectedImage = image?._cgImage
+                    self.updateLocalizationAndTheme(theme: theme)
+                }
+            }
         }
     }
     
@@ -72,12 +85,11 @@ public final class Auth_SignupHeader : View {
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
         let theme = theme as! TelegramPresentationTheme
-        if let path = selectedPath, let image = NSImage(contentsOf: URL(fileURLWithPath: path)) {
+        if let image = selectedImage {
             self.logo.set(image: generateImage(Auth_Insets.logoSize, contextGenerator: { size, ctx in
                 ctx.clear(size.bounds)
                 ctx.setFillColor(theme.colors.accent.cgColor)
                 ctx.fillEllipse(in: size.bounds)
-                let image = image._cgImage!
                 let imgSize = image.systemSize.aspectFilled(size)
                 ctx.round(size, size.height / 2)
                 ctx.draw(image, in: size.bounds.focus(imgSize))
@@ -122,7 +134,7 @@ public final class Auth_SignupHeader : View {
         return self.desc.frame.maxY
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -178,8 +190,10 @@ private final class Auth_SignPhoneInput: View, NSTextFieldDelegate {
         firstText.textColor = theme.colors.text
         lastText.textColor = theme.colors.text
 
-        lastText.placeholderAttributedString = .initialize(string: "Last Name", color: theme.colors.grayText, font: .normal(.header))
-        firstText.placeholderAttributedString = .initialize(string: "First Name", color: theme.colors.grayText, font: .normal(.header))
+        lastText.placeholderAttributedString = .initialize(string: strings().contactsLastNamePlaceholder, color: theme.colors.grayText, font: .normal(.header))
+        firstText.placeholderAttributedString = .initialize(string: strings().contactsFirstNamePlaceholder, color: theme.colors.grayText, font: .normal(.header))
+        lastText.cell?.setAccessibilityLabel(strings().contactsLastNamePlaceholder)
+        firstText.cell?.setAccessibilityLabel(strings().contactsFirstNamePlaceholder)
         
         needsLayout = true
     }
@@ -225,7 +239,7 @@ private final class Auth_SignPhoneInput: View, NSTextFieldDelegate {
         return window?.firstResponder
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -313,7 +327,7 @@ public final class Auth_SignupView : View {
         self.container.center()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

@@ -1,0 +1,406 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>homePage.dictator.quit.unexpectedly.times</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Неожиданных завершений Dictator: %1$ld</string>
+			<key>few</key>
+			<string>Неожиданных завершений Dictator: %1$ld</string>
+			<key>many</key>
+			<string>Неожиданных завершений Dictator: %1$ld</string>
+			<key>other</key>
+			<string>Неожиданных завершений Dictator: %1$ld</string>
+		</dict>
+	</dict>
+	<key>homePage.recovered.from.problems</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Устранено проблем: %1$ld</string>
+			<key>few</key>
+			<string>Устранено проблем: %1$ld</string>
+			<key>many</key>
+			<string>Устранено проблем: %1$ld</string>
+			<key>other</key>
+			<string>Устранено проблем: %1$ld</string>
+		</dict>
+	</dict>
+	<key>homePage.saved</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Сохранено: %1$ld</string>
+			<key>few</key>
+			<string>Сохранено: %1$ld</string>
+			<key>many</key>
+			<string>Сохранено: %1$ld</string>
+			<key>other</key>
+			<string>Сохранено: %1$ld</string>
+		</dict>
+	</dict>
+	<key>homePage.requested</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Запрошено: %1$ld</string>
+			<key>few</key>
+			<string>Запрошено: %1$ld</string>
+			<key>many</key>
+			<string>Запрошено: %1$ld</string>
+			<key>other</key>
+			<string>Запрошено: %1$ld</string>
+		</dict>
+	</dict>
+	<key>homePage.show.more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Показать ещё %1$ld</string>
+			<key>few</key>
+			<string>Показать ещё %1$ld</string>
+			<key>many</key>
+			<string>Показать ещё %1$ld</string>
+			<key>other</key>
+			<string>Показать ещё %1$ld</string>
+		</dict>
+	</dict>
+	<key>homePage.about.min.left</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>осталось около %1$ld мин</string>
+			<key>few</key>
+			<string>осталось около %1$ld мин</string>
+			<key>many</key>
+			<string>осталось около %1$ld мин</string>
+			<key>other</key>
+			<string>осталось около %1$ld мин</string>
+		</dict>
+	</dict>
+	<key>memoryPage.more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Ещё %1$ld</string>
+			<key>few</key>
+			<string>Ещё %1$ld</string>
+			<key>many</key>
+			<string>Ещё %1$ld</string>
+			<key>other</key>
+			<string>Ещё %1$ld</string>
+		</dict>
+	</dict>
+	<key>memoryPage.events.in.the.last.30.days</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string> Событий за последние 30 дней: %1$ld.</string>
+			<key>few</key>
+			<string> Событий за последние 30 дней: %1$ld.</string>
+			<key>many</key>
+			<string> Событий за последние 30 дней: %1$ld.</string>
+			<key>other</key>
+			<string> Событий за последние 30 дней: %1$ld.</string>
+		</dict>
+	</dict>
+	<key>pluginsPage.calls.today</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Звонков сегодня: %1$ld</string>
+			<key>few</key>
+			<string>Звонков сегодня: %1$ld</string>
+			<key>many</key>
+			<string>Звонков сегодня: %1$ld</string>
+			<key>other</key>
+			<string>Звонков сегодня: %1$ld</string>
+		</dict>
+	</dict>
+	<key>telegramActivityPage.actions.recorded</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Записано действий: %1$ld</string>
+			<key>few</key>
+			<string>Записано действий: %1$ld</string>
+			<key>many</key>
+			<string>Записано действий: %1$ld</string>
+			<key>other</key>
+			<string>Записано действий: %1$ld</string>
+		</dict>
+	</dict>
+	<key>statusBar.the.agent.asked.for.secrets</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Агент запросил секреты: %1$ld…</string>
+			<key>few</key>
+			<string>Агент запросил секреты: %1$ld…</string>
+			<key>many</key>
+			<string>Агент запросил секреты: %1$ld…</string>
+			<key>other</key>
+			<string>Агент запросил секреты: %1$ld…</string>
+		</dict>
+	</dict>
+	<key>telegramActivityPage.earlier</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Ранее: %1$ld</string>
+			<key>few</key>
+			<string>Ранее: %1$ld</string>
+			<key>many</key>
+			<string>Ранее: %1$ld</string>
+			<key>other</key>
+			<string>Ранее: %1$ld</string>
+		</dict>
+	</dict>
+	<key>harnessController.Memory.memory.review.change</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Проверка памяти: %ld изменение.</string>
+			<key>few</key>
+			<string>Проверка памяти: %ld изменения.</string>
+			<key>many</key>
+			<string>Проверка памяти: %ld изменений.</string>
+			<key>other</key>
+			<string>Проверка памяти: %ld изменения.</string>
+		</dict>
+	</dict>
+	<key>common.process.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld процесс</string>
+			<key>few</key>
+			<string>%ld процесса</string>
+			<key>many</key>
+			<string>%ld процессов</string>
+			<key>other</key>
+			<string>%ld процесса</string>
+		</dict>
+	</dict>
+	<key>home.plugins.installed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Установлено: %ld</string>
+			<key>few</key>
+			<string>Установлено: %ld</string>
+			<key>many</key>
+			<string>Установлено: %ld</string>
+			<key>other</key>
+			<string>Установлено: %ld</string>
+		</dict>
+	</dict>
+	<key>memory.facts.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld факт</string>
+			<key>few</key>
+			<string>%ld факта</string>
+			<key>many</key>
+			<string>%ld фактов</string>
+			<key>other</key>
+			<string>%ld факта</string>
+		</dict>
+	</dict>
+	<key>memory.patterns.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld закономерность</string>
+			<key>few</key>
+			<string>%ld закономерности</string>
+			<key>many</key>
+			<string>%ld закономерностей</string>
+			<key>other</key>
+			<string>%ld закономерности</string>
+		</dict>
+	</dict>
+	<key>bot.pairing.wrongCodes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string> · неверных кодов: %ld</string>
+			<key>few</key>
+			<string> · неверных кодов: %ld</string>
+			<key>many</key>
+			<string> · неверных кодов: %ld</string>
+			<key>other</key>
+			<string> · неверных кодов: %ld</string>
+		</dict>
+	</dict>
+	<key>home.plugins.forWork</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%2$@ · %1$ld плагин</string>
+			<key>few</key>
+			<string>%2$@ · %1$ld плагина</string>
+			<key>many</key>
+			<string>%2$@ · %1$ld плагинов</string>
+			<key>other</key>
+			<string>%2$@ · %1$ld плагина</string>
+		</dict>
+	</dict>
+	<key>computer.software.added</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Добавлено: %1$ld · %2$@</string>
+			<key>few</key>
+			<string>Добавлено: %1$ld · %2$@</string>
+			<key>many</key>
+			<string>Добавлено: %1$ld · %2$@</string>
+			<key>other</key>
+			<string>Добавлено: %1$ld · %2$@</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

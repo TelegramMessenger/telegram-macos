@@ -477,6 +477,7 @@ open class ChannelBlacklistViewController<Context: AccountContextProtocol>: Edit
             guard let self = self else { return }
             self.inSearch = !self.inSearch
         })
+        btn.setAccessibilityLabel(strings().voiceOverCommonSearch)
         self.searchButton = btn
     }
     

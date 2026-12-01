@@ -84,10 +84,15 @@ final class ChatTopicSeparatorTests: XCTestCase {
         XCTAssertEqual(background.layer?.backgroundColor, theme.chatServiceItemColor.cgColor)
         XCTAssertEqual(background.layer?.masksToBounds, true)
         XCTAssertGreaterThan(background.layer?.cornerRadius ?? 0, 0)
+        let glass = try XCTUnwrap(layers.container.subviews.first(where: { $0 is LiquidGlassView }))
+        XCTAssertTrue(glass.isHidden, "a resting pill is a plain service pill")
         view.header = true
         view.updateIsVisible(true, animated: false)
         XCTAssertEqual(layers.container.layer?.opacity, 1)
         XCTAssertEqual(view.subviews[0].layer?.opacity, 0)
+        XCTAssertFalse(glass.isHidden, "a floating pill uses glass")
+        XCTAssertEqual(glass.layer?.opacity, 1)
+        XCTAssertEqual(background.layer?.opacity, 0)
     }
 
     func testWallpaperPillBlursUnderneathUsingUnmodifiedServiceTint() throws {
@@ -101,6 +106,6 @@ final class ChatTopicSeparatorTests: XCTestCase {
         XCTAssertEqual(effect?.blendingMode, .withinWindow)
         XCTAssertEqual(effect?.state, .active)
         XCTAssertEqual(background.layer?.masksToBounds, true)
-        XCTAssertEqual(background.layer?.backgroundColor?.alpha, 0)
+        XCTAssertEqual(background.layer?.backgroundColor?.alpha ?? 0, 0)
     }
 }

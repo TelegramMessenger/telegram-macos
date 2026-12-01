@@ -73,7 +73,7 @@ public final class PaymentsCheckoutPreviewRowItem : GeneralRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return textLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(textLayout.attributedString)
     }
 }
 
@@ -135,7 +135,7 @@ private final class PaymentsCheckoutPreviewRowView : GeneralContainableRowView {
         return nil
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

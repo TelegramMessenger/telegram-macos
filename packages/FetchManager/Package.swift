@@ -15,9 +15,7 @@ let package = Package(
     dependencies: [
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
+        .package(name: "SharedCore", path: "../SharedCore"),
         
     ],
     targets: [
@@ -26,9 +24,10 @@ let package = Package(
         .target(
             name: "FetchManager",
             dependencies: [
-                .product(name: "Postbox", package: "Postbox", condition: nil),
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
             ]),
+        .testTarget(
+            name: "FetchManagerTests",
+            dependencies: ["FetchManager"]),
     ]
 )

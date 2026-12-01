@@ -10,24 +10,32 @@ private func walletTonConnectSigningAttributedText(_ content: WalletTransferPres
     switch content {
     case let .text(value):
         text.append(string: value, color: theme.colors.text, font: .code(.text))
+    case let .cell(fields):
+        appendSigningFields(fields, to: text)
     case let .message(groups):
-        let font: NSFont = .code(.short)
-        for (groupIndex, fields) in groups.enumerated() {
-            if groupIndex != 0 {
-                text.append(string: "\n\n", color: theme.colors.text, font: font)
+        for (index, fields) in groups.enumerated() {
+            if index != 0 {
+                text.append(string: "\n\n", color: theme.colors.text, font: .code(.short))
             }
-            for (fieldIndex, field) in fields.enumerated() {
-                if fieldIndex != 0 {
-                    text.append(string: "\n", color: theme.colors.text, font: font)
-                }
-                text.append(string: field.name + ": ", color: theme.colors.grayText, font: font)
-                text.append(string: field.value, color: theme.colors.text, font: font)
-            }
+            appendSigningFields(fields, to: text)
         }
     case .binary:
         break
     }
     return text
+}
+
+@available(macOS 10.15, *)
+private func appendSigningFields(_ fields: [WalletTransferPresentation.SigningField], to text: NSMutableAttributedString) {
+    let font: NSFont = .code(.short)
+    for (index, field) in fields.enumerated() {
+        if index != 0 {
+            text.append(string: "\n", color: theme.colors.text, font: font)
+        }
+        let indent = String(repeating: "  ", count: min(field.depth, 4))
+        text.append(string: indent + field.name + ": ", color: theme.colors.grayText, font: font)
+        text.append(string: field.value, color: theme.colors.text, font: font)
+    }
 }
 
 @available(macOS 10.15, *)
@@ -54,7 +62,7 @@ final class WalletTonConnectSigningRowItem: GeneralRowItem {
             self.contentLayout = nil
             self.binaryTitleLayout = TextViewLayout(.initialize(string: strings().walletTonConnectSigningRowItemBinaryTitle, color: theme.colors.text, font: .normal(.title)))
             self.binaryTextLayout = TextViewLayout(.initialize(string: strings().walletTonConnectSigningRowItemBinaryWarning, color: theme.colors.text, font: .normal(.title)))
-        case .text, .message:
+        case .text, .cell, .message:
             let layout = TextViewLayout(walletTonConnectSigningAttributedText(content))
             layout.interactions = GeneralRowsHooks.shared.linkExecutor()
             self.contentLayout = layout
@@ -99,7 +107,7 @@ final class WalletTonConnectSigningRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        let title = titleLayout.attributedString.string
+        let title = TGUIKitAccessibility.spokenText(titleLayout.attributedString)
         return title.isEmpty ? nil : title
     }
 }
@@ -142,7 +150,7 @@ private final class WalletTonConnectSigningRowView: TableRowView {
         addSubview(cardView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

@@ -40,6 +40,7 @@ public final class EmojiesSectionRowItem : GeneralRowItem {
     public enum Item : Equatable {
         case item(rect: NSRect, item: StickerPackItem, lock: Bool, selected: SelectedItem.Selection?)
         case more(rect: NSRect, count: Int)
+        case placeholder(rect: NSRect)
         
         public var rect: NSRect {
             switch self {
@@ -47,7 +48,16 @@ public final class EmojiesSectionRowItem : GeneralRowItem {
                 return rect
             case let .more(rect, _):
                 return rect
+            case let .placeholder(rect):
+                return rect
             }
+        }
+        
+        public var isPlaceholder: Bool {
+            if case .placeholder = self {
+                return true
+            }
+            return false
         }
         
         public var lock: Bool {
@@ -107,6 +117,7 @@ public final class EmojiesSectionRowItem : GeneralRowItem {
     }
     
     public private(set) var items: [Item] = []
+    private(set) var cellGrid = PanelCellGrid(originY: 0, lineHeight: 34, perLine: 1, count: 0)
     private let _items: [StickerPackItem]
     public internal(set) var selectedItems: [SelectedItem]
     public let stickerItems: [StickerPackItem]
@@ -148,8 +159,18 @@ public final class EmojiesSectionRowItem : GeneralRowItem {
     public let color: NSColor?
     public let uniqueGifts: [StarGift.UniqueGift]
     public let removeRecent: ((MediaId) -> Void)?
+    let totalCount: Int?
+    private let windowBase: EmojiPanelWindowRef?
+    private(set) var windowRef: EmojiPanelWindowRef?
     private let emojiStatusAction = EmojiStatusMenuAction()
-    public init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, revealed: Bool, installed: Bool, info: StickerPackCollectionInfo?, items: [StickerPackItem], isBig: Bool = false, groupEmojiPack: Bool = false, mode: Mode = .panel, selectedItems:[SelectedItem] = [], color: NSColor? = nil, callback:@escaping(StickerPackItem, StickerPackCollectionInfo?, Int32?, NSRect?)->Void, largeCallback: (() -> ((StickerPackItem, NSRect?) -> Void)?)? = nil, drag: ((StickerPackItem, EntertainmentStickerDrag) -> Bool)? = nil, viewSet:((StickerPackCollectionInfo)->Void)? = nil, showAllItems:(()->Void)? = nil, openPremium:(()->Void)? = nil, installPack:((StickerPackCollectionInfo, [StickerPackItem])->Void)? = nil, ignorePremium: Bool = false, uniqueGifts: [StarGift.UniqueGift] = [], removeRecent: ((MediaId) -> Void)? = nil) {
+    public convenience init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, revealed: Bool, installed: Bool, info: StickerPackCollectionInfo?, items: [StickerPackItem], isBig: Bool = false, groupEmojiPack: Bool = false, mode: Mode = .panel, selectedItems:[SelectedItem] = [], color: NSColor? = nil, callback:@escaping(StickerPackItem, StickerPackCollectionInfo?, Int32?, NSRect?)->Void, largeCallback: (() -> ((StickerPackItem, NSRect?) -> Void)?)? = nil, drag: ((StickerPackItem, EntertainmentStickerDrag) -> Bool)? = nil, viewSet:((StickerPackCollectionInfo)->Void)? = nil, showAllItems:(()->Void)? = nil, openPremium:(()->Void)? = nil, installPack:((StickerPackCollectionInfo, [StickerPackItem])->Void)? = nil, ignorePremium: Bool = false, uniqueGifts: [StarGift.UniqueGift] = [], removeRecent: ((MediaId) -> Void)? = nil) {
+        self.init(initialSize, stableId: stableId, context: context, revealed: revealed, installed: installed, info: info, items: items, totalCount: nil, hasPremium: nil, windowRef: nil, isBig: isBig, groupEmojiPack: groupEmojiPack, mode: mode, selectedItems: selectedItems, color: color, callback: callback, largeCallback: largeCallback, drag: drag, viewSet: viewSet, showAllItems: showAllItems, openPremium: openPremium, installPack: installPack, ignorePremium: ignorePremium, uniqueGifts: uniqueGifts, removeRecent: removeRecent)
+    }
+    
+    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, revealed: Bool, installed: Bool, info: StickerPackCollectionInfo?, items: [StickerPackItem], totalCount: Int?, hasPremium: Bool?, windowRef: EmojiPanelWindowRef?, isBig: Bool = false, groupEmojiPack: Bool = false, mode: Mode = .panel, selectedItems:[SelectedItem] = [], color: NSColor? = nil, callback:@escaping(StickerPackItem, StickerPackCollectionInfo?, Int32?, NSRect?)->Void, largeCallback: (() -> ((StickerPackItem, NSRect?) -> Void)?)? = nil, drag: ((StickerPackItem, EntertainmentStickerDrag) -> Bool)? = nil, viewSet:((StickerPackCollectionInfo)->Void)? = nil, showAllItems:(()->Void)? = nil, openPremium:(()->Void)? = nil, installPack:((StickerPackCollectionInfo, [StickerPackItem])->Void)? = nil, ignorePremium: Bool = false, uniqueGifts: [StarGift.UniqueGift] = [], removeRecent: ((MediaId) -> Void)? = nil) {
+        self.totalCount = totalCount.map { max($0, items.count) }
+        self.windowBase = windowRef
+        self.windowRef = windowRef
         self.itemSize = isBig ? NSMakeSize(66, 60) : NSMakeSize(40, 34)
         self.info = info
         self.mode = mode
@@ -165,7 +186,7 @@ public final class EmojiesSectionRowItem : GeneralRowItem {
         self.showAllItems = showAllItems
         self.openPremium = openPremium
         self.installPack = installPack
-        self.isPremium = items.contains(where: { $0.file.isPremiumEmoji }) && stableId != AnyHashable(0) && mode != .channelReactions && !groupEmojiPack && !ignorePremium
+        self.isPremium = (hasPremium ?? items.contains(where: { $0.file.isPremiumEmoji })) && stableId != AnyHashable(0) && mode != .channelReactions && !groupEmojiPack && !ignorePremium
        
         
         self.context = context
@@ -249,10 +270,45 @@ public final class EmojiesSectionRowItem : GeneralRowItem {
         _ = super.makeSize(width, oldWidth: oldWidth)
         
         
-        let perline: Int = Int(floor(max(300, width - 20) / itemSize.width))
+        let perline: Int = PanelCellGrid.emojiPerLine(width: width, cellWidth: itemSize.width)
         
         var mapped: [Item] = []
         var point = NSMakePoint(10, 0)
+        
+        if let totalCount = self.totalCount {
+            let collapsible = isPremium && !context.isPremium || !installed
+            let statusCap = mode == .statuses && info == nil
+            let shown = EmojiPanelRowGeometry.shown(count: totalCount, perLine: perline, collapsible: collapsible, revealed: revealed, statusCap: statusCap)
+            let collapsed = collapsible && !revealed && !statusCap && shown.more > 0
+            self.windowRef = self.windowBase.map { $0.withWant($0.prefixable && collapsed ? shown.cells : nil) }
+            let loaded = Array(_items.prefix(shown.cells))
+            for item in loaded {
+                let isLocked = mode == .reactions && !context.isPremium && info == nil && item.file._parse().stickerText == nil && item.getStringRepresentationsOfIndexKeys().isEmpty
+                let selected = selectedItems.first(where: { $0.isEqual(to: item.file._parse()) })?.type
+                let inset: NSPoint = selected != nil ? NSMakePoint(8, 5) : NSMakePoint(2, 2)
+                mapped.append(.item(rect: CGRect(origin: point, size: itemSize).insetBy(dx: inset.x, dy: inset.y), item: item, lock: isLocked, selected: selected))
+                point.x += itemSize.width
+                if mapped.count % perline == 0 {
+                    point.y += itemSize.height
+                    point.x = 10
+                }
+            }
+            while mapped.count < shown.cells {
+                mapped.append(.placeholder(rect: CGRect(origin: point, size: itemSize).insetBy(dx: 2, dy: 2)))
+                point.x += itemSize.width
+                if mapped.count % perline == 0 {
+                    point.y += itemSize.height
+                    point.x = 10
+                }
+            }
+            if shown.more > 0 {
+                mapped.append(.more(rect: CGRect(origin: point, size: itemSize).insetBy(dx: -5, dy: 0), count: shown.more))
+            }
+            self.items = mapped
+            self.cellGrid = PanelCellGrid.emojiRow(width: width, cellSize: itemSize, count: shown.cells)
+            self.measureTitle()
+            return true
+        }
         
         var optimized = (isPremium && !context.isPremium || !installed) && !revealed && _items.count > 3 * perline ? Array(_items.prefix(3 * perline - 1)) : _items
         if mode == .statuses, info == nil, !revealed {
@@ -283,7 +339,13 @@ public final class EmojiesSectionRowItem : GeneralRowItem {
         }
         
         self.items = mapped
+        self.cellGrid = PanelCellGrid.emojiRow(width: width, cellSize: itemSize, count: optimized.count)
         
+        self.measureTitle()
+        return true
+    }
+    
+    private func measureTitle() {
         sectionLayout?.measure(width: unlockText != nil ? 200 : 300)
 
         var name_w: CGFloat = (unlockText != nil ? 200 : 300)
@@ -291,8 +353,8 @@ public final class EmojiesSectionRowItem : GeneralRowItem {
             name_w -= (sectionLayout.layoutSize.width + 10)
         }
         nameLayout?.measure(width: name_w)
-        return true
     }
+
     
     public override var height: CGFloat {
         var height: CGFloat = 0
@@ -358,7 +420,7 @@ public final class EmojiesSectionRowItem : GeneralRowItem {
         
         if let view = self.view as? EmojiesSectionRowView, let file = view.itemUnderMouse?.0.file {
             if NSApp.currentEvent?.modifierFlags.contains(.control) == true {
-                if file.isAnimatedSticker, let data = try? Data(contentsOf: URL(fileURLWithPath: context.account.postbox.mediaBox.resourcePath(file.resource))) {
+                if file.isAnimatedSticker, let data = MediaBoxContent.read(path: context.account.postbox.mediaBox.resourceStoragePath(file.resource)) {
                     items.append(ContextMenuItem("Copy thumbnail (Dev.)", handler: {
                     _ = getAnimatedStickerThumb(data: data).start(next: { path in
                             if let path = path {
@@ -558,7 +620,7 @@ private final class EmojiesSectionRowView : TableRowView, ModalPreviewRowViewPro
             textView.centerY(x: 0)
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -587,6 +649,9 @@ private final class EmojiesSectionRowView : TableRowView, ModalPreviewRowViewPro
     private var orderBadgeLayers:[InlineStickerItemLayer.Key : SimpleLayer] = [:]
     
     private var starsLayer: [InlineStickerItemLayer.Key: StarsEffectLayer] = [:]
+    private var placeholderLayers: [Int: EmojiPanelPlaceholderLayer] = [:]
+    private var hadPlaceholders: Bool = false
+    private var rowHasPlaceholders: Bool = false
 
     
     fileprivate let contentView = EntertainmentGridControl()
@@ -599,7 +664,13 @@ private final class EmojiesSectionRowView : TableRowView, ModalPreviewRowViewPro
     
     private var reveal: TextButton?
     
-    private var appearanceViews:[WeakReference<NSView>] = []
+    private struct AppearanceHandoff {
+        weak var view: NSView?
+        weak var layer: InlineStickerItemLayer?
+        let key: InlineStickerItemLayer.Key
+    }
+
+    private var appearanceViews: [AppearanceHandoff] = []
     
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -808,19 +879,37 @@ private final class EmojiesSectionRowView : TableRowView, ModalPreviewRowViewPro
             return nil
         }
         let point = self.contentView.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        
-        let firstItem = item.items.first(where: {
-            return NSPointInRect(point, $0.rect)
-        })
-        let firstLayer = self.inlineStickerItemViews.first(where: { layer in
-            return NSPointInRect(point, layer.1.frame)
-        })?.value
-        
-        if let firstItem = firstItem, let firstLayer = firstLayer {
-            return (firstLayer, firstItem)
+
+        guard let index = item.items.firstIndex(where: { NSPointInRect(point, $0.rect) }) else {
+            return nil
         }
-        
-        return nil
+        let entry = item.items[index]
+        guard let layer = self.cellLayer(at: index, entry: entry, item: item) else {
+            return nil
+        }
+        return (layer, entry)
+    }
+
+    private func cellLayer(at index: Int, entry: EmojiesSectionRowItem.Item, item: EmojiesSectionRowItem) -> InlineStickerItemLayer? {
+        guard let current = entry.item, let color = self.previousColor else {
+            return nil
+        }
+        let id = InlineStickerItemLayer.Key(id: current.file.fileId.id, index: index, color: color)
+        if let layer = self.inlineStickerItemViews[id] {
+            return layer
+        }
+        let visibleRect = self.contentView.visibleRect
+        guard self.virtualLayers, entry.rect.intersects(visibleRect) else {
+            return nil
+        }
+        var lockIds = Set<InlineStickerItemLayer.Key>()
+        var selectedIds = Set<InlineStickerItemLayer.Key>()
+        self.updateCell(id: id, entry: entry, current: current, context: item.context, color: color, contentView: self.contentView, selected: item.selectedItems, animated: false, uniqueGifts: item.uniqueGifts, validLockIds: &lockIds, validSelectedIds: &selectedIds)
+        guard let layer = self.inlineStickerItemViews[id] else {
+            return nil
+        }
+        self.applyPlayback(layer, visibleRect: self.playbackVisibleRect(in: self.contentView), isKeyWindow: self.playbackIsKeyWindow, isScrolling: self.playbackIsScrolling)
+        return layer
     }
     
     private func accessibilityCells() -> [EntertainmentAccessibilityCell] {
@@ -828,6 +917,12 @@ private final class EmojiesSectionRowView : TableRowView, ModalPreviewRowViewPro
             return []
         }
         var cells: [EntertainmentAccessibilityCell] = []
+        let placeholders = item.items.filter(\.isPlaceholder)
+        if let first = placeholders.first, let last = placeholders.last {
+            let title = item.info?.title ?? strings().voiceOverCommonEmoji
+            //TODOLANG
+            cells.append(EntertainmentAccessibilityCell(id: AnyHashable("placeholders"), label: "\(title), \(placeholders.count) \(strings().voiceOverCommonEmoji)", frame: first.rect.union(last.rect), role: .group, press: {}))
+        }
         for (index, entry) in item.items.enumerated() {
             guard let current = entry.item else {
                 continue
@@ -877,7 +972,7 @@ private final class EmojiesSectionRowView : TableRowView, ModalPreviewRowViewPro
                 value.stopped = true
                 value.reset()
                 value.opacity = 0
-                appearanceViews.append(.init(value: view))
+                appearanceViews.append(AppearanceHandoff(view: view, layer: value, key: key))
                 view.contextAnimation?.triggerOn = (.last, { [weak view, weak value] in
                     if let value = value {
                         value.triggerNextState = { [weak value] _ in
@@ -896,6 +991,10 @@ private final class EmojiesSectionRowView : TableRowView, ModalPreviewRowViewPro
 
     
     override func set(item: TableRowItem, animated: Bool = false) {
+        self.isConfiguring = true
+        defer {
+            self.isConfiguring = false
+        }
         super.set(item: item, animated: animated)
         
         guard let item = item as? EmojiesSectionRowItem else {
@@ -1082,39 +1181,264 @@ private final class EmojiesSectionRowView : TableRowView, ModalPreviewRowViewPro
             color = isPanel ? theme.colors.text : theme.colors.accent
         }
         
+        self.virtualLayers = EntertainmentVirtualRowLayers.isEnabled
+        self.isConfiguring = false
+        let hasPlaceholders = item.items.contains(where: \.isPlaceholder)
+        self.rowHasPlaceholders = hasPlaceholders
+        self.updateClipFrameObserver()
         self.updateInlineStickers(context: item.context, color: color, contentView: contentView, items: item.items, selected: item.selectedItems, animated: animated, uniqueGifts: item.uniqueGifts)
+        
+        if self.hadPlaceholders, !hasPlaceholders, TGUIKitAccessibility.isEnabled {
+            NSAccessibility.post(element: self, notification: .layoutChanged)
+        }
+        self.hadPlaceholders = hasPlaceholders
 
-        while !appearanceViews.isEmpty {
-            appearanceViews.removeLast().value?.removeFromSuperview()
+        appearanceViews = appearanceViews.filter { handoff in
+            guard let view = handoff.view, view.superview != nil else {
+                return false
+            }
+            if let layer = handoff.layer, layer.superlayer != nil, self.inlineStickerItemViews[handoff.key] === layer {
+                return true
+            }
+            view.removeFromSuperview()
+            return false
         }
     }
     
    
     
     override func updateAnimatableContent() -> Void {
+        if self.virtualLayers {
+            self.updateLayerWindow()
+        } else if self.rowHasPlaceholders || !self.placeholderLayers.isEmpty, !self.isConfiguring, let item = self.item as? EmojiesSectionRowItem {
+            self.updatePlaceholders(items: item.items, plan: .empty)
+        }
+        self.updatePlayback()
+    }
+    
+    private var playbackIsKeyWindow: Bool {
+        guard let window = self.window else {
+            return false
+        }
+        return !window.canBecomeKey || window.isKeyWindow
+    }
+
+    private func playbackVisibleRect(in view: NSView) -> NSRect {
+        guard let clipView = self.enclosingScrollView?.contentView else {
+            return view.visibleRect
+        }
+        return view.bounds.intersection(view.convert(clipView.bounds, from: clipView))
+    }
+
+    private var playbackIsScrolling: Bool {
+        guard let table = self.item?.table else {
+            return false
+        }
+        return table.liveScrolling || table.clipView.isAnimateScrolling || NSApp.currentEvent?.type == .scrollWheel
+    }
+
+    private func applyPlayback(_ layer: InlineStickerItemLayer, visibleRect: NSRect, isKeyWindow: Bool, isScrolling: Bool) {
+        let playback = PanelCellPlayback.resolve(frame: layer.frame, visibleRect: visibleRect, isKeyWindow: isKeyWindow, wasPlayable: layer.isPlayable == true, isScrolling: isScrolling)
+        if let skipsStartDelay = playback.skipsStartDelay {
+            layer.noDelayBeforeplay = skipsStartDelay
+        }
+        layer.isVisibleForFetching = playback.isVisible
+        layer.isPlayable = playback.isPlayable
+    }
+
+    private func updatePlayback() {
+        let isKeyWindow = self.playbackIsKeyWindow
+        let isScrolling = self.playbackIsScrolling
+        var cachedVisibleRect: (NSView, NSRect)?
         for (_, value) in self.inlineStickerItemViews {
             if let superview = value.superview {
-                var isKeyWindow: Bool = false
-                if let window = self.window {
-                    if !window.canBecomeKey {
-                        isKeyWindow = true
-                    } else {
-                        isKeyWindow = window.isKeyWindow
-                    }
+                let visibleRect: NSRect
+                if let cached = cachedVisibleRect, cached.0 === superview {
+                    visibleRect = cached.1
+                } else {
+                    visibleRect = self.playbackVisibleRect(in: superview)
+                    cachedVisibleRect = (superview, visibleRect)
                 }
-                let isVisible = NSIntersectsRect(value.frame, superview.visibleRect)
-                value.isVisibleForFetching = isVisible
-                value.isPlayable = isVisible && isKeyWindow
+                self.applyPlayback(value, visibleRect: visibleRect, isKeyWindow: isKeyWindow, isScrolling: isScrolling)
             }
         }
     }
     
     private var previousColor: NSColor? = nil
+    private var virtualLayers: Bool = false
+    private var layerWindow = PanelLayerWindowState()
+    private let clipFrameObserver = PanelClipFrameObserver()
+    private var isConfiguring: Bool = false
+    
+    private func layerPlan(for item: EmojiesSectionRowItem) -> PanelLayerWindowPlan? {
+        guard self.virtualLayers else {
+            return .full(count: item.cellGrid.count)
+        }
+        guard self.window != nil else {
+            return nil
+        }
+        guard let scrollView = self.enclosingScrollView else {
+            return .full(count: item.cellGrid.count)
+        }
+        let clipView = scrollView.contentView
+        let bounds = clipView.bounds
+        let clipRect = self.contentView.convert(bounds, from: clipView)
+        let presented = scrollView.documentView.map { self.contentView.convert($0.visibleRect, from: $0) }
+        let direction = self.layerWindow.observe(offset: bounds.minY, threshold: bounds.height * 0.1)
+        return EntertainmentVirtualRowLayers.policy.plan(grid: item.cellGrid, viewport: PanelLayerViewport(clip: clipRect, presented: presented), direction: direction)
+    }
+    
+    private func updateClipFrameObserver() {
+        if self.virtualLayers, self.window != nil {
+            self.clipFrameObserver.update(self.enclosingScrollView?.contentView, handler: { [weak self] in
+                self?.updateAnimatableContent()
+            })
+        } else {
+            self.clipFrameObserver.remove()
+        }
+    }
+    
+    private let previewReleaser = PanelPreviewReleaser()
+
+    override func viewDidMoveToWindow() {
+        if self.window != nil {
+            self.previewReleaser.cancel()
+            for (_, layer) in self.inlineStickerItemViews {
+                layer.restorePreview()
+            }
+        }
+        super.viewDidMoveToWindow()
+        self.updateClipFrameObserver()
+        if self.window == nil {
+            self.previewReleaser.schedule({ [weak self] in
+                guard let self, self.window == nil, let root = self.layer else {
+                    return []
+                }
+                return self.inlineStickerItemViews.values.filter { $0.isDescendant(of: root) }
+            })
+        }
+    }
+    
+    private func updateLayerWindow() {
+        guard !self.isConfiguring, let item = self.item as? EmojiesSectionRowItem, self.previousColor != nil, let plan = self.layerPlan(for: item) else {
+            return
+        }
+        switch self.layerWindow.decide(plan) {
+        case .none:
+            break
+        case .applyNow:
+            self.applyLayerWindow(plan, item: item)
+        case .schedule:
+            DispatchQueue.main.async { [weak self] in
+                self?.flushLayerWindow()
+            }
+        }
+    }
+    
+    private func flushLayerWindow() {
+        self.layerWindow.didFlush()
+        guard self.virtualLayers, let item = self.item as? EmojiesSectionRowItem, self.previousColor != nil, let plan = self.layerPlan(for: item), self.layerWindow.needsApply(plan) else {
+            return
+        }
+        self.applyLayerWindow(plan, item: item)
+        self.updatePlayback()
+    }
+    
+    private func applyLayerWindow(_ plan: PanelLayerWindowPlan, item: EmojiesSectionRowItem) {
+        guard let color = self.previousColor else {
+            return
+        }
+        var removeKeys: [InlineStickerItemLayer.Key] = []
+        for (key, _) in self.inlineStickerItemViews where !plan.keep.contains(key.index) {
+            removeKeys.append(key)
+        }
+        for key in removeKeys {
+            self.removeCell(key)
+        }
+        var lockIds = Set<InlineStickerItemLayer.Key>()
+        var selectedIds = Set<InlineStickerItemLayer.Key>()
+        let items = item.items
+        for index in plan.create where index < items.count {
+            let entry = items[index]
+            guard let current = entry.item else {
+                continue
+            }
+            let id = InlineStickerItemLayer.Key(id: current.file.fileId.id, index: index, color: color)
+            if self.inlineStickerItemViews[id] == nil {
+                self.updateCell(id: id, entry: entry, current: current, context: item.context, color: color, contentView: self.contentView, selected: item.selectedItems, animated: false, uniqueGifts: item.uniqueGifts, validLockIds: &lockIds, validSelectedIds: &selectedIds)
+            }
+        }
+        self.updatePlaceholders(items: items, plan: plan)
+        self.layerWindow.didApply(plan)
+    }
+    
+    private func placeholderPlan(_ plan: PanelLayerWindowPlan) -> PanelLayerWindowPlan {
+        if self.virtualLayers {
+            return plan
+        }
+        guard self.window != nil, let item = self.item as? EmojiesSectionRowItem, let scrollView = self.enclosingScrollView else {
+            return .empty
+        }
+        let clipView = scrollView.contentView
+        let clipRect = self.contentView.convert(clipView.bounds, from: clipView)
+        return EntertainmentVirtualRowLayers.policy.plan(grid: item.cellGrid, viewport: PanelLayerViewport(clip: clipRect, presented: nil), direction: .none)
+    }
+    
+    private func updatePlaceholders(items: [EmojiesSectionRowItem.Item], plan: PanelLayerWindowPlan) {
+        if !self.rowHasPlaceholders, self.placeholderLayers.isEmpty {
+            return
+        }
+        let plan = self.placeholderPlan(plan)
+        var valid = Set<Int>()
+        let color = theme.colors.grayIcon
+        for (index, entry) in items.enumerated() {
+            guard case let .placeholder(rect) = entry else {
+                continue
+            }
+            let materialize = plan.create.contains(index) || (plan.keep.contains(index) && self.placeholderLayers[index] != nil)
+            guard materialize else {
+                continue
+            }
+            valid.insert(index)
+            let side = max(1, min(rect.width, rect.height) - 4)
+            let frame = CGRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side)
+            let layer: EmojiPanelPlaceholderLayer
+            if let current = self.placeholderLayers[index] {
+                layer = current
+            } else {
+                layer = EmojiPanelPlaceholderLayer()
+                self.contentView.layer?.addSublayer(layer)
+                self.placeholderLayers[index] = layer
+            }
+            layer.update(frame: frame, color: color)
+        }
+        for (index, layer) in self.placeholderLayers where !valid.contains(index) {
+            layer.removeFromSuperlayer()
+            self.placeholderLayers.removeValue(forKey: index)
+        }
+    }
+    
+    private func removeCell(_ key: InlineStickerItemLayer.Key) {
+        self.inlineStickerItemViews.removeValue(forKey: key)?.removeFromSuperlayer()
+        self.locks.removeValue(forKey: key)?.removeFromSuperlayer()
+        self.selectedLayers.removeValue(forKey: key)?.removeFromSuperlayer()
+        self.orderBadgeLayers.removeValue(forKey: key)?.removeFromSuperlayer()
+        self.starsLayer.removeValue(forKey: key)?.removeFromSuperlayer()
+    }
     
     func updateInlineStickers(context: any AccountContextProtocol, color: NSColor, contentView: NSView, items: [EmojiesSectionRowItem.Item], selected: [EmojiesSectionRowItem.SelectedItem], animated: Bool, uniqueGifts: [StarGift.UniqueGift]) {
         var validIds = Set<InlineStickerItemLayer.Key>()
         var validLockIds = Set<InlineStickerItemLayer.Key>()
         var validSelectedIds = Set<InlineStickerItemLayer.Key>()
+        
+        let plan: PanelLayerWindowPlan
+        if let item = self.item as? EmojiesSectionRowItem, let computed = self.layerPlan(for: item) {
+            plan = computed
+        } else if self.virtualLayers {
+            plan = .empty
+        } else {
+            plan = .full(count: items.count)
+        }
         
         var index: Int = 0
         
@@ -1123,162 +1447,11 @@ private final class EmojiesSectionRowView : TableRowView, ModalPreviewRowViewPro
         for item in items {
             if let current = item.item {
                 let id = InlineStickerItemLayer.Key(id: current.file.fileId.id, index: index, color: color)
-                validIds.insert(id)
-
-                let rect = item.rect
-                
-                if let selection = item.selection {
-                    let order = selected.first(where: { $0.isEqual(to: current.file._parse()) })?.index
-                    let current: SimpleLayer
-                    if let view = self.selectedLayers[id] {
-                        current = view
-                    } else {
-                        current = SimpleLayer()
-                        current.masksToBounds = true
-                        current.frame = NSMakeRect(rect.minX - floorToScreenPixels(4.5), rect.minY - floorToScreenPixels(4.5), 34, 33)
-                        current.cornerRadius = 10
-                        if #available(macOS 10.15, *) {
-                            current.cornerCurve = .continuous
-                        }
-                        contentView.layer?.addSublayer(current)
-                        self.selectedLayers[id] = current
-                    }
-                    
-                    
-                    
-                    switch selection {
-                    case .normal:
-                        current.backgroundColor = color.withAlphaComponent(0.2).cgColor
-                    case .transparent:
-                        current.backgroundColor = theme.colors.vibrant.mixedWith(NSColor(0x000000), alpha: 0.1).cgColor
-                    }
-                    
-                    if let order {
-                        current.frame = NSMakeRect(rect.midX - emojiSelectionOrderCircleSide / 2, rect.midY - emojiSelectionOrderCircleSide / 2, emojiSelectionOrderCircleSide, emojiSelectionOrderCircleSide)
-                        current.cornerRadius = emojiSelectionOrderCircleSide / 2
-                        let badge: SimpleLayer
-                        if let view = self.orderBadgeLayers[id] {
-                            badge = view
-                        } else {
-                            badge = SimpleLayer()
-                            badge.zPosition = 10
-                            contentView.layer?.addSublayer(badge)
-                            self.orderBadgeLayers[id] = badge
-                        }
-                        badge.contents = emojiSelectionOrderBadge(order, color: theme.colors.accent)
-                        badge.frame = emojiSelectionOrderBadgeFrame(selection: current.frame)
-                    } else {
-                        current.frame = NSMakeRect(rect.minX - floorToScreenPixels(4.5), rect.minY - floorToScreenPixels(4.5), 34, 33)
-                        current.cornerRadius = 10
-                        if let badge = self.orderBadgeLayers.removeValue(forKey: id) {
-                            badge.removeFromSuperlayer()
-                        }
-                    }
-                    
-                    validSelectedIds.insert(id)
-                                        
-                } else {
-                    if let layer = self.selectedLayers[id] {
-                        performSublayerRemoval(layer, animated: animated)
-                        self.selectedLayers.removeValue(forKey: id)
-                    }
-                    if let badge = self.orderBadgeLayers.removeValue(forKey: id) {
-                        badge.removeFromSuperlayer()
-                    }
-                }
-
-                let cellSize = (self.item as? EmojiesSectionRowItem)?.itemSize ?? rect.size
-                let renderSize = CGSize(width: cellSize.width - 4, height: cellSize.height - 4)
-                let view: InlineStickerItemLayer
-                if let current = self.inlineStickerItemViews[id], current.bounds.size == renderSize {
-                    view = current
-                } else {
-                    if let layer = self.inlineStickerItemViews[id] {
-                        performSublayerRemoval(layer, animated: animated, scale: true)
-                    }
-                    
-                    let uniqueStarAnimation: NSColor? = uniqueGifts.first(where: {
-                        $0.file?.fileId == current.file.fileId
-                    })?.backdrop?.first
-                    
-                    let fetchMode: InlineStickerItemLayer.FetchMode
-                    #if DEBUG
-                    fetchMode = EmojiPanelLab.fetchMode
-                    #else
-                    fetchMode = .whileVisible
-                    #endif
-                    view = InlineStickerItemLayer(account: context.account, file: current.file._parse(), size: renderSize, playPolicy: isEmojiLite ? .framesCount(1) : .loop, textColor: color, uniqueStarAnimation: uniqueStarAnimation, fetchMode: fetchMode)
-                    self.inlineStickerItemViews[id] = view
-                    view.superview = contentView
-                    
-                    
-                    if let uniqueStarAnimation {
-                        let starsLayer: StarsEffectLayer
-                        if let current = self.starsLayer[id] {
-                            starsLayer = current
-                        } else {
-                            starsLayer = StarsEffectLayer()
-                            contentView.layer?.insertSublayer(starsLayer, at: 0)
-                            self.starsLayer[id] = starsLayer
-                        }
-                        let availableSize = rect.size
-                        let side = floor(availableSize.width * 1.25)
-                        let starsFrame = rect.focus(CGSize(width: side, height: side))
-                        starsLayer.frame = rect
-                        starsLayer.update(color: uniqueStarAnimation, size: starsFrame.size)
-                    } else if let starsLayer = self.starsLayer[id] {
-                        self.starsLayer.removeValue(forKey: id)
-                        starsLayer.removeFromSuperlayer()
-                    }
-                    
-                    contentView.layer?.addSublayer(view)
-                    
-                    if animated {
-                        view.animateScale(from: 0.1, to: 1, duration: 0.3, timingFunction: .spring)
-                        view.animateAlpha(from: 0, to: 1, duration: 0.2)
-                    }
-                }
-                
-                if #available(macOS 10.15, *) {
-                    view.cornerCurve = .continuous
-                }
-                view.masksToBounds = true
-                view.cornerRadius = item.selection != nil ? 4 : 0
-                
-                if item.lock {
-                    let current: InlineStickerLockLayer
-                    if let view = self.locks[id] {
-                        current = view
-                    } else {
-                        current = InlineStickerLockLayer(frame: CGRect(origin: rect.origin.offsetBy(dx: rect.width - 15, dy: rect.height - 15), size: NSMakeSize(15, 15)))
-                        contentView.layer?.addSublayer(current)
-                        self.locks[id] = current
-                    }
-                    validLockIds.insert(id)
-                    
-                    current.tieToLayer(view)
-                    
-                } else {
-                    if let lockView = self.locks[id] {
-                        performSublayerRemoval(lockView, animated: animated)
-                        self.locks.removeValue(forKey: id)
-                    }
-                }
-                
-               
-                
+                let materialize = plan.create.contains(index) || (plan.keep.contains(index) && self.inlineStickerItemViews[id] != nil)
                 index += 1
-                let scale: CGFloat = item.selection == nil ? 1.0 : 0.8
-                let previousScale = view.presentation()?.transform.m11 ?? view.transform.m11
-                let scaleChanged = view.transform.m11 != scale
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                view.bounds = CGRect(origin: .zero, size: renderSize)
-                view.position = CGPoint(x: rect.midX, y: rect.midY)
-                view.transform = CATransform3DMakeScale(scale, scale, 1)
-                CATransaction.commit()
-                if animated, scaleChanged {
-                    view.animateScale(from: previousScale, to: scale, duration: 0.18, timingFunction: .easeOut)
+                if materialize {
+                    validIds.insert(id)
+                    self.updateCell(id: id, entry: item, current: current, context: context, color: color, contentView: contentView, selected: selected, animated: animated, uniqueGifts: uniqueGifts, validLockIds: &validLockIds, validSelectedIds: &validSelectedIds)
                 }
             }
         }
@@ -1299,7 +1472,7 @@ private final class EmojiesSectionRowView : TableRowView, ModalPreviewRowViewPro
         }
         for key in removeKeys {
             self.inlineStickerItemViews.removeValue(forKey: key)
-            self.starsLayer.removeValue(forKey: key)
+            self.starsLayer.removeValue(forKey: key)?.removeFromSuperlayer()
         }
         
         var removeLockKeys: [InlineStickerItemLayer.Key] = []
@@ -1327,7 +1500,170 @@ private final class EmojiesSectionRowView : TableRowView, ModalPreviewRowViewPro
             }
         }
         self.previousColor = color
+        self.updatePlaceholders(items: items, plan: plan)
+        if self.virtualLayers, self.window != nil {
+            self.layerWindow.didApply(plan)
+        } else {
+            self.layerWindow.reset()
+        }
         self.updateAnimatableContent()
+    }
+    
+    private func updateCell(id: InlineStickerItemLayer.Key, entry item: EmojiesSectionRowItem.Item, current: StickerPackItem, context: any AccountContextProtocol, color: NSColor, contentView: NSView, selected: [EmojiesSectionRowItem.SelectedItem], animated: Bool, uniqueGifts: [StarGift.UniqueGift], validLockIds: inout Set<InlineStickerItemLayer.Key>, validSelectedIds: inout Set<InlineStickerItemLayer.Key>) {
+        let rect = item.rect
+        
+        if let selection = item.selection {
+            let order = selected.first(where: { $0.isEqual(to: current.file._parse()) })?.index
+            let current: SimpleLayer
+            if let view = self.selectedLayers[id] {
+                current = view
+            } else {
+                current = SimpleLayer()
+                current.masksToBounds = true
+                current.frame = NSMakeRect(rect.minX - floorToScreenPixels(4.5), rect.minY - floorToScreenPixels(4.5), 34, 33)
+                current.cornerRadius = 10
+                if #available(macOS 10.15, *) {
+                    current.cornerCurve = .continuous
+                }
+                contentView.layer?.addSublayer(current)
+                self.selectedLayers[id] = current
+            }
+            
+            
+            
+            switch selection {
+            case .normal:
+                current.backgroundColor = color.withAlphaComponent(0.2).cgColor
+            case .transparent:
+                current.backgroundColor = theme.colors.vibrant.mixedWith(NSColor(0x000000), alpha: 0.1).cgColor
+            }
+            
+            if let order {
+                current.frame = NSMakeRect(rect.midX - emojiSelectionOrderCircleSide / 2, rect.midY - emojiSelectionOrderCircleSide / 2, emojiSelectionOrderCircleSide, emojiSelectionOrderCircleSide)
+                current.cornerRadius = emojiSelectionOrderCircleSide / 2
+                let badge: SimpleLayer
+                if let view = self.orderBadgeLayers[id] {
+                    badge = view
+                } else {
+                    badge = SimpleLayer()
+                    badge.zPosition = 10
+                    contentView.layer?.addSublayer(badge)
+                    self.orderBadgeLayers[id] = badge
+                }
+                badge.contents = emojiSelectionOrderBadge(order, color: theme.colors.accent)
+                badge.frame = emojiSelectionOrderBadgeFrame(selection: current.frame)
+            } else {
+                current.frame = NSMakeRect(rect.minX - floorToScreenPixels(4.5), rect.minY - floorToScreenPixels(4.5), 34, 33)
+                current.cornerRadius = 10
+                if let badge = self.orderBadgeLayers.removeValue(forKey: id) {
+                    badge.removeFromSuperlayer()
+                }
+            }
+            
+            validSelectedIds.insert(id)
+                                
+        } else {
+            if let layer = self.selectedLayers[id] {
+                performSublayerRemoval(layer, animated: animated)
+                self.selectedLayers.removeValue(forKey: id)
+            }
+            if let badge = self.orderBadgeLayers.removeValue(forKey: id) {
+                badge.removeFromSuperlayer()
+            }
+        }
+
+        let cellSize = (self.item as? EmojiesSectionRowItem)?.itemSize ?? rect.size
+        let renderSize = CGSize(width: cellSize.width - 4, height: cellSize.height - 4)
+        let view: InlineStickerItemLayer
+        if let current = self.inlineStickerItemViews[id], current.bounds.size == renderSize {
+            view = current
+        } else {
+            if let layer = self.inlineStickerItemViews[id] {
+                performSublayerRemoval(layer, animated: animated, scale: true)
+            }
+            
+            let uniqueStarAnimation: NSColor? = uniqueGifts.first(where: {
+                $0.file?.fileId == current.file.fileId
+            })?.backdrop?.first
+            
+            let fetchMode: InlineStickerItemLayer.FetchMode
+            #if DEBUG
+            fetchMode = EmojiPanelLab.fetchMode
+            #else
+            fetchMode = .whileVisible
+            #endif
+            view = InlineStickerItemLayer(account: context.account, file: current.file._parse(), size: renderSize, playPolicy: isEmojiLite ? .framesCount(1) : .loop, textColor: color, uniqueStarAnimation: uniqueStarAnimation, fetchMode: fetchMode)
+            self.inlineStickerItemViews[id] = view
+            view.superview = contentView
+            
+            
+            if let uniqueStarAnimation {
+                let starsLayer: StarsEffectLayer
+                if let current = self.starsLayer[id] {
+                    starsLayer = current
+                } else {
+                    starsLayer = StarsEffectLayer()
+                    contentView.layer?.insertSublayer(starsLayer, at: 0)
+                    self.starsLayer[id] = starsLayer
+                }
+                let availableSize = rect.size
+                let side = floor(availableSize.width * 1.25)
+                let starsFrame = rect.focus(CGSize(width: side, height: side))
+                starsLayer.frame = rect
+                starsLayer.update(color: uniqueStarAnimation, size: starsFrame.size)
+            } else if let starsLayer = self.starsLayer[id] {
+                self.starsLayer.removeValue(forKey: id)
+                starsLayer.removeFromSuperlayer()
+            }
+            
+            contentView.layer?.addSublayer(view)
+            
+            if animated {
+                view.animateScale(from: 0.1, to: 1, duration: 0.3, timingFunction: .spring)
+                view.animateAlpha(from: 0, to: 1, duration: 0.2)
+            }
+        }
+        
+        if #available(macOS 10.15, *) {
+            view.cornerCurve = .continuous
+        }
+        view.masksToBounds = true
+        view.cornerRadius = item.selection != nil ? 4 : 0
+        
+        if item.lock {
+            let current: InlineStickerLockLayer
+            if let view = self.locks[id] {
+                current = view
+            } else {
+                current = InlineStickerLockLayer(frame: CGRect(origin: rect.origin.offsetBy(dx: rect.width - 15, dy: rect.height - 15), size: NSMakeSize(15, 15)))
+                contentView.layer?.addSublayer(current)
+                self.locks[id] = current
+            }
+            validLockIds.insert(id)
+            
+            current.tieToLayer(view)
+            
+        } else {
+            if let lockView = self.locks[id] {
+                performSublayerRemoval(lockView, animated: animated)
+                self.locks.removeValue(forKey: id)
+            }
+        }
+        
+       
+        
+        let scale: CGFloat = item.selection == nil ? 1.0 : 0.8
+        let previousScale = view.presentation()?.transform.m11 ?? view.transform.m11
+        let scaleChanged = view.transform.m11 != scale
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        view.bounds = CGRect(origin: .zero, size: renderSize)
+        view.position = CGPoint(x: rect.midX, y: rect.midY)
+        view.transform = CATransform3DMakeScale(scale, scale, 1)
+        CATransaction.commit()
+        if animated, scaleChanged {
+            view.animateScale(from: previousScale, to: scale, duration: 0.18, timingFunction: .easeOut)
+        }
     }
     
     override var isEmojiLite: Bool {
@@ -1346,7 +1682,221 @@ private final class EmojiesSectionRowView : TableRowView, ModalPreviewRowViewPro
         bp += 1
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
+
+final class EmojiPanelPlaceholderLayer: SimpleLayer {
+    private static var images: [String: CGImage] = [:]
+    private static var animations: [CGFloat: CAAnimation] = [:]
+    private static let baseAlpha: CGFloat = 0.2
+    private static let peakAlpha: CGFloat = 0.2 + 0.35 * (1.0 - 0.2)
+
+    static var cachedImages: Int {
+        return self.images.count
+    }
+
+    private var currentKey: String?
+
+    private static func image(size: CGSize, color: NSColor) -> (String, CGImage?) {
+        let scale = System.backingScale
+        let resolved = (color.usingColorSpace(.deviceRGB) ?? color).withAlphaComponent(1.0)
+        let key = "\(size.width)x\(size.height)@\(scale)#\(Int(resolved.redComponent * 255)),\(Int(resolved.greenComponent * 255)),\(Int(resolved.blueComponent * 255))"
+        if let image = self.images[key] {
+            return (key, image)
+        }
+        let image = generateImage(size, scale: scale, rotatedContext: { size, context in
+            context.clear(CGRect(origin: CGPoint(), size: size))
+            context.setFillColor(resolved.cgColor)
+            let path = CGMutablePath()
+            path.addRoundedRect(in: CGRect(origin: CGPoint(), size: size), cornerWidth: min(min(4, size.height / 2), size.width / 2), cornerHeight: min(min(size.height / 2, 4), size.height / 2))
+            context.addPath(path)
+            context.fillPath()
+        })
+        if self.images.count > 32 {
+            self.images.removeAll()
+        }
+        self.images[key] = image
+        return (key, image)
+    }
+
+    private static func animation(width: CGFloat) -> CAAnimation {
+        if let animation = self.animations[width] {
+            return animation
+        }
+        let gradientWidth: CGFloat = 320.0
+        let travel = width + gradientWidth
+        let center = width / 2.0
+        let animation = CAKeyframeAnimation(keyPath: "opacity")
+        animation.values = [baseAlpha, baseAlpha, peakAlpha, baseAlpha, baseAlpha].map { NSNumber(value: Float($0)) }
+        animation.keyTimes = [0.0, center / travel, (center + gradientWidth / 2.0) / travel, (center + gradientWidth) / travel, 1.0].map { NSNumber(value: Float($0)) }
+        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        animation.duration = 1.5
+        animation.repeatCount = Float.infinity
+        animation.beginTime = 1.0
+        let k = Float(NSView.animationDurationFactor())
+        if k != 0 && k != 1 {
+            animation.speed = 1.0 / k
+        }
+        self.animations[width] = animation
+        return animation
+    }
+
+    func update(frame: CGRect, color: NSColor) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        self.frame = frame
+        self.opacity = Float(EmojiPanelPlaceholderLayer.baseAlpha)
+        let (key, image) = EmojiPanelPlaceholderLayer.image(size: frame.size, color: color)
+        if self.currentKey != key {
+            self.currentKey = key
+            self.contents = image
+        }
+        CATransaction.commit()
+        if self.animation(forKey: "shimmer") == nil {
+            self.add(EmojiPanelPlaceholderLayer.animation(width: frame.width), forKey: "shimmer")
+        }
+    }
+}
+
+extension EmojiesSectionRowView: EmojiesPurgeableRowView {
+    func purgeContent() {
+        for (_, layer) in self.inlineStickerItemViews {
+            layer.removeFromSuperlayer()
+        }
+        for (_, layer) in self.locks {
+            layer.removeFromSuperlayer()
+        }
+        for (_, layer) in self.selectedLayers {
+            layer.removeFromSuperlayer()
+        }
+        for (_, layer) in self.orderBadgeLayers {
+            layer.removeFromSuperlayer()
+        }
+        for (_, layer) in self.starsLayer {
+            layer.removeFromSuperlayer()
+        }
+        for (_, layer) in self.placeholderLayers {
+            layer.removeFromSuperlayer()
+        }
+        self.placeholderLayers.removeAll()
+        self.inlineStickerItemViews.removeAll()
+        self.locks.removeAll()
+        self.selectedLayers.removeAll()
+        self.orderBadgeLayers.removeAll()
+        self.starsLayer.removeAll()
+        self.previousColor = nil
+        self.layerWindow.reset()
+    }
+}
+
+#if DEBUG
+extension EmojiesSectionRowView: PanelLayerWindowLabRow {
+    var labLiveLayers: Int {
+        return self.inlineStickerItemViews.count
+    }
+    func labVisibleEmptyCells() -> Int {
+        guard self.window != nil, let clipView = self.enclosingScrollView?.contentView else {
+            return 0
+        }
+        let visibleRect = self.contentView.bounds.intersection(self.contentView.convert(clipView.bounds, from: clipView))
+        return self.inlineStickerItemViews.values.reduce(0) { $0 + ($1.frame.intersects(visibleRect) && $1.contents == nil && !$1.showsPlaceholder ? 1 : 0) }
+    }
+    var labCellCount: Int {
+        return (self.item as? EmojiesSectionRowItem)?.cellGrid.count ?? 0
+    }
+    func labVisiblePlaceholders() -> Int {
+        guard let item = self.item as? EmojiesSectionRowItem, self.window != nil else {
+            return 0
+        }
+        let visibleRect = self.contentView.visibleRect
+        guard !visibleRect.isEmpty else {
+            return 0
+        }
+        return item.items.reduce(0) { $0 + ($1.isPlaceholder && $1.rect.intersects(visibleRect) ? 1 : 0) }
+    }
+    func labVisibleCoverage() -> (cells: Int, missing: Int) {
+        guard let item = self.item as? EmojiesSectionRowItem, self.window != nil else {
+            return (0, 0)
+        }
+        let visibleRect = self.contentView.visibleRect
+        guard !visibleRect.isEmpty else {
+            return (0, 0)
+        }
+        var cells = 0
+        var missing = 0
+        for (index, entry) in item.items.enumerated() {
+            guard let current = entry.item, entry.rect.intersects(visibleRect) else {
+                continue
+            }
+            cells += 1
+            let id = InlineStickerItemLayer.Key(id: current.file.fileId.id, index: index, color: self.previousColor)
+            if self.inlineStickerItemViews[id]?.superlayer == nil {
+                missing += 1
+            }
+        }
+        return (cells, missing)
+    }
+    func labVisiblePlayback() -> (cells: Int, notPlayable: Int, notPlaying: Int) {
+        guard let item = self.item as? EmojiesSectionRowItem, self.window != nil, !self.isEmojiLite else {
+            return (0, 0, 0)
+        }
+        let visibleRect = self.contentView.visibleRect
+        guard !visibleRect.isEmpty else {
+            return (0, 0, 0)
+        }
+        var cells = 0
+        var notPlayable = 0
+        var notPlaying = 0
+        for (index, entry) in item.items.enumerated() {
+            guard let current = entry.item, entry.rect.intersects(visibleRect) else {
+                continue
+            }
+            let id = InlineStickerItemLayer.Key(id: current.file.fileId.id, index: index, color: self.previousColor)
+            guard let layer = self.inlineStickerItemViews[id], layer.superlayer != nil else {
+                cells += 1
+                notPlayable += 1
+                notPlaying += 1
+                continue
+            }
+            guard let file = layer.file, file.isAnimatedSticker || file.isVideoSticker || (file.isCustomEmoji && (file.isSticker || file.isVideo)) else {
+                continue
+            }
+            cells += 1
+            if layer.isPlayable != true {
+                notPlayable += 1
+            }
+            if layer.playerState != .playing {
+                notPlaying += 1
+            }
+        }
+        return (cells, notPlayable, notPlaying)
+    }
+    func labVisibleTimelines() -> [InlineStickerItemLayer.PlaybackTimeline?] {
+        guard let item = self.item as? EmojiesSectionRowItem, self.window != nil, !self.isEmojiLite else {
+            return []
+        }
+        let visibleRect = self.contentView.visibleRect
+        guard !visibleRect.isEmpty else {
+            return []
+        }
+        var result: [InlineStickerItemLayer.PlaybackTimeline?] = []
+        for (index, entry) in item.items.enumerated() {
+            guard let current = entry.item, entry.rect.intersects(visibleRect) else {
+                continue
+            }
+            let id = InlineStickerItemLayer.Key(id: current.file.fileId.id, index: index, color: self.previousColor)
+            if let layer = self.inlineStickerItemViews[id], layer.superlayer != nil {
+                guard let file = layer.file, file.isAnimatedSticker || file.isVideoSticker || (file.isCustomEmoji && (file.isSticker || file.isVideo)) else {
+                    continue
+                }
+                result.append(layer.playbackTimeline)
+            } else {
+                result.append(nil)
+            }
+        }
+        return result
+    }
+}
+#endif

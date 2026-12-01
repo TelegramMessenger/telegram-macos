@@ -4,7 +4,7 @@ import WidgetSandbox
 import TwidgetRenderer
 @testable import HTMLBubbles
 
-final class BotDocumentAnimationTests: XCTestCase {
+final class BotDocumentAnimationTests: NovaTestCase {
     final class Space: WidgetFeedSpace {
         var slots: [WidgetFeedSlot] = []
         var feedViewport: CGRect { return CGRect(x: 0, y: 0, width: 440, height: 600) }

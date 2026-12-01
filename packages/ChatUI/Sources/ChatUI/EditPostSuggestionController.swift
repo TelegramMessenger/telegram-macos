@@ -68,6 +68,7 @@ private final class SegmentItemView : GeneralRowView {
 
     required init(frame frameRect: NSRect) {
         self.segmentControl = CatalinaStyledSegmentController(frame: NSMakeRect(0, 0, 240, 30))
+        self.segmentControl.accessibilityName = strings().voiceOverCommonCurrency
         super.init(frame: frameRect)
       
         let items: [CatalinaSegmentedItem] = [.init(title: strings().editPostSuggestionCurrencyStars, handler: { [weak self] in
@@ -85,7 +86,7 @@ private final class SegmentItemView : GeneralRowView {
         addSubview(segmentControl.view)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -151,11 +152,11 @@ private final class HeaderItem : GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     override var accessibilityValue: String? {
-        return hasBalance ? balance.attributedString.string : nil
+        return hasBalance ? TGUIKitAccessibility.spokenText(balance.attributedString) : nil
     }
 }
 
@@ -181,7 +182,7 @@ private final class HeaderView : GeneralRowView {
         return theme.colors.listBackground
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -263,7 +264,7 @@ private final class InputItem : GeneralRowItem {
     }
 
     override var accessibilityValue: String? {
-        return usdLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(usdLayout.attributedString)
     }
 }
 
@@ -286,7 +287,7 @@ private final class InputView : GeneralRowView {
             layer?.cornerRadius = 10
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -398,7 +399,7 @@ private final class InputView : GeneralRowView {
         return theme.colors.listBackground
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

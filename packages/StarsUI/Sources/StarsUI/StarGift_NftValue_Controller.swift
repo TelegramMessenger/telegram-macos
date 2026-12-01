@@ -79,7 +79,7 @@ private final class HeaderItem : GeneralRowItem {
     }
     
     override var accessibilityValue: String? {
-        return priceLayout?.attributedString.string
+        return priceLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)
     }
     
     public override var height: CGFloat {
@@ -110,7 +110,7 @@ private final class HeaderItemView : GeneralRowView {
         return .clear
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -307,7 +307,8 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         index += 1
     }
 
-    if let listedCount = state.valueInfo.fragmentListedCount,
+    if !StarsHooks.shared.restrictGiftResaleToStars,
+       let listedCount = state.valueInfo.fragmentListedCount,
        let fragmentUrl = state.valueInfo.fragmentListedUrl {
         
         if state.valueInfo.listedCount != nil {

@@ -122,6 +122,7 @@ public class StickerPackPanelRowItem: TableRowItem {
     public let editing: StickerPackPanelEditing?
     public private(set) var addTileRect: NSRect?
     public private(set) var slots: [NSPoint] = []
+    private(set) var cellGrid = PanelCellGrid(originY: 0, lineHeight: 65, perLine: 1, count: 0)
     public init(_ initialSize: NSSize, context: any AccountContextProtocol, arguments: StickerPanelArguments, files:[TelegramMediaFile], packInfo: StickerPackInfo, collectionId: StickerPackCollectionId, canSend: Bool, playOnHover: Bool = false, isPreview: Bool = false, addTile: StickerPackPanelAddTile? = nil, editing: StickerPackPanelEditing? = nil) {
         
         
@@ -239,6 +240,7 @@ public class StickerPackPanelRowItem: TableRowItem {
             }
         }
         
+        let allSlots = slots
         self.addTileRect = nil
         if let addTile = addTile, let slot = addTile.position == .leading ? slots.first : slots.last {
             self.addTileRect = CGRect(origin: slot, size: size)
@@ -254,6 +256,7 @@ public class StickerPackPanelRowItem: TableRowItem {
         self.files = zip(_files, slots).map { file, slot in
             return (file, self.filePoint(file, slot: slot))
         }
+        self.cellGrid = PanelCellGrid.slotRow(slots: allSlots, lineHeight: size.height + 5, cellHeight: size.height, leadingSlots: addTile?.position == .leading ? 1 : 0, count: self.files.count)
 
 
         if point.x == 5 {
@@ -313,7 +316,7 @@ public class StickerPackPanelRowItem: TableRowItem {
                     }
 
                     if NSApp.currentEvent?.modifierFlags.contains(.control) == true {
-                        if file.isAnimatedSticker, let data = try? Data(contentsOf: URL(fileURLWithPath: context.account.postbox.mediaBox.resourcePath(file.resource))) {
+                        if file.isAnimatedSticker, let data = MediaBoxContent.read(path: context.account.postbox.mediaBox.resourceStoragePath(file.resource)) {
                             items.append(ContextMenuItem("Copy thumbnail (Dev.)", handler: {
                             _ = getAnimatedStickerThumb(data: data).start(next: { path in
                                     if let path = path {
@@ -676,7 +679,7 @@ private final class StickerPackPanelRowView : TableRowView, ModalPreviewRowViewP
     }
     
     private func showEditingMenu(_ file: TelegramMediaFile) {
-        guard let item = item as? StickerPackPanelRowItem, let event = NSApp.currentEvent, let point = item.files.first(where: { $0.0.fileId == file.fileId })?.1 else {
+        guard let item = item as? StickerPackPanelRowItem, let event = Control.currentInteractionEvent, let point = item.files.first(where: { $0.0.fileId == file.fileId })?.1 else {
             return
         }
         _ = (item.menuItems(in: NSMakePoint(point.x + 1, point.y + 1)) |> deliverOnMainQueue).start(next: { [weak self] items in
@@ -779,22 +782,37 @@ private final class StickerPackPanelRowView : TableRowView, ModalPreviewRowViewP
         }
         let point = self.contentView.convert(window.mouseLocationOutsideOfEventStream, from: nil)
         
-        let firstItem = item.files.first(where: {
-            return NSPointInRect(point, CGRect.init(origin: $0.1, size: NSMakeSize(60, 60)))
-        })?.0
-        let firstLayer = self.inlineStickerItemViews.first(where: { layer in
-            return NSPointInRect(point, layer.1.frame)
-        })?.value
-        
-        if let firstItem = firstItem, let firstLayer = firstLayer {
-            return (firstLayer, firstItem)
+        guard let index = item.files.firstIndex(where: { NSPointInRect(point, CGRect(origin: $0.1, size: NSMakeSize(60, 60))) }) else {
+            return nil
         }
-        
-        return nil
+        guard let layer = self.cellLayer(at: index, item: item) else {
+            return nil
+        }
+        return (layer, item.files[index].0)
+    }
+    
+    private func cellLayer(at index: Int, item: StickerPackPanelRowItem) -> InlineStickerItemLayer? {
+        let file = item.files[index]
+        let id = InlineStickerItemLayer.Key(id: file.0.fileId.id, index: item.editing != nil ? 0 : index)
+        if let layer = self.inlineStickerItemViews[id] {
+            return layer
+        }
+        guard self.virtualLayers, item.editing == nil, CGRect(origin: file.1, size: NSMakeSize(60, 60)).intersects(self.contentView.visibleRect) else {
+            return nil
+        }
+        self.updateCell(id: id, file: file.0, origin: file.1, context: item.context, contentView: self.contentView, animated: false, editing: nil)
+        return self.inlineStickerItemViews[id]
     }
     
 
     override func updateAnimatableContent() -> Void {
+        if self.virtualLayers {
+            self.updateLayerWindow()
+        }
+        self.updatePlayback()
+    }
+    
+    private func updatePlayback() {
         var isKeyWindow: Bool = false
         if let window = self.window {
             if !window.canBecomeKey {
@@ -803,9 +821,24 @@ private final class StickerPackPanelRowView : TableRowView, ModalPreviewRowViewP
                 isKeyWindow = window.isKeyWindow
             }
         }
-        let visibleRect = contentView.visibleRect
+        let visibleRect: NSRect
+        if let clipView = self.enclosingScrollView?.contentView {
+            visibleRect = contentView.bounds.intersection(contentView.convert(clipView.bounds, from: clipView))
+        } else {
+            visibleRect = contentView.visibleRect
+        }
+        let isScrolling: Bool
+        if let table = (self.item as? StickerPackPanelRowItem)?.table {
+            isScrolling = table.liveScrolling || table.clipView.isAnimateScrolling || NSApp.currentEvent?.type == .scrollWheel
+        } else {
+            isScrolling = false
+        }
         for (_, layer) in self.inlineStickerItemViews {
-            layer.isPlayable = isKeyWindow && NSIntersectsRect(layer.frame, visibleRect)
+            let playback = PanelCellPlayback.resolve(frame: layer.frame, visibleRect: visibleRect, isKeyWindow: isKeyWindow, wasPlayable: layer.isPlayable == true, isScrolling: isScrolling)
+            if let skipsStartDelay = playback.skipsStartDelay {
+                layer.noDelayBeforeplay = skipsStartDelay
+            }
+            layer.isPlayable = playback.isPlayable
         }
     }
     
@@ -816,7 +849,7 @@ private final class StickerPackPanelRowView : TableRowView, ModalPreviewRowViewP
         return super.isEmojiLite
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -842,42 +875,129 @@ private final class StickerPackPanelRowView : TableRowView, ModalPreviewRowViewP
     }
     
 
+    private var virtualLayers: Bool = false
+    private var layerWindow = PanelLayerWindowState()
+    private let clipFrameObserver = PanelClipFrameObserver()
+    private var isConfiguring: Bool = false
+    
+    private func layerPlan(for item: StickerPackPanelRowItem) -> PanelLayerWindowPlan? {
+        guard self.virtualLayers, item.editing == nil else {
+            return .full(count: item.files.count)
+        }
+        guard self.window != nil else {
+            return nil
+        }
+        guard let scrollView = self.enclosingScrollView else {
+            return .full(count: item.files.count)
+        }
+        let clipView = scrollView.contentView
+        let bounds = clipView.bounds
+        let clipRect = self.contentView.convert(bounds, from: clipView)
+        let presented = scrollView.documentView.map { self.contentView.convert($0.visibleRect, from: $0) }
+        let direction = self.layerWindow.observe(offset: bounds.minY, threshold: bounds.height * 0.1)
+        return EntertainmentVirtualRowLayers.policy.plan(grid: item.cellGrid, viewport: PanelLayerViewport(clip: clipRect, presented: presented), direction: direction)
+    }
+    
+    private func updateClipFrameObserver() {
+        if self.virtualLayers, self.window != nil {
+            self.clipFrameObserver.update(self.enclosingScrollView?.contentView, handler: { [weak self] in
+                self?.updateAnimatableContent()
+            })
+        } else {
+            self.clipFrameObserver.remove()
+        }
+    }
+    
+    private let previewReleaser = PanelPreviewReleaser()
+
+    override func viewDidMoveToWindow() {
+        if self.window != nil {
+            self.previewReleaser.cancel()
+            for (_, layer) in self.inlineStickerItemViews {
+                layer.restorePreview()
+            }
+        }
+        super.viewDidMoveToWindow()
+        self.updateClipFrameObserver()
+        if self.window == nil {
+            self.previewReleaser.schedule({ [weak self] in
+                guard let self, self.window == nil, let root = self.layer else {
+                    return []
+                }
+                return self.inlineStickerItemViews.values.filter { $0.isDescendant(of: root) }
+            })
+        }
+    }
+    
+    private func updateLayerWindow() {
+        guard !self.isConfiguring, let item = self.item as? StickerPackPanelRowItem, item.editing == nil, let plan = self.layerPlan(for: item) else {
+            return
+        }
+        switch self.layerWindow.decide(plan) {
+        case .none:
+            break
+        case .applyNow:
+            self.applyLayerWindow(plan, item: item)
+        case .schedule:
+            DispatchQueue.main.async { [weak self] in
+                self?.flushLayerWindow()
+            }
+        }
+    }
+    
+    private func flushLayerWindow() {
+        self.layerWindow.didFlush()
+        guard self.virtualLayers, let item = self.item as? StickerPackPanelRowItem, item.editing == nil, let plan = self.layerPlan(for: item), self.layerWindow.needsApply(plan) else {
+            return
+        }
+        self.applyLayerWindow(plan, item: item)
+        self.updatePlayback()
+    }
+    
+    private func applyLayerWindow(_ plan: PanelLayerWindowPlan, item: StickerPackPanelRowItem) {
+        var removeKeys: [InlineStickerItemLayer.Key] = []
+        for (key, _) in self.inlineStickerItemViews where !plan.keep.contains(key.index) {
+            removeKeys.append(key)
+        }
+        for key in removeKeys {
+            if let layer = self.inlineStickerItemViews.removeValue(forKey: key) {
+                layer.contentDidUpdate = nil
+                layer.removeFromSuperlayer()
+            }
+            self.editBadges.removeValue(forKey: key)
+        }
+        let files = item.files
+        for index in plan.create where index < files.count {
+            let id = InlineStickerItemLayer.Key(id: files[index].0.fileId.id, index: index)
+            if self.inlineStickerItemViews[id] == nil {
+                self.updateCell(id: id, file: files[index].0, origin: files[index].1, context: item.context, contentView: self.contentView, animated: false, editing: nil)
+            }
+        }
+        self.layerWindow.didApply(plan)
+    }
+
     func updateInlineStickers(context: any AccountContextProtocol, contentView: NSView, items: [(TelegramMediaFile, NSPoint)], animated: Bool, editing: StickerPackPanelEditing?) {
-        var validIds: [InlineStickerItemLayer.Key] = []
+        var validIds = Set<InlineStickerItemLayer.Key>()
+        
+        let plan: PanelLayerWindowPlan
+        if let item = self.item as? StickerPackPanelRowItem, let computed = self.layerPlan(for: item) {
+            plan = computed
+        } else if self.virtualLayers, editing == nil {
+            plan = .empty
+        } else {
+            plan = .full(count: items.count)
+        }
+        
         var index: Int = 0
 
         for item in items {
             let id = InlineStickerItemLayer.Key(id: item.0.fileId.id, index: editing != nil ? 0 : index)
-            validIds.append(id)
-
-            let rect = CGRect(origin: item.1, size: NSMakeSize(60, 60))
-
-            let view: InlineStickerItemLayer
-            if let current = self.inlineStickerItemViews[id], current.frame.size == rect.size {
-                view = current
-            } else {
-                if let layer = self.inlineStickerItemViews[id] {
-                    performSublayerRemoval(layer, animated: animated, scale: true)
-                }
-                view = InlineStickerItemLayer(account: context.account, file: item.0, size: rect.size)
-                view.masksToBounds = true
-                view.superview = contentView
-                self.inlineStickerItemViews[id] = view
-                contentView.layer?.addSublayer(view)
-                if animated {
-                    view.animateScale(from: 0.1, to: 1, duration: 0.2)
-                }
-            }
+            let materialize = plan.create.contains(index) || (plan.keep.contains(index) && self.inlineStickerItemViews[id] != nil)
             index += 1
-
-            view.frame = rect
-            
-            if editing?.isEditing == true {
-                startShaking(view)
-            } else {
-                view.removeAnimation(forKey: "shaking_rotation")
+            if materialize {
+                validIds.insert(id)
+                self.updateCell(id: id, file: item.0, origin: item.1, context: context, contentView: contentView, animated: animated, editing: editing)
             }
-            updateEditBadge(view, key: id, visible: editing?.isEditing == true, animated: animated)
         }
 
         var removeKeys: [InlineStickerItemLayer.Key] = []
@@ -891,10 +1011,49 @@ private final class StickerPackPanelRowView : TableRowView, ModalPreviewRowViewP
             self.inlineStickerItemViews.removeValue(forKey: key)
             self.editBadges.removeValue(forKey: key)
         }
+        if self.virtualLayers, editing == nil, self.window != nil {
+            self.layerWindow.didApply(plan)
+        } else {
+            self.layerWindow.reset()
+        }
         self.updateAnimatableContent()
     }
     
+    private func updateCell(id: InlineStickerItemLayer.Key, file: TelegramMediaFile, origin: NSPoint, context: any AccountContextProtocol, contentView: NSView, animated: Bool, editing: StickerPackPanelEditing?) {
+        let rect = CGRect(origin: origin, size: NSMakeSize(60, 60))
+
+        let view: InlineStickerItemLayer
+        if let current = self.inlineStickerItemViews[id], current.frame.size == rect.size {
+            view = current
+        } else {
+            if let layer = self.inlineStickerItemViews[id] {
+                performSublayerRemoval(layer, animated: animated, scale: true)
+            }
+            view = InlineStickerItemLayer(account: context.account, file: file, size: rect.size)
+            view.masksToBounds = true
+            view.superview = contentView
+            self.inlineStickerItemViews[id] = view
+            contentView.layer?.addSublayer(view)
+            if animated {
+                view.animateScale(from: 0.1, to: 1, duration: 0.2)
+            }
+        }
+
+        view.frame = rect
+        
+        if editing?.isEditing == true {
+            startShaking(view)
+        } else {
+            view.removeAnimation(forKey: "shaking_rotation")
+        }
+        updateEditBadge(view, key: id, visible: editing?.isEditing == true, animated: animated)
+    }
+    
     override func set(item: TableRowItem, animated: Bool = false) {
+        self.isConfiguring = true
+        defer {
+            self.isConfiguring = false
+        }
         super.set(item: item, animated: animated)
         
         guard let item = item as? StickerPackPanelRowItem else {
@@ -1013,8 +1172,81 @@ private final class StickerPackPanelRowView : TableRowView, ModalPreviewRowViewP
         
         self.layout()
         
+        self.virtualLayers = EntertainmentVirtualRowLayers.isEnabled
+        self.isConfiguring = false
+        self.updateClipFrameObserver()
         self.updateInlineStickers(context: item.context, contentView: contentView, items: item.files, animated: animated, editing: item.editing)
         
     }
     
 }
+
+extension StickerPackPanelRowView: EmojiesPurgeableRowView {
+    func purgeContent() {
+        for (_, layer) in self.inlineStickerItemViews {
+            layer.contentDidUpdate = nil
+            layer.removeFromSuperlayer()
+        }
+        self.inlineStickerItemViews.removeAll()
+        self.editBadges.removeAll()
+        self.reorderState = nil
+        self.currentDownItem = nil
+        self.layerWindow.reset()
+    }
+}
+
+#if DEBUG
+extension StickerPackPanelRowView: PanelLayerWindowLabRow {
+    var labLiveLayers: Int {
+        return self.inlineStickerItemViews.count
+    }
+    func labVisibleEmptyCells() -> Int {
+        guard self.window != nil, let clipView = self.enclosingScrollView?.contentView else {
+            return 0
+        }
+        let visibleRect = self.contentView.bounds.intersection(self.contentView.convert(clipView.bounds, from: clipView))
+        return self.inlineStickerItemViews.values.reduce(0) { $0 + ($1.frame.intersects(visibleRect) && $1.contents == nil && !$1.showsPlaceholder ? 1 : 0) }
+    }
+    var labCellCount: Int {
+        return (self.item as? StickerPackPanelRowItem)?.files.count ?? 0
+    }
+    func labVisibleCoverage() -> (cells: Int, missing: Int) {
+        guard let item = self.item as? StickerPackPanelRowItem, self.window != nil else {
+            return (0, 0)
+        }
+        let visibleRect = self.contentView.visibleRect
+        guard !visibleRect.isEmpty else {
+            return (0, 0)
+        }
+        var cells = 0
+        var missing = 0
+        for (index, file) in item.files.enumerated() where CGRect(origin: file.1, size: NSMakeSize(60, 60)).intersects(visibleRect) {
+            cells += 1
+            let id = InlineStickerItemLayer.Key(id: file.0.fileId.id, index: item.editing != nil ? 0 : index)
+            if self.inlineStickerItemViews[id]?.superlayer == nil {
+                missing += 1
+            }
+        }
+        return (cells, missing)
+    }
+    func labVisibleTimelines() -> [InlineStickerItemLayer.PlaybackTimeline?] {
+        guard let item = self.item as? StickerPackPanelRowItem, self.window != nil else {
+            return []
+        }
+        let visibleRect = self.contentView.visibleRect
+        guard !visibleRect.isEmpty else {
+            return []
+        }
+        var result: [InlineStickerItemLayer.PlaybackTimeline?] = []
+        for (index, file) in item.files.enumerated() where CGRect(origin: file.1, size: NSMakeSize(60, 60)).intersects(visibleRect) {
+            let id = InlineStickerItemLayer.Key(id: file.0.fileId.id, index: item.editing != nil ? 0 : index)
+            if let layer = self.inlineStickerItemViews[id], layer.superlayer != nil {
+                result.append(layer.playbackTimeline)
+            } else {
+                result.append(nil)
+            }
+        }
+        return result
+    }
+}
+#endif

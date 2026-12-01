@@ -84,7 +84,7 @@ private final class WidgetNavigationButton : Control {
         return NSMakeSize(28 + textView.frame.width + 4 + iconLayer.frame.width, 32)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -114,7 +114,7 @@ final class WidgetListView: View {
         documentView.layer?.masksToBounds = false
         addSubview(documentView)
     }
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -239,11 +239,13 @@ final class WidgetController<Context: AccountContextProtocol> : TelegramGenericV
     }
     
     private var controllers:[ViewController] = []
+    private let leading: [ViewController]
     
     private var selected: Int = 0
     private var disposable: Disposable?
     
-    override init(_ context: Context) {
+    init(_ context: Context, leading: [ViewController] = []) {
+        self.leading = leading
         super.init(context)
         self.bar = .init(height: 0)
     }
@@ -298,6 +300,7 @@ final class WidgetController<Context: AccountContextProtocol> : TelegramGenericV
     override func viewDidLoad() {
         super.viewDidLoad()
         
+        controllers.append(contentsOf: leading)
         controllers.append(WidgetAppearanceController(context))
         #if BETA || STABLE
         controllers.append(WidgetAppIconController(context))

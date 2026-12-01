@@ -51,7 +51,7 @@ final class WalletTransactionKeyUpdateRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     override var accessibilityRole: NSAccessibility.Role? {
@@ -76,7 +76,7 @@ private final class WalletTransactionKeyUpdateRowView: GeneralRowView {
         addSubview(titleView)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

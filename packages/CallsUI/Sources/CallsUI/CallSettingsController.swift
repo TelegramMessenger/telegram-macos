@@ -16,6 +16,7 @@ import LocalAnimations
 import TelegramIconsTheme
 import SystemPermissions
 import TelegramMediaUtils
+import TelegramCallsCore
 import AVFoundation
 import AppAnalytics
 
@@ -40,7 +41,9 @@ private let _id_input_audio = InputDataIdentifier("_id_input_audio")
 private let _id_output_audio = InputDataIdentifier("_id_output_audio")
 private let _id_micro = InputDataIdentifier("_id_micro")
 
-private func callSettingsEntries(settings: VoiceCallSettings, devices: IODevices, arguments: CallSettingsArguments, theme: TelegramPresentationTheme) -> [InputDataEntry] {
+private let _id_live_captions = InputDataIdentifier("_id_live_captions")
+
+private func callSettingsEntries(settings: VoiceCallSettings, devices: IODevices, arguments: CallSettingsArguments, theme: TelegramPresentationTheme, captionState: Bool?, captions: CallCaptions?) -> [InputDataEntry] {
     var entries:[InputDataEntry] = []
     
     var sectionId: Int32 = 0
@@ -145,13 +148,21 @@ private func callSettingsEntries(settings: VoiceCallSettings, devices: IODevices
     entries.append(.sectionId(sectionId, type: .normal))
     sectionId += 1
     
+    if let captionState, let captions {
+        let title = "Live Captions" //TODOLANG
+        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_live_captions, data: .init(name: title, color: customTheme.textColor, type: .switchable(captionState), viewType: .singleItem, action: { [weak captions] in
+            captions?.setEnabled(!captionState)
+        }, theme: customTheme)))
+        entries.append(.sectionId(sectionId + 1, type: .normal))
+    }
+
     return entries
 }
 
 
 
 
-public func CallSettingsController(sharedContext: any SharedAccountContextProtocol, presentation: TelegramPresentationTheme = theme) -> InputDataController {
+public func CallSettingsController(sharedContext: any SharedAccountContextProtocol, presentation: TelegramPresentationTheme = theme, captions: CallCaptions? = nil) -> InputDataController {
     
     let devicesContext = CallSettingsHooks.shared.devicesContext(sharedContext)
     
@@ -171,8 +182,11 @@ public func CallSettingsController(sharedContext: any SharedAccountContextProtoc
         
     })
     
-    let signal = combineLatest(voiceCallSettings(sharedContext.accountManager), devicesContext.signal) |> map { settings, devices in
-        return InputDataSignalValue(entries: callSettingsEntries(settings: settings, devices: devices, arguments: arguments, theme: presentation))
+    let captionState: Signal<Bool?, NoError> = captions.map { captions in
+        combineLatest(captions.available, captions.enabled) |> map { available, enabled in available ? enabled : nil }
+    } ?? .single(nil)
+    let signal = combineLatest(voiceCallSettings(sharedContext.accountManager), devicesContext.signal, captionState) |> map { settings, devices, captionState in
+        return InputDataSignalValue(entries: callSettingsEntries(settings: settings, devices: devices, arguments: arguments, theme: presentation, captionState: captionState, captions: captions))
     }
     
     let controller = InputDataController(dataSignal: signal, title: strings().callSettingsTitle, hasDone: false)

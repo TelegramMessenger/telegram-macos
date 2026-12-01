@@ -1,0 +1,764 @@
+Standalone production engine, all 183 fixtures, AppKit-negative control
+
+STAGE av160_0.jpg
+DECODE av160_0.jpg true
+STAGE av160_1.jpg
+DECODE av160_1.jpg true
+STAGE av160_10.jpg
+DECODE av160_10.jpg true
+STAGE av160_11.jpg
+DECODE av160_11.jpg true
+STAGE av160_12.jpg
+DECODE av160_12.jpg true
+STAGE av160_13.jpg
+DECODE av160_13.jpg true
+STAGE av160_14.jpg
+DECODE av160_14.jpg true
+STAGE av160_15.jpg
+DECODE av160_15.jpg true
+STAGE av160_16.jpg
+DECODE av160_16.jpg true
+STAGE av160_17.jpg
+DECODE av160_17.jpg true
+STAGE av160_18.jpg
+DECODE av160_18.jpg true
+STAGE av160_19.jpg
+DECODE av160_19.jpg true
+STAGE av160_2.jpg
+DECODE av160_2.jpg true
+STAGE av160_20.jpg
+DECODE av160_20.jpg true
+STAGE av160_21.jpg
+DECODE av160_21.jpg true
+STAGE av160_22.jpg
+DECODE av160_22.jpg true
+STAGE av160_23.jpg
+DECODE av160_23.jpg true
+STAGE av160_24.jpg
+DECODE av160_24.jpg true
+STAGE av160_25.jpg
+DECODE av160_25.jpg true
+STAGE av160_26.jpg
+DECODE av160_26.jpg true
+STAGE av160_27.jpg
+DECODE av160_27.jpg true
+STAGE av160_28.jpg
+DECODE av160_28.jpg true
+STAGE av160_29.jpg
+DECODE av160_29.jpg true
+STAGE av160_3.jpg
+DECODE av160_3.jpg true
+STAGE av160_30.jpg
+DECODE av160_30.jpg true
+STAGE av160_31.jpg
+DECODE av160_31.jpg true
+STAGE av160_32.jpg
+DECODE av160_32.jpg true
+STAGE av160_33.jpg
+DECODE av160_33.jpg true
+STAGE av160_34.jpg
+DECODE av160_34.jpg true
+STAGE av160_35.jpg
+DECODE av160_35.jpg true
+STAGE av160_36.jpg
+DECODE av160_36.jpg true
+STAGE av160_37.jpg
+DECODE av160_37.jpg true
+STAGE av160_38.jpg
+DECODE av160_38.jpg true
+STAGE av160_39.jpg
+DECODE av160_39.jpg true
+STAGE av160_4.jpg
+DECODE av160_4.jpg true
+STAGE av160_40.jpg
+DECODE av160_40.jpg true
+STAGE av160_41.jpg
+DECODE av160_41.jpg true
+STAGE av160_42.jpg
+DECODE av160_42.jpg true
+STAGE av160_5.jpg
+DECODE av160_5.jpg true
+STAGE av160_6.jpg
+DECODE av160_6.jpg true
+STAGE av160_7.jpg
+DECODE av160_7.jpg true
+STAGE av160_8.jpg
+DECODE av160_8.jpg true
+STAGE av160_9.jpg
+DECODE av160_9.jpg true
+STAGE av64_0.jpg
+DECODE av64_0.jpg true
+STAGE av64_1.jpg
+DECODE av64_1.jpg true
+STAGE av64_10.jpg
+DECODE av64_10.jpg true
+STAGE av64_11.jpg
+DECODE av64_11.jpg true
+STAGE av64_12.jpg
+DECODE av64_12.jpg true
+STAGE av64_13.jpg
+DECODE av64_13.jpg true
+STAGE av64_14.jpg
+DECODE av64_14.jpg true
+STAGE av64_15.jpg
+DECODE av64_15.jpg true
+STAGE av64_16.jpg
+DECODE av64_16.jpg true
+STAGE av64_17.jpg
+DECODE av64_17.jpg true
+STAGE av64_18.jpg
+DECODE av64_18.jpg true
+STAGE av64_19.jpg
+DECODE av64_19.jpg true
+STAGE av64_2.jpg
+DECODE av64_2.jpg true
+STAGE av64_20.jpg
+DECODE av64_20.jpg true
+STAGE av64_21.jpg
+DECODE av64_21.jpg true
+STAGE av64_22.jpg
+DECODE av64_22.jpg true
+STAGE av64_23.jpg
+DECODE av64_23.jpg true
+STAGE av64_24.jpg
+DECODE av64_24.jpg true
+STAGE av64_25.jpg
+DECODE av64_25.jpg true
+STAGE av64_26.jpg
+DECODE av64_26.jpg true
+STAGE av64_27.jpg
+DECODE av64_27.jpg true
+STAGE av64_28.jpg
+DECODE av64_28.jpg true
+STAGE av64_29.jpg
+DECODE av64_29.jpg true
+STAGE av64_3.jpg
+DECODE av64_3.jpg true
+STAGE av64_30.jpg
+DECODE av64_30.jpg true
+STAGE av64_31.jpg
+DECODE av64_31.jpg true
+STAGE av64_32.jpg
+DECODE av64_32.jpg true
+STAGE av64_33.jpg
+DECODE av64_33.jpg true
+STAGE av64_34.jpg
+DECODE av64_34.jpg true
+STAGE av64_35.jpg
+DECODE av64_35.jpg true
+STAGE av64_36.jpg
+DECODE av64_36.jpg true
+STAGE av64_37.jpg
+DECODE av64_37.jpg true
+STAGE av64_38.jpg
+DECODE av64_38.jpg true
+STAGE av64_39.jpg
+DECODE av64_39.jpg true
+STAGE av64_4.jpg
+DECODE av64_4.jpg true
+STAGE av64_40.jpg
+DECODE av64_40.jpg true
+STAGE av64_41.jpg
+DECODE av64_41.jpg true
+STAGE av64_42.jpg
+DECODE av64_42.jpg true
+STAGE av64_5.jpg
+DECODE av64_5.jpg true
+STAGE av64_6.jpg
+DECODE av64_6.jpg true
+STAGE av64_7.jpg
+DECODE av64_7.jpg true
+STAGE av64_8.jpg
+DECODE av64_8.jpg true
+STAGE av64_9.jpg
+DECODE av64_9.jpg true
+STAGE pattern.svg
+DECODE pattern.svg true
+STAGE ph1280_0.jpg
+DECODE ph1280_0.jpg true
+STAGE ph1280_1.jpg
+DECODE ph1280_1.jpg true
+STAGE ph1280_10.jpg
+DECODE ph1280_10.jpg true
+STAGE ph1280_11.jpg
+DECODE ph1280_11.jpg true
+STAGE ph1280_2.jpg
+DECODE ph1280_2.jpg true
+STAGE ph1280_3.jpg
+DECODE ph1280_3.jpg true
+STAGE ph1280_4.jpg
+DECODE ph1280_4.jpg true
+STAGE ph1280_5.jpg
+DECODE ph1280_5.jpg true
+STAGE ph1280_6.jpg
+DECODE ph1280_6.jpg true
+STAGE ph1280_7.jpg
+DECODE ph1280_7.jpg true
+STAGE ph1280_8.jpg
+DECODE ph1280_8.jpg true
+STAGE ph1280_9.jpg
+DECODE ph1280_9.jpg true
+STAGE ph2560_0.jpg
+DECODE ph2560_0.jpg true
+STAGE ph2560_1.jpg
+DECODE ph2560_1.jpg true
+STAGE ph2560_10.jpg
+DECODE ph2560_10.jpg true
+STAGE ph2560_11.jpg
+DECODE ph2560_11.jpg true
+STAGE ph2560_2.jpg
+DECODE ph2560_2.jpg true
+STAGE ph2560_3.jpg
+DECODE ph2560_3.jpg true
+STAGE ph2560_4.jpg
+DECODE ph2560_4.jpg true
+STAGE ph2560_5.jpg
+DECODE ph2560_5.jpg true
+STAGE ph2560_6.jpg
+DECODE ph2560_6.jpg true
+STAGE ph2560_7.jpg
+DECODE ph2560_7.jpg true
+STAGE ph2560_8.jpg
+DECODE ph2560_8.jpg true
+STAGE ph2560_9.jpg
+DECODE ph2560_9.jpg true
+STAGE st512_0.webp
+DECODE st512_0.webp true
+STAGE st512_1.webp
+DECODE st512_1.webp true
+STAGE st512_10.webp
+DECODE st512_10.webp true
+STAGE st512_11.webp
+DECODE st512_11.webp true
+STAGE st512_12.webp
+DECODE st512_12.webp true
+STAGE st512_13.webp
+DECODE st512_13.webp true
+STAGE st512_14.webp
+DECODE st512_14.webp true
+STAGE st512_15.webp
+DECODE st512_15.webp true
+STAGE st512_16.webp
+DECODE st512_16.webp true
+STAGE st512_17.webp
+DECODE st512_17.webp true
+STAGE st512_18.webp
+DECODE st512_18.webp true
+STAGE st512_19.webp
+DECODE st512_19.webp true
+STAGE st512_2.webp
+DECODE st512_2.webp true
+STAGE st512_20.webp
+DECODE st512_20.webp true
+STAGE st512_21.webp
+DECODE st512_21.webp true
+STAGE st512_22.webp
+DECODE st512_22.webp true
+STAGE st512_23.webp
+DECODE st512_23.webp true
+STAGE st512_3.webp
+DECODE st512_3.webp true
+STAGE st512_4.webp
+DECODE st512_4.webp true
+STAGE st512_5.webp
+DECODE st512_5.webp true
+STAGE st512_6.webp
+DECODE st512_6.webp true
+STAGE st512_7.webp
+DECODE st512_7.webp true
+STAGE st512_8.webp
+DECODE st512_8.webp true
+STAGE st512_9.webp
+DECODE st512_9.webp true
+STAGE th320_0.jpg
+DECODE th320_0.jpg true
+STAGE th320_1.jpg
+DECODE th320_1.jpg true
+STAGE th320_10.jpg
+DECODE th320_10.jpg true
+STAGE th320_11.jpg
+DECODE th320_11.jpg true
+STAGE th320_12.jpg
+DECODE th320_12.jpg true
+STAGE th320_13.jpg
+DECODE th320_13.jpg true
+STAGE th320_14.jpg
+DECODE th320_14.jpg true
+STAGE th320_15.jpg
+DECODE th320_15.jpg true
+STAGE th320_16.jpg
+DECODE th320_16.jpg true
+STAGE th320_17.jpg
+DECODE th320_17.jpg true
+STAGE th320_18.jpg
+DECODE th320_18.jpg true
+STAGE th320_19.jpg
+DECODE th320_19.jpg true
+STAGE th320_2.jpg
+DECODE th320_2.jpg true
+STAGE th320_20.jpg
+DECODE th320_20.jpg true
+STAGE th320_21.jpg
+DECODE th320_21.jpg true
+STAGE th320_22.jpg
+DECODE th320_22.jpg true
+STAGE th320_23.jpg
+DECODE th320_23.jpg true
+STAGE th320_24.jpg
+DECODE th320_24.jpg true
+STAGE th320_25.jpg
+DECODE th320_25.jpg true
+STAGE th320_26.jpg
+DECODE th320_26.jpg true
+STAGE th320_27.jpg
+DECODE th320_27.jpg true
+STAGE th320_28.jpg
+DECODE th320_28.jpg true
+STAGE th320_29.jpg
+DECODE th320_29.jpg true
+STAGE th320_3.jpg
+DECODE th320_3.jpg true
+STAGE th320_30.jpg
+DECODE th320_30.jpg true
+STAGE th320_31.jpg
+DECODE th320_31.jpg true
+STAGE th320_32.jpg
+DECODE th320_32.jpg true
+STAGE th320_33.jpg
+DECODE th320_33.jpg true
+STAGE th320_34.jpg
+DECODE th320_34.jpg true
+STAGE th320_35.jpg
+DECODE th320_35.jpg true
+STAGE th320_36.jpg
+DECODE th320_36.jpg true
+STAGE th320_37.jpg
+DECODE th320_37.jpg true
+STAGE th320_38.jpg
+DECODE th320_38.jpg true
+STAGE th320_39.jpg
+DECODE th320_39.jpg true
+STAGE th320_4.jpg
+DECODE th320_4.jpg true
+STAGE th320_40.jpg
+DECODE th320_40.jpg true
+STAGE th320_41.jpg
+DECODE th320_41.jpg true
+STAGE th320_42.jpg
+DECODE th320_42.jpg true
+STAGE th320_43.jpg
+DECODE th320_43.jpg true
+STAGE th320_44.jpg
+DECODE th320_44.jpg true
+STAGE th320_45.jpg
+DECODE th320_45.jpg true
+STAGE th320_46.jpg
+DECODE th320_46.jpg true
+STAGE th320_47.jpg
+DECODE th320_47.jpg true
+STAGE th320_5.jpg
+DECODE th320_5.jpg true
+STAGE th320_6.jpg
+DECODE th320_6.jpg true
+STAGE th320_7.jpg
+DECODE th320_7.jpg true
+STAGE th320_8.jpg
+DECODE th320_8.jpg true
+STAGE th320_9.jpg
+DECODE th320_9.jpg true
+STAGE DONE
+DYLD Frameworks=275 AppKitLoaded=false
+
+
+Explicit dlopen(AppKit), positive control
+
+STAGE av160_0.jpg
+DECODE av160_0.jpg true
+STAGE av160_1.jpg
+DECODE av160_1.jpg true
+STAGE av160_10.jpg
+DECODE av160_10.jpg true
+STAGE av160_11.jpg
+DECODE av160_11.jpg true
+STAGE av160_12.jpg
+DECODE av160_12.jpg true
+STAGE av160_13.jpg
+DECODE av160_13.jpg true
+STAGE av160_14.jpg
+DECODE av160_14.jpg true
+STAGE av160_15.jpg
+DECODE av160_15.jpg true
+STAGE av160_16.jpg
+DECODE av160_16.jpg true
+STAGE av160_17.jpg
+DECODE av160_17.jpg true
+STAGE av160_18.jpg
+DECODE av160_18.jpg true
+STAGE av160_19.jpg
+DECODE av160_19.jpg true
+STAGE av160_2.jpg
+DECODE av160_2.jpg true
+STAGE av160_20.jpg
+DECODE av160_20.jpg true
+STAGE av160_21.jpg
+DECODE av160_21.jpg true
+STAGE av160_22.jpg
+DECODE av160_22.jpg true
+STAGE av160_23.jpg
+DECODE av160_23.jpg true
+STAGE av160_24.jpg
+DECODE av160_24.jpg true
+STAGE av160_25.jpg
+DECODE av160_25.jpg true
+STAGE av160_26.jpg
+DECODE av160_26.jpg true
+STAGE av160_27.jpg
+DECODE av160_27.jpg true
+STAGE av160_28.jpg
+DECODE av160_28.jpg true
+STAGE av160_29.jpg
+DECODE av160_29.jpg true
+STAGE av160_3.jpg
+DECODE av160_3.jpg true
+STAGE av160_30.jpg
+DECODE av160_30.jpg true
+STAGE av160_31.jpg
+DECODE av160_31.jpg true
+STAGE av160_32.jpg
+DECODE av160_32.jpg true
+STAGE av160_33.jpg
+DECODE av160_33.jpg true
+STAGE av160_34.jpg
+DECODE av160_34.jpg true
+STAGE av160_35.jpg
+DECODE av160_35.jpg true
+STAGE av160_36.jpg
+DECODE av160_36.jpg true
+STAGE av160_37.jpg
+DECODE av160_37.jpg true
+STAGE av160_38.jpg
+DECODE av160_38.jpg true
+STAGE av160_39.jpg
+DECODE av160_39.jpg true
+STAGE av160_4.jpg
+DECODE av160_4.jpg true
+STAGE av160_40.jpg
+DECODE av160_40.jpg true
+STAGE av160_41.jpg
+DECODE av160_41.jpg true
+STAGE av160_42.jpg
+DECODE av160_42.jpg true
+STAGE av160_5.jpg
+DECODE av160_5.jpg true
+STAGE av160_6.jpg
+DECODE av160_6.jpg true
+STAGE av160_7.jpg
+DECODE av160_7.jpg true
+STAGE av160_8.jpg
+DECODE av160_8.jpg true
+STAGE av160_9.jpg
+DECODE av160_9.jpg true
+STAGE av64_0.jpg
+DECODE av64_0.jpg true
+STAGE av64_1.jpg
+DECODE av64_1.jpg true
+STAGE av64_10.jpg
+DECODE av64_10.jpg true
+STAGE av64_11.jpg
+DECODE av64_11.jpg true
+STAGE av64_12.jpg
+DECODE av64_12.jpg true
+STAGE av64_13.jpg
+DECODE av64_13.jpg true
+STAGE av64_14.jpg
+DECODE av64_14.jpg true
+STAGE av64_15.jpg
+DECODE av64_15.jpg true
+STAGE av64_16.jpg
+DECODE av64_16.jpg true
+STAGE av64_17.jpg
+DECODE av64_17.jpg true
+STAGE av64_18.jpg
+DECODE av64_18.jpg true
+STAGE av64_19.jpg
+DECODE av64_19.jpg true
+STAGE av64_2.jpg
+DECODE av64_2.jpg true
+STAGE av64_20.jpg
+DECODE av64_20.jpg true
+STAGE av64_21.jpg
+DECODE av64_21.jpg true
+STAGE av64_22.jpg
+DECODE av64_22.jpg true
+STAGE av64_23.jpg
+DECODE av64_23.jpg true
+STAGE av64_24.jpg
+DECODE av64_24.jpg true
+STAGE av64_25.jpg
+DECODE av64_25.jpg true
+STAGE av64_26.jpg
+DECODE av64_26.jpg true
+STAGE av64_27.jpg
+DECODE av64_27.jpg true
+STAGE av64_28.jpg
+DECODE av64_28.jpg true
+STAGE av64_29.jpg
+DECODE av64_29.jpg true
+STAGE av64_3.jpg
+DECODE av64_3.jpg true
+STAGE av64_30.jpg
+DECODE av64_30.jpg true
+STAGE av64_31.jpg
+DECODE av64_31.jpg true
+STAGE av64_32.jpg
+DECODE av64_32.jpg true
+STAGE av64_33.jpg
+DECODE av64_33.jpg true
+STAGE av64_34.jpg
+DECODE av64_34.jpg true
+STAGE av64_35.jpg
+DECODE av64_35.jpg true
+STAGE av64_36.jpg
+DECODE av64_36.jpg true
+STAGE av64_37.jpg
+DECODE av64_37.jpg true
+STAGE av64_38.jpg
+DECODE av64_38.jpg true
+STAGE av64_39.jpg
+DECODE av64_39.jpg true
+STAGE av64_4.jpg
+DECODE av64_4.jpg true
+STAGE av64_40.jpg
+DECODE av64_40.jpg true
+STAGE av64_41.jpg
+DECODE av64_41.jpg true
+STAGE av64_42.jpg
+DECODE av64_42.jpg true
+STAGE av64_5.jpg
+DECODE av64_5.jpg true
+STAGE av64_6.jpg
+DECODE av64_6.jpg true
+STAGE av64_7.jpg
+DECODE av64_7.jpg true
+STAGE av64_8.jpg
+DECODE av64_8.jpg true
+STAGE av64_9.jpg
+DECODE av64_9.jpg true
+STAGE pattern.svg
+DECODE pattern.svg true
+STAGE ph1280_0.jpg
+DECODE ph1280_0.jpg true
+STAGE ph1280_1.jpg
+DECODE ph1280_1.jpg true
+STAGE ph1280_10.jpg
+DECODE ph1280_10.jpg true
+STAGE ph1280_11.jpg
+DECODE ph1280_11.jpg true
+STAGE ph1280_2.jpg
+DECODE ph1280_2.jpg true
+STAGE ph1280_3.jpg
+DECODE ph1280_3.jpg true
+STAGE ph1280_4.jpg
+DECODE ph1280_4.jpg true
+STAGE ph1280_5.jpg
+DECODE ph1280_5.jpg true
+STAGE ph1280_6.jpg
+DECODE ph1280_6.jpg true
+STAGE ph1280_7.jpg
+DECODE ph1280_7.jpg true
+STAGE ph1280_8.jpg
+DECODE ph1280_8.jpg true
+STAGE ph1280_9.jpg
+DECODE ph1280_9.jpg true
+STAGE ph2560_0.jpg
+DECODE ph2560_0.jpg true
+STAGE ph2560_1.jpg
+DECODE ph2560_1.jpg true
+STAGE ph2560_10.jpg
+DECODE ph2560_10.jpg true
+STAGE ph2560_11.jpg
+DECODE ph2560_11.jpg true
+STAGE ph2560_2.jpg
+DECODE ph2560_2.jpg true
+STAGE ph2560_3.jpg
+DECODE ph2560_3.jpg true
+STAGE ph2560_4.jpg
+DECODE ph2560_4.jpg true
+STAGE ph2560_5.jpg
+DECODE ph2560_5.jpg true
+STAGE ph2560_6.jpg
+DECODE ph2560_6.jpg true
+STAGE ph2560_7.jpg
+DECODE ph2560_7.jpg true
+STAGE ph2560_8.jpg
+DECODE ph2560_8.jpg true
+STAGE ph2560_9.jpg
+DECODE ph2560_9.jpg true
+STAGE st512_0.webp
+DECODE st512_0.webp true
+STAGE st512_1.webp
+DECODE st512_1.webp true
+STAGE st512_10.webp
+DECODE st512_10.webp true
+STAGE st512_11.webp
+DECODE st512_11.webp true
+STAGE st512_12.webp
+DECODE st512_12.webp true
+STAGE st512_13.webp
+DECODE st512_13.webp true
+STAGE st512_14.webp
+DECODE st512_14.webp true
+STAGE st512_15.webp
+DECODE st512_15.webp true
+STAGE st512_16.webp
+DECODE st512_16.webp true
+STAGE st512_17.webp
+DECODE st512_17.webp true
+STAGE st512_18.webp
+DECODE st512_18.webp true
+STAGE st512_19.webp
+DECODE st512_19.webp true
+STAGE st512_2.webp
+DECODE st512_2.webp true
+STAGE st512_20.webp
+DECODE st512_20.webp true
+STAGE st512_21.webp
+DECODE st512_21.webp true
+STAGE st512_22.webp
+DECODE st512_22.webp true
+STAGE st512_23.webp
+DECODE st512_23.webp true
+STAGE st512_3.webp
+DECODE st512_3.webp true
+STAGE st512_4.webp
+DECODE st512_4.webp true
+STAGE st512_5.webp
+DECODE st512_5.webp true
+STAGE st512_6.webp
+DECODE st512_6.webp true
+STAGE st512_7.webp
+DECODE st512_7.webp true
+STAGE st512_8.webp
+DECODE st512_8.webp true
+STAGE st512_9.webp
+DECODE st512_9.webp true
+STAGE th320_0.jpg
+DECODE th320_0.jpg true
+STAGE th320_1.jpg
+DECODE th320_1.jpg true
+STAGE th320_10.jpg
+DECODE th320_10.jpg true
+STAGE th320_11.jpg
+DECODE th320_11.jpg true
+STAGE th320_12.jpg
+DECODE th320_12.jpg true
+STAGE th320_13.jpg
+DECODE th320_13.jpg true
+STAGE th320_14.jpg
+DECODE th320_14.jpg true
+STAGE th320_15.jpg
+DECODE th320_15.jpg true
+STAGE th320_16.jpg
+DECODE th320_16.jpg true
+STAGE th320_17.jpg
+DECODE th320_17.jpg true
+STAGE th320_18.jpg
+DECODE th320_18.jpg true
+STAGE th320_19.jpg
+DECODE th320_19.jpg true
+STAGE th320_2.jpg
+DECODE th320_2.jpg true
+STAGE th320_20.jpg
+DECODE th320_20.jpg true
+STAGE th320_21.jpg
+DECODE th320_21.jpg true
+STAGE th320_22.jpg
+DECODE th320_22.jpg true
+STAGE th320_23.jpg
+DECODE th320_23.jpg true
+STAGE th320_24.jpg
+DECODE th320_24.jpg true
+STAGE th320_25.jpg
+DECODE th320_25.jpg true
+STAGE th320_26.jpg
+DECODE th320_26.jpg true
+STAGE th320_27.jpg
+DECODE th320_27.jpg true
+STAGE th320_28.jpg
+DECODE th320_28.jpg true
+STAGE th320_29.jpg
+DECODE th320_29.jpg true
+STAGE th320_3.jpg
+DECODE th320_3.jpg true
+STAGE th320_30.jpg
+DECODE th320_30.jpg true
+STAGE th320_31.jpg
+DECODE th320_31.jpg true
+STAGE th320_32.jpg
+DECODE th320_32.jpg true
+STAGE th320_33.jpg
+DECODE th320_33.jpg true
+STAGE th320_34.jpg
+DECODE th320_34.jpg true
+STAGE th320_35.jpg
+DECODE th320_35.jpg true
+STAGE th320_36.jpg
+DECODE th320_36.jpg true
+STAGE th320_37.jpg
+DECODE th320_37.jpg true
+STAGE th320_38.jpg
+DECODE th320_38.jpg true
+STAGE th320_39.jpg
+DECODE th320_39.jpg true
+STAGE th320_4.jpg
+DECODE th320_4.jpg true
+STAGE th320_40.jpg
+DECODE th320_40.jpg true
+STAGE th320_41.jpg
+DECODE th320_41.jpg true
+STAGE th320_42.jpg
+DECODE th320_42.jpg true
+STAGE th320_43.jpg
+DECODE th320_43.jpg true
+STAGE th320_44.jpg
+DECODE th320_44.jpg true
+STAGE th320_45.jpg
+DECODE th320_45.jpg true
+STAGE th320_46.jpg
+DECODE th320_46.jpg true
+STAGE th320_47.jpg
+DECODE th320_47.jpg true
+STAGE th320_5.jpg
+DECODE th320_5.jpg true
+STAGE th320_6.jpg
+DECODE th320_6.jpg true
+STAGE th320_7.jpg
+DECODE th320_7.jpg true
+STAGE th320_8.jpg
+DECODE th320_8.jpg true
+STAGE th320_9.jpg
+DECODE th320_9.jpg true
+STAGE DONE
+STAGE EXPLICIT APPKIT POSITIVE CONTROL
+APPKIT LOAD /System/Library/Frameworks/AppKit.framework/Versions/C/AppKit
+0   Trace                               0x00000001002cbb08 added + 160
+1   dyld                                0x000000019cc09bf4 dyld-internal + 356
+2   dyld                                0x000000019cc03e6c dyld-internal + 52
+3   dyld                                0x000000019cbfbf68 dyld-internal + 84
+4   dyld                                0x000000019cc03830 dyld-internal + 324
+5   dyld                                0x000000019cbe9038 dyld-internal + 1728
+6   dyld                                0x000000019cbdd298 dyld-internal + 596
+7   dyld                                0x000000019cbdcfa0 dlopen + 120
+8   Trace                               0x00000001002cae18 main + 2748
+9   dyld                                0x000000019cbf0d7c start + 6652
+DYLD Frameworks=315 AppKitLoaded=true
+0   Trace                               0x00000001002ff480 ImageDecodeImageAdded + 256
+1   dyld                                0x000000019cc09bf4 dyld-internal + 356
+2   dyld                                0x000000019cc03e6c dyld-internal + 52
+3   dyld                                0x000000019cbfbf68 dyld-internal + 84
+4   dyld                                0x000000019cc03830 dyld-internal + 324
+5   dyld                                0x000000019cbe9038 dyld-internal + 1728
+6   dyld                                0x000000019cbdd298 dyld-internal + 596
+7   dyld                                0x000000019cbdcfa0 dlopen + 120
+8   Trace                               0x00000001002cae18 main + 2748
+9   dyld                                0x000000019cbf0d7c start + 6652

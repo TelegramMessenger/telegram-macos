@@ -29,7 +29,7 @@ open class GeneralBlockTextRowItem: GeneralRowItem {
             self.accessibilityLabel = accessibilityLabel
         }
     }
-    fileprivate let textLayout: TextViewLayout
+    fileprivate var textLayout: TextViewLayout
     fileprivate let header: GeneralBlockTextHeader?
     fileprivate let headerLayout: TextViewLayout?
     fileprivate let rightAction: RightAction?
@@ -44,15 +44,19 @@ open class GeneralBlockTextRowItem: GeneralRowItem {
         let color = customTheme?.textColor ?? color
         let linkColor = customTheme?.accentColor ?? theme.colors.link
 
-        let attr = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: font, textColor: color), bold: MarkdownAttributeSet(font: .medium(font.pointSize), textColor: color), link: MarkdownAttributeSet(font: .normal(font.pointSize), textColor: linkColor), linkAttribute: { contents in
-            return GeneralRowsHooks.shared.linkAttribute(contents, { value in
-                linkCallback?(value)
-            })
-        })).mutableCopy() as! NSMutableAttributedString
+        if let textLayout {
+            self.textLayout = textLayout
+        } else {
+            let attr = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: font, textColor: color), bold: MarkdownAttributeSet(font: .medium(font.pointSize), textColor: color), link: MarkdownAttributeSet(font: .normal(font.pointSize), textColor: linkColor), linkAttribute: { contents in
+                return GeneralRowsHooks.shared.linkAttribute(contents, { value in
+                    linkCallback?(value)
+                })
+            })).mutableCopy() as! NSMutableAttributedString
         
-        attr.detectBoldColorInString(with: .medium(font.pointSize))
+            attr.detectBoldColorInString(with: .medium(font.pointSize))
         
-        self.textLayout = textLayout ?? TextViewLayout(attr, maximumNumberOfLines: singleLine ? 1 : 0, alwaysStaticItems: false)
+            self.textLayout = TextViewLayout(attr, maximumNumberOfLines: singleLine ? 1 : 0, alwaysStaticItems: false)
+        }
         self.textLayout.interactions = GeneralRowsHooks.shared.linkExecutor()
         self.header = header
         self._hasBorder = hasBorder
@@ -64,6 +68,14 @@ open class GeneralBlockTextRowItem: GeneralRowItem {
             self.headerLayout = nil
         }
         super.init(initialSize, stableId: stableId, viewType: viewType, inset: insets, customTheme: customTheme)
+    }
+
+    public func updateTextLayout(_ layout: TextViewLayout) {
+        self.textLayout = layout
+        self.textLayout.interactions = GeneralRowsHooks.shared.linkExecutor()
+        _ = self.makeSize(self.width)
+        self.noteHeightOfRow()
+        self.redraw()
     }
     
     open override var hasBorder: Bool {
@@ -92,10 +104,10 @@ open class GeneralBlockTextRowItem: GeneralRowItem {
     }
 
     open override var accessibilityLabel: String? {
-        if let header = headerLayout?.attributedString.string, !header.isEmpty {
+        if let header = headerLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), !header.isEmpty {
             return header
         }
-        let text = textLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(textLayout.attributedString)
         return text.isEmpty ? nil : text
     }
 
@@ -103,7 +115,7 @@ open class GeneralBlockTextRowItem: GeneralRowItem {
         guard headerLayout != nil else {
             return nil
         }
-        let text = textLayout.attributedString.string
+        let text = TGUIKitAccessibility.spokenText(textLayout.attributedString)
         return text.isEmpty ? nil : text
     }
     
@@ -243,7 +255,7 @@ private final class GeneralBlockTextRowView : GeneralContainableRowView {
         return nil
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

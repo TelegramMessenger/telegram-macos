@@ -109,11 +109,11 @@ public final class ChatListAuctionInfoItem : GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return title.attributedString.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        return TGUIKitAccessibility.spokenText(title.attributedString).trimmingCharacters(in: .whitespacesAndNewlines)
     }
     
     public override var accessibilityValue: String? {
-        return text.attributedString.string
+        return TGUIKitAccessibility.spokenText(text.attributedString)
     }
     
     public func invoke() {
@@ -172,7 +172,7 @@ private final class ChatListAuctionInfoItemView : TableRowView {
     }
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

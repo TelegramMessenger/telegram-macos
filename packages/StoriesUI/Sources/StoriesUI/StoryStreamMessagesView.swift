@@ -294,7 +294,7 @@ private final class MessageItemView: TableRowView {
 
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -333,8 +333,8 @@ private final class MessageItemView: TableRowView {
         overlay.isEventLess = true
         
         
-        avatarView.set(handler: { [weak self] _ in
-            if let event = NSApp.currentEvent {
+        avatarView.set(handler: { [weak self] control in
+            if let event = control.interactionEvent {
                 self?.showContextMenu(event)
             }
         }, for: .Click)
@@ -365,7 +365,7 @@ private final class MessageItemView: TableRowView {
     }
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -408,6 +408,7 @@ private final class MessageItemView: TableRowView {
         
         textView.set(text: item.textLayout, context: item.arguments.context,insetEmoji: item.inset)
         avatarView.setPeer(account: item.arguments.context.account, peer: item.message.author?._asPeer())
+        avatarView.setAccessibilityLabel(item.message.author.map { strings().voiceOverCommonPhotoOf($0._asPeer().displayTitle) })
         nameView.update(item.nameLayout)
         
         if let paidStars = item.message.paidStars {
@@ -748,8 +749,8 @@ private final class FixedMessageItemView: HorizontalRowView {
         super.init(frame: frameRect)
         
         
-        self.avatarView.set(handler: { [weak self] _ in
-            if let event = NSApp.currentEvent {
+        self.avatarView.set(handler: { [weak self] control in
+            if let event = control.interactionEvent {
                 self?.showContextMenu(event)
             }
         }, for: .Click)
@@ -793,7 +794,7 @@ private final class FixedMessageItemView: HorizontalRowView {
     
 
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -846,6 +847,7 @@ private final class FixedMessageItemView: HorizontalRowView {
     
         
         avatarView.setPeer(account: item.arguments.context.account, peer: item.message.author?._asPeer())
+        avatarView.setAccessibilityLabel(item.message.author.map { strings().voiceOverCommonPhotoOf($0._asPeer().displayTitle) })
         nameView.update(item.nameLayout)
         
         containerView.layer?.cornerRadius = 13
@@ -955,7 +957,7 @@ private final class StoryReactionsView: NSView {
         layer?.masksToBounds = false
     }
 
-    required init?(coder: NSCoder) { nil }
+    required convenience init?(coder: NSCoder) { nil }
 
     func add(items: [Item], account: Account, animated: Bool) {
         trimIfNeeded()
@@ -1134,7 +1136,7 @@ final class StoryStreamMessagesView : View {
         self.updateLayout(size: self.frame.size, transition: .immediate)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

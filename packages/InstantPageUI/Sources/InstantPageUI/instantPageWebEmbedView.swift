@@ -11,6 +11,8 @@ import TGUIKit
 import TelegramContext
 import AudioPlayerCore
 import WebKit
+import LockdownMode
+import AlertsUI
 
 private final class InstantPageWebView : WKWebView {
     
@@ -30,17 +32,32 @@ private final class InstantPageWebView : WKWebView {
 }
 
 
-public final class InstantPageWebEmbedView: View, InstantPageView {
+public final class InstantPageWebEmbedView: View, InstantPageView, WKNavigationDelegate {
     public let url: String?
     public let html: String?
     
     private var webView: InstantPageWebView!
+    private var blockedText: NSTextField?
     public let updateWebEmbedHeight: (CGFloat) -> Void
     public init(frame: CGRect, url: String?, html: String?, enableScrolling: Bool, updateWebEmbedHeight: @escaping(CGFloat) -> Void) {
         self.url = url
         self.html = html
         self.updateWebEmbedHeight = updateWebEmbedHeight
         super.init()
+
+        if LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) == .never {
+            let text = NSTextField(wrappingLabelWithString: "Web embeds are blocked by your Lockdown Mode settings.") //TODOLANG
+            text.font = .systemFont(ofSize: 14)
+            text.textColor = theme.colors.grayText
+            text.alignment = .center
+            text.setAccessibilityElement(true)
+            text.setAccessibilityRole(.staticText)
+            text.setAccessibilityLabel(text.stringValue)
+            self.backgroundColor = theme.colors.background
+            self.blockedText = text
+            addSubview(text)
+            return
+        }
         
 
         
@@ -51,6 +68,7 @@ public final class InstantPageWebEmbedView: View, InstantPageView {
         "var TelegramWebviewProxy = new TelegramWebviewProxyProto();"
         
         let configuration = WKWebViewConfiguration()
+        LockdownMode.applyWebLockdown(to: configuration)
         let userController = WKUserContentController()
         
         let userScript = WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: false)
@@ -79,10 +97,29 @@ public final class InstantPageWebEmbedView: View, InstantPageView {
             webView.load(request)
         }
         self.webView = webView
+        webView.navigationDelegate = self
         webView.enableScrolling = enableScrolling
         addSubview(webView)
     }
     
+    public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) != .never else {
+            decisionHandler(.cancel)
+            return
+        }
+        guard LockdownMode.effectiveRule(for: .links, scope: .extended) != .allow, navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url else {
+            decisionHandler(.allow)
+            return
+        }
+        guard let window = window as? Window else {
+            decisionHandler(.cancel)
+            return
+        }
+        confirmLockdownCategory(for: window, category: .links, scope: .extended, title: "Open Link?", information: url.absoluteString, action: "Open Link", blockedInformation: "Links are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+            decisionHandler(confirmed && LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) != .never ? .allow : .cancel)
+        }
+    }
+
     private func handleScriptMessage(_ message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else {
             return
@@ -112,7 +149,7 @@ public final class InstantPageWebEmbedView: View, InstantPageView {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -123,7 +160,8 @@ public final class InstantPageWebEmbedView: View, InstantPageView {
     public override func layout() {
         super.layout()
         
-        self.webView.frame = self.bounds
+        self.webView?.frame = self.bounds
+        self.blockedText?.frame = NSMakeRect(12, 12, max(0, bounds.width - 24), max(0, bounds.height - 24))
     }
     
     public func updateIsVisible(_ isVisible: Bool) {

@@ -75,7 +75,7 @@ private final class AvatarBadgeView: ImageView {
         super.init(frame: frame)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -279,7 +279,7 @@ private final class ChatListTagsView : View {
             textView.textView.isSelectable = false
             addSubview(textView)
         }
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -300,7 +300,7 @@ private final class ChatListTagsView : View {
         layer?.masksToBounds = false
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -320,7 +320,7 @@ private final class ChatListTagsView : View {
         for (i, tag) in items.enumerated() {
             let view = subviews[i] as! TagView
             view.frame = CGRect(origin: CGPoint(x: x, y: 0), size: tag.size)
-            view.set(item: tag, context: item.context, selected: item.isActiveSelected, animated: animated)
+            view.set(item: tag, context: item.context, selected: item.invertsSelectedPills, animated: animated)
             x += tag.size.width + 3
         }
     }
@@ -378,7 +378,7 @@ public final class ChatListTopicNameAndTextLayout {
             let perSymbol = titleSize.width / CGFloat(title.length)
             let maxCount = (width - 10) / perSymbol
             
-            _ = attr.append(string: title.prefixWithDots(Int(maxCount - 3)), color: theme.colors.text, font: .normal(.text))
+            _ = attr.append(string: title.prefixWithDots(max(0, Int(maxCount - 3))), color: theme.colors.text, font: .normal(.text))
             
             let range = attr.string.nsstring.range(of: clown)
             if range.location != NSNotFound {
@@ -399,7 +399,7 @@ public final class ChatListTopicNameAndTextLayout {
             
             _ = attr.append(string: "\n")
             
-            let text = chatListText(account: context.account, for: message, messagesCount: 1, draft: draft, folder: false, applyUserName: false, isPremium: context.isPremium).mutableCopy() as! NSMutableAttributedString
+            let text = chatListText(account: context.account, for: message, messagesCount: 1, draft: draft, folder: false, applyUserName: false, isPremium: context.isPremium).previewPrefix(lines: 2).mutableCopy() as! NSMutableAttributedString
             
             if let author = message.author {
                 let ignore: Bool
@@ -415,14 +415,14 @@ public final class ChatListTopicNameAndTextLayout {
             }
             
             attr.append(text)
-            attr.setSelected(color: theme.colors.underSelectedColor, range: attr.range)
+            attr.setSelected(color: theme.colors.listSelectionGrayText, range: attr.range)
             
             let isMonoforum = message.peers[message.id.peerId]?.displayForumAsTabs(splitState: context.layout) == true || data.threadPeer != nil
 
             let selectedAttr = attr.mutableCopy() as! NSMutableAttributedString
-            selectedAttr.addAttribute(.foregroundColor, value: theme.colors.underSelectedColor, range: selectedAttr.range)
+            selectedAttr.addAttribute(.foregroundColor, value: theme.colors.listSelectionGrayText, range: selectedAttr.range)
             
-            self.selectedMain = .init(selectedAttr, maximumNumberOfLines: 2, mayItems: false, truncatingColor: isMonoforum ? theme.colors.underSelectedColor : theme.colors.grayText)
+            self.selectedMain = .init(selectedAttr, maximumNumberOfLines: 2, mayItems: false, truncatingColor: isMonoforum ? theme.colors.listSelectionGrayText : theme.colors.grayText)
             self.mainText = .init(attr, maximumNumberOfLines: 2, mayItems: false, truncatingColor: theme.colors.grayText)
             
             self.mainText?.measure(width: width - 20)
@@ -466,7 +466,7 @@ public final class ChatListTopicNameAndTextLayout {
                 self.allNames = .init(attr, maximumNumberOfLines: 1)
                 
                 let selectedAttr = attr.mutableCopy() as! NSMutableAttributedString
-                selectedAttr.addAttribute(.foregroundColor, value: theme.colors.underSelectedColor, range: selectedAttr.range)
+                selectedAttr.addAttribute(.foregroundColor, value: theme.colors.listSelectionGrayText, range: selectedAttr.range)
                 self.allSelectedNames = .init(selectedAttr, maximumNumberOfLines: 1)
 
                 
@@ -508,7 +508,7 @@ private final class TopicNameAndTextView : View {
         
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     private var isLite: Bool = false
@@ -568,7 +568,7 @@ private class ChatListDraggingContainerView : View {
         registerForDraggedTypes([.tiff, .string, .kUrl, .kFileUrl])
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -577,8 +577,8 @@ private class ChatListDraggingContainerView : View {
         if activeDragging {
             activeDragging = false
             needsDisplay = true
-            if let tiff = sender.draggingPasteboard.data(forType: .tiff), let image = NSImage(data: tiff) {
-                _ = (putToTemp(image: image) |> deliverOnMainQueue).start(next: { [weak item] path in
+            if let tiff = sender.draggingPasteboard.data(forType: .tiff) {
+                _ = (putToTemp(imageData: tiff) |> deliverOnMainQueue).start(next: { [weak item] path in
                     guard let item = item, let chatLocation = item.chatLocation else {return}
                     
                     ChatUIHooks.shared.navigateToChatWithFocus(item.context.bindings.rootNavigation(), item.context, chatLocation, nil, .files(list: [path], behavior: .automatic))
@@ -694,7 +694,7 @@ private final class ChatListExpandView: View {
         container.layer?.animateScaleSpring(from: 0.7, to: 1, duration: 0.35, removeOnCompletion: true, bounce: true, completion: nil)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -779,7 +779,7 @@ private final class ChatListMediaPreviewView: View {
 
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -924,7 +924,7 @@ private final class GroupCallActivity : View {
         backgroundView.sizeToFit()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -987,7 +987,7 @@ private final class ChatListRevealAnimationView: View, RevealOptionAnimationView
         self.addSubview(self.player)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1061,7 +1061,7 @@ final class ChatListTextLayer: SimpleLayer {
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1146,6 +1146,36 @@ func chatListGramBadgeIcon(highlighted: Bool, muted: Bool) -> CGImage {
     })!
 }
 
+func chatListAssistantBadgeIcon(highlighted: Bool, muted: Bool) -> CGImage {
+    let color: NSColor
+    let foreground: NSColor
+    if highlighted {
+        color = theme.chatList.badgeSelectedBackgroundColor
+        foreground = theme.chatList.badgeSelectedTextColor
+    } else if muted {
+        color = theme.chatList.badgeMutedBackgroundColor
+        foreground = theme.chatList.badgeMutedTextColor
+    } else {
+        color = theme.chatList.badgeBackgroundColor
+        foreground = theme.chatList.badgeTextColor
+    }
+    let symbol: CGImage?
+    if #available(macOS 11.0, *) {
+        let configuration = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
+        symbol = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)?.withSymbolConfiguration(configuration)?.precomposed(foreground)
+    } else {
+        symbol = nil
+    }
+    return generateImage(NSMakeSize(20, 20), contextGenerator: { size, ctx in
+        ctx.clear(size.bounds)
+        ctx.setFillColor(color.cgColor)
+        ctx.fillEllipse(in: size.bounds)
+        if let symbol {
+            ctx.draw(symbol, in: size.bounds.focus(symbol.backingSize))
+        }
+    })!
+}
+
 public class ChatListRowView: TableRowView {
     
     private final class ForumTopicArrow : View {
@@ -1172,7 +1202,7 @@ public class ChatListRowView: TableRowView {
             needsLayout = true
         }
         
-        required init?(coder: NSCoder) {
+        required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -1206,9 +1236,9 @@ public class ChatListRowView: TableRowView {
     private var mentionsView: ImageView?
     private var reactionsView: ImageView?
     private var pollVotesView: ImageView?
+    private var assistantReplyView: ImageView?
     
     private var selectionView: View?
-    private var sidebarSelectionControl: SelectingControl?
     
     private var openMiniApp: TextView?
 
@@ -1615,7 +1645,7 @@ public class ChatListRowView: TableRowView {
         SetOpenStoryDisposable(self.photo.pushLoadingStatus(signal: signal))
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1745,12 +1775,6 @@ public class ChatListRowView: TableRowView {
     private var videoRepresentation: TelegramMediaImage.VideoRepresentation?
 
     public override func set(item:TableRowItem, animated:Bool = false) {
-        if (self.item as? ChatListRowItem)?.sidebarSelection != nil {
-            photo.isHidden = false
-            animatedView?.isHidden = false
-            inlineTopicPhotoLayer?.isHidden = false
-        }
-
         let previousStableId = self.item?.stableId
         animateSelectionChange = animated && previousStableId == item.stableId
         defer { animateSelectionChange = false }
@@ -1854,7 +1878,7 @@ public class ChatListRowView: TableRowView {
                  current.set(text: displayLayout, context: item.context)
                  current.setFrameSize(NSMakeSize(displayLayout.layoutSize.width + 4, displayLayout.layoutSize.height + 4))
                  current.layer?.cornerRadius = .cornerRadius
-                 current.background = item.isActiveSelected ? theme.colors.underSelectedColor : theme.colors.grayText.withAlphaComponent(0.15)
+                 current.background = item.invertsSelectedPills ? theme.colors.underSelectedColor : theme.colors.grayText.withAlphaComponent(0.15)
              } else if let view = self.monoforumMessagesView {
                  performSubviewRemoval(view, animated: animated)
                  self.monoforumMessagesView = nil
@@ -2127,7 +2151,7 @@ public class ChatListRowView: TableRowView {
                      let size = NSMakeSize(value, value)
                      let current: InlineStickerItemLayer
                      let forumIconFile = ForumUI.makeIconFile(title: data.info.title, iconColor: data.info.iconColor, isGeneral: item.mode.isGeneralTopic)
-                     let textColor = isSelect ? theme.colors.underSelectedColor : theme.colors.accent
+                     let textColor = isSelect ? theme.colors.listSelectionText : theme.colors.accent
                      let checkFileId = data.info.icon ?? forumIconFile.fileId.id
                      if let layer = self.inlineTopicPhotoLayer, layer.fileId == checkFileId, layer.size == size, layer.textColor == textColor {
                          current = layer
@@ -2207,8 +2231,11 @@ public class ChatListRowView: TableRowView {
                 }
                 self.archivedPhoto?.frame = self.photo.photoRect
                 self.archivedPhoto?.userInteractionEnabled = false
-                self.archivedPhoto?.set(keysToColor: ["box2.box2.Fill 1"], color: item.hideStatus?.isHidden == false ? theme.colors.revealAction_accent_background : theme.colors.grayForeground)
-                self.archivedPhoto?.background = item.hideStatus?.isHidden == false ? theme.colors.revealAction_accent_background : theme.colors.grayForeground
+                let palette = theme.colors
+                let visibleBackground = palette.isDark && palette.parent.isMonochrome ? palette.revealAction_neutral2_background : palette.revealAction_accent_background
+                let archiveBackground = item.hideStatus?.isHidden == false ? visibleBackground : palette.grayForeground
+                self.archivedPhoto?.set(keysToColor: ["box2.box2.Fill 1"], color: archiveBackground)
+                self.archivedPhoto?.background = archiveBackground
 
                 let animateArchive = item.animateArchive && animated
                 if animateArchive {
@@ -2577,6 +2604,31 @@ public class ChatListRowView: TableRowView {
                  self.pollVotesView = nil
              }
 
+             if item.hasAssistantReply {
+                 var presented: Bool = false
+                 if self.assistantReplyView == nil {
+                     self.assistantReplyView = ImageView()
+                     self.assistantReplyView?.isAccessibilityDecorative = true
+                     self.contentView.addSubview(self.assistantReplyView!)
+                     presented = true
+                 }
+                 self.assistantReplyView?.image = chatListAssistantBadgeIcon(highlighted: self.highlighed, muted: item.associatedGroupId != .root)
+                 self.assistantReplyView?.sizeToFit()
+                 let point = assistantReplyPoint(item)
+                 if presented {
+                     self.assistantReplyView?.setFrameOrigin(point)
+                     if animated {
+                         self.assistantReplyView?.layer?.animateScaleSpring(from: 0.1, to: 1, duration: 0.4)
+                         self.assistantReplyView?.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
+                     }
+                 } else {
+                     self.assistantReplyView?.change(pos: point, animated: animated)
+                 }
+             } else if let view = self.assistantReplyView {
+                 performSubviewRemoval(view, animated: animated, scale: true)
+                 self.assistantReplyView = nil
+             }
+
              if let tags = item.tags {
                  let current: ChatListTagsView
                  if let view = self.tagsView {
@@ -2651,7 +2703,7 @@ public class ChatListRowView: TableRowView {
                      contentView.addSubview(current)
                  }
                  current.update(openMiniApp)
-                 current.backgroundColor = item.isActiveSelected ? theme.colors.underSelectedColor : theme.colors.accent
+                 current.backgroundColor = item.invertsSelectedPills ? theme.colors.underSelectedColor : theme.colors.accent
                  current.setFrameSize(openMiniApp.layoutSize.bounds.insetBy(dx: -8, dy: -4).size)
                  current.layer?.cornerRadius = current.frame.height / 2
                  
@@ -2686,14 +2738,6 @@ public class ChatListRowView: TableRowView {
         
         
         if let item = item as? ChatListRowItem {
-            if let selected = item.sidebarSelection {
-                let control = sidebarSelectionControl ?? SelectingControl(unselectedImage: theme.icons.chatToggleUnselected, selectedImage: theme.icons.chatToggleSelected)
-                if sidebarSelectionControl == nil { containerView.addSubview(control); sidebarSelectionControl = control }
-                control.update(unselectedImage: theme.icons.chatToggleUnselected, selectedImage: theme.icons.chatToggleSelected, selected: selected, animated: animated)
-            } else {
-                sidebarSelectionControl?.removeFromSuperview()
-                sidebarSelectionControl = nil
-            }
             let options = makeRevealOptions(item)
             let changed = reveal.setOptions(left: options.left, right: options.right)
             if changed, closeRevealOnUpdate {
@@ -2935,6 +2979,10 @@ public class ChatListRowView: TableRowView {
 
         return point
     }
+    public func assistantReplyPoint(_ item: ChatListRowItem) -> NSPoint {
+        let point = pollVotesPoint(item)
+        return NSMakePoint(point.x - (item.pollVotesCount != nil ? 20 + item.margin : 0), point.y)
+    }
     public func pollVotesPoint(_ item: ChatListRowItem) -> NSPoint {
         let point = NSMakePoint(self.containerView.frame.width - (item.ctxBadgeNode != nil ? item.ctxBadgeNode!.size.width + item.margin : 0) - 20 - item.margin - (item.showsMentionSlot ? 20 + item.margin : 0) - (item.reactionsCount != nil ? 20 + item.margin : 0), self.contentView.frame.height - 20 - (item.margin + 1))
         return point
@@ -2954,6 +3002,7 @@ public class ChatListRowView: TableRowView {
         guard let item = item as? ChatListRowItem else { return }
                 
         photo.userInteractionEnabled = (item.avatarStoryIndicator != nil || item.showsCommunityDropdown) && !item.usesCompactLayout && item.selectedForum == nil
+        photo.setAccessibilityLabel(item.showsCommunityDropdown ? strings().voiceOverChatListOpenCommunity : strings().voiceOverCommonStories)
 
         if item.usesCompactLayout {
             photo.setFrameOrigin(NSMakePoint(floorToScreenPixels(backingScaleFactor, (containerView.frame.width - photo.frame.width) / 2), 10))
@@ -2989,15 +3038,6 @@ public class ChatListRowView: TableRowView {
         }
 
         contentView.frame = CGRect(origin: contentPoint(item), size: frame.size)
-        if item.sidebarSelection != nil {
-            photo.isHidden = true
-            animatedView?.isHidden = true
-            inlineTopicPhotoLayer?.isHidden = true
-        }
-        if let control = sidebarSelectionControl {
-            control.setFrameOrigin(NSMakePoint(photo.frame.midX - control.frame.width / 2, photo.frame.midY - control.frame.height / 2))
-        }
-        
         reveal.updateLayout(size: NSMakeSize(frame.width - .borderSize, frame.height))
         updateRevealSurfaceStyle()
         
@@ -3029,6 +3069,9 @@ public class ChatListRowView: TableRowView {
         if let mentionsView = self.mentionsView {
             let point = mentionPoint(item)
             mentionsView.setFrameOrigin(point)
+        }
+        if let assistantReplyView = self.assistantReplyView {
+            assistantReplyView.setFrameOrigin(assistantReplyPoint(item))
         }
 
         if let selectionView = self.selectionView {
@@ -3202,4 +3245,14 @@ public class ChatListRowView: TableRowView {
     
     
     
+}
+
+extension ChatListRowView: PeerDropTarget {
+    public var dropTargetPeer: Peer? {
+        return (item as? ChatListRowItem)?.peer
+    }
+
+    public var dropTargetRect: NSRect {
+        return bounds.insetBy(dx: 4, dy: 2)
+    }
 }

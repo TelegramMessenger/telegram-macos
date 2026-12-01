@@ -54,7 +54,7 @@ class PassportTwoStepVerificationIntroItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return headerLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(headerLayout.attributedString)
     }
     
 }
@@ -113,7 +113,7 @@ private final class PassportTwoStepVerificationIntroRowView : TableRowView {
         needsLayout = true
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

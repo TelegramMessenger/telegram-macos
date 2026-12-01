@@ -3,10 +3,6 @@ import Cocoa
 public class RadialProgressContainerView: View {
     public let progress:RadialProgressView
     public let proggressBackground:View = View()
-    override public func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-    }
-    
     public init(theme: RadialProgressTheme) {
         progress = RadialProgressView(theme: theme)
         proggressBackground.backgroundColor = .blackTransparent
@@ -32,7 +28,7 @@ public class RadialProgressContainerView: View {
         fatalError("init(frame:) has not been implemented")
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

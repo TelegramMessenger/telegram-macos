@@ -168,7 +168,7 @@ private class HeaderView : View {
         back.setAccessibilityLabel(strings().voiceOverCommonBack)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -224,7 +224,7 @@ class InstantWindowContentView : FlippableView {
         contentView.addSubview(view)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -413,6 +413,12 @@ class InstantViewController : GenericViewController<InstantWindowContentView> {
         }
     }
     
+    private func updateWindowTitle() {
+        let title = (navigation.controller as? InstantPageViewController)?.windowTitle ?? navigation.controller.defaultBarTitle
+        __window.title = title
+        __window.setAccessibilityTitle(title)
+    }
+
     private var currentPageUrl:String? {
         let content = (navigation.controller as? InstantPageViewController)?.webPage.content
         if let content = content {
@@ -434,7 +440,7 @@ class InstantViewController : GenericViewController<InstantWindowContentView> {
     
     override func navigationWillChangeController() {
         genericView.updateTitle(navigation.controller.defaultBarTitle, animated: true)
-        __window.title = navigation.controller.defaultBarTitle
+        updateWindowTitle()
         genericView.updateBackVisiblity(navigation.stackCount > 1, animated: true)
         windowDidNeedSaveState(Notification(name: Notification.Name(rawValue: "")))
         (navigation.controller as? InstantPageViewController)?.pageDidScrolled = { [weak self] value in
@@ -486,7 +492,7 @@ class InstantViewController : GenericViewController<InstantWindowContentView> {
         genericView.updateTitle(navigation.controller.defaultBarTitle, animated: false)
         genericView.updateBorder(false, animated: false)
         genericView.updateBackVisiblity(false, animated: false)
-        __window.title = navigation.controller.defaultBarTitle
+        updateWindowTitle()
         navigation.viewDidAppear(true)
         instantController = self
     }

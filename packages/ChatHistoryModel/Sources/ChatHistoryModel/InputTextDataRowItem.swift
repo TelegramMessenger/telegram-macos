@@ -55,7 +55,7 @@ public class InputTextDataRowItem: GeneralRowItem, InputDataRowDataValue {
     fileprivate let allowedLinkHosts: [String]
     fileprivate let playAnimation: Bool
     fileprivate let fitPlaceholderHeight: Bool
-    public init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, state: Updated_ChatTextInputState, viewType: GeneralViewType, placeholder: InputDataInputPlaceholder?, inputPlaceholder: String, rightItem: InputDataRightItem? = nil, canMakeTransformations: Bool = false, simpleTransform: Bool = true, filter:@escaping(String)->String, updateState:@escaping(Updated_ChatTextInputState)->Void, limit: Int32, hasEmoji: Bool = false, allowedLinkHosts: [String] = [], playAnimation: Bool = true, enabled: Bool = true, fitPlaceholderHeight: Bool = false) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, state: Updated_ChatTextInputState, viewType: GeneralViewType, placeholder: InputDataInputPlaceholder?, inputPlaceholder: String, rightItem: InputDataRightItem? = nil, canMakeTransformations: Bool = false, simpleTransform: Bool = true, filter:@escaping(String)->String, updateState:@escaping(Updated_ChatTextInputState)->Void, limit: Int32, hasEmoji: Bool = false, allowedLinkHosts: [String] = [], playAnimation: Bool = true, enabled: Bool = true, fitPlaceholderHeight: Bool = false, customTheme: GeneralRowItem.Theme? = nil) {
         self.filter = filter
         self.limit = limit
         self.context = context
@@ -71,7 +71,7 @@ public class InputTextDataRowItem: GeneralRowItem, InputDataRowDataValue {
         self.state = state
         self.inputPlaceholder = .initialize(string: inputPlaceholder, color: theme.colors.grayText, font: .normal(.text))
         self.placeholderLayout = placeholder?.placeholder != nil ? TextViewLayout(.initialize(string: placeholder!.placeholder!, color: theme.colors.text, font: .normal(.text)), maximumNumberOfLines: 1) : nil
-        super.init(initialSize, stableId: stableId, viewType: viewType, enabled: enabled)
+        super.init(initialSize, stableId: stableId, viewType: viewType, enabled: enabled, customTheme: customTheme)
     }
     
     public var textFieldLeftInset: CGFloat {
@@ -156,7 +156,13 @@ public class InputTextDataRowItem: GeneralRowItem, InputDataRowDataValue {
         return InputTextDataRowView.self
     }
 
+    public var accessibilityName: String?
+    public var rightActionAccessibilityLabel: String?
+
     public override var accessibilityLabel: String? {
+        if let accessibilityName, !accessibilityName.isEmpty {
+            return accessibilityName
+        }
         if let text = placeholder?.placeholder, !text.isEmpty {
             return text
         }
@@ -250,7 +256,7 @@ public class InputTextDataRowView : GeneralContainableRowView {
         return true
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -369,9 +375,13 @@ public class InputTextDataRowView : GeneralContainableRowView {
         
         placeholderTextView.backgroundColor = backdorColor
         
-        var inputTheme = textView.inputTheme
-        inputTheme = inputTheme.withUpdatedFontSize(.text)
-        
+        var inputTheme = theme.inputTheme.withUpdatedFontSize(.text)
+        if let customTheme = (item as? GeneralRowItem)?.customTheme {
+            inputTheme = .init(quote: inputTheme.quote, indicatorColor: customTheme.indicatorColor,
+                               backgroundColor: customTheme.backgroundColor, selectingColor: inputTheme.selectingColor,
+                               textColor: customTheme.textColor, accentColor: customTheme.accentColor,
+                               grayTextColor: customTheme.grayTextColor, fontSize: inputTheme.fontSize)
+        }
         textView.inputTheme = inputTheme
 
         containerView.backgroundColor = backdorColor
@@ -451,7 +461,7 @@ public class InputTextDataRowView : GeneralContainableRowView {
                 case let .custom(action):
                     rightActionView.userInteractionEnabled = true
                     rightActionView.autohighlight = false
-                    rightActionView.setAccessibilityLabel(strings().voiceOverCommonOptions)
+                    rightActionView.setAccessibilityLabel(item.rightActionAccessibilityLabel ?? strings().voiceOverCommonOptions)
                     rightActionView.set(handler: { control in
                         action(item, control)
                     }, for: .Click)
@@ -696,7 +706,7 @@ public class InputTextDataRowView : GeneralContainableRowView {
                     }
                 }, for: .Click)
             }
-            current.set(image: TelegramThemeHooks.shared.image(.iconCustomEmojiSmall).precomposed(theme.colors.grayIcon), for: .Normal)
+            current.set(image: TelegramThemeHooks.shared.image(.iconCustomEmojiSmall).precomposed(item.customTheme?.grayTextColor ?? theme.colors.grayIcon), for: .Normal)
             current.sizeToFit()
         } else if let view = self.emoji {
             performSubviewRemoval(view, animated: animated)

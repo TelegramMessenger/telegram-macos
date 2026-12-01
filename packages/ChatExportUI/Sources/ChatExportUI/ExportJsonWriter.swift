@@ -4,6 +4,7 @@ public final class ExportJsonWriter {
     private let baseURL: URL
     private let url: URL
     private var handle: FileHandle?
+    public private(set) var writeError: Error?
 
     private var chatsOpen = false
     private var chatsListNeedsComma = false
@@ -99,8 +100,28 @@ public final class ExportJsonWriter {
     }
 
     private func write(_ string: String) {
-        if let data = string.data(using: .utf8) {
-            handle?.write(data)
+        guard writeError == nil, let handle else {
+            return
+        }
+        do {
+            try Data(string.utf8).withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+                guard let baseAddress = bytes.baseAddress else {
+                    return
+                }
+                var offset = 0
+                while offset < bytes.count {
+                    let written = Darwin.write(handle.fileDescriptor, baseAddress.advanced(by: offset), bytes.count - offset)
+                    if written > 0 {
+                        offset += written
+                    } else if written < 0 && errno == EINTR {
+                        continue
+                    } else {
+                        throw NSError(domain: NSPOSIXErrorDomain, code: Int(written < 0 ? errno : EIO))
+                    }
+                }
+            }
+        } catch {
+            writeError = error
         }
     }
 }

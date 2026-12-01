@@ -3,12 +3,7 @@
 import PackageDescription
 
 let common: [Target.Dependency] = [
-    .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
-    .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-    .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-    .product(name: "Postbox", package: "Postbox", condition: nil),
-    .product(name: "ColorPalette", package: "ColorPalette", condition: nil),
-    .product(name: "Localization", package: "Localization", condition: nil),
+    .product(name: "SharedCore", package: "SharedCore"),
 ]
 
 let package = Package(
@@ -19,20 +14,13 @@ let package = Package(
         .library(name: "ShortPeerRowShare", targets: ["ShortPeerRowShare"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
-        .package(name: "TGUIKit", path: "../TGUIKit"),
-        .package(name: "ColorPalette", path: "../ColorPalette"),
-        .package(name: "Localization", path: "../Localization"),
+        .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "GeneralRows", path: "../GeneralRows"),
         .package(name: "AvatarUI", path: "../AvatarUI"),
         .package(name: "PremiumStatusUI", path: "../PremiumStatusUI"),
-        .package(name: "InAppSettings", path: "../InAppSettings"),
-        .package(name: "ThemeSettings", path: "../ThemeSettings"),
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ],
     targets: [
@@ -58,14 +46,9 @@ let package = Package(
             name: "ShortPeerRowTests",
             dependencies: [
                 "ShortPeerRow",
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
-                .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "GeneralRows", package: "GeneralRows", condition: nil),
-                .product(name: "ColorPalette", package: "ColorPalette", condition: nil),
-                .product(name: "InAppSettings", package: "InAppSettings", condition: nil),
-                .product(name: "ThemeSettings", package: "ThemeSettings", condition: nil),
                 .product(name: "rnoise", package: "rnoise"),
             ],
             path: "Tests/ShortPeerRowTests"),

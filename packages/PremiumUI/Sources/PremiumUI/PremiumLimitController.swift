@@ -22,6 +22,7 @@ import SceneEffects
 import InAppPurchaseManager
 import InlineStickers
 import ObjcUtils
+import HiddenChats
 
 
 extension PremiumLimitController.LimitType {
@@ -279,6 +280,24 @@ public final class PremiumLimitView: View {
 
         private let normalBackground = View()
         private let premiumBackground = PremiumGradientView(frame: .zero)
+
+        private var accessibilityText: String?
+
+        override func isAccessibilityElement() -> Bool {
+            return TGUIKitAccessibility.isEnabled ? accessibilityText != nil : super.isAccessibilityElement()
+        }
+
+        override func accessibilityRole() -> NSAccessibility.Role? {
+            return TGUIKitAccessibility.isEnabled ? .staticText : super.accessibilityRole()
+        }
+
+        override func accessibilityValue() -> Any? {
+            return TGUIKitAccessibility.isEnabled ? accessibilityText : super.accessibilityValue()
+        }
+
+        override func accessibilityChildren() -> [Any]? {
+            return TGUIKitAccessibility.isEnabled ? [] : super.accessibilityChildren()
+        }
         
         public required init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
@@ -322,6 +341,7 @@ public final class PremiumLimitView: View {
 
             premiumText.update(premiumLayout)
 
+            accessibilityText = [strings().premiumLimitFree + " " + limitType.defaultLimit(context.premiumLimits), strings().premiumLimitPremium + " " + limitType.premiumLimit(context.premiumLimits)].joined(separator: ", ")
             
             normalBackground.backgroundColor = theme.colors.grayForeground
             
@@ -345,7 +365,7 @@ public final class PremiumLimitView: View {
             premiumBackground.frame = NSMakeRect(width, 0, width, frame.height)
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
     }
@@ -382,7 +402,7 @@ public final class PremiumLimitView: View {
             textView.centerY(x: imageView.frame.maxX + 10)
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -484,7 +504,7 @@ public final class PremiumLimitView: View {
             imageView.centerY(x: textView.frame.maxX + 10)
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -691,7 +711,7 @@ public final class PremiumLimitView: View {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -835,8 +855,8 @@ public final class PremiumLimitController : ModalViewController {
         
         let publicLinksCount: Signal<Int?, NoError> = .single(nil) |> then(context.engine.peers.channelAddressNameAssignmentAvailability(peerId: nil) |> mapToSignal { result -> Signal<Int?, NoError> in
             if case .addressNameLimitReached = result {
-                return context.engine.peers.adminedPublicChannels()
-                |> map { Optional($0.count) }
+                return combineLatest(context.engine.peers.adminedPublicChannels(), HiddenChatsContext.context(for: context.account).visibility)
+                |> map { channels, visibility in Optional(channels.filter { visibility.isVisible($0.peer.id) }.count) }
             } else {
                 return .single(0)
             }

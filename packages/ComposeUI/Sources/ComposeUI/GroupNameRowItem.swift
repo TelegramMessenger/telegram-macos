@@ -1,3 +1,4 @@
+import ImageDecodeXPC
 import Cocoa
 import TGUIKit
 import TelegramCore
@@ -92,15 +93,18 @@ class GroupNameRowView : InputDataRowView {
         
         photoView.isHidden = item.photo == nil
         imageView.isHidden = item.photo != nil
-        if let path = item.photo, let image = NSImage(contentsOf: URL(fileURLWithPath: path)) {
+        if let path = item.photo {
+            isolatedImage(contentsOf: URL(fileURLWithPath: path)) { [weak self, weak item] image in
+                guard let self, let item, self.item === item, let decodedImage = image else { return }
             
-            let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: arc4random64())
-            let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(image.size), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-            photoView.setSignal(chatMessagePhoto(account: item.account, imageReference: ImageMediaReference.standalone(media: image), scale: backingScaleFactor), clearInstantly: false, animate: true)
-            
-            let arguments = TransformImageArguments(corners: ImageCorners(radius: photoView.frame.width / 2), imageSize: photoView.frame.size, boundingSize: photoView.frame.size, intrinsicInsets: NSEdgeInsets())
-            photoView.set(arguments: arguments)
-            
+                let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: arc4random64())
+                let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(decodedImage.size), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+                self.photoView.setSignal(chatMessagePhoto(account: item.account, imageReference: ImageMediaReference.standalone(media: image), scale: self.backingScaleFactor), clearInstantly: false, animate: true)
+
+                let arguments = TransformImageArguments(corners: ImageCorners(radius: self.photoView.frame.width / 2), imageSize: self.photoView.frame.size, boundingSize: self.photoView.frame.size, intrinsicInsets: NSEdgeInsets())
+                self.photoView.set(arguments: arguments)
+
+            }
         }
         circleView.isHidden = item.photo != nil
         tranparentView.backgroundColor = NSColor.clear
@@ -167,11 +171,7 @@ class GroupNameRowView : InputDataRowView {
         super.textViewHeightChanged(height, animated: animated)
     }
     
-    override func draw(_ layer: CALayer, in ctx: CGContext) {
-        super.draw(layer, in: ctx)
-    }
-    
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

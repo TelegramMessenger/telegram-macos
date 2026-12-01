@@ -2,6 +2,7 @@ import Foundation
 import TelegramCore
 import Postbox
 import UniqueGiftRenderer
+import TGUIKit
 
 public struct UniqueGiftBackgroundContent: Equatable {
     public enum Pattern: Equatable {
@@ -26,7 +27,8 @@ public struct UniqueGiftBackgroundContent: Equatable {
     public let pattern: Pattern?
 
     public init(colors: UniqueGiftColors, pattern: Pattern?) {
-        self.colors = colors
+        let filter = presentation.contentFilter
+        self.colors = filter.isIdentity ? colors : colors.mapped { filter.apply(rgb: $0) }
         self.pattern = pattern
     }
 

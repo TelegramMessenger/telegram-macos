@@ -27,6 +27,7 @@ private final class WalletSendAmountMetal {
     private var cachedAtlas: (key: WalletSendAmountGlyphAtlas.Key, atlas: WalletSendAmountGlyphAtlas)?
 
     private init?() {
+        guard MTLCreateSystemDefaultDevice() != nil else { return nil }
         let device = MetalEngine.shared.device
         guard let library = try? device.makeDefaultLibrary(bundle: .module),
               let vertex = library.makeFunction(name: "walletAmountVertex"),
@@ -138,7 +139,7 @@ private final class WalletSendAmountLayer: MetalEngineSubjectLayer, MetalEngineS
         super.init(layer: layer)
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func releaseScratchTextures() {
         texturePool.removeAll()
@@ -321,12 +322,12 @@ private final class WalletSendAmountLayer: MetalEngineSubjectLayer, MetalEngineS
 }
 
 final class WalletSendAmountCanvas: NSView {
-    private let metalLayer = WalletSendAmountLayer()
+    private let metalLayer: WalletSendAmountLayer? = WalletSendAmountMetal.shared == nil ? nil : WalletSendAmountLayer()
     private var glyphFonts: [WalletSendAmountGlyphAtlas.FontCharacters] = []
     private var atlasKey: WalletSendAmountGlyphAtlas.Key?
     var onFrameReady: (() -> Void)?
-    var isAvailable: Bool { metalLayer.glyphAtlas != nil }
-    var hasFrame: Bool { metalLayer.hasFrame }
+    var isAvailable: Bool { metalLayer?.glyphAtlas != nil }
+    var hasFrame: Bool { metalLayer?.hasFrame ?? false }
     var isRenderingEnabled = true {
         didSet {
             if isRenderingEnabled != oldValue { requestFrame() }
@@ -339,11 +340,13 @@ final class WalletSendAmountCanvas: NSView {
         super.init(frame: frame)
         wantsLayer = true
         layer?.masksToBounds = false
-        layer?.addSublayer(metalLayer)
-        metalLayer.onFrameReady = { [weak self] in self?.onFrameReady?() }
+        if let metalLayer {
+            layer?.addSublayer(metalLayer)
+            metalLayer.onFrameReady = { [weak self] in self?.onFrameReady?() }
+        }
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override var isFlipped: Bool {
         return true
@@ -361,7 +364,7 @@ final class WalletSendAmountCanvas: NSView {
         super.setFrameSize(newSize)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        metalLayer.frame = bounds
+        metalLayer?.frame = bounds
         CATransaction.commit()
     }
 
@@ -381,7 +384,7 @@ final class WalletSendAmountCanvas: NSView {
     }
 
     func glyphMask(for glyph: WalletSendAmountGlyph) -> WalletSendAmountGlyphAtlas.Mask? {
-        return self.metalLayer.glyphAtlas?.mask(for: glyph)
+        return self.metalLayer?.glyphAtlas?.mask(for: glyph)
     }
 
     private var displayScale: CGFloat {
@@ -389,6 +392,7 @@ final class WalletSendAmountCanvas: NSView {
     }
 
     private func updateAtlas(scale: CGFloat) {
+        guard let metalLayer else { return }
         if atlasKey?.scale == scale, metalLayer.glyphAtlas != nil { return }
         guard !glyphFonts.isEmpty else { return }
         let key = WalletSendAmountGlyphAtlas.Key(scale: scale, fonts: glyphFonts)
@@ -402,9 +406,9 @@ final class WalletSendAmountCanvas: NSView {
     }
 
     func update(sprites: [WalletSendAmountSprite], isAnimating: Bool, reveal: SIMD2<Float> = .zero) {
-        metalLayer.reveal = reveal
+        metalLayer?.reveal = reveal
         self.sprites = sprites
-        if !isAnimating, !metalLayer.previousGlyphAtlases.isEmpty, let atlas = metalLayer.glyphAtlas {
+        if !isAnimating, let metalLayer, !metalLayer.previousGlyphAtlases.isEmpty, let atlas = metalLayer.glyphAtlas {
             let missing = (sprites.map { $0.glyph } + sprites.compactMap { $0.morph?.from }).filter { atlas.mask(for: $0) == nil }
             metalLayer.previousGlyphAtlases.removeAll { previous in
                 !missing.contains(where: { previous.mask(for: $0) != nil })
@@ -415,9 +419,9 @@ final class WalletSendAmountCanvas: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        metalLayer.isInHierarchy = window != nil
+        metalLayer?.isInHierarchy = window != nil
         requestFrame()
-        if window == nil { metalLayer.releaseScratchTextures() }
+        if window == nil { metalLayer?.releaseScratchTextures() }
     }
 
     override func viewDidChangeBackingProperties() {
@@ -426,6 +430,7 @@ final class WalletSendAmountCanvas: NSView {
     }
 
     private func requestFrame() {
+        guard let metalLayer else { return }
         metalLayer.isRenderingEnabled = isRenderingEnabled && window != nil
         guard metalLayer.isRenderingEnabled else { return }
         metalLayer.sprites = sprites

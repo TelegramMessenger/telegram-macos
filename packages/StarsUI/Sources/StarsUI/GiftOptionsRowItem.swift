@@ -32,6 +32,7 @@ import FoundationUtils
 import InputView
 import InputTextView
 import InlineStickerLayer
+import HiddenChats
 
 extension StarGift {
     public var id: Int64 {
@@ -49,7 +50,7 @@ private let giftTileCornerRadius: CGFloat = 16
 
 private func ribbonOutlineImage(color: NSColor) -> CGImage? {
     let image = TelegramThemeHooks.shared.image(.giftRibbon)
-    return generateScaledImage(image: image._cgImage, size: CGSize(width: image.size.width + 8, height: image.size.height + 8), opaque: true, color: color)
+    return generateScaledImage(image: image._cgImage, size: CGSize(width: GiftRibbonView.cardSize.width + 8, height: GiftRibbonView.cardSize.height + 8), opaque: true, color: color)
 }
 
 
@@ -121,12 +122,34 @@ public struct PeerStarGift : Equatable {
     }
 }
 
+private extension TelegramMediaFile {
+    var accessibilityEmoji: String? {
+        for attribute in attributes {
+            switch attribute {
+            case let .Sticker(displayText, _, _) where !displayText.isEmpty:
+                return displayText
+            case let .CustomEmoji(_, _, alt, _) where !alt.isEmpty:
+                return alt
+            default:
+                continue
+            }
+        }
+        return nil
+    }
+}
+
 extension GiftOptionsRowItem.Option {
     fileprivate var accessibilityTitle: String {
         if let gift = self.gift {
             switch gift {
             case let .generic(gift):
-                return gift.title ?? strings().voiceOverCommonGift
+                if let title = gift.title, !title.isEmpty {
+                    return title
+                }
+                if let emoji = gift.file.accessibilityEmoji {
+                    return "\(strings().voiceOverCommonGift), \(emoji)"
+                }
+                return strings().voiceOverCommonGift
             case let .unique(gift):
                 return "\(gift.title) #\(gift.number)"
             }
@@ -141,12 +164,15 @@ extension GiftOptionsRowItem.Option {
         var parts: [String] = []
         switch type {
         case let .price(string):
-            parts.append(string)
+            if priceBadge == nil {
+                parts.append(string)
+            }
         case let .stars(amount, _, addPlus, _):
             if nativeStarGift?.native.generic?.isAuction == true, nativeStarGift?.native.generic?.soldOut == nil {
                 parts.append(strings().starGiftOptionJoin)
             } else {
-                parts.append(strings().starListItemCountOther(Int(amount)) + (addPlus ? "+" : ""))
+                let price = strings().starListItemCountOther(Int(amount))
+                parts.append(addPlus ? strings().voiceOverGiftPriceFrom(price) : price)
             }
         case .none:
             break
@@ -158,7 +184,7 @@ extension GiftOptionsRowItem.Option {
             let amount = priceBadge.attributedString.string.replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
             parts.append("\(amount) \(strings().voiceOverCommonStars)")
         }
-        if let badge {
+        if let badge, !accessibilityTitle.contains(badge.text) {
             parts.append(badge.text)
         }
         if let generic = gift?.generic, generic.upgradeStars != nil {
@@ -186,6 +212,8 @@ extension GiftOptionsRowItem.Option {
 }
 
 public final class GiftOptionsRowItem : GeneralRowItem {
+    public static let tileSpacing: CGFloat = 10
+    public static let tileSurfaceInset: CGFloat = 1
     
     public struct Option : Equatable {
         
@@ -205,7 +233,7 @@ public final class GiftOptionsRowItem : GeneralRowItem {
             if lhs.file != rhs.file {
                 return false
             }
-            return true
+            return lhs.profileGrid == rhs.profileGrid
         }
         
         public enum TypeValue {
@@ -218,12 +246,16 @@ public final class GiftOptionsRowItem : GeneralRowItem {
             public let colors: [NSColor]
             public let textColor: NSColor
             public let outline: Bool
-            public init(text: String, colors: [NSColor], textColor: NSColor, outline: Bool) {
+            let direction: GradientImageDirection
+
+            public init(text: String, colors: [NSColor], textColor: NSColor, outline: Bool, direction: GradientImageDirection = .mirroredDiagonal) {
                 self.text = text
                 self.colors = colors
                 self.textColor = textColor
                 self.outline = outline
+                self.direction = direction
             }
+
         }
         public let file: TelegramMediaFile?
         public let image: CGImage?
@@ -236,6 +268,7 @@ public final class GiftOptionsRowItem : GeneralRowItem {
         public let pinned: Bool
         public let toggleSelect: Bool?
         public let limitDatePurchase: Int32?
+        let profileGrid: Bool
         
         public let priceBadge: TextViewLayout?
         
@@ -252,19 +285,12 @@ public final class GiftOptionsRowItem : GeneralRowItem {
         
         public static func initialize(_ option: PremiumPaymentOption) -> Option {
             
-            var colors: [NSColor] = []
-            if theme.colors.isDark {
-                colors = [NSColor(0x522124), NSColor(0x653634)]
-            } else {
-                colors = [theme.colors.redUI.withMultipliedBrightnessBy(1.1), theme.colors.redUI.withMultipliedBrightnessBy(0.9)]
-            }
-            
             let starsPrice: TextViewLayout?
             if let starOption = option.starProduct {
                 let price = NSMutableAttributedString()
                 
                 price.append(string: strings().giftPremiumPayOrStars(clown + " " + "\(starOption.giftOption.amount)"), color: GOLD, font: .normal(.small))
-                price.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_new.file), for: clown)
+                price.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_mono.file, color: GOLD), for: clown)
                 
                 starsPrice = .init(price)
                 starsPrice?.measure(width: .greatestFiniteMagnitude)
@@ -272,7 +298,7 @@ public final class GiftOptionsRowItem : GeneralRowItem {
                 starsPrice = nil
             }
             
-            return .init(file: option.media.file, image: nil, colors: [], text: option.text, type: .price(option.total), badge: option.discount.flatMap { .init(text: $0, colors: colors, textColor: .white, outline: false )}, peer: nil, invisible: false, pinned: false, toggleSelect: nil, limitDatePurchase: nil, priceBadge: nil, starsPrice: starsPrice, nativePayment: option)
+            return .init(file: option.media.file, image: nil, colors: [], text: option.text, type: .price(option.total), badge: option.discount.flatMap { .init(text: $0, colors: GiftRibbonPalette.purple, textColor: .white, outline: false )}, peer: nil, invisible: false, pinned: false, toggleSelect: nil, limitDatePurchase: nil, priceBadge: nil, starsPrice: starsPrice, nativePayment: option)
         }
         
         
@@ -284,18 +310,9 @@ public final class GiftOptionsRowItem : GeneralRowItem {
         public static func initialize(_ option: PeerStarGift, preview: Bool = false, customText: String? = nil) -> Option {
             let badge: Badge?
             
-            var redColor: [NSColor] = []
-            var blueColor: [NSColor] = []
-            let greenColor: [NSColor] = [NSColor(0x4bb121), NSColor(0x53d654)]
-            let goldColor: [NSColor] = [NSColor(0xea8b01), NSColor(0xfab625)]
-            
-            if theme.colors.isDark {
-                redColor = [NSColor(0x522124), NSColor(0x653634)]
-                blueColor = [NSColor(0x142e42), NSColor(0x354f5b)]
-            } else {
-                redColor = [theme.colors.redUI.withMultipliedBrightnessBy(1.1), theme.colors.redUI.withMultipliedBrightnessBy(0.9)]
-                blueColor = [theme.colors.accent.withMultipliedBrightnessBy(1.1), theme.colors.accent.withMultipliedBrightnessBy(0.9)]
-            }
+            let isDark = theme.colors.isDark
+            let blueColor = GiftRibbonPalette.blue(isDark: isDark)
+            let goldColor = GiftRibbonPalette.orange
             if option.native.generic?.isAuction == true, option.native.generic?.soldOut == nil || preview {
                 
                 var soon: Bool = false
@@ -305,7 +322,7 @@ public final class GiftOptionsRowItem : GeneralRowItem {
                 badge = .init(
                     text: customText ?? (soon ? strings().starGiftBadgeSoon : strings().starGiftBadgeAuction),
                     colors: customText != nil ? blueColor : goldColor,
-                    textColor: theme.colors.underSelectedColor,
+                    textColor: .white,
                     outline: customText == nil
                 )
             } else if option.native.generic?.flags.contains(.requiresPremium) == true, option.native.generic?.soldOut == nil {
@@ -313,22 +330,22 @@ public final class GiftOptionsRowItem : GeneralRowItem {
                     badge = .init(
                         text: strings().giftingStarGiftBadgeRemainingOther(Int(remains)),
                         colors: goldColor,
-                        textColor: theme.colors.underSelectedColor,
+                        textColor: .white,
                         outline: true
                     )
                 } else {
-                    badge = .init(text: strings().premiumLimitPremium, colors: goldColor, textColor: theme.colors.underSelectedColor, outline: true)
+                    badge = .init(text: strings().premiumLimitPremium, colors: goldColor, textColor: .white, outline: true)
                 }
-            } else if let availability = option.native.generic?.availability {
-                if availability.resale > 0 && option.native.generic?.soldOut != nil {
-                    badge = .init(text: strings().giftResale, colors: greenColor, textColor: .white, outline: true)
-                } else if availability.remains == 0 {
-                    badge = .init(text: strings().giftSoldOut, colors: redColor, textColor: .white, outline: false)
+            } else if let gift = option.native.generic, gift.soldOut != nil {
+                if let availability = gift.availability, availability.resale > 0 {
+                    badge = .init(text: strings().giftResale, colors: GiftRibbonPalette.green, textColor: .white, outline: true)
                 } else {
-                    badge = .init(text: strings().starGiftLimited, colors: blueColor, textColor: theme.colors.underSelectedColor, outline: false)
+                    badge = .init(text: strings().giftSoldOut, colors: GiftRibbonPalette.red(isDark: isDark), textColor: .white, outline: false)
                 }
+            } else if option.native.generic?.availability != nil {
+                badge = .init(text: strings().starGiftLimited, colors: blueColor, textColor: .white, outline: false)
             } else if let unique = option.native.unique {
-                badge = .init(text: customText ?? "#\(unique.number)", colors: option.native.backdropColor ?? blueColor, textColor: theme.colors.underSelectedColor, outline: false)
+                badge = .init(text: customText ?? "#\(unique.number)", colors: option.native.backdropColor?.last.map(GiftRibbonPalette.collectible(outer:)) ?? blueColor, textColor: .white, outline: false)
             } else {
                 badge = nil
             }
@@ -352,53 +369,47 @@ public final class GiftOptionsRowItem : GeneralRowItem {
             
             let badge: Option.Badge?
             
-            var blueColor: [NSColor] = []
-            
-            if theme.colors.isDark {
-                blueColor = [NSColor(0x142e42), NSColor(0x354f5b)]
-            } else {
-                blueColor = [theme.colors.accent.withMultipliedBrightnessBy(1.1), theme.colors.accent.withMultipliedBrightnessBy(0.9)]
-            }
-            
-            
+            let blueColor = GiftRibbonPalette.blue(isDark: theme.colors.isDark)
             if showNumber {
-                badge = .init(text: "#\(option.number)", colors: option.backdrop ?? blueColor, textColor: theme.colors.underSelectedColor, outline: false)
+                badge = .init(text: "#\(option.number)", colors: option.backdrop?.last.map(GiftRibbonPalette.collectible(outer:)) ?? blueColor, textColor: .white, outline: false)
             } else {
                 badge = nil
             }
             
-            let priceValue = option.resellStars(context)
-            
-            return .init(file: option.file!, image: nil, colors: [], text: nil, type: option.resellAmounts != nil && showNumber && priceValue != nil ? .stars(priceValue!.amount.value, true, resale, option.resellForTonOnly) : .none, badge: badge, peer: nil, invisible: false, pinned: false, toggleSelect: nil, limitDatePurchase: nil, priceBadge: nil, nativeStarUniqueGift: option)
+            let type: Option.TypeValue
+            if showNumber && option.isListedOnchain, let price = option.resell(.ton) {
+                type = .price(fragmentGiftShortPrice(price.amount.value))
+            } else if showNumber, let price = option.resellStars(context) {
+                type = .stars(price.amount.value, true, resale, option.resellForTonOnly)
+            } else {
+                type = .none
+            }
+            return .init(file: option.file!, image: nil, colors: [], text: nil, type: type, badge: badge, peer: nil, invisible: false, pinned: false, toggleSelect: nil, limitDatePurchase: nil, priceBadge: nil, nativeStarUniqueGift: option)
         }
         
         
-        public static func initialize(_ option: ProfileGiftsContext.State.StarGift, context: (any AccountContextProtocol), transfrarable: Bool = false, selected: Bool? = nil) -> Option {
+        public static func initialize(_ option: ProfileGiftsContext.State.StarGift, context: (any AccountContextProtocol), transfrarable: Bool = false, selected: Bool? = nil, profileGrid: Bool = false) -> Option {
             
-            var blueColor: [NSColor] = []
-            
-            if theme.colors.isDark {
-                blueColor = [NSColor(0x142e42), NSColor(0x354f5b)]
-            } else {
-                blueColor = [theme.colors.accent.withMultipliedBrightnessBy(1.1), theme.colors.accent.withMultipliedBrightnessBy(0.9)]
-            }
+            let blueColor = GiftRibbonPalette.blue(isDark: theme.colors.isDark)
+            let badgeTextColor: NSColor = .white
             
             var priceBadge: TextViewLayout? = nil
             
             let badge: Badge?
             if let resellStars = option.gift.unique?.resellStars(context) {
-                badge = .init(text: strings().giftSale, colors: [NSColor(0x74b036), NSColor(0x87d151)], textColor: theme.colors.underSelectedColor, outline: true)
+                badge = .init(text: strings().giftSale, colors: GiftRibbonPalette.green, textColor: badgeTextColor, outline: !profileGrid)
                 
                 let attr = NSMutableAttributedString()
-                attr.append(.initialize(string: "\(clown_space)\(resellStars.amount.value.separatedNumber)", color: .white, font: .normal(.text)))
-                attr.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_mono.file), for: clown)
+                attr.append(.initialize(string: "\(clown_space)\(resellStars.amount.value.separatedNumber)", color: .white, font: transfrarable ? .semibold(11) : .normal(.text)))
+                attr.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_mono.file, color: .white), for: clown)
                 
                 priceBadge = .init(attr)
                 priceBadge?.measure(width: .greatestFiniteMagnitude)
             } else if let availability = option.gift.generic?.availability {
-                badge = .init(text: strings().starTransactionAvailabilityOf(1, Int(availability.total).prettyNumber), colors: blueColor, textColor: theme.colors.underSelectedColor, outline: false)
+                badge = .init(text: strings().starTransactionAvailabilityOf(1, Int(availability.total).prettyNumber), colors: blueColor, textColor: badgeTextColor, outline: false)
             } else if let unique = option.gift.unique {
-                badge = .init(text: "#\(unique.number)", colors: option.gift.backdropColor ?? blueColor, textColor: theme.colors.underSelectedColor, outline: false)
+                let colors = option.gift.backdropColor?.last.map(GiftRibbonPalette.collectible(outer:)) ?? blueColor
+                badge = .init(text: "#\(unique.number)", colors: colors, textColor: badgeTextColor, outline: false)
             } else {
                 badge = nil
             }
@@ -410,7 +421,9 @@ public final class GiftOptionsRowItem : GeneralRowItem {
             case .unique(let uniqueGift):
                 file = uniqueGift.file!
             }            
-            return .init(file: file, image: nil, colors: [], text: nil, type: transfrarable ? .price(strings().starNftTransfer) : .none, badge: badge, peer: selected != nil || option.pinnedToTop ? nil : option.fromPeer, invisible: selected != nil ? false : !option.savedToProfile, pinned: selected != nil ? false : option.pinnedToTop, toggleSelect: selected, limitDatePurchase: nil, priceBadge: selected != nil ? nil : priceBadge, nativeProfileGift: option)
+            let hiddenChats = HiddenChatsContext.context(for: context.account).current
+            let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
+            return .init(file: file, image: nil, colors: [], text: nil, type: transfrarable ? .price(strings().starNftTransfer) : .none, badge: badge, peer: transfrarable || selected != nil || option.pinnedToTop ? nil : fromPeer, invisible: !transfrarable && selected == nil && !option.savedToProfile, pinned: !transfrarable && selected == nil && option.pinnedToTop, toggleSelect: selected, limitDatePurchase: nil, priceBadge: selected != nil ? nil : priceBadge, nativeProfileGift: option, profileGrid: profileGrid)
         }
         
         public var height: CGFloat {
@@ -428,7 +441,7 @@ public final class GiftOptionsRowItem : GeneralRowItem {
             }
             return height
         }
-        public init(file: TelegramMediaFile?, image: CGImage?, colors: [LottieColor], text: NSAttributedString?, type: TypeValue, badge: Badge?, peer: EnginePeer?, invisible: Bool, pinned: Bool, toggleSelect: Bool?, limitDatePurchase: Int32?, priceBadge: TextViewLayout?, starsPrice: TextViewLayout? = nil, nativePayment: PremiumPaymentOption? = nil, nativeStarGift: PeerStarGift? = nil, nativeProfileGift: ProfileGiftsContext.State.StarGift? = nil, nativeStarUniqueGift: StarGift.UniqueGift? = nil) {
+        public init(file: TelegramMediaFile?, image: CGImage?, colors: [LottieColor], text: NSAttributedString?, type: TypeValue, badge: Badge?, peer: EnginePeer?, invisible: Bool, pinned: Bool, toggleSelect: Bool?, limitDatePurchase: Int32?, priceBadge: TextViewLayout?, starsPrice: TextViewLayout? = nil, nativePayment: PremiumPaymentOption? = nil, nativeStarGift: PeerStarGift? = nil, nativeProfileGift: ProfileGiftsContext.State.StarGift? = nil, nativeStarUniqueGift: StarGift.UniqueGift? = nil, profileGrid: Bool = false) {
             self.file = file
             self.image = image
             self.colors = colors
@@ -440,6 +453,7 @@ public final class GiftOptionsRowItem : GeneralRowItem {
             self.pinned = pinned
             self.toggleSelect = toggleSelect
             self.limitDatePurchase = limitDatePurchase
+            self.profileGrid = profileGrid
             self.priceBadge = priceBadge
             self.starsPrice = starsPrice
             self.nativePayment = nativePayment
@@ -452,17 +466,19 @@ public final class GiftOptionsRowItem : GeneralRowItem {
     fileprivate let options: [Option]
     fileprivate let context: (any AccountContextProtocol)
     fileprivate let perRowCount: Int
+    fileprivate let isGiftingCatalog: Bool
     fileprivate let fitToSize: Bool
     fileprivate let selected: StarGift?
     fileprivate let surfaceBackgroundColor: NSColor?
 
     fileprivate let callback:(Option, (() -> NSView?)?)->Void
     private let _contextMenu:(Option)->[ContextMenuItem]
-    public init(_ initialSize: NSSize, stableId: AnyHashable, context: (any AccountContextProtocol), options: [Option], perRowCount: Int = 3, fitToSize: Bool = false, insets: NSEdgeInsets = NSEdgeInsets(top: 0, left: 20, bottom: 0, right: 20), viewType: GeneralViewType = .legacy, surfaceBackgroundColor: NSColor? = nil, callback:@escaping(Option, (() -> NSView?)?)->Void, selected: StarGift? = nil, contextMenu:@escaping(Option)->[ContextMenuItem] = { _ in return [] }) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable, context: (any AccountContextProtocol), options: [Option], perRowCount: Int = 3, fitToSize: Bool = false, insets: NSEdgeInsets = NSEdgeInsets(top: 0, left: 20, bottom: 0, right: 20), viewType: GeneralViewType = .legacy, surfaceBackgroundColor: NSColor? = nil, isGiftingCatalog: Bool = false, callback:@escaping(Option, (() -> NSView?)?)->Void, selected: StarGift? = nil, contextMenu:@escaping(Option)->[ContextMenuItem] = { _ in return [] }) {
         self.options = options
         self.context = context
         self.callback = callback
         self.perRowCount = perRowCount
+        self.isGiftingCatalog = isGiftingCatalog
         self.fitToSize = fitToSize
         self.selected = selected
         self.surfaceBackgroundColor = surfaceBackgroundColor
@@ -471,24 +487,23 @@ public final class GiftOptionsRowItem : GeneralRowItem {
         super.init(initialSize, stableId: stableId, viewType: viewType, inset: insets)
     }
     
-    public override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
-        
-        let itemSize: NSSize
-        if self.fitToSize, self.options.count == 1 {
-            itemSize = NSMakeSize(width - self.inset.right - self.inset.left, self.height)
-        } else {
-            let insets = self.inset
-            let count = self.fitToSize ? CGFloat(self.options.count) : CGFloat(self.perRowCount)
-            let space = self.width - insets.left - insets.right - (10 * CGFloat(count - 1))
-            itemSize = NSMakeSize(floorToScreenPixels(space / count), self.height)
+    fileprivate func tileWidth(in contentWidth: CGFloat) -> CGFloat {
+        let available = contentWidth - inset.left - inset.right
+        if fitToSize, options.count == 1 {
+            return max(0, available)
         }
-        var x: CGFloat = self.inset.left
+        let count = CGFloat(fitToSize ? options.count : perRowCount)
+        return max(0, floor((available - Self.tileSpacing * (count - 1)) / count))
+    }
 
-        for (i, _) in options.enumerated() {
-            if location.x > x && location.x < (x + itemSize.width + 10) {
-                return .single(_contextMenu(options[i]))
+    public override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+        let tileWidth = tileWidth(in: blockWidth)
+        var x = floorToScreenPixels((width - blockWidth) / 2) + inset.left
+        for option in options {
+            if location.x > x && location.x < x + tileWidth + Self.tileSpacing {
+                return .single(_contextMenu(option))
             }
-            x += itemSize.width + 10
+            x += tileWidth + Self.tileSpacing
         }
         
         
@@ -499,15 +514,17 @@ public final class GiftOptionsRowItem : GeneralRowItem {
         return false
     }
 
-    public override var accessibilityLabel: String? {
-        return strings().voiceOverCommonGift
-    }
-    
     public override func viewClass() -> AnyClass {
         return GiftOptionsRowView.self
     }
     
     public override var height: CGFloat {
+        if isGiftingCatalog {
+            if options[0].nativePayment != nil {
+                return options.contains { $0.starsPrice != nil } ? 201 : 178
+            }
+            return 154
+        }
         return options[0].height
     }
 }
@@ -534,7 +551,7 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
                 self.bgColor = NSColor.blackTransparent.withAlphaComponent(0.1)
             }
             
-            public required init?(coder: NSCoder) {
+            public required convenience init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
             }
             
@@ -544,30 +561,44 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
             }
         }
         
-        public final class PriceBadgeView : VisualEffect {
+        private final class PriceBadgeView: View {
             private let textView = InteractiveTextView()
-            public override init(frame frameRect: NSRect) {
+            private let fallback = VisualEffect(frame: .zero)
+            private var glass: LiquidGlassView?
+
+            required init(frame frameRect: NSRect) {
                 super.init(frame: frameRect)
+                isEventLess = true
+                addSubview(fallback)
                 addSubview(textView)
                 textView.isEventLess = true
                 textView.userInteractionEnabled = false
-                self.bgColor = NSColor.black.withAlphaComponent(0.05)
+                textView.isAccessibilityDecorative = true
+                fallback.bgColor = NSColor.black.withAlphaComponent(0.05)
             }
             
-            public required init?(coder: NSCoder) {
+            public required convenience init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
             }
             
-            public func update(_ layout: TextViewLayout, context: (any AccountContextProtocol)) {
-                self.textView.set(text: layout, context: context)
-                
-                setFrameSize(NSMakeSize(layout.layoutSize.width + 10, layout.layoutSize.height + 6))
-                
-                self.layer?.cornerRadius = self.frame.height / 2
+            func update(_ layout: TextViewLayout, context: (any AccountContextProtocol), usesGlass: Bool, minimumHeight: CGFloat) {
+                textView.set(text: layout, context: context)
+                setFrameSize(NSMakeSize(layout.layoutSize.width + (usesGlass ? 16 : 10), max(minimumHeight, layout.layoutSize.height + (usesGlass ? 8 : 6))))
+                layer?.cornerRadius = bounds.height / 2
+                layer?.masksToBounds = !usesGlass
+                fallback.isHidden = usesGlass
+                glass = OptionView.updateBadgeGlass(in: self, current: glass, enabled: usesGlass)
+                OptionView.applyGlassContentRelief(to: textView, enabled: usesGlass)
+                needsLayout = true
             }
-            
-            public override func layout() {
+
+            override func hitTest(_ point: NSPoint) -> NSView? {
+                return nil
+            }
+
+            override func layout() {
                 super.layout()
+                fallback.frame = bounds
                 textView.center()
             }
         }
@@ -575,7 +606,7 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
         private let sticker = StarsHooks.shared.makeStickerView(NSMakeRect(0, 0, 80, 80))
         private var imageView: ImageView?
         private var textView: TextView?
-        private var badgeView: ImageView?
+        private var badgeView: GiftRibbonView?
         private var badgeOutlineView: ImageView?
         private var priceView: PriceView?
         private var starPriceView: StarPriceView?
@@ -589,13 +620,42 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
         private var pinnedView: ImageView?
         private var priceBadgeView: PriceBadgeView?
         private let surfaceView = SimpleLayer()
+        private var glassView: LiquidGlassView?
         private var premiumSelectView: View?
         private var toggleSelect: SelectingControl?
         private var onlyTonView: OnlyTonView?
         private var limitDatePurchase: ImageView?
 
+        private static func updateBadgeGlass(in view: View, current: LiquidGlassView?, enabled: Bool, appearance: LiquidGlassAppearance = .forceDark, tint: NSColor? = nil) -> LiquidGlassView? {
+            guard enabled else {
+                current?.removeFromSuperview()
+                return nil
+            }
+
+            let radius = view.bounds.height / 2
+            if let current {
+                current.frame = view.bounds
+                current.cornerRadius = radius
+                current.forceAppearance = appearance
+                current.customTint = tint
+                return current
+            }
+
+            let glass = LiquidGlassView(frame: view.bounds, cornerRadius: radius, hasShadow: false, tintAlpha: 0.2, forceAppearance: appearance, customTint: tint)
+            view.addSubview(glass, positioned: .below, relativeTo: nil)
+            return glass
+        }
+
+        private static func applyGlassContentRelief(to view: NSView, enabled: Bool) {
+            view.layer?.shadowColor = NSColor.black.cgColor
+            view.layer?.shadowOffset = NSSize(width: 0, height: 0.5)
+            view.layer?.shadowRadius = 0.65
+            view.layer?.shadowOpacity = enabled ? 0.58 : 0
+        }
+
         private class PriceView: View {
             private let textView = TextView()
+            private var glassView: LiquidGlassView?
             public required init(frame frameRect: NSRect) {
                 super.init(frame: frameRect)
                 addSubview(textView)
@@ -604,16 +664,25 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
                 textView.isAccessibilityDecorative = true
             }
             
-            public required init?(coder: NSCoder) {
+            public required convenience init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
             }
             
-            public func update(text: TextViewLayout) {
+            public func update(text: TextViewLayout, fill: NSColor, usesGlass: Bool, minimumHeight: CGFloat) {
                 self.textView.update(text)
-                self.setFrameSize(NSMakeSize(text.layoutSize.width + 16, text.layoutSize.height + 10))
+                self.setFrameSize(NSMakeSize(text.layoutSize.width + 16, max(minimumHeight, text.layoutSize.height + 10)))
                 self.layer?.cornerRadius = frame.height / 2
+                self.backgroundColor = usesGlass ? .clear : fill
+                self.layer?.masksToBounds = !usesGlass
+                glassView = OptionView.updateBadgeGlass(in: self, current: glassView, enabled: usesGlass)
+                OptionView.applyGlassContentRelief(to: textView, enabled: usesGlass)
                 self.needsLayout = true
             }
+
+            public override func hitTest(_ point: NSPoint) -> NSView? {
+                return glassView == nil ? super.hitTest(point) : nil
+            }
+
             public override func layout() {
                 super.layout()
                 self.textView.center()
@@ -621,37 +690,60 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
         }
         
         private class OnlyTonView : View {
-            private let visual = VisualEffect(frame: NSMakeRect(0, 0, 24, 24))
+            private static let icon = TelegramThemeHooks.shared.image(.iconTonCurrency).precomposed(.white)
+            private var visual: VisualEffect?
             private let imageView = ImageView()
+            private var glassView: LiquidGlassView?
             public required init(frame frameRect: NSRect) {
                 super.init(frame: frameRect)
-                addSubview(visual)
                 addSubview(imageView)
-                
-                imageView.image = TelegramThemeHooks.shared.image(.iconTonCurrency).precomposed(.white)
+
+                imageView.image = OnlyTonView.icon
                 imageView.isAccessibilityDecorative = true
                 imageView.sizeToFit()
                 self.layer?.cornerRadius = 15
-                
+
                 needsLayout = true
-                
+
             }
-            
-            public required init?(coder: NSCoder) {
+
+            public required convenience init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
             }
-            
-            
+
+
+            func update(usesGlass: Bool, fill: NSColor?) {
+                if !usesGlass, fill == nil {
+                    if visual == nil {
+                        let view = VisualEffect(frame: bounds)
+                        addSubview(view, positioned: .below, relativeTo: imageView)
+                        visual = view
+                    }
+                } else if let visual {
+                    visual.removeFromSuperview()
+                    self.visual = nil
+                }
+                self.backgroundColor = fill ?? .clear
+                self.layer?.masksToBounds = !usesGlass
+                glassView = OptionView.updateBadgeGlass(in: self, current: glassView, enabled: usesGlass)
+                OptionView.applyGlassContentRelief(to: imageView, enabled: usesGlass)
+            }
+
+            public override func hitTest(_ point: NSPoint) -> NSView? {
+                return glassView == nil ? super.hitTest(point) : nil
+            }
+
             public override func layout() {
                 super.layout()
-                self.visual.frame = bounds
+                self.visual?.frame = bounds
                 self.imageView.center()
             }
-            
+
         }
-        
+
         private class StarPriceView: View {
             private let textView = InteractiveTextView()
+            private var glassView: LiquidGlassView?
             public let effect = StarsButtonEffectLayer()
             public required init(frame frameRect: NSRect) {
                 super.init(frame: frameRect)
@@ -661,15 +753,18 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
                 self.layer?.masksToBounds = false
             }
             
-            public required init?(coder: NSCoder) {
+            public required convenience init?(coder: NSCoder) {
                 fatalError("init(coder:) has not been implemented")
             }
             
-            public func update(text: TextViewLayout, context: (any AccountContextProtocol)) {
+            public func update(text: TextViewLayout, context: (any AccountContextProtocol), fill: NSColor, usesGlass: Bool, minimumHeight: CGFloat, catalogStars: Bool) {
                 self.textView.set(text: text, context: context)
-                self.setFrameSize(NSMakeSize(text.layoutSize.width + 16, text.layoutSize.height + 10))
+                self.setFrameSize(NSMakeSize(text.layoutSize.width + 16, max(minimumHeight, text.layoutSize.height + 10)))
                 self.layer?.cornerRadius = frame.height / 2
-                self.layer?.masksToBounds = false
+                self.backgroundColor = usesGlass ? .clear : fill
+                let appearance: LiquidGlassAppearance = catalogStars ? theme.appearance.glassAppearance : .forceDark
+                glassView = OptionView.updateBadgeGlass(in: self, current: glassView, enabled: usesGlass, appearance: appearance, tint: catalogStars ? fill : nil)
+                OptionView.applyGlassContentRelief(to: textView, enabled: usesGlass && !catalogStars)
                 self.needsLayout = true
                 
                 
@@ -677,6 +772,11 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
                 effect.frame = rect
                 effect.update(size: rect.size)
             }
+
+            public override func hitTest(_ point: NSPoint) -> NSView? {
+                return glassView == nil ? super.hitTest(point) : nil
+            }
+
             public override func layout() {
                 super.layout()
                 self.textView.center()
@@ -704,12 +804,13 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
             }, for: .Click)
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
         public var option: GiftOptionsRowItem.Option?
         private var isChosen: Bool = false
+        private var isGiftingCatalog = false
 
         public override var accessibilityDefaultLabel: String? {
             return option?.accessibilityTitle
@@ -723,7 +824,7 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
             (self.sticker as? StarsStickerView)?.overridePlayValue = isHeld ? true : nil
         }
         
-        public func set(option: GiftOptionsRowItem.Option, context: (any AccountContextProtocol), selected: Bool, surfaceBackgroundColor: NSColor = theme.colors.background, animated: Bool, callback:@escaping(GiftOptionsRowItem.Option, (() -> NSView?)?)->Void) {
+        public func set(option: GiftOptionsRowItem.Option, context: (any AccountContextProtocol), selected: Bool, profileCardColor: NSColor? = nil, isGiftingCatalog: Bool = false, animated: Bool, callback:@escaping(GiftOptionsRowItem.Option, (() -> NSView?)?)->Void) {
 
             // The morph hides this cell while it stands in for the opened gift (holdSource). Table/grid
             // reuse can hand a still-hidden cell to a DIFFERENT gift on reload, which would make that gift
@@ -733,7 +834,36 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
             }
             self.option = option
             self.isChosen = selected
-            self.surfaceView.backgroundColor = surfaceBackgroundColor.cgColor
+            self.isGiftingCatalog = isGiftingCatalog
+            let collectibleBackdrop = option.gift.flatMap(UniqueGiftBackgroundContent.init(gift:))
+            let solidCollectible = collectibleBackdrop != nil && !option.profileGrid && !isGiftingCatalog
+            let solidFill = solidCollectible ? option.badge.flatMap { badge in badge.colors.last?.mixedWith(badge.colors[0], alpha: 0.8) } : nil
+            let surfaceBackgroundColor = profileCardColor ?? theme.colors.background
+            self.surfaceView.backgroundColor = (option.profileGrid && collectibleBackdrop != nil ? theme.colors.background : surfaceBackgroundColor).cgColor
+
+            let usesGlass = System.liquidGlass && !solidCollectible
+            self.surfaceView.isHidden = usesGlass
+            self.layer?.masksToBounds = !usesGlass && option.badge == nil
+            if usesGlass {
+                let glassAppearance: LiquidGlassAppearance = profileCardColor != nil ? .forceDark : theme.appearance.glassAppearance
+                let current: LiquidGlassView
+                if let view = self.glassView {
+                    current = view
+                } else {
+                    current = LiquidGlassView(frame: bounds, cornerRadius: giftTileCornerRadius, hasShadow: false, forceAppearance: glassAppearance, retintsInPlace: true)
+                    current.isEventLess = true
+                    addSubview(current, positioned: .below, relativeTo: nil)
+                    self.glassView = current
+                }
+                if current.forceAppearance != glassAppearance {
+                    current.forceAppearance = glassAppearance
+                }
+                let tint = collectibleBackdrop?.colors.cardGlassTint
+                current.customTint = (isGiftingCatalog ? tint?.withAlphaComponent(0.65) : tint) ?? surfaceBackgroundColor.withAlphaComponent(0.5)
+            } else if let view = self.glassView {
+                view.removeFromSuperview()
+                self.glassView = nil
+            }
 
             self.setSingle(handler: { [weak self] _ in
                 callback(option, { [weak self] in self })
@@ -741,8 +871,11 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
             
             
             
+            let stickerSide: CGFloat = isGiftingCatalog ? 88 : 80
+            sticker.setFrameSize(NSMakeSize(stickerSide, stickerSide))
             if let file = option.file {
-                (self.sticker as? StarsStickerView)?.updateStarsSticker(file: file, size: self.sticker.frame.size, context: context, colors: [], playback: .previewFrames, animated: false)
+                let playback: StarsStickerPlayback = option.nativePayment != nil && file.isAnimatedSticker ? .lastFrame : .previewFrames
+                (self.sticker as? StarsStickerView)?.updateStarsSticker(file: file, size: self.sticker.frame.size, context: context, colors: [], playback: playback, animated: false)
             }
             
             self.sticker.isHidden = option.file == nil
@@ -802,7 +935,7 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
                 self.avatarView = nil
             }
             
-            switch option.type {
+            switch option.priceBadge != nil ? .none : option.type {
             case .price(let string):
                 
                 if let view = self.starPriceView {
@@ -819,10 +952,11 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
                     self.addSubview(current)
                     self.priceView = current
                 }
-                let priceLayout = TextViewLayout(.initialize(string: string, color: option.gift?.unique != nil ? .white : theme.colors.accent, font: .medium(.text)))
+                let priceFont = isGiftingCatalog ? NSFont.semibold(11) : .medium(.text)
+                let priceLayout = TextViewLayout(.initialize(string: string, color: option.gift?.unique != nil ? .white : theme.colors.accent, font: priceFont))
                 priceLayout.measure(width: .greatestFiniteMagnitude)
-                current.backgroundColor = option.gift?.unique != nil ? NSColor.white.withAlphaComponent(0.2) : theme.colors.accent.withAlphaComponent(0.2)
-                current.update(text: priceLayout)
+                let fill = solidFill ?? (option.gift?.unique != nil ? NSColor.white.withAlphaComponent(0.2) : theme.colors.accent.withAlphaComponent(0.2))
+                current.update(text: priceLayout, fill: fill, usesGlass: usesGlass && (isGiftingCatalog || option.nativeStarUniqueGift?.isListedOnchain == true), minimumHeight: isGiftingCatalog ? 30 : 0)
                 
             case let .stars(int64, plain, addPlus, _):
                 if let view = self.priceView {
@@ -847,20 +981,26 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
                 current.effect.isHidden = plain
                 
                 let attr = NSMutableAttributedString()
+                let catalogStars = isGiftingCatalog && !plain
+                let priceColor: NSColor = plain ? .white : GOLD
+                let iconColor = catalogStars ? theme.contentFilter.apply(NSColor(0xFFBE27)) : priceColor
+                let priceFont = isGiftingCatalog ? NSFont.semibold(11) : .medium(.text)
                 if option.nativeStarGift?.native.generic?.isAuction == true, option.nativeStarGift?.native.generic?.soldOut == nil {
                     attr.append(
                         string: strings().starGiftOptionJoin,
-                        color: plain ? NSColor.white : GOLD,
-                        font: .medium(.text)
+                        color: priceColor,
+                        font: priceFont
                     )
                 } else {
-                    attr.append(string: "\(clown_space)\(int64)" + (addPlus ? "+" : ""), color: plain ? NSColor.white : GOLD, font: .medium(.text))
-                    attr.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_new.file, color: nil), for: clown)
+                    attr.append(string: "\(clown_space)\(int64.separatedNumber)" + (addPlus ? "+" : ""), color: priceColor, font: priceFont)
+                    attr.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_mono.file, color: iconColor), for: clown)
                 }
                 let priceLayout = TextViewLayout(attr)
                 priceLayout.measure(width: .greatestFiniteMagnitude)
-                current.backgroundColor = plain ? NSColor.white.withAlphaComponent(0.2) : GOLD.withAlphaComponent(0.2)
-                current.update(text: priceLayout, context: context)
+                let fill = solidFill ?? (catalogStars
+                    ? theme.contentFilter.apply(NSColor(0xFFC83D)).withAlphaComponent(theme.colors.isDark ? 0.10 : 0.20)
+                    : priceColor.withAlphaComponent(0.20))
+                current.update(text: priceLayout, context: context, fill: fill, usesGlass: usesGlass && (isGiftingCatalog || (plain && option.nativeStarUniqueGift != nil)), minimumHeight: isGiftingCatalog ? 30 : 0, catalogStars: catalogStars)
             case .none:
                 if let view = self.priceView {
                     performSubviewRemoval(view, animated: false)
@@ -877,30 +1017,21 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
             }
             
             if let badge = option.badge {
-                let current: ImageView
-                if let view = self.badgeView {
+                let current: GiftRibbonView
+                if let view = badgeView {
                     current = view
                 } else {
-                    current = ImageView()
-                    current.isAccessibilityDecorative = true
-                    addSubview(current, positioned: .above, relativeTo: self.sticker)
-                    self.badgeView = current
+                    current = GiftRibbonView(frame: .zero)
+                    addSubview(current, positioned: .above, relativeTo: sticker)
+                    badgeView = current
                 }
-                                
-                let ribbon = generateGradientTintedImage(image: TelegramThemeHooks.shared.image(.giftRibbon).precomposed(), colors: badge.colors, direction: .diagonal)!
-
-
-                current.image = generateGiftBadgeBackground(background: ribbon, text: badge.text, textColor: badge.textColor)
-
-                current.sizeToFit()
+                current.setFrameSize(GiftRibbonView.cardSize)
+                current.update(text: badge.text, colors: badge.colors, textColor: badge.textColor, direction: badge.direction, glass: usesGlass)
             } else if let view = badgeView {
                 performSubviewRemoval(view, animated: false)
-                self.badgeView = nil
+                badgeView = nil
             }
-            
-            
 
-            
             if option.invisible {
                 let current: InvisibleView
                 if let view = self.invisibleView {
@@ -916,9 +1047,9 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
             }
             
             
-            if let uniqueGift = option.gift?.unique, let content = UniqueGiftBackgroundContent(gift: uniqueGift) {
+            if let content = collectibleBackdrop {
                 if self.uniqueBackground == nil {
-                    let current = UniqueGiftBackgroundView(frame: bounds.insetBy(dx: 1, dy: 1))
+                    let current = UniqueGiftBackgroundView(frame: bounds.insetBy(dx: GiftOptionsRowItem.tileSurfaceInset, dy: GiftOptionsRowItem.tileSurfaceInset))
                     self.addSubview(current, positioned: .below, relativeTo: sticker)
                     self.uniqueBackground = current
                 }
@@ -977,7 +1108,7 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
                     addSubview(current)
                 }
                 
-                current.update(priceBadge, context: context)
+                current.update(priceBadge, context: context, usesGlass: usesGlass && isGiftingCatalog, minimumHeight: isGiftingCatalog ? 30 : 0)
             } else if let view = self.priceBadgeView {
                 performSubviewRemoval(view, animated: animated)
                 self.priceBadgeView = nil
@@ -992,6 +1123,9 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
                     self.onlyTonView = current
                     addSubview(current)
                 }
+                let side: CGFloat = isGiftingCatalog ? 24 : 30
+                current.setFrameSize(side, side)
+                current.update(usesGlass: usesGlass && (isGiftingCatalog || option.nativeStarUniqueGift != nil), fill: solidFill)
             } else if let view = self.onlyTonView {
                 performSubviewRemoval(view, animated: animated)
                 self.onlyTonView = nil
@@ -1057,7 +1191,7 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
             }
             
             
-            if let badge = option.badge, badge.outline {
+            if let badge = option.badge, badge.outline, !usesGlass {
                 let current: ImageView
                 if let view = self.badgeOutlineView {
                     current = view
@@ -1105,14 +1239,33 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
         
         public override func layout() {
             super.layout()
-            if starsPrice != nil || starPriceView != nil || priceView != nil {
+            let isMarketplace = option?.nativeStarUniqueGift != nil
+            var offset: CGFloat = 0
+            if let starsPrice {
+                starsPrice.centerX(y: frame.height - starsPrice.frame.height - 10)
+                offset += starsPrice.frame.height + 10
+            }
+
+            if let priceView {
+                priceView.centerX(y: frame.height - priceView.frame.height - 10 - offset)
+            }
+            if let starPriceView {
+                starPriceView.centerX(y: frame.height - starPriceView.frame.height - 10 - offset)
+            }
+
+            if isGiftingCatalog {
+                sticker.centerX(y: 16)
+            } else if isMarketplace, let footer = (priceView as NSView?) ?? starPriceView {
+                let artworkY = floorToScreenPixels(max(0, (footer.frame.minY - sticker.frame.height) / 2))
+                sticker.centerX(y: artworkY)
+            } else if starsPrice != nil || starPriceView != nil || priceView != nil {
                 sticker.centerX(y: 5)
             } else {
                 sticker.center()
             }
             textView?.centerX(y: sticker.frame.maxY + 5)
             if let badgeView {
-                badgeView.setFrameOrigin(frame.width - badgeView.frame.width, 0)
+                badgeView.frame = GiftRibbonView.cardFrame(in: bounds.size)
             }
             
             if let toggleSelect {
@@ -1120,42 +1273,23 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
             }
             
             if let badgeOutlineView {
-                badgeOutlineView.setFrameOrigin(frame.width - badgeOutlineView.frame.width + 4.5, -2)
+                badgeOutlineView.setFrameOrigin(frame.width - badgeOutlineView.frame.width + 6.5, -4)
             }
             
-            var offset: CGFloat = 0
-            if let starsPrice {
-                starsPrice.centerX(y: frame.height - starsPrice.frame.height - 10)
-                offset += starsPrice.frame.height + 10
+            for view in [onlyTonView as NSView?, avatarView, pinnedView, limitDatePurchase].compactMap({ $0 }) {
+                view.setFrameOrigin(NSMakePoint(4, 4))
             }
-            
-            if let priceView {
-                priceView.centerX(y: frame.height - priceView.frame.height - 10 - offset)
-            }
-            if let starPriceView {
-                starPriceView.centerX(y: frame.height - starPriceView.frame.height - 10 - offset)
-            }
-            if let avatarView {
-                avatarView.setFrameOrigin(NSMakePoint(4, 4))
-            }
-            if let onlyTonView {
-                onlyTonView.setFrameOrigin(NSMakePoint(4, 4))
-            }
-            if let limitDatePurchase {
-                limitDatePurchase.setFrameOrigin(NSMakePoint(4, 4))
-            }
-            if let uniqueBackground, let content = uniqueBackgroundContent, let context = uniqueBackgroundContext {
-                uniqueBackground.frame = bounds.insetBy(dx: 1, dy: 1)
-                uniqueBackground.update(context: context, content: content, style: .item(giftCenterY: sticker.frame.midY - uniqueBackground.frame.minY, cornerRadius: giftTileCornerRadius))
-            }
-            
-            surfaceView.frame = bounds.insetBy(dx: 1, dy: 1)
-            
-            if let pinnedView {
-                pinnedView.setFrameOrigin(NSMakePoint(4, 4))
-            }
-           
             invisibleView?.center()
+            let surfaceInset = GiftOptionsRowItem.tileSurfaceInset
+            let surfaceFrame = bounds.insetBy(dx: surfaceInset, dy: surfaceInset)
+            if let uniqueBackground, let content = uniqueBackgroundContent, let context = uniqueBackgroundContext {
+                let patternOnly = glassView != nil && option?.profileGrid == true
+                uniqueBackground.frame = patternOnly ? bounds : surfaceFrame
+                uniqueBackground.update(context: context, content: content, style: .item(giftCenterY: sticker.frame.midY - uniqueBackground.frame.minY, cornerRadius: giftTileCornerRadius, patternOnly: patternOnly))
+            }
+            
+            surfaceView.frame = surfaceFrame
+            glassView?.frame = bounds
             
             if let selectionView {
                 selectionView.frame = bounds.insetBy(dx: 3, dy: 3)
@@ -1188,7 +1322,7 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
         
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1199,17 +1333,17 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
         guard let item = item as? GiftOptionsRowItem else {
             return
         }
-                
-        
-        let itemSize: NSSize
-        if item.fitToSize, item.options.count == 1 {
-            itemSize = NSMakeSize(content.frame.width - item.inset.right - item.inset.left, content.frame.height)
-        } else {
-            let insets = item.inset
-            let count = item.fitToSize ? CGFloat(item.options.count) : 3
-            let space = content.frame.width - insets.left - insets.right - (10 * CGFloat(count - 1))
-            itemSize = NSMakeSize(floor(space / count), content.frame.height)
+
+        let allowsTileOverflow = System.liquidGlass || item.options.contains { $0.badge != nil || $0.nativeStarUniqueGift != nil }
+        layer?.masksToBounds = !allowsTileOverflow
+        layer?.zPosition = allowsTileOverflow ? CGFloat(item.index) : 0
+        containerView.layer?.masksToBounds = !allowsTileOverflow
+        content.layer?.masksToBounds = !allowsTileOverflow
+        if allowsTileOverflow, item.viewType == .legacy {
+            containerView.layer?.mask = nil
         }
+
+        let itemSize = NSMakeSize(item.tileWidth(in: content.frame.width), content.frame.height)
 
         while self.content.subviews.count > item.options.count {
             self.content.subviews.last?.removeFromSuperview()
@@ -1227,7 +1361,7 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
                     view?.layer?.animateScaleSpring(from: 0.1, to: 1, duration: 0.35)
                 }
             }
-            view?.set(option: item.options[i], context: item.context, selected: item.options[i].gift == item.selected && item.selected != nil, surfaceBackgroundColor: item.surfaceBackgroundColor ?? theme.colors.background, animated: animated, callback: item.callback)
+            view?.set(option: item.options[i], context: item.context, selected: item.options[i].gift == item.selected && item.selected != nil, profileCardColor: item.surfaceBackgroundColor, isGiftingCatalog: item.isGiftingCatalog, animated: animated, callback: item.callback)
         }
         
     }
@@ -1248,22 +1382,14 @@ public final class GiftOptionsRowView:  GeneralContainableRowView {
         
         content.frame = containerView.bounds.insetBy(dx: 0, dy: 0)
         
-        let itemSize: NSSize
-        if item.fitToSize, item.options.count == 1 {
-            itemSize = NSMakeSize(content.frame.width - item.inset.right - item.inset.left, content.frame.height)
-        } else {
-            let insets = item.inset
-            let count = item.fitToSize ? CGFloat(item.options.count) : CGFloat(item.perRowCount)
-            let space = content.frame.width - insets.left - insets.right - (10 * CGFloat(count - 1))
-            itemSize = NSMakeSize(floor(space / count), content.frame.height)
-        }
+        let itemSize = NSMakeSize(item.tileWidth(in: content.frame.width), content.frame.height)
         var x: CGFloat = item.inset.left
 
         for (_, subview) in content.subviews.enumerated() {
             let view = subview as? OptionView
             view?.setFrameSize(itemSize)
             subview.setFrameOrigin(x, 0)
-            x += subview.frame.width + 10
+            x += subview.frame.width + GiftOptionsRowItem.tileSpacing
         }
     }
 }

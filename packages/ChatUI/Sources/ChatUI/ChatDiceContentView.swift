@@ -130,7 +130,7 @@ public class ChatDiceContentView: ChatMediaContentView {
         addSubview(self.thumbView)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -211,10 +211,7 @@ public class ChatDiceContentView: ChatMediaContentView {
     }
     
     public var chatLoopAnimated: Bool {
-        if let context = self.context {
-            return context.autoplayMedia.loopAnimatedStickers
-        }
-        return true
+        return !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended)
     }
     
     private let animatableContentObserver = AnimatableContentObserver()
@@ -312,7 +309,7 @@ public class ChatDiceContentView: ChatMediaContentView {
             case .failed:
                 playPolicy = .framesCount(1)
             case .idle:
-                playPolicy = .loop
+                playPolicy = self.chatLoopAnimated ? .loop : .onceEnd
             case let .end(toEndWithAnimation):
                 if !toEndWithAnimation || approximateSynchronousValue || self.visibleRect.height == 0 {
                     if self.visibleRect.height == 0 && toEndWithAnimation && !approximateSynchronousValue {

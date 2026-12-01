@@ -25,7 +25,7 @@ public func relativeUserPresenceStatus(_ presence: TelegramUserPresence, timeDif
         }
 
     case .recently:
-        let activeUntil = presence.lastActivity - Int32(timeDifference) + 30
+        let activeUntil = Int32(clamping: Int64(presence.lastActivity) - Int64(timeDifference) + 30)
         if activeUntil >= timestamp {
             return .online(at: activeUntil)
         } else {

@@ -31,7 +31,7 @@ public class ContextSwitchPeerRowItem: TableRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return layout.attributedString.string
+        return TGUIKitAccessibility.spokenText(layout.attributedString)
     }
 
     public override var accessibilityRole: NSAccessibility.Role? {
@@ -100,7 +100,7 @@ class ContextSwitchPeerRowView: TableRowView {
         return .clear
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

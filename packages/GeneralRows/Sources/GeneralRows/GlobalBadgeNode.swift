@@ -55,8 +55,11 @@ public class GlobalBadgeNode: Node {
     }
     
     public override func update() {
-        let attributedString = self.attributedString
-        self.attributedString = attributedString
+        guard let text = self.attributedString?.mutableCopy() as? NSMutableAttributedString else {
+            return
+        }
+        text.addAttribute(.foregroundColor, value: textColor, range: text.range)
+        self.attributedString = text
     }
     
     public override func setNeedDisplay() {
@@ -66,20 +69,18 @@ public class GlobalBadgeNode: Node {
     public var isSelected: Bool = false {
         didSet {
             if oldValue != self.isSelected {
-                self.view?.needsDisplay = true
-                let copy = self.attributedString?.mutableCopy() as? NSMutableAttributedString
-                guard let attr = copy else {
-                    return
-                }
-                attr.addAttribute(.foregroundColor, value: getColor(!isSelected), range: attr.range)
-                self.attributedString = copy
+                update()
             }
         }
     }
     
     private let getColor: (Bool) -> NSColor
+
+    private var textColor: NSColor {
+        return getColor(isSelected) == theme.tabBar.badgeColor ? theme.tabBar.badgeTextColor : theme.colors.underSelectedColor
+    }
     
-    public init(_ account: Account, sharedContext: any SharedAccountContextProtocol, dockTile: Bool = false, collectAllAccounts: Bool = false, excludePeerId:PeerId? = nil, excludeGroupId: PeerGroupId? = nil, view: View? = nil, layoutChanged:(()->Void)? = nil, getColor: @escaping(Bool) -> NSColor = { _ in return theme.colors.redUI }, fontSize: CGFloat = .small, applyFilter: Bool = true, filter: ChatListFilter? = nil, removeWhenSidebar: Bool = false, sync: Bool = false) {
+    public init(_ account: Account, sharedContext: any SharedAccountContextProtocol, dockTile: Bool = false, collectAllAccounts: Bool = false, excludePeerId:PeerId? = nil, excludeGroupId: PeerGroupId? = nil, view: View? = nil, layoutChanged:(()->Void)? = nil, getColor: @escaping(Bool) -> NSColor = { _ in theme.tabBar.badgeColor }, fontSize: CGFloat = .small, applyFilter: Bool = true, filter: ChatListFilter? = nil, removeWhenSidebar: Bool = false, sync: Bool = false) {
         self.account = account
         self.excludePeerId = excludePeerId
         self.layoutChanged = layoutChanged
@@ -107,7 +108,9 @@ public class GlobalBadgeNode: Node {
             let notificationKeyView: PostboxViewKey = .peerNotificationSettings(peerIds: Set([peerId]))
             peerSignal = combineLatest(account.postbox.loadedPeerWithId(peerId), account.postbox.combinedView(keys: [notificationKeyView]) |> map { view in
                 return ((view.views[notificationKeyView] as? PeerNotificationSettingsView)?.notificationSettings[peerId])?.isRemovedFromTotalUnreadCount(default: false) ?? false
-                }) |> map {Optional($0)}
+                }, excludedPeerIds(account: account)) |> map { peer, isRemoved, excluded -> (Peer, Bool)? in
+                    return excluded.contains(peerId) ? nil : (peer, isRemoved)
+                }
         } else {
             peerSignal = .single(nil)
         }
@@ -121,6 +124,21 @@ public class GlobalBadgeNode: Node {
             signal = renderedTotalUnreadCount(accountManager: sharedContext.accountManager, postbox: account.postbox) |> map { [$0] }
         }
         
+        let excludedCounts: Signal<[ExcludedUnreadCount], NoError>
+        if collectAllAccounts {
+            excludedCounts = sharedContext.activeAccountsWithInfo |> mapToSignal { _, accounts -> Signal<[ExcludedUnreadCount], NoError> in
+                let others = accounts.filter { $0.account.id != account.id }
+                if others.isEmpty {
+                    return .single([])
+                }
+                return combineLatest(others.map { info in
+                    return excludedPeerIds(account: info.account) |> distinctUntilChanged |> mapToSignal { excludedUnreadCounts(account: info.account, peerIds: $0) }
+                }) |> map { $0.flatMap { $0 } }
+            }
+        } else {
+            excludedCounts = excludedPeerIds(account: account) |> distinctUntilChanged |> mapToSignal { excludedUnreadCounts(account: account, peerIds: $0) }
+        }
+
         var unreadCountItems: [UnreadMessageCountsItem] = []
         unreadCountItems.append(.total(nil))
         let keys: [PostboxViewKey] = []
@@ -136,13 +154,15 @@ public class GlobalBadgeNode: Node {
                 }
             } |> deliverOnMainQueue
         } else {
-            s = combineLatest(signal, account.postbox.unreadMessageCountsView(items: items), account.postbox.combinedView(keys: keys), appNotificationSettings(accountManager: sharedContext.accountManager), peerSignal) |> map { (counts, view, keysView, inAppSettings, peerSettings) in
+            s = combineLatest(signal, account.postbox.unreadMessageCountsView(items: items), account.postbox.combinedView(keys: keys), appNotificationSettings(accountManager: sharedContext.accountManager), peerSignal, excludedCounts) |> map { (counts, view, keysView, inAppSettings, peerSettings, excludedCounts) in
                 
                 if !applyFilter || filter == nil {
                     var excludeTotal: Int32 = 0
                     
+                    let excludedValue = excludedUnreadValue(excludedCounts, inAppSettings: inAppSettings)
+                    
                     var dockText: String?
-                    let totalValue = !inAppSettings.badgeEnabled  ? 0 : (collectAllAccounts && !inAppSettings.notifyAllAccounts ? 0 : max(0, counts.reduce(0, { $0 + $1.0 })))
+                    let totalValue = !inAppSettings.badgeEnabled  ? 0 : (collectAllAccounts && !inAppSettings.notifyAllAccounts ? 0 : max(0, counts.reduce(0, { $0 + $1.0 }) - excludedValue))
                     if totalValue > 0 {
                         dockText = "\(max(0, totalValue))"
                     }
@@ -190,7 +210,7 @@ public class GlobalBadgeNode: Node {
                 if result.total == 0 {
                     strongSelf.attributedString = nil
                 } else {
-                    strongSelf.attributedString = .initialize(string: Int(result.total).prettyNumber, color: getColor(strongSelf.isSelected) != theme.colors.redUI ?  theme.colors.underSelectedColor : .white, font: .bold(fontSize))
+                    strongSelf.attributedString = .initialize(string: Int(result.total).prettyNumber, color: strongSelf.textColor, font: .bold(fontSize))
                 }
                 strongSelf.layoutChanged?()
                 

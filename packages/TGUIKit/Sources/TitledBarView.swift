@@ -222,6 +222,24 @@ open class TitledBarView: BarView {
         return _containerView.titleRect
     }
     
+    open override func accessibilityLabel() -> String? {
+        if let label = explicitAccessibilityLabel, !label.isEmpty {
+            return label
+        }
+        return text?.string
+    }
+
+    open override func accessibilityValue() -> Any? {
+        return status?.string
+    }
+
+    open override func accessibilityRole() -> NSAccessibility.Role? {
+        guard isAccessibilityElement() else {
+            return super.accessibilityRole()
+        }
+        return containsAccessibleControls ? .group : .staticText
+    }
+
     open override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         containerView.setFrameSize(newSize)
@@ -247,10 +265,6 @@ open class TitledBarView: BarView {
         }
     }
     
-    open override func draw(_ dirtyRect: NSRect) {
-        
-    }
-    
     deinit {
         var bp:Int = 0
         bp += 1
@@ -261,7 +275,7 @@ open class TitledBarView: BarView {
         fatalError("init(frame:) has not been implemented")
     }
     
-    required public init?(coder: NSCoder) {
+    required public convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

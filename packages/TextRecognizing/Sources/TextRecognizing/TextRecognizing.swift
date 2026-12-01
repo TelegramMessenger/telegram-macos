@@ -1,4 +1,4 @@
-import Vision
+import DocumentXPC
 import SwiftSignalKit
 import Cocoa
 import Postbox
@@ -64,6 +64,8 @@ public final class TextRecognizing {
 
     
     private static let queue = Queue(name: "org.telegram.Vision", qos: .background)
+    static var documentClient = DocumentClient.shared
+    private enum RecognitionPhase { case pending, completed, cancelled }
     public enum Error : Equatable {
         case generic
     }
@@ -198,78 +200,80 @@ public final class TextRecognizing {
             }
         }
     }
-    public static func recognize(_ cgImage: CGImage, postbox: Postbox?, stableId: MediaId?) -> Signal<Result, Error> {
+    public static func recognize(_ cgImage: CGImage, postbox: Postbox?, stableId: MediaId?, failsWhenUnavailable: Bool = false) -> Signal<Result, Error> {
         return Signal { subscriber in
-            
-            let requestHandler = VNImageRequestHandler(cgImage: cgImage)
-            
+            documentClient.prewarmRecognition()
             let actionDisposable = MetaDisposable()
-            
-            let request = VNRecognizeTextRequest()
-            request.preferBackgroundProcessing = true
-            request.usesLanguageCorrection = true
-            request.recognitionLevel = .accurate
-            if #available(macOS 13.0, *) {
-                request.revision = VNRecognizeTextRequestRevision3
-                request.automaticallyDetectsLanguage = true
+            let recognitionDisposable = MetaDisposable()
+            let phase = Atomic(value: RecognitionPhase.pending)
+            let acceptResult = {
+                var accepted = false
+                _ = phase.modify { current in
+                    if current == .pending {
+                        accepted = true
+                        return .completed
+                    }
+                    return current
+                }
+                return accepted
             }
-            
-            request.progressHandler = { _, progress, _ in
-                subscriber.putNext(.progress(progress))
-            }
-            
-            let barcodeRequest = VNDetectBarcodesRequest()
-            barcodeRequest.preferBackgroundProcessing = true
-            barcodeRequest.symbologies = [.qr]
-            
             let signal = Cache.get(postbox: postbox, stableId: stableId) |> deliverOn(queue)
-            
+
             actionDisposable.set(signal.start(next: { cached in
+                guard phase.with({ $0 == .pending }) else { return }
                 if let cached = cached, let barcodes = cached.barcodes {
+                    guard acceptResult() else { return }
                     subscriber.putNext(.finish(image: cgImage, text: cached.texts, barcodes: barcodes))
                     subscriber.putCompletion()
                     return
                 }
-                try? requestHandler.perform([barcodeRequest])
-                do {
-                    try requestHandler.perform([request])
-                } catch {
-                    subscriber.putError(.generic)
-                    return
-                }
-                guard let observations = request.results else {
-                    subscriber.putError(.generic)
-                    return
-                }
-                var results:[Result.Detected] = []
-                for observation in observations {
-                    for text in observation.topCandidates(1) {
-                        if text.confidence > 0.25 {
-                            results.append(.init(text: text.string, language: Translate.detectLanguage(for: text.string), _topLeft: Point(observation.topLeft), _topRight: Point(observation.topRight), _bottomLeft: Point(observation.bottomLeft), _bottomRight: Point(observation.bottomRight), _boundingBox: Rect(observation.boundingBox)))
+                let request = documentClient.recognize(image: cgImage, mode: .textAndQR, progress: { progress in
+                    queue.justDispatch {
+                        guard phase.with({ $0 == .pending }) else { return }
+                        subscriber.putNext(.progress(progress))
+                    }
+                }, completion: { observations in
+                    queue.justDispatch {
+                        guard phase.with({ $0 == .pending }) else { return }
+                        guard let observations else {
+                            guard acceptResult() else { return }
+                            if failsWhenUnavailable {
+                                subscriber.putError(.generic)
+                                return
+                            }
+                            subscriber.putNext(.finish(image: cgImage, text: [], barcodes: []))
+                            subscriber.putCompletion()
+                            return
                         }
+                        var results: [Result.Detected] = []
+                        var barcodes: [Result.Barcode] = []
+                        for observation in observations {
+                            switch observation.kind {
+                            case .text:
+                                results.append(.init(text: observation.text, language: Translate.detectLanguage(for: observation.text), _topLeft: Point(observation.topLeft), _topRight: Point(observation.topRight), _bottomLeft: Point(observation.bottomLeft), _bottomRight: Point(observation.bottomRight), _boundingBox: Rect(observation.boundingBox)))
+                            case .qr:
+                                barcodes.append(.init(payload: observation.text, topLeft: observation.topLeft, topRight: observation.topRight, bottomLeft: observation.bottomLeft, bottomRight: observation.bottomRight))
+                            }
+                        }
+                        guard acceptResult() else { return }
+                        if let postbox = postbox, let stableId = stableId {
+                            _ = Cache.set(postbox: postbox, texts: results, barcodes: barcodes, stableId: stableId).start()
+                        }
+                        subscriber.putNext(.finish(image: cgImage, text: results, barcodes: barcodes))
+                        subscriber.putCompletion()
                     }
-                }
-                var barcodes:[Result.Barcode] = []
-                for observation in barcodeRequest.results ?? [] {
-                    if let payload = observation.payloadStringValue, !payload.isEmpty {
-                        barcodes.append(.init(payload: payload, topLeft: observation.topLeft, topRight: observation.topRight, bottomLeft: observation.bottomLeft, bottomRight: observation.bottomRight))
-                    }
-                }
-                subscriber.putNext(.finish(image: cgImage, text: results, barcodes: barcodes))
-                subscriber.putCompletion()
-                if let postbox = postbox, let stableId = stableId {
-                    _ = Cache.set(postbox: postbox, texts: results, barcodes: barcodes, stableId: stableId).start()
-                }
+                })
+                recognitionDisposable.set(ActionDisposable { request.cancel() })
             }))
-            
-           
+
             return ActionDisposable {
-                request.cancel()
-                barcodeRequest.cancel()
+                _ = phase.modify { $0 == .pending ? .cancelled : $0 }
                 actionDisposable.dispose()
+                recognitionDisposable.dispose()
             }
         } |> runOn(queue)
     }
+
     
     
 

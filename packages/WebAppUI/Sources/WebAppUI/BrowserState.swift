@@ -2,6 +2,7 @@ import Cocoa
 import AppAnalytics
 import Foundation
 import WebKit
+import LockdownMode
 import TGUIKit
 import TelegramCore
 import Postbox
@@ -28,6 +29,37 @@ import PremiumStatusUI
 import SystemPermissions
 import Svg
 import LocalAuthentication
+import HiddenChats
+
+extension BrowserTabData.Data {
+    var lockdownInformation: String {
+        switch self {
+        case let .tonsite(url), let .instantView(url, _, _), let .game(url, _, _):
+            return url
+        default:
+            return peer.map { strings().browserStateOpenMiniAppInfo($0._asPeer().displayTitle) } ?? ""
+        }
+    }
+
+    var lockdownScope: LockdownMode.Scope {
+        switch self {
+        case .tonsite, .instantView:
+            return .extended
+        default:
+            return .baseline
+        }
+    }
+
+    var lockdownCategory: LockdownMode.Category {
+        switch self {
+        case .mainapp, .webapp, .simple, .straight, .game:
+            return .miniApps
+        case .tonsite, .instantView:
+            return .links
+        }
+    }
+}
+
 private final class Webapp : Window {
     fileprivate let controller: ViewController
     public init(controller: ViewController) {
@@ -104,7 +136,7 @@ private final class Webapp : Window {
 
 public class WebappRecentlyUsed : Equatable {
     public static func == (lhs: WebappRecentlyUsed, rhs: WebappRecentlyUsed) -> Bool {
-        return lhs.tabdata.unique != rhs.tabdata.unique
+        return lhs === rhs
     }
     public var tabdata: BrowserTabData
     
@@ -337,7 +369,7 @@ public final class BrowserStateContext {
             }
             
             let recommendedApps: Signal<[FullState.Recommended], NoError> = recommendedList(context.engine.peers.recommendedAppPeerIds())
-            let recentUsedApps: Signal<[FullState.Recommended], NoError> = recommendedList(context.engine.peers.recentApps() |> map(Optional.init)) |> map { Array($0.filter { $0.peer._asPeer().botInfo?.flags.contains(.hasWebApp) == true }.prefix(10)) }
+            let recentUsedApps: Signal<[FullState.Recommended], NoError> = combineLatest(recommendedList(context.engine.peers.recentApps() |> map(Optional.init)), HiddenChatsContext.context(for: context.account).visibility) |> map { apps, hiddenChats in Array(apps.filter { $0.peer._asPeer().botInfo?.flags.contains(.hasWebApp) == true && hiddenChats.allowsActivity(from: $0.peer.id) }.prefix(10)) }
             
             
             let combinedRecentApps: [FullState.ResolvedRecently] = value.recentlyUsed.compactMap { recent in
@@ -380,9 +412,11 @@ public final class BrowserStateContext {
     }
     public func setExternalState(_ unique: BrowserTabData.Unique, external: WebpageModalState) {
         updateState { current in
-            let current = current
+            var current = current
             if let index = current.recentlyUsed.firstIndex(where: { $0.tabdata.unique == unique }) {
-                current.recentlyUsed[index].tabdata.external = external
+                var tabdata = current.recentlyUsed[index].tabdata
+                tabdata.external = external
+                current.recentlyUsed[index] = WebappRecentlyUsed(tabdata: tabdata)
             }
             return current
         }
@@ -435,15 +469,16 @@ public final class BrowserStateContext {
         browser?.removeTab(uniqueId)
     }
 
-    public func open(tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique? = nil) {
-        open(tab: tab, uniqueId: uniqueId, analyticsContext: nil)
+    public func open(tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique? = nil, scope: LockdownMode.Scope? = nil) {
+        open(tab: tab, uniqueId: uniqueId, analyticsContext: nil, scope: scope)
     }
 
-    public func open(tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique? = nil, analyticsContext: AnalyticsContext?) {
-        _ = openCancellable(tab: tab, uniqueId: uniqueId, analyticsContext: analyticsContext)
+    public func open(tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique? = nil, analyticsContext: AnalyticsContext?, scope: LockdownMode.Scope? = nil) {
+        _ = openCancellable(tab: tab, uniqueId: uniqueId, analyticsContext: analyticsContext, scope: scope)
     }
 
-    func openCancellable(tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique? = nil, analyticsContext: AnalyticsContext?, completion: ((Bool) -> Void)? = nil) -> Disposable {
+    func openCancellable(tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique? = nil, analyticsContext: AnalyticsContext?, completion: ((Bool) -> Void)? = nil, scope: LockdownMode.Scope? = nil) -> Disposable {
+        let scope = scope ?? tab.lockdownScope
         let cancelled = Atomic(value: false)
         let policyDisposable = MetaDisposable()
         var presented = false
@@ -459,9 +494,15 @@ public final class BrowserStateContext {
         let invoke: (Bool) -> Void = { [weak self] confirmed in
             request.resolve {
                 guard !cancelled.with({ $0 }), let self else { complete(false); return }
+                guard LockdownMode.effectiveRule(for: tab.lockdownCategory, scope: scope) != .never else {
+                    let information = tab.lockdownCategory == .miniApps ? "Mini apps and games are blocked by your Lockdown Mode settings." : "Links are blocked by your Lockdown Mode settings." //TODOLANG
+                    showModalText(for: self.browser?.window ?? context.window, text: information)
+                    complete(false)
+                    return
+                }
                 if confirmed, let peer = tab.peer { FastSettings.markWebAppAsConfirmed(peer.id) }
                 if let browser = self.browser, !browser.markAsDeinit {
-                    browser.add(tab, uniqueId: uniqueId, analyticsContext: origin.context)
+                    browser.addConfirmed(tab, uniqueId: uniqueId, analyticsContext: origin.context)
                     browser.makeKeyAndOrderFront()
                 } else {
                     let controller = WebappBrowserController(context: context, initialTab: tab, initialUniqueId: uniqueId, analyticsContext: origin.context)
@@ -471,7 +512,21 @@ public final class BrowserStateContext {
             }
         }
         let verifyAgeBot = context.appConfiguration.getStringValue("verify_age_bot_username", orElse: "")
-        if let peer = tab.peer, FastSettings.shouldConfirmWebApp(peer.id), peer.addressName != verifyAgeBot {
+        let category = tab.lockdownCategory
+        if LockdownMode.effectiveRule(for: category, scope: scope) != .allow {
+            let window = (browser?.markAsDeinit == false ? browser?.window : nil) ?? context.window
+            let title = category == .miniApps ? "Open Mini App or Game?" : "Open Link?" //TODOLANG
+            let information = tab.lockdownInformation
+            let blocked = category == .miniApps ? "Mini apps and games are blocked by your Lockdown Mode settings." : "Links are blocked by your Lockdown Mode settings." //TODOLANG
+            presented = true
+            confirmLockdownCategory(for: window, category: category, scope: scope, title: title, information: information, action: "Open", blockedInformation: blocked) { confirmed in //TODOLANG
+                if confirmed {
+                    invoke(false)
+                } else {
+                    request.resolve { complete(false) }
+                }
+            }
+        } else if let peer = tab.peer, FastSettings.shouldConfirmWebApp(peer.id), peer.addressName != verifyAgeBot {
             let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.BotPrivacyPolicyUrl(id: peer.id)) |> take(1) |> deliverOnMainQueue
             policyDisposable.set(origin.preserving(signal).start(next: { [weak self] privacyUrl in
                 guard !cancelled.with({ $0 }), let self else { return }

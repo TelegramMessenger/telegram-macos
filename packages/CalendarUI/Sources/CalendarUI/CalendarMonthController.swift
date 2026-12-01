@@ -201,6 +201,9 @@ open class CalendarMonthView : View {
 
         let calendar = Calendar(identifier: .gregorian)
         let today = calendar.startOfDay(for: Date())
+        let accessibilityFormatter = DateFormatter()
+        accessibilityFormatter.dateStyle = .full
+        accessibilityFormatter.timeStyle = .none
 
         for i in 0 ..< 7 * 6 {
             let day = TextButton()
@@ -235,8 +238,8 @@ open class CalendarMonthView : View {
                 
                 if !skipDay {
                     if dayPreview != nil || inRange || isSelected {
-                        day.set(color: .white, for: .Normal)
-                        day.set(color: .white, for: .Highlight)
+                        day.set(color: dayPreview != nil ? .white : theme.colors.underSelectedColor, for: .Normal)
+                        day.set(color: dayPreview != nil ? .white : theme.colors.underSelectedColor, for: .Highlight)
                         day.set(font: .medium(15), for: .Normal)
                     } else if isToday {
                         day.set(color: theme.colors.accent, for: .Normal)
@@ -269,6 +272,9 @@ open class CalendarMonthView : View {
                     day.set(color: theme.colors.grayText, for: .Normal)
                     day.set(color: theme.colors.grayText, for: .Highlight)
                 }
+                day.setAccessibilityLabel(skipDay ? nil : accessibilityFormatter.string(from: dayDate))
+                let accessibilityState = [isToday ? strings().dateToday : nil, isSelected ? strings().voiceOverCommonSelected : nil].compactMap { $0 }
+                day.setAccessibilityValue(accessibilityState.isEmpty ? nil : accessibilityState.joined(separator: ", "))
             }
             day.set(text: "\(current)", for: .Normal)
             
@@ -375,7 +381,7 @@ open class CalendarMonthView : View {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -555,6 +561,7 @@ final class CalendarMonthHeaderView: TitledBarView {
         chevronView.image = TelegramThemeHooks.shared.image(.iconGeneralNext).precomposed(theme.colors.accent)
         chevronView.sizeToFit()
         chevronView.isHidden = true
+        chevronView.isAccessibilityDecorative = true
         titleControl.addSubview(titleView)
         titleControl.addSubview(chevronView)
         titleControl.scaleOnClick = true
@@ -583,7 +590,7 @@ final class CalendarMonthHeaderView: TitledBarView {
         fatalError("init(frame:) has not been implemented")
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

@@ -64,7 +64,7 @@ private final class ListView : View {
         layerContentsRedrawPolicy = .duringViewResize
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -114,7 +114,7 @@ final class StoryListNavigationView : Control {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

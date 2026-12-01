@@ -21,6 +21,10 @@ def block(source, marker):
     return source[start:end].replace('public ', '').replace('fileprivate ', '')
 permissions = (base / 'WebAppPermissionsState.swift').read_text()
 fixture = Path(__file__).with_name('BrowserLocationTests.swift').read_text()
+markdown = (root / 'packages/TGUIKit/Sources/Markdown.swift').read_text().replace('import ColorPalette\n', '')
+extensions = (root / 'packages/TGUIKit/Sources/Extensions.swift').read_text()
+bold = extensions[extensions.index('public extension NSAttributedString {\n    func detectBold('):extensions.index('    func removeWhitespaceFromQuoteAttribute()')].replace('string.nsstring', '(string as NSString)') + '}\n'
+fixture = fixture.replace('__MARKDOWN__', markdown).replace('__BOLD__', bold)
 fixture = fixture.replace('__SOURCE__', source)
 fixture = fixture.replace('__PERMISSIONS__', block(permissions, 'public struct WebAppPermissionsState:'))
 fixture = fixture.replace('__METHODS__', '\n'.join(block(controller, marker) for marker in ['    fileprivate func openLocationSettings()', '    fileprivate func checkLocation()', '    fileprivate func requestLocation()', '    public func cancelPendingPageActions()', '    public override func viewWillDisappear(', '    public override func viewWillAppear('] if marker in controller))
@@ -33,7 +37,7 @@ let package = Package(name: "BrowserLocation", platforms: [.macOS(.v10_13)], dep
 ''')
     (directory / 'Tests').mkdir()
     (directory / 'Tests/BrowserLocationTests.swift').write_text(fixture)
-    command = ['swift', 'test', '--package-path', str(directory), '--disable-sandbox', '--jobs', '4']
+    command = ['swift', 'test', '--package-path', str(directory), '--disable-sandbox', '--build-system', 'native', '--jobs', '4']
     if args.filter:
         command += ['--filter', args.filter]
     raise SystemExit(subprocess.run(command).returncode)

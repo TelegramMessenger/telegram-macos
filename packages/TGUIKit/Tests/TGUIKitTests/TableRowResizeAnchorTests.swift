@@ -185,6 +185,16 @@ final class TableRowResizeAnchorTests: XCTestCase {
         }
     }
 
+    func testSeveralRowsGrowingBelowViewportKeepVisibleRowsStill() {
+        withChat { table, _ in
+            scroll(table, to: 900)
+            let reference = screenTop(table, 20)
+            let updated: [(Int, TableRowItem)] = [(1, SizedItem(id: 1, height: 200, anchor: { _ in .top })), (3, SizedItem(id: 3, height: 300, anchor: { _ in .top }))]
+            _ = table.merge(with: TableUpdateTransition(deleted: [], inserted: [], updated: updated, animated: true, state: .none(nil)))
+            XCTAssertEqual(screenTop(table, 20), reference, accuracy: 0.5)
+        }
+    }
+
     func testRowAboveViewportKeepsVisibleRowsStill() {
         withChat { table, _ in
             scroll(table, to: 300)
@@ -272,6 +282,83 @@ final class TableRowResizeAnchorTests: XCTestCase {
             let item = SizedItem(id: 12, height: 260, anchor: { _ in .top })
             table.merge(with: TableUpdateTransition(deleted: [], inserted: [], updated: [(12, item)], animated: false, state: .saveVisible(.upper, false)))
             XCTAssertEqual(screenTop(table, 12), top, accuracy: 0.5)
+        }
+    }
+
+    func testBatchResizeCoordinatesAdjacentRowGeometry() {
+        for liveScrolling in [false, true] {
+            withChat { table, window in
+                window.orderFront(nil)
+                defer { window.orderOut(nil) }
+                scroll(table, to: 600)
+                let rows = (11...14).map { table.viewNecessary(at: $0, makeIfNecessary: true)! }
+                let anchorTop = screenTop(table, 11)
+                let nextTop = screenTop(table, 13)
+                if liveScrolling {
+                    table.scrollWillStartLiveScrolling()
+                }
+                defer {
+                    if liveScrolling {
+                        table.scrollDidEndLiveScrolling()
+                    }
+                }
+
+                let updated: [(Int, TableRowItem)] = [
+                    (11, SizedItem(id: 11, height: 80, anchor: { _ in .top })),
+                    (12, SizedItem(id: 12, height: 90, anchor: { _ in .top }))
+                ]
+                let animation = TableAnimationInterface(false, true, { _ in })
+                table.merge(with: TableUpdateTransition(deleted: [], inserted: [], updated: updated, animated: true, state: .none(animation), grouping: true, animateVisibleOnly: true))
+
+                XCTAssertEqual(screenTop(table, 11), anchorTop, accuracy: 0.5)
+                XCTAssertEqual(screenTop(table, 13), nextTop + 30, accuracy: 0.5)
+                for row in rows {
+                    XCTAssertNil(row.layer?.animation(forKey: "position"))
+                    XCTAssertNil(row.layer?.animation(forKey: "bounds.size.height"))
+                }
+                for row in rows.prefix(2) {
+                    let bounds = row.layer?.animation(forKey: "tableRowResize.bounds")
+                    if liveScrolling {
+                        XCTAssertNil(bounds)
+                    } else {
+                        XCTAssertNotNil(bounds)
+                    }
+                }
+                let movement = rows[2].layer?.animation(forKey: "tableRowResize.position") as? CABasicAnimation
+                if liveScrolling {
+                    XCTAssertNil(movement)
+                } else {
+                    XCTAssertTrue(movement?.isAdditive == true)
+                    XCTAssertEqual((movement?.fromValue as? NSValue)?.pointValue.y ?? 0, -30, accuracy: 0.5)
+                }
+            }
+        }
+    }
+
+    func testRowRevealedByBatchShrinkAnimatesFromOutsideViewport() {
+        withChat { table, window in
+            window.orderFront(nil)
+            defer { window.orderOut(nil) }
+            scroll(table, to: 600)
+
+            let revealedRow = 17
+            let previousBottom = screenBottom(table, revealedRow)
+            XCTAssertGreaterThan(previousBottom, viewport)
+            let updated: [(Int, TableRowItem)] = [
+                (11, SizedItem(id: 11, height: 20, anchor: { _ in .top })),
+                (12, SizedItem(id: 12, height: 20, anchor: { _ in .top }))
+            ]
+            let animation = TableAnimationInterface(false, true, { _ in })
+            table.merge(with: TableUpdateTransition(deleted: [], inserted: [], updated: updated, animated: true, state: .none(animation), grouping: true, animateVisibleOnly: true))
+
+            let bottom = screenBottom(table, revealedRow)
+            XCTAssertLessThan(bottom, viewport)
+            let layer = table.viewNecessary(at: revealedRow)?.layer
+            let movement = layer?.animation(forKey: "tableRowResize.position") as? CABasicAnimation
+            XCTAssertNil(layer?.animation(forKey: "position"))
+            XCTAssertTrue(movement?.isAdditive == true)
+            let delta = (movement?.fromValue as? NSValue)?.pointValue.y ?? 0
+            XCTAssertEqual(bottom + delta, previousBottom, accuracy: 0.5)
         }
     }
 

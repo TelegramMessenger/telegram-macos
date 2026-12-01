@@ -44,8 +44,10 @@ public final class TextInputTextDateAttribute: NSObject {
 
 public final class TextInputTextQuoteAttribute: NSObject {
     public let collapsed: Bool
-    public init(collapsed: Bool) {
+    public let pasted: Bool
+    public init(collapsed: Bool, pasted: Bool = false) {
         self.collapsed = collapsed
+        self.pasted = pasted
         super.init()
     }
     
@@ -1144,7 +1146,7 @@ private final class EmojiTextAttachment: NSTextAttachment {
         super.init(data: "\(emoji):\(index)".data(using: .utf8)!, ofType: "public.data")
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

@@ -4,7 +4,7 @@ import Postbox
 import TGUIKit
 import InAppSettings
 
-func sidebarFilterIncluding(_ filter: ChatListFilter, peerIds: [PeerId], maximumPeers: Int, categoryForPeer: (PeerId) -> ChatListFilterPeerCategories?) -> ChatListFilter {
+func sidebarFilterIncluding(_ filter: ChatListFilter, peerIds: [PeerId], maximumPeers: Int, categoryForPeer: (PeerId) -> ChatListFilterPeerCategories?, keepsUnlisted: (PeerId) -> Bool = { _ in false }) -> ChatListFilter {
     let categories = peerIds.filter {
         categoryForPeer($0) != nil
     }
@@ -16,7 +16,8 @@ func sidebarFilterIncluding(_ filter: ChatListFilter, peerIds: [PeerId], maximum
         break
     case let .filter(id, title, emoticon, data):
         var data = data
-        data.includePeers.setPeers(Array(peerIds.uniqueElements.prefix(Int(maximumPeers))))
+        let unlisted = data.includePeers.peers.filter { keepsUnlisted($0) && !peerIds.contains($0) }
+        data.includePeers.setPeers(Array((Array(peerIds) + unlisted).uniqueElements.prefix(Int(maximumPeers))))
         data.excludePeers = data.excludePeers.filter { !data.includePeers.peers.contains($0) }
         var updatedCats: ChatListFilterPeerCategories = []
         let cats = categories.compactMap(categoryForPeer)
@@ -30,7 +31,7 @@ func sidebarFilterIncluding(_ filter: ChatListFilter, peerIds: [PeerId], maximum
     return filter
 }
 
-func sidebarFilterExcluding(_ filter: ChatListFilter, peerIds: [PeerId], maximumPeers: Int, categoryForPeer: (PeerId) -> ChatListFilterPeerCategories?) -> ChatListFilter {
+func sidebarFilterExcluding(_ filter: ChatListFilter, peerIds: [PeerId], maximumPeers: Int, categoryForPeer: (PeerId) -> ChatListFilterPeerCategories?, keepsUnlisted: (PeerId) -> Bool = { _ in false }) -> ChatListFilter {
     var filter = filter
     switch filter {
     case .allChats:
@@ -41,7 +42,8 @@ func sidebarFilterExcluding(_ filter: ChatListFilter, peerIds: [PeerId], maximum
             categoryForPeer($0) != nil
         }
         let peerIds = Set(peerIds).subtracting(categories)
-        data.excludePeers = Array(peerIds.uniqueElements.prefix(Int(maximumPeers)))
+        let unlisted = data.excludePeers.filter { keepsUnlisted($0) && !peerIds.contains($0) }
+        data.excludePeers = Array((Array(peerIds) + unlisted).uniqueElements.prefix(Int(maximumPeers)))
         data.includePeers.setPeers(data.includePeers.peers.filter { !data.excludePeers.contains($0) })
         let cats = categories.compactMap(categoryForPeer)
         data.excludeMuted = cats.contains(.excludeMuted)
@@ -79,9 +81,10 @@ func sidebarSharingLimits(filters: [ChatListFilter], current: ChatListFilter, li
     return (limitFilters: limitFilters, limitInvites: limitInvites)
 }
 
-func sidebarMenuAddingPeers(_ data: ChatListFilterData, peerIds: [PeerId]) -> ChatListFilterData {
+func sidebarMenuAddingPeers(_ data: ChatListFilterData, peerIds: [PeerId], keepsUnlisted: (PeerId) -> Bool = { _ in false }) -> ChatListFilterData {
     var data = data
-    data.includePeers.setPeers(Array(peerIds.uniqueElements.prefix(100)))
+    let unlisted = data.includePeers.peers.filter { keepsUnlisted($0) && !peerIds.contains($0) }
+    data.includePeers.setPeers(Array((peerIds + unlisted).uniqueElements.prefix(100)))
     data.excludePeers = data.excludePeers.filter { !data.includePeers.peers.contains($0) }
     return data
 }

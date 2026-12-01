@@ -80,7 +80,7 @@ public final class VoiceBlobView: View {
         layout()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -261,7 +261,7 @@ final class BlobView: View {
         shapeLayer.transform = CATransform3DMakeScale(minScale, minScale, 1)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

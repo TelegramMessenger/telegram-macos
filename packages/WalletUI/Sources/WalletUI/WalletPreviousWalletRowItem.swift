@@ -43,11 +43,11 @@ final class WalletPreviousWalletRowItem: GeneralRowItem {
     }
 
     override var accessibilityLabel: String? {
-        return addressLayout.attributedString.string.replacingOccurrences(of: "\n", with: " ")
+        return TGUIKitAccessibility.spokenText(addressLayout.attributedString).replacingOccurrences(of: "\n", with: " ")
     }
 
     override var accessibilityValue: String? {
-        let subtitle = subtitleLayout.attributedString.string
+        let subtitle = TGUIKitAccessibility.spokenText(subtitleLayout.attributedString)
         return subtitle.isEmpty ? nil : subtitle
     }
 
@@ -91,7 +91,7 @@ private final class WalletPreviousWalletRowView: GeneralContainableRowView {
         }, for: .Click)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

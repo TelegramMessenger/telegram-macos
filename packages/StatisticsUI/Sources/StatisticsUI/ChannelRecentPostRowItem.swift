@@ -84,11 +84,11 @@ public class ChannelRecentPostRowItem: GeneralRowItem {
     }
     
     public override var accessibilityLabel: String? {
-        return titleLayout.attributedString.string
+        return TGUIKitAccessibility.spokenText(titleLayout.attributedString)
     }
 
     public override var accessibilityValue: String? {
-        let parts: [String?] = [dateLayout.attributedString.string, viewsCountLayout.attributedString.string, sharesCountLayout?.attributedString.string, likesCountLayout?.attributedString.string]
+        let parts: [String?] = [TGUIKitAccessibility.spokenText(dateLayout.attributedString), TGUIKitAccessibility.spokenText(viewsCountLayout.attributedString), sharesCountLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), likesCountLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText)]
         return parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
@@ -289,7 +289,7 @@ private final class ChannelRecentPostRowView : GeneralContainableRowView {
         fetchDisposable.dispose()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

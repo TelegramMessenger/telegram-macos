@@ -32,7 +32,7 @@ public func generateEmptyPhoto(_ displayDimensions:NSSize, type: EmptyAvatartTyp
             cornerRadius = _cornerRadius
         }
 
-        let image = generateImage(displayDimensions, contextGenerator: { (size, ctx) in
+        let image = generateDisplayImage(displayDimensions, contextGenerator: { (size, ctx) in
             ctx.clear(NSMakeRect(0, 0, size.width, size.height))
 
             if bubble {
@@ -88,7 +88,7 @@ public func generateEmptyPhoto(_ displayDimensions:NSSize, type: EmptyAvatartTyp
                 ctx.draw(icon, in: rect)
             }
 
-        })
+        }, content: true)
         subscriber.putNext(image)
         subscriber.putCompletion()
         return EmptyDisposable
