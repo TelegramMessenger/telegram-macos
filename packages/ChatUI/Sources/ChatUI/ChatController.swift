@@ -9952,7 +9952,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                         
             let opaqueState = self.chatInteraction.hiddenChatsFloor == nil ? initialData.storedInterfaceState.flatMap(_internal_decodeStoredChatInterfaceState) : nil
             
-            let interfaceState = ChatInterfaceState.parse(opaqueState, peerId: self.chatLocation.peerId, context: context)
+            let interfaceState = ChatInterfaceState.parse(opaqueState, peerId: self.chatLocation.peerId, threadId: self.chatLocation.threadId, context: context)
             
             self.chatInteraction.update(animated:false, { present in
                 var present = present
