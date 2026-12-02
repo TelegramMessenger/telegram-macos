@@ -34,6 +34,17 @@ public class ChatVoiceContentView: ChatAudioContentView {
     private var acceptDragging: Bool = false
     private var playAfterDragging: Bool = false
     private var transcribeAudio: TranscribeAudioTextView?
+
+    var transcriptionTextViews: [TextView] {
+        return transcribeAudio?.textViews ?? []
+    }
+
+    func transcriptionContains(windowPoint: NSPoint) -> Bool {
+        guard let view = transcribeAudio else {
+            return false
+        }
+        return NSPointInRect(view.convert(windowPoint, from: nil), view.bounds)
+    }
     private var transcriptionPlaybackTime: TimeInterval?
 
     private var unreadView: View?

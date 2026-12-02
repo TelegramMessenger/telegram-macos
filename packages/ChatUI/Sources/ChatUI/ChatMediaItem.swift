@@ -470,6 +470,9 @@ public class ChatMediaView: ChatRowView, ModalPreviewRowViewProtocol {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override var contentTextViews: [TextView] {
+        return (contentNode as? ChatVoiceContentView)?.transcriptionTextViews ?? []
+    }
     
     public func fileAtPoint(_ point: NSPoint) -> (QuickPreviewMedia, NSView?)? {
         if let contentNode = contentNode {
