@@ -254,7 +254,7 @@ struct ChatLoomVisualBubble {
     }
 
     private static let countdownShape = LoomShape.of(sorted: ["bg", "bw", "d", "f", "fg", "lw", "po", "pw", "w", "x", "y"])
-    private static let partShape = LoomShape.of(sorted: ["k", "s", "x", "y"])
+    private static let partShape = LoomShape.of(sorted: ["f", "k", "s", "x", "y"])
     private static let accessoryShape = LoomShape.of(sorted: ["bf", "blur", "bx", "by", "c", "cancel", "dh", "di", "dw", "dx", "dy", "h", "r", "ring", "rp", "rx", "ry", "w", "x", "y"])
     private static let sensitiveShape = LoomShape.of(sorted: ["h", "ih", "iw", "ix", "iy", "n", "w", "x", "y"])
     private static let stillCellShape = LoomShape.of(sorted: ["h", "img", "k", "still", "w", "x", "y"])
@@ -685,7 +685,18 @@ struct ChatLoomVisualBubble {
             result.extras.parts.append(.init(suffix: "d", text: .init(layout.date, drawingSize: geometry.date.size, origin: dateOrigin)))
         }
         result.extras.marks = layout.marks
-        if let caption = layout.caption, let frame = geometry.caption?.offsetBy(dx: textOffset, dy: 0), let id = layout.captionMessageId {
+        if let folded = layout.captionFolded, let frame = geometry.caption?.offsetBy(dx: textOffset, dy: 0), let id = layout.captionMessageId {
+            guard let caption = folded.parts("t", at: frame.origin) else { return nil }
+            result.families.formUnion(caption.families)
+            for part in caption.parts {
+                let rect = CGRect(origin: part.origin, size: part.fold.size)
+                result.extras.parts.append(.init(suffix: part.suffix, text: .init(part.text, drawingSize: part.text.layoutSize, origin: part.origin, fold: part.fold)))
+                result.regions.append(.init(kind: .caption, frame: rect, message: id, index: 0))
+                result.texts.append(.init(frame: rect, layout: part.text, role: .caption, selectable: true))
+                result.extras.textRuns += part.runs
+                result.extras.regions += part.runs.map { (region: $0.region, frame: $0.frame) }
+            }
+        } else if let caption = layout.caption, let frame = geometry.caption?.offsetBy(dx: textOffset, dy: 0), let id = layout.captionMessageId {
             result.extras.parts.append(.init(suffix: "t", text: .init(caption, drawingSize: frame.size, origin: frame.origin)))
             result.regions.append(.init(kind: .caption, frame: frame, message: id, index: 0))
             result.texts.append(.init(frame: frame, layout: caption, role: .caption, selectable: true))
@@ -761,7 +772,7 @@ struct ChatLoomVisualBubble {
                 table = ([], [:])
             }
             guard let layout = ChatLoomTextBubble.hostLayout(part.text.layout, drawingSize: part.text.drawingSize, paletteIdentity: palette,
-                                                             families: textUse, links: table.ranges) else { return nil }
+                                                             families: textUse, links: table.ranges, fold: part.text.fold) else { return nil }
             links.merge(table.values) { current, _ in current }
             return (id: id, layout: layout)
         }
@@ -808,7 +819,7 @@ struct ChatLoomVisualBubble {
         guard let spans = admitted.makeSpans() else { return .generationRejected }
         let partValues = zip(extras.parts, spans).compactMap { part, span -> Value? in
             part.suffix.hasPrefix("~") ? nil : .record(LoomRecord(shape: Self.partShape, values: [
-                .string(part.suffix), span,
+                part.text.flags, .string(part.suffix), span,
                 ChatLoomDrawnRecord.number(part.text.origin.x), ChatLoomDrawnRecord.number(part.text.origin.y)
             ]))
         }

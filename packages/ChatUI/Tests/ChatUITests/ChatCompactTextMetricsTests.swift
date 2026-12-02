@@ -113,7 +113,7 @@ final class ChatCompactTextMetricsTests: XCTestCase {
             date: dateSize,
             state: nil,
             read: nil,
-            caption: ltrCaption,
+            caption: .init(ltrCaption),
             chrome: .none
         )
         let bubbleWithRtlCaption = ChatCompactMediaGeometry(
@@ -125,10 +125,25 @@ final class ChatCompactTextMetricsTests: XCTestCase {
             date: dateSize,
             state: nil,
             read: nil,
-            caption: rtlCaption,
+            caption: .init(rtlCaption),
             chrome: .none
         )
         XCTAssertLessThan(bubbleWithLtrCaption.height, bubbleWithRtlCaption.height)
+        func bubbleWithBlockCaption(width: CGFloat) -> ChatCompactMediaGeometry {
+            ChatCompactMediaGeometry(
+                width: 480,
+                size: CGSize(width: 220, height: 160),
+                incoming: true,
+                hasBubble: true,
+                blockWidth: 300,
+                date: dateSize,
+                state: nil,
+                read: nil,
+                caption: ChatCompactCaptionMetrics(size: CGSize(width: width, height: rtlCaption.size.height), tail: .block, lineCount: 4),
+                chrome: .none
+            )
+        }
+        XCTAssertLessThan(bubbleWithBlockCaption(width: 40).height, bubbleWithBlockCaption(width: 200).height)
 
         let audio = ChatCompactMediaGeometry(
             audioWidth: 480,

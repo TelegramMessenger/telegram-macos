@@ -96,6 +96,7 @@ final class ChatLoomDrawnHostTextTests: XCTestCase {
         XCTAssertEqual(runs.map { $0.kind }, Array(repeating: .spoiler, count: layout.hiddenSpoilerFrames.count))
         XCTAssertEqual(runs.map { $0.frame }, layout.hiddenSpoilerFrames.map { $0.frame.offsetBy(dx: 7, dy: 9) })
         XCTAssertTrue(runs.allSatisfy { $0.region == .spoiler && $0.part == "t" })
+        XCTAssertEqual(ChatLoomDrawnHostText.runs(part: "t", layout: layout as ChatDrawnSelectableText, origin: CGPoint(x: 7, y: 9), fold: nil).map { $0.frame }, runs.map { $0.frame })
     }
 
     func testHexMarksDrawAfterLinkStrokesAsBackgroundFills() throws {

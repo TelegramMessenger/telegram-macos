@@ -428,7 +428,8 @@ final class ChatLoomDrawnRecordsTests: XCTestCase {
         XCTAssertEqual(timer["d"], .double(15))
 
         guard case let .record(vPart) = visualRow["parts"]?.asList?.first else { return XCTFail("Expected visual part") }
-        XCTAssertEqual(vPart.shape.keys, ["k", "s", "x", "y"])
+        XCTAssertEqual(vPart.shape.keys, ["f", "k", "s", "x", "y"])
+        XCTAssertEqual(vPart["f"], .null)
         XCTAssertEqual(vPart["k"], .string("cap"))
 
         let visualCells = try XCTUnwrap(visualRow["cells"]?.asList)
@@ -472,7 +473,8 @@ final class ChatLoomDrawnRecordsTests: XCTestCase {
         guard case let .record(audioBubble) = audioRow["bubble"] else { return XCTFail("Expected audio bubble") }
         XCTAssertEqual(audioBubble.shape.keys, ["assetScale", "direct", "fill", "fm", "h", "mask", "slice", "w", "x", "y"])
         guard case let .record(audioText) = audioRow["texts"]?.asList?.first else { return XCTFail("Expected audio text") }
-        XCTAssertEqual(audioText.shape.keys, ["k", "s", "sh", "x", "y"])
+        XCTAssertEqual(audioText.shape.keys, ["f", "k", "s", "sh", "x", "y"])
+        XCTAssertEqual(audioText["f"], .null)
         XCTAssertEqual(audioText["sh"], .bool(true))
         guard case let .record(audioBox) = audioRow["boxes"]?.asList?.first else { return XCTFail("Expected audio box") }
         XCTAssertEqual(audioBox.shape.keys, ["bh", "bi", "bl", "bw", "bx", "by", "c", "h", "r", "w", "x", "y"])
