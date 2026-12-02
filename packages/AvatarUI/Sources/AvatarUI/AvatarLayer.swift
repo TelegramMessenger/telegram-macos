@@ -13,7 +13,7 @@ import Cocoa
 import TelegramCore
 
 import Postbox
-import TGUIKit
+import LoomNative
 import SwiftSignalKit
 
 
@@ -298,10 +298,6 @@ open class AvatarControl: NSView, AvatarImageRenderHost {
     }
 
     open var contentUpdated: ((Any?)->Void)?
-
-    open func callContentUpdater() {
-        self.contentUpdated?(self.imageContents)
-    }
 
     open var imageContents: Any? {
         get {

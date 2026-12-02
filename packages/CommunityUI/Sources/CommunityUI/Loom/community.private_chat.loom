@@ -1,0 +1,55 @@
+meta presentation = "modal"
+meta header = false
+meta button = "Community.MessageGroupOwner"
+meta buttonState = "button"
+meta cancelButton = "Modal.Cancel"
+meta buttonLayout = "glass"
+meta width = 340
+meta height = 400
+
+import ui
+
+state chatTitle = nil
+state avatar = ""
+state memberCount = 0
+state hasOwner = false
+state button = []
+state finished = false
+
+on appear() {
+    if !hasOwner { button = ["title": "Modal.Cancel"] }
+}
+
+on primary() {
+    if !finished {
+        finished = true
+        if hasOwner { ui.done("messageOwner") } else { ui.done() }
+    }
+}
+
+on cancel() {
+    if !finished {
+        finished = true
+        ui.done()
+    }
+}
+
+Screen {
+    let title = chatTitle ?? l10n("Community.Group")
+    let subtitle = memberCount > 0 ? l10n("Community.Members_other", memberCount) : ""
+    SectionGap()
+    VStack(spacing: 0, alignment: .center) {
+        if avatar != "" {
+            Image(avatar).frame(width: 80, height: 80).accessibility(role: "none")
+        } else {
+            Spacer().frame(width: 80, height: 80)
+        }
+        Spacer().frame(height: 14)
+        if title != "" { Text(title).font(.title).textAlign(.center) }
+        Spacer().frame(height: 6)
+        if subtitle != "" { Text(subtitle).font(.body).color(.secondary).textAlign(.center) }
+    }.pixelCenter("round").padding(h: 30, top: 20, bottom: 8).fillWidth().accessibility(title, role: "group", value: subtitle).id("header")
+    VStack(spacing: 0, alignment: .center) {
+        Text(l10n("Community.InviteOnlyInfo")).font(.caption).color(.secondary).textAlign(.center).markdown()
+    }.pixelCenter("round").padding(h: 20, v: 3).fillWidth().id("notice")
+}

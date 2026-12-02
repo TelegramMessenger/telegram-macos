@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentLockdownTests: XCTestCase {
+final class LocalAgentLockdownTests: LocalAgentTestCase {
     func testLockdownTurnsFullAccessOffAndEveryWriteAsks() {
         var permissions = LocalAgentPermissions(fullAccess: true)
         permissions.lockdown = true

@@ -38,7 +38,7 @@ extension LocalAgentActionDispatcher {
         guard action == "my_location" else {
             return nil
         }
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.macLocationActionsShareYourLocationWithTheAgentQuestion, text: L10n.macLocationActionsShareLocationConfirmation, actionTitle: L10n.macLocationActionsShare)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.macLocationActions.shareYourLocationWithTheAgentQuestion, text: L.macLocationActions.shareLocationConfirmation, actionTitle: L.macLocationActions.share)).flatMap { () -> Result<Any, LocalAgentActionError> in
             self.macCoordinates().map { $0.json }
         }
     }
@@ -66,8 +66,8 @@ extension LocalAgentActionDispatcher {
 extension TelegramAgentEnvironment {
     func macLocation() -> LocalAgentMacLocationResult {
         guard let hook = LocalAgentHooks.shared?.macLocation else {
-            return .unavailable(L10n.macLocationActionsLocationUnavailable)
+            return .unavailable(L.macLocationActions.locationUnavailable)
         }
-        return wait(hook() |> take(1), timeout: 30) ?? .unavailable(L10n.macLocationActionsLocationTimedOut)
+        return wait(hook() |> take(1), timeout: 30) ?? .unavailable(L.macLocationActions.locationTimedOut)
     }
 }

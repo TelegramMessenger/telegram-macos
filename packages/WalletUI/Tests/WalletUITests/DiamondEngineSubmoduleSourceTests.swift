@@ -22,10 +22,11 @@ private let commonAdaptations: [(String, String)] = [
     ("InteractiveDiamondComponent.", "InteractiveDiamondView."),
     ("UIGestureRecognizer.State", "NSGestureRecognizer.State"),
     ("metalLibrary(device:", "gramDiamondMetalLibrary(device:"),
-    ("PremiumDiamondComponentBundle/default.metallib", "SceneEffects/default.metallib")
+    ("PremiumDiamondComponentBundle/default.metallib", "SceneEffects/default.metallib"),
+    ("speed: style.isRotating ? style.rotationSpeed : 0,", "speed: style.rotationSpeed,")
 ]
 
-final class DiamondEngineSubmoduleSourceTests: XCTestCase {
+final class DiamondEngineSubmoduleSourceTests: WalletUITestCase {
     private func repositoryRoot() -> URL {
         return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
@@ -122,7 +123,9 @@ final class DiamondEngineSubmoduleSourceTests: XCTestCase {
 
     func testLayerTapSpinPushAndBrightnessMatchSubmodule() throws {
         try assertBlocksMatch([
-            SourceBlock("InteractiveDiamondLayer.swift", "struct DiamondStyle: Equatable"),
+            SourceBlock("InteractiveDiamondLayer.swift", "struct DiamondStyle: Equatable", [
+                ("\nvar isRotating: Bool = true", "")
+            ]),
             SourceBlock("InteractiveDiamondLayer.swift", "private final class CompositeState", [
                 ("return MetalEngine.shared.pipelineCache.makeRenderPipelineState(descriptor: descriptor)", "return try? self.device.makeRenderPipelineState(descriptor: descriptor)"),
                 ("guard let pipelineState = MetalEngine.shared.pipelineCache.makeRenderPipelineState(descriptor: descriptor) else {", "guard let pipelineState = try? device.makeRenderPipelineState(descriptor: descriptor) else {")

@@ -1,0 +1,33 @@
+component HostTextBlock(s, x, y, f, m = null, fade = false, ins = 0) {
+    let textFade = f.block || fade ? (ins ? "none|fade/0.2/easeOut" : "fade/0.2/easeOut|fade/0.2/easeOut") : ""
+    if f && (f.h || f.rd || f.th || (f.sm && !f.mf)) {
+        if f.h {
+            ZStack(alignment: .topLeading) {
+                if f.rd && f.th {
+                    ZStack(alignment: .topLeading) {
+                        Text(spans: s).keyframes(reveal: [f.rf, f.rt], duration: f.rd, restart: f.rs)
+                    }.mask("shimmer")
+                } else if f.rd {
+                    Text(spans: s).keyframes(reveal: [f.rf, f.rt], duration: f.rd, restart: f.rs)
+                } else if f.th {
+                    Text(spans: s).mask("shimmer")
+                } else {
+                    Text(spans: s)
+                }
+            }.frame(width: f.w, height: f.h).cornerRadius(f.r).clip().offset(x: x, y: y)
+                .animation(m).id(f.block ?? f.k).transition(textFade)
+        } else if f.rd && f.th {
+            ZStack(alignment: .topLeading) {
+                Text(spans: s).keyframes(reveal: [f.rf, f.rt], duration: f.rd, restart: f.rs)
+            }.mask("shimmer").offset(x: x, y: y)
+        } else if f.rd {
+            Text(spans: s).keyframes(reveal: [f.rf, f.rt], duration: f.rd, restart: f.rs).offset(x: x, y: y)
+        } else if f.th {
+            Text(spans: s).mask("shimmer").offset(x: x, y: y)
+        } else {
+            Text(spans: s).smoothFonts().offset(x: x, y: y).animation(m).contentTransition("textMorph")
+        }
+    } else {
+        Text(spans: s).offset(x: x, y: y).animation(m).contentTransition("textMorph").id(f.block).transition(textFade)
+    }
+}

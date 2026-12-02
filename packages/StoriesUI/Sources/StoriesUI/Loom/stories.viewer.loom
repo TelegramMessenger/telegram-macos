@@ -1,0 +1,415 @@
+title "Telegram.StoryModalController"
+meta assistantTitle = "StorageUsage.KeepMedia.Stories"
+meta presentation = "modal"
+meta size = "fixed"
+meta header = false
+meta background = "clear"
+meta modalBackground = "clear"
+meta acceptsFocus = false
+meta widthState = "width"
+meta analytics = "stories.viewer"
+meta closable = true
+meta structuralAnimation = 0
+
+import ui
+import storyViewer
+
+state width = 900
+state hoveredZone = ""
+state hoveredNav = ""
+state hoveredChevron = ""
+state hoveredPreview = ""
+state hoveredClose = false
+state closing = false
+state handledDeleteRev = 0
+state pendingDeleteTarget = nil
+state activeTooltipRevision = 0
+state tooltips = []
+
+state data = [
+    "ready": false,
+    "viewportWidth": 900,
+    "viewportHeight": 700,
+    "contentX": 270,
+    "contentY": 20,
+    "contentWidth": 360,
+    "contentHeight": 700,
+    "storyBottom": 610,
+    "hasNextGroup": false,
+    "hasPrevGroup": false,
+    "hasNextSlice": false,
+    "hasPrevSlice": false,
+    "hasOverlay": false,
+    "inTransition": false,
+    "isNotMainScreen": false,
+    "hasModal": false,
+    "hasOverlayModal": false,
+    "hasReactions": false,
+    "reactionsWidth": 0,
+    "reactionsHeight": 0,
+    "hasLikePanel": false,
+    "likesWidth": 0,
+    "likesHeight": 0,
+    "isInputFocused": false,
+    "isTextEmpty": true,
+    "isReadingText": false,
+    "isRecording": false,
+    "isPaused": false,
+    "isOwnStory": false,
+    "hasInput": false,
+    "isLiveStream": false,
+    "prevPreview": nil,
+    "nextPreview": nil,
+    "tooltip": nil,
+    "tooltipDismissal": nil,
+    "pendingDelete": nil
+] from storyViewer.state()
+
+func vw() = data.viewportWidth > 0 ? data.viewportWidth : width
+func vh() = data.viewportHeight > 0 ? data.viewportHeight : 700
+func contentW() = data.contentWidth > 0 ? data.contentWidth : 360
+func halfSize() = max(0, (vw() - contentW()) / 2)
+func halfHeight() = max(200, vh() / 3)
+func navY() = (vh() - halfHeight()) / 2
+func navHidden() = data.hasReactions || data.isInputFocused
+func cornerHeight() = navHidden() ? vh() / 2 : (vh() - halfHeight()) / 2
+func bottomZoneY() = navHidden() ? cornerHeight() : navY() + halfHeight()
+func previewW() = 84.375
+func previewH() = 150
+func previewX() = floor((halfSize() - previewW()) / 2)
+func previewY() = floor((halfHeight() - previewH()) / 2)
+func showPreview(preview) = preview != nil && !data.hasOverlay && halfSize() >= 200
+func closeHighlighted() = hoveredClose || hoveredZone != ""
+func formatTransform(name) = name == "formatBold" ? "bold"
+    : name == "formatItalic" ? "italic"
+    : name == "formatUnderline" ? "underline"
+    : name == "formatSpoiler" ? "spoiler"
+    : name == "formatStrikethrough" ? "strikethrough"
+    : name == "formatClear" ? "clear"
+    : name == "formatUrl" ? "url"
+    : ""
+
+on requestClose() {
+    if !closing {
+        closing = true
+        storyViewer.prepareClose()
+        ui.done()
+    }
+}
+
+on close() {
+    emit("requestClose")
+}
+
+on backdropTap() {
+    if data.isInputFocused {
+        storyViewer.resetInput()
+    } else {
+        emit("requestClose")
+    }
+}
+
+on change(name) {
+    if name == "data" {
+        emit("updateTooltip")
+    }
+    if name == "data" && data.pendingDelete != nil && data.pendingDelete.revision != handledDeleteRev {
+        handledDeleteRev = data.pendingDelete.revision
+        pendingDeleteTarget = data.pendingDelete
+        storyViewer.showDeleteConfirmation("deleteConfirmed", handledDeleteRev)
+    }
+}
+
+func tooltipLayer(tooltip, width, bottom, dismissal) = ["tooltip": tooltip, "width": width, "bottom": bottom, "dismissal": dismissal]
+
+on updateTooltip() {
+    let revision = data.tooltip != nil ? data.tooltip.revision : 0
+    if revision != activeTooltipRevision {
+        let replacedRevision = activeTooltipRevision
+        let dismissal = data.tooltipDismissal
+        if replacedRevision != 0 && dismissal != nil && dismissal.revision == replacedRevision {
+            tooltips = map(tooltips, layer => layer.tooltip.revision == replacedRevision
+                ? tooltipLayer(layer.tooltip, layer.width, layer.bottom, dismissal) : layer)
+        } else if replacedRevision != 0 {
+            tooltips = filter(tooltips, layer => layer.tooltip.revision != replacedRevision)
+        }
+        activeTooltipRevision = revision
+        if data.tooltip != nil {
+            tooltips.append(tooltipLayer(data.tooltip, vw(), max(40, data.storyBottom - 10), nil))
+        }
+    }
+}
+
+on tooltipExitStarted(revision) {
+    if any(tooltips, layer => layer.tooltip.revision == revision && layer.dismissal != nil) {
+        let removal = after(0.2) { emit("removeTooltip", revision) }
+        if removal == nil { emit("removeTooltip", revision) }
+    }
+}
+
+on removeTooltip(revision) {
+    tooltips = filter(tooltips, layer => layer.tooltip.revision != revision)
+    storyViewer.releaseTooltip(revision)
+}
+
+on deleteConfirmed(revision) {
+    if pendingDeleteTarget != nil && pendingDeleteTarget.revision == revision {
+        let target = pendingDeleteTarget
+        pendingDeleteTarget = nil
+        storyViewer.confirmDelete(target.peerId, target.storyId)
+    }
+}
+
+on escape() {
+    if data.isRecording {
+        storyViewer.stopRecording()
+    } else if data.isReadingText {
+        storyViewer.stopReadingText()
+    } else if data.isInputFocused {
+        if data.hasReactions {
+            storyViewer.closeReactions(false)
+        } else {
+            storyViewer.resetInput()
+        }
+    } else if data.hasReactions {
+        storyViewer.closeReactions(false)
+    } else if data.hasLikePanel {
+        storyViewer.closeLikePanel()
+    } else {
+        emit("requestClose")
+    }
+}
+
+on key(name) {
+    if data.isNotMainScreen {
+        ui.pass()
+    } else {
+        let fmt = formatTransform(name)
+        if fmt != "" {
+            storyViewer.formatInput(fmt)
+        } else if name == "left" || name == "right" {
+            if data.hasReactions || (data.ready && !data.isInputFocused && !data.inTransition) {
+                if name == "left" {
+                    storyViewer.previous()
+                } else {
+                    storyViewer.next()
+                }
+            } else {
+                ui.pass()
+            }
+        } else if name == "zoomIn" {
+            storyViewer.zoom("in")
+        } else if name == "zoomOut" {
+            storyViewer.zoom("out")
+        } else {
+            emit("keyControl", name)
+        }
+    }
+}
+
+on keyControl(name) {
+    if name == "up" {
+        if data.isOwnStory {
+            if !data.hasOverlayModal {
+                storyViewer.showViewers()
+            } else {
+                ui.pass()
+            }
+        } else {
+            if !data.isInputFocused || data.isTextEmpty {
+                storyViewer.nextGroup()
+            }
+            ui.pass()
+        }
+    } else if name == "down" {
+        if data.isInputFocused || data.isTextEmpty {
+            storyViewer.prevGroup()
+        }
+        ui.pass()
+    } else if name == "delete" {
+        if !data.isInputFocused && data.isOwnStory {
+            storyViewer.requestDelete()
+        } else {
+            ui.pass()
+        }
+    } else if name == "space" {
+        if !data.isInputFocused && !data.hasModal {
+            storyViewer.toggleSpacePause(false)
+        } else {
+            ui.pass()
+        }
+    } else if name == "spaceUp" {
+        storyViewer.toggleSpacePause(true)
+    } else if name == "record" {
+        if data.isTextEmpty {
+            storyViewer.startRecordingShortcut()
+        } else {
+            ui.pass()
+        }
+    } else {
+        ui.pass()
+    }
+}
+
+component BackdropZone(zoneId, x, y, w, h) {
+    if w > 0 && h > 0 {
+        Rect().background(.clear).frame(width: w, height: h).margin(leading: x, top: y).id(zoneId)
+            .accessibilityRole("none")
+            .onHover { hoveredZone = hovering ? zoneId : (hoveredZone == zoneId ? "" : hoveredZone) }
+            .onTap { emit("backdropTap") }
+    }
+}
+
+component NavPreview(side, preview) {
+    ZStack {
+        if preview.mediaKey != "" {
+            Image(preview.mediaKey).frame(width: previewW(), height: previewH()).contentMode("fill")
+        }
+        Rect().background("#00000099").frame(width: previewW(), height: previewH())
+        if preview.avatar != "" {
+            Image(preview.avatar).frame(width: 40, height: 40).cornerRadius(20).clip()
+        }
+    }.frame(width: previewW(), height: previewH()).cornerRadius(10).clip()
+        .margin(leading: previewX(), top: previewY())
+        .opacity(hoveredPreview == side ? 1 : 0)
+        .pressScale(1.03)
+        .id(side + "Preview")
+        .accessibility(preview.spoken)
+        .onHover { hoveredPreview = hovering ? side : (hoveredPreview == side ? "" : hoveredPreview) }
+        .onTap {
+            if side == "next" {
+                storyViewer.nextGroup()
+            } else {
+                storyViewer.prevGroup()
+            }
+        }
+}
+
+component NavButton(side, x, hasGroup, preview) {
+    let isNext = side == "next"
+    let hasPreview = showPreview(preview)
+    let chevronX = hasPreview ? (isNext ? previewX() - 36 : previewX() + previewW()) : floor((halfSize() - 36) / 2)
+    let chevronY = floor((halfHeight() - 36) / 2)
+    let active = hasGroup && (hoveredNav == side || hoveredChevron == side || hoveredPreview == side)
+    if !navHidden() && halfSize() > 0 {
+        ZStack(alignment: .topLeading) {
+            Rect().background(.clear).frame(width: halfSize(), height: halfHeight())
+            Image(isNext ? "storyViewer:next" : "storyViewer:prev")
+                .frame(width: 36, height: 36)
+                .contentMode("center")
+                .margin(leading: chevronX, top: chevronY)
+                .opacity((hoveredChevron == side || hoveredPreview == side) ? 1 : 0.8)
+                .accessibilityRole("none")
+                .id(side + "Chevron")
+                .onHover { hoveredChevron = hovering ? side : (hoveredChevron == side ? "" : hoveredChevron) }
+            if hasPreview {
+                NavPreview(side: side, preview: preview)
+            }
+        }.frame(width: halfSize(), height: halfHeight()).margin(leading: x, top: navY())
+            .opacity(active ? 1 : 0)
+            .pressScale(1.03)
+            .id(side + "Button")
+            .accessibility(isNext ? l10n("VoiceOver.Common.Next") : l10n("VoiceOver.Common.Previous"))
+            .onHover { hoveredNav = hovering ? side : (hoveredNav == side ? "" : hoveredNav) }
+            .onTap {
+                if isNext {
+                    storyViewer.next()
+                } else {
+                    storyViewer.previous()
+                }
+            }
+    }
+}
+
+component ViewerTooltip(layer) {
+    let tooltip = layer.tooltip
+    let dismissal = layer.dismissal
+    let leaving = dismissal != nil
+    let shrink = leaving && dismissal.shrinks
+    let suffix = leaving ? ".leaving." + str(tooltip.revision) : ""
+    let maxW = max(120, tooltip.maxWidth > 0 ? tooltip.maxWidth : contentW() - 20)
+    ZStack(alignment: .bottom) {
+        ZStack {
+            ZStack {
+                if !leaving {
+                    Rect().frame(width: 0, height: 0, maxWidth: "infinity", maxHeight: "infinity")
+                        .background(.clear).pressOpacity(1).id("tooltipClose")
+                        .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                        .onTap { storyViewer.closeTooltip() }
+                }
+                HStack(spacing: 10) {
+                    if tooltip.icon != "" {
+                        Media(tooltip.icon).frame(width: 24, height: 24).accessibilityRole("none").id("tooltipIcon" + suffix)
+                    }
+                    Text(tooltip.text).font(size: 13).color(.text).markdown().disabled(leaving).id("tooltipText" + suffix)
+                        .accessibilityRole(leaving ? "none" : "")
+                        .onLink { if !leaving { storyViewer.openTooltipLink(url) } }
+                    if tooltip.hasButton {
+                        Spacer()
+                        TextButton(title: l10n("Story.Tooltip.Button.ViewInChat"), size: 13, weight: "medium", color: "accent", padH: 10, padV: 10, scale: 1.03)
+                            .id("tooltipButton" + suffix)
+                            .disabled(leaving)
+                            .accessibilityRole(leaving ? "none" : "button")
+                            .onTap { if !leaving { storyViewer.openTooltipChat(tooltip.entryId) } }
+                    }
+                }.padding(leading: 16, trailing: 16, top: 5, bottom: 5)
+                    .frame(minHeight: 40, maxWidth: maxW)
+            }.frame(maxWidth: maxW)
+                .backdrop(material: "ultraDark")
+                .cornerRadius(10)
+                .clip()
+                .id(leaving ? "tooltip" + suffix : "tooltip." + str(tooltip.revision))
+                .keyframes(opacity: leaving ? [] : [0, 1], duration: 0.2, curve: "easeOut")
+                .opacity(leaving ? 0 : 1)
+                .scale(shrink ? 0.01 : 1)
+                .offset(x: shrink ? dismissal.pivotX * 0.99 : 0, y: shrink ? dismissal.pivotY * 0.99 : 0)
+                .animation(duration: leaving ? 0.2 : 0, curve: "easeOut")
+        }.keyframes(y: [20, 0], duration: 0.2, curve: "easeOut").id("tooltipSlide." + str(tooltip.revision))
+    }.frame(width: layer.width, height: layer.bottom).aboveNatives()
+}
+
+ZStack(alignment: .topLeading) {
+    BackdropZone(zoneId: "leftTop", x: 0, y: 0, w: halfSize(), h: cornerHeight())
+    BackdropZone(zoneId: "leftBottom", x: 0, y: bottomZoneY(), w: halfSize(), h: cornerHeight())
+    BackdropZone(zoneId: "rightTop", x: vw() - halfSize(), y: 0, w: halfSize(), h: cornerHeight())
+    BackdropZone(zoneId: "rightBottom", x: vw() - halfSize(), y: bottomZoneY(), w: halfSize(), h: cornerHeight())
+
+    Media("storyViewer:stage").frame(width: vw(), height: vh()).id("stage")
+
+    NavButton(side: "prev", x: 0, hasGroup: data.hasPrevGroup, preview: data.prevPreview)
+    NavButton(side: "next", x: halfSize() + contentW(), hasGroup: data.hasNextGroup, preview: data.nextPreview)
+
+    ImageButton(image: closeHighlighted() ? "storyViewer:closeHover" : "storyViewer:close", width: 50, height: 50, scale: 1.03)
+        .margin(leading: vw() - 50)
+        .id("close")
+        .accessibility(l10n("VoiceOver.Common.Close"))
+        .onHover { hoveredClose = hovering }
+        .onTap { emit("requestClose") }
+
+    if data.hasReactions && data.reactionsWidth > 0 && data.reactionsHeight > 0 {
+        Media("storyViewer:reactions")
+            .frame(width: data.reactionsWidth, height: data.reactionsHeight)
+            .offset(x: (vw() - data.reactionsWidth) / 2, y: data.storyBottom - data.reactionsHeight + 15)
+            .id("reactionsOverlay")
+            .transition("springGrow@0.1|fade").animation(duration: 0.2, curve: "easeOut")
+    }
+
+    if data.hasLikePanel {
+        ZStack(alignment: .topLeading) {
+            Rect().background(.clear).frame(width: vw(), height: vh())
+            if data.likesWidth > 0 && data.likesHeight > 0 {
+                Media("storyViewer:likes")
+                    .frame(width: data.likesWidth, height: data.likesHeight)
+                    .offset(x: floor((vw() - data.likesWidth) / 2), y: data.storyBottom - data.likesHeight + 15)
+                    .id("likesPanel")
+            }
+        }.frame(width: vw(), height: vh()).id("likesOverlay")
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "group")
+            .accessibilityAction([l10n("VoiceOver.Common.Close")]) { storyViewer.closeLikePanel() }
+            .onTap { storyViewer.closeLikePanel() }
+    }
+
+    for layer in slice(tooltips, 0, 257) key layer.tooltip.revision {
+        ViewerTooltip(layer: layer)
+    }
+}.frame(width: vw(), height: vh()).backdrop(material: "ultraDark").id("viewerRoot")

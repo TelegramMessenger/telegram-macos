@@ -1,116 +1,283 @@
+import AudioToolbox
+import CoreAudio
 import Foundation
 import SwiftSignalKit
 import XCTest
 
-typealias AudioUnit = OpaquePointer
-typealias OSStatus = Int32
-let noErr: OSStatus = 0
-var stoppedUnits = 0
-func AudioOutputUnitStop(_ unit: AudioUnit) -> OSStatus { stoppedUnits += 1; return noErr }
-func AudioUnitUninitialize(_ unit: AudioUnit) -> OSStatus { noErr }
-func AudioComponentInstanceDispose(_ unit: AudioUnit) -> OSStatus { noErr }
+public final class DevicesContext {
+    let changes = ValuePipe<Void>()
 
-final class Queue {
-    func isCurrent() -> Bool { true }
-}
-protocol RecoderContextRenderer: AnyObject {}
-var holders: Set<Int32> = []
-var contexts: Set<Int32> = []
-func getNextRecorderContextId() -> Int32 { 7 }
-func addAudioRecorderContext(_ id: Int32, _ context: RecoderContextRenderer) { contexts.insert(id) }
-func removeAudioRecorderContext(_ id: Int32) { contexts.remove(id) }
-func addAudioUnitHolder(_ id: Int32, _ queue: Queue, _ audioUnit: Atomic<AudioUnit?>) { holders.insert(id) }
-func removeAudioUnitHolder(_ id: Int32) { holders.remove(id) }
+    var signal: Signal<Void, NoError> { changes.signal() }
 
-final class AVCaptureDevice: Equatable {
-    let uniqueID: String
-    init(_ uniqueID: String) { self.uniqueID = uniqueID }
-    static func ==(lhs: AVCaptureDevice, rhs: AVCaptureDevice) -> Bool { lhs.uniqueID == rhs.uniqueID }
-}
-struct Devices { let audioInput: [AVCaptureDevice] }
-final class DevicesContext {
-    let pipe = ValuePipe<Devices>()
-    var signal: Signal<Devices, NoError> { pipe.signal() }
-}
-enum TelegramAccountManagerTypes {}
-final class AccountManager<T> {}
-struct VoiceCallSettings { let audioInputDeviceId: String? }
-func voiceCallSettings(_ accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<VoiceCallSettings, NoError> { .single(VoiceCallSettings(audioInputDeviceId: nil)) }
-func requestMicrophonePermission() -> Signal<Bool, NoError> { .single(true) }
-func combineLatest<A, B, C>(queue: Queue, _ a: Signal<A, NoError>, _ b: Signal<B, NoError>, _ c: Signal<C, NoError>) -> Signal<(A, B, C), NoError> {
-    combineLatest(a, b, c)
+    func update() { changes.putNext(()) }
 }
 
-final class MicroListenerContextObject: RecoderContextRenderer {
-    private let devicesDisposable = MetaDisposable()
-    private let devices: DevicesContext
-    private let accountManager: AccountManager<TelegramAccountManagerTypes>
-    private var device: AVCaptureDevice?
-    private var onSpeaking: ((Float) -> Void)?
-    private var always: Bool = false
-    private var paused: Bool = true
-    private let id: Int32
-    private let audioUnit = Atomic<AudioUnit?>(value: nil)
-    private let queue: Queue
+private final class AudioFixture {
+    var authorized = true
+    var deviceID = AudioDeviceID(77)
+    var sampleRate: Float64 = 44_100
+    var bindSucceeds = true
+    var startSucceeds = true
+    var requestedUIDs: [String] = []
+    var selectedDevices: [AudioDeviceID] = []
+    var configuredRates: [Float64] = []
     var starts = 0
+    var stops = 0
+    var uninitializes = 0
+    var disposes = 0
+    var holders: [Int32: Atomic<AudioUnit?>] = [:]
+    var contexts: Set<Int32> = []
+}
 
-    private func start(_ device: AVCaptureDevice) {
-        if self.device != device {
-            self.device = device
-            starts += 1
-            _ = self.audioUnit.swap(OpaquePointer(bitPattern: 1))
-        }
+private var audio = AudioFixture()
+
+private func requestMicrophonePermission() -> Signal<Bool, NoError> { .single(audio.authorized) }
+
+private protocol RecoderContextRenderer: AnyObject {
+    func processAndDisposeAudioBuffer(_ buffer: AudioBuffer)
+}
+
+private func getNextRecorderContextId() -> Int32 { 7 }
+
+private func addAudioRecorderContext(_ id: Int32, _ context: RecoderContextRenderer) {
+    audio.contexts.insert(id)
+}
+
+private func removeAudioRecorderContext(_ id: Int32) {
+    audio.contexts.remove(id)
+}
+
+private func addAudioUnitHolder(_ id: Int32, _ queue: Queue, _ audioUnit: Atomic<AudioUnit?>) {
+    audio.holders[id] = audioUnit
+}
+
+private func removeAudioUnitHolder(_ id: Int32) {
+    audio.holders.removeValue(forKey: id)
+}
+
+private func audioRecorderNativeStreamDescription(_ sampleRate: Float64) -> AudioStreamBasicDescription {
+    var format = AudioStreamBasicDescription()
+    format.mSampleRate = sampleRate
+    return format
+}
+
+private func rendererInputProc(refCon: UnsafeMutableRawPointer, ioActionFlags: UnsafeMutablePointer<AudioUnitRenderActionFlags>, inTimeStamp: UnsafePointer<AudioTimeStamp>, inBusNumber: UInt32, inNumberFrames: UInt32, ioData: UnsafeMutablePointer<AudioBufferList>?) -> OSStatus {
+    noErr
+}
+
+private func checkSize<T>(_ size: UInt32, for type: T.Type, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+    let expected = UInt32(MemoryLayout<T>.size)
+    XCTAssertEqual(size, expected, file: file, line: line)
+    return size == expected
+}
+
+private func AudioObjectGetPropertyData(_ object: AudioObjectID, _ address: UnsafePointer<AudioObjectPropertyAddress>, _ qualifierSize: UInt32, _ qualifier: UnsafeRawPointer?, _ size: UnsafeMutablePointer<UInt32>, _ result: UnsafeMutableRawPointer) -> OSStatus {
+    XCTAssertEqual(address.pointee.mScope, kAudioObjectPropertyScopeGlobal)
+    XCTAssertEqual(address.pointee.mElement, kAudioObjectPropertyElementMain)
+    switch address.pointee.mSelector {
+    case kAudioHardwarePropertyTranslateUIDToDevice:
+        XCTAssertEqual(object, AudioObjectID(kAudioObjectSystemObject))
+        XCTAssertNotNil(qualifier)
+        guard let qualifier, checkSize(qualifierSize, for: CFString.self), checkSize(size.pointee, for: AudioDeviceID.self) else { return -1 }
+        audio.requestedUIDs.append(qualifier.load(as: CFString.self) as String)
+        result.storeBytes(of: audio.deviceID, as: AudioDeviceID.self)
+    case kAudioDevicePropertyNominalSampleRate:
+        XCTAssertEqual(object, audio.deviceID)
+        XCTAssertEqual(qualifierSize, 0)
+        XCTAssertNil(qualifier)
+        guard checkSize(size.pointee, for: Float64.self) else { return -1 }
+        result.storeBytes(of: audio.sampleRate, as: Float64.self)
+    default:
+        XCTFail("Unexpected CoreAudio property \(address.pointee.mSelector)")
+        return -1
     }
+    return noErr
+}
 
-__METHODS__
+private func AudioObjectSetPropertyData(_ object: AudioObjectID, _ address: UnsafePointer<AudioObjectPropertyAddress>, _ qualifierSize: UInt32, _ qualifier: UnsafeRawPointer?, _ size: UInt32, _ data: UnsafeRawPointer) -> OSStatus {
+    XCTFail("The microphone preview wrote to a hardware property")
+    return -1
+}
+
+private func AudioComponentFindNext(_ component: AudioComponent?, _ description: UnsafePointer<AudioComponentDescription>) -> AudioComponent? {
+    XCTAssertEqual(description.pointee.componentSubType, kAudioUnitSubType_HALOutput)
+    return AudioComponent(bitPattern: 1)
+}
+
+private func AudioComponentInstanceNew(_ component: AudioComponent, _ instance: UnsafeMutablePointer<AudioComponentInstance?>) -> OSStatus {
+    instance.pointee = AudioComponentInstance(bitPattern: 2)
+    return noErr
+}
+
+private func AudioComponentInstanceDispose(_ instance: AudioComponentInstance) -> OSStatus {
+    audio.disposes += 1
+    return noErr
+}
+
+private func AudioUnitSetProperty(_ unit: AudioUnit, _ property: AudioUnitPropertyID, _ scope: AudioUnitScope, _ bus: AudioUnitElement, _ value: UnsafeRawPointer, _ size: UInt32) -> OSStatus {
+    switch property {
+    case kAudioOutputUnitProperty_CurrentDevice:
+        XCTAssertEqual(scope, kAudioUnitScope_Global)
+        XCTAssertEqual(bus, 0)
+        guard checkSize(size, for: AudioDeviceID.self) else { return -1 }
+        audio.selectedDevices.append(value.load(as: AudioDeviceID.self))
+        if !audio.bindSucceeds { return -1 }
+    case kAudioUnitProperty_StreamFormat:
+        XCTAssertEqual(scope, kAudioUnitScope_Output)
+        XCTAssertEqual(bus, 1)
+        guard checkSize(size, for: AudioStreamBasicDescription.self) else { return -1 }
+        audio.configuredRates.append(value.load(as: AudioStreamBasicDescription.self).mSampleRate)
+    default:
+        break
+    }
+    return noErr
+}
+
+private func AudioUnitInitialize(_ unit: AudioUnit) -> OSStatus { noErr }
+
+private func AudioUnitUninitialize(_ unit: AudioUnit) -> OSStatus {
+    audio.uninitializes += 1
+    return noErr
+}
+
+private func AudioOutputUnitStart(_ unit: AudioUnit) -> OSStatus {
+    audio.starts += 1
+    return audio.startSucceeds ? noErr : -1
+}
+
+private func AudioOutputUnitStop(_ unit: AudioUnit) -> OSStatus {
+    audio.stops += 1
+    return noErr
 }
 
 final class ListenerTests: XCTestCase {
-    let devices = DevicesContext()
-    let mic = AVCaptureDevice("mic")
+    private let listenerQueue = Queue(name: "micro-listener-tests")
+    private let devices = DevicesContext()
+    private let microphoneUID = "usb-microphone"
 
     override func setUp() {
         super.setUp()
-        holders = []
-        contexts = []
-        stoppedUnits = 0
+        audio = AudioFixture()
     }
 
-    func makeListener() -> MicroListenerContextObject {
-        let listener = MicroListenerContextObject(queue: Queue(), devices: devices, accountManager: AccountManager())
-        listener.resume(onSpeaking: { _ in }, always: true)
-        devices.pipe.putNext(Devices(audioInput: [mic]))
+    private func makeListener(onSpeaking: @escaping (Float) -> Void = { _ in }) -> MicroListenerContextObject {
+        let listener = MicroListenerContextObject(queue: listenerQueue, devices: devices, deviceUID: microphoneUID)
+        listener.resume(onSpeaking: onSpeaking, always: true)
+        devices.update()
         return listener
     }
 
     func testMeterKeepsItsRenderHolderWhenTheMicComesBack() {
-        let listener = makeListener()
-        devices.pipe.putNext(Devices(audioInput: []))
-        devices.pipe.putNext(Devices(audioInput: [mic]))
-        XCTAssertEqual(listener.starts, 2)
-        XCTAssertTrue(holders.contains(7))
+        listenerQueue.sync {
+            var levels: [Float] = []
+            let listener = makeListener(onSpeaking: { levels.append($0) })
+            audio.deviceID = kAudioObjectUnknown
+            devices.update()
+            XCTAssertEqual(levels, [0])
+            XCTAssertTrue(audio.holders.keys.contains(7))
+            XCTAssertNil(audio.holders[7]?.with { $0 })
+
+            audio.deviceID = 81
+            devices.update()
+            devices.update()
+            XCTAssertEqual(audio.selectedDevices, [77, 81])
+            XCTAssertEqual(audio.starts, 2)
+            XCTAssertNotNil(audio.holders[7]?.with { $0 })
+            withExtendedLifetime(listener) {}
+        }
     }
 
     func testPauseAfterTheMicWasLostStopsListening() {
-        let listener = makeListener()
-        devices.pipe.putNext(Devices(audioInput: []))
-        listener.pause()
-        devices.pipe.putNext(Devices(audioInput: [mic]))
-        XCTAssertEqual(listener.starts, 1)
+        listenerQueue.sync {
+            let listener = makeListener()
+            audio.deviceID = kAudioObjectUnknown
+            devices.update()
+            listener.pause()
+            audio.deviceID = 77
+            devices.update()
+            XCTAssertEqual(audio.starts, 1)
+            XCTAssertEqual(audio.requestedUIDs, [microphoneUID, microphoneUID])
+            withExtendedLifetime(listener) {}
+        }
     }
 
     func testLosingTheMicStopsTheUnit() {
-        _ = makeListener()
-        devices.pipe.putNext(Devices(audioInput: []))
-        XCTAssertEqual(stoppedUnits, 1)
+        listenerQueue.sync {
+            let listener = makeListener()
+            audio.deviceID = kAudioObjectUnknown
+            devices.update()
+            XCTAssertEqual(audio.stops, 1)
+            XCTAssertEqual(audio.uninitializes, 1)
+            XCTAssertEqual(audio.disposes, 1)
+            withExtendedLifetime(listener) {}
+        }
     }
 
     func testReleasedListenerUnregistersItsHolder() {
-        var listener: MicroListenerContextObject? = makeListener()
-        XCTAssertTrue(holders.contains(7))
-        listener?.stop()
-        listener = nil
-        XCTAssertFalse(holders.contains(7))
-        XCTAssertFalse(contexts.contains(7))
+        listenerQueue.sync {
+            var listener: MicroListenerContextObject? = makeListener()
+            XCTAssertNotNil(listener)
+            XCTAssertTrue(audio.holders.keys.contains(7))
+            listener = nil
+            XCTAssertFalse(audio.holders.keys.contains(7))
+            XCTAssertFalse(audio.contexts.contains(7))
+            XCTAssertEqual(audio.disposes, 1)
+        }
+    }
+
+    func testBindsTheRequestedUIDUsingTheDevicesNominalRate() {
+        listenerQueue.sync {
+            let listener = makeListener()
+            XCTAssertEqual(audio.requestedUIDs, [microphoneUID])
+            XCTAssertEqual(audio.selectedDevices, [77])
+            XCTAssertEqual(audio.configuredRates, [44_100])
+            withExtendedLifetime(listener) {}
+        }
+    }
+
+    func testDeniedPermissionDoesNotResolveOrBindTheUID() {
+        listenerQueue.sync {
+            audio.authorized = false
+            let listener = makeListener()
+            XCTAssertTrue(audio.requestedUIDs.isEmpty)
+            XCTAssertTrue(audio.selectedDevices.isEmpty)
+            XCTAssertEqual(audio.starts, 0)
+            withExtendedLifetime(listener) {}
+        }
+    }
+
+    func testFailedBindingDisposesTheUnitAndRetriesOnDeviceUpdate() {
+        listenerQueue.sync {
+            audio.bindSucceeds = false
+            let listener = makeListener()
+            XCTAssertEqual(audio.disposes, 1)
+            XCTAssertEqual(audio.uninitializes, 0)
+            XCTAssertEqual(audio.starts, 0)
+            XCTAssertNil(audio.holders[7]?.with { $0 })
+
+            audio.bindSucceeds = true
+            devices.update()
+            XCTAssertEqual(audio.selectedDevices, [77, 77])
+            XCTAssertEqual(audio.starts, 1)
+            XCTAssertNotNil(audio.holders[7]?.with { $0 })
+            withExtendedLifetime(listener) {}
+        }
+    }
+
+    func testFailedStartUninitializesTheUnitAndRetriesOnDeviceUpdate() {
+        listenerQueue.sync {
+            audio.startSucceeds = false
+            let listener = makeListener()
+            XCTAssertEqual(audio.stops, 1)
+            XCTAssertEqual(audio.uninitializes, 1)
+            XCTAssertEqual(audio.disposes, 1)
+            XCTAssertNil(audio.holders[7]?.with { $0 })
+
+            audio.startSucceeds = true
+            devices.update()
+            XCTAssertEqual(audio.starts, 2)
+            XCTAssertNotNil(audio.holders[7]?.with { $0 })
+            withExtendedLifetime(listener) {}
+        }
     }
 }

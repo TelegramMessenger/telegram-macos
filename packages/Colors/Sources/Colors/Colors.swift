@@ -307,13 +307,6 @@ public extension NSColor {
         return NSColor.black
     }
     
-    
-    static var blueText:NSColor  {
-        get {
-            return colorFromRGB(rgbValue: 0x4ba3e2)
-        }
-    }
-    
     static var accentSelect:NSColor  {
         get {
             return colorFromRGB(rgbValue: 0x4c91c7)

@@ -25,8 +25,6 @@ public enum HTMLWidgetPayload {
     public static let minimumHeight: CGFloat = 50
     public static let maximumHeight: CGFloat = 600
 
-    public static let unlimitedHeight: CGFloat = 16_384
-
     public static func clampedHeight(_ height: CGFloat, maximum: CGFloat = maximumHeight) -> CGFloat {
         return min(max(height, minimumHeight), maximum)
     }

@@ -729,13 +729,6 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         }
     }
 
-    func vectorMidPoint() -> CGPoint? {
-        guard case let .vector(vector) = content else {
-            return nil
-        }
-        return editImageCanvasVectorMidPoint(start: vector.start, end: vector.end, mid: vector.mid)
-    }
-
     func contains(_ point: CGPoint, tolerance: CGFloat, textSize: (Text, CGSize) -> CGSize) -> Bool {
         switch content {
         case let .vector(vector):

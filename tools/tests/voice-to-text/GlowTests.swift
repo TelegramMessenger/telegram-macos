@@ -49,6 +49,12 @@ final class ConstantDisplayLinkAnimator {
     deinit { if !isPaused { Self.activeCount -= 1 } }
 }
 
+extension CGFloat {
+    static var text: CGFloat { 13 }
+}
+extension NSFont {
+    static func normal(_ size: CGFloat) -> NSFont { .systemFont(ofSize: size) }
+}
 extension CGSize {
     var bounds: CGRect { CGRect(origin: .zero, size: self) }
 }

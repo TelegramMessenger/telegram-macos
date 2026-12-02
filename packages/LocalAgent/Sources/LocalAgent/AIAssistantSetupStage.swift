@@ -91,51 +91,51 @@ public struct AIAssistantSetupStage: Equatable {
         let detail = status?.detail.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         switch kind {
         case .notRunning:
-            return AIAssistantSetupStage(kind: kind, title: strings().aiAssistantSetupStageNotRunning, text: strings().aiAssistantSetupStageNotRunningInfo, progress: nil, actionTitle: strings().aiAssistantSetupStageOpenDictator, action: .openHarness(section: nil))
+            return AIAssistantSetupStage(kind: kind, title: L.aiAssistant.setupStageNotRunning, text: L.aiAssistant.setupStageNotRunningInfo, progress: nil, actionTitle: L.aiAssistant.setupStageOpenDictator, action: .openHarness(section: nil))
         case .unreachable:
-            return AIAssistantSetupStage(kind: kind, title: strings().aiAssistantSetupStageUnreachable, text: strings().aiAssistantSetupStageUnreachableInfo, progress: nil, actionTitle: strings().aiAssistantSetupStageOpenDictator, action: .openHarness(section: nil))
+            return AIAssistantSetupStage(kind: kind, title: L.aiAssistant.setupStageUnreachable, text: L.aiAssistant.setupStageUnreachableInfo, progress: nil, actionTitle: L.aiAssistant.setupStageOpenDictator, action: .openHarness(section: nil))
         case .notConnected:
-            return AIAssistantSetupStage(kind: kind, title: strings().aiAssistantSetupStageConnectDictator, text: strings().aiAssistantSetupStageConnectInfo, progress: nil, actionTitle: strings().aiAssistantSetupStageConnect, action: .connect)
+            return AIAssistantSetupStage(kind: kind, title: L.aiAssistant.setupStageConnectDictator, text: L.aiAssistant.setupStageConnectInfo, progress: nil, actionTitle: L.aiAssistant.setupStageConnect, action: .connect)
         case .waitingForApproval:
-            return AIAssistantSetupStage(kind: kind, title: strings().aiAssistantSetupStageApproveConnection, text: strings().aiAssistantSetupStageApproveConnectionInfo, progress: nil, actionTitle: strings().aiAssistantSetupStageOpenDictator, action: .openHarness(section: nil))
+            return AIAssistantSetupStage(kind: kind, title: L.aiAssistant.setupStageApproveConnection, text: L.aiAssistant.setupStageApproveConnectionInfo, progress: nil, actionTitle: L.aiAssistant.setupStageOpenDictator, action: .openHarness(section: nil))
         case .chooseModel:
-            return AIAssistantSetupStage(kind: kind, title: strings().aiAssistantSetupStageChooseModel, text: strings().aiAssistantSetupStageChooseModelInfo, progress: nil, actionTitle: strings().aiAssistantSetupStageChooseModelAction, action: .openHarness(section: "model"))
+            return AIAssistantSetupStage(kind: kind, title: L.aiAssistant.setupStageChooseModel, text: L.aiAssistant.setupStageChooseModelInfo, progress: nil, actionTitle: L.aiAssistant.setupStageChooseModelAction, action: .openHarness(section: "model"))
         case .signInAgain:
-            return AIAssistantSetupStage(kind: kind, title: strings().aiAssistantSetupStageSignInAgain, text: strings().aiAssistantSetupStageSignInAgainInfo, progress: nil, actionTitle: strings().aiAssistantSetupStageSignIn, action: .openHarness(section: "model"))
+            return AIAssistantSetupStage(kind: kind, title: L.aiAssistant.setupStageSignInAgain, text: L.aiAssistant.setupStageSignInAgainInfo, progress: nil, actionTitle: L.aiAssistant.setupStageSignIn, action: .openHarness(section: "model"))
         case .needsSetup:
-            return AIAssistantSetupStage(kind: kind, title: strings().aiAssistantSetupStageSetUpComputer, text: strings().aiAssistantSetupStageSetUpComputerInfo, progress: nil, actionTitle: strings().aiAssistantSetupStageSetUp, action: .openHarness(section: "computer"))
+            return AIAssistantSetupStage(kind: kind, title: L.aiAssistant.setupStageSetUpComputer, text: L.aiAssistant.setupStageSetUpComputerInfo, progress: nil, actionTitle: L.aiAssistant.setupStageSetUp, action: .openHarness(section: "computer"))
         case .settingUp:
-            let step = detail.isEmpty ? strings().aiAssistantSetupStageFirstSetupInfo : detail + strings().aiAssistantSetupStageDetailProgress
-            return AIAssistantSetupStage(kind: kind, title: strings().aiAssistantSetupStageSettingUpComputer, text: step, progress: status?.progress, actionTitle: strings().aiAssistantSetupStageOpenDictator, action: .openHarness(section: "computer"))
+            let step = detail.isEmpty ? L.aiAssistant.setupStageFirstSetupInfo : detail + L.aiAssistant.setupStageDetailProgress
+            return AIAssistantSetupStage(kind: kind, title: L.aiAssistant.setupStageSettingUpComputer, text: step, progress: status?.progress, actionTitle: L.aiAssistant.setupStageOpenDictator, action: .openHarness(section: "computer"))
         case .installing:
             let name = detail.hasPrefix("Installing ") ? String(detail.dropFirst("Installing ".count)) : ""
-            return AIAssistantSetupStage(kind: kind, title: name.isEmpty ? strings().aiAssistantSetupStageInstallingPlugin : strings().aiAssistantSetupStageInstallingNamedPlugin(name), text: strings().aiAssistantSetupStageInstallingPluginInfo, progress: status?.progress, actionTitle: strings().aiAssistantSetupStageOpenDictator, action: .openHarness(section: "plugins"))
+            return AIAssistantSetupStage(kind: kind, title: name.isEmpty ? L.aiAssistant.setupStageInstallingPlugin : L.aiAssistant.setupStageInstallingNamedPlugin(name), text: L.aiAssistant.setupStageInstallingPluginInfo, progress: status?.progress, actionTitle: L.aiAssistant.setupStageOpenDictator, action: .openHarness(section: "plugins"))
         case .starting:
-            return AIAssistantSetupStage(kind: kind, title: strings().aiAssistantSetupStageStartingAgent, text: detail.isEmpty ? strings().aiAssistantSetupStageStartingAgentInfo : detail + strings().aiAssistantSetupStageDetailProgress, progress: nil, actionTitle: strings().aiAssistantSetupStageOpenDictator, action: .openHarness(section: nil))
+            return AIAssistantSetupStage(kind: kind, title: L.aiAssistant.setupStageStartingAgent, text: detail.isEmpty ? L.aiAssistant.setupStageStartingAgentInfo : detail + L.aiAssistant.setupStageDetailProgress, progress: nil, actionTitle: L.aiAssistant.setupStageOpenDictator, action: .openHarness(section: nil))
         case .stopped:
-            return AIAssistantSetupStage(kind: kind, title: strings().aiAssistantSetupStageAgentStopped, text: strings().aiAssistantSetupStageAgentStoppedInfo, progress: nil, actionTitle: strings().aiAssistantSetupStageOpenDictator, action: .openHarness(section: nil))
+            return AIAssistantSetupStage(kind: kind, title: L.aiAssistant.setupStageAgentStopped, text: L.aiAssistant.setupStageAgentStoppedInfo, progress: nil, actionTitle: L.aiAssistant.setupStageOpenDictator, action: .openHarness(section: nil))
         case .failed:
-            return AIAssistantSetupStage(kind: kind, title: strings().aiAssistantSetupStageSetupFailed, text: detail.isEmpty ? strings().aiAssistantSetupStageSetupFailedInfo : detail, progress: nil, actionTitle: strings().aiAssistantSetupStageOpenDictator, action: .openHarness(section: nil))
+            return AIAssistantSetupStage(kind: kind, title: L.aiAssistant.setupStageSetupFailed, text: detail.isEmpty ? L.aiAssistant.setupStageSetupFailedInfo : detail, progress: nil, actionTitle: L.aiAssistant.setupStageOpenDictator, action: .openHarness(section: nil))
         case .modelNotRunning:
             let name = modelName(status)
-            return AIAssistantSetupStage(kind: kind, title: strings().aiAssistantSetupStageModelNotRunning(name), text: status?.localModel?.problem ?? strings().aiAssistantSetupStageStartModelInfo(name), progress: nil, actionTitle: strings().aiAssistantSetupStageOpenDictator, action: .openHarness(section: "model"))
+            return AIAssistantSetupStage(kind: kind, title: L.aiAssistant.setupStageModelNotRunning(name), text: status?.localModel?.problem ?? L.aiAssistant.setupStageStartModelInfo(name), progress: nil, actionTitle: L.aiAssistant.setupStageOpenDictator, action: .openHarness(section: "model"))
         case .modelNotLoaded:
             let name = modelName(status)
             let model = status?.localModel
             let title: String
             if model?.kind == "badAddress" {
-                title = strings().aiAssistantSetupStageCheckModelAddress(name)
+                title = L.aiAssistant.setupStageCheckModelAddress(name)
             } else if model?.gateway == true {
-                title = model?.kind == "noModel" ? strings().aiAssistantSetupStageNoModels(name) : strings().aiAssistantSetupStageModelUnavailable(name)
+                title = model?.kind == "noModel" ? L.aiAssistant.setupStageNoModels(name) : L.aiAssistant.setupStageModelUnavailable(name)
             } else {
-                title = strings().aiAssistantSetupStageLoadModel(name)
+                title = L.aiAssistant.setupStageLoadModel(name)
             }
-            return AIAssistantSetupStage(kind: kind, title: title, text: model?.problem ?? strings().aiAssistantSetupStageModelNotLoadedInfo(name), progress: nil, actionTitle: strings().aiAssistantSetupStageOpenDictator, action: .openHarness(section: "model"))
+            return AIAssistantSetupStage(kind: kind, title: title, text: model?.problem ?? L.aiAssistant.setupStageModelNotLoadedInfo(name), progress: nil, actionTitle: L.aiAssistant.setupStageOpenDictator, action: .openHarness(section: "model"))
         }
     }
 
     static func modelName(_ status: LocalAgentStatus?) -> String {
         let name = status?.localModel?.provider.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return name.isEmpty ? strings().aiAssistantSetupStageLocalModel : name
+        return name.isEmpty ? L.aiAssistant.setupStageLocalModel : name
     }
 }

@@ -1,0 +1,354 @@
+title "StoryPrivacy.Title.Repost"
+meta presentation = "modal"
+meta closeButton = true
+meta titleState = "header"
+meta button = "Modal.Done"
+meta buttonState = "button"
+meta returnKey = "send"
+meta width = 380
+meta height = 300
+meta ready = "ready"
+meta analytics = "stories.post"
+
+import navigate
+import storyPrivacy
+import ui
+
+state mode = "settings"
+state period = 24
+state caption = ""
+state entities = []
+state otherCaptions = []
+state previewAuthor = nil
+state previewImage = ""
+state repostIcon = ""
+state emojiIcon = ""
+
+state ready = false
+state saved = nil from storyPrivacy.saved()
+state account = nil from storyPrivacy.account()
+state privacy = ["selected": "everyone", "sendAs": "", "screenshots": true, "pin": true]
+state audiences = [:]
+state names = [:] from storyPrivacy.names(audiences)
+state albums = [:] from storyPrivacy.albums(mode == "create" && ready ? albumPeer : "")
+state pickedAlbums = []
+state albumPeer = ""
+state expanded = false
+state pending = ""
+state hiddenFromPicker = []
+state header = ""
+state button = ["title": "Modal.Done", "enabled": false]
+
+func preferences(sender) = ["sendAs": sender, "selected": privacy.selected, "audiences": audiences, "screenshots": privacy.screenshots, "pin": privacy.pin]
+func creating() = mode == "create"
+func posting() = mode != "settings"
+func hasPreview() = mode == "share" || mode == "upload"
+func senderId() = any(account.senders, p => p.id == privacy.sendAs) ? privacy.sendAs : account.self
+func personal() = senderId() == account.self
+func availableAlbums() = albums.peer == senderId() ? albums.items : []
+func buttonTitle() = creating() ? (pending == "submit" ? "Story.PrivacyModalController.PreparingStory" : "Story.PrivacyModalController.PostStory") : "Modal.Done"
+func members(id) = id == "friends" ? (account.friends ?? []) : (audiences[id] ?? [])
+func hidden(id) = account.hidden[id] == true
+func visible(ids) = filter(ids, id => !hidden(id))
+func peopleText(ids) = join(map(filter(ids, id => names[id] != nil), id => names[id]), ", ")
+func audienceTitle(id) = l10n(id == "everyone" ? "StoryPrivacy.Everyone" : (id == "contacts" ? "StoryPrivacy.Contacts" : (id == "friends" ? "StoryPrivacy.CloseFriends" : "StoryPrivacy.SelectUsers")))
+func audienceNote(id) = id == "friends" ? friendNote(account.friendNames) : exceptionsNote(id, visible(members(id)))
+func friendNote(names) = count(names) == 0 ? l10n("StoryPrivacy.EditList") : (count(names) > 2 ? l10n("StoryPrivacy.PeopleList_other", count(names)) : join(names, ", "))
+func exceptionsNote(id, ids) = id == "selected" ? (count(members(id)) == 0 ? l10n("StoryPrivacy.Choose") : peopleText(ids)) : (count(ids) == 0 ? l10n("StoryPrivacy.ExcludePeople") : l10n("StoryPrivacy.ExceptPeople", peopleText(ids)))
+func summary(id, ids) = id != "selected" ? audienceTitle(id) : (count(ids) > 3 ? l10n("StoryPrivacy.PeopleList_other", count(ids)) : peopleText(ids))
+func pickerTitle(id) = l10n(id == "friends" ? "StoryPrivacy.Select.Title.CloseFriends" : (id == "selected" ? "StoryPrivacy.Select.Title.Nobody" : (id == "blocked" ? "StoryPrivacy.Select.HideFrom" : "StoryPrivacy.Select.Title.Contacts")))
+func captionFits(limit) = utf16(caption) <= limit && all(otherCaptions, text => utf16(text) <= limit)
+
+on appear() {
+    header = creating() ? "Story.PrivacyModalController.ShareStory" : (posting() ? "StoryPrivacy.Title.Repost" : "StoryPrivacy.Title.Privacy")
+    expanded = !hasPreview()
+    emit("initialize")
+}
+
+on change(name) {
+    if name == "saved" || name == "account" { emit("initialize") }
+    if name == "account" && ready { emit("senderChanged") }
+    if name == "albums" && albums.peer == senderId() {
+        pickedAlbums = filter(pickedAlbums, id => any(albums.items, album => album.id == id))
+    }
+}
+
+on initialize() {
+    if !ready && saved != nil && account != nil {
+        privacy = saved
+        audiences = saved.audiences
+        ready = true
+        albumPeer = senderId()
+        emit("preferences")
+    }
+    button = ["title": buttonTitle(), "enabled": ready && !(creating() && pending == "submit")]
+}
+
+on preferences() { if posting() { storyPrivacy.persist(preferences(privacy.sendAs)) } }
+
+on open(id) {
+    if id == "reveal" { expanded = true }
+    if id == "sender" && pending == "" { storyPrivacy.chooseSender("senderPicked", senderId()) }
+}
+
+on senderPicked(id) {
+    if ready && pending == "" && any(account.senders, p => p.id == id) {
+        if id == account.self {
+            emit("setSender", id)
+        } else {
+            pending = "sender"
+            storyPrivacy.checkSender("senderChecked", id)
+        }
+    }
+}
+
+on senderChecked(id, result) {
+    if pending == "sender" {
+        pending = ""
+        if result == "available" { emit("setSender", id) }
+        if result == "boost" { storyPrivacy.openBoost(id) }
+    }
+}
+
+on setSender(id) {
+    if privacy.sendAs != id && any(account.senders, p => p.id == id) {
+        privacy.sendAs = id
+        emit("senderChanged")
+        emit("preferences")
+    }
+}
+
+on senderChanged() {
+    if albumPeer != senderId() {
+        albumPeer = senderId()
+        pickedAlbums = []
+    }
+}
+
+on selectAudience(id) {
+    if ready && pending == "" {
+        if privacy.selected == id {
+            emit("editAudience", id)
+        } else {
+            privacy.selected = id
+            emit("preferences")
+        }
+    }
+}
+
+on editAudience(id) {
+    if ready && pending == "" { emit("pick", id, members(id)) }
+}
+
+on pick(id, ids) {
+    pending = id
+    hiddenFromPicker = filter(ids, peer => hidden(peer))
+    storyPrivacy.pick("peoplePicked", pickerTitle(id), visible(ids))
+}
+
+on link(target) {
+    if target == "select_people" && pending == "" {
+        pending = "loadBlocked"
+        storyPrivacy.loadBlocked("blockedLoaded")
+    }
+}
+
+on blockedLoaded(ids, failed) {
+    if pending == "loadBlocked" {
+        pending = ""
+        if ids != nil { emit("pick", "blocked", ids) }
+        if failed { ui.info(l10n("UnknownError")) }
+    }
+}
+
+on peoplePicked(ids) {
+    if pending != "" {
+        let list = pending
+        pending = ""
+        if ids != nil {
+            let updated = ids + filter(hiddenFromPicker, id => !contains(ids, id))
+            if list == "friends" || list == "blocked" {
+                pending = "saveList"
+                storyPrivacy.saveList("listSaved", list, updated)
+            } else {
+                audiences[list] = updated
+                emit("preferences")
+            }
+        }
+        hiddenFromPicker = []
+    }
+}
+
+on listSaved(result) {
+    if pending == "saveList" {
+        pending = ""
+        if result == "failed" { ui.info(l10n("UnknownError")) }
+    }
+}
+
+on toggle(id) {
+    if id == "screenshots" { privacy.screenshots = !privacy.screenshots }
+    if id == "pin" { privacy.pin = !privacy.pin }
+    emit("preferences")
+}
+
+on toggleAlbum(id) {
+    if contains(pickedAlbums, id) { pickedAlbums = filter(pickedAlbums, album => album != id) }
+    else { pickedAlbums.append(id) }
+}
+
+on primary() { emit("send") }
+
+on send() {
+    if ready && pending == "" {
+        if creating() && !captionFits(account.captionLimit) {
+            ui.info(l10n("Story.PrivacyModalController.CaptionLimit_other", account.captionLimit))
+        } else if creating() && personal() && privacy.selected == "selected" && count(members("selected")) == 0 {
+            emit("editAudience", "selected")
+        } else {
+            pending = "submit"
+            button = ["title": buttonTitle(), "enabled": !creating()]
+            let submission = preferences(personal() ? "" : senderId())
+            let folders = privacy.pin ? filter(pickedAlbums, id => any(availableAlbums(), album => album.id == id)) : []
+            storyPrivacy.submit("submitted", submission, caption, entities, period, folders)
+        }
+    }
+}
+
+on submitted(result, remaining) {
+    if pending == "submit" {
+        pending = ""
+        button = ["title": buttonTitle(), "enabled": true]
+        if result == "ok" {
+            ui.toast(l10n(creating() ? "Story.PrivacyModalController.UploadingStory" : (posting() ? "StoryPrivacy.Save.Repost" : "StoryPrivacy.Save.Privacy")))
+            ui.done(creating())
+        } else if result == "premium" {
+            navigate.premium()
+        } else if result == "weekly" {
+            ui.info(l10n("Story.PrivacyModalController.WeeklyLimitReached"))
+        } else if result == "monthly" {
+            ui.info(l10n("Story.PrivacyModalController.MonthlyLimitReached"))
+        } else if result == "active" {
+            ui.info(l10n("Story.PrivacyModalController.ActiveLimitReached"))
+        } else if result == "remaining" {
+            ui.info(l10n("Story.PrivacyModalController.RemainingStories_other", remaining))
+        } else if result == "preparation" {
+            ui.info(l10n("Story.PrivacyModalController.MediaPreparationFailed"))
+        } else {
+            ui.info(l10n("UnknownError"))
+        }
+    }
+}
+
+on close() {
+    storyPrivacy.cancel()
+    ui.done(false)
+}
+
+component AudienceRow(id, icon, title, note, image, chosen) {
+    Row(id: id, height: image ? 40 : 48) {
+        HStack(spacing: 0) { Radio(selected: chosen) }.pixelCenter().frame(width: 22).margin(trailing: image ? 13 : 16)
+        if image { Image(icon).frame(width: 30, height: 30).margin(trailing: 13) }
+        VStack(spacing: 0, alignment: .leading) {
+            Text(title).font(size: 14, weight: image ? .medium : .regular).color(.text).lineLimit(1)
+            Text(note).font(.body).color(.accent).lineLimit(4).id("edit." + id)
+                .accessibility(note, role: "button").onTap { emit("editAudience", id) }
+        }.justify(.spaceBetween).padding(v: 5).frame(minHeight: image ? 40 : 48).fillWidth()
+    }.pixelCenter().onTap { emit("selectAudience", id) }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    if ready {
+        if hasPreview() {
+            if previewAuthor != nil {
+                HStack(spacing: 0, alignment: .top) {
+                    Image(repostIcon).frame(width: 14, height: 14).margin(trailing: 4)
+                    Image(previewAuthor.avatar).frame(width: 16, height: 16).margin(trailing: 5)
+                    Text(previewAuthor.title).font(.body).color(.listGray).lineLimit(1)
+                }.padding(leading: 34, trailing: 16).frame(height: 24).fillWidth()
+                    .accessibility(l10n("VoiceOver.Chat.ForwardedFrom", previewAuthor.title))
+            }
+            Card(trailing: 0) {
+                ZStack(alignment: .topLeading) {
+                    if previewImage != "" { Image(previewImage).contentMode("fill").frame(width: 100, height: 100).accessibility(l10n("VoiceOver.Common.Story")) }
+                    TextField(l10n("PreviewSender.CaptionPlaceholder"), text: $caption)
+                        .rich(["entities": entities, "transforms": true]).color(.text).id("caption").fillWidth().frame(maxHeight: 90)
+                        .padding(leading: 109, top: 5, trailing: 20)
+                        .onChange { entities = newValue.entities ?? entities }
+                    ZStack(alignment: .bottomTrailing) {
+                        ImageButton(image: emojiIcon, width: 30, height: 30, scale: 1.03)
+                            .id("emoji").accessibility(l10n("VoiceOver.Common.Emoji")).onTap { storyPrivacy.emoji("emoji") }
+                    }.padding(trailing: 5, bottom: 5).fillWidth().fillHeight()
+                }.frame(height: 100).fillWidth()
+            }
+            SectionGap()
+        }
+        if posting() {
+            let sender = find(account.senders, p => p.id == senderId())
+            Header(text: l10n("StoryPrivacy.PostStoryAs"))
+            if sender != nil {
+                Card {
+                    PeerRow(id: "sender", avatar: sender.avatar, title: sender.title, status: l10n("StoryPrivacy.PersonalAccount"))
+                }
+                SectionGap()
+            }
+        }
+        if expanded {
+            if personal() {
+                Header(text: l10n("StoryPrivacy.WhoCanViewStory"))
+                let categories = [
+                    ["id": "everyone", "icon": "Everyone"],
+                    ["id": "contacts", "icon": "Contacts"],
+                    ["id": "friends", "icon": "CloseFriends"],
+                    ["id": "selected", "icon": "SelectedUsers"]
+                ]
+                Card {
+                    for category, index in categories key category.id {
+                        if index > 0 { RowSeparator(inset: creating() ? 78 : 38) }
+                        let note = audienceNote(category.id)
+                        AudienceRow(id: category.id, icon: "storyPrivacy.icon." + category.icon,
+                                    title: audienceTitle(category.id), note: creating() ? note + " ›" : note,
+                                    image: creating(), chosen: privacy.selected == category.id)
+                    }
+                }
+                let grayList = account.blockedCount == 0 ? l10n("StoryPrivacy.GrayList_Part1") : l10n("StoryPrivacy.GrayListPerson_other", account.blockedCount)
+                Footer(text: l10n("StoryPrivacy.GrayList_Main", grayList))
+            }
+            if posting() {
+                SectionGap()
+                Card {
+                    SwitchRow(title: l10n("StoryPrivacy.AllowScreenshot"), on: privacy.screenshots, id: "screenshots")
+                    RowSeparator()
+                    SwitchRow(title: l10n("StoryPrivacy.PostToMyProfile"), on: privacy.pin, id: "pin")
+                }
+                Footer(text: creating() && period != 24 ? l10n("Story.PrivacyModalController.KeepOnProfile", l10n("Timer.Hours_other", period)) : l10n("StoryPrivacy.BasicInfo"))
+                let folders = availableAlbums()
+                if creating() && privacy.pin && count(folders) > 0 {
+                    SectionGap()
+                    Header(text: l10n("StoryMedia.Album.ContextMenu.AddToAlbum"))
+                    Card {
+                        for album, index in folders key album.id {
+                            if index > 0 { RowSeparator(inset: 38) }
+                            Row(id: "album." + album.id) {
+                                Checkbox(selected: contains(pickedAlbums, album.id)).padding(trailing: 16)
+                                RowTitle(text: album.title)
+                                Spacer()
+                            }.pixelCenter().onTap { emit("toggleAlbum", album.id) }
+                        }
+                    }
+                }
+            }
+        } else {
+            Card {
+                Row(id: "reveal") {
+                    RowTitle(text: l10n("StoryPrivacy.Reveal.Title"))
+                    Spacer()
+                    RowValue(text: summary(privacy.selected, visible(members(privacy.selected))))
+                    RowNext()
+                }
+            }
+            Footer(text: l10n("StoryPrivacy.Reveal.Info"))
+        }
+    }
+}

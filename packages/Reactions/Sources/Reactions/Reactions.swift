@@ -10,7 +10,6 @@ public final class Reactions {
     private let engine: TelegramEngine
 
     private let disposable = MetaDisposable()
-    private let downloadable = DisposableSet()
     private let state: Promise<AvailableReactions?> = Promise()
     private let messageEffectsState: Promise<AvailableMessageEffects?> = Promise()
     private let messageEffectsDisposable = MetaDisposable()
@@ -103,6 +102,12 @@ public final class Reactions {
     }
 
     private var hasLoaded = false
+
+    public func installAvailable(_ value: AvailableReactions) {
+        hasLoaded = true
+        _available = value
+        state.set(.single(value))
+    }
     private func ensureLoaded() {
         if hasLoaded { return }
         hasLoaded = true
@@ -242,7 +247,6 @@ public final class Reactions {
     }
 
     deinit {
-        downloadable.dispose()
         disposable.dispose()
         messageEffectsDisposable.dispose()
         reactable.dispose()

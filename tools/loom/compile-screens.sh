@@ -1,0 +1,19 @@
+#!/bin/bash
+# Compiles every packages/*/Sources/*/Loom folder with loom-screens, the tool behind the LoomScreensPlugin build step, into a scratch folder (default $TMPDIR/loom-screens); the bytecode is a build product and never lands in the tree.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+OUT="${1:-${TMPDIR:-/tmp}/loom-screens}"
+sh "$ROOT/tools/loom/require-engine.sh" "$ROOT"
+cd "$ROOT/packages/LoomTelegram"
+if [[ -z "${LOOM_SCREENS:-}" ]]; then
+  nice -n 10 swift build -j 4 -q -c release --product loom-screens -Xswiftc -num-threads -Xswiftc 4
+  LOOM_SCREENS="$(swift build -c release --show-bin-path)/loom-screens"
+fi
+cd "$ROOT"
+status=0
+for dir in "$ROOT"/packages/*/Sources/Loom "$ROOT"/packages/*/Sources/*/Loom; do
+  [[ -d "$dir" ]] || continue
+  rel="${dir#"$ROOT"/packages/}"
+  "$LOOM_SCREENS" "$dir" "$OUT/$rel" "$OUT/.cache/${rel//\//_}" || status=1
+done
+exit $status

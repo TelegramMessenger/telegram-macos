@@ -1,0 +1,74 @@
+title "FragmentGift.Price.ListOnFragment"
+meta presentation = "modal"
+meta button = "Star.Nft.Sell.Button.Sell"
+meta buttonState = "button"
+meta titleState = "titleKey"
+meta closeButton = true
+meta width = 340
+meta returnKey = "primary"
+
+import fragmentPrice
+import ui
+
+state titleKey = "FragmentGift.Price.ListOnFragment"
+state changing = false
+state amountText = ""
+state accepted = ""
+state button = ["title": "Star.Nft.Sell.Button.Sell", "enabled": false, "destructive": false]
+
+func buttonFor(text) = ["title": changing ? "FragmentGift.Price.SavePrice" : "Star.Nft.Sell.Button.Sell", "enabled": fragmentPrice.valid(text) != nil, "destructive": false]
+
+on appear() {
+    accepted = amountText
+    button = buttonFor(amountText)
+}
+
+on input(id, raw) {
+    if id == "price" {
+        if raw != accepted {
+            let corrected = fragmentPrice.correct(raw)
+            if corrected != nil {
+                accepted = corrected.text
+                if corrected.clamped {
+                    ui.shake("price", true)
+                }
+            }
+        }
+        if amountText != accepted {
+            amountText = accepted
+        }
+        button = buttonFor(accepted)
+    }
+}
+
+on submit(id) {
+    if id == "price" {
+        emit("primary")
+    }
+}
+
+on primary() {
+    let amount = fragmentPrice.valid(amountText)
+    if amount == nil {
+        ui.shake("price")
+    } else {
+        ui.done(fragmentPrice.result(amount))
+    }
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        let limits = fragmentPrice.limits()
+        SectionGap().frame(height: 10)
+        Card(trailing: 0) {
+            HStack(spacing: 0) {
+                ZStack {
+                    Image("icon.walletTransactionGram").frame(width: 18, height: 18).accessibility(role: "none")
+                }.padding(trailing: 8)
+                TextField(l10n("FragmentGift.Price.PriceInTON"), text: $amountText).limit(30).allow("[0-9.,]").id("price").fillWidth().onChange { emit("input", "price", amountText) }.onTap { emit("submit", "price") }
+            }.pixelCenter("round").padding(leading: 14, top: 11, bottom: 11, trailing: 14).fillWidth()
+        }
+        Footer(text: l10n("FragmentGift.Price.AllowedPrice", limits.minText, limits.maxText), bold: false).id("range")
+        SectionGap().frame(height: 10)
+    }
+}.background(.background).fillHeight()

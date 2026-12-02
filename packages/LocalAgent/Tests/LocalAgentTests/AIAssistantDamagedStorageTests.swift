@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantDamagedStorageTests: XCTestCase {
+final class AIAssistantDamagedStorageTests: LocalAgentTestCase {
     private var directory = URL(fileURLWithPath: NSTemporaryDirectory())
     private let logLock = NSLock()
     private var logged: [String] = []

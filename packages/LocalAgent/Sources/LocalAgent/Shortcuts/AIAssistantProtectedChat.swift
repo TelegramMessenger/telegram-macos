@@ -13,7 +13,7 @@ public struct AIAssistantProtectedChat: Equatable {
     }
 
     public var placeholder: String {
-        return strings().aiAssistantProtectedChatPlaceholder
+        return L.aiAssistant.protectedChatPlaceholder
     }
 
     public var agentScope: String {

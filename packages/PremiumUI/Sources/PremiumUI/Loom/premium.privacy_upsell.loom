@@ -1,0 +1,64 @@
+title "Premium.ShowStatus.ShowYourLastSeen"
+meta presentation = "modal"
+meta closeButton = true
+
+import premiumPrivacy
+import ui
+
+state readTime = false
+state peerName = ""
+state submitted = false
+state animateShimmer = true
+state successNotice = ""
+
+on privacyUpdated(sharedReadTime) {
+    successNotice = sharedReadTime ? l10n("Premium.ShowStatus.Success.ReadTime") : l10n("Premium.ShowStatus.Success.LastSeen")
+}
+
+on updatePrivacy() {
+    if !submitted {
+        submitted = true
+        premiumPrivacy.update(readTime)
+        ui.done()
+    }
+}
+
+on subscribe() {
+    if !submitted {
+        submitted = true
+        premiumPrivacy.subscribe()
+        ui.done()
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    VStack(spacing: 0) {
+        ZStack {
+            Rect().background(.accent).cornerRadius(35, curve: "continuous").frame(width: 70, height: 70)
+            Media(readTime ? "lottie:show_status_read:tint:loop" : "lottie:show_status_profile:tint:loop").frame(width: 70, height: 70).color(.accentText)
+        }.padding(bottom: 10)
+        Text(l10n(readTime ? "Premium.ShowStatus.ShowYourReadDate.Info" : "Premium.ShowStatus.ShowYourLastSeen.Info", peerName))
+            .font(.body).color(.text).markdown("medium").textAlign(.center).padding(h: 20, bottom: 10).fillWidth()
+        TextButton(title: l10n(readTime ? "Premium.ShowStatus.ShowMyReadTime" : "Premium.ShowStatus.ShowMyStatus"), weight: "medium", color: "accentText", background: "accent", radius: 20, height: 40, scale: 1.03)
+            .fillWidth().margin(h: 20).onTap { emit("updatePrivacy") }.id("privacy")
+        HStack(spacing: 10) {
+            Rect().background(.separator).frame(width: 60, height: 1)
+            Text(l10n("Premium.ShowStatus.Or")).font(.body).color(.secondary).padding(bottom: 1)
+            Rect().background(.separator).frame(width: 60, height: 1)
+        }.frame(height: 40).pixelCenter("round")
+        Text(l10n("Premium.ShowStatus.UpgradeToPremium")).font(.title).color(.text).textAlign(.center).padding(h: 20, bottom: 10).fillWidth()
+        Text(l10n(readTime ? "Premium.ShowStatus.UpgradeToPremium.Read.Info" : "Premium.ShowStatus.UpgradeToPremium.LastSeen.Info", peerName))
+            .font(.body).color(.text).markdown("medium").textAlign(.center).padding(h: 20, bottom: 10).fillWidth()
+        Button {
+            ZStack {
+                Text(l10n("Premium.ShowStatus.Subscribe")).font(.headline).color(.accentText).lineLimit(1).textAlign(.center).fillWidth()
+                if animateShimmer {
+                    Rect().frame(width: 320, height: 40).gradient(colors: ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"], angle: 0)
+                        .keyframes(x: [-310, 310, 310], times: [0, 0.35, 1], duration: 2, repeat: true, curves: ["easeOut", "linear"])
+                }
+            }.frame(height: 40).fillWidth()
+        }.frame(height: 40).fillWidth().background("#6B93FF").cornerRadius(20, curve: "continuous").clip()
+            .pressScale(1.03).pressOpacity(1).margin(h: 20).onTap { emit("subscribe") }.id("premium")
+    }.fillWidth().pixelCenter("round")
+}

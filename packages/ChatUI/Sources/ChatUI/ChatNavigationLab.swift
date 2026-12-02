@@ -17,35 +17,10 @@ import ChatHistoryModel
 import ChatModeTypes
 
 enum ChatFloatingDebug {
-    static var moves = 0
-    static var violations = 0
     static var creates = 0
-    static var attaches = 0
     static var transitions = 0
-    static var readds = 0
     static var removes = 0
     static var reuses = 0
-}
-
-enum ChatBindProbe {
-    static var enabled = false
-    static var binds = 0
-    static var times: [String: CFTimeInterval] = [:]
-
-    static func measure(_ name: String, _ body: () -> Void) {
-        guard enabled else {
-            body()
-            return
-        }
-        let start = CACurrentMediaTime()
-        body()
-        times[name, default: 0] += CACurrentMediaTime() - start
-    }
-
-    static func reset() {
-        binds = 0
-        times.removeAll()
-    }
 }
 
 enum ChatMergeProbe {
@@ -65,9 +40,9 @@ enum ChatMergeProbe {
     static var maxShift: CGFloat = 0
     static var shiftedMerges = 0
 
-    static func positions(_ table: TableView) -> [AnyHashable: CGFloat] {
+    static func positions(_ table: ChatHistoryViewport) -> [AnyHashable: CGFloat] {
         let range = table.visibleRows()
-        guard range.location != NSNotFound, let document = table.documentView else { return [:] }
+        guard range.location != NSNotFound, let document = table.documentContainer else { return [:] }
         var result: [AnyHashable: CGFloat] = [:]
         for row in range.location ..< range.location + range.length {
             let item = table.item(at: row)
@@ -76,7 +51,7 @@ enum ChatMergeProbe {
         return result
     }
 
-    static func begin(table: TableView, transition: TableUpdateTransition) -> (Double, Int, Int)? {
+    static func begin(table: ChatHistoryViewport, transition: ChatHistoryTransition) -> (Double, Int, Int)? {
         guard enabled else { return nil }
         var existing = Set<AnyHashable>()
         for i in 0..<table.count { existing.insert(table.item(at: i).stableId) }
@@ -91,7 +66,7 @@ enum ChatMergeProbe {
         return (CACurrentMediaTime(), replaced, deleted.count)
     }
 
-    static func end(_ start: (Double, Int, Int)?, transition: TableUpdateTransition, visible: NSRange, table: TableView) {
+    static func end(_ start: (Double, Int, Int)?, transition: ChatHistoryTransition, visible: NSRange, table: ChatHistoryViewport) {
         guard let start else { return }
         active = false
         let after = positions(table)
@@ -110,18 +85,6 @@ enum ChatMergeProbe {
         totalReplaced += start.1
         let state = String(String(describing: transition.state).prefix(48))
         merges.append(String(format: "%.1fms del=%d ins=%d upd=%d replaced=%d binds new=%d pre=%d same=%d visible=%d+%d grouping=%d ", ms, transition.deleted.count, transition.inserted.count, transition.updated.count, start.1, newBinds, preexistingBinds, sameItemBinds, visible.location, visible.length, transition.grouping ? 1 : 0) + "state=" + state)
-    }
-
-    static func noteBind(previous: TableRowItem?, next: TableRowItem) {
-        guard active else { return }
-        if previous?.stableId == next.stableId {
-            sameItemBinds += 1
-        }
-        if preexisting.contains(next.stableId) {
-            preexistingBinds += 1
-        } else {
-            newBinds += 1
-        }
     }
 
     static func reset() {
@@ -166,7 +129,7 @@ public enum ChatNavigationLab {
     }
 }
 
-private final class ChatNavigationLabSession {
+final class ChatNavigationLabSession {
     static func syntheticWidgets(directory: String, width: Int32, height: Int32) -> [TelegramMediaWidget] {
         guard !directory.isEmpty, let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else {
             return []
@@ -188,7 +151,7 @@ private final class ChatNavigationLabSession {
         }
     }
 
-    private static func zlib(_ data: Data) -> Data? {
+    static func zlib(_ data: Data) -> Data? {
         var stream = z_stream()
         guard deflateInit2_(&stream, Z_BEST_COMPRESSION, Z_DEFLATED, MAX_WBITS, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
             return nil
@@ -211,16 +174,16 @@ private final class ChatNavigationLabSession {
         return output
     }
 
-    private let context: any AccountContextProtocol
-    private let configuration: PerfLabConfiguration
-    private let completion: () -> Void
-    private let report: PerfLabReport
-    private let processMonitor = PerfLabProcessMonitor()
-    private var controller: (any ChatControllerKind)?
-    private var loadDisposable: Disposable?
-    private var navigationIndex = 0
-    private var namePrefix = ""
-    private var chatNotes: [String: String] = [:]
+    let context: any AccountContextProtocol
+    let configuration: PerfLabConfiguration
+    let completion: () -> Void
+    let report: PerfLabReport
+    let processMonitor = PerfLabProcessMonitor()
+    var controller: (any ChatControllerKind)?
+    var loadDisposable: Disposable?
+    var navigationIndex = 0
+    var namePrefix = ""
+    var chatNotes: [String: String] = [:]
 
     init(context: any AccountContextProtocol, configuration: PerfLabConfiguration, completion: @escaping () -> Void) {
         self.context = context
@@ -232,7 +195,6 @@ private final class ChatNavigationLabSession {
     func start() {
         try? FileManager.default.createDirectory(at: self.configuration.outputDirectory, withIntermediateDirectories: true)
         ChatDateStickView.debugForceBlur = self.configuration.double("-PerfLabDateBlur", 0.0) != 0
-        ChatRowView.debugMediaReuse = self.configuration.double("-PerfLabMediaReuse", 0) != 0
         ChatReactionEmojiLayer.debugIgnoresKeyWindow = self.configuration.double("-PerfLabIgnoreKeyWindow", 0.0) != 0
         if self.configuration.scenarios.contains("sweep") {
             self.startSweep()
@@ -277,18 +239,12 @@ private final class ChatNavigationLabSession {
         } else {
             peerSignal = context.engine.contacts.searchLocalPeers(query: title)
             |> map { peers -> PeerId? in
-                if self.configuration.scenarios.contains("reaction-picker") {
-                    return peers.first(where: { $0.peer?._asPeer().displayTitle == title && $0.peer?._asPeer().isSupergroup == true })?.peerId
-                }
                 return peers.first(where: { $0.peer?._asPeer().isChannel == true })?.peerId ?? peers.first?.peerId
             }
             |> take(1)
             |> mapToSignal { peerId -> Signal<PeerId?, NoError> in
                 if let peerId {
                     return .single(peerId)
-                }
-                if self.configuration.scenarios.contains("reaction-picker") {
-                    return .single(nil)
                 }
                 return context.engine.contacts.searchRemotePeers(query: title)
                 |> map { own, global -> PeerId? in
@@ -311,11 +267,11 @@ private final class ChatNavigationLabSession {
         })
     }
 
-    private func makeChatController<C: AccountContextProtocol>(context: C, peerId: PeerId, mode: ChatMode = .history) -> any ChatControllerKind {
+    func makeChatController<C: AccountContextProtocol>(context: C, peerId: PeerId, mode: ChatMode = .history) -> any ChatControllerKind {
         return ChatController(context: context, chatLocation: .peer(peerId), mode: mode)
     }
 
-    private func open(peerId: PeerId, mode: ChatMode = .history) {
+    func open(peerId: PeerId, mode: ChatMode = .history) {
         let controller = self.makeChatController(context: self.context, peerId: peerId, mode: mode)
         self.controller = controller
         self.context.bindings.rootNavigation().push(controller)
@@ -324,102 +280,13 @@ private final class ChatNavigationLabSession {
         })
     }
 
-    private func runReactionPicker(completion: @escaping () -> Void) {
-        self.checkReactionPermissionModels()
-        guard let controller = self.controller else {
-            completion()
-            return
-        }
-        var row: ChatRowItem?
-        var rows = 0
-        controller.genericView.tableView.enumerateItems(with: { item in
-            rows += 1
-            if let item = item as? ChatRowItem, let message = item.message, message.id.namespace == Namespaces.Message.Cloud, message.media.isEmpty, !item.isUnsent, !item.isFailed {
-                row = item
-                return false
-            }
-            return true
-        })
-        guard let row, let message = row.message else {
-            self.report.add(scenario: "reaction-picker", run: 0, metrics: ["rows": Double(rows)], notes: ["error": "no ordinary cloud message", "actualChat": controller.chatInteraction.peer?.displayTitle ?? "nil"])
-            completion()
-            return
-        }
-        let state = controller.chatInteraction.presentation
-        let peer = state.peer.flatMap { $0.id == message.id.peerId ? $0 : nil } ?? message.peers[message.id.peerId]
-        let cached = state.cachedData as? CachedChannelData
-        var metrics: [String: Double] = [
-            "canReact": row.canReact ? 1 : 0,
-            "rawPermission": peer.map { canSendReactionsToPeer(EnginePeer($0)) ? 1 : 0 } ?? 0,
-            "boostsRequired": Double(cached?.boostsToUnrestrict ?? -1),
-            "boostsApplied": Double(cached?.appliedBoosts ?? -1),
-            "sendAsChat": state.currentSendAsPeerId == message.id.peerId ? 1 : 0,
-            "sendAsOther": state.currentSendAsPeerId.map { $0 != self.context.peerId ? 1 : 0 } ?? 0
-        ]
-        if let peer = peer as? TelegramChannel {
-            metrics["defaultReactionBan"] = peer.defaultBannedRights?.flags.contains(.banSendReactions) == true ? 1 : 0
-            metrics["personalReactionBan"] = peer.bannedRights?.flags.contains(.banSendReactions) == true ? 1 : 0
-            metrics["administrator"] = peer.adminRights != nil || peer.flags.contains(.isCreator) ? 1 : 0
-        }
-        self.loadDisposable = (row.menuAdditionView |> take(1) |> deliverOnMainQueue).start(next: { [weak self] picker in
-            guard let self else { return }
-            metrics["pickerWindow"] = picker != nil ? 1 : 0
-            self.report.add(scenario: "reaction-picker", run: 0, metrics: metrics, notes: ["chat": state.peer?.displayTitle ?? "", "messageId": "\(message.id.id)"])
-            picker?.orderOut(nil)
-            completion()
-        })
-    }
-
-    private func checkReactionPermissionModels() {
-        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(424242424))
-        let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(424242424))
-        let ban = TelegramChatBannedRights(flags: [.banSendReactions], untilDate: Int32.max)
-        func channel(defaultBan: Bool = true, personalBan: Bool = false, admin: Bool = false, creator: Bool = false, broadcast: Bool = false) -> TelegramChannel {
-            return TelegramChannel(id: channelId, accessHash: nil, title: "Reaction permission fixture", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: broadcast ? .broadcast(.init(flags: [])) : .group(.init(flags: [])), flags: creator ? [.isCreator] : [], restrictionInfo: nil, adminRights: admin ? .init(rights: []) : nil, bannedRights: personalBan ? ban : nil, defaultBannedRights: defaultBan ? ban : nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
-        }
-        func group(_ role: TelegramGroupRole) -> TelegramGroup {
-            return TelegramGroup(id: groupId, title: "Reaction permission fixture", photo: [], participantCount: 2, role: role, membership: .Member, flags: [], defaultBannedRights: ban, migrationReference: nil, creationDate: 0, version: 0)
-        }
-        let cases: [(String, Peer, Int32?, Int32?, Bool, Bool)] = [
-            ("allowed", channel(defaultBan: false), nil, nil, false, true),
-            ("default-ban", channel(), nil, nil, false, false),
-            ("boost-threshold", channel(), 1, 1, false, true),
-            ("boost-above", channel(), 1, 2, false, true),
-            ("boost-below", channel(), 2, 1, false, false),
-            ("boost-missing", channel(), 1, nil, false, false),
-            ("boost-zero", channel(), 0, 1, false, false),
-            ("boost-negative", channel(), -1, 1, false, false),
-            ("personal-ban-boosted", channel(personalBan: true), 1, 1, false, false),
-            ("administrator", channel(admin: true), nil, nil, false, true),
-            ("creator", channel(creator: true), nil, nil, false, true),
-            ("anonymous-restricted", channel(), nil, nil, true, false),
-            ("anonymous-boosted", channel(), 1, 1, true, true),
-            ("broadcast-restricted", channel(broadcast: true), nil, nil, false, false),
-            ("broadcast-allowed", channel(defaultBan: false, broadcast: true), nil, nil, false, true),
-            ("legacy-member", group(.member), nil, nil, false, false),
-            ("legacy-admin", group(.admin(.init(rights: []), rank: nil)), nil, nil, true, true),
-            ("legacy-creator", group(.creator(rank: nil)), nil, nil, true, true)
-        ]
-        for (index, test) in cases.enumerated() {
-            let (name, peer, required, applied, anonymous, expected) = test
-            let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: self.context)
-            let cached = CachedChannelData().withUpdatedBoostsToUnrestrict(required).withUpdatedAppliedBoosts(applied)
-            interaction.update(animated: false) { $0.updatedPeer { _ in peer }.updatedMainPeer(peer).withUpdatedCachedData(cached).withUpdatedCurrentSendAsPeerId(anonymous ? peer.id : nil) }
-            let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1782388800, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: "Reaction permission fixture", attributes: [], media: [], peers: SimpleDictionary([peer.id: peer]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-            let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
-            let row = ChatRowItem.item(NSMakeSize(820, 410), from: entry, interaction: interaction, theme: theme) as? ChatRowItem
-            let actual = row?.canReact ?? false
-            self.report.add(scenario: "reaction-permission-model", run: index, metrics: ["actual": actual ? 1 : 0, "expected": expected ? 1 : 0, "passed": row != nil && actual == expected ? 1 : 0], notes: ["case": name])
-        }
-    }
-
-    private func finish() {
+    func finish() {
         let url = self.report.write()
         NSLog("PerfLab report written to %@", url?.path ?? "nil")
         self.completion()
     }
 
-    private func runScenarios(_ scenarios: [String]) {
+    func runScenarios(_ scenarios: [String]) {
         guard let scenario = scenarios.first else {
             self.finish()
             return
@@ -431,8 +298,6 @@ private final class ChatNavigationLabSession {
             })
         }
         switch scenario {
-        case "reaction-picker":
-            self.runReactionPicker(completion: next)
         case "manual":
             self.report.add(scenario: "manual", run: 0, metrics: [:], notes: self.chatNotes)
             self.finish()
@@ -450,11 +315,11 @@ private final class ChatNavigationLabSession {
                 self.runJumps(targets: Array(Set(targets)).sorted(by: { $0.id > $1.id }), completion: next)
             })
         case "scroll":
-            if self.configuration.double("-PerfLabFloatWindow", 1.0) != 0, let window = self.controller?.genericView.tableView.window {
+            if self.configuration.double("-PerfLabFloatWindow", 1.0) != 0, let window = self.controller?.genericView.historyView.window {
                 window.level = .floating
                 window.orderFrontRegardless()
             }
-            if self.configuration.double("-PerfLabStripHidden", 0.0) != 0, let root = self.controller?.genericView.tableView.window?.contentView {
+            if self.configuration.double("-PerfLabStripHidden", 0.0) != 0, let root = self.controller?.genericView.historyView.window?.contentView {
                 var stripped: [NSView] = []
                 func walk(_ view: NSView) {
                     for subview in view.subviews {
@@ -477,11 +342,11 @@ private final class ChatNavigationLabSession {
                 self.chatNotes["stripped"] = "\(stripped.count)"
                 self.chatNotes["owners"] = owners.sorted(by: { $0.value > $1.value }).map { "\($0.key)=\($0.value)" }.joined(separator: ", ")
             }
-            if self.configuration.double("-PerfLabDetachSidebar", 0.0) != 0, let table = self.controller?.genericView.tableView, let root = table.window?.contentView {
-                var branch: NSView = table
+            if self.configuration.double("-PerfLabDetachSidebar", 0.0) != 0, let table = self.controller?.genericView.history, let root = table.view.window?.contentView {
+                var branch: NSView = table.view
                 var detached: [String] = []
                 var chain: [String] = []
-                let tableRect = table.convert(table.bounds, to: nil)
+                let tableRect = table.view.convert(table.view.bounds, to: nil)
                 while let parent = branch.superview {
                     chain.append("\(type(of: parent))[\(parent.subviews.map { "\(type(of: $0))@\(Int($0.convert($0.bounds, to: nil).minX))w\(Int($0.frame.width))" }.joined(separator: ","))]")
                     let siblings = parent.subviews.filter { $0 !== branch && $0.frame.width > 100 && $0.convert($0.bounds, to: nil).maxX <= tableRect.minX + 2 }
@@ -502,16 +367,6 @@ private final class ChatNavigationLabSession {
             })
         case "snapshot":
             self.runSnapshots(index: 0, completion: next)
-        case "widgets":
-            self.runWidgets(completion: next)
-        case "widget-inline":
-            self.runWidgetInline(completion: next)
-        case "parity":
-            self.runParity(completion: next)
-        case "reuseparity":
-            self.runReuseParity(completion: next)
-        case "floatparity":
-            self.runFloatParity(completion: next)
         case "typing":
             self.runTyping(index: 0, completion: next)
         case "resize":
@@ -519,7 +374,7 @@ private final class ChatNavigationLabSession {
         case "selection":
             self.runSelection(index: 0, completion: next)
         case "viewcount":
-            if let window = self.controller?.genericView.tableView.window, let root = window.contentView {
+            if let window = self.controller?.genericView.historyView.window, let root = window.contentView {
                 var total = 0
                 var hidden = 0
                 var layers = 0
@@ -539,7 +394,7 @@ private final class ChatNavigationLabSession {
                     }
                 }
                 walk(root, parentHidden: false)
-                let table = self.controller?.genericView.tableView
+                let table = self.controller?.genericView.history
                 let top = classes.sorted(by: { $0.value > $1.value }).prefix(25).map { "\($0.key)=\($0.value)" }.joined(separator: ", ")
                 let topHidden = hiddenClasses.sorted(by: { $0.value > $1.value }).prefix(15).map { "\($0.key)=\($0.value)" }.joined(separator: ", ")
                 var rowClasses: [String: Int] = [:]
@@ -550,12 +405,12 @@ private final class ChatNavigationLabSession {
                     rowClasses["\(type(of: view))<\(view.superview.map { String(describing: type(of: $0)) } ?? "-")", default: 0] += 1
                     for subview in view.subviews { walkRow(subview) }
                 }
-                for subview in table?.documentView?.subviews ?? [] where subview is ChatRowView {
+                for subview in table?.documentContainer?.subviews ?? [] {
                     rows += 1
                     walkRow(subview)
                 }
                 let rowTop = rowClasses.sorted(by: { $0.value > $1.value }).prefix(30).map { "\($0.key)=\($0.value)" }.joined(separator: ", ")
-                self.report.add(scenario: "viewcount", run: 0, metrics: ["views": Double(total), "hiddenViews": Double(hidden), "sublayers": Double(layers), "tableSubviews": Double(table?.documentView?.subviews.count ?? 0), "visibleRows": Double(table?.visibleRows().length ?? 0), "chatRows": Double(rows), "chatRowViews": Double(rowViews)], notes: ["top": top, "hidden": topHidden, "rowTop": rowTop])
+                self.report.add(scenario: "viewcount", run: 0, metrics: ["views": Double(total), "hiddenViews": Double(hidden), "sublayers": Double(layers), "tableSubviews": Double(table?.documentContainer?.subviews.count ?? 0), "visibleRows": Double(table?.visibleRows().length ?? 0), "chatRows": Double(rows), "chatRowViews": Double(rowViews)], notes: ["top": top, "hidden": topHidden, "rowTop": rowTop])
             }
             next()
         case "census":
@@ -563,7 +418,7 @@ private final class ChatNavigationLabSession {
                 guard let self else {
                     return
                 }
-                if let root = self.controller?.genericView.tableView.window?.contentView {
+                if let root = self.controller?.genericView.historyView.window?.contentView {
                     let census = PerfLabViewCensus.take(root)
                     var metrics = census.metrics
                     metrics["footprintMB"] = Double(self.processMonitor.snapshot().footprint) / 1048576.0
@@ -577,8 +432,8 @@ private final class ChatNavigationLabSession {
                             countRow(subview)
                         }
                     }
-                    if let document = self.controller?.genericView.tableView.documentView {
-                        for case let row as ChatRowView in document.subviews where !row.isHidden {
+                    if let document = self.controller?.genericView.history.documentContainer {
+                        for row in document.subviews where !row.isHidden {
                             rows += 1
                             rowKinds["\(type(of: row))", default: 0] += 1
                             countRow(row)
@@ -627,19 +482,19 @@ private final class ChatNavigationLabSession {
         }
     }
 
-    private var wheelSign: Double = 1
-    private var scrollMeasurement: PerfLabScrollMeasurement?
-    private var openPeerId: PeerId?
+    var wheelSign: Double = 1
+    var scrollMeasurement: PerfLabScrollMeasurement?
+    var openPeerId: PeerId?
 
-    private func lowestVisibleMessageId() -> Int32? {
-        guard let table = self.controller?.genericView.tableView else {
+    func lowestVisibleMessageId() -> Int32? {
+        guard let table = self.controller?.genericView.history else {
             return nil
         }
         let range = table.visibleRows()
         var result: Int32?
         if range.length > 0 {
             for row in range.location ..< range.location + range.length {
-                if let item = table.item(at: row) as? ChatRowItem, let id = item.messages.first?.id.id {
+                if let item = (table.item(at: row) as? ChatHistoryMessageRow), let id = item.messages.first?.id.id {
                     result = min(result ?? id, id)
                 }
             }
@@ -647,14 +502,14 @@ private final class ChatNavigationLabSession {
         return result
     }
 
-    private func calibrateWheel(completion: @escaping () -> Void) {
-        guard let table = self.controller?.genericView.tableView else {
+    func calibrateWheel(completion: @escaping () -> Void) {
+        guard let table = self.controller?.genericView.history else {
             completion()
             return
         }
         let before = self.lowestVisibleMessageId()
         if let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 400, wheel2: 0, wheel3: 0), let nsEvent = NSEvent(cgEvent: event) {
-            table.scrollWheel(with: nsEvent)
+            table.historyScrollWheel(with: nsEvent)
         }
         Queue.mainQueue().after(0.6, { [weak self] in
             guard let self else {
@@ -669,22 +524,19 @@ private final class ChatNavigationLabSession {
         })
     }
 
-    private func runScrollPasses(index: Int, completion: @escaping () -> Void) {
+    func runScrollPasses(index: Int, completion: @escaping () -> Void) {
         let runs = Int(self.configuration.double("-PerfLabRuns", 2.0))
-        guard index <= runs, let table = self.controller?.genericView.tableView else {
+        guard index <= runs, let table = self.controller?.genericView.history else {
             completion()
             return
         }
-        table.mergesSaveVisibleInOneGroup = self.configuration.double("-PerfLabMergeGrouped", 1) != 0
         let floatNodes = self.configuration.double("-PerfLabFloatNodes", 1) != 0
         if ChatFloatingAvatar.usesNodes != floatNodes {
             ChatFloatingAvatar.usesNodes = floatNodes
             self.controller?.debugRebuildFloatingAvatars()
         }
         ChatMergeProbe.enabled = true
-        ChatBindProbe.enabled = true
-        ChatBindProbe.reset()
-        self.placeCursor(self.configuration.string("-PerfLabCursor", ""), table: table)
+        self.placeCursor(self.configuration.string("-PerfLabCursor", ""), table: table.view)
         let speed = self.configuration.double("-PerfLabScrollSpeed", 2400.0)
         let duration = self.configuration.double("-PerfLabScrollDuration", 7.0)
         let segments = [
@@ -693,12 +545,12 @@ private final class ChatNavigationLabSession {
             PerfLabScrollSegment(duration: duration, velocity: -speed),
             PerfLabScrollSegment(duration: 0.2, velocity: 0)
         ]
-        let measurement = PerfLabScrollMeasurement(view: table, scrollView: table, segments: segments, wheelSign: self.wheelSign, processMonitor: self.processMonitor, sampler: { [weak table] in
+        let measurement = PerfLabScrollMeasurement(view: table.view, wheel: { [weak table] in table?.historyScrollWheel(with: $0) }, offset: { [weak table] in table?.presentedClipBounds.minY ?? 0 }, segments: segments, wheelSign: self.wheelSign, processMonitor: self.processMonitor, sampler: { [weak table] in
             guard let table else {
                 return [:]
             }
             var avatarsBelowRows = 0
-            if let subviews = table.documentView?.subviews, let lastRow = subviews.lastIndex(where: { !($0 is ChatAvatarView) }) {
+            if let subviews = table.documentContainer?.subviews, let lastRow = subviews.lastIndex(where: { !($0 is ChatAvatarView) }) {
                 avatarsBelowRows = subviews.prefix(lastRow).filter { $0 is ChatAvatarView }.count
             }
             return ["rows": Double(table.count), "avatarsBelowRows": Double(avatarsBelowRows)]
@@ -713,28 +565,15 @@ private final class ChatNavigationLabSession {
             self.scrollMeasurement = nil
             let notes = self.chatNotes.merging(["wheelSign": "\(self.wheelSign)"], uniquingKeysWith: { $1 })
             var metrics = metrics
-            if let window = table.window {
+            if let window = table.view.window {
                 metrics["cursorInWindow"] = window.frame.contains(NSEvent.mouseLocation) ? 1 : 0
             }
-            metrics["binds"] = Double(ChatBindProbe.binds)
-            for (name, time) in ChatBindProbe.times {
-                metrics["bindMs_\(name)"] = time * 1000
-            }
-            ChatBindProbe.reset()
-            metrics["floatingMoves"] = Double(ChatFloatingDebug.moves)
-            metrics["floatingOrderViolations"] = Double(ChatFloatingDebug.violations)
             metrics["floatingCreates"] = Double(ChatFloatingDebug.creates)
-            metrics["floatingAttaches"] = Double(ChatFloatingDebug.attaches)
             metrics["floatingTransitions"] = Double(ChatFloatingDebug.transitions)
-            metrics["floatingReadds"] = Double(ChatFloatingDebug.readds)
             metrics["floatingRemoves"] = Double(ChatFloatingDebug.removes)
             metrics["floatingReuses"] = Double(ChatFloatingDebug.reuses)
-            ChatFloatingDebug.moves = 0
-            ChatFloatingDebug.violations = 0
             ChatFloatingDebug.creates = 0
-            ChatFloatingDebug.attaches = 0
             ChatFloatingDebug.transitions = 0
-            ChatFloatingDebug.readds = 0
             ChatFloatingDebug.removes = 0
             ChatFloatingDebug.reuses = 0
             metrics["merges"] = Double(ChatMergeProbe.mergeTimes.count)
@@ -773,7 +612,7 @@ private final class ChatNavigationLabSession {
                 }
                 for subview in view.subviews { visitScenes(subview) }
             }
-            if let documentView = table.documentView { visitScenes(documentView) }
+            if let documentView = table.documentContainer { visitScenes(documentView) }
             metrics["scenesTracking"] = Double(scenesTracking)
             metrics["spareReactions"] = Double(spareReactions)
             metrics["spareReactionChips"] = Double(spareChips)
@@ -793,7 +632,7 @@ private final class ChatNavigationLabSession {
         })
     }
 
-    private func placeCursor(_ mode: String, table: NSView) {
+    func placeCursor(_ mode: String, table: NSView) {
         guard let window = table.window, let screen = window.screen ?? NSScreen.main, let primary = NSScreen.screens.first else {
             return
         }
@@ -818,502 +657,7 @@ private final class ChatNavigationLabSession {
         CGWarpMouseCursorPosition(CGPoint(x: target.x, y: primary.frame.maxY - target.y))
     }
 
-    private func windowImage(_ window: NSWindow) -> CGImage? {
-        typealias CreateImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
-        let createImage = unsafeBitCast(symbol, to: CreateImage.self)
-        return createImage(.null, CGWindowListOption.optionIncludingWindow.rawValue, UInt32(window.windowNumber), CGWindowImageOption.boundsIgnoreFraming.rawValue | CGWindowImageOption.bestResolution.rawValue)?.takeRetainedValue()
-    }
-
-    private func pixels(_ image: CGImage) -> Data? {
-        let width = image.width, height = image.height
-        var data = Data(count: width * height * 4)
-        let drawn = data.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        }
-        return drawn ? data : nil
-    }
-
-    private func savePNG(_ image: CGImage, name: String) {
-        let url = self.configuration.outputDirectory.appendingPathComponent("chat-navigation-\(self.configuration.label)-\(name).png")
-        if let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) {
-            CGImageDestinationAddImage(destination, image, nil)
-            CGImageDestinationFinalize(destination)
-        }
-    }
-
-    private func runFloatParity(completion: @escaping () -> Void) {
-        guard let controller = self.controller, let window = controller.genericView.tableView.window, let documentView = controller.genericView.tableView.documentView else {
-            completion()
-            return
-        }
-        let table = controller.genericView.tableView
-        let clip = table.clipView
-        let previousLevel = window.level
-        window.level = .floating
-        window.orderFrontRegardless()
-        let positions = Int(self.configuration.double("-PerfLabFloatPositions", 12))
-        let wait = self.configuration.double("-PerfLabParityWait", 0.8)
-        let saveAll = self.configuration.double("-PerfLabParitySaveAll", 0) != 0
-        ChatFloatingAvatar.parityMutation = self.configuration.double("-PerfLabFloatMutate", 0)
-        let start = clip.bounds.origin
-        let range = max(0, documentView.frame.height - clip.bounds.height)
-        var leftInset: CGFloat = 0
-        table.enumerateItems(with: { item in
-            if let item = item as? ChatRowItem {
-                leftInset = item.leftInset
-                return false
-            }
-            return true
-        })
-        var compared = 0, equal = 0, different = 0, unstable = 0, failed = 0
-        var nodes = 0, nodeViews = 0, legacyViews = 0, hitOK = 0, hitTotal = 0, viewHitOK = 0, viewHitTotal = 0
-        var details: [String] = []
-        var misses: [String] = []
-        func crop(_ image: CGImage) -> CGImage? {
-            let tableRect = table.convert(table.bounds, to: nil)
-            let column = NSRect(x: tableRect.minX, y: tableRect.minY, width: leftInset + ChatFloatingAvatarNode.size.width + 2, height: tableRect.height)
-            let scale = CGFloat(image.width) / window.frame.width
-            let rect = CGRect(x: column.minX * scale, y: (window.frame.height - column.maxY) * scale, width: column.width * scale, height: column.height * scale).integral
-            return image.cropping(to: rect)
-        }
-        func capture(nodesPath: Bool, done: @escaping (CGImage?) -> Void) {
-            ChatFloatingAvatar.usesNodes = nodesPath
-            controller.debugRebuildFloatingAvatars()
-            Queue.mainQueue().after(wait, {
-                window.displayIfNeeded()
-                CATransaction.flush()
-                let counts = controller.genericView.debugFloatingAvatarCounts
-                if nodesPath {
-                    nodes += counts.nodes
-                    nodeViews += counts.views
-                    hitOK += counts.hitOK
-                    hitTotal += counts.hitTotal
-                    if !counts.misses.isEmpty {
-                        misses.append(counts.misses)
-                    }
-                } else {
-                    legacyViews += counts.views
-                    viewHitOK += counts.viewHitOK
-                    viewHitTotal += counts.viewHitTotal
-                }
-                Queue.mainQueue().after(0.1, {
-                    done(self.windowImage(window).flatMap(crop))
-                })
-            })
-        }
-        func finish() {
-            ChatFloatingAvatar.usesNodes = true
-            ChatFloatingAvatar.parityMutation = 0
-            clip.scroll(to: start)
-            table.reflectScrolledClipView(clip)
-            controller.debugRebuildFloatingAvatars()
-            window.level = previousLevel
-            self.report.add(scenario: "floatparity", run: 0, metrics: ["positions": Double(compared), "equal": Double(equal), "different": Double(different), "unstable": Double(unstable), "failed": Double(failed), "avatarNodes": Double(nodes), "avatarViewsNodesPath": Double(nodeViews), "avatarViewsLegacy": Double(legacyViews), "avatarHitOK": Double(hitOK), "avatarHitTotal": Double(hitTotal), "viewHitOK": Double(viewHitOK), "viewHitTotal": Double(viewHitTotal)], notes: ["different": details.joined(separator: "; "), "misses": misses.joined(separator: " | ")])
-            completion()
-        }
-        func step(_ index: Int) {
-            guard index < positions else {
-                finish()
-                return
-            }
-            let y = positions > 1 ? range * CGFloat(index) / CGFloat(positions - 1) : start.y
-            clip.scroll(to: NSPoint(x: start.x, y: floor(y)))
-            table.reflectScrolledClipView(clip)
-            capture(nodesPath: false, done: { first in
-                capture(nodesPath: true, done: { candidate in
-                    capture(nodesPath: false, done: { second in
-                        capture(nodesPath: true, done: { candidateSecond in
-                            guard let first, let candidate, let second, let candidateSecond, let a = self.pixels(first), let b = self.pixels(candidate), let c = self.pixels(second), let d = self.pixels(candidateSecond) else {
-                                failed += 1
-                                step(index + 1)
-                                return
-                            }
-                            compared += 1
-                            if saveAll {
-                                self.savePNG(first, name: "float\(index)-legacy")
-                                self.savePNG(candidate, name: "float\(index)-layers")
-                            }
-                            if a != c || b != d {
-                                unstable += 1
-                            } else if a == b {
-                                equal += 1
-                            } else {
-                                different += 1
-                                details.append("\(index)@\(Int(y))")
-                                self.savePNG(first, name: "float\(index)-legacy")
-                                self.savePNG(candidate, name: "float\(index)-layers")
-                            }
-                            step(index + 1)
-                        })
-                    })
-                })
-            })
-        }
-        step(0)
-    }
-
-    private func runReuseParity(completion: @escaping () -> Void) {
-        guard let table = self.controller?.genericView.tableView, let mainWindow = table.window else {
-            completion()
-            return
-        }
-        var items: [ChatRowItem] = []
-        table.enumerateItems(with: { item in
-            if let item = item as? ChatRowItem {
-                items.append(item)
-            }
-            return true
-        })
-        let limit = min(items.count, Int(self.configuration.double("-PerfLabParityRows", 60.0)))
-        let wait = self.configuration.double("-PerfLabParityWait", 0.7)
-        let width = table.frame.width
-        let window = NSWindow(contentRect: NSRect(x: mainWindow.frame.minX, y: mainWindow.frame.minY, width: width, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.appearance = mainWindow.appearance
-        window.colorSpace = mainWindow.colorSpace
-        let host = View(frame: NSRect(x: 0, y: 0, width: width, height: 200))
-        host.backgroundColor = theme.colors.background
-        window.contentView = host
-        window.orderFront(nil)
-        let withReactions = items.filter { $0.reactionsLayout != nil }
-        let withoutReactions = items.filter { $0.reactionsLayout == nil }
-        var pool: [ObjectIdentifier: TableRowView] = [:]
-        var compared = 0, equal = 0, different = 0, unstable = 0, priorBinds = 0
-        func hasStars(_ item: ChatRowItem) -> Bool {
-            guard item.reactionsLayout != nil, let attribute = item.message?.attributes.compactMap({ $0 as? ReactionsMessageAttribute }).first else { return false }
-            return attribute.reactions.contains(where: { $0.value == .stars })
-        }
-        let starRows = items.prefix(limit).filter(hasStars).count
-        let priorStarRows = withReactions.filter(hasStars).count
-        var details: [String] = []
-        func place(_ view: TableRowView, _ item: ChatRowItem) {
-            let height = max(1, item.height)
-            window.setContentSize(NSSize(width: width, height: height))
-            host.frame = NSRect(x: 0, y: 0, width: width, height: height)
-            view.frame = NSRect(x: 0, y: 0, width: width, height: height)
-            if view.superview !== host {
-                host.addSubview(view)
-            }
-            view.set(item: item, animated: false)
-            view.needsLayout = true
-            host.layoutSubtreeIfNeeded()
-        }
-        func render(_ view: TableRowView, _ item: ChatRowItem, done: @escaping (Data?) -> Void) {
-            place(view, item)
-            window.displayIfNeeded()
-            Queue.mainQueue().after(wait, {
-                view.layoutSubtreeIfNeeded()
-                window.displayIfNeeded()
-                CATransaction.flush()
-                Queue.mainQueue().after(0.1, {
-                    let image = self.windowImage(window)
-                    view.removeFromSuperview()
-                    done(image.flatMap { self.pixels($0) })
-                })
-            })
-        }
-        func step(_ index: Int) {
-            guard index < limit else {
-                window.orderOut(nil)
-                self.report.add(scenario: "reuseparity", run: 0, metrics: ["rows": Double(compared), "equal": Double(equal), "different": Double(different), "unstable": Double(unstable), "priorBinds": Double(priorBinds), "starRows": Double(starRows), "priorStarRows": Double(priorStarRows), "reactionRows": Double(withReactions.count)], notes: ["different": details.joined(separator: "; ")])
-                completion()
-                return
-            }
-            let item = items[index]
-            guard let type = item.viewClass() as? TableRowView.Type else {
-                step(index + 1)
-                return
-            }
-            let fresh = type.init(frame: NSRect(x: 0, y: 0, width: width, height: max(1, item.height)))
-            render(fresh, item, done: { first in
-                let key = ObjectIdentifier(type)
-                let reused = pool[key] ?? type.init(frame: NSRect(x: 0, y: 0, width: width, height: max(1, item.height)))
-                pool[key] = reused
-                var priors: [ChatRowItem] = []
-                if !withReactions.isEmpty {
-                    priors.append(withReactions[(index * 7 + 3) % withReactions.count])
-                }
-                if !withoutReactions.isEmpty {
-                    priors.append(withoutReactions[(index * 5 + 1) % withoutReactions.count])
-                }
-                for prior in priors where prior !== item && (prior.viewClass() as? TableRowView.Type).map(ObjectIdentifier.init) == key {
-                    place(reused, prior)
-                    priorBinds += 1
-                }
-                render(reused, item, done: { second in
-                    compared += 1
-                    if let first, first == second {
-                        equal += 1
-                        step(index + 1)
-                        return
-                    }
-                    let again = type.init(frame: NSRect(x: 0, y: 0, width: width, height: max(1, item.height)))
-                    render(again, item, done: { third in
-                        if first != third {
-                            unstable += 1
-                        } else {
-                            different += 1
-                            details.append("\(index)")
-                        }
-                        step(index + 1)
-                    })
-                })
-            })
-        }
-        step(0)
-    }
-
-    private func runParity(completion: @escaping () -> Void) {
-        guard let table = self.controller?.genericView.tableView, let mainWindow = table.window else {
-            completion()
-            return
-        }
-        var items: [ChatRowItem] = []
-        table.enumerateItems(with: { item in
-            if let item = item as? ChatRowItem {
-                items.append(item)
-            }
-            return true
-        })
-        let limit = Int(self.configuration.double("-PerfLabParityRows", 80.0))
-        let wait = self.configuration.double("-PerfLabParityWait", 0.7)
-        let width = table.frame.width
-        let window = NSWindow(contentRect: NSRect(x: mainWindow.frame.minX, y: mainWindow.frame.minY, width: width, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.appearance = mainWindow.appearance
-        window.colorSpace = mainWindow.colorSpace
-        let host = View(frame: NSRect(x: 0, y: 0, width: width, height: 200))
-        host.backgroundColor = theme.colors.background
-        window.contentView = host
-        window.orderFront(nil)
-        var compared = 0, equal = 0, unstable = 0, different = 0, failed = 0, hosted = 0
-        ChatRowView.parityMutation = self.configuration.double("-PerfLabParityMutate", 0.0)
-        ChatRowView.parityEmojiMutation = self.configuration.double("-PerfLabParityMutateEmoji", 0.0)
-        ChatRowView.parityAvatarMutation = self.configuration.double("-PerfLabParityMutateAvatar", 0.0)
-        ChatRowView.parityStatusMutation = self.configuration.double("-PerfLabParityMutateStatus", 0.0)
-        ChatRowView.parityChipMutation = self.configuration.double("-PerfLabParityMutateChip", 0.0)
-        ChatRowView.parityBadgeMutation = self.configuration.double("-PerfLabParityMutateBadge", 0.0)
-        ChatRowView.parityReplyMutation = self.configuration.double("-PerfLabParityMutateReply", 0.0)
-        ChatAccessoryView.debugRejectsLayerUpdates = self.configuration.double("-PerfLabParityReplyFallback", 0.0) != 0
-        var photoLayers = 0, photoViews = 0, videoLayers = 0, videoViews = 0, snapshotEqual = 0, snapshotDifferent = 0
-        var countingIndex = -1
-        var videoRows = Set<Int>()
-        var videoOutcomes: [String] = []
-        var snapshotMismatches: [String] = []
-        var snapshotSignatures: [String: String] = [:]
-        func snapshotSignature(_ view: NSView) -> String {
-            var parts: [String] = []
-            func visit(_ current: NSView) {
-                if let media = current as? ChatInteractiveContentView, media.debugImageHost.isPhoto || media.debugImageHost.isVideo, let snapshot = media.copy() as? NSView {
-                    var digest = "nil"
-                    if let contents = snapshot.layer?.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID, let data = self.pixels(contents as! CGImage) {
-                        digest = "\(data.count):\(data.hashValue)"
-                    }
-                    parts.append("\(snapshot.frame)|\(snapshot.layer?.masksToBounds == true)|\(snapshot.layer?.shouldRasterize == true)|\(digest)")
-                }
-                current.subviews.forEach(visit)
-            }
-            visit(view)
-            return parts.joined(separator: ";")
-        }
-        ChatMediaImageHost.parityMutation = self.configuration.double("-PerfLabParityMutateMedia", 0.0)
-        var replyNodes = 0, replyViews = 0, replyNodeThumbnails = 0, replyViewThumbnails = 0, replyHitOK = 0, replyHitTotal = 0
-        var badgeNodes = 0, badgeViews = 0, badgeHitOK = 0, badgeHitTotal = 0
-        let fakeBadge = Int(self.configuration.double("-PerfLabParityFakeBadge", 0))
-        var restoredBadges: [(ChatRowItem, ChatRowItem.DebugAdminBadgeState)] = []
-        if fakeBadge != 0 {
-            for item in items where item.authorText != nil && item.adminBadge == nil {
-                restoredBadges.append((item, item.debugAdminBadgeState))
-                let color: NSColor? = fakeBadge == 1 ? theme.colors.greenUI : nil
-                let badge = TextViewLayout(.initialize(string: " admin", color: color ?? theme.colors.grayText, font: .normal(.short)), maximumNumberOfLines: 1, truncationType: .end, alignment: .left)
-                badge.mayItems = false
-                badge.measure(width: .greatestFiniteMagnitude)
-                item.debugAdminBadgeState = (badge, color != nil, color != nil ? .admin : .none, color, false, color != nil ? item.message?.author?.id : nil)
-            }
-        }
-        var avatarLayers = 0, avatarViews = 0, statusLayers = 0, statusViews = 0, chipNodes = 0, chipViews = 0, chipHitOK = 0, chipHitTotal = 0
-        func countAvatars(_ view: NSView) {
-            var seen = Set<ObjectIdentifier>()
-            func walk(_ layer: CALayer) {
-                guard seen.insert(ObjectIdentifier(layer)).inserted else { return }
-                if layer is AvatarContentLayer { avatarLayers += 1 }
-                if layer is PremiumStatusLayer { statusLayers += 1 }
-                (layer.sublayers ?? []).forEach(walk)
-            }
-            func visit(_ view: NSView) {
-                if view is AvatarContentView { avatarViews += 1 }
-                if view is PremiumStatusControl { statusViews += 1 }
-                if view is ChatReactionsView.ReactionView { chipViews += 1 }
-                if let row = view as? ChatRowView, row.debugHasLegacyAdminBadge { badgeViews += 1 }
-                if let row = view as? ChatRowView, row.debugHasReplyNode {
-                    replyNodes += 1
-                    if row.debugReplyThumbnail { replyNodeThumbnails += 1 }
-                    if let hit = row.debugReplyHit {
-                        replyHitTotal += 1
-                        if hit { replyHitOK += 1 }
-                    }
-                }
-                if let media = view as? ChatInteractiveContentView, media.debugImageHost.isPhoto {
-                    if media.debugImageHost.layer {
-                        photoLayers += 1
-                    } else {
-                        photoViews += 1
-                    }
-                }
-                if let media = view as? ChatInteractiveContentView, media.debugImageHost.isVideo {
-                    videoRows.insert(countingIndex)
-                    if media.debugImageHost.layer {
-                        videoLayers += 1
-                    } else {
-                        videoViews += 1
-                    }
-                }
-                if let row = view as? ChatRowView, row.debugHasReplyView {
-                    replyViews += 1
-                    if row.debugReplyThumbnail { replyViewThumbnails += 1 }
-                }
-                if let scene = view as? ChatLayerRowView, scene.hasAdminBadgeNode {
-                    badgeNodes += 1
-                    if let hit = scene.debugAdminBadgeHit {
-                        badgeHitTotal += 1
-                        if hit { badgeHitOK += 1 }
-                    }
-                }
-                if let reactions = view as? ChatReactionsView {
-                    chipNodes += reactions.debugChipNodeCount
-                    let hits = reactions.debugChipHitChecks()
-                    chipHitOK += hits.ok
-                    chipHitTotal += hits.total
-                }
-                view.layer.map(walk)
-                view.subviews.forEach(visit)
-            }
-            visit(view)
-        }
-        var details: [String] = []
-        var dumps: [String] = []
-        var playbackMismatch: [String] = []
-        let dumpRow = Int(self.configuration.double("-PerfLabParityDumpRow", -1))
-        let saveAll = self.configuration.double("-PerfLabParitySaveAll", 0) != 0
-        func describe(_ layer: CALayer?, _ name: String) -> String {
-            guard let layer else { return "\(name)=nil" }
-            return "\(name){\(type(of: layer)) f=\(layer.frame) b=\(layer.bounds) s=\(layer.contentsScale) aa=\(layer.edgeAntialiasingMask.rawValue) aae=\(layer.allowsEdgeAntialiasing) clip=\(layer.masksToBounds) flip=\(layer.isGeometryFlipped) op=\(layer.isOpaque) z=\(layer.zPosition) mag=\(layer.magnificationFilter.rawValue) min=\(layer.minificationFilter.rawValue) grav=\(layer.contentsGravity.rawValue) cc=\(layer.contentsCenter) c=\(layer.contents.map { String(describing: type(of: $0)) } ?? "nil") bg=\(layer.backgroundColor.map { String(describing: $0.components ?? []) } ?? "nil") fmt=\(layer.contentsFormat.rawValue) grp=\(layer.allowsGroupOpacity) anim=\(layer.animationKeys() ?? []) pcc=\(layer.presentation()?.contentsCenter ?? .zero) pf=\(layer.presentation()?.frame ?? .zero) sub=\((layer.sublayers ?? []).map { String(describing: type(of: $0)) })}"
-        }
-        func capture(_ item: ChatRowItem, legacy: Bool, done: @escaping (CGImage?) -> Void) {
-            ChatRowView.usesLegacyRowChrome = legacy
-            guard let type = item.viewClass() as? TableRowView.Type else {
-                done(nil)
-                return
-            }
-            let height = max(1, item.height)
-            window.setContentSize(NSSize(width: width, height: height))
-            host.frame = NSRect(x: 0, y: 0, width: width, height: height)
-            let view = type.init(frame: NSRect(x: 0, y: 0, width: width, height: height))
-            host.addSubview(view)
-            view.set(item: item, animated: false)
-            if !legacy, (view as? ChatRowView)?.rightView.isContentHosted == true {
-                hosted += 1
-            }
-            view.needsLayout = true
-            host.layoutSubtreeIfNeeded()
-            window.displayIfNeeded()
-            Queue.mainQueue().after(wait, {
-                view.layoutSubtreeIfNeeded()
-                window.displayIfNeeded()
-                CATransaction.flush()
-                countingIndex = items.firstIndex(where: { $0 === item }) ?? -1
-                countAvatars(view)
-                if let index = items.firstIndex(where: { $0 === item }) {
-                    let key = "\(index)-\(legacy)"
-                    if snapshotSignatures[key] == nil {
-                        snapshotSignatures[key] = snapshotSignature(view)
-                    }
-                    if let native = snapshotSignatures["\(index)-true"], let hosted = snapshotSignatures["\(index)-false"], !native.isEmpty, snapshotSignatures["\(index)-done"] == nil {
-                        snapshotSignatures["\(index)-done"] = ""
-                        if native == hosted {
-                            snapshotEqual += 1
-                        } else {
-                            snapshotDifferent += 1
-                            snapshotMismatches.append("\(index): native \(native) hosted \(hosted)")
-                        }
-                    }
-                }
-                if dumpRow == items.firstIndex(where: { $0 === item }), let row = view as? ChatRowView {
-                    let layer = row.bubbleView.layer
-                    dumps.append("\(legacy ? "native" : "hosted"): " + describe(layer, "bubble") + " " + describe(layer?.mask, "mask") + " " + (layer?.sublayers ?? []).map { describe($0, "child") }.joined(separator: " "))
-                }
-                Queue.mainQueue().after(0.1, {
-                    let image = self.windowImage(window)
-                    view.removeFromSuperview()
-                    done(image)
-                })
-            })
-        }
-        func step(_ index: Int) {
-            guard index < min(items.count, limit) else {
-                ChatRowView.usesLegacyRowChrome = false
-                ChatRowView.parityMutation = 0
-                ChatRowView.parityEmojiMutation = 0
-                ChatRowView.parityAvatarMutation = 0
-                ChatRowView.parityStatusMutation = 0
-                ChatRowView.parityChipMutation = 0
-                ChatRowView.parityBadgeMutation = 0
-                ChatRowView.parityReplyMutation = 0
-                ChatMediaImageHost.parityMutation = 0
-                ChatAccessoryView.debugRejectsLayerUpdates = false
-                for (item, state) in restoredBadges {
-                    item.debugAdminBadgeState = state
-                }
-                window.orderOut(nil)
-                self.report.add(scenario: "parity", run: 0, metrics: ["rows": Double(compared), "equal": Double(equal), "different": Double(different), "unstable": Double(unstable), "failed": Double(failed), "hostedRight": Double(hosted), "avatarLayers": Double(avatarLayers), "avatarViews": Double(avatarViews), "statusLayers": Double(statusLayers), "statusViews": Double(statusViews), "chipNodes": Double(chipNodes), "chipViews": Double(chipViews), "chipHitOK": Double(chipHitOK), "chipHitTotal": Double(chipHitTotal), "badgeNodes": Double(badgeNodes), "badgeViews": Double(badgeViews), "badgeHitOK": Double(badgeHitOK), "badgeHitTotal": Double(badgeHitTotal), "replyNodes": Double(replyNodes), "replyViews": Double(replyViews), "replyNodeThumbnails": Double(replyNodeThumbnails), "replyViewThumbnails": Double(replyViewThumbnails), "replyHitOK": Double(replyHitOK), "replyHitTotal": Double(replyHitTotal), "photoLayers": Double(photoLayers), "photoViews": Double(photoViews), "videoLayers": Double(videoLayers), "videoViews": Double(videoViews), "snapshotEqual": Double(snapshotEqual), "snapshotDifferent": Double(snapshotDifferent)], notes: ["different": details.joined(separator: "; "), "layers": dumps.joined(separator: "\n"), "playback": playbackMismatch.joined(separator: "; "), "videoRows": videoOutcomes.joined(separator: "; "), "snapshot": snapshotMismatches.joined(separator: " | ")])
-                completion()
-                return
-            }
-            let item = items[index]
-            let name = String(describing: type(of: item))
-            capture(item, legacy: true, done: { first in
-                capture(item, legacy: false, done: { candidate in
-                    capture(item, legacy: true, done: { second in
-                    capture(item, legacy: false, done: { candidateSecond in
-                        guard let first, let candidate, let second, let candidateSecond, let a = self.pixels(first), let b = self.pixels(candidate), let c = self.pixels(second), let d = self.pixels(candidateSecond) else {
-                            failed += 1
-                            step(index + 1)
-                            return
-                        }
-                        compared += 1
-                        if saveAll {
-                            self.savePNG(first, name: "row\(index)-legacy")
-                            self.savePNG(candidate, name: "row\(index)-layers")
-                        }
-                        if (a == c) != (b == d) {
-                            playbackMismatch.append("\(index):\(name):\(a == c ? "nativeStatic" : "nativeAnimates")")
-                        }
-                        if videoRows.contains(index) {
-                            videoOutcomes.append("\(index):\(a != c ? "unstable" : a == b ? "equal" : "different")\(b != d ? ":layerAnimates" : "")")
-                        }
-                        if a != c {
-                            unstable += 1
-                        } else if a == b {
-                            equal += 1
-                        } else {
-                            different += 1
-                            details.append("\(index):\(name)")
-                            self.savePNG(first, name: "parity\(index)-legacy")
-                            self.savePNG(candidate, name: "parity\(index)-layers")
-                        }
-                        step(index + 1)
-                    })
-                    })
-                })
-            })
-        }
-        step(0)
-    }
-
-    private func captureWindow(_ window: NSWindow, name: String) {
+    func captureWindow(_ window: NSWindow, name: String) {
         typealias CreateImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         if let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") {
             let createImage = unsafeBitCast(symbol, to: CreateImage.self)
@@ -1327,211 +671,32 @@ private final class ChatNavigationLabSession {
         }
     }
 
-    private func runWidgetInline(completion: @escaping () -> Void) {
-        guard let peer = self.controller?.chatInteraction.presentation.peer as? TelegramUser, peer.botInfo != nil else {
-            self.report.add(scenario: "widget-inline", run: 0, metrics: ["errors": 1], notes: ["error": "current chat is not a bot"])
-            completion()
-            return
-        }
-        let notes = ["bot": peer.addressName ?? "", "inlinePlaceholder": peer.botInfo?.inlinePlaceholder ?? "<absent>"]
-        let query = self.configuration.string("-PerfLabWidgetInlineQuery", "live")
-        self.loadDisposable = (self.context.engine.messages.requestChatContextResults(botId: peer.id, peerId: peer.id, query: query, offset: "") |> take(1) |> deliverOnMainQueue).start(next: { [weak self] response in
-            guard let self else { return }
-            let results = response?.results.results ?? []
-            let widgets = results.filter { result in
-                if case .widget = result.message { return true }
-                return false
-            }
-            var notes = notes
-            notes["query"] = query
-            notes["titles"] = results.compactMap { $0.title }.joined(separator: " | ")
-            self.report.add(scenario: "widget-inline", run: 0, metrics: ["results": Double(results.count), "widgets": Double(widgets.count), "errors": 0, "hasResponse": response == nil ? 0 : 1], notes: notes)
-            completion()
-        }, error: { [weak self] error in
-            var notes = notes
-            notes["error"] = String(describing: error)
-            self?.report.add(scenario: "widget-inline", run: 0, metrics: ["errors": 1], notes: notes)
-            completion()
-        })
-    }
-
-    private struct WidgetActionPlan: Decodable {
-        let contains: String
-        let actions: [[String: String]]
-    }
-
-    private func runWidgetActions(_ item: ChatHTMLRowItem, index: Int, plans: [WidgetActionPlan], completion: @escaping () -> Void) {
-        guard let table = item.table, let plan = plans.first(where: { item.state.source.contains($0.contains) }) else {
-            completion()
-            return
-        }
-        let clock = PerfLabFrameClock(view: table)
-        clock.start()
-        let start = Date().timeIntervalSince1970
-        var missing = 0
-        var mismatches = 0
-        var outcomes: [String] = []
-        func step(_ actionIndex: Int) {
-            guard actionIndex < plan.actions.count else {
-                clock.stop()
-                self.report.add(scenario: "widget-interactions", run: index, metrics: ["startUnixTime": start, "endUnixTime": Date().timeIntervalSince1970, "actions": Double(plan.actions.count), "missingActions": Double(missing), "heightMismatch": Double(mismatches), "frames": Double(clock.stats.frames), "hitches": Double(clock.stats.hitches), "longHitches": Double(clock.stats.longHitches), "worstGapMs": clock.stats.worstGap * 1000], notes: ["widget": plan.contains, "message": "\(item.message?.id.id ?? 0)", "actions": outcomes.joined(separator: "\n"), "state": item.state.debugTwidgetSummary])
-                if let view = table.item(stableId: item.stableId)?.view {
-                    self.captureView(view, name: "widget\(index)-final")
-                }
-                completion()
-                return
-            }
-            let attributes = plan.actions[actionIndex]
-            item.state.debugTwidgetClick(attributes: attributes) { found in
-                if !found { missing += 1 }
-                Queue.mainQueue().after(self.configuration.double("-PerfLabWidgetActionWait", 0.35), {
-                    let current = (table.item(stableId: item.stableId) as? ChatHTMLRowItem) ?? item
-                    let laid = current.state.layout(width: current.renderWidth, appearance: current.appearance)
-                    let mismatch = abs(laid.height + current.state.statsReservedHeight - current.contentSize.height) > 1
-                    if mismatch { mismatches += 1 }
-                    outcomes.append("\(actionIndex): \(attributes.sorted(by: { $0.key < $1.key }).map { "\($0.key)=\($0.value)" }.joined(separator: ",")) found=\(found) height=\(Int(laid.height)) mismatch=\(mismatch)")
-                    if self.configuration.double("-PerfLabWidgetCaptureActions", 0) != 0, let view = current.view {
-                        self.captureView(view, name: "widget\(index)-action\(actionIndex)")
-                    }
-                    current.state.debugTwidgetFrameState { frameState in
-                        outcomes.append("\(actionIndex) renderer: \(frameState)")
-                        step(actionIndex + 1)
-                    }
-                })
-            }
-        }
-        step(0)
-    }
-
-    private func runWidgets(completion: @escaping () -> Void) {
-        guard let table = self.controller?.genericView.tableView else {
-            completion()
-            return
-        }
-        var items: [ChatHTMLRowItem] = []
-        var seen = Set<AnyHashable>()
-        func appendLoadedItems() -> Int {
-            let previousCount = items.count
-            table.enumerateItems(with: { item in
-                if let item = item as? ChatHTMLRowItem, seen.insert(item.stableId).inserted {
-                    items.append(item)
-                }
-                return true
-            })
-            return items.count - previousCount
-        }
-        _ = appendLoadedItems()
-        var historyPasses = max(1, Int(self.configuration.double("-PerfLabWidgetHistoryPasses", 1)))
-        var rows: [String] = []
-        var unavailable = 0, dead = 0, errors = 0, mismatched = 0
-        let planPath = self.configuration.string("-PerfLabWidgetActions", "")
-        var plans: [WidgetActionPlan] = []
-        if !planPath.isEmpty {
-            do {
-                plans = try JSONDecoder().decode([WidgetActionPlan].self, from: Data(contentsOf: URL(fileURLWithPath: planPath)))
-            } catch {
-                self.report.add(scenario: "widgets", run: 0, metrics: ["errors": 1], notes: ["error": "Invalid action plan: \(error)"])
-                completion()
-                return
-            }
-        }
-        let sourcePath = self.configuration.string("-PerfLabWidgetSources", "")
-        if !sourcePath.isEmpty {
-            try? FileManager.default.createDirectory(atPath: sourcePath, withIntermediateDirectories: true)
-        }
-        func step(_ index: Int) {
-            guard index < items.count else {
-                if historyPasses > 1 {
-                    historyPasses -= 1
-                    if appendLoadedItems() > 0 {
-                        step(index)
-                        return
-                    }
-                }
-                self.report.add(scenario: "widgets", run: 0, metrics: ["widgets": Double(items.count), "unavailable": Double(unavailable), "dead": Double(dead), "errors": Double(errors), "heightMismatch": Double(mismatched)], notes: ["rows": rows.joined(separator: "\n")])
-                completion()
-                return
-            }
-            let item = items[index]
-            table.scroll(to: .center(id: item.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0), inset: NSEdgeInsets(), toVisible: false)
-            Queue.mainQueue().after(self.configuration.double("-PerfLabWidgetWait", 2.0), { [weak self] in
-                guard let self else {
-                    return
-                }
-                let item = (table.item(stableId: item.stableId) as? ChatHTMLRowItem) ?? item
-                let state = item.state
-                if !sourcePath.isEmpty {
-                    try? state.source.write(toFile: (sourcePath as NSString).appendingPathComponent("\(item.message?.id.id ?? Int32(index)).html"), atomically: true, encoding: .utf8)
-                }
-                let laid = state.layout(width: item.renderWidth, appearance: item.appearance)
-                let summary = state.debugTwidgetSummary
-                let isUnavailable = state.source.contains("Widget unavailable")
-                if isUnavailable { unavailable += 1 }
-                if summary.contains("dead=") && !summary.contains("dead=-") { dead += 1 }
-                if !summary.contains("lastError=-") || summary.contains("errors=") && !summary.hasSuffix("errors=") { errors += 1 }
-                if abs(laid.height + state.statsReservedHeight - item.contentSize.height) > 1 { mismatched += 1 }
-                rows.append("#\(index) id=\(item.message?.id.id ?? 0) content=\(Int(item.contentSize.width))x\(Int(item.contentSize.height)) itemHeight=\(Int(item.height)) viewHeight=\(Int(item.view?.frame.height ?? -1)) laid=\(Int(laid.width))x\(Int(laid.height)) unavailable=\(isUnavailable) \(summary)")
-                if let view = item.view {
-                    self.captureView(view, name: "widget\(index)")
-                }
-                self.runWidgetActions(item, index: index, plans: plans) {
-                    step(index + 1)
-                }
-            })
-        }
-        step(0)
-    }
-
-    private func captureView(_ view: NSView, name: String) {
-        let scale = view.window?.backingScaleFactor ?? 2
-        let size = view.bounds.size
-        guard size.width > 0, size.height > 0, let layer = view.layer, let context = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            return
-        }
-        context.scaleBy(x: scale, y: scale)
-        if !view.isFlipped {
-            layer.render(in: context)
-        } else {
-            context.translateBy(x: 0, y: size.height)
-            context.scaleBy(x: 1, y: -1)
-            layer.render(in: context)
-        }
-        guard let image = context.makeImage() else {
-            return
-        }
-        let url = self.configuration.outputDirectory.appendingPathComponent("chat-navigation-\(self.configuration.label)-\(name).png")
-        if let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) {
-            CGImageDestinationAddImage(destination, image, nil)
-            CGImageDestinationFinalize(destination)
-        }
-    }
-
-    private func runSnapshots(index: Int, completion: @escaping () -> Void) {
+    func runSnapshots(index: Int, completion: @escaping () -> Void) {
         let count = Int(self.configuration.double("-PerfLabSnapshots", 3.0))
-        guard index < count, let table = self.controller?.genericView.tableView, let window = table.window else {
+        guard index < count, let table = self.controller?.genericView.history, let window = table.view.window else {
             completion()
             return
         }
         self.captureWindow(window, name: "snapshot\(index)")
         if let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(1200 * self.wheelSign), wheel2: 0, wheel3: 0), let nsEvent = NSEvent(cgEvent: event) {
-            table.scrollWheel(with: nsEvent)
+            table.historyScrollWheel(with: nsEvent)
         }
         Queue.mainQueue().after(1.5, { [weak self] in
             self?.runSnapshots(index: index + 1, completion: completion)
         })
     }
 
-    private func runTyping(index: Int, completion: @escaping () -> Void) {
+    func runTyping(index: Int, completion: @escaping () -> Void) {
         let runs = Int(self.configuration.double("-PerfLabRuns", 2.0))
         guard index < runs, let controller = self.controller, controller.chatInteraction.peerId == self.context.peerId else {
             completion()
             return
         }
         let textView = controller.genericView.inputView.textView.view.textView
-        let table = controller.genericView.tableView
+        let table = controller.genericView.history
         let text = Array("The quick brown fox jumps over the lazy dog while the chat keeps scrolling smoothly, and every keystroke should stay cheap. ")
         let interval = 1.0 / self.configuration.double("-PerfLabTypingRate", 15.0)
-        let clock = PerfLabFrameClock(view: table)
+        let clock = PerfLabFrameClock(view: table.view)
         let start = self.processMonitor.snapshot()
         let startUnixTime = Date().timeIntervalSince1970
         clock.start()
@@ -1556,7 +721,7 @@ private final class ChatNavigationLabSession {
                 "startUnixTime": startUnixTime,
                 "endUnixTime": Date().timeIntervalSince1970
             ], notes: self.chatNotes)
-            if self.configuration.double("-PerfLabTypingSnapshot", 0.0) != 0, let window = table.window {
+            if self.configuration.double("-PerfLabTypingSnapshot", 0.0) != 0, let window = table.view.window {
                 self.captureWindow(window, name: "typing\(index)")
             }
             textView.selectAll(nil)
@@ -1568,9 +733,9 @@ private final class ChatNavigationLabSession {
         type(0)
     }
 
-    private func runResize(index: Int, completion: @escaping () -> Void) {
+    func runResize(index: Int, completion: @escaping () -> Void) {
         let runs = Int(self.configuration.double("-PerfLabRuns", 2.0))
-        guard index < runs, let table = self.controller?.genericView.tableView, let window = table.window else {
+        guard index < runs, let table = self.controller?.genericView.history, let window = table.view.window else {
             completion()
             return
         }
@@ -1582,7 +747,7 @@ private final class ChatNavigationLabSession {
             widths.append(original.width - delta * CGFloat(i) / CGFloat(steps))
         }
         widths += widths.reversed()
-        let clock = PerfLabFrameClock(view: table)
+        let clock = PerfLabFrameClock(view: table.view)
         let start = self.processMonitor.snapshot()
         let startUnixTime = Date().timeIntervalSince1970
         clock.start()
@@ -1616,24 +781,24 @@ private final class ChatNavigationLabSession {
         step(0)
     }
 
-    private func runSelection(index: Int, completion: @escaping () -> Void) {
+    func runSelection(index: Int, completion: @escaping () -> Void) {
         let runs = Int(self.configuration.double("-PerfLabRuns", 2.0))
         guard index < runs, let controller = self.controller else {
             completion()
             return
         }
-        let table = controller.genericView.tableView
+        let table = controller.genericView.history
         var ids: [MessageId] = []
         let range = table.visibleRows()
         if range.length > 0 {
             for row in range.location ..< range.location + range.length {
-                if let item = table.item(at: row) as? ChatRowItem, let id = item.message?.id {
+                if let item = (table.item(at: row) as? ChatHistoryMessageRow), let id = item.message?.id {
                     ids.append(id)
                 }
             }
         }
         let actions = 1 + ids.count * 2 + 1
-        let clock = PerfLabFrameClock(view: table)
+        let clock = PerfLabFrameClock(view: table.view)
         let start = self.processMonitor.snapshot()
         let startUnixTime = Date().timeIntervalSince1970
         clock.start()
@@ -1677,14 +842,14 @@ private final class ChatNavigationLabSession {
         step(0)
     }
 
-    private func runIdle(index: Int, completion: @escaping () -> Void) {
+    func runIdle(index: Int, completion: @escaping () -> Void) {
         let runs = Int(self.configuration.double("-PerfLabRuns", 2.0))
-        guard index < runs, let table = self.controller?.genericView.tableView else {
+        guard index < runs, let table = self.controller?.genericView.history else {
             completion()
             return
         }
         let duration = self.configuration.double("-PerfLabIdleDuration", 10.0)
-        let clock = PerfLabFrameClock(view: table)
+        let clock = PerfLabFrameClock(view: table.view)
         let start = self.processMonitor.snapshot()
         let startUnixTime = Date().timeIntervalSince1970
         clock.start()
@@ -1707,7 +872,7 @@ private final class ChatNavigationLabSession {
         })
     }
 
-    private func runOpens(remaining: Int, index: Int, completion: @escaping () -> Void) {
+    func runOpens(remaining: Int, index: Int, completion: @escaping () -> Void) {
         guard let peerId = self.openPeerId ?? self.controller?.chatInteraction.peerId else {
             completion()
             return
@@ -1736,7 +901,7 @@ private final class ChatNavigationLabSession {
         var firstRowsAt: Double?
         func poll() {
             let elapsed = CACurrentMediaTime() - startedAt
-            if firstRowsAt == nil, controller.genericView.tableView.count > 1 {
+            if firstRowsAt == nil, controller.genericView.history.count > 1 {
                 firstRowsAt = elapsed
             }
             if elapsed < 2.0 {
@@ -1747,7 +912,7 @@ private final class ChatNavigationLabSession {
             let duration = max(0.001, end.time - start.time)
             self.report.add(scenario: "open", run: index, metrics: [
                 "firstRowsSeconds": firstRowsAt ?? -1,
-                "rows": Double(controller.genericView.tableView.count),
+                "rows": Double(controller.genericView.history.count),
                 "cpuSeconds": end.cpuTime - start.cpuTime,
                 "cpuCores": (end.cpuTime - start.cpuTime) / duration,
                 "mainThreadSeconds": end.mainThreadCpuTime - start.mainThreadCpuTime,
@@ -1764,7 +929,7 @@ private final class ChatNavigationLabSession {
         poll()
     }
 
-    private func runContextPopup(index: Int, completion: @escaping () -> Void) {
+    func runContextPopup(index: Int, completion: @escaping () -> Void) {
         guard index < 2, let controller = self.controller, let peer = controller.chatInteraction.peer else {
             completion()
             return
@@ -1773,7 +938,7 @@ private final class ChatNavigationLabSession {
         let createdBefore = helper.accessoryView != nil
         controller.chatInteraction.update { $0.updatedInputQueryResult { _ in .mentions([peer]) } }
         Queue.mainQueue().after(1.0, { [weak self] in
-            let shown = helper.accessoryView != nil && helper.controller.genericView.tableView.count > 0
+            let shown = helper.accessoryView != nil && helper.controller.suggestionCount > 0
             controller.chatInteraction.update { $0.updatedInputQueryResult { _ in nil } }
             Queue.mainQueue().after(1.0, { [weak self] in
                 let hidden = helper.accessoryView == nil
@@ -1783,14 +948,14 @@ private final class ChatNavigationLabSession {
         })
     }
 
-    private struct OpenTraceFrame {
+    struct OpenTraceFrame {
         let time: Double
         let rows: Int
         let shown: Bool
         let pixels: [UInt8]?
     }
 
-    private func openTracePixels(_ view: NSView) -> [UInt8]? {
+    func openTracePixels(_ view: NSView) -> [UInt8]? {
         let width = Int(view.bounds.width / 4)
         let height = Int(view.bounds.height / 4)
         guard width > 0, height > 0, let layer = view.layer, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else {
@@ -1808,7 +973,7 @@ private final class ChatNavigationLabSession {
         return Array(UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: width * height))
     }
 
-    private func writeOpenTraceFrame(_ pixels: [UInt8], view: NSView, name: String) {
+    func writeOpenTraceFrame(_ pixels: [UInt8], view: NSView, name: String) {
         let width = Int(view.bounds.width / 4)
         let height = Int(view.bounds.height / 4)
         guard pixels.count == width * height, let provider = CGDataProvider(data: Data(pixels) as CFData), let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else {
@@ -1821,7 +986,7 @@ private final class ChatNavigationLabSession {
         }
     }
 
-    private static func collectAnimations(_ view: NSView, into result: inout [String: Int], frame: Int) {
+    static func collectAnimations(_ view: NSView, into result: inout [String: Int], frame: Int) {
         func visit(_ layer: CALayer, owner: String) {
             let name = (layer.delegate as? NSView).map { String(describing: type(of: $0)) } ?? owner
             if let keys = layer.animationKeys(), !keys.isEmpty {
@@ -1855,7 +1020,7 @@ private final class ChatNavigationLabSession {
         visit(view)
     }
 
-    private static func openTraceDifference(_ lhs: [UInt8], _ rhs: [UInt8]) -> Double {
+    static func openTraceDifference(_ lhs: [UInt8], _ rhs: [UInt8]) -> Double {
         guard lhs.count == rhs.count, !lhs.isEmpty else {
             return 100
         }
@@ -1866,7 +1031,7 @@ private final class ChatNavigationLabSession {
         return Double(changed) / Double(lhs.count) * 100
     }
 
-    private func runOpenTraces(peers: [PeerId], remaining: Int, index: Int, completion: @escaping () -> Void) {
+    func runOpenTraces(peers: [PeerId], remaining: Int, index: Int, completion: @escaping () -> Void) {
         guard remaining > 0, !peers.isEmpty, let contentView = self.context.window.contentView else {
             completion()
             return
@@ -1910,7 +1075,7 @@ private final class ChatNavigationLabSession {
             }
             let elapsed = CACurrentMediaTime() - startedAt
             let shown = controller.view.window != nil
-            let rows = controller.genericView.tableView.count
+            let rows = controller.genericView.history.count
             if shown, shownAt == nil {
                 shownAt = elapsed
                 ChatOpenProbe.mark("frame.shown rows=\(rows)")
@@ -1971,7 +1136,7 @@ private final class ChatNavigationLabSession {
                 "longHitches": Double(stats.longHitches),
                 "worstGapMs": stats.worstGap * 1000,
                 "mainThreadMs": (end.mainThreadCpuTime - start.mainThreadCpuTime) * 1000,
-                "rows": Double(controller.genericView.tableView.count)
+                "rows": Double(controller.genericView.history.count)
             ]
             var notes = self.chatNotes
             notes["peer"] = "\(peerId.toInt64())"
@@ -2035,7 +1200,7 @@ private final class ChatNavigationLabSession {
         })
     }
 
-    private func waitForPinned(attempts: Int, completion: @escaping () -> Void) {
+    func waitForPinned(attempts: Int, completion: @escaping () -> Void) {
         if attempts <= 0 || self.controller?.chatInteraction.presentation.pinnedMessageId != nil {
             completion()
             return
@@ -2045,7 +1210,7 @@ private final class ChatNavigationLabSession {
         })
     }
 
-    private func runPinned(remaining: Int, completion: @escaping () -> Void) {
+    func runPinned(remaining: Int, completion: @escaping () -> Void) {
         guard remaining > 0, let controller = self.controller, let pinned = controller.chatInteraction.presentation.pinnedMessageId else {
             completion()
             return
@@ -2064,7 +1229,7 @@ private final class ChatNavigationLabSession {
         })
     }
 
-    private func traceBar(ticks: Int, trace: [String], completion: @escaping ([String]) -> Void) {
+    func traceBar(ticks: Int, trace: [String], completion: @escaping ([String]) -> Void) {
         var trace = trace
         let current = self.controller?.chatInteraction.presentation.pinnedMessageId.map { "\($0.messageId.id)" } ?? "nil"
         if trace.last != current {
@@ -2079,7 +1244,7 @@ private final class ChatNavigationLabSession {
         })
     }
 
-    private func runJumps(targets: [MessageId], completion: @escaping () -> Void) {
+    func runJumps(targets: [MessageId], completion: @escaping () -> Void) {
         guard let target = targets.first, let controller = self.controller else {
             completion()
             return
@@ -2100,18 +1265,17 @@ private final class ChatNavigationLabSession {
         })
     }
 
-    private func rowRect(for messageId: MessageId) -> (rect: NSRect, visible: NSRect)? {
-        guard let table = self.controller?.genericView.tableView else {
+    func rowRect(for messageId: MessageId) -> (rect: NSRect, visible: NSRect)? {
+        guard let table = self.controller?.genericView.history else {
             return nil
         }
         let range = table.visibleRows()
         guard range.length > 0 else {
             return nil
         }
-        let clip = table.clipView
-        let presented = clip.layer?.presentation()?.bounds ?? clip.bounds
+        let presented = table.presentedClipBounds
         for row in range.location ..< range.location + range.length {
-            if let item = table.item(at: row) as? ChatRowItem, item.messages.contains(where: { $0.id == messageId }) {
+            if let item = (table.item(at: row) as? ChatHistoryMessageRow), item.messages.contains(where: { $0.id == messageId }) {
                 let rect = table.rectOf(index: row)
                 guard rect.intersects(presented) else {
                     return nil
@@ -2122,8 +1286,8 @@ private final class ChatNavigationLabSession {
         return nil
     }
 
-    private func navigate(name: String, target: MessageId, notes: [String: String], action: () -> Void, after: (() -> [String: Double])? = nil, completion: @escaping () -> Void) {
-        guard let table = self.controller?.genericView.tableView else {
+    func navigate(name: String, target: MessageId, notes: [String: String], action: () -> Void, after: (() -> [String: Double])? = nil, completion: @escaping () -> Void) {
+        guard let table = self.controller?.genericView.history else {
             completion()
             return
         }
@@ -2138,11 +1302,11 @@ private final class ChatNavigationLabSession {
             try? process.run()
         }
         let wasVisibleBefore = self.rowRect(for: target) != nil
-        let destinationAtStart = table.clipView.destination != nil
+        let destinationAtStart = table.scrollDestination != nil
         let start = self.processMonitor.snapshot()
         let startUnixTime = Date().timeIntervalSince1970
         let startedAt = CACurrentMediaTime()
-        let clock = PerfLabFrameClock(view: table)
+        let clock = PerfLabFrameClock(view: table.view)
         var coverageFrames = 0
         var blankFrames = 0
         var worstBlank: CGFloat = 0
@@ -2152,12 +1316,12 @@ private final class ChatNavigationLabSession {
         var uncommittedFrames = 0
         var teleports = 0
         clock.onFrame = { [weak table] _ in
-            guard let table, let rows = table.documentView as? NSTableView else {
+            guard let table else {
                 return
             }
-            let clip = table.clipView
-            let presented = clip.layer?.presentation()?.bounds ?? clip.bounds
-            if abs(presented.minY - clip.bounds.minY) > clip.bounds.height * 1.5 {
+            let model = table.clipBounds
+            let presented = table.presentedClipBounds
+            if abs(presented.minY - model.minY) > model.height * 1.5 {
                 uncommittedFrames += 1
                 return
             }
@@ -2170,12 +1334,16 @@ private final class ChatNavigationLabSession {
                 }
             }
             lastPresentedY = presented.minY
-            let range = rows.rows(in: presented)
             var blank: CGFloat = 0
-            if range.length > 0 {
-                for row in range.location ..< range.location + range.length {
-                    if rows.rowView(atRow: row, makeIfNecessary: false) == nil {
-                        blank += rows.rect(ofRow: row).intersection(presented).height
+            var need: [Int] = []
+            let lower = table.row(at: NSMakePoint(0, max(0, presented.minY) + 0.5))
+            let upper = table.row(at: NSMakePoint(0, presented.maxY - 0.5))
+            if lower >= 0 {
+                let last = upper >= 0 ? upper : table.count - 1
+                for row in lower ... max(lower, last) where row < table.count {
+                    need.append(row)
+                    if !table.historyRowIsRealized(row) {
+                        blank += table.rectOf(index: row).intersection(presented).height
                     }
                 }
             }
@@ -2184,13 +1352,8 @@ private final class ChatNavigationLabSession {
                 blankFrames += 1
                 worstBlank = max(worstBlank, blank)
                 if blankTrace.count < 6 {
-                    let prepared = rows.preparedContentRect
-                    let visible = rows.visibleRect
-                    var available: [Int] = []
-                    rows.enumerateAvailableRowViews { _, row in
-                        available.append(row)
-                    }
-                    blankTrace.append("f\(coverageFrames) pres=\(Int(presented.minY))..\(Int(presented.maxY)) vis=\(Int(visible.minY))..\(Int(visible.maxY)) prep=\(Int(prepared.minY))..\(Int(prepared.maxY)) need=\(range.location)..<\(range.location + range.length) have=\(available.min() ?? -1)...\(available.max() ?? -1)#\(available.count) blank=\(Int(blank))")
+                    let realized = need.filter { table.historyRowIsRealized($0) }
+                    blankTrace.append("f\(coverageFrames) pres=\(Int(presented.minY))..\(Int(presented.maxY)) need=\(need.first ?? -1)...\(need.last ?? -1) have=\(realized.min() ?? -1)...\(realized.max() ?? -1)#\(realized.count) blank=\(Int(blank))")
                 }
             }
         }
@@ -2249,7 +1412,7 @@ private final class ChatNavigationLabSession {
                 "uncommittedFrames": Double(uncommittedFrames),
                 "teleports": Double(teleports),
                 "destinationAtStart": destinationAtStart ? 1.0 : 0.0,
-                "windowKey": table.window?.isKeyWindow == true ? 1.0 : 0.0,
+                "windowKey": table.view.window?.isKeyWindow == true ? 1.0 : 0.0,
                 "startUnixTime": startUnixTime,
                 "endUnixTime": Date().timeIntervalSince1970
             ]
@@ -2273,7 +1436,7 @@ private final class ChatNavigationLabSession {
         poll()
     }
 
-    private func readChannelsAndGroups(count: Int) -> Signal<[(PeerId, String)], NoError> {
+    func readChannelsAndGroups(count: Int) -> Signal<[(PeerId, String)], NoError> {
         return self.context.engine.messages.chatList(group: .root, count: count)
         |> take(1)
         |> map { chatList -> [(PeerId, String)] in
@@ -2292,7 +1455,7 @@ private final class ChatNavigationLabSession {
         }
     }
 
-    private func listReadChats() {
+    func listReadChats() {
         self.loadDisposable = (self.readChannelsAndGroups(count: 200) |> deliverOnMainQueue).start(next: { [weak self] candidates in
             guard let self else {
                 return
@@ -2304,7 +1467,7 @@ private final class ChatNavigationLabSession {
         })
     }
 
-    private func startSweep() {
+    func startSweep() {
         let maxChats = Int(self.configuration.double("-PerfLabMaxChats", 8.0))
         let candidates = self.readChannelsAndGroups(count: 80)
         self.loadDisposable = (candidates |> deliverOnMainQueue).start(next: { [weak self] candidates in
@@ -2313,7 +1476,7 @@ private final class ChatNavigationLabSession {
         })
     }
 
-    private func sweep(candidates: [(PeerId, String)], chatsWithPins: Int, maxChats: Int) {
+    func sweep(candidates: [(PeerId, String)], chatsWithPins: Int, maxChats: Int) {
         guard chatsWithPins < maxChats, let (peerId, title) = candidates.first else {
             self.finish()
             return

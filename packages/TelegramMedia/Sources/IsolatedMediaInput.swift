@@ -16,23 +16,24 @@ final class IsolatedMediaFileInput: NSObject, MediaDecodeInputXPC {
     let size: Int64
     let identity: String
 
-    init?(path: String) {
+    init?(path: String, cancellation: MediaDecodeOpenCancellation? = nil) {
         var info = stat()
-        guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+        guard cancellation?.isCancelled != true, lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
               let reader = MediaBoxContent.reader(path: path), reader.contentSize > 0 else { return nil }
         let key = IsolatedMediaIdentityCache.Key(info)
-        guard let identity = IsolatedMediaIdentityCache.shared.identity(key, size: reader.contentSize) ?? Self.contentIdentity(reader: reader, path: path, key: key) else { return nil }
+        guard let identity = IsolatedMediaIdentityCache.shared.identity(key, size: reader.contentSize) ?? Self.contentIdentity(reader: reader, path: path, key: key, cancellation: cancellation) else { return nil }
         self.reader = reader
         self.size = reader.contentSize
         self.identity = identity
     }
 
-    private static func contentIdentity(reader: MediaBoxFileReader, path: String, key: IsolatedMediaIdentityCache.Key) -> String? {
+    private static func contentIdentity(reader: MediaBoxFileReader, path: String, key: IsolatedMediaIdentityCache.Key, cancellation: MediaDecodeOpenCancellation?) -> String? {
         var context = CC_SHA256_CTX()
         CC_SHA256_Init(&context)
         var bytes = [UInt8](repeating: 0, count: maximumRead)
         var offset: Int64 = 0
         while offset < reader.contentSize {
+            guard cancellation?.isCancelled != true else { return nil }
             let count = Int(min(Int64(bytes.count), reader.contentSize - offset))
             let read = bytes.withUnsafeMutableBytes { reader.read($0.baseAddress!, count: count, at: offset) }
             guard read > 0, read <= count else { return nil }
@@ -179,16 +180,30 @@ final class IsolatedMediaThumbnailInput: NSObject, MediaDecodeInputXPC {
 }
 
 final class IsolatedMediaResourceInput: NSObject, MediaDecodeInputXPC, MediaDecodeInputLifecycle {
+    private final class Read {
+        let range: Range<Int64>
+        let reply: (Data?) -> Void
+        let subscription = MetaDisposable()
+        let fetch = MetaDisposable()
+        var ownsFetch = false
+
+        init(range: Range<Int64>, reply: @escaping (Data?) -> Void) {
+            self.range = range
+            self.reply = reply
+        }
+    }
+
     private let queue = Queue(name: "org.telegram.media.resource-input")
     private let postbox: Postbox
     private let reference: MediaResourceReference
     private let location: MediaResourceUserLocation
     private let contentType: MediaResourceUserContentType
     private let fetchAutomatically: Bool
-    private var requests: [UUID: (subscription: MetaDisposable, fetch: MetaDisposable, range: Range<Int64>, reply: (Data?) -> Void)] = [:]
+    private var requests: [UUID: Read] = [:]
     private let keep = MetaDisposable()
     private let readAhead = MetaDisposable()
     private var readAheadRange: Range<Int64>?
+    private var activeReadAhead: UUID?
     private static let readAheadBytes: Int64 = 4 * 1024 * 1024
     private var cancelled = false
     let size: Int64
@@ -220,18 +235,23 @@ final class IsolatedMediaResourceInput: NSObject, MediaDecodeInputXPC, MediaDeco
             guard count > 0 else { reply(Data()); return }
             let range = offset ..< offset + count
             let id = UUID()
-            let data = MetaDisposable()
-            let fetch = MetaDisposable()
-            self.requests[id] = (data, fetch, range, reply)
+            let request = Read(range: range, reply: reply)
+            self.requests[id] = request
+            request.subscription.set((self.postbox.mediaBox.resourceData(self.reference.resource, size: self.size, in: range, mode: .complete, notifyAboutIncomplete: self.fetchAutomatically)
+                |> deliverOn(self.queue)).start(next: { [weak self] data, complete in
+                    guard let self, let request = self.requests[id] else { return }
+                    if complete || data.count == count {
+                        self.finish(id, data: data.count <= count ? data : nil)
+                    } else if self.fetchAutomatically, self.activeReadAhead == nil, !request.ownsFetch {
+                        self.readAheadRange = nil
+                        self.updateReadAhead(request.range)
+                    }
+                }, completed: { [weak self] in
+                    self?.finish(id, data: nil)
+                }))
             if self.fetchAutomatically {
                 self.updateReadAhead(range)
             }
-            data.set((self.postbox.mediaBox.resourceData(self.reference.resource, size: self.size, in: range, mode: .complete)
-                |> filter { $0.0.count == count || $0.1 }
-                |> take(1)
-                |> deliverOn(self.queue)).start(next: { [weak self] value in
-                    self?.finish(id, data: value.0.count <= count ? value.0 : nil)
-                }))
         }
     }
 
@@ -248,6 +268,7 @@ final class IsolatedMediaResourceInput: NSObject, MediaDecodeInputXPC, MediaDeco
             self.keep.dispose()
             self.readAhead.dispose()
             self.readAheadRange = nil
+            self.activeReadAhead = nil
             for id in Array(self.requests.keys) { self.finish(id, data: nil) }
         }
     }
@@ -260,18 +281,57 @@ final class IsolatedMediaResourceInput: NSObject, MediaDecodeInputXPC, MediaDeco
         }
         let end = requested.lowerBound + min(size - requested.lowerBound, Self.readAheadBytes)
         let range = requested.lowerBound ..< max(requested.upperBound, end)
-        for request in requests.values where request.range.lowerBound < range.lowerBound || request.range.upperBound > range.upperBound {
-            request.fetch.set(fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: location, userContentType: contentType, reference: reference, range: (request.range, .elevated), statsCategory: .generic).start())
+        for (id, request) in requests where !request.ownsFetch && (request.range.lowerBound < range.lowerBound || request.range.upperBound > range.upperBound) {
+            fetchRange(for: id, retryOnEnd: true)
         }
+        let token = UUID()
         readAheadRange = range
-        readAhead.set(fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: location, userContentType: contentType, reference: reference, range: (range, .elevated), statsCategory: .generic).start())
+        activeReadAhead = token
+        readAhead.set(fetchRange(range) { [weak self] in
+            guard let self, self.activeReadAhead == token else { return }
+            self.activeReadAhead = nil
+            for (id, request) in self.requests where !request.ownsFetch {
+                self.checkCachedRange(for: id, retry: true)
+            }
+        })
+    }
+
+    private func fetchRange(_ range: Range<Int64>, ended: @escaping () -> Void) -> Disposable {
+        (fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: location, userContentType: contentType, reference: reference, range: (range, .elevated), statsCategory: .generic)
+            |> deliverOn(queue)).start(error: { _ in ended() }, completed: ended)
+    }
+
+    private func fetchRange(for id: UUID, retryOnEnd: Bool) {
+        guard let request = requests[id] else { return }
+        request.ownsFetch = true
+        request.fetch.set(fetchRange(request.range) { [weak self] in
+            self?.checkCachedRange(for: id, retry: retryOnEnd)
+        })
+    }
+
+    private func checkCachedRange(for id: UUID, retry: Bool) {
+        guard let request = requests[id] else { return }
+        request.ownsFetch = true
+        request.fetch.set((postbox.mediaBox.resourceData(reference.resource, size: size, in: request.range, mode: .partial)
+            |> then(.single((Data(), false)))
+            |> take(1)
+            |> deliverOn(queue)).start(next: { [weak self] data, complete in
+                guard let self, let request = self.requests[id] else { return }
+                if complete || data.count == request.range.count {
+                    self.finish(id, data: data.count <= request.range.count ? data : nil)
+                } else if retry {
+                    self.fetchRange(for: id, retryOnEnd: false)
+                } else {
+                    self.finish(id, data: nil)
+                }
+            }))
     }
 
     private func finish(_ id: UUID, data: Data?) {
-        guard let (subscription, fetch, _, reply) = requests.removeValue(forKey: id) else { return }
-        subscription.dispose()
-        fetch.dispose()
-        reply(data)
+        guard let request = requests.removeValue(forKey: id) else { return }
+        request.subscription.dispose()
+        request.fetch.dispose()
+        request.reply(data)
     }
 }
 
@@ -279,6 +339,17 @@ public func openIsolatedMedia(path: String, audio: Bool, hardware: Bool = true, 
     DispatchQueue.global(qos: .userInitiated).async {
         guard let input = IsolatedMediaFileInput(path: path) else { completion(.failure(.rejected)); return }
         openIsolatedMedia(input: input, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, prefetchVideo: prefetchVideo, completion: completion)
+    }
+}
+
+public func openCancellableIsolatedAudio(path: String, cancellation: MediaDecodeOpenCancellation, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
+    DispatchQueue.global(qos: .userInitiated).async {
+        guard let input = IsolatedMediaFileInput(path: path, cancellation: cancellation) else {
+            completion(.failure(cancellation.isCancelled ? .closed : .rejected))
+            return
+        }
+        MediaDecodeClient.shared.openCancellableLocalInput(input, size: input.size, identity: input.identity,
+                                                           audio: true, cancellation: cancellation, completion: completion)
     }
 }
 

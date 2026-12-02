@@ -1,5 +1,7 @@
+import InputDataUI
 import Cocoa
 import CoreLocation
+import MapKit
 import AppAnalytics
 import TGUIKit
 import Postbox
@@ -8,24 +10,18 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import GeneralRows
 import ColorPalette
 import ThemeSettings
-import LocalAnimations
 import ChatModeTypes
 
-public enum StoriesInAppLink {
-    case external(link: String, Bool)
-}
-
 public protocol StoryMediaParentView: AnyObject {
-    var mainTable: TableView? { get }
+    var mainTable: PageScrollable? { get }
 }
 
 public protocol StoryMediaParentController: AnyObject {
     associatedtype ParentView: StoryMediaParentView
     var genericView: ParentView { get }
-    var currentMainTableView: ((TableView?, Bool, Bool)->Void)? { get }
+    var currentMainPage: ((PageScrollable?, Bool, Bool)->Void)? { get }
     func changeState()
 }
 
@@ -74,75 +70,80 @@ public struct StoryCanvasSetup {
     public let previewFrame: (CGSize) -> CGRect
 }
 
-public struct StoriesHooks {
-    public let navigateToChat: (NavigationViewController?, any AccountContextProtocol, ChatLocation) -> Void
-    public let pushPeerInfo: (NavigationViewController, any AccountContextProtocol, PeerId) -> Void
-    public let pushMyStories: (any AccountContextProtocol) -> Void
-    public let pushStoryMedia: (any AccountContextProtocol, PeerId, PeerStoryListContext, Bool, Bool) -> Void
-    public let generateLiveStreamBadge: (CGFloat, NSColor?) -> CGImage
-    public let showListStory: (any AccountContextProtocol, StoryListContext, PeerId, StoryInitialIndex?) -> Void
-    public var makeStoryCanvas: ((any AccountContextProtocol, CGImage, StoryCanvasSetup, (any StoryCanvasEdits)?, @escaping ((any StoryCanvasEdits)?) -> Void, @escaping () -> Void) -> ViewController)?
-    public var restoreStoryCanvas: ((Data) throws -> any StoryCanvasEdits)?
-    public var makeStoryCameraInset: ((CGImage, CGRect, CGSize) -> (any StoryCanvasEdits)?)?
-    public var cropStoryPhoto: ((any AccountContextProtocol, Window, URL, @escaping (URL?) -> Void) -> Void)?
-    public var showListStoryWithContext: ((any AccountContextProtocol, StoryListContext, PeerId, StoryInitialIndex?, AnalyticsContext) -> Void)?
-    public func showListStoryObserved(_ context: any AccountContextProtocol, _ listContext: StoryListContext, _ peerId: PeerId, _ initialId: StoryInitialIndex?, analyticsContext: AnalyticsContext) {
+public extension AppAction where Input == (NavigationViewController?, ChatLocation), Output == Void {
+    static var storiesNavigateToChat: Self { .init("stories.navigateToChat") }
+}
+
+public extension AppAction where Input == (NavigationViewController, PeerId), Output == Void {
+    static var storiesPushPeerInfo: Self { .init("stories.pushPeerInfo") }
+}
+
+public extension AppAction where Input == Void, Output == Void {
+    static var storiesPushMyStories: Self { .init("stories.pushMyStories") }
+}
+
+public extension AppAction where Input == (StoryListContext, PeerId, StoryInitialIndex?, AnalyticsContext?), Output == Void {
+    static var storiesShowListStory: Self { .init("stories.showListStory") }
+}
+
+public extension AppAction where Input == (CGImage, StoryCanvasSetup, (any StoryCanvasEdits)?, ((any StoryCanvasEdits)?) -> Void, () -> Void), Output == ViewController? {
+    static var storiesMakeStoryCanvas: Self { .init("stories.makeStoryCanvas") }
+}
+
+public extension AppAction where Input == (Window, URL, (URL?) -> Void), Output == Void {
+    static var storiesCropStoryPhoto: Self { .init("stories.cropStoryPhoto") }
+}
+
+public extension AppAction where Input == (String, Window), Output == Void {
+    static var storiesShowShareLink: Self { .init("stories.showShareLink") }
+}
+
+public extension AppAction where Input == PeerId, Output == Void {
+    static var storiesPushPeerInfoIfNeeded: Self { .init("stories.pushPeerInfoIfNeeded") }
+}
+
+public extension AppAction where Input == (TelegramMediaStory, Bool, StoryId, () -> Void, TelegramPresentationTheme), Output == Void {
+    static var storiesShowShareStory: Self { .init("stories.showShareStory") }
+}
+
+public extension AppAction where Input == (NSString, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void), Output == Any {
+    static var storiesMakeInAppLink: Self { .init("stories.makeInAppLink") }
+}
+
+public extension AppAction where Input == Void, Output == BlockedPeersContext {
+    static var storiesBlockedPeersContext: Self { .init("stories.blockedPeersContext") }
+}
+
+public enum StoriesAppActions {
+    public static func showListStoryObserved(_ context: any AccountContextProtocol, _ listContext: StoryListContext, _ peerId: PeerId, _ initialId: StoryInitialIndex?, analyticsContext: AnalyticsContext) {
         var origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
         if let initialId { origin = origin.restricting(peerId: initialId.peerId) }
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if let showListStoryWithContext {
-            showListStoryWithContext(context, listContext, peerId, initialId, origin)
-        } else {
-            showListStory(context, listContext, peerId, initialId)
-        }
+        AppActions.perform(.storiesShowListStory, context, (listContext, peerId, initialId, origin))
     }
-    public let makeStoryMonthRowItem: (NSSize, AnyHashable, any AccountContextProtocol, Bool, PeerId, PeerReference, [StoryListContextState.Item], Set<StoryId>?, [Int32], Int, GeneralViewType, @escaping (StoryInitialIndex?) -> Void, @escaping (StoryId) -> Void, @escaping (StoryListContextState.Item) -> [ContextMenuItem], TelegramPresentationTheme) -> TableRowItem
-    public let executeInApp: (StoriesInAppLink) -> Void
-    public let showShareLink: (any AccountContextProtocol, String, Window) -> Void
-    public let generateTheme: (ColorPalette, TelegramTheme?, Bool, CGFloat, ThemeWallpaper) -> TelegramPresentationTheme
-    public let pushPeerInfoIfNeeded: (any AccountContextProtocol, PeerId) -> Void
-    public let showShareStory: (any AccountContextProtocol, TelegramMediaStory, Bool, StoryId, @escaping () -> Void, TelegramPresentationTheme) -> Void
-    public let findShareModal: (ModalViewController?) -> ModalViewController?
-    public let makeInAppLink: (NSString, any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> Any
-    public let executeInAppLink: (Any, @escaping (Bool) -> Void) -> Void
-    public let makeSliderContextMenuItem: (CGFloat, CGFloat, CGFloat, CGFloat?, LocalAnimatedSticker, LocalAnimatedSticker, ((CGFloat, Bool) -> Void)?) -> ContextMenuItem
-    public let storiesBlockedPeersContext: (any AccountContextProtocol) -> BlockedPeersContext
+}
 
-    public init(navigateToChat: @escaping (NavigationViewController?, any AccountContextProtocol, ChatLocation) -> Void,
-                pushPeerInfo: @escaping (NavigationViewController, any AccountContextProtocol, PeerId) -> Void,
-                pushMyStories: @escaping (any AccountContextProtocol) -> Void,
-                pushStoryMedia: @escaping (any AccountContextProtocol, PeerId, PeerStoryListContext, Bool, Bool) -> Void,
-                generateLiveStreamBadge: @escaping (CGFloat, NSColor?) -> CGImage,
-                showListStory: @escaping (any AccountContextProtocol, StoryListContext, PeerId, StoryInitialIndex?) -> Void,
-                makeStoryMonthRowItem: @escaping (NSSize, AnyHashable, any AccountContextProtocol, Bool, PeerId, PeerReference, [StoryListContextState.Item], Set<StoryId>?, [Int32], Int, GeneralViewType, @escaping (StoryInitialIndex?) -> Void, @escaping (StoryId) -> Void, @escaping (StoryListContextState.Item) -> [ContextMenuItem], TelegramPresentationTheme) -> TableRowItem,
-                executeInApp: @escaping (StoriesInAppLink) -> Void,
-                showShareLink: @escaping (any AccountContextProtocol, String, Window) -> Void,
+public struct StoriesHooks {
+    public let generateLiveStreamBadge: (CGFloat, NSColor?) -> CGImage
+    public var restoreStoryCanvas: ((Data) throws -> any StoryCanvasEdits)?
+    public var makeStoryCameraInset: ((CGImage, CGRect, CGSize) -> (any StoryCanvasEdits)?)?
+    public var loomEnvironment: ((TelegramPresentationTheme) -> LoomUIEnvironment)?
+    public var reverseGeocodeCityStreet: ((Double, Double) -> Signal<(city: String?, street: String?), NoError>)?
+    public var configureLocationPinMap: ((MKMapView, CLLocationCoordinate2D) -> Void)?
+    public var dequeueLocationPinView: ((MKMapView, MKAnnotation) -> MKAnnotationView?)?
+    public let generateTheme: (ColorPalette, TelegramTheme?, Bool, CGFloat, ThemeWallpaper) -> TelegramPresentationTheme
+    public let findShareModal: (ModalViewController?) -> ModalViewController?
+    public let executeInAppLink: (Any, @escaping (Bool) -> Void) -> Void
+
+    public init(generateLiveStreamBadge: @escaping (CGFloat, NSColor?) -> CGImage,
                 generateTheme: @escaping (ColorPalette, TelegramTheme?, Bool, CGFloat, ThemeWallpaper) -> TelegramPresentationTheme,
-                pushPeerInfoIfNeeded: @escaping (any AccountContextProtocol, PeerId) -> Void,
-                showShareStory: @escaping (any AccountContextProtocol, TelegramMediaStory, Bool, StoryId, @escaping () -> Void, TelegramPresentationTheme) -> Void,
                 findShareModal: @escaping (ModalViewController?) -> ModalViewController?,
-                makeInAppLink: @escaping (NSString, any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> Any,
-                executeInAppLink: @escaping (Any, @escaping (Bool) -> Void) -> Void,
-                makeSliderContextMenuItem: @escaping (CGFloat, CGFloat, CGFloat, CGFloat?, LocalAnimatedSticker, LocalAnimatedSticker, ((CGFloat, Bool) -> Void)?) -> ContextMenuItem,
-                storiesBlockedPeersContext: @escaping (any AccountContextProtocol) -> BlockedPeersContext) {
-        self.navigateToChat = navigateToChat
-        self.pushPeerInfo = pushPeerInfo
-        self.pushMyStories = pushMyStories
-        self.pushStoryMedia = pushStoryMedia
+                executeInAppLink: @escaping (Any, @escaping (Bool) -> Void) -> Void) {
         self.generateLiveStreamBadge = generateLiveStreamBadge
-        self.showListStory = showListStory
-        self.makeStoryMonthRowItem = makeStoryMonthRowItem
-        self.executeInApp = executeInApp
-        self.showShareLink = showShareLink
         self.generateTheme = generateTheme
-        self.pushPeerInfoIfNeeded = pushPeerInfoIfNeeded
-        self.showShareStory = showShareStory
         self.findShareModal = findShareModal
-        self.makeInAppLink = makeInAppLink
         self.executeInAppLink = executeInAppLink
-        self.makeSliderContextMenuItem = makeSliderContextMenuItem
-        self.storiesBlockedPeersContext = storiesBlockedPeersContext
     }
 
     private static var _shared: StoriesHooks?
@@ -164,31 +165,14 @@ public struct StoriesHooks {
         _shared = hooks
     }
 
-    public static let placeholder = StoriesHooks(navigateToChat: { _, _, _ in
-    }, pushPeerInfo: { _, _, _ in
-    }, pushMyStories: { _ in
-    }, pushStoryMedia: { _, _, _, _, _ in
-    }, generateLiveStreamBadge: { _, _ in
+    public static let placeholder = StoriesHooks(generateLiveStreamBadge: { _, _ in
         generateImage(NSMakeSize(1, 1), rotatedContext: { size, ctx in
             ctx.clear(NSMakeRect(0, 0, size.width, size.height))
         })!
-    }, showListStory: { _, _, _, _ in
-    }, makeStoryMonthRowItem: { initialSize, stableId, _, _, _, _, _, _, _, _, viewType, _, _, _, _ in
-        GeneralRowItem(initialSize, stableId: stableId, viewType: viewType)
-    }, executeInApp: { _ in
-    }, showShareLink: { _, _, _ in
     }, generateTheme: { _, _, _, _, _ in
         theme
-    }, pushPeerInfoIfNeeded: { _, _ in
-    }, showShareStory: { _, _, _, _, _, _ in
     }, findShareModal: { _ in
         nil
-    }, makeInAppLink: { link, _, _ in
-        link
     }, executeInAppLink: { _, _ in
-    }, makeSliderContextMenuItem: { _, _, _, _, _, _, _ in
-        ContextMenuItem("")
-    }, storiesBlockedPeersContext: { context in
-        BlockedPeersContext(account: context.account, subject: .stories)
     })
 }

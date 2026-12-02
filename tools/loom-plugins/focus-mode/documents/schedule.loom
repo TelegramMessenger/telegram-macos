@@ -1,0 +1,33 @@
+import time
+
+export type FocusEvent { id: string, kind: string, peers: int, at: int }
+export enum FocusTab { schedule, chats, log }
+
+func defaultConfig() = [
+    "enabled": true,
+    "startHour": 9,
+    "startMin": 0,
+    "endHour": 17,
+    "endMin": 30,
+    "mutedPeers": ["peer:2:42", "peer:2:88"]
+]
+
+func resolvedConfig(raw) = raw != nil ? raw : defaultConfig()
+
+func currentMinuteOfDay(unixSeconds) {
+    let parts = time.dateParts(unixSeconds)
+    return parts.hour * 60 + parts.minute
+}
+
+func isInWindow(unixSeconds, startH, startM, endH, endM) {
+    let minute = currentMinuteOfDay(unixSeconds)
+    let startMin = startH * 60 + startM
+    let endMin = endH * 60 + endM
+    return startMin <= endMin
+        ? (minute >= startMin && minute < endMin)
+        : (minute >= startMin || minute < endMin)
+}
+
+func formatClock(h, m) = padStart(str(h), 2, "0") + ":" + padStart(str(m), 2, "0")
+
+func togglePeer(list, peerId) = contains(list ?? [], peerId) ? filter(list ?? [], p => p != peerId) : (list ?? []) + [peerId]

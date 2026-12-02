@@ -246,6 +246,11 @@ static int32_t read_input(void *context, int64_t offset, uint8_t *destination, i
     return (int32_t)pread(fd, destination, (size_t)count, offset);
 }
 
+static int32_t read_bounded_input(void *context, int64_t offset, uint8_t *destination, int32_t count) {
+    if (count > 512 * 1024) return -1;
+    return read_input(context, offset, destination, count);
+}
+
 static int32_t oversized_input(void *context, int64_t offset, uint8_t *destination, int32_t count) {
     (void)context;
     (void)offset;
@@ -308,6 +313,37 @@ static void verify_input_reader(const char *path) {
     require(MDDecoderSeek(remote, 0, 1000));
     MDDecoderClose(direct);
     MDDecoderClose(remote);
+    close(fd);
+}
+
+static void verify_large_video_read(const char *path) {
+    int fd = open(path, O_RDONLY);
+    require(fd >= 0);
+    struct stat status;
+    require(fstat(fd, &status) == 0);
+    MDDecoder *direct = SERVICE_OPEN(fd, true, false, false);
+    MDDecoder *ranged = SERVICE_OPEN_INPUT(&fd, status.st_size, read_bounded_input, true, false, false);
+    require(direct != NULL && ranged != NULL);
+    bool foundLargeVideoPacket = false;
+    AVPacket *expected = av_packet_alloc();
+    AVPacket *actual = av_packet_alloc();
+    require(expected != NULL && actual != NULL);
+    int result;
+    while ((result = av_read_frame(direct->format, expected)) >= 0) {
+        require(av_read_frame(ranged->format, actual) == result);
+        require(expected->stream_index == actual->stream_index && expected->pts == actual->pts);
+        require(expected->size == actual->size && expected->flags == actual->flags);
+        require(memcmp(expected->data, actual->data, (size_t)expected->size) == 0);
+        if (expected->stream_index == direct->stream && expected->size > 512 * 1024) foundLargeVideoPacket = true;
+        av_packet_unref(expected);
+        av_packet_unref(actual);
+    }
+    require(foundLargeVideoPacket);
+    require(result == AVERROR_EOF && av_read_frame(ranged->format, actual) == AVERROR_EOF);
+    av_packet_free(&expected);
+    av_packet_free(&actual);
+    MDDecoderClose(direct);
+    MDDecoderClose(ranged);
     close(fd);
 }
 
@@ -513,7 +549,12 @@ static void verify_service_open(const char *path, bool video) {
 }
 
 int main(int argc, char **argv) {
-    require(argc == 11);
+    if (argc == 2) {
+        verify_large_video_read(argv[1]);
+        printf("large video input: %d checks passed\n", checks);
+        return 0;
+    }
+    require(argc == 12);
     verify_decoded_dimensions(argv[5]);
     CVPixelBufferRef warmed = MDDecoderPrewarm();
     if (!skip_surface_tests()) {
@@ -594,6 +635,7 @@ int main(int argc, char **argv) {
     verify_software_codec_frame(argv[5], AV_CODEC_ID_MPEG4);
     verify_software_codec_frame(argv[6], AV_CODEC_ID_AV1);
     verify_pool_limit(argv[1]);
+    verify_large_video_read(argv[11]);
     printf("media backend: %d checks passed%s\n", checks, skip_surface_tests() ? "; IOSurface video frame checks explicitly skipped" : "");
     return 0;
 }

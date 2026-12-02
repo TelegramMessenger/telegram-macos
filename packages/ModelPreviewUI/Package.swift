@@ -1,10 +1,10 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
-    ("TelegramTheme", "../TelegramTheme"),
+    ("InputDataUI", "../InputDataUI"),
 ]
 
 let package = Package(
@@ -14,18 +14,29 @@ let package = Package(
         .library(name: "ModelPreviewUI", targets: ["ModelPreviewUI", "ModelPreviewCore"]),
         .library(name: "ModelPreviewImport", targets: ["ModelPreviewImport"]),
     ],
-    dependencies: deps.map { .package(name: $0.0, path: $0.1) },
+    dependencies: [
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+    ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "ModelPreviewCore",
-            dependencies: [],
+            dependencies: [
+                .product(name: "LoomModelPayload", package: "Loom"),
+                .product(name: "LoomPayloadTransport", package: "Loom"),
+            ],
             path: "Sources/ModelPreviewCore",
             linkerSettings: [
                 .linkedFramework("SceneKit"),
             ]),
         .target(
             name: "ModelPreviewImport",
-            dependencies: ["ModelPreviewCore"],
+            dependencies: [
+                "ModelPreviewCore",
+                .product(name: "LoomPayloadTransport", package: "Loom"),
+                .product(name: "LoomGLTF", package: "Loom"),
+                .product(name: "LoomWireBytes", package: "Loom"),
+            ],
             path: "Sources/ModelPreviewImport",
             linkerSettings: [
                 .linkedFramework("SceneKit"),
@@ -33,15 +44,28 @@ let package = Package(
             ]),
         .target(
             name: "ModelPreviewUI",
-            dependencies: ["ModelPreviewCore"] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/ModelPreviewUI"),
+            dependencies: [
+                "ModelPreviewCore",
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
+            ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
+            path: "Sources/ModelPreviewUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "ModelPreviewUITests",
-            dependencies: ["ModelPreviewCore", "ModelPreviewUI"],
+            dependencies: [
+                "ModelPreviewCore",
+                "ModelPreviewUI",
+                .product(name: "LoomPayloadTransport", package: "Loom"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
+            ],
             path: "Tests/ModelPreviewUITests"),
         .testTarget(
             name: "ModelPreviewCoreTests",
-            dependencies: ["ModelPreviewCore", "ModelPreviewImport"],
-            path: "Tests/ModelPreviewCoreTests"),
+            dependencies: ["ModelPreviewCore", "ModelPreviewImport", .product(name: "LoomPayloadTransport", package: "Loom"), .product(name: "Loom3D", package: "Loom")],
+            path: "Tests/ModelPreviewCoreTests",
+            exclude: ["Fixtures"]),
     ]
 )

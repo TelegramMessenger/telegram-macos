@@ -58,7 +58,7 @@ private func eventually(_ timeout: TimeInterval = 10, _ condition: () -> Bool) -
     return condition()
 }
 
-final class LocalAgentActionLoopTests: XCTestCase {
+final class LocalAgentActionLoopTests: LocalAgentTestCase {
     func testTheActionLoopRunsOnlyWhileTheDictatorSocketExists() throws {
         let directory = (NSTemporaryDirectory() as NSString).appendingPathComponent("la-loop-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)

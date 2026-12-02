@@ -1,0 +1,150 @@
+meta presentation = "modal"
+meta analytics = "app.alert"
+meta hitTestDepthContainer = "confirmation-footer"
+meta widthState = "width"
+
+import navigate
+import ui
+
+state width = 280
+state transfer = nil
+state recipients = nil
+state info = ""
+state ink = "text"
+state background = "background"
+state confirmTitle = ""
+state cancelTitle = ""
+state confirmFitWidth = 0
+state cancelFitWidth = 0
+state confirmCaption = nil
+state cancelCaption = nil
+state glassAppearance = "light"
+state finished = false
+
+on key(name) {
+    if name == "return" { emit("primary") } else { ui.pass() }
+}
+
+on primary() {
+    if !finished {
+        finished = true
+        ui.done(true)
+    }
+}
+
+on cancel() {
+    if !finished {
+        finished = true
+        ui.done()
+    }
+}
+
+component TransferHeader(header) {
+    VStack(spacing: 0, alignment: .center) {
+        ZStack(alignment: .center) {
+            HStack(spacing: 0, alignment: .center) {
+                ZStack(alignment: .topLeading) {
+                    if header.backdrop != "" { Image(header.backdrop).frame(width: 60, height: 60) }
+                    if header.sticker != "" { Media(header.sticker).frame(width: 50, height: 50).offset(x: 5, y: 5) }
+                }.frame(width: 60, height: 60)
+                Spacer()
+                Image(header.avatar).frame(width: 60, height: 60)
+            }.frame(width: 165, height: 70)
+            Image("icon.giftTransferChevron").offsetX(2)
+        }.frame(width: 165, height: 70).pixelCenter("round").accessibility(role: "none")
+        Spacer()
+        Text(header.title).font(size: 14, weight: .medium).lineLimit(1).padding(bottom: 10)
+    }.pixelCenter("round").padding(top: 15).frame(height: 120).fillWidth()
+        .accessibility(header.title, value: header.label).id("header")
+}
+
+component RecipientsHeader(peers) {
+    HStack(spacing: 0) {
+        HStack(spacing: 12, alignment: .center) {
+            Image(peers.from).frame(width: 45, height: 45).accessibility(role: "none")
+            Image("icon.affiliateChevron").accessibility(role: "none")
+            Image(peers.to).frame(width: 45, height: 45).accessibility(role: "none")
+        }.frame(height: 55).pixelCenter("round").offsetY(-5)
+    }.justify(.center).fillWidth().accessibility(peers.label).id("header")
+}
+
+component AttributeRow(row, leftWidth, last) {
+    HStack(spacing: 0, alignment: .center) {
+        HStack(spacing: 0, alignment: .center) {
+            Text(row.left).font(.body).color(.text)
+            Spacer()
+        }.pixelCenter("round").padding(h: 10).frame(width: leftWidth, height: row.height)
+            .background("separator@0.3").border(.separator, trailing: 1)
+        HStack(spacing: 0, alignment: .center) {
+            Text(row.value).font(.body).color(.text).frame(width: row.valueWidth)
+            if row.badge != "" {
+                Spacer().frame(width: 6)
+                Text(row.badge).font(size: 11).color(row.badgeColor).lineLimit(1).padding(h: 5, v: 2)
+                    .background(row.badgeBg).cornerRadius(999).pressScale(1.03).pressOpacity(1).onTap { }
+                    .accessibility(row.left + ", " + row.badge, role: "button")
+            }
+            Spacer()
+        }.pixelCenter("round").padding(h: 10).fillWidth()
+    }.frame(height: row.height).fillWidth().border(.separator, bottom: last ? 0 : 1)
+        .accessibility(row.left + ": " + row.value).id("attribute." + row.id)
+}
+
+
+component ConfirmationButton(title, caption, color, width, primary) {
+    Button {
+        if caption != nil {
+            ZStack(alignment: .topLeading) {
+                Text(spans: caption.spans).lineLimit(1)
+                    .padding(h: 2, v: 3).frame(width: caption.width + 4, height: caption.height + 6)
+                    .margin(leading: round((width - caption.width) / 2) - 2, top: floor((40 - caption.height) / 2) - 3)
+                    .accessibility(role: "none")
+            }.frame(width: width, height: 40)
+        } else {
+            Text(title).font(size: 13, weight: "medium").color(color).lineLimit(1).textAlign(.center)
+                .accessibility(role: "none")
+        }
+    }.spacing(0).justify(.center).frame(width: width, maxWidth: width, height: 40)
+        .pressScale(1.03).pressOpacity(1)
+        .glass(radius: 999, tint: primary ? .accent : nil, appearance: glassAppearance, interactive: true)
+        .accessibility(title, role: "button")
+        .onTap { if primary { emit("primary") } else { emit("cancel") } }
+}
+
+component ConfirmButtons() {
+    let available = width - 50
+    let half = floor(available / 2)
+    let okIsWide = confirmFitWidth > half
+    let cancelIsWide = !okIsWide && cancelFitWidth > half
+    let okWidth = okIsWide ? confirmFitWidth : (cancelIsWide ? available - cancelFitWidth : half)
+    let cancelWidth = okIsWide ? available - confirmFitWidth : (cancelIsWide ? cancelFitWidth : half)
+    let okX = okIsWide ? width - okWidth - 20 : (cancelIsWide ? 20 + cancelFitWidth : 30 + half)
+    ZStack(alignment: .topLeading) {
+        ConfirmationButton(title: cancelTitle, caption: cancelCaption, color: ink, width: max(cancelWidth, -cancelWidth), primary: false)
+            .margin(leading: 20 + min(cancelWidth, 0)).zIndex(1).id("secondary")
+        ConfirmationButton(title: confirmTitle, caption: confirmCaption, color: "accentText", width: max(okWidth, -okWidth), primary: true)
+            .margin(leading: okX + min(okWidth, 0)).id("primary")
+    }.frame(width: width, height: 60).id("confirmation-footer")
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        if transfer != nil { TransferHeader(header: transfer.header) }
+        if recipients != nil { RecipientsHeader(peers: recipients) }
+        VStack(spacing: 0, alignment: .center) {
+            Text(info).font(.body).color(ink).markdown("medium").textAlign(.center).selectable().onLink {
+                navigate.link(url)
+                ui.closeModals()
+            }.id("info")
+        }.pixelCenter().padding(h: 20).fillWidth()
+        Spacer().frame(height: 20)
+        if transfer != nil && count(transfer.rows) > 0 {
+            VStack(spacing: 0, alignment: .leading) {
+                for row, i in transfer.rows key i {
+                    AttributeRow(row: row, leftWidth: transfer.leftWidth, last: i == count(transfer.rows) - 1)
+                }
+            }.background(.card).cornerRadius(20).border(.separator, 1).clip().fillWidth().margin(h: 20).id("attributes")
+            Spacer().frame(height: 20)
+        }
+        ConfirmButtons()
+    }.fillWidth()
+}.background(background).fillHeight()

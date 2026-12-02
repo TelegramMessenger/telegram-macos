@@ -6,7 +6,7 @@ import TelegramCore
 import Postbox
 import TelegramMediaPlayer
 import RangeSet
-import TGUIKit
+import LoomNative
 import HLSPlayback
 
 public final class HLSVideoNativeContentView: NSView, UniversalVideoContentView {
@@ -69,10 +69,6 @@ public final class HLSVideoNativeContentView: NSView, UniversalVideoContentView 
     private let _ready = Promise<Void>()
     public var ready: Signal<Void, NoError> {
         return self._ready.get()
-    }
-
-    public var fileRef: FileMediaReference {
-        return self.fileReference
     }
 
     private let player: ChunkMediaPlayerV2
@@ -508,9 +504,6 @@ public final class HLSVideoNativeContentView: NSView, UniversalVideoContentView 
 
     public func removePlaybackCompleted(_ index: Int) {
         self.playbackCompletedListeners.remove(index)
-    }
-
-    public func fetchControl(_ control: UniversalVideoNodeFetchControl) {
     }
 
     public func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {

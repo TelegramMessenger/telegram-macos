@@ -27,11 +27,6 @@ public struct EditImageCanvasWeather: Codable, Equatable {
         }
     }
 
-    public static func shortcutImage() -> NSImage {
-        guard let image = editImageCanvasEmojiImage("☀️") else { return NSImage(size: CGSize(width: 24, height: 24)) }
-        return NSImage(cgImage: image, size: CGSize(width: 24, height: 24))
-    }
-
     var color: EditImageCanvasColor { customColor ?? .white }
 
     var mediaColor: Int32 {

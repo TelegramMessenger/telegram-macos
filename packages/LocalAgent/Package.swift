@@ -8,7 +8,6 @@ let deps: [(String, String)] = [
     ("AgentAccessibility", "../AgentAccessibility"),
     ("LockdownMode", "../LockdownMode"),
     ("TelegramLinks", "../TelegramLinks"),
-    ("TelegramMediaUtils", "../TelegramMediaUtils"),
 ]
 
 let package = Package(
@@ -21,6 +20,7 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "HiddenChats", path: "../HiddenChats"),
         .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
+        .package(name: "Loom", path: "../Loom"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -28,6 +28,7 @@ let package = Package(
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "HiddenChats", package: "HiddenChats"),
+                .product(name: "LoomAssetWire", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/LocalAgent",
             exclude: ["Resources/telegram-tools.json"],
@@ -36,6 +37,8 @@ let package = Package(
             name: "LocalAgentTests",
             dependencies: [
                 "LocalAgent",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
             ],
             path: "Tests/LocalAgentTests"),

@@ -1,0 +1,230 @@
+import telegram
+import store
+
+title "Pinned, Mentions & Unread Inbox"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state selected = nil
+state tab = 0
+state pinnedCursor = nil
+state mentionsCursor = nil
+state reactionsCursor = nil
+state unreadCursor = nil
+
+state unreadSummary = "__loading__" from telegram.chats.unreadSummary()
+state unreadPeerIds = "__loading__" from telegram.chats.unreadPeerIds(folder: "root")
+state pinnedChatIds = "__loading__" from telegram.chats.pinnedIds(folder: "root")
+state recentPeers = "__loading__" from telegram.chats.recentPeers()
+state unreadChats = "__loading__" from telegram.chats.filtered(filter: "unread", folderId: nil, count: 20, cursor: unreadCursor)
+state unseen = "__loading__" from telegram.messages.unseenCounters(peerId: selected)
+state pinnedMsgs = "__loading__" from telegram.messages.pinned(peerId: selected, count: 20, cursor: pinnedCursor)
+state mentionMsgs = "__loading__" from telegram.messages.unseenMentions(peerId: selected, count: 20, cursor: mentionsCursor)
+state reactionMsgs = "__loading__" from telegram.messages.unseenReactions(peerId: selected, count: 20, cursor: reactionsCursor)
+state replyMsgs = "__loading__" from telegram.messages.unseenReplies(peerId: selected, count: 20, cursor: nil)
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        selected = savedPeer
+    }
+    if name == "unreadChats" && selected == nil && unreadChats != "__loading__" && unreadChats != nil && count(unreadChats.items ?? []) > 0 {
+        selected = unreadChats.items[0].peerId
+    }
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Pinned, Mentions & Unread Inbox").font(.title)
+            Text("Read-only unseen counters, pinned messages, unread mentions, reactions, and unread chats").font(.caption).color(.secondary)
+        }
+
+        HStack(spacing: 10) {
+            VStack(spacing: 2, alignment: .leading) {
+                Text("Unread Messages").font(.caption).color(.secondary)
+                Text(unreadSummary != "__loading__" && unreadSummary != nil ? "\(unreadSummary.unreadMessages ?? 0)" : "—").font(.title).bold().color(.accent).id("inbox-unread-count")
+                Text("\(unreadPeerIds != "__loading__" && unreadPeerIds != nil ? count(unreadPeerIds) : 0) unread peers").font(size: 11).color(.secondary)
+            }.padding(10).background(.card).cornerRadius(12).grow()
+            VStack(spacing: 2, alignment: .leading) {
+                Text("Mentions").font(.caption).color(.secondary)
+                Text(unseen != "__loading__" && unseen != nil ? "\(unseen.unreadMentions ?? 0)" : "—").font(.title).bold().color(.orange).id("inbox-mentions-count")
+                Text("Reactions: \(unseen != "__loading__" && unseen != nil ? unseen.unreadReactions ?? 0 : 0)").font(size: 11).color(.secondary)
+            }.padding(10).background(.card).cornerRadius(12).grow()
+            VStack(spacing: 2, alignment: .leading) {
+                Text("Pinned Chats").font(.caption).color(.secondary)
+                Text(pinnedChatIds != "__loading__" && pinnedChatIds != nil ? "\(count(pinnedChatIds))" : "—").font(.title).bold().id("inbox-pinned-chats")
+                Text("Recent: \(recentPeers != "__loading__" && recentPeers != nil ? count(recentPeers.peers ?? []) : 0)").font(size: 11).color(.secondary)
+            }.padding(10).background(.card).cornerRadius(12).grow()
+        }
+
+        Segments(titles: ["Unread Chats", "Pinned", "Mentions", "Reactions"], selected: tab, compact: true)
+            .frame(width: 400, height: 30)
+            .onChange { tab = newValue }
+            .id("inbox-tabs")
+
+        if tab == 0 {
+            PanelBox(heading: "Unread Chats", note: selected ?? "Pick a chat") {
+                if unreadChats == "__loading__" {
+                    StateBanner(kind: "loading", message: "Loading unread chats…").id("unread-loading")
+                } else if unreadChats == nil {
+                    StateBanner(kind: "error", message: "Unread chats unavailable.").id("unread-error")
+                } else if count(unreadChats.items ?? []) == 0 {
+                    StateBanner(kind: "empty", message: "Inbox zero — no unread chats.").id("unread-empty")
+                } else {
+                    ScrollView {
+                        List(spacing: 6) {
+                            for chat in unreadChats.items ?? [] key chat.id {
+                                let active = selected == chat.peerId
+                                HStack {
+                                    Text(chat.title ?? chat.peer.title ?? chat.peerId).font(.body).color(active ? .accentText : .text)
+                                    Spacer()
+                                    Text("\(chat.unreadCount ?? 0)").font(.caption).bold().padding(h: 8, v: 2).background(active ? "#ffffff" : .accent).color(active ? .accent : .accentText).cornerRadius(10)
+                                }
+                                .padding(8).background(active ? .accent : .surface).cornerRadius(8).fillWidth()
+                                .onTap {
+                                    selected = chat.peerId
+                                    pinnedCursor = nil
+                                    mentionsCursor = nil
+                                    reactionsCursor = nil
+                                    store.set("telegram.demo.peerId", chat.peerId)
+                                }
+                            }
+                        }
+                    }.frame(height: 190)
+                    if unreadChats.hasEarlier == true && unreadChats.nextCursor != nil {
+                        Button("Load more unread chats") {
+                            unreadCursor = unreadChats.nextCursor
+                            unreadChats = "__loading__"
+                        }.id("unread-load-more")
+                    }
+                }
+            }
+        }
+
+        if tab == 1 {
+            PanelBox(heading: "Pinned Messages", note: selected ?? "No chat") {
+                if selected == nil {
+                    StateBanner(kind: "empty", message: "Select a chat to view pinned messages.")
+                } else if pinnedMsgs == "__loading__" {
+                    StateBanner(kind: "loading", message: "Loading pinned messages…")
+                } else if pinnedMsgs == nil {
+                    StateBanner(kind: "error", message: "Pinned messages unavailable.")
+                } else if count(pinnedMsgs.items ?? []) == 0 {
+                    StateBanner(kind: "empty", message: "No pinned messages in this chat.")
+                } else {
+                    ScrollView {
+                        List(spacing: 6) {
+                            for msg in pinnedMsgs.items ?? [] key msg.id {
+                                Text("📌 \(msg.text ?? "")").font(.body).padding(8).background(.surface).cornerRadius(8).fillWidth()
+                            }
+                        }
+                    }.frame(height: 180)
+                    if pinnedMsgs.hasEarlier == true && pinnedMsgs.nextCursor != nil {
+                        Button("Load more pinned") {
+                            pinnedCursor = pinnedMsgs.nextCursor
+                            pinnedMsgs = "__loading__"
+                        }.id("pinned-load-more")
+                    }
+                }
+            }
+        }
+
+        if tab == 2 {
+            PanelBox(heading: "Unread Mentions", note: selected ?? "No chat") {
+                if selected == nil {
+                    StateBanner(kind: "empty", message: "Select a chat to inspect unread mentions.")
+                } else if mentionMsgs == "__loading__" {
+                    StateBanner(kind: "loading", message: "Loading mentions…")
+                } else if mentionMsgs == nil {
+                    StateBanner(kind: "error", message: "Mentions unavailable.")
+                } else if count(mentionMsgs.items ?? []) == 0 {
+                    StateBanner(kind: "empty", message: "No unread mentions.")
+                } else {
+                    ScrollView {
+                        List(spacing: 6) {
+                            for msg in mentionMsgs.items ?? [] key msg.id {
+                                Text("@ \(msg.text ?? "")").font(.body).padding(8).background(.surface).cornerRadius(8).fillWidth()
+                            }
+                        }
+                    }.frame(height: 180)
+                    if mentionMsgs.hasEarlier == true && mentionMsgs.nextCursor != nil {
+                        Button("Load more mentions") {
+                            mentionsCursor = mentionMsgs.nextCursor
+                            mentionMsgs = "__loading__"
+                        }.id("mentions-load-more")
+                    }
+                }
+            }
+        }
+
+        if tab == 3 {
+            PanelBox(heading: "Unseen Reactions", note: selected ?? "No chat") {
+                if selected == nil {
+                    StateBanner(kind: "empty", message: "Select a chat to inspect unseen reactions.")
+                } else if reactionMsgs == "__loading__" {
+                    StateBanner(kind: "loading", message: "Loading reactions…")
+                } else if reactionMsgs == nil {
+                    StateBanner(kind: "error", message: "Unseen reactions unavailable.")
+                } else if count(reactionMsgs.items ?? []) == 0 {
+                    StateBanner(kind: "empty", message: "No unseen reactions.")
+                } else {
+                    ScrollView {
+                        List(spacing: 6) {
+                            for msg in reactionMsgs.items ?? [] key msg.id {
+                                Text("❤️ \(msg.text ?? "")").font(.body).padding(8).background(.surface).cornerRadius(8).fillWidth()
+                            }
+                        }
+                    }.frame(height: 180)
+                    if reactionMsgs.hasEarlier == true && reactionMsgs.nextCursor != nil {
+                        Button("Load more reactions") {
+                            reactionsCursor = reactionMsgs.nextCursor
+                            reactionMsgs = "__loading__"
+                        }.id("reactions-load-more")
+                    }
+                }
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.chats.unreadSummary (live)",
+            "telegram.chats.unreadPeerIds (live)",
+            "telegram.chats.pinnedIds (live)",
+            "telegram.chats.recentPeers (live)",
+            "telegram.chats.filtered (live)",
+            "telegram.messages.unseenCounters (live)",
+            "telegram.messages.pinned (live)",
+            "telegram.messages.unseenMentions (live)",
+            "telegram.messages.unseenReactions (live)",
+            "telegram.messages.unseenReplies (live)"
+        ])
+    }.padding(16)
+}.background(.surface)

@@ -1,0 +1,7 @@
+meta layout = "leading"
+meta foldersSide = "leading"
+meta foldersWidth = 90
+meta foldersCollapsedWidth = 90
+meta foldersUnderWindowButtons = true
+
+Spacer().fillWidth().fillHeight()

@@ -29,7 +29,7 @@ extension EngineEnvironment {
     }
 }
 
-final class LocalAgentLookupActionTests: XCTestCase {
+final class LocalAgentLookupActionTests: LocalAgentTestCase {
     private var environment: EngineEnvironment!
     private var dispatcher: LocalAgentActionDispatcher!
 
@@ -231,7 +231,7 @@ final class LocalAgentLookupActionTests: XCTestCase {
     }
 }
 
-final class LocalAgentSearchPagingTests: XCTestCase {
+final class LocalAgentSearchPagingTests: LocalAgentTestCase {
     private func ids(_ result: [String: Any]) -> [String] {
         return (result["results"] as? [[String: Any]] ?? []).compactMap { ($0["chat"] as? [String: Any])?["id"] as? String }
     }
@@ -315,7 +315,7 @@ final class LocalAgentSearchPagingTests: XCTestCase {
 }
 
 
-final class LocalAgentSearchCursorTests: XCTestCase {
+final class LocalAgentSearchCursorTests: LocalAgentTestCase {
     private func batch(_ items: [Int], completed: Bool = false, next: String) -> LocalAgentSearchBatch<Int, String> {
         return LocalAgentSearchBatch(items: items, completed: completed, next: next)
     }

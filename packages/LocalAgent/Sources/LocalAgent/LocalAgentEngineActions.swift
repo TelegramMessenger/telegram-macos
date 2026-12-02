@@ -203,7 +203,7 @@ extension LocalAgentActionDispatcher {
     public static let maxFileBytes = 40 * 1024 * 1024
 
     func performEngine(action: String, params: [String: Any], rule: LocalAgentRule, permissions: LocalAgentPermissions) -> Result<Any, LocalAgentActionError>? {
-        for area in [LocalAgentActionDispatcher.performChats, LocalAgentActionDispatcher.performMessages, LocalAgentActionDispatcher.performNews, LocalAgentActionDispatcher.performAppearance, LocalAgentActionDispatcher.performInsights, LocalAgentActionDispatcher.performStories, LocalAgentActionDispatcher.performAccount, LocalAgentActionDispatcher.performHousekeeping, LocalAgentActionDispatcher.performContacts, LocalAgentActionDispatcher.performBots, LocalAgentActionDispatcher.performGroups, LocalAgentActionDispatcher.performComments, LocalAgentActionDispatcher.performGifts, LocalAgentActionDispatcher.performReading, LocalAgentActionDispatcher.performLists, LocalAgentActionDispatcher.performBusiness, LocalAgentActionDispatcher.performChannelMessages, LocalAgentActionDispatcher.performJoinRequests, LocalAgentActionDispatcher.performAdmin, LocalAgentActionDispatcher.performMiniApps, LocalAgentActionDispatcher.performFolderLinks, LocalAgentActionDispatcher.performStoryArchive, LocalAgentActionDispatcher.performStorage, LocalAgentActionDispatcher.performInviteLinks, LocalAgentActionDispatcher.performReport, LocalAgentActionDispatcher.performLiveLocation, LocalAgentActionDispatcher.performChatCleanup, LocalAgentActionDispatcher.performAppSettings, LocalAgentActionDispatcher.performChatTranslation, LocalAgentActionDispatcher.performChatTools, LocalAgentActionDispatcher.performChatSettings, LocalAgentActionDispatcher.performNameColor, LocalAgentActionDispatcher.performAffiliate, LocalAgentActionDispatcher.performProfileExtras, LocalAgentActionDispatcher.performSounds, LocalAgentActionDispatcher.performStickerSet, LocalAgentActionDispatcher.performChatImport, LocalAgentActionDispatcher.performCommunities, LocalAgentActionDispatcher.performMyBots, LocalAgentActionDispatcher.performNetworkUsage, LocalAgentActionDispatcher.performMacLocation, LocalAgentActionDispatcher.performQRCode, LocalAgentActionDispatcher.performPersonalChannel, LocalAgentActionDispatcher.performProfileMusic, LocalAgentActionDispatcher.performScreen, LocalAgentActionDispatcher.performSwitchAccount, LocalAgentActionDispatcher.performQuickReaction, LocalAgentActionDispatcher.performProfilePhotos, LocalAgentActionDispatcher.performArchiveSettings, LocalAgentActionDispatcher.performFolderOrder, LocalAgentActionDispatcher.performSavedStickers, LocalAgentActionDispatcher.performCloseFriends, LocalAgentActionDispatcher.performPrivacyExceptions, LocalAgentActionDispatcher.performFrequentContacts, LocalAgentActionDispatcher.performCallHistory, LocalAgentActionDispatcher.performStoryStealth, LocalAgentActionDispatcher.performStickerOrder, LocalAgentActionDispatcher.performMentions, LocalAgentActionDispatcher.performMutedChats, LocalAgentActionDispatcher.performScreenshot, LocalAgentActionDispatcher.performShortcuts, LocalAgentActionDispatcher.performWidgets, LocalAgentActionDispatcher.performPlayer, LocalAgentActionDispatcher.performStarsSubscriptions, LocalAgentActionDispatcher.performStarsHistory, LocalAgentActionDispatcher.performMessageCounts, LocalAgentActionDispatcher.performPeopleInsight, LocalAgentActionDispatcher.performAudience, LocalAgentActionDispatcher.performLookups, LocalAgentActionDispatcher.performDownloads, LocalAgentActionDispatcher.performCallControl, LocalAgentActionDispatcher.performSettingsSearch, LocalAgentActionDispatcher.performDrafts, LocalAgentActionDispatcher.performDefaultAutoDelete, LocalAgentActionDispatcher.performWebSessions, LocalAgentActionDispatcher.performOpenProfile, LocalAgentActionDispatcher.performNavigation, LocalAgentActionDispatcher.performAccountLists, LocalAgentActionDispatcher.performReactionNotifications, LocalAgentActionDispatcher.performFeaturedAndReceipt, LocalAgentActionDispatcher.performDownloadStart, LocalAgentActionDispatcher.performDoNotTranslate, LocalAgentActionDispatcher.performViewer, LocalAgentActionDispatcher.performRecognizeText, LocalAgentActionDispatcher.performFolderLinkAndStickers, LocalAgentActionDispatcher.performStorySearch, LocalAgentActionDispatcher.performAppIcon, LocalAgentActionDispatcher.performMemberTag, LocalAgentActionDispatcher.performUsernames, LocalAgentActionDispatcher.performChatExportHtml, LocalAgentActionDispatcher.performNewsFeedback, LocalAgentActionDispatcher.performSelectMessages, LocalAgentActionDispatcher.performCustomEmojiSend, LocalAgentActionDispatcher.performUIControl] {
+        for area in [LocalAgentActionDispatcher.performChats, LocalAgentActionDispatcher.performMessages, LocalAgentActionDispatcher.performNews, LocalAgentActionDispatcher.performAppearance, LocalAgentActionDispatcher.performInsights, LocalAgentActionDispatcher.performStories, LocalAgentActionDispatcher.performAccount, LocalAgentActionDispatcher.performHousekeeping, LocalAgentActionDispatcher.performContacts, LocalAgentActionDispatcher.performBots, LocalAgentActionDispatcher.performGroups, LocalAgentActionDispatcher.performComments, LocalAgentActionDispatcher.performGifts, LocalAgentActionDispatcher.performReading, LocalAgentActionDispatcher.performLists, LocalAgentActionDispatcher.performBusiness, LocalAgentActionDispatcher.performChannelMessages, LocalAgentActionDispatcher.performJoinRequests, LocalAgentActionDispatcher.performAdmin, LocalAgentActionDispatcher.performMiniApps, LocalAgentActionDispatcher.performFolderLinks, LocalAgentActionDispatcher.performStoryArchive, LocalAgentActionDispatcher.performStorage, LocalAgentActionDispatcher.performInviteLinks, LocalAgentActionDispatcher.performReport, LocalAgentActionDispatcher.performLiveLocation, LocalAgentActionDispatcher.performChatCleanup, LocalAgentActionDispatcher.performAppSettings, LocalAgentActionDispatcher.performChatTranslation, LocalAgentActionDispatcher.performChatTools, LocalAgentActionDispatcher.performChatSettings, LocalAgentActionDispatcher.performNameColor, LocalAgentActionDispatcher.performAffiliate, LocalAgentActionDispatcher.performProfileExtras, LocalAgentActionDispatcher.performSounds, LocalAgentActionDispatcher.performStickerSet, LocalAgentActionDispatcher.performChatImport, LocalAgentActionDispatcher.performCommunities, LocalAgentActionDispatcher.performMyBots, LocalAgentActionDispatcher.performNetworkUsage, LocalAgentActionDispatcher.performMacLocation, LocalAgentActionDispatcher.performQRCode, LocalAgentActionDispatcher.performPersonalChannel, LocalAgentActionDispatcher.performProfileMusic, LocalAgentActionDispatcher.performScreen, LocalAgentActionDispatcher.performSwitchAccount, LocalAgentActionDispatcher.performQuickReaction, LocalAgentActionDispatcher.performProfilePhotos, LocalAgentActionDispatcher.performArchiveSettings, LocalAgentActionDispatcher.performFolderOrder, LocalAgentActionDispatcher.performSavedStickers, LocalAgentActionDispatcher.performCloseFriends, LocalAgentActionDispatcher.performPrivacyExceptions, LocalAgentActionDispatcher.performFrequentContacts, LocalAgentActionDispatcher.performCallHistory, LocalAgentActionDispatcher.performStoryStealth, LocalAgentActionDispatcher.performStickerOrder, LocalAgentActionDispatcher.performMentions, LocalAgentActionDispatcher.performMutedChats, LocalAgentActionDispatcher.performScreenshot, LocalAgentActionDispatcher.performShortcuts, LocalAgentActionDispatcher.performWidgets, LocalAgentActionDispatcher.performPlayer, LocalAgentActionDispatcher.performStarsSubscriptions, LocalAgentActionDispatcher.performStarsHistory, LocalAgentActionDispatcher.performMessageCounts, LocalAgentActionDispatcher.performPeopleInsight, LocalAgentActionDispatcher.performAudience, LocalAgentActionDispatcher.performLookups, LocalAgentActionDispatcher.performDownloads, LocalAgentActionDispatcher.performCallControl, LocalAgentActionDispatcher.performSettingsSearch, LocalAgentActionDispatcher.performDrafts, LocalAgentActionDispatcher.performDefaultAutoDelete, LocalAgentActionDispatcher.performWebSessions, LocalAgentActionDispatcher.performOpenProfile, LocalAgentActionDispatcher.performNavigation, LocalAgentActionDispatcher.performAccountLists, LocalAgentActionDispatcher.performReactionNotifications, LocalAgentActionDispatcher.performFeaturedAndReceipt, LocalAgentActionDispatcher.performDownloadStart, LocalAgentActionDispatcher.performDoNotTranslate, LocalAgentActionDispatcher.performViewer, LocalAgentActionDispatcher.performRecognizeText, LocalAgentActionDispatcher.performFolderLinkAndStickers, LocalAgentActionDispatcher.performStorySearch, LocalAgentActionDispatcher.performAppIcon, LocalAgentActionDispatcher.performMemberTag, LocalAgentActionDispatcher.performUsernames, LocalAgentActionDispatcher.performChatExportHtml, LocalAgentActionDispatcher.performNewsFeedback, LocalAgentActionDispatcher.performSelectMessages, LocalAgentActionDispatcher.performCustomEmojiSend, LocalAgentActionDispatcher.performUIControl, LocalAgentActionDispatcher.performLoom, LocalAgentActionDispatcher.performAddons] {
             if let result = area(self)(action, params, rule, permissions) {
                 return result
             }
@@ -213,13 +213,13 @@ extension LocalAgentActionDispatcher {
         case "get_messages":
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageIds(params).flatMap { ids in
-                    self.confirmIfNeeded(rule, self.request(L10n.localAgentEngineActionsReadMessagesOther(ids.count, chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    self.confirmIfNeeded(rule, self.request(L.localAgent.engineActionsReadMessages(ids.count, chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                         guard let messages = self.environment.messages(ids: ids, in: chat) else {
-                            return .failure(.failed(L10n.localAgentEngineActionsTheMessagesDidnTLoadTryAgain))
+                            return .failure(.failed(L.localAgent.engineActionsTheMessagesDidnTLoadTryAgain))
                         }
                         let missing = LocalAgentActionDispatcher.missingIds(ids, found: messages)
                         if messages.isEmpty {
-                            return .failure(.failed(missing.count == 1 ? L10n.localAgentEngineActionsMissingMessage(Int(missing[0]), chat.title) : L10n.localAgentEngineActionsMissingMessagesOther(missing.count, chat.title)))
+                            return .failure(.failed(missing.count == 1 ? L.localAgent.engineActionsMissingMessage(Int(missing[0]), chat.title) : L.localAgent.engineActionsMissingMessages(missing.count, chat.title)))
                         }
                         var object: [String: Any] = ["chat": chat.json, "messages": messages.map { $0.json }, "note": note]
                         if !missing.isEmpty {
@@ -233,9 +233,9 @@ extension LocalAgentActionDispatcher {
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageId(params).flatMap { id in
                     let around = LocalAgentActionDispatcher.int(params["around"], default: 8, range: 1 ... 25)
-                    return self.confirmIfNeeded(rule, self.request(L10n.localAgentEngineActionsReadMessagesAroundAMessageIn(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    return self.confirmIfNeeded(rule, self.request(L.localAgent.engineActionsReadMessagesAroundAMessageIn(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                         guard let messages = self.environment.messages(around: id, in: chat, count: around), !messages.isEmpty else {
-                            return .failure(.failed(L10n.localAgentEngineActionsThatMessageWasnTFoundIn(chat.title)))
+                            return .failure(.failed(L.localAgent.engineActionsThatMessageWasnTFoundIn(chat.title)))
                         }
                         return .success(["chat": chat.json, "messages": messages.map { $0.json }, "note": note])
                     }
@@ -245,7 +245,7 @@ extension LocalAgentActionDispatcher {
             guard let raw = LocalAgentActionDispatcher.string(params["link"]), let link = LocalAgentActionDispatcher.parseLink(raw) else {
                 return .failure(.invalid("link must be a t.me link or @username"))
             }
-            return confirmIfNeeded(rule, request(L10n.localAgentEngineActionsOpenATelegramLink)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.localAgent.engineActionsOpenATelegramLink)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if case let .invite(hash) = link.target {
                     return self.environment.inviteInfo(hash).map { $0 }
                 }
@@ -264,11 +264,11 @@ extension LocalAgentActionDispatcher {
                                 object["message"] = message.json
                             } else {
                                 object["message"] = NSNull()
-                                object["message_error"] = L10n.localAgentEngineActionsMessageIsnTInItWasDeletedOrThisAccount(Int(id), chat.title)
+                                object["message_error"] = L.localAgent.engineActionsMessageIsnTInItWasDeletedOrThisAccount(Int(id), chat.title)
                             }
                         } else {
                             object["message"] = NSNull()
-                            object["message_error"] = L10n.localAgentEngineActionsMessageDidnTLoadFromTelegramTryAgain(Int(id))
+                            object["message_error"] = L.localAgent.engineActionsMessageDidnTLoadFromTelegramTryAgain(Int(id))
                         }
                     }
                     return .success(object)
@@ -277,9 +277,9 @@ extension LocalAgentActionDispatcher {
         case "list_topics":
             return chat(params, permissions: permissions).flatMap { chat in
                 let limit = LocalAgentActionDispatcher.int(params["limit"], default: 30, range: 1 ... 100)
-                return self.confirmIfNeeded(rule, self.request(L10n.localAgentEngineActionsSeeTheTopicsOf(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, self.request(L.localAgent.engineActionsSeeTheTopicsOf(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let topics = self.environment.topics(in: chat, limit: limit) else {
-                        return .failure(.failed(L10n.localAgentEngineActionsHasNoTopicsItIsnTAForum(chat.title)))
+                        return .failure(.failed(L.localAgent.engineActionsHasNoTopicsItIsnTAForum(chat.title)))
                     }
                     return .success(["chat": chat.json, "topics": Array(topics.prefix(limit))])
                 }
@@ -292,22 +292,22 @@ extension LocalAgentActionDispatcher {
                 guard text.count <= LocalAgentActionDispatcher.maxTextLength else {
                     return .failure(.invalid("text is longer than \(LocalAgentActionDispatcher.maxTextLength) characters"))
                 }
-                return confirmIfNeeded(rule, request(L10n.localAgentEngineActionsTranslateAText)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return confirmIfNeeded(rule, request(L.localAgent.engineActionsTranslateAText)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let result = self.environment.translate([text], to: language)?.first else {
-                        return .failure(.failed(L10n.localAgentEngineActionsTranslationDidnTAnswerTryAgain))
+                        return .failure(.failed(L.localAgent.engineActionsTranslationDidnTAnswerTryAgain))
                     }
                     return .success(["to": language, "text": result])
                 }
             }
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageIds(params).flatMap { ids in
-                    self.confirmIfNeeded(rule, self.request(L10n.localAgentEngineActionsTranslateMessagesIn(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    self.confirmIfNeeded(rule, self.request(L.localAgent.engineActionsTranslateMessagesIn(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                         let messages = (self.environment.messages(ids: ids, in: chat) ?? []).filter { !$0.text.isEmpty }
                         guard !messages.isEmpty else {
-                            return .failure(.failed(L10n.localAgentEngineActionsThoseMessagesHaveNoTextToTranslate))
+                            return .failure(.failed(L.localAgent.engineActionsThoseMessagesHaveNoTextToTranslate))
                         }
                         guard let translated = self.environment.translate(messages.map { $0.text }, to: language), translated.count == messages.count else {
-                            return .failure(.failed(L10n.localAgentEngineActionsTranslationDidnTAnswerTryAgain))
+                            return .failure(.failed(L.localAgent.engineActionsTranslationDidnTAnswerTryAgain))
                         }
                         return .success(["to": language, "messages": zip(messages, translated).map { ["id": Int($0.id), "from": $0.from, "text": $1] }, "note": note])
                     }
@@ -328,7 +328,7 @@ extension LocalAgentActionDispatcher {
                 }
                 let poll = LocalAgentPoll(question: question, options: options, multiple: params["multiple"] as? Bool ?? false, anonymous: params["anonymous"] as? Bool ?? true, correct: correct)
                 let list = options.map { "• " + $0 }.joined(separator: "\n")
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.localAgentEngineActionsSendAPoll, text: L10n.localAgentEngineActionsSendATo(correct == nil ? L10n.localAgentEngineActionsPoll : L10n.localAgentEngineActionsQuiz, chat.title, question, list), actionTitle: L10n.localAgentEngineActionsSend)).flatMap {
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.localAgent.engineActionsSendAPoll, text: L.localAgent.engineActionsSendATo(correct == nil ? L.localAgent.engineActionsPoll : L.localAgent.engineActionsQuiz, chat.title, question, list), actionTitle: L.localAgent.engineActionsSend)).flatMap {
                     self.environment.sendPoll(poll, to: chat, topic: self.topic(params)) ? .success(["sent": true, "chat": chat.json]) : .failure(.failed("could not send the poll"))
                 }
             }
@@ -346,7 +346,7 @@ extension LocalAgentActionDispatcher {
                 let (latitude, longitude) = point
                 let title = LocalAgentActionDispatcher.string(params["title"])
                 let own = params["here"] as? Bool == true || LocalAgentActionDispatcher.string(params["here"])?.lowercased() == "true"
-                return self.confirmIfNeeded(own && permissions.fullAccess && rule == .allow ? .confirm : rule, LocalAgentConfirmation(title: L10n.localAgentEngineActionsSendALocation, text: L10n.localAgentEngineActionsSendLocation(title ?? L10n.localAgentEngineActionsALocation, String(latitude), String(longitude), chat.title), actionTitle: L10n.localAgentEngineActionsSend)).flatMap {
+                return self.confirmIfNeeded(own && permissions.fullAccess && rule == .allow ? .confirm : rule, LocalAgentConfirmation(title: L.localAgent.engineActionsSendALocation, text: L.localAgent.engineActionsSendLocation(title ?? L.localAgent.engineActionsALocation, String(latitude), String(longitude), chat.title), actionTitle: L.localAgent.engineActionsSend)).flatMap {
                     self.environment.sendLocation(latitude: latitude, longitude: longitude, title: title, address: LocalAgentActionDispatcher.string(params["address"]), to: chat) ? .success(["sent": true, "chat": chat.json]) : .failure(.failed("could not send the location"))
                 }
             }
@@ -355,7 +355,7 @@ extension LocalAgentActionDispatcher {
                 guard let emoji = LocalAgentActionDispatcher.string(params["emoji"]), emoji.count <= 4 else {
                     return .failure(.invalid("emoji is required"))
                 }
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.localAgentEngineActionsSendASticker, text: L10n.localAgentEngineActionsSendAStickerTo(emoji, chat.title), actionTitle: L10n.localAgentEngineActionsSend)).flatMap {
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.localAgent.engineActionsSendASticker, text: L.localAgent.engineActionsSendAStickerTo(emoji, chat.title), actionTitle: L.localAgent.engineActionsSend)).flatMap {
                     self.environment.sendSticker(emoji: emoji, to: chat).map { .failure(.failed($0)) } ?? .success(["sent": true, "chat": chat.json])
                 }
             }
@@ -367,7 +367,7 @@ extension LocalAgentActionDispatcher {
                     guard options.count == raw.count, options.allSatisfy({ $0 >= 0 && $0 < 12 }) else {
                         return .failure(.invalid("options must be option indexes"))
                     }
-                    return self.confirmIfNeeded(rule, self.request(options.isEmpty ? L10n.localAgentEngineActionsRetractYourVoteIn(chat.title) : L10n.localAgentEngineActionsVoteInAPollIn(chat.title))).flatMap {
+                    return self.confirmIfNeeded(rule, self.request(options.isEmpty ? L.localAgent.engineActionsRetractYourVoteIn(chat.title) : L.localAgent.engineActionsVoteInAPollIn(chat.title))).flatMap {
                         self.environment.vote(id, in: chat, options: options).map { .failure(.failed($0)) } ?? .success(["voted": options, "message_id": Int(id)])
                     }
                 }
@@ -396,7 +396,7 @@ extension LocalAgentActionDispatcher {
                 }
                 let size = ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
                 let preview = AIAssistantRecord.IncomingFile(name: name, mimeType: LocalAgentCompatibility.mimeType(for: name), data: data)
-                let confirmation = LocalAgentConfirmation(title: L10n.localAgentEngineActionsSendTo(chat.title), text: L10n.localAgentEngineActionsSendTo2(kind == .photo ? L10n.localAgentEngineActionsPhotoAbove : L10n.localAgentEngineActionsShownAbove(name, size), chat.title, caption.map { L10n.localAgentEngineActionsWithThisCaption($0) } ?? L10n.localAgentEngineActionsNothingIsSentUntilYouTapSend), actionTitle: L10n.localAgentEngineActionsSend, preview: preview, draft: LocalAgentConfirmation.Draft(chat: chat.title, text: caption ?? "", peer: Int64(chat.id), tool: "send_file", params: LocalAgentActionDispatcher.draftParams("send_file", params, chat: chat, name: name)))
+                let confirmation = LocalAgentConfirmation(title: L.localAgent.engineActionsSendTo(chat.title), text: L.localAgent.engineActionsSendTo2(kind == .photo ? L.localAgent.engineActionsPhotoAbove : L.localAgent.engineActionsShownAbove(name, size), chat.title, caption.map { L.localAgent.engineActionsWithThisCaption($0) } ?? L.localAgent.engineActionsNothingIsSentUntilYouTapSend), actionTitle: L.localAgent.engineActionsSend, preview: preview, draft: LocalAgentConfirmation.Draft(chat: chat.title, text: caption ?? "", peer: Int64(chat.id), tool: "send_file", params: LocalAgentActionDispatcher.draftParams("send_file", params, chat: chat, name: name)))
                 if self.handOff(rule, confirmation) {
                     return .success(["drafted": name, "awaiting_user": true, "chat": chat.json, "note": LocalAgentActionDispatcher.handedOffNote])
                 }
@@ -407,7 +407,7 @@ extension LocalAgentActionDispatcher {
         case "download_media":
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageId(params).flatMap { id in
-                    self.confirmIfNeeded(rule, self.request(L10n.localAgentEngineActionsDownloadAFileFrom(chat.title))).flatMap {
+                    self.confirmIfNeeded(rule, self.request(L.localAgent.engineActionsDownloadAFileFrom(chat.title))).flatMap {
                         self.environment.downloadMedia(id, in: chat, maxBytes: LocalAgentActionDispatcher.maxFileBytes).map { file -> Any in
                             ["name": file.name, "kind": file.kind.rawValue, "mime_type": file.mimeType ?? "application/octet-stream", "bytes": file.byteCount, "data": file.outgoing]
                         }
@@ -420,7 +420,7 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("only people can be called"))
                 }
                 let video = params["video"] as? Bool ?? false
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: video ? L10n.localAgentEngineActionsVideoCall : L10n.localAgentEngineActionsCall, text: L10n.localAgentEngineActionsStartACallWith(video ? L10n.localAgentEngineActionsVideo : L10n.localAgentEngineActionsVoice, user.title), actionTitle: L10n.localAgentEngineActionsCall2)).flatMap {
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: video ? L.localAgent.engineActionsVideoCall : L.localAgent.engineActionsCall, text: L.localAgent.engineActionsStartACallWith(video ? L.localAgent.engineActionsVideo : L.localAgent.engineActionsVoice, user.title), actionTitle: L.localAgent.engineActionsCall2)).flatMap {
                     self.environment.call(user, video: video) ? .success(["calling": user.json, "video": video]) : .failure(.failed("could not start the call"))
                 }
             }
@@ -429,18 +429,18 @@ extension LocalAgentActionDispatcher {
             if let problem = LocalAgentActionDispatcher.appLinkProblem(raw) ?? LocalAgentActionDispatcher.chatAppLinkProblem(raw) {
                 return .failure(.invalid(problem))
             }
-            return confirmIfNeeded(rule, request(L10n.localAgentEngineActionsOpenInTelegram(raw))).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.localAgent.engineActionsOpenInTelegram(raw))).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let name = LocalAgentActionDispatcher.appLinkUsername(raw) {
                     guard let found = self.environment.resolveUsername(name) else {
-                        return .failure(.failed(L10n.localAgentEngineActionsDidnTResolveToAChatOrBotItMay(name)))
+                        return .failure(.failed(L.localAgent.engineActionsDidnTResolveToAChatOrBotItMay(name)))
                     }
                 }
                 let before = Thread.isMainThread ? nil : self.environment.currentScreen().map(LocalAgentActionDispatcher.screenSignature)
                 guard self.environment.openInApp(raw) else {
-                    return .failure(.failed(L10n.localAgentEngineActionsTelegramCouldnTOpenTheLink))
+                    return .failure(.failed(L.localAgent.engineActionsTelegramCouldnTOpenTheLink))
                 }
                 guard let before else {
-                    return .success(["opened": raw, "note": L10n.localAgentEngineActionsSentToTelegramCurrentScreenShowsWhatOpened])
+                    return .success(["opened": raw, "note": L.localAgent.engineActionsSentToTelegramCurrentScreenShowsWhatOpened])
                 }
                 if let screen = self.screenChange(from: before) {
                     var opened: [String: Any] = ["screen": screen.kind]
@@ -455,7 +455,7 @@ extension LocalAgentActionDispatcher {
                     }
                     return .success(["opened": raw, "now_showing": opened])
                 }
-                return .success(["opened": raw, "screen_changed": false, "note": L10n.localAgentEngineActionsTelegramTookTheLinkButNothingNewAppearedOnScreen])
+                return .success(["opened": raw, "screen_changed": false, "note": L.localAgent.engineActionsTelegramTookTheLinkButNothingNewAppearedOnScreen])
             }
         case "message_link", "read_receipts", "common_groups", "set_username":
             return performModeration(action: action, params: params, rule: rule, permissions: permissions)
@@ -463,7 +463,7 @@ extension LocalAgentActionDispatcher {
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageId(params).flatMap { id in
                     let limit = LocalAgentActionDispatcher.int(params["limit"], default: 50, range: 1 ... 200)
-                    return self.confirmIfNeeded(rule, self.request(L10n.localAgentEngineActionsSeeWhoReactedToAMessageIn(chat.title))).flatMap {
+                    return self.confirmIfNeeded(rule, self.request(L.localAgent.engineActionsSeeWhoReactedToAMessageIn(chat.title))).flatMap {
                         self.environment.reactions(id, in: chat, limit: limit).map { $0 as Any }
                     }
                 }
@@ -477,11 +477,11 @@ extension LocalAgentActionDispatcher {
 
     static func duration(_ seconds: Int) -> String {
         switch seconds {
-        case 2_592_000...: return L10n.localAgentEngineActionsMonthsOther(seconds / 2_592_000)
-        case 604_800...: return L10n.localAgentEngineActionsWeeksOther(seconds / 604_800)
-        case 86_400...: return L10n.localAgentEngineActionsDaysOther(seconds / 86_400)
-        case 3_600...: return L10n.localAgentEngineActionsHoursOther(seconds / 3_600)
-        default: return L10n.localAgentEngineActionsSecondsOther(seconds)
+        case 2_592_000...: return L.localAgent.engineActionsMonths(seconds / 2_592_000)
+        case 604_800...: return L.localAgent.engineActionsWeeks(seconds / 604_800)
+        case 86_400...: return L.localAgent.engineActionsDays(seconds / 86_400)
+        case 3_600...: return L.localAgent.engineActionsHours(seconds / 3_600)
+        default: return L.localAgent.engineActionsSeconds(seconds)
         }
     }
 
@@ -802,7 +802,7 @@ extension LocalAgentActionDispatcher {
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageId(params).flatMap { id -> Result<Any, LocalAgentActionError> in
                     guard let link = self.environment.messageLink(id, in: chat) else {
-                        return .failure(.failed(L10n.localAgentEngineActionsNoLinkPrivateChatsAndBasicGroupsHaveNoMessage))
+                        return .failure(.failed(L.localAgent.engineActionsNoLinkPrivateChatsAndBasicGroupsHaveNoMessage))
                     }
                     return .success(["link": link, "message_id": Int(id), "chat": chat.json])
                 }
@@ -810,7 +810,7 @@ extension LocalAgentActionDispatcher {
         case "read_receipts":
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageId(params).flatMap { id in
-                    self.confirmIfNeeded(rule, self.request(L10n.localAgentEngineActionsSeeWhoReadAMessageIn(chat.title))).flatMap {
+                    self.confirmIfNeeded(rule, self.request(L.localAgent.engineActionsSeeWhoReadAMessageIn(chat.title))).flatMap {
                         self.environment.readReceipts(id, in: chat).map { $0 as Any }
                     }
                 }
@@ -818,9 +818,9 @@ extension LocalAgentActionDispatcher {
         case "common_groups":
             return person(params, permissions: permissions).flatMap { user -> Result<Any, LocalAgentActionError> in
                 let limit = LocalAgentActionDispatcher.int(params["limit"], default: 30, range: 1 ... 100)
-                return self.confirmIfNeeded(rule, self.request(L10n.localAgentEngineActionsSeeTheGroupsYouShareWith(user.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, self.request(L.localAgent.engineActionsSeeTheGroupsYouShareWith(user.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let groups = self.environment.commonGroups(with: user, limit: limit) else {
-                        return .failure(.failed(L10n.localAgentEngineActionsTheGroupsInCommonDidnTLoadTryAgain))
+                        return .failure(.failed(L.localAgent.engineActionsTheGroupsInCommonDidnTLoadTryAgain))
                     }
                     return .success(["user": user.json, "groups": groups.map { $0.json }])
                 }
@@ -834,7 +834,7 @@ extension LocalAgentActionDispatcher {
             let target: Result<LocalAgentChat?, LocalAgentActionError> = params["chat"] == nil ? .success(nil) : administeredChat(params, permissions: permissions).map { Optional($0) }
             return target.flatMap { chat in
                 let whose = chat.map { "“\($0.title)”" } ?? "your account"
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.localAgentEngineActionsChangeUsername, text: name.isEmpty ? L10n.localAgentEngineActionsRemoveTheUsernameOf(whose) : L10n.localAgentEngineActionsSetTheUsernameOfTo(whose, name), actionTitle: L10n.localAgentEngineActionsChange)).flatMap {
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.localAgent.engineActionsChangeUsername, text: name.isEmpty ? L.localAgent.engineActionsRemoveTheUsernameOf(whose) : L.localAgent.engineActionsSetTheUsernameOfTo(whose, name), actionTitle: L.localAgent.engineActionsChange)).flatMap {
                     self.environment.setUsername(name.isEmpty ? nil : name, for: chat).map { .failure(.failed($0)) } ?? .success(["username": name, "chat": chat?.json ?? "me"])
                 }
             }
@@ -867,7 +867,7 @@ extension LocalAgentActionDispatcher {
         switch link.target {
         case let .username(name):
             guard let found = environment.resolveUsername(name) else {
-                return .failure(.failed(L10n.localAgentEngineActionsDidnTResolveToAChatItMayNotExist(name)))
+                return .failure(.failed(L.localAgent.engineActionsDidnTResolveToAChatItMayNotExist(name)))
             }
             return chat(["chat": found.id], permissions: permissions)
         case let .channel(id):

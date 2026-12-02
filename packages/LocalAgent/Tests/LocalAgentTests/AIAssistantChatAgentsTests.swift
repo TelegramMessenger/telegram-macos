@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantChatAgentsTests: XCTestCase {
+final class AIAssistantChatAgentsTests: LocalAgentTestCase {
     private let team = [AIAssistantChatAgents.Named(id: 1, name: "Олег"), AIAssistantChatAgents.Named(id: 2, name: "Настя"), AIAssistantChatAgents.Named(id: 3, name: "Max Power")]
 
     private func hook(_ id: Int, agent: Int?, chats: [Int64]?, paused: Bool = false) -> LocalAgentHook {

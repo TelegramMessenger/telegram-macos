@@ -14,7 +14,6 @@ let package = Package(
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "EmojiData", path: "../EmojiData"),
     ],
     targets: [
         .target(
@@ -25,7 +24,6 @@ let package = Package(
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
-                .product(name: "EmojiData", package: "EmojiData", condition: nil),
             ],
             path: "Sources/LocalAnimations",
             resources: [.copy("Resources/remote_animations.json")]),

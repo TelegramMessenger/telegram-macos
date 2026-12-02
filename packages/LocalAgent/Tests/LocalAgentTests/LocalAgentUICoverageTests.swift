@@ -14,7 +14,7 @@ private final class CoverageRootView: NSView {
     }
 }
 
-final class LocalAgentUICoverageTests: XCTestCase {
+final class LocalAgentUICoverageTests: LocalAgentTestCase {
     private var window: NSWindow!
     private var root: CoverageRootView!
 

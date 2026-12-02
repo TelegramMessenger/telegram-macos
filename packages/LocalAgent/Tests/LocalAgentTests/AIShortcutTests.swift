@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIShortcutScriptTests: XCTestCase {
+final class AIShortcutScriptTests: LocalAgentTestCase {
     func testParsesEveryStepAndOutputs() throws {
         let script = """
         # Weekly digest
@@ -76,7 +76,7 @@ final class AIShortcutScriptTests: XCTestCase {
     }
 }
 
-final class AIShortcutRunnerTests: XCTestCase {
+final class AIShortcutRunnerTests: LocalAgentTestCase {
     final class Host: AIShortcutHost {
         var actions: [(String, [String: Any])] = []
         var asked: [(String, String)] = []
@@ -273,7 +273,7 @@ final class AIShortcutRunnerTests: XCTestCase {
     }
 }
 
-final class AIShortcutStoreTests: XCTestCase {
+final class AIShortcutStoreTests: LocalAgentTestCase {
     func testLearnsPatternsWithoutTokens() {
         let store = AIShortcutStore(file: nil)
         let anna = AIShortcutStore.scope(peer: 42, conversation: 3)
@@ -497,7 +497,7 @@ final class AIShortcutStoreTests: XCTestCase {
     }
 }
 
-final class AIShortcutEditingTests: XCTestCase {
+final class AIShortcutEditingTests: LocalAgentTestCase {
     private let tools = [
         LocalAgentTool(name: "read_messages", group: "messages", title: "Read", subtitle: "", rule: .allow, parameters: ["chat", "limit"], required: ["chat"]),
         LocalAgentTool(name: "unread_count", group: "chats", title: "Unread", subtitle: "", rule: .allow)
@@ -562,7 +562,7 @@ final class AIShortcutEditingTests: XCTestCase {
     }
 }
 
-final class AIShortcutLibraryTests: XCTestCase {
+final class AIShortcutLibraryTests: LocalAgentTestCase {
     func testLibraryRowsAndStarters() {
         let store = AIShortcutStore(file: nil)
         XCTAssertEqual(store.starters.count, AIShortcutSuggester.templates.count)

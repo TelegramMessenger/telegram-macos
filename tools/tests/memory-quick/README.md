@@ -13,7 +13,7 @@ Run the TelegramMediaUtils package test files with their production photo-loadin
 ```sh
 ```
 
-The media runner uses real SwiftSignalKit and image-decode modules. UI shell types and drawing output are fixtures; the wallpaper lifetime, preparation and invalidation code comes from MediaUtils.swift. The full package graph currently requires the absent `submodules/telegram-ios/submodules/RingBuffer/Package.swift`.
+The media runner uses real SwiftSignalKit and image-decode modules. UI shell types and drawing output are fixtures; the wallpaper lifetime, preparation and invalidation code comes from WallpaperImages.swift. The full package graph currently requires the absent `submodules/telegram-ios/submodules/RingBuffer/Package.swift`.
 
 The package test targets remain the primary entry points in a complete build checkout:
 

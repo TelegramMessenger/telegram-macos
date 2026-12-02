@@ -71,7 +71,7 @@ public func phoneCall(account: Account, sharedContext: any SharedAccountContextP
         for activeAccount in activeAccounts.accounts {
             if activeAccount.1.peerId == peerId {
                 if let alertWindow {
-                    alert(for: alertWindow, info: strings().callSameDeviceError)
+                    alert(for: alertWindow, info: L.call.sameDeviceError)
                 }
                 return .complete()
             }
@@ -137,7 +137,7 @@ public func phoneCall(account: Account, sharedContext: any SharedAccountContextP
             }
         } else {
             if let alertWindow {
-                verifyAlert_button(for: alertWindow, information: strings().requestAccesErrorHaveNotAccessCall, ok: strings().modalOK, cancel: "", option: strings().requestAccesErrorConirmSettings, successHandler: { result in
+                verifyAlert_button(for: alertWindow, information: L.requestAcces.errorHaveNotAccessCall, ok: L.modal.ok, cancel: "", option: L.requestAcces.errorConirmSettings, successHandler: { result in
                     switch result {
                     case .thrid:
                         openSystemSettings(.microphone)
@@ -202,30 +202,30 @@ public func makeNewCallConfirmation(sharedContext: any SharedAccountContextProto
             let text: String
             switch currentCallType {
             case .call:
-                header = strings().callConfirmDiscardCallHeader
+                header = L.call.confirmDiscardCallHeader
             case .voiceChat:
-                header = strings().callConfirmDiscardVoiceHeader
+                header = L.call.confirmDiscardVoiceHeader
             }
             switch newCallType {
             case .call:
                 switch currentCallType {
                 case .call:
-                    text = strings().callConfirmDiscardCallToCallText(values.from?.displayTitle ?? "", values.to?.displayTitle ?? "")
+                    text = L.call.confirmDiscardCallToCallText(values.from?.displayTitle ?? "", values.to?.displayTitle ?? "")
                 case .voiceChat:
-                    text = strings().callConfirmDiscardVoiceToCallText(values.from?.displayTitle ?? "", values.to?.displayTitle ?? "")
+                    text = L.call.confirmDiscardVoiceToCallText(values.from?.displayTitle ?? "", values.to?.displayTitle ?? "")
                 }
             case .voiceChat:
                 switch currentCallType {
                 case .call:
-                    text = strings().callConfirmDiscardCallToVoiceText(values.from?.displayTitle ?? "", values.to?.displayTitle ?? "")
+                    text = L.call.confirmDiscardCallToVoiceText(values.from?.displayTitle ?? "", values.to?.displayTitle ?? "")
                 case .voiceChat:
-                    text = strings().callConfirmDiscardVoiceToVoiceText(values.from?.displayTitle ?? "", values.to?.displayTitle ?? "")
+                    text = L.call.confirmDiscardVoiceToVoiceText(values.from?.displayTitle ?? "", values.to?.displayTitle ?? "")
                 }
             }
             guard let window = window ?? CallsCoreHooks.shared.activeWindow() else {
                 return .single(false)
             }
-            return verifyAlertSignal(for: window, header: header, information: text, ok: strings().modalYes, cancel: strings().modalCancel)
+            return verifyAlertSignal(for: window, header: header, information: text, ok: L.modal.yes, cancel: L.modal.cancel)
             |> filter { $0 == .basic }
             |> map { _ in true }
         }

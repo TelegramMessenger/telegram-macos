@@ -13,7 +13,7 @@ final class ChatListStateProjectionTests: XCTestCase {
     }
 
     private func base() -> PeerListState {
-        return PeerListState(proxySettings: .defaultSettings, connectionStatus: .online(proxyAddress: nil), splitState: .dual, searchState: .None, peer: nil, forumPeer: nil, mode: .plain, activities: .init(activities: [:]), appear: .normal, controllerAppear: .normal, hiddenItems: .default, selectedForum: nil, stories: nil, isContacts: false, filterData: FilterData(requestTimestamp: 10), presentation: theme, privacy: nil, displaySavedAsTopics: false)
+        return PeerListState(proxySettings: .defaultSettings, connectionStatus: .online(proxyAddress: nil), splitState: .dual, searchState: .None, peer: nil, forumPeer: nil, mode: .plain, activities: .init(activities: [:]), appear: .normal, controllerAppear: .normal, hiddenItems: .default, selectedForum: nil, stories: nil, isContacts: false, filterData: FilterData(requestTimestamp: 10), presentation: theme, privacy: nil)
     }
 
     func testFieldsTheChatListDoesNotReadDoNotRebuildIt() {

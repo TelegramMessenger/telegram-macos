@@ -113,50 +113,42 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
     } else if let representation = representation as? CachedScaledVideoFirstFrameRepresentation {
         return fetchCachedScaledVideoFirstFrameRepresentation(account: account, resource: resource, representation: representation)
     } else if let representation = representation as? CachedDiceRepresentation {
-        if let diceCache = MediaRenderHooks.shared.diceCache() {
-            return diceCache.interactiveSymbolData(baseSymbol: representation.emoji, synchronous: false) |> map { values -> (String, Data?, TelegramMediaFile)? in
-                for value in values {
-                    if value.0.withoutColorizer == representation.value {
-                        return value
-                    }
+        return MediaRenderHooks.shared.interactiveSymbolData(representation.emoji, false) |> map { values -> (String, Data?, TelegramMediaFile)? in
+            for value in values {
+                if value.0.withoutColorizer == representation.value {
+                    return value
                 }
-                return nil
-            } |> filter { $0?.1 != nil } |> mapToSignal { data in
-                return fetchCachedDiceRepresentation(account: account, data: data!.1!, representation: representation)
             }
-        } else {
-            return .complete()
+            return nil
+        } |> filter { $0?.1 != nil } |> mapToSignal { data in
+            return fetchCachedDiceRepresentation(account: account, data: data!.1!, representation: representation)
         }
     } else if let representation = representation as? CachedSlotMachineRepresentation {
-        if let diceCache = MediaRenderHooks.shared.diceCache() {
-            return diceCache.interactiveSymbolData(baseSymbol: slotsEmoji, synchronous: false) |> filter { $0.count >= 21 } |> map { values -> [(Data?, Int32)] in
-                var required: [(Data?, Int32)] = []
-                required.append((values[1].1, 1))
-                switch representation.value.left {
-                case .rolling:
-                    required.append((values[representation.value.packIndex[0]].1, 1))
-                default:
-                    required.append((values[representation.value.packIndex[0]].1, .max))
-                }
-                switch representation.value.center {
-                case .rolling:
-                    required.append((values[representation.value.packIndex[1]].1, 1))
-                default:
-                    required.append((values[representation.value.packIndex[1]].1, .max))
-                }
-                switch representation.value.right {
-                case .rolling:
-                    required.append((values[representation.value.packIndex[2]].1, 1))
-                default:
-                    required.append((values[representation.value.packIndex[2]].1, .max))
-                }
-                required.append((values[2].1, 1))
-                return required
-                } |> filter { !$0.contains(where: { $0.0 == nil} ) } |> map { $0.map { ($0.0!, $0.1) }} |> mapToSignal { data in
-                return fetchCachedSlotRepresentation(account: account, data: data, representation: representation)
+        return MediaRenderHooks.shared.interactiveSymbolData(slotsEmoji, false) |> filter { $0.count >= 21 } |> map { values -> [(Data?, Int32)] in
+            var required: [(Data?, Int32)] = []
+            required.append((values[1].1, 1))
+            switch representation.value.left {
+            case .rolling:
+                required.append((values[representation.value.packIndex[0]].1, 1))
+            default:
+                required.append((values[representation.value.packIndex[0]].1, .max))
             }
-        } else {
-            return .complete()
+            switch representation.value.center {
+            case .rolling:
+                required.append((values[representation.value.packIndex[1]].1, 1))
+            default:
+                required.append((values[representation.value.packIndex[1]].1, .max))
+            }
+            switch representation.value.right {
+            case .rolling:
+                required.append((values[representation.value.packIndex[2]].1, 1))
+            default:
+                required.append((values[representation.value.packIndex[2]].1, .max))
+            }
+            required.append((values[2].1, 1))
+            return required
+        } |> filter { !$0.contains(where: { $0.0 == nil} ) } |> map { $0.map { ($0.0!, $0.1) }} |> mapToSignal { data in
+            return fetchCachedSlotRepresentation(account: account, data: data, representation: representation)
         }
     } else if let representation = representation as? CachedBlurredWallpaperRepresentation {
         return account.postbox.mediaBox.resourceData(resource, option: .complete(waitUntilFetchStatus: false))

@@ -50,9 +50,9 @@ extension LocalAgentActionDispatcher {
     func performChatCleanup(action: String, params: [String: Any], rule: LocalAgentRule, permissions: LocalAgentPermissions) -> Result<Any, LocalAgentActionError>? {
         switch action {
         case "inactive_chats":
-            return confirmIfNeeded(rule, request(L10n.chatCleanupActionsSeeInactiveChats)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.chatCleanupActions.seeInactiveChats)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let found = self.environment.inactiveChats() else {
-                    return .failure(.failed(L10n.chatCleanupActionsListLoadFailed))
+                    return .failure(.failed(L.chatCleanupActions.listLoadFailed))
                 }
                 let formatter = ISO8601DateFormatter()
                 let chats = found.filter { !permissions.isBlocked($0.chat) }.sorted { $0.lastActive < $1.lastActive }.map { item -> [String: Any] in
@@ -63,7 +63,7 @@ extension LocalAgentActionDispatcher {
                     }
                     return object
                 }
-                return .success(["chats": chats, "note": chats.isEmpty ? L10n.chatCleanupActionsInactiveChatsNote : L10n.chatCleanupActionsOldestActivityNote])
+                return .success(["chats": chats, "note": chats.isEmpty ? L.chatCleanupActions.inactiveChatsNote : L.chatCleanupActions.oldestActivityNote])
             }
         case "set_forum":
             return administeredChat(params, permissions: permissions).flatMap { chat -> Result<Any, LocalAgentActionError> in
@@ -71,7 +71,7 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("topics are for groups, not channels"))
                 }
                 guard let current = self.environment.forumMode(chat) else {
-                    return .failure(.failed(L10n.chatCleanupActionsTopicsUnavailable(chat.title)))
+                    return .failure(.failed(L.chatCleanupActions.topicsUnavailable(chat.title)))
                 }
                 let enabled = params["enabled"] as? Bool ?? current.isForum
                 let layout = LocalAgentActionDispatcher.string(params["layout"])?.lowercased()
@@ -85,8 +85,8 @@ extension LocalAgentActionDispatcher {
                 guard mode != current else {
                     return .success(["chat": chat.json, "topics": mode.isForum, "layout": mode.tabs ? "tabs" : "list", "changed": false])
                 }
-                let text = mode.isForum ? (current.isForum ? L10n.chatCleanupActionsChangeTopicsLayout(chat.title, mode.tabs ? L10n.chatCleanupActionsTabs : L10n.chatCleanupActionsAList) : L10n.chatCleanupActionsEnableTopics(chat.title, mode.tabs ? L10n.chatCleanupActionsTabs : L10n.chatCleanupActionsAList)) : L10n.chatCleanupActionsDisableTopics(chat.title)
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: mode.isForum && !current.isForum ? L10n.chatCleanupActionsTurnOnTopics : (mode.isForum ? L10n.chatCleanupActionsChangeTopics : L10n.chatCleanupActionsTurnOffTopics), text: text, actionTitle: mode.isForum ? L10n.chatCleanupActionsSave : L10n.chatCleanupActionsTurnOff)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                let text = mode.isForum ? (current.isForum ? L.chatCleanupActions.changeTopicsLayout(chat.title, mode.tabs ? L.chatCleanupActions.tabs : L.chatCleanupActions.aList) : L.chatCleanupActions.enableTopics(chat.title, mode.tabs ? L.chatCleanupActions.tabs : L.chatCleanupActions.aList)) : L.chatCleanupActions.disableTopics(chat.title)
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: mode.isForum && !current.isForum ? L.chatCleanupActions.turnOnTopics : (mode.isForum ? L.chatCleanupActions.changeTopics : L.chatCleanupActions.turnOffTopics), text: text, actionTitle: mode.isForum ? L.chatCleanupActions.save : L.chatCleanupActions.turnOff)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.setForumMode(chat, mode: mode) {
                         return .failure(.failed(error))
                     }
@@ -115,12 +115,12 @@ extension TelegramAgentEnvironment {
 
     func setForumMode(_ chat: LocalAgentChat, mode: LocalAgentForumMode) -> String? {
         guard let peerId = peerId(chat) else {
-            return L10n.chatCleanupActionsChatUnavailable
+            return L.chatCleanupActions.chatUnavailable
         }
         let signal = context.engine.peers.setChannelForumMode(id: peerId, isForum: mode.isForum, displayForumAsTabs: mode.tabs) |> map { _ in () } |> then(.single(()))
         guard wait(signal, timeout: 15) != nil else {
-            return L10n.chatCleanupActionsAnswerTimedOut
+            return L.chatCleanupActions.answerTimedOut
         }
-        return forumMode(chat) == mode ? nil : L10n.chatCleanupActionsChangeFailed
+        return forumMode(chat) == mode ? nil : L.chatCleanupActions.changeFailed
     }
 }

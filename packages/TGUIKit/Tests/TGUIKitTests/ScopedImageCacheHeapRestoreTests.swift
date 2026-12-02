@@ -2,6 +2,7 @@ import XCTest
 import AppKit
 import Darwin
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class HeapRestoreClock {
     var now: CFAbsoluteTime = 1000

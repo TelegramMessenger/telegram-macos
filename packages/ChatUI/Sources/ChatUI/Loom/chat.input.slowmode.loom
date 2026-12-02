@@ -1,0 +1,14 @@
+import ui
+import "./chat.input.slowmode.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+state s = ["text": "", "color": "text", "x": 0, "y": 0, "w": 40, "h": 40]
+
+on update(value) {
+    s = value
+}
+
+ChatInputSlowModePart(key: "", st: ["s": s])

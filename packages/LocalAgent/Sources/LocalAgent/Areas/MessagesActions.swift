@@ -2,9 +2,9 @@ import Foundation
 import Localization
 
 extension LocalAgentActionDispatcher {
-    static let dayNotFound = L10n.messagesActionsDayNotFound
-    static let dayTooFar = L10n.messagesActionsDayTooFar
-    static let dayBehindUnsent = L10n.messagesActionsDayBehindUnsent
+    static let dayNotFound = L.messagesActions.dayNotFound
+    static let dayTooFar = L.messagesActions.dayTooFar
+    static let dayBehindUnsent = L.messagesActions.dayBehindUnsent
     static var dayWalkPages = 10
 
     func dayEnd(_ until: Int32, in chat: LocalAgentChat, topic: Int64?, newest: [LocalAgentMessage]) -> Result<Int32, LocalAgentActionError> {
@@ -48,7 +48,7 @@ extension LocalAgentActionDispatcher {
                 let topic = LocalAgentActionDispatcher.optionalInt(params["topic"]).map { Int64($0) }
                 let after = LocalAgentActionDispatcher.optionalInt(params["after"]).map { Int32(clamping: $0) }
                 if after != nil || params["oldest"] as? Bool == true {
-                    return self.confirmIfNeeded(rule, self.request(L10n.messagesActionsReadTheFirstMessagesInOther(limit, chat.title))).flatMap {
+                    return self.confirmIfNeeded(rule, self.request(L.messagesActions.readTheFirstMessagesIn(limit, chat.title))).flatMap {
                         guard let read = self.environment.page(in: chat, limit: limit, after: after, topic: topic) else {
                             return .failure(.failed(after == nil ? "could not read the oldest messages of this chat" : "message \(after!) was not found; use an id from an earlier result"))
                         }
@@ -77,7 +77,7 @@ extension LocalAgentActionDispatcher {
                     }
                     until = end
                 }
-                return self.confirmIfNeeded(rule, self.request(L10n.messagesActionsReadTheLastMessagesInOther(limit, chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, self.request(L.messagesActions.readTheLastMessagesIn(limit, chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let until {
                         switch self.environment.dayEdge(after: until, in: chat, topic: topic) {
                         case let .message(id):
@@ -182,7 +182,7 @@ extension LocalAgentActionDispatcher {
                     let limit = LocalAgentActionDispatcher.int(params["limit"], default: 20, range: 1 ... 50)
                     let around = LocalAgentActionDispatcher.int(params["context"], default: 0, range: 0 ... LocalAgentActionDispatcher.searchContextLimit)
                     let askedAt = Date()
-                    return self.confirmIfNeeded(rule, self.request(query.isEmpty ? L10n.messagesActionsSearchYourMessages : L10n.messagesActionsSearchYourMessagesFor(query))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    return self.confirmIfNeeded(rule, self.request(query.isEmpty ? L.messagesActions.searchYourMessages : L.messagesActions.searchYourMessagesFor(query))).flatMap { () -> Result<Any, LocalAgentActionError> in
                         let deadline = deadline.addingTimeInterval(Date().timeIntervalSince(askedAt))
                         let page: LocalAgentSearchPage
                         let scanTime = min(LocalAgentActionDispatcher.searchScanBudget, deadline.timeIntervalSinceNow - LocalAgentActionDispatcher.searchUnreadReserve - 5)
@@ -239,12 +239,12 @@ extension LocalAgentActionDispatcher {
         case "draft_message":
             return chat(params, permissions: permissions).flatMap { chat -> Result<Any, LocalAgentActionError> in
                 if let raw = params["text"] as? String, raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.messagesActionsAgentRequest, text: L10n.messagesActionsClearDraftConfirmation(chat.title), actionTitle: L10n.messagesActionsClear)).flatMap {
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.messagesActions.agentRequest, text: L.messagesActions.clearDraftConfirmation(chat.title), actionTitle: L.messagesActions.clear)).flatMap {
                         self.environment.draft("", in: chat) ? .success(["cleared": true, "chat": chat.json]) : .failure(.failed("could not clear the draft"))
                     }
                 }
                 return self.text(params).flatMap { text in
-                    self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.messagesActionsAgentRequest, text: L10n.messagesActionsSetDraftConfirmation(chat.title, text), actionTitle: L10n.messagesActionsAllow)).flatMap {
+                    self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.messagesActions.agentRequest, text: L.messagesActions.setDraftConfirmation(chat.title, text), actionTitle: L.messagesActions.allow)).flatMap {
                         self.environment.draft(text, in: chat) ? .success(["drafted": true, "chat": chat.json, "note": "The user still has to press Send."]) : .failure(.failed("could not set the draft"))
                     }
                 }
@@ -278,9 +278,9 @@ extension LocalAgentActionDispatcher {
                         }
                     }
                     let options = LocalAgentSendOptions(replyTo: LocalAgentActionDispatcher.optionalInt(params["reply_to"]).map { Int32(clamping: $0) }, silent: params["silent"] as? Bool ?? false, scheduleAt: schedule, topic: LocalAgentActionDispatcher.optionalInt(params["topic"]).map { Int64($0) }, quote: quote, effect: effect, noLinkPreview: params["link_preview"] as? Bool == false)
-                    let title = schedule == nil ? L10n.messagesActionsSendAsYouQuestion : L10n.messagesActionsScheduleAsYouQuestion
-                    let when = whenOnline ? L10n.messagesActionsWhenIsNextOnline(chat.title) : ""
-                    let confirmation = LocalAgentConfirmation(title: title, text: L10n.messagesActionsSendConfirmation(chat.title, when, text), actionTitle: schedule == nil ? L10n.messagesActionsSend : L10n.messagesActionsSchedule, draft: LocalAgentConfirmation.Draft(chat: chat.title, text: text, peer: Int64(chat.id), tool: "send_message", params: LocalAgentActionDispatcher.draftParams("send_message", params, chat: chat)))
+                    let title = schedule == nil ? L.messagesActions.sendAsYouQuestion : L.messagesActions.scheduleAsYouQuestion
+                    let when = whenOnline ? L.messagesActions.whenIsNextOnline(chat.title) : ""
+                    let confirmation = LocalAgentConfirmation(title: title, text: L.messagesActions.sendConfirmation(chat.title, when, text), actionTitle: schedule == nil ? L.messagesActions.send : L.messagesActions.schedule, draft: LocalAgentConfirmation.Draft(chat: chat.title, text: text, peer: Int64(chat.id), tool: "send_message", params: LocalAgentActionDispatcher.draftParams("send_message", params, chat: chat)))
                     if self.handOff(rule, confirmation) {
                         return .success(["drafted": true, "awaiting_user": true, "chat": chat.json, "note": LocalAgentActionDispatcher.handedOffNote])
                     }
@@ -302,7 +302,7 @@ extension LocalAgentActionDispatcher {
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageId(params).flatMap { id in
                     self.text(params).flatMap { text in
-                        self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.messagesActionsEditYourMessageQuestion, text: L10n.messagesActionsEditConfirmation(chat.title, text), actionTitle: L10n.messagesActionsEdit)).flatMap {
+                        self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.messagesActions.editYourMessageQuestion, text: L.messagesActions.editConfirmation(chat.title, text), actionTitle: L.messagesActions.edit)).flatMap {
                             if let failure = self.environment.edit(id, in: chat, text: text) {
                                 return .failure(.failed(failure))
                             }
@@ -315,7 +315,7 @@ extension LocalAgentActionDispatcher {
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageIds(params).flatMap { ids in
                     let forEveryone = params["for_everyone"] as? Bool ?? false
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.messagesActionsDeleteMessagesQuestion, text: L10n.messagesActionsDeleteConfirmationOther(ids.count, chat.title, forEveryone ? L10n.messagesActionsForEveryone : L10n.messagesActionsForYou), actionTitle: L10n.messagesActionsDelete)).flatMap {
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.messagesActions.deleteMessagesQuestion, text: L.messagesActions.deleteConfirmation(ids.count, chat.title, forEveryone ? L.messagesActions.forEveryone : L.messagesActions.forYou), actionTitle: L.messagesActions.delete)).flatMap {
                         self.environment.delete(ids, in: chat, forEveryone: forEveryone) ? .success(["deleted": ids.map { Int($0) }, "for_everyone": forEveryone]) : .failure(.failed("could not delete the messages"))
                     }
                 }
@@ -328,7 +328,7 @@ extension LocalAgentActionDispatcher {
                         let hideCaptions = params["hide_captions"] as? Bool ?? false
                         let silent = params["silent"] as? Bool ?? false
                         let how = [hideCaptions ? "without captions" : nil, hideNames || hideCaptions ? "without the original sender" : nil, silent ? "silently" : nil].compactMap { $0 }
-                        return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.messagesActionsForwardMessagesQuestion, text: L10n.messagesActionsForwardConfirmationOther(ids.count, source.title, target.title, how.isEmpty ? "" : " " + how.joined(separator: ", ")), actionTitle: L10n.messagesActionsForward)).flatMap {
+                        return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.messagesActions.forwardMessagesQuestion, text: L.messagesActions.forwardConfirmation(ids.count, source.title, target.title, how.isEmpty ? "" : " " + how.joined(separator: ", ")), actionTitle: L.messagesActions.forward)).flatMap {
                             self.environment.forward(ids, from: source, to: target, hideNames: hideNames || hideCaptions, hideCaptions: hideCaptions, silent: silent) ? .success(["forwarded": ids.map { Int($0) }, "to": target.json]) : .failure(.failed("could not forward the messages"))
                         }
                     }
@@ -338,7 +338,7 @@ extension LocalAgentActionDispatcher {
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageId(params).flatMap { id in
                     let emoji = LocalAgentActionDispatcher.string(params["emoji"])
-                    return self.confirmIfNeeded(rule, self.request(emoji.map { L10n.messagesActionsReactToAMessageIn($0, chat.title) } ?? L10n.messagesActionsRemoveYourReactionIn(chat.title))).flatMap {
+                    return self.confirmIfNeeded(rule, self.request(emoji.map { L.messagesActions.reactToAMessageIn($0, chat.title) } ?? L.messagesActions.removeYourReactionIn(chat.title))).flatMap {
                         self.environment.react(id, in: chat, emoji: emoji) ? .success(["reacted": emoji ?? "", "message_id": Int(id)]) : .failure(.failed("could not set the reaction"))
                     }
                 }
@@ -347,7 +347,7 @@ extension LocalAgentActionDispatcher {
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageId(params).flatMap { id in
                     let unpin = params["unpin"] as? Bool ?? false
-                    return self.confirmIfNeeded(rule, self.request(L10n.messagesActionsPinConfirmation(unpin ? L10n.messagesActionsUnpin : L10n.messagesActionsPin, chat.title))).flatMap {
+                    return self.confirmIfNeeded(rule, self.request(L.messagesActions.pinConfirmation(unpin ? L.messagesActions.unpin : L.messagesActions.pin, chat.title))).flatMap {
                         if let failure = self.environment.pin(id, in: chat, unpin: unpin, silent: params["silent"] as? Bool ?? true) {
                             return .failure(.failed(failure))
                         }

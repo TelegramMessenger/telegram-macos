@@ -1,5 +1,4 @@
 import Foundation
-import TelegramTheme
 import Cocoa
 import TelegramCore
 import Postbox
@@ -11,31 +10,31 @@ public extension SentSecureValueType {
     var rawValue: String {
         switch self {
         case .email:
-            return strings().secureIdRequestPermissionEmail
+            return L.secureId.requestPermissionEmail
         case .phone:
-            return strings().secureIdRequestPermissionPhone
+            return L.secureId.requestPermissionPhone
         case .passport:
-            return strings().secureIdRequestPermissionPassport
+            return L.secureId.requestPermissionPassport
         case .address:
-            return strings().secureIdRequestPermissionResidentialAddress
+            return L.secureId.requestPermissionResidentialAddress
         case .personalDetails:
-            return strings().secureIdRequestPermissionPersonalDetails
+            return L.secureId.requestPermissionPersonalDetails
         case .driversLicense:
-            return strings().secureIdRequestPermissionDriversLicense
+            return L.secureId.requestPermissionDriversLicense
         case .utilityBill:
-            return strings().secureIdRequestPermissionUtilityBill
+            return L.secureId.requestPermissionUtilityBill
         case .rentalAgreement:
-            return strings().secureIdRequestPermissionTenancyAgreement
+            return L.secureId.requestPermissionTenancyAgreement
         case .idCard:
-            return strings().secureIdRequestPermissionIDCard
+            return L.secureId.requestPermissionIDCard
         case .bankStatement:
-            return strings().secureIdRequestPermissionBankStatement
+            return L.secureId.requestPermissionBankStatement
         case .internalPassport:
-            return strings().secureIdRequestPermissionInternalPassport
+            return L.secureId.requestPermissionInternalPassport
         case .passportRegistration:
-            return strings().secureIdRequestPermissionPassportRegistration
+            return L.secureId.requestPermissionPassportRegistration
         case .temporaryRegistration:
-            return strings().secureIdRequestPermissionTemporaryRegistration
+            return L.secureId.requestPermissionTemporaryRegistration
         }
     }
 }
@@ -439,14 +438,6 @@ public extension SecureIdValue {
         }
     }
     
-    var phoneValue: SecureIdPhoneValue? {
-        switch self {
-        case let .phone(value):
-            return value
-        default:
-            return nil
-        }
-    }
     var emailValue: SecureIdEmailValue? {
         switch self {
         case let .email(value):
@@ -511,52 +502,52 @@ public extension SecureIdRequestedFormFieldValue {
     var rawValue: String {
         switch self {
         case .email:
-            return strings().secureIdRequestPermissionEmail
+            return L.secureId.requestPermissionEmail
         case .phone:
-            return strings().secureIdRequestPermissionPhone
+            return L.secureId.requestPermissionPhone
         case .address:
-            return strings().secureIdRequestPermissionResidentialAddress
+            return L.secureId.requestPermissionResidentialAddress
         case .utilityBill:
-            return strings().secureIdRequestPermissionUtilityBill
+            return L.secureId.requestPermissionUtilityBill
         case .bankStatement:
-            return strings().secureIdRequestPermissionBankStatement
+            return L.secureId.requestPermissionBankStatement
         case .rentalAgreement:
-            return strings().secureIdRequestPermissionTenancyAgreement
+            return L.secureId.requestPermissionTenancyAgreement
         case .passport:
-            return strings().secureIdRequestPermissionPassport
+            return L.secureId.requestPermissionPassport
         case .idCard:
-            return strings().secureIdRequestPermissionIDCard
+            return L.secureId.requestPermissionIDCard
         case .driversLicense:
-            return strings().secureIdRequestPermissionDriversLicense
+            return L.secureId.requestPermissionDriversLicense
         case .personalDetails:
-            return strings().secureIdRequestPermissionPersonalDetails
+            return L.secureId.requestPermissionPersonalDetails
         case .internalPassport:
-            return strings().secureIdRequestPermissionInternalPassport
+            return L.secureId.requestPermissionInternalPassport
         case .passportRegistration:
-            return strings().secureIdRequestPermissionPassportRegistration
+            return L.secureId.requestPermissionPassportRegistration
         case .temporaryRegistration:
-            return strings().secureIdRequestPermissionTemporaryRegistration
+            return L.secureId.requestPermissionTemporaryRegistration
         }
     }
     
     var uploadFrontTitleText: String {
         switch self {
         case .idCard:
-            return strings().secureIdUploadFront
+            return L.secureId.uploadFront
         case .driversLicense:
-            return strings().secureIdUploadFront
+            return L.secureId.uploadFront
         default:
-            return strings().secureIdUploadMain
+            return L.secureId.uploadMain
         }
     }
     var uploadBackTitleText: String {
         switch self {
         case .idCard:
-            return strings().secureIdUploadReverse
+            return L.secureId.uploadReverse
         case .driversLicense:
-            return strings().secureIdUploadReverse
+            return L.secureId.uploadReverse
         default:
-            return strings().secureIdUploadMain
+            return L.secureId.uploadMain
         }
     }
     
@@ -594,31 +585,31 @@ public extension SecureIdRequestedFormFieldValue {
     var emptyDescription: String {
         switch self {
         case .email:
-            return strings().secureIdRequestPermissionEmailEmpty
+            return L.secureId.requestPermissionEmailEmpty
         case .phone:
-            return strings().secureIdRequestPermissionPhoneEmpty
+            return L.secureId.requestPermissionPhoneEmpty
         case .utilityBill:
-            return strings().secureIdEmptyDescriptionUtilityBill
+            return L.secureId.emptyDescriptionUtilityBill
         case .bankStatement:
-            return strings().secureIdEmptyDescriptionBankStatement
+            return L.secureId.emptyDescriptionBankStatement
         case .rentalAgreement:
-            return strings().secureIdEmptyDescriptionTenancyAgreement
+            return L.secureId.emptyDescriptionTenancyAgreement
         case .passportRegistration:
-            return strings().secureIdEmptyDescriptionPassportRegistration
+            return L.secureId.emptyDescriptionPassportRegistration
         case .temporaryRegistration:
-            return strings().secureIdEmptyDescriptionTemporaryRegistration
+            return L.secureId.emptyDescriptionTemporaryRegistration
         case .passport:
-            return strings().secureIdEmptyDescriptionPassport
+            return L.secureId.emptyDescriptionPassport
         case .driversLicense:
-            return strings().secureIdEmptyDescriptionDriversLicense
+            return L.secureId.emptyDescriptionDriversLicense
         case .idCard:
-            return strings().secureIdEmptyDescriptionIdentityCard
+            return L.secureId.emptyDescriptionIdentityCard
         case .internalPassport:
-            return strings().secureIdEmptyDescriptionInternalPassport
+            return L.secureId.emptyDescriptionInternalPassport
         case .personalDetails:
-            return strings().secureIdEmptyDescriptionPersonalDetails
+            return L.secureId.emptyDescriptionPersonalDetails
         case .address:
-            return strings().secureIdEmptyDescriptionAddress
+            return L.secureId.emptyDescriptionAddress
         }
     }
     
@@ -629,27 +620,27 @@ public extension SecureIdRequestedFormFieldValue {
         case .phone:
             return ""
         case .address:
-            return strings().secureIdAddResidentialAddress
+            return L.secureId.addResidentialAddress
         case .utilityBill:
-            return strings().secureIdAddUtilityBill
+            return L.secureId.addUtilityBill
         case .bankStatement:
-            return strings().secureIdAddBankStatement
+            return L.secureId.addBankStatement
         case .rentalAgreement:
-            return strings().secureIdAddTenancyAgreement
+            return L.secureId.addTenancyAgreement
         case .passport:
-            return strings().secureIdAddPassport
+            return L.secureId.addPassport
         case .idCard:
-            return strings().secureIdAddID
+            return L.secureId.addID
         case .driversLicense:
-            return strings().secureIdAddDriverLicense
+            return L.secureId.addDriverLicense
         case .personalDetails:
-            return strings().secureIdAddPersonalDetails
+            return L.secureId.addPersonalDetails
         case .internalPassport:
-            return strings().secureIdAddInternalPassport
+            return L.secureId.addInternalPassport
         case .passportRegistration:
-            return strings().secureIdAddPassportRegistration
+            return L.secureId.addPassportRegistration
         case .temporaryRegistration:
-            return strings().secureIdAddTemporaryRegistration
+            return L.secureId.addTemporaryRegistration
         }
     }
     
@@ -660,27 +651,27 @@ public extension SecureIdRequestedFormFieldValue {
         case .phone:
             return ""
         case .address:
-            return strings().secureIdEditResidentialAddress
+            return L.secureId.editResidentialAddress
         case .utilityBill:
-            return strings().secureIdEditUtilityBill
+            return L.secureId.editUtilityBill
         case .bankStatement:
-            return strings().secureIdEditBankStatement
+            return L.secureId.editBankStatement
         case .rentalAgreement:
-            return strings().secureIdEditTenancyAgreement
+            return L.secureId.editTenancyAgreement
         case .passport:
-            return strings().secureIdEditPassport
+            return L.secureId.editPassport
         case .idCard:
-            return strings().secureIdEditID
+            return L.secureId.editID
         case .driversLicense:
-            return strings().secureIdEditDriverLicense
+            return L.secureId.editDriverLicense
         case .personalDetails:
-            return strings().secureIdEditPersonalDetails
+            return L.secureId.editPersonalDetails
         case .internalPassport:
-            return strings().secureIdEditInternalPassport
+            return L.secureId.editInternalPassport
         case .passportRegistration:
-            return strings().secureIdEditPassportRegistration
+            return L.secureId.editPassportRegistration
         case .temporaryRegistration:
-            return strings().secureIdEditTemporaryRegistration
+            return L.secureId.editTemporaryRegistration
         }
     }
 }
@@ -747,9 +738,9 @@ public extension SecureIdGender {
     var stringValue: String {
         switch self {
         case .female:
-            return strings().secureIdGenderFemale
+            return L.secureId.genderFemale
         case .male:
-            return strings().secureIdGenderMale
+            return L.secureId.genderMale
         }
     }
 }
@@ -770,6 +761,6 @@ public struct SecureIdDocumentValue {
         self.context = context
     }
     public var image: TelegramMediaImage {
-        return TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(100, 100), resource: document.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        return TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 100, height: 100), resource: document.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 }

@@ -53,7 +53,7 @@ public class ChatFileContentView: ChatMediaContentView {
     }
     
     public override func previewMediaIfPossible() -> Bool {
-        guard let context = self.context, let window = self._window, let table = self.table, media?.isGraphicFile == true, fetchStatus == .Local else {return false}
+        guard let context = self.context, let window = self._window, let table = mediaHistorySource, media?.isGraphicFile == true, fetchStatus == .Local else {return false}
         if let file = media as? TelegramMediaFile, lockdownFileRule(file) != .allow {
             ChatMediaUIHooks.shared.showQuickLookPreview(context, file, parent?.chatStableId, table)
             return true
@@ -111,13 +111,13 @@ public class ChatFileContentView: ChatMediaContentView {
         if let context = context, let media = media as? TelegramMediaFile, let parent = parent  {
             self.reportMediaOpen()
             if lockdownFileRule(media) != .allow {
-                ChatMediaUIHooks.shared.showQuickLookPreview(context, media, parent.chatStableId, self.table)
+                ChatMediaUIHooks.shared.showQuickLookPreview(context, media, parent.chatStableId, mediaHistorySource)
                 return
             }
             let ext = ((media.fileName ?? "") as NSString).pathExtension.lowercased()
             let documentFormat = DocumentFilePreview.format(extension: ext, mimeType: media.mimeType)
             if let documentFormat, documentFormat != "md", documentFormat != "markdown" {
-                ChatMediaUIHooks.shared.showQuickLookPreview(context, media, parent.chatStableId, self.table)
+                ChatMediaUIHooks.shared.showQuickLookPreview(context, media, parent.chatStableId, mediaHistorySource)
                 return
             }
             if documentFormat == nil && (media.isGraphicFile || media.isVideoFile) {
@@ -138,7 +138,7 @@ public class ChatFileContentView: ChatMediaContentView {
                     return
                 }
 
-                ChatMediaUIHooks.shared.showQuickLookPreview(context, media, parent.chatStableId, self.table)
+                ChatMediaUIHooks.shared.showQuickLookPreview(context, media, parent.chatStableId, mediaHistorySource)
             }
         }
     }
@@ -247,12 +247,12 @@ public class ChatFileContentView: ChatMediaContentView {
                 switch status {
                 case .Fetching:
                     if parent != nil {
-                        _ = attr.append(string: progress == 0 ? strings().messageStatusArchivePreparing : strings().messageStatusArchiving1("\(Int(progress * 100))%"), color: presentation.grayText, font: .normal(.text))
+                        _ = attr.append(string: progress == 0 ? L.message.statusArchivePreparing : L.message.statusArchiving1("\(Int(progress * 100))%"), color: presentation.grayText, font: .normal(.text))
                         let layout = TextViewLayout(attr, constrainedWidth:frame.width - leftInset, maximumNumberOfLines:1, alwaysStaticItems: true)
                         layout.measure()
                         return layout
                     } else {
-                        _ = attr.append(string: strings().messageStatusArchived, color: presentation.grayText, font: .normal(.text))
+                        _ = attr.append(string: L.message.statusArchived, color: presentation.grayText, font: .normal(.text))
                         let layout = TextViewLayout(attr, constrainedWidth:frame.width - leftInset, maximumNumberOfLines:1, alwaysStaticItems: true)
                         layout.measure()
                         return layout
@@ -262,13 +262,13 @@ public class ChatFileContentView: ChatMediaContentView {
                     break
                 }
             case .none, .waiting:
-                _ = attr.append(string: strings().messageStatusArchivePreparing, color: presentation.grayText, font: .normal(.text))
+                _ = attr.append(string: L.message.statusArchivePreparing, color: presentation.grayText, font: .normal(.text))
                 let layout = TextViewLayout(attr, constrainedWidth:frame.width - leftInset, maximumNumberOfLines:1, alwaysStaticItems: true)
                 layout.measure()
                 return layout
             case .done:
                 if parent == nil {
-                    _ = attr.append(string: strings().messageStatusArchived, color: presentation.grayText, font: .normal(.text))
+                    _ = attr.append(string: L.message.statusArchived, color: presentation.grayText, font: .normal(.text))
                     let layout = TextViewLayout(attr, constrainedWidth:frame.width - leftInset, maximumNumberOfLines:1, alwaysStaticItems: true)
                     layout.measure()
                     return layout
@@ -278,9 +278,9 @@ public class ChatFileContentView: ChatMediaContentView {
                     let errorText: String
                     switch error {
                     case .sizeLimit:
-                        errorText = strings().messageStatusArchiveFailedSizeLimit
+                        errorText = L.message.statusArchiveFailedSizeLimit
                     default:
-                        errorText = strings().messageStatusArchiveFailed
+                        errorText = L.message.statusArchiveFailed
                     }
                     _ = attr.append(string: errorText, color: theme.colors.redUI, font: .normal(.text))
                     let layout = TextViewLayout(attr, constrainedWidth:frame.width - leftInset, maximumNumberOfLines:1, alwaysStaticItems: true)
@@ -293,7 +293,7 @@ public class ChatFileContentView: ChatMediaContentView {
         switch status {
         case let .Fetching(_, progress), let .Paused(progress):
             if let parent = parent, parent.flags.contains(.Unsent) && !parent.flags.contains(.Failed) {
-                let _ = attr.append(string: strings().messagesFileStateFetchingOut2("\(Int(progress * 100.0))%"), color: presentation.grayText, font: .normalMonospaced(.text))
+                let _ = attr.append(string: L.messages.fileStateFetchingOut2("\(Int(progress * 100.0))%"), color: presentation.grayText, font: .normalMonospaced(.text))
             } else {
                 let current = String.prettySized(with: Int(Float(file.elapsedSize) * progress), removeToken: false, forceDecimal: true)
                 let size = "\(current) / \(String.prettySized(with: file.elapsedSize))"
@@ -305,7 +305,7 @@ public class ChatFileContentView: ChatMediaContentView {
             
         case .Local:
             if let _ = archiveStatus {
-                let size = strings().messageStatusArchived
+                let size = L.message.statusArchived
                 let _ = attr.append(string: size, color: presentation.grayText, font: .normal(.text))
                 let layout = TextViewLayout(attr, constrainedWidth:frame.width - leftInset, maximumNumberOfLines:1, alwaysStaticItems: true)
                 layout.measure()
@@ -317,7 +317,7 @@ public class ChatFileContentView: ChatMediaContentView {
         }
     }
     
-    public override func update(with media: Media, size:NSSize, context: any AccountContextProtocol, parent:Message?, table:TableView?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
+    public override func update(with media: Media, size:NSSize, context: any AccountContextProtocol, parent:Message?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
         if self.parent?.id != parent?.id || self.media?.id != media.id {
             openFileGeneration &+= 1
             openFileDisposable.set(nil)
@@ -332,7 +332,7 @@ public class ChatFileContentView: ChatMediaContentView {
         }
         let presentation: ChatMediaPresentation = parameters?.presentation ?? .Empty
         
-        super.update(with: media, size: size, context: context, parent:parent,table:table, parameters:parameters, animated: animated, positionFlags: positionFlags)
+        super.update(with: media, size: size, context: context, parent:parent, parameters:parameters, animated: animated, positionFlags: positionFlags)
         
         updateModelPreview(file: file, context: context, presentation: presentation, parameters: parameters as? ChatFileLayoutParameters)
         

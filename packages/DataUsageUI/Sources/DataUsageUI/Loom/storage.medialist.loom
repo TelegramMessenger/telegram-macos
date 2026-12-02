@@ -1,0 +1,184 @@
+title ""
+meta ready = "data"
+meta background = "clear"
+meta widthState = "width"
+meta priority = "medium"
+
+import storageMedia
+import media
+import ui
+
+state tab = "files"
+state width = 600
+state data = ["ready": false, "editing": false, "items": []] from storageMedia.items()
+state audio = ["id": "", "playing": false] from media.audio()
+state pendingClear = ""
+state paintSelected = false
+
+func gridColumns(w) = max(1, min(4, floor(w / 92)))
+func gridTile(w, columns) = ceil(w / columns)
+func menuItem(item, action, title, icon, destructive) = [
+    "id": ["action": action, "message": item.id],
+    "title": l10n(title),
+    "icon": icon,
+    "destructive": destructive
+]
+
+on menu(item) {
+    ui.menu("menuPicked", [
+        menuItem(item, "preview", "StorageUsage.Message.Context.Preview", "menu_open_with", false),
+        menuItem(item, "show", "StorageUsage.Message.Context.ShowInChat", "menu_show_message", false),
+        menuItem(item, "select", "StorageUsage.Message.Context.Select", "menu_select_messages", false),
+        ["separator": true],
+        menuItem(item, "clear", "StorageUsage.Message.Context.Delete", "menu_delete", true)
+    ])
+}
+
+on preview(id) {
+    if tab == "music" || tab == "voice" {
+        if audio.id == id { media.playOrPause(id) } else { storageMedia.startAudio(id) }
+    } else {
+        storageMedia.preview(id)
+    }
+}
+
+on audioNotQueued(id) { storageMedia.startAudio(id) }
+
+on menuPicked(item) {
+    if item.action == "preview" {
+        emit("preview", item.message)
+    } else if item.action == "show" {
+        storageMedia.showInChat(item.message)
+    } else if item.action == "select" {
+        storageMedia.select(item.message, "select")
+    } else if item.action == "clear" {
+        pendingClear = item.message
+        ui.confirm("clearConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), l10n("StorageUsage.Clear.Confirm.OK.Part"))
+    }
+}
+
+on clearConfirmed() {
+    storageMedia.clear(pendingClear)
+    pendingClear = ""
+}
+
+on cleared(size) { ui.toast(l10n("StorageUsage.ClearedText", size)) }
+
+component AudioControl(item, interactive) {
+    let playing = audio.id == item.id && audio.playing
+    RadialProgress("icon", image: playing ? "icon.storageMusicPause" : "icon.storageMusicPlay", iconOffset: [3, 3], animated: false)
+        .frame(width: 30, height: 30).background(item.instantVideo ? "#00000099" : "accent")
+        .color(item.instantVideo ? "white" : "accentText")
+        .accessibility(l10n(playing ? "VoiceOver.Common.Pause" : "VoiceOver.Common.Play"), role: interactive ? "button" : "none")
+        .id("audio.\(item.id)")
+}
+
+component FileRow(item, separated) {
+    ZStack(alignment: .leading) {
+        if data.editing {
+            HStack {
+                Checkbox(selected: item.picked).transition("bounce")
+            }.padding(leading: 14).frame(height: 42).pixelCenter("round")
+        }
+        HStack(spacing: 0) {
+            Spacer().frame(width: data.editing ? 48 : 14)
+            ZStack {
+                if item.audio {
+                    if item.instantVideo {
+                        Media("storage-video:\(item.id)").frame(width: 30, height: 30).cornerRadius(15).clip()
+                    }
+                    if data.editing {
+                        AudioControl(item: item, interactive: false)
+                    } else {
+                        AudioControl(item: item, interactive: true).pressScale(1.03).onTap { emit("preview", item.id) }
+                    }
+                } else {
+                    Image(item.art).frame(width: 40, height: 40).cornerRadius(5).scale(0.75).offset(x: -5, y: -5).id("art.\(item.id)")
+                }
+            }.frame(width: 30, height: 30).animation(duration: 0.2, curve: "easeInOut")
+            Spacer().frame(width: 14)
+            ZStack(alignment: .topLeading) {
+                Text(item.title).font(size: 13, weight: .medium).lineLimit(1).padding(top: 4)
+                Text(item.date).font(.body).color(.secondary).lineLimit(1).alignSelf(.bottomLeading).padding(bottom: 4)
+            }.frame(height: 42).grow().animation(duration: 0.2, curve: "easeInOut")
+            Spacer().frame(width: data.editing ? 24 : 58)
+            Text(item.size).font(.body).color(.secondary).lineLimit(1).priority(1)
+            Spacer().frame(width: 14)
+        }.frame(height: 42).fillWidth().pixelCenter("round")
+        if separated {
+            Rect().background(.separator).frame(height: 1).fillWidth()
+                .margin(leading: data.editing ? 92 : 58, trailing: 14).alignSelf(.bottom)
+        }
+    }.frame(height: 42).fillWidth().background(.card).pressColor(.highlight)
+        .accessibility(item.title, value: data.editing ? item.picked : "\(item.size), \(item.date)",
+            role: data.editing ? "checkBox" : "button", help: data.editing ? "\(item.size), \(item.date)" : "")
+        .onTap { if data.editing { storageMedia.select(item.id, "toggle") } else { emit("menu", item) } }
+        .onMenu { emit("menu", item) }.id(item.id)
+}
+
+component GridBadge(item) {
+    HStack(spacing: 0) {
+        if item.playable {
+            ZStack(alignment: .leading) { Image("icon.storageMediaPlay").offset(y: -13) }.frame(width: 9, height: 1)
+            Spacer().frame(width: 5)
+        }
+        Text(item.size).font(size: 10).color(.white).lineLimit(1)
+    }.pixelCenter("round").padding(h: 5, v: 3).background("#000000cc").cornerRadius(20)
+}
+
+component Tile(item, tile, columns, bottomLeft, bottomRight) {
+    ZStack(alignment: .topLeading) {
+        if item.spoiler {
+            Media("storage-spoiler:\(item.id)").value(data.editing ? (item.picked ? 2 : 1) : 0)
+                .frame(width: tile, height: tile).cornerRadius(bottomLeading: bottomLeft, bottomTrailing: bottomRight).id("art.\(item.id)")
+        } else {
+            Image(item.art).frame(width: tile - 1, height: tile)
+                .cornerRadius(bottomLeading: bottomLeft, bottomTrailing: bottomRight).id("art.\(item.id)")
+            GridBadge(item: item).alignSelf(.bottomTrailing).margin(bottom: 3, trailing: 3)
+            if data.editing {
+                Checkbox(selected: item.picked, selectedImage: "icon.chatGroupToggleSelected", unselectedImage: "icon.chatGroupToggleUnselected")
+                    .alignSelf(.topTrailing).margin(top: 5, trailing: 5).transition("bounce")
+            }
+        }
+    }.frame(width: tile, height: tile).pressOpacity(1).tapOnPress(data.editing)
+        .accessibility(item.title, value: data.editing ? item.picked : item.date, role: data.editing ? "checkBox" : "button", help: data.editing ? item.date : "")
+        .onTap {
+            if data.editing {
+                paintSelected = !item.picked
+                storageMedia.select(item.id, "toggle")
+            } else {
+                emit("menu", item)
+            }
+        }
+        .onDrag { if data.editing && !ended { storageMedia.dragSelection(columns, tile, paintSelected) } }
+        .onMenu { emit("menu", item) }.id(item.id)
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        if tab == "media" {
+            let columns = gridColumns(width)
+            let tile = gridTile(width, columns)
+            let total = count(data.items)
+            List(spacing: 1) {
+                for line in range(ceil(total / columns)) key line {
+                    HStack(spacing: 0) {
+                        for item, column in slice(data.items, line * columns, (line + 1) * columns) key item.id {
+                            let lastRow = (line + 1) * columns >= total
+                            let left = lastRow && column == 0 ? 5 : 0
+                            let right = lastRow && column == columns - 1 && column != 0 ? 5 : 0
+                            Tile(item: item, tile: tile, columns: columns, bottomLeft: left, bottomRight: right)
+                        }
+                    }.justify(.start).frame(height: tile).fillWidth()
+                }
+            }.frame(minHeight: tile).fillWidth().background(.card).cornerRadius(bottomLeading: 20, bottomTrailing: 20).clip().id("grid")
+        } else {
+            List(spacing: 0) {
+                for item, index in data.items key item.id {
+                    FileRow(item: item, separated: index + 1 < count(data.items))
+                }
+            }.background(.card).cornerRadius(bottomLeading: 20, bottomTrailing: 20).clip().fillWidth()
+        }
+        SectionGap().frame(height: data.editing ? 70 : 20)
+    }.fillWidth()
+}.fillHeight()

@@ -1,0 +1,15 @@
+test "logs calls the developer library with the new value" {
+    expect(element("logs").visible)
+    expect(!element("legacyMenu").exists)
+    tap("logs")
+    expectCall("developer.set", args: ["logs", true])
+    expectCall("developer.settings")
+}
+test "loading keeps developer switches out of the tree" {
+    scenario("loading")
+    expect(!element("logs").exists)
+}
+test "the dark fixture replays the logs action" {
+    scenario("dark")
+    expectCall("developer.set", args: ["logs", true])
+}

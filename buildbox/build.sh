@@ -22,6 +22,7 @@ BUILD_MACHINE="macOS";
 BUILDBOX_DIR="buildbox"
 BUILD_CONFIGURATION="$1"
 
+sh tools/loom/require-engine.sh "$PWD" --init
 rm -rf "$HOME/build-$BUILD_CONFIGURATION"
 mkdir -p "$HOME/build-$BUILD_CONFIGURATION"
 
@@ -33,7 +34,7 @@ prlctl start "$VM_NAME"
 
 
 rm -f "$HOME/build-$BUILD_CONFIGURATION/Telegram.tar"
-tar cf "$HOME/build-$BUILD_CONFIGURATION/Telegram.tar" --exclude "$BUILDBOX_DIR" --exclude ".git" --exclude "./submodules/telegram-ios/.git" --exclude "./submodules/Sparkle/.git" --exclude "./submodules/ton/.git" --exclude "./submodules/Zip/.git"  --exclude "./submodules/libtgvoip/.git" "."
+tar cf "$HOME/build-$BUILD_CONFIGURATION/Telegram.tar" --exclude "$BUILDBOX_DIR" --exclude ".git" --exclude "./packages/Loom/.build" --exclude "./submodules/telegram-ios/.git" --exclude "./submodules/Sparkle/.git" --exclude "./submodules/ton/.git" --exclude "./submodules/Zip/.git"  --exclude "./submodules/libtgvoip/.git" "."
 
 
 

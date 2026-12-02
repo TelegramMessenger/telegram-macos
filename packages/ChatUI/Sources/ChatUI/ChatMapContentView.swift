@@ -50,13 +50,13 @@ public class ChatMapContentView: ChatMediaContentView {
         }
     }
     
-    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message?, table: TableView?, parameters: ChatMediaLayoutParameters?, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
+    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message?, parameters: ChatMediaLayoutParameters?, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
         let versionUpdated = parent?.stableVersion != self.parent?.stableVersion
         var mediaUpdated = self.media == nil || !media.isSemanticallyEqual(to: self.media!) || versionUpdated
         iconView.image = theme.icons.chatMapPin
         iconView.sizeToFit()
 
-        super.update(with: media, size: size, context: context, parent: parent, table: table, parameters: parameters, animated: animated, positionFlags: positionFlags)
+        super.update(with: media, size: size, context: context, parent: parent, parameters: parameters, animated: animated, positionFlags: positionFlags)
         
         if let positionFlags = positionFlags {
             let maskLayer: CAShapeLayer = CAShapeLayer()

@@ -1,6 +1,7 @@
 #include "CallsRemoteVideo.hpp"
 #include "CallsFaultMarker.hpp"
 #include "modules/video_coding/include/video_error_codes.h"
+#include "api/environment/environment.h"
 #include <chrono>
 #include <CommonCrypto/CommonDigest.h>
 #include <array>
@@ -88,7 +89,7 @@ public:
             return result.status;
         }
         if (result.frame) {
-            if (result.frame->timestamp() != image.RtpTimestamp()) {
+            if (result.frame->rtp_timestamp() != image.RtpTimestamp()) {
                 return failed();
             }
             result.frame->set_rotation(image.rotation());
@@ -136,11 +137,11 @@ public:
     std::vector<webrtc::SdpVideoFormat> GetSupportedFormats() const override { return factory_->GetSupportedFormats(); }
     CodecSupport QueryCodecSupport(const webrtc::SdpVideoFormat &format, bool scaling) const override { return factory_->QueryCodecSupport(format, scaling); }
     bool ShouldParseReceiveQp() const override { return false; }
-    std::unique_ptr<webrtc::VideoDecoder> CreateVideoDecoder(const webrtc::SdpVideoFormat &format) override {
+    std::unique_ptr<webrtc::VideoDecoder> Create(const webrtc::Environment &env, const webrtc::SdpVideoFormat &format) override {
         if (strcasecmp(format.name.c_str(), "VP8") == 0) return makeProxy(webrtc::kVideoCodecVP8);
         if (strcasecmp(format.name.c_str(), "VP9") == 0) return makeProxy(webrtc::kVideoCodecVP9);
         if (strcasecmp(format.name.c_str(), "AV1") == 0) return makeProxy(webrtc::kVideoCodecAV1);
-        return factory_->CreateVideoDecoder(format);
+        return factory_->Create(env, format);
     }
 private:
     std::unique_ptr<webrtc::VideoDecoderFactory> factory_;

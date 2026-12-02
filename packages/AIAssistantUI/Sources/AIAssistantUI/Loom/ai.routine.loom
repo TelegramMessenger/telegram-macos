@@ -1,0 +1,86 @@
+title "AIRoutine.EditorController.Routine"
+
+import ui
+import ai
+import format
+meta priority = "medium"
+
+state routine = ["kind": "schedule", "id": 0, "title": "", "display": ""]
+state name = ""
+state instructions = ""
+state everyMinutes = 0
+state nextRun = 0
+state allChats = true
+state chats = []
+state saving = false
+
+on submit(id) { emit("save") }
+on save() {
+    if trim(name) == "" { ui.shake("title") } else if trim(instructions) == "" { ui.shake("instructions") } else if !saving {
+        if routine.kind == "hook" && !allChats && count(chats) == 0 {
+            ui.info(l10n("AIRoutine.EditorController.ChooseChats"))
+        } else {
+            saving = true
+            ai.saveRoutine("saved", routine, trim(name), trim(instructions), everyMinutes, nextRun, allChats ? nil : chats)
+        }
+    }
+}
+on saved(error, result) { saving = false; if error == "" { ui.done(result) } else { ui.info(error) } }
+on every(minutes) { everyMinutes = minutes }
+on nextPicked(seconds) { nextRun = seconds }
+on chatPicked(chat) { if count(filterEq(chats, "id", chat.id)) == 0 { chats.append(chat) }; allChats = false }
+on chatMenu(index) { chats.remove(at: index) }
+on deleteConfirmed() { ui.done("delete") }
+
+component PlainFooter(text) {
+    Text(text).font(.caption).color(.listGray).padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+}
+
+Screen {
+    SectionGap()
+    Header(text: l10n("AIRoutine.EditorController.Title"))
+    Card { InputRow(text: $name, id: "title", placeholder: l10n("AIRoutine.EditorController.RoutineName"), limit: 80, counter: true) }
+    SectionGap()
+    Header(text: routine.kind == "hook" ? l10n("AIRoutine.EditorController.Instructions") : l10n("AIRoutine.EditorController.Prompt"))
+    Card { InputRow(text: $instructions, id: "instructions", placeholder: l10n("AIRoutine.EditorController.InstructionsPlaceholder"), limit: 8000, counter: true) }
+    SectionGap()
+    if routine.kind == "hook" {
+        Header(text: l10n("AIRoutine.EditorController.Chats"))
+        Card {
+            Row(id: "all_chats") { RowTitle(text: l10n("AIRoutine.EditorController.EveryChat")); Spacer(); RowCheck(on: allChats) }
+                .onTap { allChats = true; chats = [] }
+            for chat, i in chats key chat.id {
+                RowSeparator()
+                Row(id: "chat.\(chat.id)") { RowTitle(text: chat.title != "" ? chat.title : l10n("AIRoutine.EditorController.ChatIdentifier", str(chat.id))); Spacer() }
+                    .onMenu { ui.menu("chatMenu", [["title": l10n("AIRoutine.EditorController.Remove"), "id": i, "destructive": true, "icon": "menu_delete"]]) }
+            }
+            RowSeparator()
+            ActionRow(title: l10n("AIRoutine.EditorController.AddChat"), id: "add_chat").onTap { ai.pickChat("chatPicked") }
+        }
+        Footer(text: l10n("AIRoutine.EditorController.RemoveChatHelp"))
+    } else {
+        Header(text: routine.kind == "watch" ? l10n("AIRoutine.EditorController.Checks") : l10n("AIRoutine.EditorController.Schedule"))
+        Card {
+            SelectorRow(title: routine.kind == "watch" ? l10n("AIRoutine.EditorController.Check") : l10n("AIRoutine.EditorController.Repeat"), value: ai.routineEvery(everyMinutes), id: "repeat")
+                .onTap { ui.menu("every", ai.routineIntervals(routine.kind, everyMinutes)) }
+                .onMenu { ui.menu("every", ai.routineIntervals(routine.kind, everyMinutes)) }
+            if routine.kind == "schedule" {
+                RowSeparator()
+                LinkRow(title: everyMinutes > 0 ? l10n("AIRoutine.EditorController.NextRun") : l10n("AIRoutine.EditorController.RunsAt"), id: "next_run", value: nextRun > 0 ? format.dateTime(nextRun) : l10n("AIRoutine.EditorController.NotSet"))
+                    .onTap { ui.pickDate("nextPicked", nextRun, l10n("AIRoutine.EditorController.NextRun"), l10n("AIRoutine.EditorController.Done"), 60) }
+            }
+        }
+        if routine.kind == "watch" { PlainFooter(text: l10n("AIRoutine.EditorController.WatchesForNewMessages", routine.title)) }
+    }
+    SectionGap()
+    Card {
+        Row(id: "save", enabled: !saving) {
+            RowTitle(text: saving ? l10n("AIRoutine.EditorController.Saving") : l10n("AIRoutine.EditorController.Save"), color: "accent", enabled: !saving)
+            Spacer()
+            if saving { RowLoading() }
+        }.onTap { emit("save") }
+        RowSeparator()
+        ActionRow(title: routine.kind == "hook" ? l10n("AIRoutine.EditorController.DeleteHook") : l10n("AIRoutine.EditorController.DeleteRoutine"), id: "delete", color: "red")
+            .onTap { ui.confirm("deleteConfirmed", routine.kind == "hook" ? l10n("AIAgent.ProfileController.DeleteHook") : l10n("AIAgent.ProfileController.DeleteRoutine"), l10n("AIAgent.ProfileController.RoutineStops", routine.display), l10n("AIAgent.ProfileController.Delete")) }
+    }
+}

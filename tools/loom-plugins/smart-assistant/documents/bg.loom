@@ -1,0 +1,20 @@
+import store
+import plugin
+
+state context = [:]
+
+on invoke(input) {
+    if input.point == "newMessage" {
+        let current = store.get("mentions.count") ?? 0
+        store.set("mentions.count", current + 1)
+        if input.event != nil && input.event.message != nil {
+            store.set("mentions.lastText", input.event.message.text ?? "")
+            plugin.notify("New mention: \(input.event.message.text ?? "")")
+        }
+    } else if input.point == "reaction" {
+        let current = store.get("reactions.count") ?? 0
+        store.set("reactions.count", current + 1)
+    }
+}
+
+Text("Smart Assistant Background")

@@ -32,8 +32,8 @@ public final class DrawingContext {
 
 __MODEL__
 
-private func remoteImageSourceCreateWithData(_ data: CFData, _ options: CFDictionary?) -> RemoteImageSource? {
-    RemoteImageSource(data: data as Data, client: testClient)
+private func remoteImageSourceCreateWithData(_ data: CFData, _ options: CFDictionary?, sourceIdentity: String? = nil) -> RemoteImageSource? {
+    RemoteImageSource(data: data as Data, sourceIdentity: sourceIdentity, client: testClient)
 }
 
 __WALLPAPER__
@@ -59,23 +59,22 @@ private func generateImage(_ size: CGSize, contextGenerator: (CGSize, CGContext)
 }
 
 private final class WallpaperPreviewHarness {
-    struct Settings {
-        var intensity: Int32? = 40
+    struct State {
+        var imageRevision = 0
     }
-    struct Wallpaper {
-        var settings = Settings()
-    }
-    let loadImageDisposable = MetaDisposable()
-    var wallpaper = Wallpaper()
-    var image: CGImage?
+    let imageDisposable = MetaDisposable()
+    var state = State()
+    var loadedImage: CGImage?
     var ready: (() -> Void)?
     var publications = 0
-    func updateBackground(_ wallpaper: Wallpaper, image: CGImage?) {
+    func mutate(_ update: (inout State) -> Void) {
         XCTAssertTrue(Thread.isMainThread)
+        update(&state)
         publications += 1
+        ready?()
     }
     deinit {
-        loadImageDisposable.dispose()
+        imageDisposable.dispose()
     }
     __PREVIEW__
 }
@@ -136,9 +135,9 @@ final class ImageReviewDisplayTests: XCTestCase {
             preview.ready = { ready.fulfill() }
             let data = ImageRenderData(nil, jpeg(), true)
             let signal = chatWallpaperInternal(.single(data), prominent: prominent, scale: 2, drawPatternOnly: false, palette: ColorPalette())
-            preview.loadImage(signal, palette: ColorPalette(), boundingSize: CGSize(width: 800, height: 400), isPattern: false)
+            preview.loadImage(signal, palette: ColorPalette(), boundingSize: CGSize(width: 800, height: 400), isPattern: false, intensity: 40)
             wait(for: [ready], timeout: 10)
-            XCTAssertEqual(preview.image?.width, prominent ? 960 : 1600)
+            XCTAssertEqual(preview.loadedImage?.width, prominent ? 960 : 1600)
             XCTAssertEqual(preview.publications, 1)
         }
     }
@@ -149,9 +148,9 @@ final class ImageReviewDisplayTests: XCTestCase {
         preview.ready = { ready.fulfill() }
         let data = ImageRenderData(nil, jpeg(width: 4096, height: 2304), true)
         let signal = chatWallpaperInternal(.single(data), prominent: false, scale: 2, drawPatternOnly: false, palette: ColorPalette())
-        preview.loadImage(signal, palette: ColorPalette(), boundingSize: CGSize(width: 2048, height: 1152), isPattern: false)
+        preview.loadImage(signal, palette: ColorPalette(), boundingSize: CGSize(width: 2048, height: 1152), isPattern: false, intensity: 40)
         wait(for: [ready], timeout: 10)
-        let image = try XCTUnwrap(preview.image)
+        let image = try XCTUnwrap(preview.loadedImage)
         XCTAssertEqual(image.width, 4096)
         XCTAssertEqual(image.height, 2304)
         XCTAssertGreaterThan(image.bytesPerRow * image.height, 32 * 1024 * 1024)
@@ -164,9 +163,9 @@ final class ImageReviewDisplayTests: XCTestCase {
         preview.ready = { ready.fulfill() }
         let data = ImageRenderData(jpeg(width: 4096, height: 2304), nil, false)
         let signal = chatWallpaperInternal(.single(data), prominent: false, scale: 2, drawPatternOnly: false, palette: ColorPalette())
-        preview.loadImage(signal, palette: ColorPalette(), boundingSize: CGSize(width: 2048, height: 1152), isPattern: false)
+        preview.loadImage(signal, palette: ColorPalette(), boundingSize: CGSize(width: 2048, height: 1152), isPattern: false, intensity: 40)
         wait(for: [ready], timeout: 10)
-        let image = try XCTUnwrap(preview.image)
+        let image = try XCTUnwrap(preview.loadedImage)
         XCTAssertEqual(image.width, 4096)
         XCTAssertEqual(image.height, 2304)
         XCTAssertGreaterThan(image.bytesPerRow * image.height, 32 * 1024 * 1024)
@@ -233,18 +232,18 @@ final class ImageReviewDisplayTests: XCTestCase {
             XCTAssertFalse(Thread.isMainThread)
             return DrawingContext(image: pixels)
         })
-        preview.loadImage(.single(transform), palette: ColorPalette(), boundingSize: pixels.size, isPattern: false)
+        preview.loadImage(.single(transform), palette: ColorPalette(), boundingSize: pixels.size, isPattern: false, intensity: 40)
         XCTAssertEqual(preview.publications, 0)
         XCTAssertNotNil(complete)
         complete?()
         wait(for: [ready], timeout: 10)
-        XCTAssertEqual(preview.image?.width, 1600)
+        XCTAssertEqual(preview.loadedImage?.width, 1600)
     }
 
     func testPreviewCallerDiscardsNilTransformationWithoutClearingCurrentFrame() {
         let preview = WallpaperPreviewHarness()
         let pixels = image()
-        preview.image = pixels
+        preview.loadedImage = pixels
         let executed = expectation(description: "Invalidated transformation executed")
         let published = expectation(description: "Invalidated result is not published")
         published.isInverted = true
@@ -253,9 +252,9 @@ final class ImageReviewDisplayTests: XCTestCase {
             executed.fulfill()
             return nil
         })
-        preview.loadImage(.single(transform), palette: ColorPalette(), boundingSize: pixels.size, isPattern: true)
+        preview.loadImage(.single(transform), palette: ColorPalette(), boundingSize: pixels.size, isPattern: true, intensity: 40)
         wait(for: [executed, published], timeout: 0.2)
-        XCTAssertTrue(preview.image === pixels)
+        XCTAssertTrue(preview.loadedImage === pixels)
         XCTAssertEqual(preview.publications, 0)
     }
 
@@ -297,8 +296,8 @@ final class ImageReviewDisplayTests: XCTestCase {
             XCTFail("cancelled preview drawn")
             return nil
         })
-        preview.loadImage(.single(transform), palette: ColorPalette(), boundingSize: CGSize(width: 800, height: 400), isPattern: false)
-        preview.loadImageDisposable.dispose()
+        preview.loadImage(.single(transform), palette: ColorPalette(), boundingSize: CGSize(width: 800, height: 400), isPattern: false, intensity: 40)
+        preview.imageDisposable.dispose()
         XCTAssertNotNil(complete)
         complete?()
         RunLoop.main.run(until: Date().addingTimeInterval(0.02))
@@ -314,16 +313,16 @@ final class ImageReviewDisplayTests: XCTestCase {
             XCTFail("old preview drawn")
             return nil
         })
-        preview.loadImage(.single(first), palette: ColorPalette(), boundingSize: CGSize(width: 800, height: 400), isPattern: false)
+        preview.loadImage(.single(first), palette: ColorPalette(), boundingSize: CGSize(width: 800, height: 400), isPattern: false, intensity: 40)
         let pixels = image()
         let replacement = ImageDataTransformation(execute: { _, _ in DrawingContext(image: pixels) })
-        preview.loadImage(.single(replacement), palette: ColorPalette(), boundingSize: pixels.size, isPattern: false)
+        preview.loadImage(.single(replacement), palette: ColorPalette(), boundingSize: pixels.size, isPattern: false, intensity: 40)
         XCTAssertNotNil(complete)
         complete?()
         wait(for: [ready], timeout: 10)
         RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         XCTAssertEqual(preview.publications, 1)
-        XCTAssertEqual(preview.image?.width, 1600)
+        XCTAssertEqual(preview.loadedImage?.width, 1600)
     }
 
     func testPreviewCallerNewResourceEmissionDropsPreviousPreparation() {
@@ -335,7 +334,7 @@ final class ImageReviewDisplayTests: XCTestCase {
             emit = { subscriber.putNext($0) }
             return EmptyDisposable
         }
-        preview.loadImage(signal, palette: ColorPalette(), boundingSize: CGSize(width: 800, height: 400), isPattern: false)
+        preview.loadImage(signal, palette: ColorPalette(), boundingSize: CGSize(width: 800, height: 400), isPattern: false, intensity: 40)
         var complete: (() -> Void)?
         emit?(ImageDataTransformation(prepare: { _, _, completion in complete = completion }, execute: { _, _ in
             XCTFail("old resource drawn")
@@ -348,7 +347,7 @@ final class ImageReviewDisplayTests: XCTestCase {
         wait(for: [ready], timeout: 10)
         RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         XCTAssertEqual(preview.publications, 1)
-        XCTAssertEqual(preview.image?.width, 1600)
+        XCTAssertEqual(preview.loadedImage?.width, 1600)
     }
 
     func testPreviewCallerReleaseDropsPendingPreparation() {
@@ -361,7 +360,7 @@ final class ImageReviewDisplayTests: XCTestCase {
                 XCTFail("released preview drawn")
                 return nil
             })
-            preview.loadImage(.single(transform), palette: ColorPalette(), boundingSize: CGSize(width: 800, height: 400), isPattern: false)
+            preview.loadImage(.single(transform), palette: ColorPalette(), boundingSize: CGSize(width: 800, height: 400), isPattern: false, intensity: 40)
         }
         XCTAssertNil(releasedPreview)
         XCTAssertNotNil(complete)
@@ -375,9 +374,9 @@ final class ImageReviewDisplayTests: XCTestCase {
         preview.ready = { ready.fulfill() }
         let pixels = image()
         let transform = ImageDataTransformation(execute: { _, _ in DrawingContext(image: pixels) })
-        preview.loadImage(.single(transform), palette: ColorPalette(isDark: true), boundingSize: pixels.size, isPattern: true)
+        preview.loadImage(.single(transform), palette: ColorPalette(isDark: true), boundingSize: pixels.size, isPattern: true, intensity: 40)
         wait(for: [ready], timeout: 10)
-        let image = try XCTUnwrap(preview.image)
+        let image = try XCTUnwrap(preview.loadedImage)
         let bytes = try XCTUnwrap(image.dataProvider?.data) as Data
         XCTAssertEqual(image.width, 1600)
         XCTAssertEqual(Array(bytes.prefix(4)), [0, 0, 0, 153])

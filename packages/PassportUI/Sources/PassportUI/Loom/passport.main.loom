@@ -1,0 +1,291 @@
+title "Telegram.PassportController"
+meta analytics = "passport.settings"
+meta ready = "data"
+meta barButtons = "rightBar"
+meta barButtonsTextStyle = "navigation"
+
+import navigate
+import passport
+import ui
+
+state data = ["ready": false, "mode": "loading", "isRequest": false, "hasRecoveryEmail": false, "hasPendingEmail": false, "hasValues": false, "botName": "", "botAvatar": "", "passwordError": "", "temporaryPasswordMismatch": false, "pendingPattern": "", "pendingCodeLength": 0, "emailCodeError": "", "policyText": "", "termsUrl": "", "canAuthorize": false, "firstInvalidId": "", "savedFields": [], "fields": []] from passport.state()
+state rightBar = []
+state pwdLength = 0
+state emailCodeLength = 0
+state showedTemporaryPasswordMismatch = false
+
+func listStyle() = data.mode == "settings" || data.mode == "password"
+func barFor() = !data.ready ? [] : (data.hasPendingEmail || data.mode == "emailCode"
+    ? [["id": "confirmEmail", "title": "Navigation.Done"]]
+    : (data.mode == "loading" ? [] : [["id": "info", "image": "icon.passportInfo", "label": "SecureId.Info.Title"]]))
+
+on appear() { rightBar = barFor() }
+on change(name) {
+    if name == "data" {
+        rightBar = barFor()
+        if data.temporaryPasswordMismatch && !showedTemporaryPasswordMismatch {
+            showedTemporaryPasswordMismatch = true
+            emit("showSecretMismatch")
+        }
+    }
+}
+
+on barButton(id) {
+    if id == "confirmEmail" && data.mode == "emailCode" {
+        emit("submitEmailCode")
+    } else if id == "info" {
+        ui.choose("infoChosen", l10n("SecureId.Info"), l10n("SecureId.Info.More"), l10n("SecureId.Info.Title"))
+    }
+}
+
+on infoChosen(choice) {
+    if choice == 1 { navigate.faq() }
+}
+
+on input(id, raw) {
+    if id == "emailCode" {
+        emailCodeLength = raw
+        if data.pendingCodeLength > 0 && emailCodeLength == data.pendingCodeLength {
+            emit("submitEmailCode")
+        }
+    }
+    if id == "password" { pwdLength = raw }
+}
+
+on submit(id) {
+    if id == "password" { emit("submitPassword") }
+    if id == "emailCode" { emit("submitEmailCode") }
+}
+
+on submitPassword() {
+    if pwdLength == 0 {
+        ui.shake("password")
+    } else {
+        passport.checkPassword("passwordChecked")
+    }
+}
+
+on passwordChecked(result) {
+    if result == "ok" {
+        pwdLength = 0
+    } else if result == "secretMismatch" {
+        emit("showSecretMismatch")
+    } else {
+        ui.shake("password")
+    }
+}
+
+on showSecretMismatch() {
+    ui.choose("mismatchChosen", l10n("SecureId.Mismatch.Title"), l10n("SecureId.Mismatch.DeleteAll"), l10n("Telegram.PassportController"))
+}
+
+on mismatchChosen(choice) {
+    if choice == 1 {
+        passport.resetSecretMismatch()
+        pwdLength = 0
+    } else {
+        passport.dismissSecretMismatch()
+    }
+}
+
+on submitEmailCode() {
+    if emailCodeLength == 0 {
+        ui.shake("emailCode")
+    } else {
+        passport.confirmEmailCode("emailCodeConfirmed")
+    }
+}
+
+on emailCodeConfirmed(error) {
+    if error == "" {
+        emailCodeLength = 0
+    } else {
+        ui.shake("emailCode")
+    }
+}
+
+on forgotPassword() {
+    if data.hasRecoveryEmail {
+        ui.confirm("forgotConfirmed", l10n("Passport.ResetPassword.Confirm.Header"), l10n("Passport.ResetPassword.Confirm.Text"), l10n("Passport.ResetPassword.Confirm.OK"))
+    } else {
+        ui.info(l10n("SecureId.forgotPassword.NoEmail"))
+    }
+}
+
+on forgotConfirmed() {
+    passport.requestRecoveryCode("recoveryRequested")
+}
+
+on recoveryRequested(ok) { }
+
+on openField(id) {
+    passport.openField(id)
+}
+
+on authorizeTap() {
+    if !data.canAuthorize {
+        passport.markEmptyErrors()
+        if data.firstInvalidId != "" { ui.reveal(data.firstInvalidId, true) }
+    } else {
+        passport.authorize("authorized")
+    }
+}
+
+on authorized(error) {
+    if error != "" { ui.info(error) }
+}
+
+on deletePassportTap() {
+    ui.confirm("deletePassportConfirmed", l10n("SecureId.Info.Title"), l10n("SecureId.Info.DeletePassport"))
+}
+
+on deletePassportConfirmed() {
+    passport.deletePassport("passportDeleted")
+}
+
+on passportDeleted(ok) {
+    if ok { ui.done() }
+}
+
+on link(url) {
+    if url == "abortVerification" { passport.abortVerification() }
+    if url == "_applyPolicy_" { passport.openPrivacy() }
+}
+
+on removed() {
+    passport.didCancel()
+}
+
+on back() {
+    if data.isRequest {
+        ui.confirm("cancelConfirmed", nil, l10n("SecureId.Confirm.Cancel"), l10n("Alert.Confirm.Stop"))
+    } else {
+        navigate.back()
+    }
+}
+
+on cancelConfirmed() {
+    passport.didCancel()
+    navigate.back()
+}
+
+component PassportHeader(avatar, botName) {
+    HStack(spacing: 0) {
+        Image(avatar).frame(width: 50, height: 50).margin(leading: 20, trailing: 20)
+        Text(l10n("SecureId.Request.Header1", botName)).font(.body).color(.secondary).markdown().padding(trailing: 30).fillWidth()
+    }.pixelCenter().frame(minHeight: 50).fillWidth().background(.card)
+}
+
+if !data.ready || data.mode == "loading" {
+    VStack(spacing: 0) {
+        LoadingState()
+    }.background(.card).fillWidth().fillHeight()
+} else {
+    VStack(spacing: 0) {
+        ScrollView {
+            VStack(spacing: 0, alignment: .leading) {
+                if data.mode == "settings" {
+                    SectionGap()
+                    Card {
+                        for item, i in data.savedFields key item.id {
+                            if i > 0 { RowSeparator(inset: 40) }
+                            Row(id: item.id, height: 48) {
+                                Image(item.icon).frame(width: 30, height: 30).margin(trailing: 10)
+                                RowTitleDesc(title: item.title, desc: item.desc, descColor: "secondary")
+                                Spacer()
+                                RowNext()
+                            }.onTap { emit("openField", item.id) }
+                        }
+                        Spacer().frame(height: 1)
+                    }
+                    SectionGap()
+                    if data.hasValues {
+                        VStack(spacing: 0) {
+                            HStack(spacing: 0) {
+                                RowTitle(text: l10n("SecureId.DeletePassport"), color: "red")
+                                Spacer()
+                            }.padding(h: 20).frame(height: 40).fillWidth().background(.card).pressColor(.highlight).onTap { emit("deletePassportTap") }.id("deletePassport")
+                            Divider().padding(h: 20)
+                        }.fillWidth()
+                    }
+                } else if data.mode == "emailCode" {
+                    SectionGap().frame(height: 23)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 0) {
+                            TextField(l10n("TwoStepAuth.RecoveryCode")).secretField("passport.emailCode").limit(data.pendingCodeLength > 0 ? data.pendingCodeLength : 255).allow("[0-9]").id("emailCode").fillWidth().onChange { emit("input", "emailCode", newValue.length) }.onTap { emit("submit", "emailCode") }
+                        }.padding(h: 20, v: 11).fillWidth()
+                        Divider().padding(h: 20)
+                    }.fillWidth()
+                    if data.emailCodeError != "" { InputError(text: data.emailCodeError) }
+                    Text(l10n("TwoStepAuth.ConfirmationTextNew") + "\n\n" + data.pendingPattern + "\n\n[" + l10n("TwoStepAuth.ConfirmationAbort") + "](abortVerification)").font(.caption).color(.listGray).markdown("links").onLink { emit("link", url) }.padding(leading: 20, top: 10, bottom: 2, trailing: 20).fillWidth()
+                } else if data.mode == "createPassword" {
+                    SectionGap()
+                    VStack(spacing: 0, alignment: .center) {
+                        Text(l10n("SecureId.CreatePassword.Intro.Header", data.botName)).font(.body).color(.secondary).textAlign(.center).markdown("medium").padding(h: 20).fillWidth()
+                        Spacer().frame(height: 20)
+                        Image("icon.twoStepVerificationCreateIntro")
+                        Spacer().frame(height: 20)
+                        Text(l10n("SecureId.CreatePassword.Intro")).font(.body).color(.secondary).textAlign(.center).padding(h: 20).fillWidth()
+                        Spacer().frame(height: 20)
+                        TextButton(title: l10n("SecureId.Request.CreatePassword"), size: 14, color: "accent").onTap { passport.openCreatePassword() }.id("createPassword")
+                    }.pixelCenter("round").fillWidth()
+                } else if data.mode == "password" {
+                    if data.isRequest {
+                        Spacer().frame(height: 18)
+                        PassportHeader(avatar: data.botAvatar, botName: data.botName)
+                    }
+                    Spacer().frame(height: 6)
+                    if !data.isRequest {
+                        Spacer().frame(height: 6)
+                        HStack(spacing: 0) {
+                            Image("icon.passportSettings")
+                        }.justify(.center).pixelCenter("round").fillWidth()
+                        Spacer().frame(height: 12)
+                    }
+                    Spacer().frame(height: 12)
+                    VStack(spacing: 0, alignment: .center) {
+                        let error = data.passwordError
+                        Spacer().frame(height: 12)
+                        Text(error != "" ? error : (data.isRequest ? l10n("SecureId.InsertPassword.Description") : l10n("SecureId.InsertPassword.Settings.Description"))).font(.body).color(error != "" ? "red" : "secondary").textAlign(.center).padding(h: 50).fillWidth()
+                        Spacer().frame(height: 12)
+                        HStack(spacing: 0) {
+                            TextField(l10n("SecureId.InsertPassword.Password")).secure(true).secretField("passport.password").font(size: 14).background("#00000000").limit(255).id("password").fillWidth().onChange { emit("input", "password", newValue.length) }.onTap { emit("submit", "password") }
+                        }.padding(leading: 21, trailing: 20).frame(height: 40).fillWidth().background(.surface).cornerRadius(20).margin(h: 30)
+                        Spacer().frame(height: 20)
+                        TextButton(title: l10n("SecureId.InsertPassword.Next"), size: 14, weight: "medium", color: "accentText", background: "accent", radius: 20, height: 40).fillWidth().margin(h: 30).onTap { emit("submitPassword") }.id("submitPassword")
+                        Spacer().frame(height: 16)
+                        TextButton(title: l10n("Login.PasswordForgot"), size: 13, color: "accent", scale: 1.03).onTap { emit("forgotPassword") }.id("forgotPassword")
+                        Spacer().frame(height: 24)
+                    }.pixelCenter("round").fillWidth()
+                } else if data.mode == "request" {
+                    SectionGap()
+                    PassportHeader(avatar: data.botAvatar, botName: data.botName)
+                    SectionGap()
+                    Text(l10n("SecureId.RequestedInformation.Header")).font(.caption).color(.listGray).markdown().padding(leading: 20, top: 10, bottom: 2, trailing: 20).fillWidth()
+                    for field, i in data.fields key field.id {
+                        VStack(spacing: 0) {
+                            HStack(spacing: 0) {
+                                VStack(spacing: 4, alignment: .leading) {
+                                    Text(field.title).font(.row).color(.text).lineLimit(1)
+                                    Text(field.desc).font(.body).color(field.isError ? "red" : "secondary").lineLimit(4)
+                                }.padding(top: 10, bottom: 6).fillWidth()
+                                if field.filled && !field.isError {
+                                    RowCheck(on: true).padding(leading: 10)
+                                }
+                            }.pixelCenter().padding(h: 20).frame(minHeight: 56).fillWidth().pressColor(.highlight).onTap { emit("openField", field.id) }.id(field.id)
+                            Divider().padding(h: 20)
+                        }.fillWidth()
+                    }
+                    Text(data.policyText).font(.caption).color(.listGray).markdown().onLink { emit("link", url) }.padding(leading: 20, top: 10, bottom: 2, trailing: 20).fillWidth()
+                    SectionGap()
+                }
+                Spacer().frame(height: 20)
+            }
+        }.background(listStyle() ? "background" : "card").fillWidth().grow()
+        if data.mode == "request" {
+            HStack(spacing: 0) {
+                TextButton(title: l10n("SecureId.Request.Accept"), size: 15, weight: "medium", color: "accentText", background: data.canAuthorize ? "accent" : "track", radius: 20, width: 170, height: 40, image: "icon.secureIdAuth").onTap { emit("authorizeTap") }.id("authorize")
+            }.justify(.center).pixelCenter().frame(height: 80).fillWidth().background(.card)
+        }
+    }.background(listStyle() ? "background" : "card").fillWidth().fillHeight()
+}

@@ -27,7 +27,7 @@ extension LocalAgentActionDispatcher {
                 let limit = LocalAgentActionDispatcher.int(params["limit"], default: 30, range: 1...100)
                 let query = LocalAgentActionDispatcher.string(params["query"]).flatMap { $0.isEmpty ? nil : $0 }
                 guard let events = self.environment.adminLog(chat, query: query, limit: limit) else {
-                    return .failure(.failed(L10n.adminActionsRecentActionsLoadFailed(chat.title)))
+                    return .failure(.failed(L.admin.actionsRecentActionsLoadFailed(chat.title)))
                 }
                 return .success(["chat": chat.json, "events": events])
             }
@@ -43,12 +43,12 @@ extension LocalAgentActionDispatcher {
                 }
                 var lines: [String] = []
                 if let history {
-                    lines.append(history ? L10n.adminActionsHistoryVisible : L10n.adminActionsHistoryHidden)
+                    lines.append(history ? L.admin.actionsHistoryVisible : L.admin.actionsHistoryHidden)
                 }
                 if let signatures {
-                    lines.append(signatures ? L10n.adminActionsPostsSigned : L10n.adminActionsPostsUnsigned)
+                    lines.append(signatures ? L.admin.actionsPostsSigned : L.admin.actionsPostsUnsigned)
                 }
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.adminActionsChangeSettings, text: L10n.adminActionsSettingsChanges(chat.title) + lines.joined(separator: "\n"), actionTitle: L10n.adminActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.admin.actionsChangeSettings, text: L.admin.actionsSettingsChanges(chat.title) + lines.joined(separator: "\n"), actionTitle: L.admin.actionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.setChatOptions(chat, historyForNewMembers: history, signatures: signatures) {
                         return .failure(.failed(error))
                     }
@@ -180,18 +180,18 @@ extension TelegramAgentEnvironment {
 
     func setChatOptions(_ chat: LocalAgentChat, historyForNewMembers: Bool?, signatures: Bool?) -> String? {
         guard let channel = adminChannel(chat) else {
-            return L10n.adminActionsAdminRightsRequired
+            return L.admin.actionsAdminRightsRequired
         }
         if let historyForNewMembers {
             let done = context.engine.peers.updateChannelHistoryAvailabilitySettingsInteractively(peerId: channel.id, historyAvailableForNewMembers: historyForNewMembers) |> map { true } |> `catch` { _ in Signal<Bool, NoError>.single(false) }
             if wait(done, timeout: 20) != true {
-                return L10n.adminActionsHistoryVisibilityChangeFailed
+                return L.admin.actionsHistoryVisibilityChangeFailed
             }
         }
         if let signatures {
             let done = context.engine.peers.toggleShouldChannelMessagesSignatures(peerId: channel.id, signaturesEnabled: signatures, profilesEnabled: signatures && TelegramAgentEnvironment.signsWithProfiles(channel)) |> map { true } |> then(.single(true))
             if wait(done, timeout: 20) == nil {
-                return L10n.adminActionsPostSignaturesChangeFailed
+                return L.admin.actionsPostSignaturesChangeFailed
             }
         }
         return nil

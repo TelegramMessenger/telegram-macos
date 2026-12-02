@@ -24,11 +24,18 @@ for key, value in [
     ('__TOGGLE__', section(source, '    public func playOrPause() -> Bool {', '    public func playOrPause(_ id: APSingleWrapper)')),
     ('__PAUSE__', section(source, '    public func pause() -> Bool {', '    public func play() -> Bool {')),
     ('__RESUME__', section(source, '    public func play() -> Bool {', '    @discardableResult public func next()')),
+    ('__QUEUE_CONTROLS__', section(source, '    public func nextOrderState()', '    public var canMakeRepeat:')
+      + section(source, '    @discardableResult public func next()', '    public var needNext:')),
+    ('__FINISH_QUEUE__', section(source, '    public func audioPlayerDidFinishPlaying() {', '    public func audioPlayerDidChangedTimebase(')
+      .replace('func audioPlayerDidFinishPlaying()', 'func finishQueue()')),
+    ('__SEEK__', section(source, '    @discardableResult public func set(trackProgress:', '    public func cleanup()')),
     ('__AUTHORIZE_PLAYBACK__', section(source, '    private func authorizePlayback(', '    fileprivate func play(with item:').replace('context.window', '0')),
     ('__PLAY__', section(source, '    fileprivate func play(with item:', '    public var currentTime:')),
     ('__STOP__', section(source, '    public func stop() {', '    @discardableResult public func set(trackProgress:')),
     ('__TIMEBASE__', section(source, '    public func audioPlayerDidChangedTimebase(', '    public func stop()')),
     ('__TIMER__', section(source, '    private func startTimer()', '    deinit {')),
+    ('__PROFILE_TRANSITIONS__', section(source[source.index('public class APProfileSavedController'):], '        let apply', '        disposable.set(apply.start')
+        .replace('= signal |>', '= profileMusicContext.state |>').replace('current.swap(entries)', 'previous.swap(entries)')),
     ('__VOICE__', section(source[source.index('public class APChatVoiceController'):], '    public override func play(with item:', '    fileprivate override var tags:')),
 ]:
     fixture = fixture.replace(key, value.replace('public ', '').replace('fileprivate ', '').replace('private ', '').replace('SwiftSignalKit.Timer', 'ManualTimer').replace('RangeSet<Int64>', 'Int'))

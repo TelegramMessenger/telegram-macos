@@ -1,0 +1,247 @@
+meta presentation = "modal"
+meta analytics = "app.alert"
+meta ready = "data"
+meta widthState = "width"
+meta richField = true
+
+import modalAlert
+import ui
+
+state width = 280
+state appliedRevision = 0
+state selected = []
+state finished = false
+state fieldRevision = -1
+state fieldText = ""
+state fieldEntities = []
+state data = ["ready": false, "bgColor": "background"] from modalAlert.state()
+
+func actionEnabled() = all(data.options, (option, index) => !option.mandatory || selected[index])
+
+component AlertButton(title, color, tint = "", enabled = true, buttonWidth = nil, locksWidth = false) {
+    ModalWideButton(title: title, color: color, enabled: enabled)
+        .frame(width: buttonWidth, maxWidth: locksWidth ? buttonWidth : "infinity")
+        .glass(radius: 999, tint: tint != "" ? tint : nil, appearance: data.glassAppearance)
+        .opacity(enabled ? 1 : 0.8)
+}
+
+on change(name) {
+    if name == "data" && data.revision != appliedRevision {
+        appliedRevision = data.revision
+        selected = map(data.options, "selected")
+    }
+    if name == "data" && data.field != nil && data.field.revision != fieldRevision {
+        fieldRevision = data.field.revision
+        fieldText = data.field.text
+        fieldEntities = data.field.entities
+    }
+}
+
+on input(id, raw, list) {
+    if data.field != nil && id == data.field.id {
+        fieldEntities = list
+    }
+}
+
+on submit(id) {
+    emit("primary")
+}
+
+on toggleOption(index) {
+    let next = !selected[index]
+    if data.options[index].uncheckEverything && !next {
+        selected = map(selected, _ => false)
+    } else {
+        selected[index] = next
+    }
+}
+
+on key(name) {
+    if name == "return" {
+        emit("primary")
+    } else {
+        ui.pass()
+    }
+}
+
+on primary() {
+    if data.ready && !finished {
+        if data.field.plain && fieldText == "" {
+            ui.shake(data.field.id)
+        } else if actionEnabled() {
+            finished = true
+            if data.field != nil {
+                ui.done(["action": "confirm", "selected": selected, "fieldText": fieldText, "fieldEntities": fieldEntities])
+            } else {
+                ui.done(["action": "confirm", "selected": selected])
+            }
+        } else {
+            ui.beep()
+        }
+    }
+}
+
+on secondary() {
+    if data.ready && data.hasSecond && !finished {
+        finished = true
+        if data.isThird {
+            ui.done(["action": "third"])
+        } else {
+            ui.done(["action": "cancel"])
+        }
+    }
+}
+
+on cancel() { emit("secondary") }
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        if data.ready {
+            let enabled = actionEnabled()
+            let hasInfo = count(data.infoSpans) > 0
+            let hasOptions = count(data.options) > 0
+            let hasDesc = count(data.descSpans) > 0 && (!data.descOnlyWhenEnabled || enabled)
+            let hasDisclaimer = data.disclaimer != ""
+            let hasRowContent = hasInfo || hasOptions || hasDesc || hasDisclaimer
+
+            if data.ownershipTransfer {
+                let peers = data.ownershipTransfer
+                HStack(spacing: 0) {
+                    HStack(spacing: 12, alignment: .center) {
+                        Image(peers.from).frame(width: 45, height: 45).accessibility(role: "none")
+                        Image("icon.affiliateChevron").accessibility(role: "none")
+                        Image(peers.to).frame(width: 45, height: 45).accessibility(role: "none")
+                    }.frame(height: 55).pixelCenter("round").offsetY(-5)
+                }.justify(.center).fillWidth().accessibility(peers.label).id("header")
+            } else if data.headerKey != "" {
+                Media(data.headerKey).fillWidth().id("header")
+            }
+
+            if hasInfo {
+                VStack(spacing: 0, alignment: data.alignment == "leading" ? .leading : .center) {
+                    Text(spans: data.infoSpans)
+                        .font(.body)
+                        .color(data.infoColor)
+                        .textAlign(data.alignment)
+                        .selectable()
+                        .onLink {
+                            modalAlert.openLink(url)
+                            if data.closeOnInfoLink {
+                                ui.closeModals()
+                            }
+                        }
+                        .id("info")
+                }.pixelCenter(data.infoCentering ?? "floor").padding(h: 20).fillWidth()
+                Spacer().frame(height: 20)
+            }
+
+            if hasOptions {
+                VStack(spacing: 0, alignment: .center) {
+                    VStack(spacing: 10, alignment: .leading) {
+                        for opt, i in data.options key i {
+                            HStack(spacing: 10, alignment: .center) {
+                                Checkbox(selected: selected[i], selectedImage: "check", unselectedImage: "icon.chatToggleUnselected")
+                                Text(spans: opt.spans)
+                                    .font(.body)
+                                    .color(.text)
+                                    .padding(v: 2)
+                                    .frame(maxWidth: max(40, width - 80))
+                                    .onLink { modalAlert.openLink(url) }
+                            }.pixelCenter().padding(trailing: 5).pressOpacity(1).onTap { emit("toggleOption", i) }.id("option.\(i)")
+                        }
+                    }
+                }.pixelCenter().fillWidth()
+                Spacer().frame(height: 20)
+            }
+
+            if hasDesc {
+                VStack(spacing: 0, alignment: .center) {
+                    VStack(spacing: 0, alignment: .center) {
+                        Text(spans: data.descSpans)
+                            .font(.body)
+                            .color(.text)
+                            .textAlign(.center)
+                            .disabled(true)
+                            .id("description")
+                    }.pixelCenter().padding(h: 20).fillWidth()
+                    Spacer().frame(height: 10)
+                }.fillWidth().transition(.bounce)
+            }
+
+            if hasDisclaimer {
+                VStack(spacing: 0, alignment: .center) {
+                    VStack(spacing: 0, alignment: .center) {
+                        VStack(spacing: 0, alignment: .center) {
+                            Text(data.disclaimer)
+                                .font(size: 13, weight: "medium")
+                                .color(.red)
+                                .textAlign(.center)
+                                .id("disclaimer")
+                        }.pixelCenter().padding(5).background(.red, opacity: 0.2).cornerRadius(5, curve: "continuous")
+                    }.pixelCenter().padding(h: 25).fillWidth()
+                    Spacer().frame(height: 20)
+                }.fillWidth().transition(.bounce)
+            }
+
+            if !hasRowContent {
+                Spacer().frame(height: 1)
+            }
+
+            if data.footerKey != "" || data.field.plain || data.footerNote != nil {
+                if data.footerKey != "" {
+                    Media(data.footerKey).fillWidth().id("footer")
+                }
+                if data.footer1Key != "" {
+                    Media(data.footer1Key).fillWidth().id("footer1")
+                }
+                if data.field.plain {
+                    TextField(data.field.placeholder, text: $fieldText)
+                        .id(data.field.id)
+                        .limit(data.field.limit)
+                        .onTap { emit("submit", data.field.id) }
+                        .fillWidth()
+                        .padding(leading: 9, trailing: 17, top: 12, bottom: 12)
+                        .background(.card)
+                        .cornerRadius(20)
+                        .padding(h: 20)
+                } else if data.field != nil {
+                    Card(trailing: 0) {
+                        RichInputRow(text: $fieldText, id: data.field.id, entities: fieldEntities, placeholder: data.field.placeholder, limit: data.field.limit, counter: data.field.limit > 5, transforms: data.field.transforms, emoji: data.field.emoji)
+                    }
+                }
+                if data.footerNote != nil {
+                    Text(spans: data.footerNote.spans).textAlign(data.footerNote.alignment).fillWidth()
+                        .padding(leading: 20, trailing: 20, top: data.footerNote.top, bottom: data.footerNote.bottom)
+                        .id("footerNote")
+                }
+                Spacer().frame(height: data.footerBottomInset)
+            }
+
+            if data.hasSecond && data.stacksButtons {
+                VStack(spacing: 10) {
+                    AlertButton(title: data.ok, color: data.okColor, tint: data.okTint, enabled: enabled).onTap { emit("primary") }.id("primary")
+                    AlertButton(title: data.second, color: data.secondColor, enabled: true).onTap { emit("secondary") }.id("secondary")
+                }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+            } else if data.hasSecond {
+                let available = width - 50
+                let half = floor(available / 2)
+                let maxButtonWidth = available - 40
+                let okFit = min(data.okFitWidth, maxButtonWidth)
+                let secondFit = min(data.secondFitWidth, maxButtonWidth)
+                let widePrimary = okFit > half
+                let locksWidths = data.exactWidePrimaryActionWidth && widePrimary
+                let fitsHalves = !widePrimary && secondFit <= half
+                let okWidth = fitsHalves ? nil : (widePrimary ? okFit : available - secondFit)
+                let secondWidth = fitsHalves ? nil : (widePrimary ? available - okFit : secondFit)
+                HStack(spacing: 10) {
+                    AlertButton(title: data.second, color: data.secondColor, buttonWidth: secondWidth, locksWidth: locksWidths).onTap { emit("secondary") }.id("secondary")
+                    AlertButton(title: data.ok, color: data.okColor, tint: data.okTint, enabled: enabled, buttonWidth: okWidth, locksWidth: locksWidths).onTap { emit("primary") }.id("primary")
+                }.justify(.start).padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+            } else {
+                VStack(spacing: 0) {
+                    AlertButton(title: data.ok, color: data.okColor, tint: data.okTint, enabled: enabled).onTap { emit("primary") }.id("primary")
+                }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+            }
+        }
+    }.fillWidth()
+}.background(data.bgColor).fillHeight()

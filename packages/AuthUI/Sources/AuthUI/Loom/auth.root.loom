@@ -1,0 +1,204 @@
+title "Telegram.AuthController"
+meta acceptsFocus = false
+meta background = "background"
+
+import ui
+import auth
+import authUpdate
+import time
+
+state data = ["ready": false, "step": "", "stepIndex": 0, "hasOtherAccounts": false, "proxyReady": false, "proxyForceHidden": true, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "updating", "languageTitle": "", "languageCode": "", "prompt": ["id": 0, "kind": "", "value": "", "secondary": ""]] from auth.state()
+state lastPromptId = 0
+state pendingPhone = ""
+state pendingAccountId = ""
+state lastProxyIcon = ""
+state languageDismissed = false
+state update = ["phase": "unavailable", "ages": true] from authUpdate.status()
+state updateVisible = false
+state updateCritical = false
+state updateRun = 0
+state updateAge = 0 from time.tick(86400000, 2, updateRun, updateVisible && !updateCritical && update.ages)
+
+func backHidden() = !data.hasOtherAccounts && data.stepIndex <= 2
+func proxyVisible() = data.proxyReady && (!data.proxyForceHidden || data.proxyHasServers)
+func proxyConnecting() = (data.proxyConnection == "connecting" || data.proxyConnection == "waitingForNetwork") && data.proxyHasActiveServer
+func resolvedProxyIcon() = (data.proxyConnection == "connecting" || data.proxyConnection == "waitingForNetwork") ? (data.proxyHasActiveServer ? "icon.authProxyState" : "icon.authProxyEnable") : (data.proxyConnection == "online" ? (data.proxyEnabled ? "icon.authProxyEnabled" : "icon.authProxyEnable") : "")
+func proxyIcon() = resolvedProxyIcon() != "" ? resolvedProxyIcon() : lastProxyIcon
+func stepKeys() = data.step == "" ? [] : [data.step]
+func updateTint() = updateCritical || updateAge >= 2 ? "red" : updateAge == 1 ? "green" : "accent"
+func updateForeground() = updateCritical || updateAge >= 2 ? update.criticalForeground : updateAge == 1 ? update.importantForeground : update.commonForeground
+func passkeyErrorText(kind) = kind == "limitExceeded" ? l10n("Login.FloodWait") : kind == "invalidCode" ? l10n("PHONE_CODE_INVALID") : kind == "codeExpired" ? l10n("PHONE_CODE_EXPIRED") : l10n("UnknownError")
+
+on appear() {
+    auth.activate()
+}
+
+on change(name) {
+    if name == "update" {
+        if update.phase == "unavailable" {
+            updateVisible = false
+            updateCritical = false
+        } else if update.phase == "ready" || update.phase == "critical" {
+            if !updateVisible {
+                updateRun += 1
+            }
+            updateCritical = updateCritical || update.phase == "critical"
+            updateVisible = true
+        }
+    }
+    if name == "data" {
+        if resolvedProxyIcon() != "" {
+            lastProxyIcon = resolvedProxyIcon()
+        }
+        if data.languageTitle == "" {
+            languageDismissed = false
+        }
+        if data.prompt.id != lastPromptId && data.prompt.kind != "" {
+            lastPromptId = data.prompt.id
+            if data.prompt.kind == "confirmPhone" {
+                pendingPhone = data.prompt.secondary
+                ui.confirm("phoneConfirmed", nil, l10n("Auth.Login.ConfirmPhone", data.prompt.value), l10n("Alert.Yes"), false, l10n("Alert.NO"))
+            } else if data.prompt.kind == "alreadyAuthorized" {
+                pendingAccountId = data.prompt.value
+                auth.showAlreadyAuthorized("switchAccount")
+            } else if data.prompt.kind == "connectionError" {
+                pendingPhone = data.prompt.value
+                auth.showConnectionError("connectionChoice")
+            } else if data.prompt.kind == "smsAppError" {
+                auth.showSmsAppError("openTelegramSite")
+            } else if data.prompt.kind == "resetAccount" {
+                ui.confirm("resetAccountConfirmed", nil, l10n("Login.ResetAccountDescription"), l10n("Login.ResetAccount"))
+            } else if data.prompt.kind == "emailReset" {
+                ui.confirm("emailResetConfirmed", nil, l10n("Login.New.Email.Alert"), l10n("Login.New.Email.Alert.Reset"), false, l10n("Alert.Cancel"))
+            } else if data.prompt.kind == "recoveryMailFailed" {
+                ui.info(l10n("Login.RecoveryMailFailed"))
+            } else if data.prompt.kind == "unknownError" {
+                ui.info(l10n("UnknownError"))
+            } else if data.prompt.kind == "smsFee" {
+                auth.showAlert(l10n("Auth.Controller.SmsFeeHeader"), l10n("Auth.Controller.SmsFeeInfo"))
+            } else if data.prompt.kind == "passkeyError" {
+                ui.info(passkeyErrorText(data.prompt.value))
+            }
+        }
+    }
+}
+
+on escape() {
+    if data.hasOtherAccounts {
+        auth.removeAuth()
+    }
+}
+
+on cancelConfirmed() {
+    auth.cancelLogin()
+}
+
+on phoneConfirmed() {
+    if pendingPhone != "" {
+        auth.sendCode(pendingPhone)
+    }
+}
+
+on switchAccount() {
+    if pendingAccountId != "" {
+        auth.switchToAccount(pendingAccountId)
+    }
+}
+
+on connectionChoice(choice) {
+    if choice == 0 {
+        if pendingPhone != "" {
+            auth.sendCode(pendingPhone)
+        }
+    } else {
+        auth.openProxy()
+    }
+}
+
+on openTelegramSite() {
+    auth.openExternal("https://telegram.org")
+}
+
+on resetAccountConfirmed() {
+    auth.performAccountReset(false)
+}
+
+on emailResetConfirmed() {
+    auth.performAccountReset(true)
+}
+
+ZStack {
+    for step in slice(stepKeys(), 0, 1) key step {
+        Media("authStep:\(step)").frame(width: 380).fillHeight().id("step-" + step)
+            .transition("nativeSoftGrow@1.15/0.3|shrink@0.75/0.2/easeOut")
+    }
+    if data.languageTitle != "" && !languageDismissed {
+        VStack(spacing: 0) {
+            Spacer()
+            TextButton(title: data.languageTitle, size: 13, color: "accent").margin(bottom: 15).transition(.fade).aboveNatives().id("language")
+                .onTap {
+                    languageDismissed = true
+                    auth.applyLanguage(data.languageCode)
+                }
+        }.pixelCenter("round").fillWidth().fillHeight()
+    }
+    if updateVisible {
+        VStack(spacing: 0) {
+            Spacer()
+            ZStack {
+                VStack(spacing: 0) {
+                    if update.phase == "installing" {
+                        Spinner().frame(width: 24, height: 24).color(updateForeground()).id("progress").transition(.none)
+                    } else {
+                        Text(l10n("Update.UpdateTelegram")).font(size: 14, weight: .medium)
+                            .color(updateForeground()).lineLimit(1).textAlign(.center)
+                            .accessibilityRole("none").transition(.none)
+                    }
+                }.fillWidth().fillHeight().justify(.center).pixelCenter("round")
+                Glare().fillWidth().fillHeight().opacity(update.phase == "installing" ? 0 : 1).animation(0.2)
+            }.fillWidth().frame(height: 40).glass(radius: 0, tint: updateTint(), interactive: true)
+                .cursor("pointingHand").aboveNatives().id("install-update").transition(.none)
+                .accessibility(l10n("Update.UpdateTelegram"), role: "button")
+                .onTap {
+                    if update.phase != "installing" {
+                        authUpdate.install()
+                    }
+                }
+        }.fillWidth().fillHeight().transition(.none)
+    }
+    ZStack(alignment: .topTrailing) {
+        ImageButton(image: "icon.glassClose", width: 36, height: 36, enabled: !backHidden())
+            .glass(radius: 18, interactive: true).opacity(backHidden() ? 0 : 1).animation(duration: 0.2, curve: "easeInOut")
+            .margin(top: 10, trailing: 10).aboveNatives().id("back")
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .onTap {
+                if data.step != "" {
+                    if data.hasOtherAccounts && data.stepIndex <= 2 {
+                        auth.removeAuth()
+                    } else {
+                        ui.confirm("cancelConfirmed", nil, l10n("Login.New.Cancel.Confirm"), l10n("Alert.Yes"), false, l10n("Alert.NO"))
+                    }
+                }
+            }
+        if proxyVisible() {
+            Button {
+                ZStack {
+                    Image(proxyIcon())
+                    if proxyConnecting() {
+                        Spinner().frame(width: 12, height: 12).color(.text).offset(y: -1)
+                    }
+                }.frame(width: 36, height: 36)
+            }.spacing(0).justify(.center).pixelCenter().frame(width: 36, height: 36)
+                .glass(radius: 18, interactive: true)
+                .margin(top: 10, trailing: backHidden() ? 10 : 58).animation(duration: 0.2, curve: "easeInOut")
+                .aboveNatives()
+                .id("proxy")
+                .accessibility(l10n("ProxySettings.Title"), role: "button")
+                .onTap {
+                    if data.proxyReady {
+                        auth.openProxy()
+                    }
+                }
+        }
+    }.fillWidth().fillHeight()
+}.pixelCenter("round").fillWidth().fillHeight()

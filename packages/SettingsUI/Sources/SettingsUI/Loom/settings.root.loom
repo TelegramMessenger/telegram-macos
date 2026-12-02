@@ -1,0 +1,347 @@
+meta analytics = "settings"
+meta background = "clear"
+meta structuralAnimation = 0.2
+meta acceptsFocus = false
+meta ready = "data"
+
+import ui
+import settingsRoot
+import settingsSearch
+
+state data = ["ready": false, "g": 0, "user": false, "header": nil, "rounded": true, "premium": false, "statusSet": false, "show2Fa": false, "support": false, "accounts": [], "canAdd": false, "wallet": false, "walletTitle": "", "walletText": "", "bots": [], "hasProxy": false, "proxy": "", "notificationsDenied": false, "lockdown": false, "lockdownText": "", "sessions": 0, "language": "", "filters": false, "update": false, "updateText": "", "passport": false, "premiumBlocked": true, "stars": false, "starsText": "", "ton": false, "tonTitle": "", "tonText": "", "dictator": false, "dictatorTitle": "", "dictatorText": "", "version": ""] from settingsRoot.state()
+state selected = ""
+state query = ""
+state searching = false
+state searchAnimated = true
+state searchFade = true
+state hasResponder = false
+state sidebar = false
+state smoothText = false
+state bottomInset = 0
+state results = ["items": [], "recent": false, "animated": false] from settingsSearch.results()
+let thumbs = ["profile": "icon.settingsProfile", "proxy": "icon.settingsProxy", "stickers": "icon.settingsStickers", "notifications": "icon.settingsNotifications", "privacy": "icon.settingsPrivacy", "data": "icon.settingsStorage", "appearance": "icon.settingsAppearance", "language": "icon.settingsLanguage", "support": "icon.settingsAskQuestion", "faq": "icon.settingsFaq"]
+
+func icon(name) = "settingsRoot:\(data.g):\(name)"
+
+on open(id) { settingsRoot.open(id) }
+on menu(id) { settingsRoot.menu(id) }
+
+component Gap(height) { Spacer().frame(height: height) }
+
+component SectionRow(id, title, image, active = "", value = "", trailing = "", after = false, isNew = false, next = true, color = "text", imageColumn = nil, iconSize = 0) {
+    HStack(spacing: 0) {
+        if image != "" {
+            let name = icon(selected == id && active != "" ? active : image)
+            if iconSize > 0 {
+                Image(name).frame(width: iconSize, height: iconSize).margin(trailing: 10)
+            } else if imageColumn == nil {
+                Image(name).padding(trailing: 10)
+            } else {
+                HStack(spacing: 0) { Image(name); Spacer() }.frame(width: imageColumn)
+            }
+        }
+        if !after {
+            Text(title).font(size: 14).color(selected == id ? "accentText" : color).lineLimit(1).padding(bottom: 1)
+        } else {
+            HStack(spacing: 0, alignment: .top) {
+                Text(title).font(size: 14).color(selected == id ? "accentText" : color).lineLimit(1).padding(bottom: 1)
+                ZStack(alignment: .topLeading) {
+                    NewBadge()
+                }.frame(height: 0).margin(leading: 8).id("\(id)-badge")
+            }
+        }
+        Spacer()
+        if selected != id {
+            if value != "" { Text(value).font(size: 14).color(.secondary).lineLimit(1).padding(leading: 16, bottom: 1) }
+            if trailing != "" { Image(icon(trailing)).padding(leading: 6) }
+            if isNew { NewBadge().margin(leading: 6) }
+            if next { RowNext() }
+        }
+    }.padding(h: 14).frame(height: 41).fillWidth().background(selected == id ? "accent" : "#00000000").cornerRadius(20).pressColor(selected == id ? "accent" : "highlight").onTap { emit("open", id) }.onMenu { emit("menu", id) }.accessibility(title, role: "button", value: value, selected: selected == id).id(id)
+}
+
+component NewBadge() {
+    HStack(spacing: 0) {
+        Text(l10n("Badge.New")).font(size: 11, weight: "bold", design: "rounded").color("accentText").lineLimit(1)
+    }.justify(.center).pixelCenter("round").padding(h: 3, v: 2).background("accent").cornerRadius(5).accessibility(role: "none")
+}
+
+component UnreadBadge(text) {
+    HStack(spacing: 0) {
+        Text(text).font(size: 11, weight: .semibold).color("accentText").lineLimit(1)
+    }.justify(.center).pixelCenter("round").padding(h: 4).frame(minWidth: 20, height: 20).background("accent").cornerRadius(10, curve: "drawn").accessibility(role: "none")
+}
+
+component AccountRow(a) {
+    let trustLabel = a.trustLabel ?? ""
+    HStack(spacing: 0) {
+        Image(a.avatar).frame(width: 28, height: 28)
+        HStack(spacing: 0, alignment: .top) {
+            Text(a.title).font(size: 14).color(.text).lineLimit(1).padding(bottom: 1)
+            if a.markWidth > 0 {
+                Media(a.mark).frame(width: a.markWidth, height: 16)
+                    .margin(leading: 2, trailing: 25 - 2 - a.markWidth).offsetY(1).id("account-status:\(a.id)")
+            }
+        }.margin(leading: 10)
+        Spacer()
+        if a.badge != "" { UnreadBadge(text: a.badge) }
+    }.padding(h: 14).frame(height: 42).fillWidth().cornerRadius(20).pressOpacity(1).onTap { emit("open", "account:\(a.id)") }.onMenu { emit("menu", "account:\(a.id)") }.accessibility(trustLabel == "" ? a.title : a.title + ", " + trustLabel, role: "button").id("account:\(a.id)")
+}
+
+component AccountHeader(header) {
+    let hasStory = header.story.count > 0
+    let side = hasStory ? 54 : 60
+    let active = selected == "info"
+    let mark = header.markWidth > 0
+    ZStack(alignment: .leading) {
+        HStack(spacing: 0) {
+            Spacer().frame(width: hasStory ? 82 : 85)
+            VStack(spacing: 2, alignment: .leading) {
+                HStack(spacing: 0, alignment: .top) {
+                    Text(header.title).font(size: 14, weight: .medium).color(active ? "accentText" : "text").lineLimit(1).margin(top: mark ? 6 : 0).accessibility(role: "none").id("info-name")
+                    if mark {
+                        let image = active ? header.mark + ":selected" : header.mark
+                        let trailing = 45 - 3 - header.markWidth
+                        if header.premium {
+                            Media(image).frame(width: header.markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3).pressOpacity(1)
+                                .onTap { emit("open", "info-status") }.accessibility(data.statusSet ? l10n("AccountSettings.ChangeStatus") : l10n("AccountSettings.UpdateStatus"), role: "button").id("info-status")
+                        } else {
+                            Media(image).frame(width: header.markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3).id("info-status")
+                        }
+                    }
+                }
+                Text(header.details).font(size: 13).color(active ? "accentText" : "secondary").lineLimit(4).accessibility(role: "none").id("info-details")
+            }.fillWidth()
+            Spacer().frame(width: hasStory ? 34 : 31)
+        }
+        if !active {
+            Image(icon("headerNext")).alignSelf(.trailing).margin(trailing: 15).accessibility(role: "none")
+        }
+        ZStack {
+            Image(header.avatar).frame(width: side, height: side).id("info-avatar")
+            if header.video != "" {
+                for video in [header.video] key video {
+                    Media(video).frame(width: side, height: side)
+                }
+            }
+            if hasStory {
+                StoryRing(count: header.story.count, unseen: header.story.unseen, active: header.story.active, close: header.story.close, live: header.story.live, colors: header.story.colors, closeColors: header.story.closeColors, liveColors: header.story.liveColors)
+                    .frame(width: 60, height: 60).transition(.bounce).id("info-story-ring")
+            }
+        }.frame(width: 60, height: 60).margin(leading: 16).pressScale(1.03).pressOpacity(1)
+            .onTap { emit("open", "info-avatar") }.onMenu { if hasStory { emit("menu", "info-avatar") } }
+            .accessibility(header.avatarLabel, role: "button").id("info-avatar-button")
+    }.frame(height: 90).fillWidth().background(active ? "accentSelect" : "card").cornerRadius(data.rounded ? 20 : 0)
+        .pressOpacity(1).onTap { emit("open", "info") }.accessibility(header.title, role: "button", value: header.details, selected: active).id("info").margin(h: 12)
+}
+
+component EditButton() {
+    Button {
+        Text(l10n("Navigation.Edit")).font(size: 14, weight: .medium).color("accent").lineLimit(1).accessibility(role: "none")
+    }.spacing(0).padding(h: 5, v: 7).pressScale(1.03).pressOpacity(1)
+        .accessibility(l10n("EditAccount.Title"), role: "button")
+        .onTap { settingsRoot.open("headerEdit") }.onLongPress { }.id("account-edit")
+}
+
+component QrButton() {
+    ImageButton(image: "icon.settingsQrCode", width: 30, height: 30, scale: 1.03)
+        .accessibility(l10n("VoiceOver.Common.QRCode"), role: "button")
+        .onTap { settingsRoot.open("headerQr") }.onLongPress { }.id("account-qr-code")
+}
+
+component SettingsHeader() {
+    ZStack(alignment: .topLeading) {
+        if sidebar {
+            ZStack(alignment: .bottomLeading) { QrButton() }.padding(leading: 10, bottom: 1).frame(height: 40).fillWidth()
+        }
+        ZStack(alignment: .top) {
+            Text(l10n("AccountViewController.Title")).font(size: 14, weight: .medium).color(.text).lineLimit(1).smoothFonts(smoothText).margin(top: 14).id("title")
+        }.frame(height: 40).fillWidth()
+        ZStack(alignment: .bottomTrailing) { EditButton() }.padding(trailing: 10).frame(height: 40).fillWidth()
+        HStack(spacing: 0) {
+            if !sidebar { QrButton().margin(leading: 10) }
+            ZStack {
+                ZStack {
+                    SearchField(l10n("SearchField.Search"), text: $query)
+                        .background(.card).border(.separator, 1, opacity: 0.75)
+                        .frame(height: 30).fillWidth().id("search")
+                        .onChange { settingsRoot.search(searching, newValue, hasResponder) }
+                        .onFocus {
+                            if hasResponder != responder {
+                                hasResponder = responder
+                                settingsRoot.searchResponder(responder)
+                            }
+                            if searching != focused {
+                                searchFade = animated
+                                searching = focused
+                                settingsRoot.search(focused, query, responder)
+                            }
+                        }
+                }.frame(height: 30).fillWidth()
+            }.frame(height: 30).fillWidth().margin(h: 10)
+        }.frame(height: 50).fillWidth().margin(top: 40)
+    }.frame(height: 90).fillWidth().id("header")
+}
+
+component RecentBar() {
+    HStack(spacing: 0, alignment: .top) {
+        Text(l10n("SettingsSearch.Recent")).font(.callout).color(.secondary).lineLimit(1).padding(leading: 10, top: 2)
+        Spacer()
+        VStack(spacing: 0) {
+            Spacer().frame(height: 3)
+            Text(l10n("SettingsSearch.Recent.Clear")).font(.callout).color(.secondary).lineLimit(1).offset(y: -1).padding(bottom: 2)
+                .pressOpacity(1).tapOnPress().onTap { settingsSearch.clearRecent() }.accessibility(role: "button").id("clear")
+        }
+    }.padding(trailing: 10).frame(height: 20).fillWidth().background(.surface)
+}
+
+component ResultRow(id, title, desc, thumb, same) {
+    ZStack(alignment: .topLeading) {
+        VStack(spacing: 0, alignment: .leading) {
+            Text(title).font(.row).color(.text).lineLimit(1).padding(leading: same ? 28 : (thumb != "" ? 38 : 5), top: 10, bottom: 1, trailing: same ? 12 : (thumb != "" ? 46 : 35))
+            if desc != "" {
+                Text(desc).font(.body).color(.secondary).lineLimit(4).padding(leading: same ? 28 : (thumb != "" ? 38 : 5), top: 6, bottom: 5, trailing: same ? 12 : (thumb != "" ? 46 : 35))
+            } else {
+                Spacer().frame(height: 11)
+            }
+            Divider().padding(leading: same ? 28 : (thumb != "" ? 38 : 5))
+        }.fillWidth()
+        if thumb != "" && !same { Image(thumb).padding(leading: 5, top: desc != "" ? 11 : 8) }
+    }.padding(leading: same ? 14 : 2.5, trailing: same ? 14 : 2.5).fillWidth().pressOpacity(1).onTap { settingsSearch.open(id) }.accessibility(title, help: desc).id(id)
+}
+
+component SearchResults() {
+    ZStack(alignment: .top) {
+        VStack(spacing: 0) {
+            Spacer()
+            Text(l10n("SettingsSearch.EmptyItem")).font(.row).color(.secondary).textAlign(.center).padding(h: 30, top: 1).fillWidth()
+                .accessibility(role: count(results.items) == 0 ? "staticText" : "none")
+            Spacer()
+        }.fillWidth().fillHeight().opacity(count(results.items) == 0 ? 1 : 0).offset(y: count(results.items) == 0 ? 0 : 25)
+            .animation(duration: results.animated ? 0.2 : 0, curve: "easeOut")
+        ScrollView {
+            List(spacing: 0, alignment: .leading) {
+                if results.recent && count(results.items) > 0 { RecentBar() }
+                for item, i in results.items key item.id {
+                    VStack(spacing: 0, alignment: .leading) {
+                        ResultRow(id: item.id, title: item.title, desc: item.desc, thumb: thumbs[item.icon] ?? "", same: i > 0 && results.items[i - 1].icon == item.icon)
+                    }.fillWidth().hardEdges()
+                }
+                Spacer().frame(height: bottomInset)
+            }.fillWidth()
+        }.fillWidth().fillHeight().opacity(count(results.items) > 0 ? 1 : 0)
+            .animation(duration: results.animated ? 0.2 : 0, curve: "easeOut")
+    }.fillWidth().fillHeight()
+}
+
+VStack(spacing: 0) {
+SettingsHeader()
+ZStack {
+ZStack {
+ScrollView {
+    VStack(spacing: 0) {
+        if data.ready {
+        if data.user {
+            AccountHeader(header: data.header)
+        }
+        VStack(spacing: 0) {
+        if data.user {
+            if data.premium {
+                SectionRow(id: "setStatus", title: data.statusSet ? l10n("AccountSettings.ChangeStatus") : l10n("AccountSettings.UpdateStatus"), image: data.statusSet ? "account_change_status" : "account_set_status", next: false, color: "accentIcon", imageColumn: 35)
+            }
+            SectionRow(id: "setProfileColor", title: l10n("AccountSettings.SetProfileColor"), image: "profileColor", next: false, color: "accentIcon", imageColumn: 35)
+        }
+        if data.show2Fa {
+            Gap(height: 10)
+            VStack(spacing: 0) {
+                ZStack(alignment: .bottom) {
+                    VStack(spacing: 6, alignment: .leading) {
+                        HStack(spacing: 0, alignment: .top) {
+                            ZStack(alignment: .topLeading) {
+                                Image("icon.messageSentFailed").accessibility(role: "none")
+                            }.frame(width: 16, height: 0).margin(trailing: 6)
+                            Text(l10n("AccountSettings.ProtectAccount.Title")).font(size: 13, weight: .medium).color(.text)
+                            Spacer().frame(width: 8)
+                        }
+                        Text(l10n("AccountSettings.ProtectAccount.Info")).font(size: 13).color(.text)
+                    }.padding(h: 14, v: 12).fillWidth().background(.card).cornerRadius(topLeading: data.rounded ? 20 : 0, topTrailing: data.rounded ? 20 : 0)
+                    RowSeparator()
+                }.id("protect-account")
+                SectionRow(id: "set2Fa", title: l10n("AccountSettings.ProtectAccount.Set"), image: "account_settings_set_password", next: false, color: "accentIcon", imageColumn: 35)
+            }
+            Gap(height: 10)
+        }
+        if !data.support {
+            for a in data.accounts key a.id { AccountRow(a: a) }
+            if data.canAdd {
+                SectionRow(id: "addAccount", title: l10n("AccountSettings.AddAccount"), image: "account_add_account", next: false, color: "accentIcon", imageColumn: 35)
+            }
+        }
+        Gap(height: 10)
+        SectionRow(id: "stories", title: l10n("AccountSettings.MyProfile"), image: "settingsStories", active: "settingsStoriesActive")
+        if data.wallet {
+            SectionRow(id: "wallet", title: data.walletTitle, image: "money", value: data.walletText, after: true)
+        }
+        Gap(height: 10)
+        for b in data.bots key b.id {
+            SectionRow(id: b.id, title: b.title, image: b.icon, active: b.icon, isNew: b.isNew, next: !b.isNew, iconSize: 24)
+        }
+        if data.hasProxy {
+            Gap(height: 10)
+            SectionRow(id: "proxy", title: l10n("AccountSettings.Proxy"), image: "settingsProxy", active: "settingsProxyActive", value: data.proxy)
+        }
+        Gap(height: 10)
+        SectionRow(id: "general", title: l10n("AccountSettings.General"), image: "settingsGeneral", active: "settingsGeneralActive")
+        SectionRow(id: "notifications", title: l10n("AccountSettings.Notifications"), image: "settingsNotifications", active: "settingsNotificationsActive", trailing: data.notificationsDenied ? "notificationsDenied" : "", next: !data.notificationsDenied)
+        SectionRow(id: "privacy", title: l10n("AccountSettings.PrivacyAndSecurity"), image: "settingsSecurity", active: "settingsSecurityActive", value: data.lockdownText, trailing: data.lockdown && data.lockdownText == "" ? "lockdown" : "")
+        SectionRow(id: "data", title: l10n("AccountSettings.DataAndStorage"), image: "settingsStorage", active: "settingsStorageActive")
+        SectionRow(id: "sessions", title: l10n("PrivacySettings.ActiveSessions"), image: "settingsSessions", active: "settingsSessionsActive", value: data.sessions > 0 ? "\(data.sessions)" : "", next: data.sessions > 0)
+        SectionRow(id: "appearance", title: l10n("AccountSettings.Theme"), image: "settingsAppearance", active: "settingsAppearanceActive")
+        SectionRow(id: "language", title: l10n("AccountSettings.Language"), image: "settingsLanguage", active: "settingsLanguageActive", value: data.language)
+        SectionRow(id: "stickers", title: l10n("AccountSettings.StickersAndEmoji"), image: "settingsStickers", active: "settingsStickersActive")
+        if data.filters {
+            SectionRow(id: "filters", title: l10n("AccountSettings.Filters"), image: "settingsFilters", active: "settingsFiltersActive")
+        }
+        if data.update {
+            SectionRow(id: "update", title: l10n("AccountViewController.Update"), image: "settingsUpdate", active: "settingsUpdateActive", value: data.updateText)
+        }
+        Gap(height: 20)
+        if data.passport {
+            SectionRow(id: "passport", title: l10n("AccountSettings.Passport"), image: "settingsPassport", active: "settingsPassportActive")
+            Gap(height: 20)
+        }
+        if !data.premiumBlocked {
+            SectionRow(id: "premium", title: l10n("AccountSettings.Premium"), image: "settingsPremium", active: "settingsPremium")
+            if data.stars {
+                SectionRow(id: "stars", title: l10n("AccountSettings.Stars"), image: "settingsStars", active: "settingsStars", value: data.starsText)
+            }
+            if data.ton {
+                SectionRow(id: "ton", title: data.tonTitle, image: "settingsWallet", active: "settingsWalletActive", value: data.tonText)
+            }
+            SectionRow(id: "business", title: l10n("AccountSettings.TelegramBusiness"), image: "settingsBusiness", active: "settingsBusinessActive")
+            SectionRow(id: "gift", title: l10n("AccountSettings.SendGift"), image: "settingsGiftPremium", active: "settingsGiftPremium")
+            Gap(height: 20)
+        }
+        SectionRow(id: "faq", title: l10n("AccountSettings.FAQ"), image: "settingsFaq", active: "settingsFaqActive")
+        SectionRow(id: "ask", title: l10n("AccountSettings.AskQuestion"), image: "settingsAskQuestion", active: "settingsAskQuestionActive")
+        Gap(height: 20)
+        if data.dictator {
+            SectionRow(id: "dictator", title: data.dictatorTitle, image: "dictator", value: data.dictatorText)
+            Gap(height: 20)
+        }
+        HStack(spacing: 0) {
+            Text(data.version).font(size: 13).color(.secondary).lineLimit(1).offsetY(-1)
+            Spacer()
+        }.padding(h: 14).fillWidth().pressOpacity(1).onTap { emit("open", "about") }.accessibility(data.version, role: "button").id("about")
+        Gap(height: 20)
+        }.padding(h: 12).fillWidth()
+        }
+    }.fillWidth()
+}.fillWidth().fillHeight()
+}.fillWidth().fillHeight().opacity(searching ? 0 : 1).animation(duration: searchAnimated ? 0.2 : 0, curve: "easeOut").id("list")
+if searching {
+    ZStack { SearchResults() }.fillWidth().fillHeight().transition(searchAnimated && searchFade ? "fade/0.25/easeOut|fade/0.25/spring" : "none")
+        .animation(duration: searchAnimated && searchFade ? 0.25 : 0, curve: "easeOut").id("search-results")
+}
+}.fillWidth().fillHeight()
+}.fillWidth().fillHeight()

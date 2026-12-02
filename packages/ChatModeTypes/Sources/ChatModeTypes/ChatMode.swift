@@ -41,13 +41,13 @@ public enum ChatCustomContentsKind: Equatable {
     public var text: String {
         switch self {
         case .greetingMessageInput:
-            return strings().chatTitleBusinessGreetingMessages
+            return L.chatTitle.businessGreetingMessages
         case .awayMessageInput:
-            return strings().chatTitleBusinessAwayMessages
+            return L.chatTitle.businessAwayMessages
         case .quickReplyMessageInput(let shortcut):
             return shortcut
         case .welcomeMessages:
-            return strings().welcomeMessageTitle
+            return L.welcomeMessage.title
         case let .searchHashtag(hashtag, _):
             return "#\(hashtag)"
         case let .htmlDemo(title, _):
@@ -102,7 +102,7 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     var pasteTokenPattern: NSRegularExpression? { get }
     func pasteToken(for text: String) -> String?
     func pasteTokenInfo(_ token: String) -> (title: String, accessibilityLabel: String, text: String)?
-    func webWidget(_ message: Message) -> ChatCustomWebWidget?
+    func loomWidget(_ message: Message) -> ChatCustomLoomWidget?
     var setupPanel: Signal<ChatCustomSetupPanel?, NoError> { get }
     var messageLimit: Int? { get }
     var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> { get }
@@ -114,7 +114,6 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError>
 
     
-    func hashtagSearchUpdate(query: String)
     var hashtagSearchResultsUpdate: ((SearchMessagesResult, SearchMessagesState)) -> Void { get set }
 
     func loadMore()
@@ -133,12 +132,11 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     func dissolvesOnRemoval(_ id: MessageId) -> Bool
     func isThinking(_ message: Message) -> Bool
     func isStreaming(_ message: Message) -> Bool
-    func thinkingLine(_ message: Message) -> ChatThinkingLine?
     var isAnswering: Bool { get }
     func stopAnswering()
 
     func widgetRequest(messageId: MessageId, data: String, completion: @escaping (Result<String?, ChatCustomWidgetRequestError>) -> Void) -> Bool
-    var widgetMaximumHeight: CGFloat? { get }
+    func installLoomWidget(_ message: Message)
     var prefersDictation: Bool { get }
     var inputLockedReason: String? { get }
     var inputPlaceholder: String? { get }
@@ -166,7 +164,6 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     func inputTextRequestHandled()
     func setReplyAccess(current: @escaping () -> MessageId?, clear: @escaping () -> Void)
     func focusExternalMessage(_ id: MessageId) -> Bool
-    func replyPanelTitle(_ id: MessageId) -> String?
     var isWorking: Bool { get }
     var thinkingStatus: String? { get }
     var canForwardMessages: Bool { get }
@@ -198,42 +195,29 @@ public struct ChatCustomSetupPanel: Equatable {
     }
 }
 
-public struct ChatCustomWebWidget {
-    public let key: AnyHashable
-    public let html: String
-    public let rules: String
-    public let bridgeScript: String
-    public let messageHandler: String
+public struct ChatCustomLoomWidget: Equatable {
+    public let source: String
+    public let version: Int
+    public let state: String?
     public let width: CGFloat
     public let height: CGFloat
-    public let allowsNavigation: (URL?, Bool) -> Bool
-    public let resized: (CGFloat) -> Void
-    public let activate: () -> [AnyHashable]
-    public let release: () -> Void
-    public let stateScript: () -> String?
-    public let stateChanged: (Any?) -> Void
-    public let flushState: () -> Void
-    public let snapshot: URL?
+    public let canRequest: Bool
+    public let entry: String?
+    public let files: [String: String]
+    public let project: String?
 
-    public init(key: AnyHashable, html: String, rules: String, bridgeScript: String, messageHandler: String, width: CGFloat, height: CGFloat, allowsNavigation: @escaping (URL?, Bool) -> Bool, resized: @escaping (CGFloat) -> Void, activate: @escaping () -> [AnyHashable], release: @escaping () -> Void, stateScript: @escaping () -> String? = { nil }, stateChanged: @escaping (Any?) -> Void = { _ in }, flushState: @escaping () -> Void = {}, snapshot: URL? = nil) {
-        self.stateScript = stateScript
-        self.stateChanged = stateChanged
-        self.flushState = flushState
-        self.snapshot = snapshot
-        self.key = key
-        self.html = html
-        self.rules = rules
-        self.bridgeScript = bridgeScript
-        self.messageHandler = messageHandler
+    public init(source: String, version: Int, state: String?, width: CGFloat, height: CGFloat, canRequest: Bool,
+                entry: String? = nil, files: [String: String] = [:], project: String? = nil) {
+        self.source = source
+        self.version = version
+        self.state = state
         self.width = width
         self.height = height
-        self.allowsNavigation = allowsNavigation
-        self.resized = resized
-        self.activate = activate
-        self.release = release
+        self.canRequest = canRequest
+        self.entry = entry
+        self.files = files
+        self.project = project
     }
-
-    public static let suspendNotification = Notification.Name("ChatCustomWebWidgetSuspend")
 }
 
 public struct ChatCustomActionChipsToggle: Equatable {
@@ -361,10 +345,6 @@ public struct ChatCustomActivity: Equatable {
             return "\(start)|\(title)"
         }
 
-        public var hasIO: Bool {
-            return input?.isEmpty == false || output?.isEmpty == false
-        }
-
         public func with(input: String?, output: String?) -> Step {
             return Step(icon: icon, title: title, detail: detail, start: start, end: end, finished: finished, input: input, output: output, progress: progress, fraction: fraction, group: group)
         }
@@ -417,16 +397,6 @@ public struct ChatCustomActivity: Equatable {
     public static let stopRequest = "stop"
     public static let retryRequest = "retry"
     public static let detailsRequest = "details"
-}
-
-public struct ChatThinkingLine {
-    public let text: String
-    public let peers: [Peer]
-
-    public init(text: String, peers: [Peer]) {
-        self.text = text
-        self.peers = peers
-    }
 }
 
 public struct ChatCustomSideAction {
@@ -523,7 +493,7 @@ public extension ChatCustomContentsProtocol {
         return nil
     }
 
-    func webWidget(_ message: Message) -> ChatCustomWebWidget? {
+    func loomWidget(_ message: Message) -> ChatCustomLoomWidget? {
         return nil
     }
 
@@ -556,10 +526,6 @@ public extension ChatCustomContentsProtocol {
         return false
     }
 
-    func replyPanelTitle(_ id: MessageId) -> String? {
-        return nil
-    }
-
     var isWorking: Bool {
         return false
     }
@@ -584,8 +550,7 @@ public extension ChatCustomContentsProtocol {
         return false
     }
 
-    var widgetMaximumHeight: CGFloat? {
-        return nil
+    func installLoomWidget(_ message: Message) {
     }
 
     var prefersDictation: Bool {
@@ -718,10 +683,6 @@ public extension ChatCustomContentsProtocol {
 
     func isStreaming(_ message: Message) -> Bool {
         return false
-    }
-
-    func thinkingLine(_ message: Message) -> ChatThinkingLine? {
-        return nil
     }
 
     var headerAgentPeers: [Peer] {

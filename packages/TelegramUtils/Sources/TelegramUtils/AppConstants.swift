@@ -14,7 +14,6 @@ public var GOLD: NSColor {
     return theme.contentFilter.apply(theme.colors.isDark ? NSColor(0xF5C555) : NSColor(0xD2720B))
 }
 public let clown_space: String = "\(clown)\(TINY_SPACE)"
-public let XTR_USD_RATE = 0.013
 
 public func restartApp() {
     let task = appRelaunchProcess()

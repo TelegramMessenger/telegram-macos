@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 import ObjcUtils
 
 public struct DetectedTextLink {

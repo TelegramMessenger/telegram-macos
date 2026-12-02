@@ -27,10 +27,10 @@ public final class StackedBarView: BarView {
         fatalError("init(frame:) has not been implemented")
     }
 
-    private func createButton(image: CGImage? = nil, text: String? = nil, glassForceAppearance: LiquidGlassAppearance? = nil, handler: (() -> Void)? = nil) -> ImageButton {
+    private func createButton(image: CGImage? = nil, text: String? = nil, glassForceAppearance: LiquidGlassAppearance? = nil, titleButton: TextButton? = nil, handler: (() -> Void)? = nil) -> ImageButton {
         let btn: ImageButton
         if let text = text {
-            let textBtn = TextButton()
+            let textBtn = titleButton ?? TextButton()
             textBtn.autoSizeToFit = false
             textBtn.set(font: .normal(.title), for: .Normal)
             textBtn.set(color: presentation.colors.text, for: .Normal)
@@ -63,8 +63,8 @@ public final class StackedBarView: BarView {
     }
 
     @discardableResult
-    public func addButton(image: CGImage? = nil, text: String? = nil, glassForceAppearance: LiquidGlassAppearance? = nil, handler: (() -> Void)? = nil) -> ImageButton {
-        let btn = createButton(image: image, text: text, glassForceAppearance: glassForceAppearance, handler: handler)
+    public func addButton(image: CGImage? = nil, text: String? = nil, glassForceAppearance: LiquidGlassAppearance? = nil, titleButton: TextButton? = nil, handler: (() -> Void)? = nil) -> ImageButton {
+        let btn = createButton(image: image, text: text, glassForceAppearance: glassForceAppearance, titleButton: titleButton, handler: handler)
         buttons.append(btn)
         validLayout = nil
         return btn
@@ -116,10 +116,6 @@ public final class StackedBarView: BarView {
 
     private var visibleButtons: [ImageButton] {
         return buttons.filter { !$0.isHidden }
-    }
-
-    override var isFitted: Bool {
-        return true
     }
 
     public override func fit(to maxWidth: CGFloat, transition: ContainedViewLayoutTransition = .immediate) -> CGFloat {

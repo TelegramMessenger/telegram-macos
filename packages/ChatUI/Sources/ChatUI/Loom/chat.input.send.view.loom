@@ -1,0 +1,62 @@
+component ChatInputSendPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let s = st.s
+    let flight = st.flight
+    let capsule = st.capsule
+    let shown = st.shown
+    let pressed = st.pressed
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                Rect()
+                    .frame(width: s.w, height: s.h)
+                    .cornerRadius(capsule.radius, curve: "continuous")
+                    .fill(pressed ? capsule.pressedFill : capsule.fill)
+                    .colorAnimation(duration: 0.2, curve: "easeOut")
+                    .hidden(!capsule.visible)
+                    .id(idp + "capsule")
+                if s.morph {
+                    for k in [s.key] key k {
+                        Image(s.icon)
+                            .frame(width: s.iconW, height: s.iconH)
+                            .margin(leading: s.iconX, top: s.iconY)
+                            .keyframes(x: flight.x, y: flight.y, opacity: flight.o, times: flight.t, duration: flight.d, curve: "linear", since: flight.since)
+                            .hidden(s.hidden)
+                            .transition("grow|shrink")
+                            .animation(duration: 0.2, curve: "easeInOut")
+                            .id(idp + "icon." + k)
+                    }
+                } else {
+                    Image(s.icon)
+                        .frame(width: s.iconW, height: s.iconH)
+                        .margin(leading: s.iconX, top: s.iconY)
+                        .keyframes(x: flight.x, y: flight.y, opacity: flight.o, times: flight.t, duration: flight.d, curve: "linear", since: flight.since)
+                        .hidden(s.hidden)
+                        .id(idp + "icon." + s.key)
+                }
+                if s.sparkles {
+                    for p in [[-10, -5, 1.7, 0], [9, 7, 1.5, 1], [10, -7, 1.0, 2], [-7, 8, 1.0, 3]] key p[3] {
+                        Path("M0 -1 Q0 0 1 0 Q0 0 0 1 Q0 0 -1 0 Q0 0 0 -1 Z")
+                            .fill(s.spark)
+                            .frame(width: p[2] * 2, height: p[2] * 2)
+                            .margin(leading: s.w / 2 + p[0] - p[2], top: s.h / 2 + p[1] - p[2])
+                            .opacity(0.72)
+                            .keyframes(opacity: s.twinkle ? [0.22, 1, 0.22] : [0.72, 0.72], duration: 1.4, repeat: true, curve: "linear")
+                            .timeOffset(p[3] * 0.27)
+                            .id(idp + "spark." + str(p[3]))
+                    }
+                }
+            }
+                .frame(width: s.w, height: s.h)
+                .blur(shown ? 0 : 6)
+                .animation(duration: 0.15, curve: "easeOut")
+                .id(idp + "fieldBlur")
+        }
+            .frame(width: s.w, height: s.h)
+            .scale(shown ? 1 : 0.1)
+            .animation(stiffness: 555.027, damping: 47.118, mass: 1)
+            .id(idp + "field")
+    }
+        .frame(width: s.w, height: s.h)
+        .accessibility(role: "none")
+}

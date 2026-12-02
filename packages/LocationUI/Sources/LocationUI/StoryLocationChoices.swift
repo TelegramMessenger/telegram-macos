@@ -10,8 +10,8 @@ struct StoryLocationChoice: Equatable {
 
     static func exact(_ location: CLLocation, placemark: ReverseGeocodedPlacemark? = nil) -> Self {
         let name = [placemark?.street, placemark?.city].compactMap { $0 }.joined(separator: ", ")
-        let title = name.isEmpty ? placemark?.country ?? strings().storyLocationChoicesLocation : name
-        let subtitle = placemark?.street == nil ? strings().storyLocationChoicesLocation : strings().storyLocationChoicesStreet
+        let title = name.isEmpty ? placemark?.country ?? L.story.locationChoicesLocation : name
+        let subtitle = placemark?.street == nil ? L.story.locationChoicesLocation : L.story.locationChoicesStreet
         let address = placemark.flatMap { placemark in
             placemark.countryCode.map { MapGeoAddress(country: $0, state: placemark.state, city: placemark.city, street: placemark.street) }
         }
@@ -26,7 +26,7 @@ struct StoryLocationChoice: Equatable {
               let city = placemark.city, !city.isEmpty else { return nil }
         let title = [city, placemark.country].compactMap { $0 }.joined(separator: ", ")
         let address = placemark.countryCode.map { MapGeoAddress(country: $0, state: placemark.state, city: city, street: nil) }
-        return Self(title: title, subtitle: strings().storyLocationChoicesCity,
+        return Self(title: title, subtitle: L.story.locationChoicesCity,
                     venue: .init(latitude: cityLocation.coordinate.latitude, longitude: cityLocation.coordinate.longitude,
                         venue: nil, address: address, queryId: nil, resultId: nil))
     }

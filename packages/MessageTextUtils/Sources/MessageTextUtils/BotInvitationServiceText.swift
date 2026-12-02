@@ -8,9 +8,9 @@ public func botInvitationServiceText(message: Message, inviterId: PeerId) -> (te
     let inviter = message.peers[inviterId]?.compactDisplayTitle
     let isRecipient = (message.peers[message.id.peerId] as? TelegramUser)?.botInfo != nil
     guard let inviter, !inviter.isEmpty else {
-        let text = isRecipient ? strings().botInvitationServiceTextYouInvited : strings().botInvitationServiceTextUserInvited
+        let text = isRecipient ? L.bot.invitationServiceTextYouInvited : L.bot.invitationServiceTextUserInvited
         return (text, nil)
     }
-    let text = isRecipient ? strings().botInvitationServiceTextInvitedYou(inviter) : strings().botInvitationServiceTextInvitedUser(inviter)
+    let text = isRecipient ? L.bot.invitationServiceTextInvitedYou(inviter) : L.bot.invitationServiceTextInvitedUser(inviter)
     return (text, NSRange(location: 0, length: inviter.utf16.count))
 }

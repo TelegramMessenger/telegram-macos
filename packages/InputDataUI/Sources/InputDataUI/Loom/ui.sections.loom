@@ -1,0 +1,15 @@
+import sectionsBar
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state data = ["titles": [], "selected": 0, "label": ""] from sectionsBar.tabs()
+state size = ["width": 0, "height": 0]
+
+on select(id, index) { sectionsBar.select(index) }
+
+ZStack(alignment: .topLeading) {
+    SegmentFitBar(titles: data.titles, selected: data.selected, width: max(0, size.width - 60), height: 30, padding: 32, id: "tabs")
+        .accessibility(data.label != "" ? data.label : nil, role: "tabGroup")
+        .offset(x: 30, y: floor(max(0, size.height - 30) / 2))
+}.fillWidth().fillHeight().geometry($size)

@@ -1,0 +1,123 @@
+title "Developer.Settings.Title"
+meta ready = "settings"
+meta priority = "medium"
+
+import developer
+import ui
+
+state settings = ["ready": false, "logs": false, "animateInputEmoji": false, "nativeGraphicContext": false, "remoteVideo": true, "remoteAudio": true, "compactMemory": true, "debugWebApp": false, "network": false, "engine": "mtProtoKit", "activeEngine": "mtProtoKit", "downloads": false, "showPeerId": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomDeveloper": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspectorAvailable": false, "inspector": false, "inspectorInput": false, "loomUpdates": ""] from developer.settings()
+
+component DevSwitch(title, on, id) {
+    HStack(spacing: 0) { Text(title).font(.row).color(.text).lineLimit(1).padding(bottom: 1, trailing: 8); Spacer(); RowSwitch(on: on) }
+        .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).onTap { emit("toggle", id) }.onMenu { emit("menu", id) }.id(id)
+}
+
+func engineTitle(engine) = engine == "rust" ? l10n("Developer.Settings.EngineRust") : l10n("Developer.Settings.EngineMtProtoKit")
+
+on select(id) { ui.menu("enginePicked", [["title": l10n("Developer.Settings.EngineMtProtoKit"), "id": "mtProtoKit"], ["title": l10n("Developer.Settings.EngineRustRestart"), "id": "rust"]]) }
+on menu(id) { if id == "engine" { ui.menu("enginePicked", [["title": l10n("Developer.Settings.EngineMtProtoKit"), "id": "mtProtoKit"], ["title": l10n("Developer.Settings.EngineRustRestart"), "id": "rust"]]) } }
+on enginePicked(engine) { developer.setEngine(engine) }
+on resetLoomConfirmed() { developer.resetLoomOverrides() }
+on resetLoomPermissionsConfirmed() { developer.resetLoomPermissions() }
+
+SettingsScreen {
+    if settings.ready {
+        SectionGap()
+        Header(text: l10n("Developer.Settings.Accounts"))
+        Card { LinkRow(title: l10n("Developer.Settings.AddAccount"), id: "addAccount").onTap { developer.addAccount() } }
+        SectionGap()
+        Header(text: l10n("Developer.Settings.Logs"))
+        Card {
+            DevSwitch(title: l10n("Developer.Settings.EnableLogs"), on: settings.logs, id: "logs").onTap { developer.set("logs", !settings.logs) }
+            RowSeparator()
+            LinkRow(title: l10n("Developer.Settings.OpenLogs"), id: "openLogs").onTap { developer.openLogs() }
+        }
+        SectionGap()
+        Header(text: l10n("Developer.Settings.Interface"))
+        Card {
+            DevSwitch(title: l10n("Developer.Settings.NativeGraphicContext"), on: settings.nativeGraphicContext, id: "nativeGraphicContext").onTap { developer.set("nativeGraphicContext", !settings.nativeGraphicContext) }
+            RowSeparator()
+            DevSwitch(title: l10n("Developer.Settings.ShowPeerId"), on: settings.showPeerId, id: "showPeerId").onTap { developer.set("showPeerId", !settings.showPeerId) }
+            if settings.newsFeed {
+                RowSeparator()
+                DevSwitch(title: l10n("Developer.Settings.NewsSkipReadHistory"), on: settings.newsSkipReadHistory, id: "newsSkipReadHistory").onTap { developer.set("newsSkipReadHistory", !settings.newsSkipReadHistory) }
+            }
+        }
+        SectionGap()
+        Header(text: l10n("Developer.Settings.Animations"))
+        Card { DevSwitch(title: l10n("Developer.Settings.AnimateInputEmoji"), on: settings.animateInputEmoji, id: "animateInputEmoji").onTap { developer.set("animateInputEmoji", !settings.animateInputEmoji) } }
+        SectionGap()
+        Header(text: l10n("Developer.Settings.Network"))
+        Card {
+            DevSwitch(title: l10n("Developer.Settings.ExperimentalNetwork"), on: settings.network, id: "network").onTap { developer.set("network", !settings.network) }
+            RowSeparator()
+            SelectorRow(title: l10n("Developer.Settings.NetworkEngine"), value: settings.engine == settings.activeEngine ? engineTitle(settings.engine) : l10n("Developer.Settings.EngineActive", engineTitle(settings.engine), engineTitle(settings.activeEngine)), id: "engine")
+            RowSeparator()
+            DevSwitch(title: l10n("Developer.Settings.ExperimentalDownloads"), on: settings.downloads, id: "downloads").onTap { developer.set("downloads", !settings.downloads) }
+        }
+        SectionGap()
+        Header(text: l10n("Developer.Settings.Debugging"))
+        Card {
+            DevSwitch(title: l10n("Developer.Settings.DebugWebApp"), on: settings.debugWebApp, id: "debugWebApp").onTap { developer.set("debugWebApp", !settings.debugWebApp) }
+            RowSeparator()
+            if settings.debug {
+                DevSwitch(title: l10n("Developer.Settings.SandboxCallVideo"), on: settings.remoteVideo, id: "remoteVideo").onTap { developer.set("remoteVideo", !settings.remoteVideo) }
+                RowSeparator()
+                DevSwitch(title: l10n("Developer.Settings.SandboxCallAudio"), on: settings.remoteAudio, id: "remoteAudio").onTap { developer.set("remoteAudio", !settings.remoteAudio) }
+                RowSeparator()
+            }
+            DevSwitch(title: l10n("Developer.Settings.CompactMemory"), on: settings.compactMemory, id: "compactMemory").onTap { developer.set("compactMemory", !settings.compactMemory) }
+            RowSeparator()
+            ActionRow(title: l10n("Developer.Settings.MemoryReport"), id: "memoryReport", color: "text").onTap { developer.memoryReport() }
+            RowSeparator()
+            DevSwitch(title: l10n("Developer.Settings.AccessibilityTree"), on: settings.accessibilityTree, id: "accessibilityTree").onTap { developer.set("accessibilityTree", !settings.accessibilityTree) }
+            RowSeparator()
+            ActionRow(title: l10n("Developer.Settings.AccessibilityAudit"), id: "accessibilityAudit", color: "text").onTap { developer.accessibilityAudit() }
+            RowSeparator()
+            ActionRow(title: l10n("Developer.Settings.Crash"), id: "crash", color: "red").onTap { developer.crash() }
+        }
+        if settings.inspectorAvailable {
+            SectionGap()
+            Header(text: l10n("Developer.Settings.DevInspector"))
+            Card {
+                DevSwitch(title: l10n("Developer.Settings.DevInspectorEnable"), on: settings.inspector, id: "inspector").onTap { developer.set("inspector", !settings.inspector) }
+                if settings.inspector {
+                    RowSeparator()
+                    DevSwitch(title: l10n("Developer.Settings.DevInspectorInput"), on: settings.inspectorInput, id: "inspectorInput").onTap { developer.set("inspectorInput", !settings.inspectorInput) }
+                }
+            }
+            Footer(text: l10n("Developer.Settings.DevInspectorInfo"))
+        }
+        if settings.loomTools {
+            SectionGap()
+            Header(text: l10n("Developer.Settings.Loom"))
+            Card {
+                LinkRow(title: l10n("Developer.Settings.LoomDeveloper"), id: "loomDeveloper").onTap { developer.loomDeveloper() }
+                if settings.loomMockups {
+                    RowSeparator()
+                    LinkRow(title: "Mockups", id: "loomMockups").onTap { developer.mockups() }
+                }
+                if settings.loomPermissions {
+                    RowSeparator()
+                    ActionRow(title: "Reset Loom Permissions", id: "resetLoomPermissions", color: "red").onTap { ui.confirm("resetLoomPermissionsConfirmed", "Reset Loom Permissions", "Code in the Loom editor and demos will ask again before it uses your Telegram account.", "Reset", true) } //TODOLANG
+                }
+                if settings.loomOverrides {
+                    RowSeparator()
+                    ActionRow(title: l10n("Developer.Settings.LoomResetOverrides"), id: "resetLoomOverrides", color: "red").onTap { ui.confirm("resetLoomConfirmed", l10n("Developer.Settings.LoomResetOverrides"), l10n("Developer.Settings.LoomResetOverridesConfirm"), l10n("Developer.Settings.LoomResetOverridesButton"), true) }
+                }
+            }
+        }
+        if settings.loomUpdates != "" {
+            SectionGap()
+            Header(text: l10n("Developer.Settings.LoomUpdates"))
+            Card { Row(id: "loomUpdates") { RowTitle(text: settings.loomUpdates) } }
+        }
+        SectionGap()
+        Header(text: l10n("Developer.Settings.ResetApp"))
+        Card {
+            ActionRow(title: l10n("Developer.Settings.ClearDatabase"), id: "clearDatabase", color: "red").onTap { developer.reset("database") }
+            RowSeparator()
+            ActionRow(title: l10n("Developer.Settings.ClearDatabaseAndCache"), id: "clearDatabaseAndCache", color: "red").onTap { developer.reset("databaseAndCache") }
+        }
+    }
+}

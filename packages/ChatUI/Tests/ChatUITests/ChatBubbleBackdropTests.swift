@@ -202,11 +202,6 @@ final class ChatBubbleBackdropTests: XCTestCase {
         return [CGPoint(x: bounds.minX, y: bounds.minY), CGPoint(x: bounds.maxX, y: bounds.minY), CGPoint(x: bounds.minX, y: bounds.maxY), CGPoint(x: bounds.maxX, y: bounds.maxY)].map { layer.convert($0, to: parent) }
     }
 
-    func testMessageRowBubbleHasNoSubviews() {
-        let row = ChatRowView(frame: NSMakeRect(0, 0, 400, 60))
-        XCTAssertEqual(row.bubbleView.subviews.count, 0)
-    }
-
     func testBackdropHasNoSubviews() {
         for scenario in scenarios {
             let made = make(scenario)

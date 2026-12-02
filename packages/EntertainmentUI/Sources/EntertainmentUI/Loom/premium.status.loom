@@ -1,0 +1,317 @@
+import premiumStatus
+import ui
+import motion
+
+meta background = "card"
+meta ready = "catalog"
+meta structuralAnimation = 0
+
+state mode = "status"
+state catalog = ["ready": false, "premium": false, "sections": [], "packs": [], "categories": [], "focusFilter": false] from premiumStatus.catalog()
+state tabs = []
+state reduceMotion = false from motion.reduced()
+state query = ""
+state category = ""
+state searchOpen = false
+state search = ["loading": false, "items": []] from premiumStatus.search(query, category)
+state revealed = [:]
+state activeTab = "recent"
+state menuItem = nil
+state menuTile = ""
+state menuPack = ""
+state choosing = false
+state finishing = false
+
+func searching() = query != "" || category != ""
+func resultSection() = ["id": "matches", "title": "", "items": search.items]
+func shownCount(section) = revealed[section.id] ? count(section.items) : section.id == "recent" && mode == "status" ? min(39, count(section.items)) : section.collapsed && count(section.items) > 24 ? 23 : count(section.items)
+
+func reordered(items, from, to) = from < to ? slice(items, 0, from) + slice(items, from + 1, to + 1) + [items[from]] + slice(items, to + 1, count(items)) : slice(items, 0, to) + [items[from]] + slice(items, to, from) + slice(items, from + 1, count(items))
+
+on change(name) {
+    if name == "catalog" { tabs = catalog.packs }
+}
+
+on choose(item, tile, timeout) {
+    if !finishing && !choosing {
+        choosing = true
+        premiumStatus.choose("chosen", item.id, timeout, tile)
+    }
+}
+
+on chosen(token) {
+    choosing = false
+    if !finishing && token != nil {
+        finishing = true
+        ui.done(token)
+    }
+}
+
+on showMenu(item, tile) {
+    menuItem = item
+    menuTile = tile
+    if mode == "status" && !item.clear {
+        let timers = map([3600, 7200, 28800, 86400, 172800], seconds => ["id": seconds, "title": l10n("CustomStatus.Menu.Timer", premiumStatus.duration(seconds))])
+        let focus = catalog.focusFilter ? [["separator": true], ["id": "focus", "title": catalog.focusTitle]] : []
+        ui.menu("statusMenu", timers + focus)
+    } else if mode == "reaction" {
+        ui.menu("reactionMenu", [
+            ["id": "quick", "title": l10n("Chat.Context.Reaction.Quick"), "icon": "menu_add_to_favorites"],
+            ["id": "copy", "title": l10n("Context.Copy"), "icon": "menu_copy"]
+        ])
+    }
+}
+
+on statusMenu(value) {
+    if menuItem != nil && !finishing {
+        if value == "focus" && catalog.focusFilter {
+            premiumStatus.applyFocus(menuItem.id)
+            ui.alert(catalog.focusNotice)
+        } else if contains([3600, 7200, 28800, 86400, 172800], value) {
+            emit("choose", menuItem, menuTile, value)
+        }
+    }
+    menuItem = nil
+}
+
+on reactionMenu(value) {
+    if menuItem != nil && !finishing {
+        if value == "copy" {
+            premiumStatus.copy(menuItem.id)
+        } else if value == "quick" {
+            premiumStatus.setQuick(menuItem.id)
+        }
+    }
+    menuItem = nil
+}
+
+on packAction(section) {
+    if section.locked {
+        premiumStatus.openPremium("pack")
+        finishing = true
+        ui.done()
+    } else if !section.installed {
+        premiumStatus.install(section.id)
+        ui.reveal("section." + section.id, false)
+    }
+}
+
+on packMenu(id) {
+    menuPack = id
+    ui.menu("packMenuPicked", [["id": "remove", "title": l10n("Emoji.Context.Remove"), "icon": "menu_delete"]])
+}
+
+on packMenuPicked(value) {
+    if value == "remove" && menuPack != "" { premiumStatus.removePack(menuPack) }
+    menuPack = ""
+}
+
+on tab(id) {
+    activeTab = id
+    ui.reveal("section." + id, false)
+}
+
+on categoryPicked(id) {
+    query = ""
+    category = category == id ? "" : id
+    searchOpen = false
+    ui.reveal("picker.top", false)
+}
+
+on resetSearch() {
+    query = ""
+    category = ""
+    searchOpen = false
+    ui.reveal("picker.top", false)
+}
+
+on key(name) {
+    if name == "search" {
+        searchOpen = true
+        category = ""
+        ui.focus("query")
+    } else if name == "escape" {
+        if searching() || searchOpen {
+            emit("resetSearch")
+        } else if !finishing {
+            finishing = true
+            ui.done()
+        }
+    } else {
+        ui.pass()
+    }
+}
+
+component PickerTab(id, media, image, label, pack = false) {
+    ZStack {
+        if activeTab == id {
+            Rect().frame(width: 36, height: 36).background(light: "#858e9933", dark: "#80808040").cornerRadius(10, curve: "continuous")
+        }
+        if media != "" {
+            Media(media).frame(width: 24, height: 24)
+        } else {
+            Image(image).frame(width: 24, height: 24)
+        }
+    }.frame(width: 36, height: 36).pixelCenter().id("tab." + id)
+        .accessibility(label, role: "button")
+        .pressScale(0.92).onTap { emit("tab", id) }
+        .onMenu { if pack { emit("packMenu", id) } }
+}
+
+component PickerTile(section, item) {
+    let tile = "emoji." + section + "." + item.id
+    ZStack {
+        if item.selected {
+            Rect().background("accent@0.2").cornerRadius(10, curve: "continuous")
+                .frame(width: 34, height: 33).offset(x: 0.5)
+        }
+        Media(item.media).frame(width: item.selected ? 24 : 36, height: item.selected ? 24 : 30).id(tile + ".media")
+        if item.locked {
+            Image("icon.premiumLockGray").frame(width: 12, height: 12).offset(x: 12, y: 9)
+        }
+    }.frame(width: 40, height: 34).pixelCenter().id(tile)
+        .accessibility(item.label, role: item.selected ? "radioButton" : "button", value: item.selected ? "1" : "")
+        .pressScale(0.85)
+        .onTap { emit("choose", item, tile, nil) }
+        .onMenu { emit("showMenu", item, tile) }
+}
+
+component PickerSection(section) {
+    let visible = shownCount(section)
+    let remaining = count(section.items) - visible
+    VStack(spacing: 0, alignment: .leading) {
+        if section.expiry != nil {
+            HStack {
+                Text(upper(section.expiry > 0 ? l10n("CustomStatus.Expires", premiumStatus.duration(section.expiry)) : l10n("CustomStatus.Expires.Promo")))
+                    .font(size: 13).color(.secondary).lineLimit(1)
+            }.justify(.center).frame(height: 28).fillWidth().pixelCenter()
+        } else if section.title != "" || section.titleKey != nil {
+            HStack(spacing: 6) {
+                Text(section.titleKey != nil ? upper(l10n(section.titleKey)) : upper(section.title))
+                    .font(size: section.pack ? 12 : 11, weight: section.pack ? .regular : .medium)
+                    .color(.secondary).lineLimit(1)
+                Spacer()
+                if section.clearRecent {
+                    ImageButton(image: "icon.recentDismiss", width: 20, height: 20, scale: 0.92)
+                        .id("clearRecent").accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
+                        .onTap { premiumStatus.clearRecent() }
+                }
+                if section.pack && (section.locked || !section.installed) {
+                    TextButton(title: l10n(section.locked ? (section.installed ? "EmojiPack.Restore" : "EmojiPack.Unlock") : "EmojiPack.Add"),
+                        size: 12, weight: "medium", color: "accentText", background: "accent", padH: 10, padV: 5, scale: 0.95)
+                        .mask("capsule").id("packAction." + section.id).onTap { emit("packAction", section) }
+                }
+            }.padding(leading: 20, trailing: 15).frame(height: 28).fillWidth().pixelCenter()
+        }
+        for row in range(ceil((visible + (remaining > 0 ? 1 : 0)) / 8)) key row {
+            HStack(spacing: 0) {
+                for item in slice(section.items, row * 8, min((row + 1) * 8, visible)) key item.id {
+                    PickerTile(section: section.id, item: item)
+                }
+                if remaining > 0 && row == floor(visible / 8) {
+                    ZStack {
+                        ZStack {
+                            Text("+" + remaining).font(size: 12, weight: .medium).color(.accent)
+                        }.frame(width: 40, height: 25).background("accent@0.1").cornerRadius(12.5)
+                    }.frame(width: 40, height: 34).pixelCenter().offset(x: -3, y: -0.5).id("more." + section.id)
+                        .accessibility(l10n("VoiceOver.Common.More"), role: "button")
+                        .pressScale(0.85).onTap { revealed[section.id] = true }
+                }
+            }.padding(leading: 10).frame(height: 34)
+        }
+    }.fillWidth().id("section." + section.id)
+}
+
+component PickerSearchLoading() {
+    VStack(spacing: 16) {
+        for row in range(3) key row {
+            HStack(spacing: 16) {
+                for column in range(7) key column {
+                    ShimmerBlock(radius: 14, background: "secondary@0.08", shine: "secondary@0.2",
+                        within: [350, 198], at: [29 + 44 * column, 20 + 44 * row])
+                        .frame(width: 28, height: 28)
+                }
+            }
+        }
+    }.padding(top: 20).fillWidth().accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText")
+}
+
+component PickerSearchEmpty() {
+    VStack(spacing: 8) {
+        Media(reduceMotion ? "lottie:duck_empty:still" : "lottie:duck_empty:once")
+            .frame(width: 88, height: 88).margin(bottom: 8)
+        Text(l10n("RequestJoin.List.SearchEmpty.Header")).font(size: 15, weight: .medium).textAlign(.center)
+        if query != "" {
+            Text(l10n("RequestJoin.List.SearchEmpty", substring(query, 0, 80)))
+                .font(size: 13).color(.secondary).textAlign(.center)
+        }
+    }.padding(h: 24, v: 15).fillWidth()
+}
+
+VStack(spacing: 0) {
+    if !searching() && !searchOpen {
+        ScrollView(.horizontal) {
+            HStack(spacing: 4) {
+                if catalog.recentTab {
+                    PickerTab(id: "recent", media: "", image: "icon.emojiSmileTab", label: l10n("Emoji.Recent"))
+                }
+                for pack in tabs key pack.id {
+                    PickerTab(id: pack.id, media: pack.media, image: "", label: pack.title, pack: true)
+                        .moveDisabled(!pack.installed)
+                }.onMove {
+                    if from != to && tabs[from].installed && tabs[to].installed {
+                        premiumStatus.movePack(tabs[from].id, tabs[to].id)
+                        tabs = reordered(tabs, from, to)
+                    }
+                }
+            }.padding(h: 10, v: 5)
+        }.frame(height: 46).fillWidth()
+        Divider()
+    }
+    HStack(spacing: 4) {
+        if category != "" {
+            ImageButton(image: "icon.searchClear", width: 30, height: 30, scale: 0.92)
+                .id("clearCategory").accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
+                .onTap { emit("resetSearch") }
+        } else {
+            SearchField(l10n("SearchField.Search"), text: $query).id("query").fillWidth()
+                .onChange {
+                    category = ""
+                    searchOpen = newValue != ""
+                    ui.reveal("picker.top", false)
+                }
+        }
+        if query == "" && count(catalog.categories) > 0 {
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    for group in catalog.categories key group.id {
+                        Text(group.emoji).font(size: 16).frame(width: 30, height: 30).id("category." + group.id)
+                            .background(category == group.id ? "accent@0.12" : "clear").cornerRadius(15)
+                            .accessibility(group.title, role: "button")
+                            .onTap { emit("categoryPicked", group.id) }
+                    }
+                }
+            }.frame(width: category == "" ? 132 : 300, height: 30)
+        }
+    }.padding(h: 8, v: 8).frame(height: 46).fillWidth()
+    ScrollView {
+        List(spacing: 0) {
+            Spacer().frame(height: 0).id("picker.top")
+            if searching() {
+                if search.loading {
+                    PickerSearchLoading()
+                } else if count(search.items) == 0 {
+                    PickerSearchEmpty()
+                } else {
+                    PickerSection(section: resultSection())
+                }
+            } else {
+                for section in catalog.sections key section.id {
+                    if section.gap { Spacer().frame(height: 10) }
+                    PickerSection(section: section)
+                }
+            }
+            Spacer().frame(height: 10)
+        }
+    }.fillWidth().fillHeight()
+}.fillWidth().fillHeight().background(.card)

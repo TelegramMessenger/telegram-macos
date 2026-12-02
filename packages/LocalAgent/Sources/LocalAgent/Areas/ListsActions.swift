@@ -89,9 +89,9 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("items must list 1 to 30 tasks"))
                 }
                 let checklist = LocalAgentChecklist(title: title, items: items, othersCanAdd: params["others_can_add"] as? Bool ?? false, othersCanComplete: params["others_can_complete"] as? Bool ?? true)
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.listsActionsSendAsYouTitle, text: L10n.listsActionsSendChecklistConfirmationOther(items.count, title, chat.title), actionTitle: L10n.listsActionsSend)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.lists.actionsSendAsYouTitle, text: L.lists.actionsSendChecklistConfirmation(items.count, title, chat.title), actionTitle: L.lists.actionsSend)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard self.environment.sendChecklist(checklist, to: chat, topic: LocalAgentActionDispatcher.optionalInt(params["topic"]).map { Int64($0) }) else {
-                        return .failure(.failed(L10n.listsActionsSendChecklistFailed))
+                        return .failure(.failed(L.lists.actionsSendChecklistFailed))
                     }
                     return .success(["sent": title, "tasks": items.count, "chat": chat.json, "note": "update_checklist ticks tasks by their index (0 is the first)."])
                 }
@@ -108,7 +108,7 @@ extension LocalAgentActionDispatcher {
                     guard Set(done).isDisjoint(with: undone) else {
                         return .failure(.invalid("a task can't be both done and undone"))
                     }
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.listsActionsUpdateTheChecklistTitle, text: L10n.listsActionsUpdateChecklistConfirmation(chat.title), actionTitle: L10n.listsActionsUpdate)).flatMap {
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.lists.actionsUpdateTheChecklistTitle, text: L.lists.actionsUpdateChecklistConfirmation(chat.title), actionTitle: L.lists.actionsUpdate)).flatMap {
                         self.environment.updateChecklist(id, in: chat, done: done, undone: undone, add: add).map { $0 as Any }
                     }
                 }
@@ -116,7 +116,7 @@ extension LocalAgentActionDispatcher {
         case "close_poll":
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageId(params).flatMap { id in
-                    self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.listsActionsCloseThePollTitle, text: L10n.listsActionsClosePollConfirmation(chat.title), actionTitle: L10n.listsActionsClose)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.lists.actionsCloseThePollTitle, text: L.lists.actionsClosePollConfirmation(chat.title), actionTitle: L.lists.actionsClose)).flatMap { () -> Result<Any, LocalAgentActionError> in
                         if let error = self.environment.closePoll(id, in: chat) {
                             return .failure(.failed(error))
                         }
@@ -125,9 +125,9 @@ extension LocalAgentActionDispatcher {
                 }
             }
         case "saved_tags":
-            return confirmIfNeeded(rule, request(L10n.listsActionsViewSavedTags)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.lists.actionsViewSavedTags)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let tags = self.environment.savedTags() else {
-                    return .failure(.failed(L10n.listsActionsTagsLoadFailedRetry))
+                    return .failure(.failed(L.lists.actionsTagsLoadFailedRetry))
                 }
                 return .success(["tags": tags.map { $0.json }, "note": "A tag is a reaction on a Saved Messages message: react in chat me adds one, name_saved_tag names it, search_messages in me finds tagged messages by their words."])
             }
@@ -139,7 +139,7 @@ extension LocalAgentActionDispatcher {
             if let title, title.count > 12 {
                 return .failure(.invalid("a tag name is at most 12 characters"))
             }
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.listsActionsNameTheTagTitle, text: title.map { L10n.listsActionsNameTagConfirmation(emoji, $0) } ?? L10n.listsActionsRemoveTagNameConfirmation(emoji), actionTitle: L10n.listsActionsSave)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.lists.actionsNameTheTagTitle, text: title.map { L.lists.actionsNameTagConfirmation(emoji, $0) } ?? L.lists.actionsRemoveTagNameConfirmation(emoji), actionTitle: L.lists.actionsSave)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.nameSavedTag(emoji: emoji, title: title) {
                     return .failure(.failed(error))
                 }
@@ -166,7 +166,7 @@ extension TelegramAgentEnvironment {
 
     func updateChecklist(_ id: Int32, in chat: LocalAgentChat, done: [Int], undone: [Int], add: [String]) -> Result<[String: Any], LocalAgentActionError> {
         guard let message = loadMessage(id, in: chat), let todo = message.media.compactMap({ $0 as? TelegramMediaTodo }).first else {
-            return .failure(.failed(L10n.listsActionsNotAChecklist(Int(id))))
+            return .failure(.failed(L.lists.actionsNotAChecklist(Int(id))))
         }
         let indexes = done + undone
         guard indexes.allSatisfy({ todo.items.indices.contains($0) }) else {
@@ -174,25 +174,25 @@ extension TelegramAgentEnvironment {
         }
         let outgoing = message.author?.id == context.account.peerId
         if !indexes.isEmpty, !outgoing, !todo.flags.contains(.othersCanComplete) {
-            return .failure(.failed(L10n.listsActionsCompleteTasksPermissionDenied))
+            return .failure(.failed(L.lists.actionsCompleteTasksPermissionDenied))
         }
         if !add.isEmpty, !outgoing, !todo.flags.contains(.othersCanAppend) {
-            return .failure(.failed(L10n.listsActionsAddTasksPermissionDenied))
+            return .failure(.failed(L.lists.actionsAddTasksPermissionDenied))
         }
         if !indexes.isEmpty {
             let update = context.engine.messages.requestUpdateTodoMessageItems(messageId: message.id, completedIds: done.map { todo.items[$0].id }, incompletedIds: undone.map { todo.items[$0].id })
             guard case .some(.none) = finish(update, timeout: 20) else {
-                return .failure(.failed(L10n.listsActionsCompleteTasksFailed))
+                return .failure(.failed(L.lists.actionsCompleteTasksFailed))
             }
         }
         if !add.isEmpty {
             let last = Int(todo.items.map(\.id).max() ?? 0)
             guard last + add.count < Int(Int32.max) else {
-                return .failure(.failed(L10n.listsActionsAddTasksFailed))
+                return .failure(.failed(L.lists.actionsAddTasksFailed))
             }
             let items = add.enumerated().map { TelegramMediaTodo.Item(text: $0.element, entities: [], id: Int32(last + 1 + $0.offset)) }
             guard case .some(.none) = finish(context.engine.messages.appendTodoMessageItems(messageId: message.id, items: items), timeout: 20) else {
-                return .failure(.failed(L10n.listsActionsAddTasksFailed))
+                return .failure(.failed(L.lists.actionsAddTasksFailed))
             }
         }
         return .success(["chat": chat.json, "message_id": Int(id), "done": done, "undone": undone, "added": add])
@@ -200,15 +200,15 @@ extension TelegramAgentEnvironment {
 
     func closePoll(_ id: Int32, in chat: LocalAgentChat) -> String? {
         guard let message = loadMessage(id, in: chat), let poll = message.media.compactMap({ $0 as? TelegramMediaPoll }).first else {
-            return L10n.listsActionsNotAPoll
+            return L.lists.actionsNotAPoll
         }
         guard !poll.isClosed else {
-            return L10n.listsActionsPollAlreadyClosed
+            return L.lists.actionsPollAlreadyClosed
         }
         guard message.author?.id == context.account.peerId else {
-            return L10n.listsActionsClosePollPermissionDenied
+            return L.lists.actionsClosePollPermissionDenied
         }
-        return wait(context.engine.messages.requestClosePoll(messageId: message.id) |> map { true } |> then(.single(true)), timeout: 20) == true ? nil : L10n.listsActionsClosePollTimedOut
+        return wait(context.engine.messages.requestClosePoll(messageId: message.id) |> map { true } |> then(.single(true)), timeout: 20) == true ? nil : L.lists.actionsClosePollTimedOut
     }
 
     func savedTagReaction(_ emoji: String) -> MessageReaction.Reaction? {
@@ -245,8 +245,8 @@ extension TelegramAgentEnvironment {
 
     func nameSavedTag(emoji: String, title: String?) -> String? {
         guard let reaction = savedTagReaction(emoji) else {
-            return L10n.listsActionsTagsLoadFailed
+            return L.lists.actionsTagsLoadFailed
         }
-        return wait(context.engine.stickers.setSavedMessageTagTitle(reaction: reaction, title: title) |> map { _ in true } |> then(.single(true)), timeout: 10) == true ? nil : L10n.listsActionsNameTagTimedOut
+        return wait(context.engine.stickers.setSavedMessageTagTitle(reaction: reaction, title: title) |> map { _ in true } |> then(.single(true)), timeout: 10) == true ? nil : L.lists.actionsNameTagTimedOut
     }
 }

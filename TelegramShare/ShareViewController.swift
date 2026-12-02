@@ -12,6 +12,9 @@ import Localization
 import FoundationUtils
 import PasscodeCore
 import LottieRenderXPC
+import LoomCompilerXPC
+import InputView
+import LoomUI
 
 class ShareViewController: NSViewController {
 
@@ -56,8 +59,9 @@ class ShareViewController: NSViewController {
                 Logger.shared.log("LottieRender", text)
             })?.prewarm()
         }
+        LoomCompilerClient.install()
+        ChatInputTextLabels.make = { LoomAttributedText(frame: .zero) }
         
-        System.legacyMenu = false
         System.updateScaleFactor(NSScreen.main?.backingScaleFactor ?? 1)
         
 

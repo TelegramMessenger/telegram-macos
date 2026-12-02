@@ -11,6 +11,8 @@ import LocalAnimations
 import Localization
 import StarsUI
 import TelegramContext
+import InlineStickers
+import Reactions
 import TelegramMediaUtils
 import TelegramTheme
 import TelegramUtils
@@ -45,20 +47,32 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
         
         private let parentWindow: Window?
 
+        func stickerFrame() -> StickerFrame? {
+            guard reaction.value != .stars else { return nil }
+            let fileId = reaction.selectedAnimation?.fileId ?? MediaId(namespace: Namespaces.Media.CloudFile, id: reaction.fileId)
+            if let layer = player.layer?.sublayers?.last, layer.contents != nil {
+                return StickerFrame(fileId: fileId, layer: layer, player: player)
+            }
+            if let imageView, imageView.superview != nil, imageView.animateLayer.contents != nil {
+                return StickerFrame(fileId: fileId, layer: imageView.animateLayer)
+            }
+            return nil
+        }
+
         override var accessibilityDefaultLabel: String? {
             switch reaction {
             case .stars:
-                return strings().voiceOverCommonStars
+                return L.voiceOver.commonStars
             case let .builtin(value, _, _, _, _):
                 if case let .builtin(emoji) = value {
                     return emoji
                 }
-                return strings().voiceOverCommonEmoji
+                return L.voiceOver.commonEmoji
             case let .custom(_, _, file, _):
                 if let alt = file?.customEmojiText, !alt.isEmpty {
                     return alt
                 }
-                return strings().voiceOverCommonEmoji
+                return L.voiceOver.commonEmoji
             }
         }
 
@@ -208,7 +222,9 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
                         AppMenu.closeAll()
                         return
                     }
-                    showModal(with: Star_ReactionsController(context: context, source: .message(.init(message))), for: getWindow())
+                    if let controller = Star_ReactionsController(context: context, source: .message(.init(message))) {
+                        showModal(with: controller, for: getWindow())
+                    }
                     AppMenu.closeAll()
                 }
                 self.set(handler: { _ in
@@ -222,7 +238,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
                 
                 contextMenu = {
                     let menu = ContextMenu()
-                    menu.addItem(ContextMenuItem(strings().chatContextReactionQuick, handler: {
+                    menu.addItem(ContextMenuItem(L.chat.contextReactionQuick, handler: {
                         context.reactions.updateQuick(reaction.value)
                     }, itemImage: MenuAnimation.menu_add_to_favorites.value))
                     return menu
@@ -430,7 +446,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
             }
             addSubview(self.imageView)
             self.imageView.isAccessibilityDecorative = true
-            self.setAccessibilityLabel(strings().voiceOverCommonMore)
+            self.setAccessibilityLabel(L.voiceOver.commonMore)
             self.imageView.image = theme.icons.reactions_show_more
             self.imageView.sizeToFit()
         }
@@ -711,14 +727,11 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
         })
     }
     
-    public func collect() -> [Int : LottiePlayerView] {
-        var frames:[Int : LottiePlayerView] = [:]
-        for (i, view) in self.documentView.subviews.enumerated() {
-            if let view = view as? ReactionView {
-                frames[i] = view.player
-            }
+    public func collect() -> [StickerFrame] {
+        return documentView.subviews.compactMap { view in
+            guard let reaction = view as? ReactionView, !reaction.visibleRect.isEmpty else { return nil }
+            return reaction.stickerFrame()
         }
-        return frames
     }
     
     public func invokeFirst() {

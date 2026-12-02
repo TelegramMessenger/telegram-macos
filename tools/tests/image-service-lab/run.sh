@@ -15,6 +15,7 @@ cp "$lab_dir/pkg/Sources/Host/main.swift" "$scratch/lab-sources/Host.swift"
 cp "$lab_dir/pkg/Package.swift" "$lab_dir/run.sh" "$lab_dir/summarize.py" "$lab_dir/prepare_local_head.py" "$lab_dir/prepare_production.py" "$scratch/lab-sources/"
 export CLANG_MODULE_CACHE_PATH="$scratch/clang"
 export SWIFTPM_MODULECACHE_OVERRIDE="$scratch/clang"
+export LOOM_BENCH=1
 swift build --package-path "$lab_dir/pkg" --scratch-path "$scratch/build" --disable-sandbox -c release -debug-info-format none
 bin_dir="$(swift build --package-path "$lab_dir/pkg" --scratch-path "$scratch/build" --disable-sandbox -c release --show-bin-path)"
 if [[ "${1:-}" == "--build-only" ]]; then

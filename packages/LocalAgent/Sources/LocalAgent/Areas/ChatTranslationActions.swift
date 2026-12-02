@@ -3,6 +3,7 @@ import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public struct LocalAgentChatTranslation: Equatable {
     public let from: String
@@ -58,13 +59,13 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("tone is neutral, casual or formal"))
             }
             guard let current = self.environment.chatTranslation(chat) else {
-                return .failure(.failed(L10n.chatTranslationActionsLanguageNotDetected(chat.title)))
+                return .failure(.failed(L.chatTranslation.actionsLanguageNotDetected(chat.title)))
             }
             guard enabled != nil || to != nil || tone != nil || hideBar != nil else {
                 return .success(["chat": chat.json].merging(current.json) { $1 })
             }
             if (enabled == true || to != nil) && !current.premium {
-                return .failure(.failed(L10n.chatTranslationActionsPremiumRequired))
+                return .failure(.failed(L.chatTranslation.actionsPremiumRequired))
             }
             var changes: [String] = []
             if let to {
@@ -78,7 +79,7 @@ extension LocalAgentActionDispatcher {
             if let hideBar {
                 changes.append(hideBar ? "hide the translate bar" : "show the translate bar")
             }
-            return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.chatTranslationActionsTranslateChat, text: L10n.chatTranslationActionsWantsChanges(changes.joined(separator: ", ")), actionTitle: L10n.chatTranslationActionsApply)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.chatTranslation.actionsTranslateChat, text: L.chatTranslation.actionsWantsChanges(changes.joined(separator: ", ")), actionTitle: L.chatTranslation.actionsApply)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.setChatTranslation(chat, enabled: to != nil ? true : enabled, to: to, tone: tone, hideBar: hideBar) {
                     return .failure(.failed(error))
                 }
@@ -91,19 +92,19 @@ extension LocalAgentActionDispatcher {
 
 extension TelegramAgentEnvironment {
     func chatTranslation(_ chat: LocalAgentChat) -> LocalAgentChatTranslation? {
-        guard let peerId = peerId(chat), let hook = LocalAgentHooks.shared?.chatTranslation else {
+        guard let peerId = peerId(chat), let signal = AppActions.perform(.localAgentChatTranslation, context, peerId) else {
             return nil
         }
-        return wait(hook(context, peerId) |> take(1), timeout: 10).flatMap { $0 }
+        return wait(signal |> take(1), timeout: 10).flatMap { $0 }
     }
 
     func setChatTranslation(_ chat: LocalAgentChat, enabled: Bool?, to: String?, tone: String?, hideBar: Bool?) -> String? {
-        guard let peerId = peerId(chat), let hook = LocalAgentHooks.shared?.setChatTranslation else {
-            return L10n.chatTranslationActionsTranslationUnavailable
+        guard let peerId = peerId(chat), let signal = AppActions.perform(.localAgentSetChatTranslation, context, (peerId, enabled, to, tone, hideBar)) else {
+            return L.chatTranslation.actionsTranslationUnavailable
         }
-        guard let applied = wait(hook(context, peerId, enabled, to, tone, hideBar) |> take(1), timeout: 10) else {
-            return L10n.chatTranslationActionsChangeTimedOut
+        guard let applied = wait(signal |> take(1), timeout: 10) else {
+            return L.chatTranslation.actionsChangeTimedOut
         }
-        return applied ? nil : L10n.chatTranslationActionsChatLanguageNotDetected
+        return applied ? nil : L.chatTranslation.actionsChatLanguageNotDetected
     }
 }

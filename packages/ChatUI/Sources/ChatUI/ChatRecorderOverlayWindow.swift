@@ -7,9 +7,11 @@ import InAppSettings
 import TelegramTheme
 import TelegramMedia
 import ObjcUtils
-import TGVideoCameraMovie
 import AVFoundation
 import Localization
+import TelegramContext
+import InputDataUI
+import LoomUI
 
 public enum ChatRecordingOverlayState: Equatable {
     case voice
@@ -21,10 +23,12 @@ final class ChatRecorderOverlayWindow: Window {
     private static let margin: CGFloat = 120
 
     private weak var parentHost: Window?
+    private var isHoveringConvert = false
 
     init(parent: Window) {
         self.parentHost = parent
         super.init(contentRect: parent.frame.insetBy(dx: -ChatRecorderOverlayWindow.margin, dy: -ChatRecorderOverlayWindow.margin), styleMask: [.borderless], backing: .buffered, defer: false)
+        self.colorSpace = nil
         self.isOpaque = false
         self.backgroundColor = .clear
         self.hasShadow = false
@@ -52,8 +56,25 @@ final class ChatRecorderOverlayWindow: Window {
     }
 
     func detach() {
+        isHoveringConvert = false
         self.parentHost?.removeChildWindow(self)
         self.orderOut(nil)
+    }
+
+    func updateConvertTooltip(at location: NSPoint, from source: NSWindow, presenter: LoomView?) {
+        guard let contentView, let parent, source === self || source === parent,
+              let presenter, presenter.window === self, let convertControl = presenter.element(id: "transcribe") else {
+            isHoveringConvert = false
+            return
+        }
+        let point = presenter.convert(convert(location, fromWindow: source), from: contentView)
+        let frame = presenter.rect(of: convertControl)
+        let isInside = frame.contains(point)
+        guard isInside != isHoveringConvert else { return }
+        isHoveringConvert = isInside
+        if isInside {
+            tooltip(for: presenter, text: L.chat.inputDictationStart, alignment: .left, rect: frame)
+        }
     }
 
     func updateFrame() {
@@ -87,6 +108,7 @@ public final class ChatRecorderLockControl : View {
 
     private var glassEffect: LiquidGlassView?
     private let glassWidth: CGFloat = 40
+    private var loom: ChatInputRecordingLockLoomHost?
 
     private var lockData: Data?
     private var idleData: Data?
@@ -105,27 +127,19 @@ public final class ChatRecorderLockControl : View {
         addSubview(lockingView)
         lockingView.isHidden = true
 
-        if let path = Bundle.main.path(forResource: "LockWait", ofType: "json"),
-           let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
-            self.idleData = data
-        }
-        if let path = Bundle.main.path(forResource: "Lock", ofType: "json"),
-           let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
-            self.lockData = data
-        }
+        self.idleData = ChatRecorderLockAnimations.idleData
+        self.lockData = ChatRecorderLockAnimations.lockData
 
         updateLocalizationAndTheme(theme: theme)
         startIdle()
     }
 
     private func lottieColors() -> [LottieColor] {
-        let color = theme.colors.text
-        return [LottieColor(keyPath: "", color: color)]
+        return ChatRecorderLockAnimations.colors(theme)
     }
 
     private func startIdle() {
-        guard let data = idleData else { return }
-        let animation = LottieAnimation(compressed: data, key: .init(key: .bundle("LockWait"), size: animSize), cachePurpose: .none, playPolicy: .loop, maximumFps: 60, colors: lottieColors(), runOnQueue: .mainQueue())
+        guard idleData != nil, let animation = ChatRecorderLockAnimations.idle(size: animSize, colors: lottieColors()) else { return }
         idleView.set(animation)
     }
 
@@ -135,10 +149,7 @@ public final class ChatRecorderLockControl : View {
         if lockness > 0 {
             idleView.isHidden = true
             lockingView.isHidden = false
-            if let data = lockData {
-                let totalFrames: Int32 = 30
-                let targetFrame = max(1, min(Int32(lockness * CGFloat(totalFrames)), totalFrames - 1))
-                let animation = LottieAnimation(compressed: data, key: .init(key: .bundle("Lock_\(targetFrame)"), size: animSize), cachePurpose: .none, playPolicy: .loopAt(firstStart: targetFrame, range: targetFrame...targetFrame), maximumFps: 60, colors: lottieColors(), runOnQueue: .mainQueue())
+            if lockData != nil, let animation = ChatRecorderLockAnimations.locking(lockness, size: animSize, colors: lottieColors()) {
                 lockingView.set(animation)
             }
         } else {
@@ -161,7 +172,21 @@ public final class ChatRecorderLockControl : View {
 
     private var currentLockness: CGFloat = 0
 
+    func enableLoom(context: any AccountContextProtocol) {
+        guard loom == nil, let host = ChatInputRecordingLockLoomHost(context: context, size: frame.size, idle: idleView, locking: lockingView) else { return }
+        loom = host
+        glassEffect?.removeFromSuperview()
+        glassEffect = nil
+        addSubview(host.container)
+        updateLayout(size: frame.size, transition: .immediate)
+    }
+
     public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+        if let loom {
+            let animY = (min(size.height, glassWidth) - animSize.height) / 2 + 5 * (1.0 - currentLockness)
+            loom.update(.init(size: size, glassX: (size.width - glassWidth) / 2, glassWidth: glassWidth, animation: NSMakeRect((size.width - animSize.width) / 2, animY, animSize.width, animSize.height), idle: currentLockness <= 0), transition: transition)
+            return
+        }
         if let glass = glassEffect {
             let glassX = (size.width - glassWidth) / 2
             let glassFrame = NSMakeRect(glassX, 0, glassWidth, size.height)
@@ -196,13 +221,74 @@ public class ChatRecorderRoundButton : ImageButton {
         return nil
     }
 
+    private var loomIcon: ChatInputIconLoomHost?
+    private var loomRound: ChatInputRecordingRoundLoomHost?
+    private var currentIcon: CGImage?
+    let glassPress = ChatInputGlassPressRelay()
+
+    @discardableResult
+    func enableLoom(context: any AccountContextProtocol) -> ChatInputIconLoomHost? {
+        if let loomIcon { return loomIcon }
+        if loomRound != nil { return nil }
+        if let host = ChatInputRecordingRoundLoomHost(context: context, image: currentIcon, size: frame.size, glassSize: NSMakeSize(40, 40)) {
+            loomRound = host
+            imageView.isHidden = true
+            setGlassEffectHidden(true)
+            glassPress.referenceSize = { control in control.bounds.size }
+            glassPress.onPress = { [weak host] transform, motion in
+                host?.press(transform: transform, motion: motion)
+            }
+            addSubview(host.container)
+            return nil
+        }
+        guard let host = ChatInputIconLoomHost(context: context, image: currentIcon, size: frame.size) else { return nil }
+        loomIcon = host
+        imageView.isHidden = true
+        addSubview(host.container)
+        return host
+    }
+
+    private func syncLoomIcon() {
+        loomIcon?.update(image: currentIcon, size: frame.size)
+        loomRound?.update(image: currentIcon, size: frame.size)
+    }
+
+    public override func mouseDown(with event: NSEvent) {
+        glassPress.mouseDown(self, event)
+        super.mouseDown(with: event)
+    }
+
+    public override func mouseDragged(with event: NSEvent) {
+        glassPress.mouseDragged(self, event)
+        super.mouseDragged(with: event)
+    }
+
+    public override func mouseUp(with event: NSEvent) {
+        glassPress.mouseUp()
+        super.mouseUp(with: event)
+    }
+
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            glassPress.reset()
+        }
+    }
+
+    public override func layout() {
+        super.layout()
+        syncLoomIcon()
+    }
+
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
         let theme = (theme as! TelegramPresentationTheme)
         backgroundColor = .clear
         if let icon = icon(theme) {
             set(image: icon, for: .Normal)
+            currentIcon = icon
         }
+        syncLoomIcon()
     }
 
     public required convenience init?(coder: NSCoder) {
@@ -287,7 +373,7 @@ public final class ChatRecorderPauseControl : ChatRecorderRoundButton {
 public final class ChatRecorderTranscribeControl : ChatRecorderRoundButton {
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        setAccessibilityLabel(strings().chatRecorderOverlayWindowConvertToText)
+        setAccessibilityLabel(L.chatRecorder.overlayWindowConvertToText)
     }
 
     public override func icon(_ theme: TelegramPresentationTheme) -> CGImage? {
@@ -306,6 +392,8 @@ public class ChatRecorderOverlayView : Control {
     private var transcribeProgress: CGFloat = 0
     private(set) var isTranscribing: Bool = false
     private var recordingIsFlat = false
+    private var loomGlyph: ChatInputRecordingGlyphLoomHost?
+    private var linesScale: CGFloat = 1
     var dictationTransitionIcon: CGImage? {
         return transcribeProgress > 0.5 ? transcribeLines.image : stateView.image
     }
@@ -366,6 +454,22 @@ public class ChatRecorderOverlayView : Control {
     public override func layout() {
         super.layout()
         layoutTranscribeGlyphs()
+        syncLoomGlyph(transition: .immediate)
+    }
+
+    func enableLoom(context: any AccountContextProtocol) {
+        guard loomGlyph == nil, let host = ChatInputRecordingGlyphLoomHost(context: context, size: frame.size) else { return }
+        loomGlyph = host
+        stateView.isHidden = true
+        transcribeLines.isHidden = true
+        addSubview(host.container, positioned: .above, relativeTo: transcribeLines)
+        syncLoomGlyph(transition: .immediate)
+    }
+
+    private func syncLoomGlyph(transition: ContainedViewLayoutTransition) {
+        guard let loomGlyph else { return }
+        let glyphs = ChatInputRecordingGlyphLoomHost.Glyphs(state: stateView.image, stateFrame: stateView.frame, lines: transcribeLines.image, linesFrame: transcribeLines.frame, send: CGFloat(stateView.layer?.opacity ?? 1), linesOpacity: CGFloat(transcribeLines.layer?.opacity ?? 0), linesScale: linesScale)
+        loomGlyph.update(glyphs, size: frame.size, transition: transition)
     }
 
     func updateTranscribeProgress(_ progress: CGFloat) {
@@ -378,10 +482,12 @@ public class ChatRecorderOverlayView : Control {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let glyphScale = 0.6 + 0.4 * progress
+        linesScale = glyphScale
         transcribeLines.layer?.opacity = Float(progress)
         transcribeLines.layer?.transform = ChatRecorderOverlayView.centeredScale(glyphScale, size: transcribeLines.frame.size)
         stateView.layer?.opacity = Float(1 - progress)
         CATransaction.commit()
+        syncLoomGlyph(transition: .immediate)
         if wasTinted != (progress > 0.25) {
             updateInside()
         }
@@ -411,6 +517,13 @@ public class ChatRecorderOverlayView : Control {
         linesLayer.opacity = transcribing ? 1 : 0
         sendLayer.transform = CATransform3DIdentity
         sendLayer.opacity = transcribing ? 0 : 1
+        linesScale = 1
+        if loomGlyph != nil {
+            CATransaction.commit()
+            syncLoomGlyph(transition: transcribing && transition.isAnimated ? transition : .immediate)
+            updateInside()
+            return
+        }
         if transcribing, transition.isAnimated {
             linesLayer.animateAlpha(from: CGFloat(previousLinesOpacity), to: 1, duration: transition.duration, timingFunction: transition.timingFunction)
             linesLayer.animate(from: NSValue(caTransform3D: previousLinesTransform), to: NSValue(caTransform3D: CATransform3DIdentity), keyPath: "transform", timingFunction: transition.timingFunction, duration: transition.duration)
@@ -447,6 +560,7 @@ public class ChatRecorderOverlayView : Control {
         }
         stateView.sizeToFit()
         stateView.center()
+        syncLoomGlyph(transition: .immediate)
 
         updateInside()
     }
@@ -463,13 +577,6 @@ public class ChatRecorderOverlayView : Control {
         }
         let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
         return hypot(point.x - bounds.midX, point.y - bounds.midY) <= blobView.centreDiameter / 2 + 4
-    }
-
-    var waveReach: CGFloat {
-        if isPaused || isTranscribing {
-            return blobView.centreDiameter / 2
-        }
-        return blobView.bounds.width * ChatRecordingBlobAppearance.outerWaveScales.upperBound / 2
     }
 
     public func updatePaused(_ paused: Bool) {

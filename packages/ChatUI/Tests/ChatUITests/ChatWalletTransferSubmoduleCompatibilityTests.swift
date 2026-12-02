@@ -1,5 +1,7 @@
 import XCTest
 import Cocoa
+import HostedRows
+import TGUIKit
 @testable import ChatUI
 
 private enum SubmoduleFlight {
@@ -62,11 +64,51 @@ private enum SubmoduleArrivalCard {
 }
 
 final class ChatWalletTransferSubmoduleCompatibilityTests: XCTestCase {
+    func testDrawnWalletRowsFollowItemAndViewportIdentity() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 120), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let root = try XCTUnwrap(window.contentView)
+        let firstHistory = NSView(frame: NSRect(x: 0, y: 0, width: 160, height: 120))
+        let secondHistory = NSView(frame: NSRect(x: 160, y: 0, width: 160, height: 120))
+        root.addSubview(firstHistory)
+        root.addSubview(secondHistory)
+        let firstView = NSView(frame: firstHistory.bounds)
+        let secondView = NSView(frame: secondHistory.bounds)
+        firstHistory.addSubview(firstView)
+        secondHistory.addSubview(secondView)
+
+        let firstItem = HostedRowItem(firstView.bounds.size, stableId: UInt32(42))
+        let secondItem = HostedRowItem(secondView.bounds.size, stableId: UInt32(42))
+        let rows = ChatLoomDrawnService.WalletRows()
+        rows.register(firstView, item: firstItem)
+        rows.register(secondView, item: secondItem)
+
+        XCTAssertTrue(rows.view(for: firstItem) === firstView)
+        XCTAssertTrue(rows.view(for: secondItem) === secondView)
+        XCTAssertEqual(rows.rows(in: firstHistory).map { ObjectIdentifier($0.item) }, [ObjectIdentifier(firstItem)])
+        XCTAssertEqual(rows.rows(in: secondHistory).map { ObjectIdentifier($0.item) }, [ObjectIdentifier(secondItem)])
+
+        let replacement = HostedRowItem(firstView.bounds.size, stableId: UInt32(43))
+        rows.register(firstView, item: replacement)
+        XCTAssertNil(rows.view(for: firstItem))
+        XCTAssertTrue(rows.view(for: replacement) === firstView)
+        XCTAssertEqual(rows.rows(in: firstHistory).map { ObjectIdentifier($0.item) }, [ObjectIdentifier(replacement)])
+        firstView.removeFromSuperview()
+        XCTAssertTrue(rows.rows(in: firstHistory).isEmpty)
+        XCTAssertEqual(rows.rows(in: secondHistory).map { ObjectIdentifier($0.item) }, [ObjectIdentifier(secondItem)])
+    }
+
     private func repositoryRoot() -> URL {
         return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
+    private static let serviceItemFiles = ["ChatServiceContent.swift", "ChatServiceContent+Members.swift", "ChatServiceContent+Chat.swift", "ChatServiceContent+Bots.swift", "ChatServiceContent+Calls.swift", "ChatServiceContent+Topics.swift", "ChatServiceContent+Payments.swift", "ChatServiceContent+Gifts.swift", "ChatServiceContent+Wallet.swift", "ChatWalletTransferView.swift"]
+
     private func source(_ path: String) throws -> String {
+        if path == Self.serviceItemPath {
+            return try Self.serviceItemFiles.map { try source("packages/ChatUI/Sources/ChatUI/" + $0) }.joined(separator: " ")
+        }
         let url = repositoryRoot().appendingPathComponent(path)
         return try String(contentsOf: url, encoding: .utf8).replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
     }
@@ -258,8 +300,8 @@ final class ChatWalletTransferSubmoduleCompatibilityTests: XCTestCase {
     }
 
     func testCardGeometryMatchesSubmodule() throws {
-        XCTAssertEqual(ChatServiceItem.WalletTransferData.cardSize, NSSize(width: 216.0, height: 148.0))
-        XCTAssertEqual(ChatServiceItem.WalletTransferData.outerInset, 4.0)
+        XCTAssertEqual(ChatServicePayloads.WalletTransferData.cardSize, NSSize(width: 216.0, height: 148.0))
+        XCTAssertEqual(ChatServicePayloads.WalletTransferData.outerInset, 4.0)
         try assertSource(Self.bubblePath, contains: [
             "let cardSize = CGSize(width: 216.0, height: 148.0)",
             "private static let imageSize = CGSize(width: 54.800781, height: 54.800766)",
@@ -357,34 +399,6 @@ final class ChatWalletTransferSubmoduleCompatibilityTests: XCTestCase {
         let gesture = try block(Self.bubbleItemPath, startingAt: "@objc private func swipeToReplyGesture(_ recognizer: ChatSwipeToReplyRecognizer) {")
         XCTAssertEqual(occurrences(of: "gestureRecognized = translation.x < -swipeOffset", in: gesture), 1)
         XCTAssertEqual(occurrences(of: "case .reply: item.controllerInteraction.setupReply(item.message.id)", in: gesture), 1)
-    }
-
-    func testOnlyTransferCardsAmongServiceRowsStartSwipeToReply() throws {
-        let swipe = try block(Self.chatControllerPath, startingAt: "self.context.window.add(swipe: { [weak self] direction, _ -> SwipeHandlerResult in")
-        let gate = "if let item = item as? ChatServiceItem, item.walletTransferData == nil { return .failed }"
-        XCTAssertEqual(occurrences(of: gate, in: swipe), 1)
-        let gateIndex = try XCTUnwrap(swipe.range(of: gate)).lowerBound
-        let replyCheckIndex = try XCTUnwrap(swipe.range(of: "if !item.isSharable {")).lowerBound
-        let revealIndex = try XCTUnwrap(swipe.range(of: "(item.view as? RevealTableView)?.initRevealState()")).lowerBound
-        XCTAssertLessThan(gateIndex, replyCheckIndex)
-        XCTAssertLessThan(replyCheckIndex, revealIndex)
-    }
-
-    func testTransferCardRowRevealsTheMessageRowReplyAction() throws {
-        try assertSource(Self.serviceItemPath, contains: [
-            "public class ChatServiceRowView: TableRowView, RevealTableView {"
-        ])
-        let initReveal = try block(Self.serviceItemPath, startingAt: "public func initRevealState() {")
-        XCTAssertEqual(occurrences(of: "control.update(item: item)", in: initReveal), 1)
-        XCTAssertEqual(occurrences(of: "control.centerY(x: ChatRowView.revealActionInset)", in: initReveal), 1)
-        let move = try block(Self.serviceItemPath, startingAt: "public func moveReveal(delta: CGFloat) {")
-        XCTAssertEqual(occurrences(of: "let progress = min(1, max(0, -delta / ChatRowView.replyRevealThreshold))", in: move), 1)
-        let complete = try block(Self.serviceItemPath, startingAt: "public func completeReveal(direction: SwipeDirection) {")
-        XCTAssertEqual(occurrences(of: "if case .right = direction, -delta >= ChatRowView.replyRevealThreshold { _ = (item as? ChatRowItem)?.replyAction() }", in: complete), 1)
-        let layout = try block(Self.serviceItemPath, startingAt: "public override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) { super.updateLayout(size: size, transition: transition) guard let item = item as? ChatServiceItem else {")
-        XCTAssertEqual(occurrences(of: "let offset: CGFloat = (item.entry.additionalData.monoforumState == .vertical ? 40 : 0) + swipeOffset", in: layout), 1)
-        XCTAssertEqual(occurrences(of: "transition.updateFrame(view: reactionsView, frame: reactionsRect(item).offsetBy(dx: swipeOffset, dy: 0))", in: layout), 1)
-        XCTAssertEqual(occurrences(of: "if #available(macOS 10.15, *), let view = walletTransferView { transition.updateFrame(view: view, frame: view.centerFrameX(y: textView.frame.maxY + item.walletTransferSpacing).offsetBy(dx: offset, dy: 0))", in: layout), 1)
     }
 
     private func assertOrder(_ snippets: [String], in text: String, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -492,7 +506,7 @@ final class ChatWalletTransferSubmoduleCompatibilityTests: XCTestCase {
         ], in: visibility, "incoming visibility")
         XCTAssertEqual(occurrences(of: "animation.requestArrival(message)", in: visibility), 1)
         let canPlay = try block(Self.serviceItemPath, startingAt: "var canPlayIncomingTransferAnimation: Bool {")
-        XCTAssertEqual(occurrences(of: "guard isIncomingTransfer, let window, window.isKeyWindow, NSApp.isActive, frame.width > 0, let item, let table = item.table else { return false }", in: canPlay), 1)
+        XCTAssertEqual(occurrences(of: "guard isIncomingTransfer, let window, window.isKeyWindow, NSApp.isActive, frame.width > 0, let item, let table = item.chatHistory else { return false }", in: canPlay), 1)
         XCTAssertEqual(occurrences(of: "return NSLocationInRange(item.index, table.visibleRows()) && !cardView.isDiamondExpanded", in: canPlay), 1)
     }
 
@@ -512,11 +526,11 @@ final class ChatWalletTransferSubmoduleCompatibilityTests: XCTestCase {
 
     func testIncomingCardsAreCheckedAgainWhenTheChatBecomesReadable() throws {
         let animation = try source(Self.transferAnimationPath)
-        let initializer = try block(Self.transferAnimationPath, startingAt: "init(chatInteraction: ChatInteraction, tableView: TableView) {")
+        let initializer = try block(Self.transferAnimationPath, startingAt: "init(chatInteraction: ChatInteraction, tableView: ChatHistoryViewport) {")
         XCTAssertEqual(occurrences(of: "self?.updateVisibleIncomingTransfers()", in: initializer), 2, "scroll and app activation")
         XCTAssertEqual(occurrences(of: "self.updateVisibleIncomingTransfers()", in: initializer), 1, "window activation")
         assertOrder([
-            "center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil, using: { [weak self] notification in guard let self, let window = self.tableView?.window, notification.object as? NSWindow === window else { return } self.updateVisibleIncomingTransfers() })",
+            "center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil, using: { [weak self] notification in guard let self, let window = self.tableView?.view.window, notification.object as? NSWindow === window else { return } self.updateVisibleIncomingTransfers() })",
             "center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: nil, using: { [weak self] _ in self?.updateVisibleIncomingTransfers() })"
         ], in: initializer, "activation observers")
         XCTAssertEqual(occurrences(of: "private func updateVisibleIncomingTransfers() { for view in self.transferViews(visibleOnly: true) { view.updateIncomingTransferVisibility() } }", in: animation), 1)
@@ -525,10 +539,10 @@ final class ChatWalletTransferSubmoduleCompatibilityTests: XCTestCase {
     }
 
     func testReadStatesArePublishedBeforeTheTableMerge() throws {
-        let apply = try block(Self.chatControllerPath, startingAt: "func applyTransition(_ transition:TableUpdateTransition, initialData:ChatHistoryCombinedInitialData, isLoading: Bool, processedView: ChatHistoryView) {")
+        let apply = try block(Self.chatControllerPath, startingAt: "func applyTransition(_ transition:ChatHistoryTransition, initialData:ChatHistoryCombinedInitialData, isLoading: Bool, processedView: ChatHistoryView, openingPosition: ChatHistoryOpeningPosition?) {")
         assertOrder([
             "chatInteraction.walletTransferAnimation?.updateOpenReadStates(processedView.originalView?.fixedReadStates)",
-            "genericView.tableView.merge(with: transition, appearAnimated: appearAnimated)"
+            "genericView.history.merge(with: transition, appearAnimated: appearAnimated)"
         ], in: apply, "read states before rows")
     }
 

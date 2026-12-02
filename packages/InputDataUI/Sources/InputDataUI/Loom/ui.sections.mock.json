@@ -1,0 +1,8 @@
+{
+  "width": 500,
+  "height": 50,
+  "libraries": {"sectionsBar.tabs": {"value": {"titles": ["Statistics", "Boosts"], "selected": 0, "label": "Statistics Sections"}}},
+  "scenarios": {
+    "three": {"libraries": {"sectionsBar.tabs": {"value": {"titles": ["Statistics", "Boosts", "Monetization"], "selected": 2, "label": "Statistics Sections"}}}}
+  }
+}

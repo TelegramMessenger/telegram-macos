@@ -36,7 +36,7 @@ extension LocalAgentActionDispatcher {
         }
         guard params["chat"] != nil || params["message_id"] != nil else {
             guard let music = environment.profileMusic() else {
-                return .failure(.failed(L10n.profileMusicActionsMusicLoadFailed))
+                return .failure(.failed(L.profileMusicActions.musicLoadFailed))
             }
             var result: [String: Any] = ["count": music.count, "note": "Pass chat and message_id of a music file to add it to the profile (it goes on top), with remove true to take it off."]
             result["top"] = music.top ?? "none"
@@ -45,7 +45,7 @@ extension LocalAgentActionDispatcher {
         let remove = params["remove"] as? Bool ?? false
         return chat(params, permissions: permissions).flatMap { chat in
             self.messageId(params).flatMap { id in
-                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: remove ? L10n.profileMusicActionsRemoveMusicFromYourProfile : L10n.profileMusicActionsAddMusicToYourProfile, text: remove ? L10n.profileMusicActionsRemoveMusicInfo : L10n.profileMusicActionsAddMusicInfo(chat.title), actionTitle: remove ? L10n.profileMusicActionsRemove : L10n.profileMusicActionsAdd)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: remove ? L.profileMusic.actionsRemoveMusicFromYourProfile : L.profileMusic.actionsAddMusicToYourProfile, text: remove ? L.profileMusic.actionsRemoveMusicInfo : L.profileMusic.actionsAddMusicInfo(chat.title), actionTitle: remove ? L.profileMusic.actionsRemove : L.profileMusic.actionsAdd)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.environment.setProfileMusic(chat: chat, messageId: id, remove: remove).map { title in
                         remove ? ["removed": title] : ["added": title]
                     }
@@ -95,9 +95,9 @@ extension TelegramAgentEnvironment {
         case .some(.none):
             return .success(title)
         case .some(.some):
-            return .failure(.failed(L10n.profileMusicActionsAddTrackFailed))
+            return .failure(.failed(L.profileMusicActions.addTrackFailed))
         case .none:
-            return .failure(.failed(L10n.profileMusicActionsRequestTimedOut))
+            return .failure(.failed(L.profileMusicActions.requestTimedOut))
         }
     }
 }

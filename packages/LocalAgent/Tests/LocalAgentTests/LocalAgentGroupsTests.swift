@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentGroupModelTests: XCTestCase {
+final class LocalAgentGroupModelTests: LocalAgentTestCase {
     func testAgentJsonCarriesTheProfileFields() throws {
         let agent = try XCTUnwrap(LocalAgentCustomAgent(["id": 3, "name": "Kai", "instructions": "Plans trips. Keeps it short.", "speed": "deep", "folder": "~/work/agents/kai", "created": "2026-11-02T10:00:00Z", "avatar": ["emoji": "🐙", "palette": 4, "shape": 2], "role": "Plans trips", "routines": 2]))
         XCTAssertEqual(agent.speed, "deep")
@@ -81,7 +81,7 @@ private final class OneShotHarness {
     private let server: Int32
     private(set) var request = ""
 
-    init(_ test: XCTestCase, name: String, status: String = "200 OK", contentType: String = "application/json", body: String) {
+    init(_ test: LocalAgentTestCase, name: String, status: String = "200 OK", contentType: String = "application/json", body: String) {
         path = NSTemporaryDirectory() + "\(name)-\(getpid()).sock"
         unlink(path)
         server = socket(AF_UNIX, SOCK_STREAM, 0)
@@ -141,7 +141,7 @@ private final class OneShotHarness {
     }
 }
 
-final class LocalAgentGroupClientTests: XCTestCase {
+final class LocalAgentGroupClientTests: LocalAgentTestCase {
     private func event(_ line: String) -> LocalAgentGroupEvent? {
         return ((try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any]).flatMap(LocalAgentGroupEvent.init)
     }
@@ -310,7 +310,7 @@ final class LocalAgentGroupClientTests: XCTestCase {
     }
 }
 
-final class LocalAgentGroupAccessTests: XCTestCase {
+final class LocalAgentGroupAccessTests: LocalAgentTestCase {
     private var url: URL!
 
     override func setUp() {

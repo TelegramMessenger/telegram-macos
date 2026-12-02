@@ -1,0 +1,290 @@
+meta analytics = "peer_info.media.gifts"
+meta ready = "data"
+meta widthState = "width"
+meta background = "clear"
+meta priority = "medium"
+
+import peerMediaGifts
+import ui
+
+state data = [
+    "ready": false,
+    "loading": false,
+    "access": false,
+    "hasAddressName": false,
+    "selectedCollection": -1,
+    "count": 0,
+    "collectionGiftsLimit": 500,
+    "liquidGlass": false,
+    "inProfile": false,
+    "transparent": false,
+    "chipTextColor": "text",
+    "chipSelectionFill": "listGray@0.15",
+    "emptyTitleColor": "text",
+    "emptyTextColor": "secondary",
+    "panelTint": "accent",
+    "panelInk": "#ffffffff",
+    "hasCollections": false,
+    "collections": [],
+    "allCollections": [],
+    "gifts": []
+] from peerMediaGifts.state()
+state width = 0
+state pendingDeleteCollection = -1
+state menuGiftKey = ""
+state menuCollectionId = -1
+
+func perRow(w) = w == 0 ? 3 : (max(380, w) >= 411 ? 3 : 2)
+func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
+func findGift(key) = first(data.gifts, g => g.key == key)
+func findCollection(id) = first(data.allCollections, c => c.id == id)
+func collectionMenuItems() = [
+    ["title": l10n("PeerMedia.Gifts.Collection.Context.AddGifts"), "id": "addGifts", "icon": "menu_add"],
+    ["title": l10n("PeerMedia.Gifts.Collection.Context.Rename"), "id": "rename", "icon": "menu_edit"]
+] + (data.hasAddressName ? [
+    ["title": l10n("Modal.Share"), "id": "share", "icon": "menu_share"]
+] : []) + [
+    ["separator": true],
+    ["title": l10n("PeerMedia.Gifts.Collection.Context.Delete"), "id": "delete", "destructive": true, "icon": "menu_delete"]
+]
+func addSubmenuItems(gift) = [
+    ["title": l10n("PeerMedia.Gifts.Collection.Context.NewCollection"), "id": "newCollection", "icon": "menu_folder_add"],
+    ["separator": true]
+] + map(data.allCollections, c => [
+    "title": c.title,
+    "id": "c:\(c.id)",
+    "checked": contains(gift.collectionIds, c.id)
+])
+func giftMenuItems(gift) = [
+    ["title": l10n("PeerMedia.Gifts.Collection.Context.AddToCollection"), "icon": "menu_add_to_folder", "items": addSubmenuItems(gift)],
+    ["separator": true]
+] + (gift.isUnique ? (
+    (data.selectedCollection == -1 ? [
+        ["title": gift.pinnedToTop ? l10n("ChatList.Context.Unpin") : l10n("ChatList.Context.Pin"), "id": "pin", "icon": gift.pinnedToTop ? "menu_unpin" : "menu_pin"]
+    ] : []) + [
+        ["title": gift.weared ? l10n("Gift.Context.TakeOff") : l10n("Gift.Context.Wear"), "id": "wear", "icon": gift.weared ? "menu_wearoff" : "menu_wear"],
+        ["title": l10n("Modal.CopyLink"), "id": "copy", "icon": "menu_copy"]
+    ]
+) : []) + [
+    ["title": gift.savedToProfile ? l10n("Gift.Context.Hide") : l10n("Gift.Context.Show"), "id": "visibility", "icon": gift.savedToProfile ? "menu_show" : "menu_hide"]
+] + (gift.isUnique ? [
+    ["title": l10n("Gift.Context.Transfer"), "id": "transfer", "icon": "menu_transfer"]
+] : [])
+
+on scrollEnd() {
+    peerMediaGifts.loadMore()
+}
+
+on gift(key) {
+    peerMediaGifts.openGift(key)
+}
+
+on giftMenu(key) {
+    let gift = findGift(key)
+    if gift != nil && gift.hasReference {
+        menuGiftKey = key
+        ui.menu("giftMenuPicked", giftMenuItems(gift))
+    }
+}
+
+on giftMenuPicked(action) {
+    let gift = findGift(menuGiftKey)
+    if gift != nil {
+        if action == "newCollection" {
+            peerMediaGifts.createCollection(gift.key)
+        } else if action == "pin" {
+            peerMediaGifts.togglePin(gift.key)
+        } else if action == "wear" {
+            peerMediaGifts.toggleWear(gift.key)
+        } else if action == "copy" {
+            peerMediaGifts.copyGiftLink(gift.key)
+            ui.toast(l10n("Context.Alert.Copied"))
+        } else if action == "visibility" {
+            peerMediaGifts.toggleVisibility(gift.key)
+        } else if action == "transfer" {
+            peerMediaGifts.transferGift(gift.key)
+        } else {
+            let col = first(data.allCollections, c => "c:\(c.id)" == action)
+            if col != nil {
+                peerMediaGifts.toggleGiftInCollection(col.id, gift.key)
+                if contains(gift.collectionIds, col.id) {
+                    ui.toast(l10n("PeerMedia.Gifts.Collection.Alert.Removed", col.title))
+                } else {
+                    ui.toast(l10n("PeerMedia.Gifts.Collection.Alert.Added", col.title))
+                }
+            }
+        }
+    }
+}
+
+on collectionTap(kind, id) {
+    if kind == "add" {
+        peerMediaGifts.createCollection()
+    } else {
+        peerMediaGifts.selectCollection(id)
+    }
+}
+
+on collectionMenu(kind, id) {
+    if kind == "collection" && data.access {
+        let col = findCollection(id)
+        if col != nil {
+            menuCollectionId = id
+            ui.menu("collectionMenuPicked", collectionMenuItems())
+        }
+    }
+}
+
+on collectionMenuPicked(action) {
+    let col = findCollection(menuCollectionId)
+    if col != nil {
+        if action == "addGifts" {
+            peerMediaGifts.openAddGifts(col.id)
+        } else if action == "rename" {
+            peerMediaGifts.renameCollection(col.id)
+        } else if action == "share" {
+            peerMediaGifts.shareCollection(col.id)
+        } else if action == "delete" {
+            pendingDeleteCollection = col.id
+            ui.confirm("deleteCollectionConfirmed", nil, l10n("PeerMedia.Gifts.Collection.Context.Delete.Confirm", col.title))
+        }
+    }
+}
+
+on moveCollection(from, to) {
+    if from != to && data.access {
+        peerMediaGifts.reorderCollections(map(filter(moved(data.collections, from, to), c => c.kind == "collection"), "id"))
+    }
+}
+
+on deleteCollectionConfirmed() {
+    if pendingDeleteCollection != -1 {
+        peerMediaGifts.deleteCollection(pendingDeleteCollection)
+        pendingDeleteCollection = -1
+    }
+}
+
+component CollectionChip(chip, selected) {
+    let label = chip.kind == "all" ? l10n("PeerMedia.Gifts.Collection.All") : (chip.kind == "add" ? l10n("PeerMedia.Gifts.Collection.Add") : chip.title)
+    let chipId = chip.kind == "all" ? "collection.all" : (chip.kind == "add" ? "collection.add" : "collection.\(chip.id)")
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            if chip.emoji != "" {
+                Text {
+                    Span("🤡").emoji(chip.emoji).color(data.chipTextColor)
+                    Span("  " + label).color(data.chipTextColor)
+                }.font(size: 14, weight: .medium).color(data.chipTextColor).lineLimit(1)
+            } else {
+                Text(label).font(size: 14, weight: .medium).color(data.chipTextColor).lineLimit(1)
+            }
+        }.padding(h: 10, v: 5)
+            .background(selected ? data.chipSelectionFill : "clear")
+            .cornerRadius(999, curve: "continuous")
+    }.padding(h: 2).justify(.center).frame(height: 40).pixelCenter("round")
+        .pressOpacity(1)
+        .accessibility(label, role: chip.kind == "add" ? "button" : "radioButton", value: chip.kind == "add" ? nil : selected)
+        .id(chipId)
+        .onTap { emit("collectionTap", chip.kind, chip.id) }
+        .onMenu { emit("collectionMenu", chip.kind, chip.id) }
+}
+
+component CollectionStrip() {
+    HStack(spacing: 0) {
+        ScrollView(.horizontal) {
+            HStack(spacing: 0) {
+                for chip in data.collections key chip.id {
+                    CollectionChip(chip: chip, selected: chip.kind != "add" && chip.id == data.selectedCollection)
+                        .moveDisabled(!data.access || chip.kind != "collection")
+                }.onMove { emit("moveCollection", from, to) }
+            }.justify(.center).frame(minWidth: max(0, width - 40), height: 40).pixelCenter("round")
+        }.frame(height: 40).fillWidth()
+    }.padding(h: 20).frame(height: 40).fillWidth()
+        .accessibility(l10n("VoiceOver.Common.Filter"), role: "group")
+        .id("collections")
+}
+
+component EmptyCollection() {
+    let buttonWidth = width > 0 ? min(260, max(0, width - 40)) : 260
+    VStack(spacing: 0) {
+        VStack(spacing: 0) {
+            Spacer()
+            Text(l10n("PeerMedia.Gifts.Collection.Empty.Header"))
+                .font(size: 15).color(data.emptyTitleColor).textAlign(.center)
+                .padding(h: 30, bottom: 10).fillWidth()
+        }.grow()
+        Text(l10n("PeerMedia.Gifts.Collection.Empty.Text"))
+            .font(.row).color(data.emptyTextColor).textAlign(.center)
+            .padding(h: 30).fillWidth()
+        VStack(spacing: 0) {
+            TextButton(
+                title: l10n("PeerMedia.Gifts.Collection.Empty.Action"),
+                size: 13,
+                weight: "regular",
+                color: "accentText",
+                background: "accent",
+                radius: 10,
+                width: buttonWidth,
+                height: 40,
+                scale: 1.03
+            ).margin(top: 15).id("empty-add-gifts").onTap { peerMediaGifts.openAddGifts(data.selectedCollection) }
+            Spacer()
+        }.grow()
+    }.fillWidth().fillHeight().id("empty-collection")
+}
+
+ZStack(alignment: .bottom) {
+    let n = perRow(width)
+    let sideInset = data.inProfile ? 0 : 10
+    let showAddPanel = data.ready && data.access && data.selectedCollection != -1 && count(data.gifts) > 0 && data.count < data.collectionGiftsLimit
+    ScrollView {
+        if data.ready {
+            if !data.hasCollections {
+                SectionGap().frame(height: 8)
+            } else {
+                SectionGap().frame(height: 1)
+                CollectionStrip()
+                SectionGap().frame(height: 12)
+            }
+            if count(data.gifts) > 0 {
+                let fit = count(data.gifts) == 1
+                let available = width - sideInset * 2
+                let tile = fit ? max(0, available) : max(0, floor((available - 10 * (n - 1)) / n))
+                LazyGrid(columns: fit ? 1 : n, spacing: 10, rowSpacing: 10) {
+                    for g, i in data.gifts key g.id {
+                        GiftCard(g: g, width: tile, height: data.gifts[floor(i / n) * n].height).transition("bounce")
+                    }
+                }.frame(width: fit ? tile : tile * n + 10 * (n - 1)).margin(leading: sideInset)
+                SectionGap().frame(height: 10)
+            } else if data.loading == true {
+                let available = width - sideInset * 2
+                let tile = max(0, floor((available - 10 * (n - 1)) / n))
+                let gridW = tile * n + 10 * (n - 1)
+                let totalH = tile * 2 + 10
+                VStack(spacing: 10) {
+                    for r in [0, 1] key r {
+                        HStack(spacing: 10) {
+                            for c in slice([0, 1, 2], 0, n) key c {
+                                ShimmerBlock(radius: 12, within: [gridW, totalH], at: [c * (tile + 10), r * (tile + 10)])
+                                    .frame(width: tile, height: tile)
+                            }
+                        }.frame(width: gridW, height: tile)
+                    }
+                }.frame(width: gridW).margin(leading: sideInset).id("gifts-skeleton")
+            } else if data.access && data.selectedCollection != -1 {
+                EmptyCollection().padding(top: 2)
+            }
+            SectionGap()
+        }
+    }.background(data.transparent ? "clear" : "background").fillWidth().fillHeight()
+    if showAddPanel {
+        VStack(spacing: 0) {
+            ModalWideButton(
+                title: l10n("PeerMedia.Gifts.Collection.Panel.AddGifts"),
+                color: data.panelInk,
+                height: 40
+            ).glass(radius: 999, tint: data.panelTint)
+                .id("add-gifts-panel")
+                .onTap { peerMediaGifts.openAddGifts(data.selectedCollection) }
+        }.padding(leading: 10, trailing: 10, bottom: 10).fillWidth().transition(.slide)
+    }
+}.fillWidth().fillHeight()

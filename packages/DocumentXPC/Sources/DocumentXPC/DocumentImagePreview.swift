@@ -56,10 +56,6 @@ public struct DocumentImagePreview: Codable {
         DocumentPreviewFiles.shared.get(url)
     }
 
-    public static func requiresPreparation(at url: URL) -> Bool {
-        !DocumentImageImport.bitmapFileExtensions.contains(url.pathExtension.lowercased()) && stored(at: url) == nil
-    }
-
     @discardableResult
     public static func prepare(at url: URL, client: DocumentClient = .shared, completion: @escaping (DocumentImagePreview?) -> Void) -> DocumentCancellation {
         prepare(at: url, render: { data, completion in

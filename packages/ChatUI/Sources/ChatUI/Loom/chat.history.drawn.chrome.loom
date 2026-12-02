@@ -1,0 +1,208 @@
+import "./chat.history.drawn.thinking.loom"
+
+component ChromeAvatarImage(a) {
+    if a.bw > 0 {
+        Image(a.n).frame(width: a.w, height: a.h).cornerRadius(a.w / 2).border(a.bc, a.bw)
+    } else {
+        Image(a.n).frame(width: a.w, height: a.h)
+    }
+}
+
+component ChromeAvatar(a, m = null) {
+    if a.kf {
+        ThinkKeys(k: a.kf) {
+            ChromeAvatarImage(a: a)
+        }.frame(width: a.w, height: a.h).offset(x: a.x, y: a.y)
+    } else if a.bw > 0 {
+        Image(a.n).frame(width: a.w, height: a.h).cornerRadius(a.w / 2).border(a.bc, a.bw).offset(x: a.x, y: a.y).animation(m)
+    } else {
+        Image(a.n).frame(width: a.w, height: a.h).offset(x: a.x, y: a.y).animation(m)
+    }
+}
+
+component ChromeClock(c, ins = 0) {
+    ZStack(alignment: .topLeading) {
+        Image(c.f).frame(width: c.fw, height: c.fh)
+        Image(c.hr).frame(width: c.hw, height: c.hh).offset(x: c.hx, y: c.hy).anchor(x: 0.5, y: 0.5)
+            .keyframes(rotation: [0, 360], times: [0, 1], duration: 6, repeat: true, curve: "linear", since: 1)
+        Image(c.mn).frame(width: c.mw, height: c.mh).offset(x: c.mx, y: c.my).anchor(x: 0.5, y: 0.5)
+            .keyframes(rotation: [0, 360], times: [0, 1], duration: 1, repeat: true, curve: "linear", since: 1)
+    }.frame(width: c.w, height: c.h).offset(x: c.x, y: c.y)
+        .transition(ins ? "|shrink@0.01/0.2" : "grow@0.1/0.2|shrink@0.01/0.2")
+}
+
+component ChromeButtonFace(s) {
+    if s.blur {
+        ZStack(alignment: .topLeading) {
+            ChromeIcon(s: s)
+        }.frame(width: s.w, height: s.h).backdrop(material: "window", tint: s.blur).cornerRadius(s.r).clip()
+    } else if s.fill {
+        ZStack(alignment: .topLeading) {
+            ChromeIcon(s: s)
+        }.frame(width: s.w, height: s.h).background(s.fill).cornerRadius(s.r).clip()
+    } else {
+        ZStack(alignment: .topLeading) {
+            ChromeIcon(s: s)
+        }.frame(width: s.w, height: s.h)
+    }
+}
+
+component ChromeButton(s, op = []) {
+    ZStack(alignment: .topLeading) {
+        ChromeButtonFace(s: s)
+        for p, pos in op key pos {
+            Text(spans: p.s).offset(x: p.x - s.x, y: p.y - s.y)
+        }
+    }.frame(width: s.w, height: s.h).pressScale(s.ps ?? 1).offset(x: s.x, y: s.y).id(s.pid ?? "")
+}
+
+component ChromeLine(l, m = null) {
+    Rect().background(l.c).frame(width: l.w, height: l.h)
+        .cornerRadius(topLeading: l.tl, topTrailing: l.tr, bottomLeading: l.bl, bottomTrailing: l.br).offset(x: l.x, y: l.y).animation(m)
+}
+
+component ChromeBox(x, m = null) {
+    if x.bi {
+        ZStack(alignment: .topLeading) {
+            Image(x.bi).contentMode("stretch").frame(width: x.bw, height: x.bh).offset(x: x.bx, y: x.by).animation(m)
+        }.frame(width: x.w, height: x.h).background(x.c).cornerRadius(x.r, curve: "continuous").clip().offset(x: x.x, y: x.y).animation(m)
+    } else {
+        Rect().background(x.c).frame(width: x.w, height: x.h).cornerRadius(x.r, curve: "continuous").offset(x: x.x, y: x.y).animation(m)
+    }
+}
+
+component ChromeIcon(s) {
+    if !s.hide {
+        Image(s.i).frame(width: s.iw, height: s.ih).offset(x: s.ix, y: s.iy)
+    }
+}
+
+component ChromeFactCheck(f, m = null) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Image(f.bi).contentMode("stretch").frame(width: f.bw, height: f.bh)
+        }.frame(width: f.w, height: f.h).background(f.c).cornerRadius(4).clip().offset(x: f.x, y: f.y)
+            .animation(m).id("fcBox")
+        Rect().background(f.wb.c).frame(width: f.wb.w, height: f.wb.h).cornerRadius(f.wb.h / 2).offset(x: f.wb.x, y: f.wb.y)
+            .animation(m).id("fcWhatBox")
+        if f.t {
+            Text(spans: f.t.s).offset(x: f.t.x, y: f.t.y).animation(m).id("fcTitle")
+        }
+        if f.q {
+            Text(spans: f.q.s).offset(x: f.q.x, y: f.q.y).animation(m).id("fcWhat")
+        }
+        if f.tx {
+            if f.tx.m {
+                ZStack(alignment: .topLeading) {
+                    ZStack(alignment: .topLeading) {
+                        Text(spans: f.tx.s)
+                    }.frame(width: f.tx.mw, height: f.tx.mh).mask(image: f.tx.m)
+                }.frame(width: f.tx.cw, height: f.tx.ch).clip().offset(x: f.tx.x, y: f.tx.y)
+                    .animation(m).id("fcText")
+            } else {
+                ZStack(alignment: .topLeading) {
+                    Text(spans: f.tx.s)
+                }.frame(width: f.tx.cw, height: f.tx.ch).clip().offset(x: f.tx.x, y: f.tx.y)
+                    .animation(m).id("fcText")
+            }
+        }
+        if f.sep {
+            Rect().background(f.sep.c).frame(width: f.sep.w, height: f.sep.h).offset(x: f.sep.x, y: f.sep.y)
+                .animation(m).id("fcSeparator")
+        }
+        if f.cl {
+            Text(spans: f.cl.s).offset(x: f.cl.x, y: f.cl.y).animation(m).id("fcClarification")
+        }
+        if f.ar {
+            Image(f.ar.n).frame(width: f.ar.w, height: f.ar.h).offset(x: f.ar.x, y: f.ar.y)
+                .animation(m).id("fcArrow")
+        }
+    }
+}
+
+component ChromeSide(s) {
+    ZStack(alignment: .topLeading) {
+        for d, pos in s.divs key pos {
+            Rect().background(d.c).frame(width: d.w, height: d.h).offset(x: d.x, y: d.y)
+        }
+        for g, pos in s.segs key pos {
+            if g.i {
+                Image(g.i).frame(width: g.iw, height: g.ih).offset(x: g.ix, y: g.iy)
+            }
+            if g.sp {
+                Spinner().color(g.c).frame(width: g.sp.w, height: g.sp.h).offset(x: g.sp.x, y: g.sp.y)
+            }
+            if g.s {
+                Text(spans: g.s).offset(x: g.tx, y: g.ty)
+            }
+        }
+    }.frame(width: s.w, height: s.h).glass(radius: s.h / 2, shadow: true, border: true, interactive: true).offset(x: s.x, y: s.y)
+}
+
+component DrawnRowChrome(c, hovered = false, ins = 0, upd = null) {
+    ZStack(alignment: .topLeading) {
+        for l, i in c.lines key i {
+            ChromeLine(l: l, m: upd)
+        }
+        for x, i in c.boxes key i {
+            ChromeBox(x: x, m: upd)
+        }
+        for a in c.av key "\(a.p):\(a.w)" {
+            ChromeAvatar(a: a, m: upd).transition(upd ? "fade|fade" : "none")
+        }
+        for p, i in c.parts key i {
+            if p.ps {
+                Text(spans: p.s).pressScale(p.ps).offset(x: p.x, y: p.y).animation(upd).contentTransition("textMorph").id(p.id)
+            } else {
+                Text(spans: p.s).offset(x: p.x, y: p.y).animation(upd).contentTransition("textMorph")
+            }
+        }
+        for m, i in c.marks key i {
+            Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(upd)
+        }
+        if c.cm || c.dots || c.spins || c.clock || (hovered && c.share) || c.overlay || c.ospin || c.fc || c.badges || c.media || c.side {
+            if c.cm {
+                Text(c.cm.t).font(size: c.cm.s).color(c.cm.c).lineLimit(1).counter().offset(x: c.cm.x, y: c.cm.y).animation(upd).id("commentsCounter")
+            }
+            for d, pos in c.dots key pos {
+                Rect().background(d.c).frame(width: d.w, height: d.h).cornerRadius(d.h / 2).offset(x: d.x, y: d.y)
+            }
+            for d, pos in c.spins key pos {
+                Spinner().color(d.c).frame(width: d.w, height: d.h).offset(x: d.x, y: d.y)
+            }
+            if c.clock {
+                ChromeClock(c: c.clock, ins: ins)
+            }
+            if hovered && c.share {
+                ChromeButton(s: c.share)
+            }
+            if c.overlay {
+                ChromeButton(s: c.overlay, op: c.op)
+            }
+            if c.ospin {
+                Spinner().color(c.ospin.c).frame(width: c.ospin.w, height: c.ospin.h).offset(x: c.ospin.x, y: c.ospin.y)
+            }
+            if c.fc {
+                ChromeFactCheck(f: c.fc, m: upd)
+            }
+            for badge in c.badges ?? [] key badge.id {
+                ZStack(alignment: .center) {
+                    if badge.image {
+                        Image(badge.image).tint(badge.tint ?? "").frame(width: badge.w, height: badge.h)
+                    } else if badge.emoji {
+                        Media("chat-reaction-emoji:" + badge.emoji).frame(width: badge.w, height: badge.h)
+                    } else if badge.fallback {
+                        Text(badge.fallback).font(size: 10).lineLimit(1)
+                    }
+                }.frame(width: badge.w, height: badge.h).offset(x: badge.x, y: badge.y)
+                    .pressScale(0.95).transition(upd ? "fade|fade" : "none").animation(upd).id(badge.id)
+            }
+            for m in c.media key m.s {
+                Media(m.s).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+            }
+            if c.side {
+                ChromeSide(s: c.side)
+            }
+        }
+    }.offset(x: c.sx)
+}

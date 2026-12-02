@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 
 fileprivate final class AudioWaveformDrawingSamples {
     struct Prepared {

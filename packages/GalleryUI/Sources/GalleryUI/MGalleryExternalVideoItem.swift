@@ -14,7 +14,6 @@ import TelegramContext
 import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
-import GeneralRows
 import LocalAnimations
 import TelegramMediaUtils
 import TelegramMedia
@@ -250,18 +249,12 @@ public class MGalleryExternalVideoItem: MGalleryItem {
                         player.seek(to: CMTimeMake(value: Int64(strongSelf.startTime * 1000.0), timescale: 1000))
                     }
                 }
-                let controls = ObjcUtils.findElements(byClass: "AVMovableView", in: view).first
-                if let controls = controls, let pip = strongSelf.pipButton {
-                    controls.addSubview(pip)
-                    view.needsLayout = true
-                }
             }
         }))
     
     }
     
     private var _cachedView: VideoPlayerView?
-    private var pipButton: ImageButton?
     
     public override func toggleFullScreen() {
         if let view = _cachedView {

@@ -119,27 +119,6 @@ if ! git -C "$REPO_DIR" submodule update --init --recursive; then
 fi
 
 # ---------------------------------------------------------------------------
-# 6. Source patch for recent Xcode/clang (Xcode 16+ / 26.x)
-#    clang now hard-errors on [[clang::lifetimebound]] applied to a parameter
-#    of a void-returning function (tg_owt's abseil). Neutralise the macro; it is
-#    a static-analysis annotation only, with no runtime or ABI effect.
-# ---------------------------------------------------------------------------
-ABSL_ATTR="$REPO_DIR/submodules/tg_owt/src/third_party/abseil-cpp/absl/base/attributes.h"
-if [ -f "$ABSL_ATTR" ]; then
-  if grep -q '^#define ABSL_ATTRIBUTE_LIFETIME_BOUND \[\[clang::lifetimebound\]\]' "$ABSL_ATTR"; then
-    log "Patching ABSL_ATTRIBUTE_LIFETIME_BOUND (clang lifetimebound compatibility)"
-    /usr/bin/sed -i '' \
-      -e 's|^#define ABSL_ATTRIBUTE_LIFETIME_BOUND \[\[clang::lifetimebound\]\]|#define ABSL_ATTRIBUTE_LIFETIME_BOUND|' \
-      -e 's|^#define ABSL_ATTRIBUTE_LIFETIME_BOUND __attribute__((lifetimebound))|#define ABSL_ATTRIBUTE_LIFETIME_BOUND|' \
-      "$ABSL_ATTR"
-  else
-    log "abseil lifetimebound already neutralised (or not present) — skipping patch"
-  fi
-else
-  warn "tg_owt abseil attributes.h not found yet (submodules not initialised?) — skipping patch"
-fi
-
-# ---------------------------------------------------------------------------
 # Done / optional build
 # ---------------------------------------------------------------------------
 log "Environment ready."

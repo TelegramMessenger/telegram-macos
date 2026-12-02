@@ -3,6 +3,7 @@ import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public struct LocalAgentDownload {
     public var chat: LocalAgentChat?
@@ -91,9 +92,9 @@ extension LocalAgentActionDispatcher {
             return nil
         }
         let limit = LocalAgentActionDispatcher.int(params["limit"], default: 30, range: 1 ... 100)
-        return confirmIfNeeded(rule, request(L10n.downloadsActionsViewDownloads)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        return confirmIfNeeded(rule, request(L.downloads.actionsViewDownloads)).flatMap { () -> Result<Any, LocalAgentActionError> in
             guard let downloads = self.environment.recentDownloads() else {
-                return .failure(.failed(L10n.downloadsActionsListLoadFailed))
+                return .failure(.failed(L.downloadsActions.listLoadFailed))
             }
             let formatter = ISO8601DateFormatter()
             var hidden = 0
@@ -119,7 +120,7 @@ extension LocalAgentActionDispatcher {
                 }
                 return object
             }
-            var result: [String: Any] = ["count": items.count, "downloads": Array(items.prefix(limit)), "note": L10n.downloadsActionsFinishedDownloadsNote]
+            var result: [String: Any] = ["count": items.count, "downloads": Array(items.prefix(limit)), "note": L.downloadsActions.finishedDownloadsNote]
             if !active.isEmpty {
                 result["in_progress"] = Array(active.prefix(50))
             }
@@ -138,12 +139,12 @@ extension LocalAgentActionDispatcher {
         }
         return chat(params, permissions: permissions).flatMap { chat in
             self.messageId(params).flatMap { messageId in
-                self.confirmIfNeeded(rule, self.request(command == .cancel ? L10n.downloadsActionsCancelADownload : L10n.downloadsActionsADownload(command.rawValue))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, self.request(command == .cancel ? L.downloads.actionsCancelADownload : L.downloads.actionsADownload(command.rawValue))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     switch self.environment.controlDownload(chat: chat, messageId: messageId, command: command) {
                     case nil:
-                        return .failure(.failed(L10n.downloadsActionsChangeUnavailable))
+                        return .failure(.failed(L.downloadsActions.changeUnavailable))
                     case false?:
-                        return .failure(.failed(L10n.downloadsActionsDownloadNotInProgress(Int(messageId), chat.title)))
+                        return .failure(.failed(L.downloadsActions.downloadNotInProgress(Int(messageId), chat.title)))
                     case true?:
                         let state: String
                         switch command {
@@ -171,10 +172,10 @@ extension TelegramAgentEnvironment {
     }
 
     func activeDownloadEntries() -> [LocalAgentActiveDownloadEntry]? {
-        guard let hook = LocalAgentHooks.shared?.activeDownloads else {
+        guard let signal = AppActions.perform(.localAgentActiveDownloads, context) else {
             return nil
         }
-        return wait(hook(context) |> take(1), timeout: 10)
+        return wait(signal |> take(1), timeout: 10)
     }
 
     func activeDownloads() -> [LocalAgentActiveDownload]? {
@@ -216,7 +217,7 @@ extension TelegramAgentEnvironment {
     }
 
     func controlDownload(chat: LocalAgentChat, messageId: Int32, command: LocalAgentDownloadCommand) -> Bool? {
-        guard let control = LocalAgentHooks.shared?.downloadControl, let peerId = peerId(chat), let entries = activeDownloadEntries() else {
+        guard AppActions.isRegistered(.localAgentDownloadControl), let peerId = peerId(chat), let entries = activeDownloadEntries() else {
             return nil
         }
         let matching = entries.filter { $0.messageId.peerId == peerId && $0.messageId.id == messageId }
@@ -224,7 +225,7 @@ extension TelegramAgentEnvironment {
             return false
         }
         for entry in matching {
-            control(context, entry.resourceId, command)
+            AppActions.perform(.localAgentDownloadControl, context, (entry.resourceId, command))
         }
         return true
     }

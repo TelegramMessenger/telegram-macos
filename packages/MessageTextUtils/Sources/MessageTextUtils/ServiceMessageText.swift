@@ -1,0 +1,99 @@
+import Cocoa
+import TelegramCore
+import TGCurrencyFormatter
+import Postbox
+import LoomNative
+import SwiftSignalKit
+import CurrencyFormat
+import ColorPalette
+import InputView
+import Localization
+import TelegramTheme
+import TelegramUtils
+import TelegramMediaUtils
+import MessageUtils
+import TelegramContext
+import SecureIdUtils
+import InlineStickerLayer
+
+func incomingGramTransferPreviewText(_ message: Message, accountPeerId: PeerId, includeDiamond: Bool) -> String? {
+    guard message.effectivelyIncoming(accountPeerId) else {
+        return nil
+    }
+    for media in message.media {
+        guard let action = media as? TelegramMediaAction, case let .gramTransfer(amount, _, _, _, _, onrampProviderName) = action.action else {
+            continue
+        }
+        let amountText = (includeDiamond ? "💎" : "") + formatGramsText(amount, maxDecimalPositions: 3)
+        if message.id.peerId == servicePeerId {
+            if let onrampProviderName, !onrampProviderName.isEmpty {
+                return L.chat.serviceGramTransferReceived(amountText)
+            }
+            return L.chat.serviceGramTransferUnknown(amountText)
+        }
+        return L.chat.serviceGramTransferIncoming(amountText)
+    }
+    return nil
+}
+
+struct ServiceTextContext {
+    let message: Message
+    let peer: Peer
+    let accountPeerId: PeerId
+    let authorId: PeerId?
+    let authorName: String
+    let isReplied: Bool
+
+    func text(for action: TelegramMediaActionType) -> (String, [MessageTextEntity]) {
+        switch action {
+        case .communityChanged, .joinedViaCommunity, .addedMembers, .removedMembers, .joinedByLink, .joinedByRequest, .joinedChannel, .peerJoined, .groupCreatorChange:
+            return memberText(action)
+        case .groupCreated, .channelMigratedFromGroup, .groupMigratedToChannel, .historyCleared, .historyScreenshot, .messageAutoremoveTimeoutUpdated, .photoUpdated, .pinnedMessageUpdated, .titleUpdated, .setChatTheme, .setChatWallpaper, .setSameChatWallpaper, .suggestedProfilePhoto, .suggestedBirthday, .copyProtectionToggle, .copyProtectionRequest, .geoProximityReached, .customText, .unknown:
+            return chatText(action)
+        case .botDomainAccessGranted, .botAppAccessGranted, .botSentSecureValues, .attachMenuBotAllowed, .requestedPeer, .webViewData, .phoneNumberRequest, .gameScore, .botInvite, .managedBotCreated:
+            return botText(action)
+        case .phoneCall, .groupPhoneCall, .inviteToGroupPhoneCall, .conferenceCall:
+            return callText(action)
+        case .topicCreated, .topicEdited:
+            return topicText(action)
+        case .todoCompletions, .todoAppendTasks, .pollOptionAppended, .pollOptionDeleted:
+            return todoText(action)
+        case .paymentSent, .paymentRefunded, .giftPremium, .giftCode, .giveawayLaunched, .giveawayResults, .boostsApplied, .giftStars, .prizeStars, .paidMessagesRefunded, .paidMessagesPriceEdited, .giftTon, .gramTransfer, .walletTonConnectRequest, .suggestedPostApprovalStatus, .suggestedPostSuccess, .suggestedPostRefund, .noPaidMessagesTokenUsed:
+            return paymentText(action)
+        case .starGift, .starGiftUnique, .starGiftPurchaseOffer, .starGiftPurchaseOfferDeclined, .starGiftOnchainOffer:
+            return giftText(action)
+        }
+    }
+}
+
+public func serviceMessageText(_ message:Message, account:Account, isReplied: Bool = false) -> (String, [MessageTextEntity], [MediaId : Media]) {
+    let media = message.extendedMedia
+    if let media = media as? TelegramMediaExpiredContent {
+        let text: String
+        switch media.data {
+        case .image:
+            text = L.chat.listPhoto
+        case .file:
+            text = L.chat.listVideo
+        case .voiceMessage:
+            text = L.chat.listVoice
+        case .videoMessage:
+            text = L.chat.listInstantVideo
+        }
+        return (text, [], [:])
+    }
+    guard let action = media as? TelegramMediaAction, let peer = coreMessageMainPeer(message) else {
+        return ("", [], [:])
+    }
+    var authorName: String = ""
+    if let displayTitle = message.author?.displayTitle {
+        if message.author?.id == account.peerId {
+            authorName = L.chat.serviceYou
+        } else {
+            authorName = displayTitle
+        }
+    }
+    let context = ServiceTextContext(message: message, peer: peer, accountPeerId: account.peerId, authorId: message.author?.id, authorName: authorName, isReplied: isReplied)
+    let (text, entities) = context.text(for: action.action)
+    return (text, entities, [:])
+}

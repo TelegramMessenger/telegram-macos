@@ -15,15 +15,16 @@ tests = package / 'Tests/PanelLifecycleTests'
 sources.mkdir(parents=True, exist_ok=True)
 tests.mkdir(parents=True, exist_ok=True)
 entertainment = root / 'packages/EntertainmentUI/Sources/EntertainmentUI'
-for name in ['EmojiesDataLifecycle.swift', 'PanelDataRelease.swift', 'PanelLayerWindow.swift', 'PanelWindowPlanner.swift']:
+for name in ['EmojiesDataLifecycle.swift', 'PanelDataRelease.swift', 'PanelLayerWindow.swift', 'PanelWindowPlanner.swift', 'ReactionPickerReveal.swift']:
     link = sources / name
     if link.is_symlink() or link.exists():
         link.unlink()
     link.symlink_to(entertainment / name)
-test_link = tests / 'PanelLifecycleTests.swift'
-if test_link.is_symlink() or test_link.exists():
-    test_link.unlink()
-test_link.symlink_to(Path(__file__).resolve().with_name('PanelLifecycleTests.swift'))
+for name in ['PanelLifecycleTests.swift', 'ReactionPickerRevealTests.swift']:
+    test_link = tests / name
+    if test_link.is_symlink() or test_link.exists():
+        test_link.unlink()
+    test_link.symlink_to(Path(__file__).resolve().with_name(name))
 (tests / 'Paths.swift').write_text('let entertainmentSourcesPath = %s\n' % ('"' + str(entertainment) + '/"'))
 (package / 'Package.swift').write_text('''// swift-tools-version:5.5
 import PackageDescription

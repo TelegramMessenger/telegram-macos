@@ -324,7 +324,7 @@ final class UNUserNotificationsNew : UNUserNotifications, UNUserNotificationCent
     }
     
     override func registerCategories() {
-        let replyAction = UNTextInputNotificationAction(identifier: "reply", title: strings().notificationReply, options: [], textInputButtonTitle: strings().notificationTitleReply, textInputPlaceholder: strings().notificationInputReply)
+        let replyAction = UNTextInputNotificationAction(identifier: "reply", title: L.notification.reply, options: [], textInputButtonTitle: L.notification.titleReply, textInputPlaceholder: L.notification.inputReply)
         
         
         let replyCategory = UNNotificationCategory(identifier: "reply", actions: [replyAction], intentIdentifiers: [], options: [])

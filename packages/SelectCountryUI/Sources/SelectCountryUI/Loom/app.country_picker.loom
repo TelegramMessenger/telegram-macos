@@ -1,0 +1,48 @@
+title "SelectCountries.Title"
+meta presentation = "modal"
+meta button = "SelectCountries.OK"
+meta closeButton = true
+meta returnKey = "primary"
+meta width = 340
+meta height = 300
+meta analytics = "app.country_picker"
+
+import countryPicker
+import ui
+
+state countries = [] from countryPicker.countries()
+state selected = []
+state limit = 10
+
+func isSelected(id) = any(selected, country => country.id == id)
+
+on open(id) {
+    if isSelected(id) {
+        selected = filter(selected, country => country.id != id)
+    } else if count(selected) < limit {
+        let country = find(countries, country => country.id == id)
+        if country != nil { selected.append(country) }
+    }
+}
+
+on primary() { ui.done(selected) }
+
+Screen {
+    SectionGap().frame(height: 10)
+    if count(countries) > 0 {
+        Card {
+            List(spacing: 0) {
+                for country, index in countries key country.id {
+                    let checked = isSelected(country.id)
+                    let enabled = checked || count(selected) < limit
+                    Row(id: country.id, enabled: enabled) {
+                        Checkbox(selected: checked).padding(top: 2).frame(width: 22, height: 24).opacity(enabled ? 1 : 0.7).margin(trailing: 16)
+                        RowTitle(text: country.title, enabled: enabled).lineLimit(1).margin(trailing: 2)
+                        Spacer()
+                    }
+                    if index < count(countries) - 1 { RowSeparator(inset: 38) }
+                }
+            }
+        }
+    }
+}

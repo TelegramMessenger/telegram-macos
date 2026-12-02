@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -15,6 +15,8 @@ let package = Package(
         .library(name: "CrashRecoveryUI", targets: ["CrashRecoveryUI"]),
     ],
     dependencies: [
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -24,8 +26,11 @@ let package = Package(
             name: "CrashRecoveryUI",
             dependencies: [
                 "CrashSignalMarker",
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/CrashRecoveryUI"),
+            path: "Sources/CrashRecoveryUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(
             name: "CrashSignalMarkerTestSupport",
             dependencies: ["CrashSignalMarker"],

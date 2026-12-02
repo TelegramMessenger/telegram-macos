@@ -1,0 +1,170 @@
+title "DisplayMeAs.Title"
+meta presentation = "modal"
+meta button = "DisplayMeAs.Modern.Start"
+meta buttonState = "button"
+meta closeButton = true
+meta headerContentInset = 56
+meta returnKey = "primary"
+meta width = 340
+meta height = 300
+meta analytics = "group_call.display_as"
+meta ready = "data"
+meta autoFocus = false
+
+import calls
+import dateSelector
+import time
+import ui
+
+state canBeScheduled = false
+state selected = ""
+state schedule = false
+state scheduleDate = 0
+state revealed = false
+state submitted = false
+state openingRTMP = false
+state button = ["title": "DisplayMeAs.Modern.Start"]
+state data = ["ready": false, "isGroup": false, "account": nil, "peers": nil] from calls.displayAs()
+state now = 0 from time.now(500, canBeScheduled && schedule)
+
+func isAlone() = data.peers != nil && count(data.peers) == 0
+
+func headerText() = isAlone()
+    ? l10n("DisplayMeAs.Alone")
+    : (data.isGroup ? l10n("DisplayMeAs.Text.Group") : l10n("DisplayMeAs.Text"))
+
+func peerStatus(p) = p.subscribers != nil
+    ? (p.kind == "channel" ? l10n("VoiceChat.JoinAs.Channel_other", p.subscribers) : (p.kind == "group" ? l10n("VoiceChat.JoinAs.Group_other", p.subscribers) : ""))
+    : l10n("Chat.ChannelBadge")
+
+func trustLabel(t) = t == "scam"
+    ? l10n("VoiceOver.Common.Scam")
+    : (t == "fake" ? l10n("VoiceOver.Common.Fake") : (t == "verified" ? l10n("VoiceOver.Common.Verified") : ""))
+
+func titleOf(p) = p != nil ? p.compactTitle : (data.account != nil ? data.account.compactTitle : "")
+func selectedTitle() = titleOf(data.peers != nil ? find(data.peers, p => p.id == selected) : nil)
+
+func buttonFor() = canBeScheduled
+    ? ["title": schedule ? "DisplayMeAs.Modern.Schedule" : "DisplayMeAs.Modern.Start"]
+    : ["title": l10n("DisplayMeAs.ContinueAs", selectedTitle())]
+
+on appear() {
+    button = buttonFor()
+}
+
+on change(name) {
+    if name == "data" {
+        if selected == "" && data.account != nil { selected = data.account.id }
+        button = buttonFor()
+    }
+}
+
+on selectPeer(id) {
+    selected = id
+    button = buttonFor()
+}
+
+on toggleSchedule() {
+    schedule = !schedule
+    button = buttonFor()
+}
+
+on scheduleDayPicked(ts) {
+    let picked = dateSelector.moment(ts)
+    let current = picked.start + scheduleDate - dateSelector.moment(scheduleDate).start
+    let next = floor((dateSelector.now() - picked.start) / 60) + 1
+    scheduleDate = picked.today && current < dateSelector.now() && next < 1440 ? picked.start + next * 60 : current
+}
+
+on scheduleTimePicked(t) {
+    scheduleDate = dateSelector.moment(scheduleDate).start + t.hours * 3600 + t.minutes * 60 + (t.seconds ?? 0)
+}
+
+on primary() {
+    if !submitted && !openingRTMP {
+        if canBeScheduled && schedule && scheduleDate - dateSelector.now() <= 10 {
+            ui.shakeWhole("schedule-pickers")
+        } else {
+            submitted = true
+            ui.done(["peerId": selected, "scheduleDate": canBeScheduled && schedule ? scheduleDate : nil])
+        }
+    }
+}
+
+on cancel() {
+    if !submitted && !openingRTMP {
+        openingRTMP = true
+        calls.startRTMP("rtmpOpened", canBeScheduled && schedule ? scheduleDate : nil)
+    }
+}
+
+on rtmpOpened(opened) {
+    if openingRTMP {
+        openingRTMP = false
+        if opened {
+            submitted = true
+            ui.done()
+        }
+    }
+}
+
+component SchedulePicker(moment) {
+    ZStack {
+        HStack(spacing: 15) {
+            DatePicker(title: moment.title, width: 124, label: l10n("VoiceOver.Common.Date")).id("schedule-day")
+                .onTap { dateSelector.pickDay("scheduleDayPicked", "schedule-day", moment.start) }
+            Text(l10n("ScheduleController.at")).font(size: 14).color(.text).lineLimit(1).accessibility(role: "none")
+            TimePicker(time: ["hours": moment.hours, "minutes": moment.minutes, "seconds": moment.seconds]).frame(width: 124, height: 30).glass(radius: 16)
+                .id("schedule-time").onChange { emit("scheduleTimePicked", newValue) }
+        }.pixelCenter("round").frame(height: 30).id("schedule-pickers")
+    }.frame(height: 48).fillWidth().accessibility(l10n("GiftLink.Row.Date")).id("schedule-picker")
+}
+
+Screen {
+    if data.ready {
+        Text(headerText()).font(.body).color(.listGray).textAlign(.center).padding(h: 30).fillWidth().id("header")
+        SectionGap().frame(height: 10)
+        if data.account != nil || data.peers == nil || count(data.peers) > 0 {
+            Card {
+                if data.account != nil {
+                    PeerRow(id: "self", avatar: data.account.avatar, title: data.account.title, status: l10n("DisplayMeAs.PersonalAccount"), trust: trustLabel(data.account.trust), selectable: true, checked: data.account.id == selected, height: 50, photo: 36).onTap { emit("selectPeer", data.account.id) }
+                }
+                if data.peers == nil {
+                    if data.account != nil { RowSeparator(inset: 46) }
+                    LoadingRow().id("loading")
+                } else if count(data.peers) > 0 {
+                    let conceal = !revealed && count(data.peers) > 1
+                    let visible = revealed ? data.peers : slice(data.peers, 0, 1)
+                    for p, i in visible key p.id {
+                        if data.account != nil || i > 0 { RowSeparator(inset: 46) }
+                        PeerRow(id: "peer." + p.id, avatar: p.avatar, title: p.title, status: peerStatus(p), trust: trustLabel(p.trust), selectable: true, checked: p.id == selected, height: 50, photo: 36).onTap { emit("selectPeer", p.id) }
+                    }
+                    if conceal {
+                        RowSeparator(inset: 46)
+                        Row(id: "reveal") {
+                            Image("icon.chatSearchUp").padding(leading: 4, top: 2)
+                            RowTitle(text: l10n("Stats.ShowMore_other", count(data.peers) - 1), color: "accent").padding(leading: 18)
+                            Spacer()
+                        }.onTap { revealed = true }
+                    }
+                }
+            }
+        }
+        if data.account != nil && isAlone() {
+            Footer(text: l10n("DisplayMeAs.Alone.Desc")).id("alone-desc")
+        }
+        if canBeScheduled {
+            SectionGap()
+            Card(trailing: schedule ? 0 : 1) {
+                SwitchRow(title: l10n("DisplayMeAs.Scheduled"), on: schedule, id: "schedule").onTap { emit("toggleSchedule") }
+                if schedule {
+                    RowSeparator()
+                    SchedulePicker(moment: dateSelector.moment(scheduleDate))
+                }
+            }
+            if schedule {
+                Footer(text: l10n("DisplayMeAs.Scheduled.Desc", calls.countdown(floor(scheduleDate) - floor(now)))).id("schedule-desc")
+            }
+        }
+    }
+}

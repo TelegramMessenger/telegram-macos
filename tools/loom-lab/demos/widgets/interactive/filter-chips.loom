@@ -1,0 +1,50 @@
+title "Filter chips"
+state tag = "all"
+state openOnly = false
+state chips = [["f": "all", "t": "All"], ["f": "design", "t": "Design"], ["f": "bug", "t": "Bugs"], ["f": "docs", "t": "Docs"], ["f": "infra", "t": "Infra"], ["f": "open", "t": "Open only"]]
+state tagColor = ["design": "#af52de", "bug": "#ff3b30", "docs": "#30b0c7", "infra": "#ff9500"]
+state tagFill = ["design": color(.purple, opacity: 0.16), "bug": color(.red, opacity: 0.14), "docs": color(.teal, opacity: 0.16), "infra": color(.orange, opacity: 0.18)]
+state priColor = ["high": "#ff3b30", "med": "#ff9500", "low": "#7f7f7f38"]
+state tasks = [["id": 0, "n": "Chip corner radius to 9px", "tag": "design", "pri": "low", "done": false], ["id": 1, "n": "Dark theme flashes on first paint", "tag": "bug", "pri": "high", "done": true], ["id": 2, "n": "Poll bar overflows at 100%", "tag": "bug", "pri": "med", "done": false], ["id": 3, "n": "Write the common-profile README", "tag": "docs", "pri": "med", "done": false], ["id": 4, "n": "Bench on the Pixel, not the emulator", "tag": "infra", "pri": "high", "done": false], ["id": 5, "n": "Pricing tiers: highlight Pro", "tag": "design", "pri": "low", "done": true], ["id": 6, "n": "Protocol doc: touch events", "tag": "docs", "pri": "low", "done": false], ["id": 7, "n": "Cache CoreText fonts per description", "tag": "infra", "pri": "med", "done": false], ["id": 8, "n": "Receipt columns collide in litehtml", "tag": "bug", "pri": "med", "done": true], ["id": 9, "n": "Calendar: range endpoints", "tag": "design", "pri": "high", "done": false], ["id": 10, "n": "Validator pool on Android", "tag": "infra", "pri": "high", "done": false], ["id": 11, "n": "Blitz: note the emoji gap", "tag": "docs", "pri": "low", "done": false]]
+
+component Counts(base) {
+    Text("\(count(openOnly ? filterEq(base, "done", false) : base)) shown · \(count(filterEq(base, "done", false))) open").font(size: 11).color(.muted)
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text("Sprint 41").font(size: 16, weight: .bold)
+            Spacer()
+            Counts(base: tag == "all" ? tasks : filterEq(tasks, "tag", tag))
+        }
+        Wrap(spacing: 6) {
+            for c in chips key c.f {
+                Text(c.t).font(size: 12, weight: .bold).padding(h: 10, v: 4).cornerRadius(9)
+                    .background((c.f == "open" ? openOnly : c.f == tag) ? .blue : .clear)
+                    .border((c.f == "open" ? openOnly : c.f == tag) ? .blue : color(light: "#0000001a", dark: "#ffffff24"), 1)
+                    .color((c.f == "open" ? openOnly : c.f == tag) ? .white : .text)
+                    .onTap { if c.f == "open" { openOnly = !openOnly } else { tag = c.f } }
+            }
+        }.padding(top: 8, bottom: 6)
+        for t in openOnly ? filterEq(tag == "all" ? tasks : filterEq(tasks, "tag", tag), "done", false) : (tag == "all" ? tasks : filterEq(tasks, "tag", tag)) key t.id {
+                VStack(spacing: 0, alignment: .leading) {
+                    HStack(spacing: 0) {
+                        Rect().frame(width: 18, height: 18).cornerRadius(5).border(t.done ? .green : "#7f7f7f38", 2).background(t.done ? .green : .clear)
+                            .onTap { tasks[t.id].done = !t.done }
+                        Spacer().frame(width: 10)
+                        Text(t.n).strikethrough(t.done).color(t.done ? .muted : .text)
+                        Spacer().frame(width: 8)
+                        Text(t.tag).font(size: 10, weight: .bold).padding(h: 6, v: 1).cornerRadius(6).background(tagFill[t.tag]).color(tagColor[t.tag])
+                        Spacer()
+                        Circle().frame(width: 6, height: 6).background(priColor[t.pri])
+                    }.padding(v: 8)
+                    Rect().frame(height: 1).fillWidth().background(color(light: "#0000001a", dark: "#ffffff24"))
+                }
+        }
+        if count(openOnly ? filterEq(tag == "all" ? tasks : filterEq(tasks, "tag", tag), "done", false) : (tag == "all" ? tasks : filterEq(tasks, "tag", tag))) == 0 {
+            Text("Nothing matches. Clear a filter.").color(.muted).textAlign(.center).fillWidth().padding(top: 18, bottom: 8)
+        }
+    }.frame(width: 392).padding(h: 14, v: 12).background(.card).border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(14)
+    Spacer()
+}.font(size: 14).color(.text).background("#ffffff")

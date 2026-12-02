@@ -121,13 +121,13 @@ public enum AIAssistantActivityRuns {
         }
         switch object["state"] as? String {
         case "running":
-            return strings().aiAssistantActivityRunsWorkingNow
+            return L.aiAssistant.activityRunsWorkingNow
         case "failed":
-            return strings().aiAssistantActivityRunsDidNotFinish
+            return L.aiAssistant.activityRunsDidNotFinish
         case "stopped":
-            return strings().aiAssistantActivityRunsStopped
+            return L.aiAssistant.activityRunsStopped
         default:
-            return strings().aiAssistantActivityRunsDone
+            return L.aiAssistant.activityRunsDone
         }
     }
 

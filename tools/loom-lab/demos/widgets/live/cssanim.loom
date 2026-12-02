@@ -1,0 +1,11 @@
+title "CSS animations"
+
+component Spin(seconds) { Rect().frame(width: 40, height: 40).fill("#5856d6").cornerRadius(8).keyframes(rotation: [0, 360], duration: seconds, repeat: true, curve: "linear") }
+component Pulse(delay) { Circle().frame(width: 40, height: 40).fill("#ff9500").keyframes(opacity: [1, 0.4, 1], scale: [1, 1.15, 1], times: [0, 0.5, 1], duration: 1, repeat: true, delay: delay, curve: "easeInOut") }
+
+VStack(spacing: 0, alignment: .leading) {
+    HStack(spacing: 12) { Spin(seconds: 1.2); Pulse(delay: 0); Spin(seconds: 0.8); Pulse(delay: 0.3) }.padding(12)
+    HStack { Rect().frame(width: 30, height: 30).fill("#34c759").cornerRadius(6).keyframes(x: [0, 300], duration: 2, repeat: true, autoreverse: true, curve: "easeInOut") }.padding(12)
+    HStack { Rect().frame(width: 30, height: 30).fill("#34c759").cornerRadius(6).keyframes(x: [0.0, 90.7, 163.8, 221.0, 264.0, 294.8, 315.2, 327.2, 332.4, 332.6, 329.2, 323.7, 317.1, 310.7, 305.2, 301.4, 300.0], times: [0.0, 0.0625, 0.125, 0.1875, 0.25, 0.3125, 0.375, 0.4375, 0.5, 0.5625, 0.625, 0.6875, 0.75, 0.8125, 0.875, 0.9375, 1.0], duration: 2, repeat: true, autoreverse: true) }.padding(12)
+    Spacer()
+}.fillWidth().fillHeight()

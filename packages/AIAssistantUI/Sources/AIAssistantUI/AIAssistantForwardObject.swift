@@ -75,10 +75,10 @@ final class AIAssistantForwardObject: ShareObject {
         case let .text(text, entities):
             message = .message(text: text, attributes: attributes + (entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)]), inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: reply, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         case let .file(url, kind, caption, entities):
-            guard let enqueueFile = LocalAgentHooks.shared?.enqueueFile else {
+            guard let signal = AppActions.perform(.localAgentEnqueueFile, context, (peerId, url.path, kind, caption, entities, threadId, replyTo)) else {
                 return .single(nil)
             }
-            return enqueueFile(context, peerId, url.path, kind, caption, entities, threadId, replyTo) |> map { $0.compactMap { $0 }.first }
+            return signal |> map { $0.compactMap { $0 }.first }
         }
         return enqueueMessages(account: context.account, peerId: peerId, messages: [message]) |> map { $0.compactMap { $0 }.first }
     }

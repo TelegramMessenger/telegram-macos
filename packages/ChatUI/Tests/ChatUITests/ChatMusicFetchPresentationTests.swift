@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 import TelegramCore
 import Postbox
 import TelegramTheme
@@ -329,7 +330,7 @@ final class ChatMusicFetchPresentationTests: XCTestCase {
             return statuses.signal() |> map { $0.mediaResourceStatus(reportExternalFetches: reportExternalFetches) }
         }
 
-        func interactivelyFetched(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, mediaReference: AnyMediaReference?, resourceReference: MediaResourceReference, ranges: IndexSet, statsCategory: MediaResourceStatsCategory, elevatedPriority: Bool, userInitiated: Bool, priority: FetchManagerPriority, storeToDownloadsPeerType: MediaAutoDownloadPeerType?) -> Signal<Void, NoError> {
+        func interactivelyFetched(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, mediaReference: AnyMediaReference?, resourceReference: MediaResourceReference, ranges: IndexSet, statsCategory: MediaResourceStatsCategory, elevatedPriority: Bool, userInitiated: Bool, priority: FetchManagerPriority) -> Signal<Void, NoError> {
             return .complete()
         }
 
@@ -340,9 +341,6 @@ final class ChatMusicFetchPresentationTests: XCTestCase {
         }
 
         func toggleInteractiveFetchPaused(resourceId: String, isPaused: Bool) {
-        }
-
-        func raisePriority(resourceId: String) {
         }
     }
 }

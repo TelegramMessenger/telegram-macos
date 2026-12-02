@@ -553,9 +553,9 @@ final class WalletCollectablesStage {
         let canStyle = canApplyColor(for: id)
         var items: [ContextMenuItem] = []
         if canStyle || styled {
-            items.append(ContextMenuItem(styled ? strings().walletCollectablesRemoveColor : strings().walletCollectablesApplyColor, handler: { [weak self] in self?.menuAction(id, color: true) }, itemImage: environment.menuImage(.menu_change_colors)))
+            items.append(ContextMenuItem(styled ? L.wallet.collectablesRemoveColor : L.wallet.collectablesApplyColor, handler: { [weak self] in self?.menuAction(id, color: true) }, itemImage: environment.menuImage(.menu_change_colors)))
         }
-        items.append(ContextMenuItem(sticker != nil ? strings().walletCollectablesRemoveFromCard : strings().walletCollectablesAddToCard, handler: { [weak self] in self?.menuAction(id, color: false) }, itemImage: environment.menuImage(sticker != nil ? .menu_hide : .menu_add)))
+        items.append(ContextMenuItem(sticker != nil ? L.wallet.collectablesRemoveFromCard : L.wallet.collectablesAddToCard, handler: { [weak self] in self?.menuAction(id, color: false) }, itemImage: environment.menuImage(sticker != nil ? .menu_hide : .menu_add)))
         return items
     }
 
@@ -1040,7 +1040,8 @@ final class WalletCollectablesStage {
     }
 
     private func prepareOverlay(_ window: NSWindow) -> WalletStickerOverlayView? {
-        guard let list = cardView?.enclosingScrollView ?? gridView?.enclosingScrollView, list.window === window, let host = list.superview else {
+        let list = cardView?.enclosingScrollView ?? gridView?.enclosingScrollView
+        guard let host = list?.superview ?? (cardView?.superview ?? gridView?.superview)?.superview, host.window === window else {
             return nil
         }
         if let overlay, overlay.superview === host {
@@ -1083,7 +1084,7 @@ final class WalletCollectablesStage {
         guard let overlay else {
             return
         }
-        let view = trash ?? WalletStickerTrashView(frame: .zero)
+        let view = trash ?? WalletStickerTrashView(context: context)
         if view.superview !== overlay {
             overlay.addSubview(view)
         }

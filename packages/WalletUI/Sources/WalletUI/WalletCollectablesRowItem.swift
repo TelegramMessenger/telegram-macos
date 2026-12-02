@@ -5,202 +5,119 @@ import TelegramContext
 import TelegramCore
 import Postbox
 import Localization
-import GeneralRows
 import SwiftSignalKit
 import WalletContext
 import UniqueGiftRenderer
 import UniqueGiftBackground
 
 @available(macOS 10.15, *)
-final class WalletCollectablesRowItem: GeneralRowItem {
+final class WalletCollectablesGridView: NSView, WalletCollectablesGrid {
+    private final class Entry {
+        weak var tile: WalletCollectibleTileView?
+
+        init(_ tile: WalletCollectibleTileView) {
+            self.tile = tile
+        }
+    }
+
+    static let columns = 3
     static let spacing: CGFloat = 10
-    static let columns: Int = 3
 
-    fileprivate let context: any AccountContextProtocol
-    fileprivate let environment: WalletUIEnvironment
-    fileprivate let collectibles: [WalletContext.Collectible]
-    fileprivate let stage: WalletCollectablesStage
-    fileprivate let open: (WalletContext.Collectible) -> Void
+    let stage: WalletCollectablesStage
+    var order: [String] = []
+    private var entries: [String: Entry] = [:]
+    private var updateScheduled = false
 
-    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, environment: WalletUIEnvironment, collectibles: [WalletContext.Collectible], stage: WalletCollectablesStage, viewType: GeneralViewType, open: @escaping (WalletContext.Collectible) -> Void) {
-        self.context = context
-        self.environment = environment
-        self.collectibles = collectibles
+    init(stage: WalletCollectablesStage) {
         self.stage = stage
-        self.open = open
-        super.init(initialSize, stableId: stableId, viewType: viewType)
+        super.init(frame: .zero)
+        isHidden = true
     }
 
-    var tileSide: CGFloat {
-        return floor((blockWidth - WalletCollectablesRowItem.spacing * CGFloat(WalletCollectablesRowItem.columns - 1)) / CGFloat(WalletCollectablesRowItem.columns))
-    }
-
-    override var height: CGFloat {
-        let rows = (collectibles.count + WalletCollectablesRowItem.columns - 1) / WalletCollectablesRowItem.columns
-        return tileSide * CGFloat(rows) + WalletCollectablesRowItem.spacing * CGFloat(max(0, rows - 1))
-    }
-
-    override var instantlyResize: Bool {
-        return true
-    }
-
-    override func viewClass() -> AnyClass {
-        return WalletCollectablesRowView.self
-    }
-
-    override var accessibilityLabel: String? {
-        return strings().walletControllerCollectibles
-    }
-}
-
-@available(macOS 10.15, *)
-private final class WalletCollectablesRowView: TableRowView {
-    private let gridView = WalletCollectablesGridView(frame: .zero)
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        layer?.masksToBounds = false
-        addSubview(gridView)
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override var backdorColor: NSColor {
-        return .clear
-    }
-
-    override func set(item: TableRowItem, animated: Bool = false) {
-        super.set(item: item, animated: animated)
-        guard let item = item as? WalletCollectablesRowItem else {
-            return
-        }
-        gridView.set(collectibles: item.collectibles, context: item.context, environment: item.environment, stage: item.stage, open: item.open)
-        needsLayout = true
-    }
-
-    override func layout() {
-        super.layout()
-        guard let item = item as? WalletCollectablesRowItem else {
-            return
-        }
-        gridView.frame = NSMakeRect(floorToScreenPixels(backingScaleFactor, (frame.width - item.blockWidth) / 2), 0, item.blockWidth, item.height)
-        gridView.layout(tileSide: item.tileSide)
-    }
-}
-
-@available(macOS 10.15, *)
-private final class WalletCollectablesGridView: View, WalletCollectablesGrid {
-    private var tiles: [WalletCollectibleTileView] = []
-    private var stage: WalletCollectablesStage?
-    private var open: ((WalletContext.Collectible) -> Void)?
-    private var scrollObserver: NSObjectProtocol?
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        layer?.masksToBounds = false
-    }
-
-    required convenience init?(coder: NSCoder) {
+    required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     deinit {
-        if let scrollObserver {
-            NotificationCenter.default.removeObserver(scrollObserver)
-        }
+        stage.detach(grid: self)
     }
 
-    func set(collectibles: [WalletContext.Collectible], context: any AccountContextProtocol, environment: WalletUIEnvironment, stage: WalletCollectablesStage, open: @escaping (WalletContext.Collectible) -> Void) {
-        self.open = open
-        let existing = Dictionary(tiles.map { ($0.id, $0) }, uniquingKeysWith: { lhs, _ in lhs })
-        let updated = collectibles.map { collectible -> WalletCollectibleTileView in
-            let tile = existing[collectible.address] ?? WalletCollectibleTileView(collectible)
-            tile.update(collectible: collectible, context: context, environment: environment)
-            return tile
-        }
-        let ids = Set(updated.map(\.id))
-        for tile in tiles where !ids.contains(tile.id) {
-            tile.removeFromSuperview()
-        }
-        for tile in updated where tile.superview !== self {
-            addSubview(tile)
-        }
-        for tile in updated {
-            tile.accessibilityOpen = { [weak self, weak tile] in
-                if let tile {
-                    self?.openTile(tile)
-                }
-            }
-            tile.accessibilityMenuItems = { [weak self, weak tile] in
-                guard let tile else {
-                    return nil
-                }
-                return self?.stage?.menuItems(for: tile.id)
-            }
-        }
-        tiles = updated
+    override var isFlipped: Bool { true }
 
-        if self.stage !== stage {
-            self.stage?.detach(grid: self)
-            self.stage = stage
-        }
-        if window != nil {
-            stage.attach(grid: self)
-        }
-        updateTiles(animated: false)
-        updateVisibility()
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        return nil
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if let scrollObserver {
-            NotificationCenter.default.removeObserver(scrollObserver)
-            self.scrollObserver = nil
-        }
         if window != nil {
-            stage?.attach(grid: self)
+            stage.attach(grid: self)
             updateTiles(animated: false)
-            if let clipView = enclosingScrollView?.contentView {
-                scrollObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clipView, queue: nil, using: { [weak self] _ in
-                    self?.updateVisibility()
-                })
-            }
         } else {
-            stage?.detach(grid: self)
+            stage.detach(grid: self)
         }
-        updateVisibility()
+        scheduleUpdate()
     }
 
-    func layout(tileSide: CGFloat) {
-        for (index, tile) in tiles.enumerated() {
-            let column = index % WalletCollectablesRowItem.columns
-            let row = index / WalletCollectablesRowItem.columns
-            tile.frame = NSMakeRect(CGFloat(column) * (tileSide + WalletCollectablesRowItem.spacing), CGFloat(row) * (tileSide + WalletCollectablesRowItem.spacing), tileSide, tileSide)
-        }
-        window?.invalidateCursorRects(for: self)
-        updateVisibility()
+    private var liveTiles: [WalletCollectibleTileView] {
+        return entries.values.compactMap { $0.tile }
     }
 
-    private func updateVisibility() {
-        let visible = window != nil ? visibleRect : .zero
-        for tile in tiles {
-            tile.setAnimationVisible(!visible.isEmpty && tile.frame.intersects(visible))
+    func register(_ tile: WalletCollectibleTileView) {
+        entries = entries.filter { $0.value.tile != nil }
+        entries[tile.id] = Entry(tile)
+        tile.grid = self
+        tile.update(isTaken: stage.isPlaced(tile.id) || stage.isHeld(tile.id), animated: false)
+        scheduleUpdate()
+    }
+
+    func update(collectibles: [String: WalletContext.Collectible], context: any AccountContextProtocol, environment: WalletUIEnvironment) {
+        for tile in liveTiles {
+            if let collectible = collectibles[tile.id] {
+                tile.update(collectible: collectible, context: context, environment: environment)
+            }
         }
-        stage?.gridDidUpdate()
+        updateTiles(animated: false)
+    }
+
+    func refreshVisibility() {
+        for tile in liveTiles {
+            tile.refreshVisibility()
+        }
+    }
+
+    func scheduleUpdate() {
+        guard !updateScheduled else {
+            return
+        }
+        updateScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else {
+                return
+            }
+            self.updateScheduled = false
+            self.stage.gridDidUpdate()
+        }
+    }
+
+    private func orderedVisibleTiles() -> [WalletCollectibleTileView] {
+        return liveTiles.filter { $0.isVisibleOnScreen }.sorted { lhs, rhs in
+            let a = tileFrame(lhs.id) ?? .zero
+            let b = tileFrame(rhs.id) ?? .zero
+            return a.minY == b.minY ? a.minX < b.minX : a.minY < b.minY
+        }
     }
 
     var visibleGiftIds: [String] {
-        return tiles.filter { $0.collectible.kind == .gift && $0.frame.intersects(visibleRect) }.map(\.id)
+        return orderedVisibleTiles().filter { $0.collectible.kind == .gift }.map(\.id)
     }
 
     var isShown: Bool {
-        return window != nil && !visibleRect.isEmpty && !isHiddenOrHasHiddenAncestor
+        return window != nil && liveTiles.contains { $0.isVisibleOnScreen }
     }
 
     func setReturnScale(_ id: String, scale: CGFloat) {
-        guard let tile = tiles.first(where: { $0.id == id }), let layer = tile.layer else { return }
+        guard let tile = entries[id]?.tile, let layer = tile.layer else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.transform = walletAmountCenteredTransform(CATransform3DMakeScale(scale, scale, 1), layer: layer)
@@ -208,119 +125,36 @@ private final class WalletCollectablesGridView: View, WalletCollectablesGrid {
     }
 
     func setModelWiggle(_ id: String, angle: CGFloat, scale: CGFloat) {
-        tiles.first(where: { $0.id == id })?.setModelWiggle(angle: angle, scale: scale)
+        entries[id]?.tile?.setModelWiggle(angle: angle, scale: scale)
     }
 
     func tileFrame(_ id: String) -> NSRect? {
-        return tiles.first(where: { $0.id == id })?.frame
+        guard window != nil else {
+            return nil
+        }
+        if let tile = entries[id]?.tile, tile.window === window, tile.bounds.width > 0 {
+            return tile.convert(tile.bounds, to: self)
+        }
+        guard let index = order.firstIndex(of: id) else {
+            return nil
+        }
+        for (otherIndex, otherId) in order.enumerated() {
+            guard let other = entries[otherId]?.tile, other.window === window, other.bounds.width > 0 else {
+                continue
+            }
+            let frame = other.convert(other.bounds, to: self)
+            let columns = WalletCollectablesGridView.columns
+            let dx = CGFloat(index % columns - otherIndex % columns) * (frame.width + WalletCollectablesGridView.spacing)
+            let dy = CGFloat(index / columns - otherIndex / columns) * (frame.height + WalletCollectablesGridView.spacing)
+            return frame.offsetBy(dx: dx, dy: dy)
+        }
+        return nil
     }
 
     func updateTiles(animated: Bool) {
-        guard let stage else {
-            return
-        }
-        for tile in tiles {
+        for tile in liveTiles {
             tile.update(isTaken: stage.isPlaced(tile.id) || stage.isHeld(tile.id), animated: animated)
-        }
-        window?.invalidateCursorRects(for: self)
-    }
-
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        guard let stage else {
-            return
-        }
-        for tile in tiles where stage.canPick(tile.id) {
-            addCursorRect(tile.frame, cursor: .openHand)
-        }
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        return super.hitTest(point) == nil ? nil : self
-    }
-
-    override func accessibilityChildren() -> [Any]? {
-        guard TGUIKitAccessibility.isEnabled else {
-            return super.accessibilityChildren()
-        }
-        return tiles
-    }
-
-    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
-        guard TGUIKitAccessibility.isEnabled, let window else {
-            return super.accessibilityHitTest(point)
-        }
-        let local = convert(window.convertPoint(fromScreen: point), from: nil)
-        return tiles.first(where: { $0.frame.contains(local) }) ?? super.accessibilityHitTest(point)
-    }
-
-    override var mouseDownCanMoveWindow: Bool {
-        return false
-    }
-
-    override func quickLook(with event: NSEvent) {
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        guard let tile = tiles.first(where: { $0.frame.contains(point) }) else {
-            super.mouseDown(with: event)
-            return
-        }
-        tile.isHighlighted = true
-        if let stage, stage.canPick(tile.id) {
-            let dragged = stage.track(fromCell: tile.id, in: self, event: event)
-            tile.isHighlighted = false
-            if !dragged {
-                openTile(tile)
-            }
-        } else {
-            trackClick(on: tile, event: event)
-        }
-    }
-
-    private func openTile(_ tile: WalletCollectibleTileView) {
-        open?(tile.collectible)
-    }
-
-    override func rightMouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        guard let stage, let tile = tiles.first(where: { $0.frame.contains(point) }), let items = stage.menuItems(for: tile.id), !items.isEmpty else {
-            super.rightMouseDown(with: event)
-            return
-        }
-        let menu = ContextMenu()
-        for item in items {
-            menu.addItem(item)
-        }
-        AppMenu.show(menu: menu, event: event, for: self)
-    }
-
-    private func trackClick(on tile: WalletCollectibleTileView, event: NSEvent) {
-        guard let window = event.window else {
-            tile.isHighlighted = false
-            return
-        }
-        while true {
-            guard let next = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged], until: Date(timeIntervalSinceNow: 0.1), inMode: .eventTracking, dequeue: true) else {
-                guard NSEvent.pressedMouseButtons & 1 == 0 else {
-                    continue
-                }
-                tile.isHighlighted = false
-                if tile.frame.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) {
-                    openTile(tile)
-                }
-                return
-            }
-            let inside = tile.frame.contains(convert(next.locationInWindow, from: nil))
-            if next.type == .leftMouseUp {
-                tile.isHighlighted = false
-                if inside {
-                    openTile(tile)
-                }
-                return
-            }
-            tile.isHighlighted = inside
+            tile.window?.invalidateCursorRects(for: tile)
         }
     }
 }
@@ -374,7 +208,7 @@ func walletCollectibleCellImage(_ artwork: WalletCollectibleArtwork, side: CGFlo
 }
 
 @available(macOS 10.15, *)
-private final class WalletCollectibleTileView: View {
+final class WalletCollectibleTileView: View {
     static func cornerRadius(_ side: CGFloat) -> CGFloat {
         return floor(side * 0.2)
     }
@@ -410,8 +244,102 @@ private final class WalletCollectibleTileView: View {
         }
     }
 
-    var accessibilityOpen: (() -> Void)?
-    var accessibilityMenuItems: (() -> [ContextMenuItem]?)?
+    weak var grid: WalletCollectablesGridView?
+    var open: ((WalletContext.Collectible) -> Void)?
+
+    var isVisibleOnScreen: Bool {
+        return window != nil && !isHiddenOrHasHiddenAncestor && !visibleRect.isEmpty
+    }
+
+    override var frame: NSRect {
+        didSet {
+            if frame.origin != oldValue.origin {
+                refreshVisibility()
+            }
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        refreshVisibility()
+        window?.invalidateCursorRects(for: self)
+    }
+
+    func refreshVisibility() {
+        setAnimationVisible(isVisibleOnScreen)
+        grid?.scheduleUpdate()
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        return super.hitTest(point) == nil ? nil : self
+    }
+
+    override var mouseDownCanMoveWindow: Bool {
+        return false
+    }
+
+    override func quickLook(with event: NSEvent) {
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if grid?.stage.canPick(id) == true {
+            addCursorRect(bounds, cursor: .openHand)
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        isHighlighted = true
+        if let grid, grid.stage.canPick(id) {
+            let dragged = grid.stage.track(fromCell: id, in: grid, event: event)
+            isHighlighted = false
+            if !dragged {
+                open?(collectible)
+            }
+        } else {
+            trackClick(event: event)
+        }
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        guard let items = grid?.stage.menuItems(for: id), !items.isEmpty else {
+            super.rightMouseDown(with: event)
+            return
+        }
+        let menu = ContextMenu()
+        for item in items {
+            menu.addItem(item)
+        }
+        AppMenu.show(menu: menu, event: event, for: self)
+    }
+
+    private func trackClick(event: NSEvent) {
+        guard let window = event.window else {
+            isHighlighted = false
+            return
+        }
+        while true {
+            guard let next = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged], until: Date(timeIntervalSinceNow: 0.1), inMode: .eventTracking, dequeue: true) else {
+                guard NSEvent.pressedMouseButtons & 1 == 0 else {
+                    continue
+                }
+                isHighlighted = false
+                if bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) {
+                    open?(collectible)
+                }
+                return
+            }
+            let inside = bounds.contains(convert(next.locationInWindow, from: nil))
+            if next.type == .leftMouseUp {
+                isHighlighted = false
+                if inside {
+                    open?(collectible)
+                }
+                return
+            }
+            isHighlighted = inside
+        }
+    }
 
     override func isAccessibilityElement() -> Bool {
         return TGUIKitAccessibility.isEnabled
@@ -430,15 +358,15 @@ private final class WalletCollectibleTileView: View {
     }
 
     override func accessibilityPerformPress() -> Bool {
-        guard let accessibilityOpen else {
+        guard let open else {
             return false
         }
-        accessibilityOpen()
+        open(collectible)
         return true
     }
 
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        let items = accessibilityMenuItems?() ?? []
+        let items = grid?.stage.menuItems(for: id) ?? []
         return items.map { item in
             NSAccessibilityCustomAction(name: item.title, handler: {
                 item.handler?()
@@ -451,7 +379,6 @@ private final class WalletCollectibleTileView: View {
         self.id = collectible.address
         self.collectible = collectible
         super.init(frame: .zero)
-        isEventLess = true
 
         mediaView.isEventLess = true
         mediaView.layer?.masksToBounds = true
@@ -500,6 +427,7 @@ private final class WalletCollectibleTileView: View {
     }
 
     deinit {
+        grid?.scheduleUpdate()
         imageFetchDisposable.dispose()
         lottieFetchDisposable.dispose()
         lottieDataDisposable.dispose()
@@ -560,12 +488,12 @@ private final class WalletCollectibleTileView: View {
         if accountChanged {
             if collectible.kind == .gift {
                 artworkDisposable.set(WalletCollectibleArtworks.shared.artwork(collectible, context: context).start(next: { [weak self] _ in
-                    self?.updateRibbon()
-                    self?.updatePeeled()
-                    guard let grid = self?.superview else {
+                    guard let self else {
                         return
                     }
-                    grid.window?.invalidateCursorRects(for: grid)
+                    self.updateRibbon()
+                    self.updatePeeled()
+                    self.window?.invalidateCursorRects(for: self)
                 }))
             } else {
                 artworkDisposable.set(nil)
@@ -592,7 +520,7 @@ private final class WalletCollectibleTileView: View {
             if let glassView {
                 glassView.customTint = tint
             } else {
-                let glass = LiquidGlassView(frame: bounds, cornerRadius: WalletCollectibleTileView.cornerRadius(side), hasShadow: false, customTint: tint, retintsInPlace: true)
+                let glass = LiquidGlassView(frame: bounds, cornerRadius: WalletCollectibleTileView.cornerRadius(side), hasShadow: false, customTint: tint)
                 glass.isEventLess = true
                 glass.parksWhenHidden = true
                 glass.isHidden = !isAnimationVisible

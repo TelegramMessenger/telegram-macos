@@ -1,0 +1,152 @@
+import telegram
+import store
+
+title "Message-by-Link & Username Resolver"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state savedMessage = nil from store.watch("telegram.demo.messageId", nil)
+state linkInput = "https://t.me/telegram/123"
+state slugInput = "telegram/123"
+state exportPeerId = "peer:2:42"
+state exportMessageId = "message:2:42:0:7"
+state username = "telegram"
+state deepLinkPath = "settings/privacy"
+
+state resolvedByLink = "__loading__" from telegram.messages.byLink(link: linkInput)
+state resolvedSlug = "__loading__" from telegram.messages.resolveLink(slug: slugInput)
+state exportedLink = "__loading__" from telegram.messages.link(peerId: exportPeerId, messageId: exportMessageId, isThread: false)
+state resolvedUser = "__loading__" from telegram.profile.resolveUsername(name: username)
+state availability = "__loading__" from telegram.profile.usernameAvailability(name: username)
+state validation = "__loading__" from telegram.profile.validateUsername(name: username)
+state remotePeers = "__loading__" from telegram.profile.searchRemotePeers(query: username)
+state deepLink = "__loading__" from telegram.localization.deepLinkInfo(path: deepLinkPath)
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        exportPeerId = savedPeer
+    }
+    if name == "savedMessage" && savedMessage != nil {
+        exportMessageId = savedMessage
+    }
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Message-by-Link & Username Resolver").font(.title)
+            Text("Resolve t.me message links, export links, validate usernames, and inspect deep links").font(.caption).color(.secondary)
+        }
+
+        PanelBox(heading: "t.me Message Link Resolver", note: "messages.byLink") {
+            TextField("https://t.me/<user>/<msgId>", text: $linkInput).id("link-input")
+            Wrap(spacing: 6) {
+                for sample in ["https://t.me/telegram/123", "t.me/my_forum/10/456", "https://t.me/c/42/7"] key sample {
+                    Text(sample).font(size: 11).monospaced().padding(h: 8, v: 4).background(linkInput == sample ? .accent : .surface).color(linkInput == sample ? .accentText : .accent).cornerRadius(8).onTap {
+                        linkInput = sample
+                        resolvedByLink = "__loading__"
+                    }.id("sample-" + sample)
+                }
+            }
+            if resolvedByLink == "__loading__" {
+                StateBanner(kind: "loading", message: "Resolving t.me link…").id("link-loading")
+            } else if resolvedByLink == nil {
+                StateBanner(kind: "error", message: "Invalid link or message could not be resolved.").id("link-error")
+            } else {
+                VStack(spacing: 4, alignment: .leading) {
+                    Text(resolvedByLink.peer.title ?? resolvedByLink.peer.id ?? "Peer").font(.headline).id("resolved-peer")
+                    Text(resolvedByLink.message.text ?? "(message not loaded)").font(.body).id("resolved-message")
+                    HStack(spacing: 8) {
+                        Text("Message ID: \(resolvedByLink.message.id ?? "none")").font(size: 11).monospaced().color(.secondary)
+                        if resolvedByLink.threadId != nil {
+                            Text("Topic #\(resolvedByLink.threadId)").font(size: 11).color(.accent)
+                        }
+                    }
+                }.padding(10).background(.surface).cornerRadius(10).fillWidth()
+            }
+            HStack(spacing: 8) {
+                Text("Slug resolve: \(resolvedSlug != "__loading__" && resolvedSlug != nil ? (resolvedSlug.text ?? "ok") : "—")").font(.caption).color(.secondary)
+                Spacer()
+                Text("Exported: \(exportedLink != "__loading__" && exportedLink != nil ? str(exportedLink) : "—")").font(size: 11).monospaced().color(.accent)
+            }
+        }
+
+        PanelBox(heading: "Username & Global Peer Lookup", note: "@" + username) {
+            TextField("Username", text: $username).id("username-input")
+            HStack(spacing: 10) {
+                VStack(spacing: 2, alignment: .leading) {
+                    Text("Resolve").font(.caption).color(.secondary)
+                    Text(resolvedUser != "__loading__" && resolvedUser != nil ? "\(resolvedUser.status ?? ""): \(resolvedUser.peer.title ?? "none")" : "—").font(.body).bold()
+                }.padding(8).background(.surface).cornerRadius(8).grow()
+                VStack(spacing: 2, alignment: .leading) {
+                    Text("Availability").font(.caption).color(.secondary)
+                    Text(availability != "__loading__" && availability != nil ? str(availability) : "—").font(.body).bold()
+                }.padding(8).background(.surface).cornerRadius(8).grow()
+                VStack(spacing: 2, alignment: .leading) {
+                    Text("Interactive Check").font(.caption).color(.secondary)
+                    Text(validation != "__loading__" && validation != nil ? str(validation) : "—").font(.body).bold()
+                }.padding(8).background(.surface).cornerRadius(8).grow()
+            }
+            if remotePeers != "__loading__" && remotePeers != nil {
+                Text("Remote search: \(count(remotePeers.local ?? [])) local · \(count(remotePeers.global ?? [])) global").font(.caption).color(.secondary)
+                for p in slice(remotePeers.global ?? [], 0, 50) key p.id {
+                    HStack {
+                        Text(p.title ?? p.id).font(.body)
+                        Spacer()
+                        Text(p.username != nil ? "@" + p.username : p.kind).font(.caption).color(.accent)
+                    }.padding(8).background(.surface).cornerRadius(8).fillWidth().onTap {
+                        store.set("telegram.demo.peerId", p.id)
+                    }
+                }
+            }
+        }
+
+        PanelBox(heading: "Deep Link Info", note: deepLinkPath) {
+            if deepLink != "__loading__" && deepLink != nil {
+                Text("\(deepLink.text ?? "No info") (update required: \(deepLink.requiresUpdate == true ? "yes" : "no"))").font(.caption).color(.secondary)
+            } else {
+                StateBanner(kind: "empty", message: "No deep-link metadata for \(deepLinkPath).")
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.messages.byLink (once)",
+            "telegram.messages.resolveLink (once)",
+            "telegram.messages.link (once)",
+            "telegram.profile.resolveUsername (progressive)",
+            "telegram.profile.usernameAvailability (once)",
+            "telegram.profile.validateUsername (progressive)",
+            "telegram.profile.searchRemotePeers (once)",
+            "telegram.localization.deepLinkInfo (once)"
+        ])
+    }.padding(16)
+}.background(.surface)

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "tgdocs": {
+      "command": "sh",
+      "args": ["-c", "exec python3 -B \"$(git rev-parse --show-toplevel)/tools/tgdocs/tgdocs_mcp.py\""]
+    }
+  }
+}

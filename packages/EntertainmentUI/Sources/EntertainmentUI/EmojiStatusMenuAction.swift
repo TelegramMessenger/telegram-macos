@@ -52,7 +52,7 @@ final class EmojiStatusMenuAction {
         }
         self.disposable.set(nil)
         guard self.operationId == operationId, canPresent(), self.operationId == operationId, let window else { return }
-        showModalText(for: window, text: success ? strings().emojiContextSetStatusSuccess : strings().unknownError)
+        showModalText(for: window, text: success ? L.emoji.contextSetStatusSuccess : L.unscoped.unknownError)
     }
 
     deinit {

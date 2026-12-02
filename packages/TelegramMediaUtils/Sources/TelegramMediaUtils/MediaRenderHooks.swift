@@ -2,26 +2,68 @@ import Cocoa
 import TGUIKit
 import ColorPalette
 import ThemeSettings
-import DiceCache
 import TelegramContext
+import LockdownMode
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+import TelegramMediaResources
+
+public enum MediaFetchCategory: Int32 {
+    case image
+    case file
+    case voice
+    case animation
+}
 
 public struct MediaRenderHooks {
     public let themePreview: (ColorPalette, Wallpaper, TableBackgroundMode) -> CGImage
     public let drawBackground: (TableBackgroundMode, ColorPalette, Bool, NSRect, CGContext) -> Void
     public let topicIcon: (NSSize, [NSColor], [NSColor], String) -> DrawingContext
-    public let diceCache: () -> DiceCache?
-    public let startModalPreview: (TableView, Window, any AccountContextProtocol) -> Void
+    public let interactiveSymbolData: (String, Bool) -> Signal<[(String, Data?, TelegramMediaFile)], NoError>
+    public let savePanel: (String, String, Window, String?) -> Void
+    public let showSavedPathSuccess: (String) -> Void
+    public let confirmLockdownCategory: (Window, LockdownMode.Category, LockdownMode.Scope, String, String, String, String, Bool, @escaping (Bool) -> Void) -> Void
+    public let alert: (Window, String) -> Void
+    public let fetchArchiveMediaResource: (LocalFileArchiveMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError>
+    public let interactivelyFetched: (any AccountContextProtocol, MediaFetchCategory, MessageId, AnyMediaReference, MediaResourceReference, IndexSet, MediaResourceStatsCategory, Bool) -> Signal<Void, NoError>
+    public let cancelInteractiveFetches: (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Void
+    public let toggleInteractiveFetchPaused: (any AccountContextProtocol, String, Bool) -> Void
+    public let fetchStatus: (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Signal<MediaResourceStatus, NoError>
 
     public init(themePreview: @escaping (ColorPalette, Wallpaper, TableBackgroundMode) -> CGImage,
                 drawBackground: @escaping (TableBackgroundMode, ColorPalette, Bool, NSRect, CGContext) -> Void,
                 topicIcon: @escaping (NSSize, [NSColor], [NSColor], String) -> DrawingContext,
-                diceCache: @escaping () -> DiceCache?,
-                startModalPreview: @escaping (TableView, Window, any AccountContextProtocol) -> Void) {
+                interactiveSymbolData: @escaping (String, Bool) -> Signal<[(String, Data?, TelegramMediaFile)], NoError> = { _, _ in .complete() },
+                savePanel: @escaping (String, String, Window, String?) -> Void = { _, _, _, _ in },
+                showSavedPathSuccess: @escaping (String) -> Void = { _ in },
+                confirmLockdownCategory: @escaping (Window, LockdownMode.Category, LockdownMode.Scope, String, String, String, String, Bool, @escaping (Bool) -> Void) -> Void = { _, _, _, _, _, _, _, _, completion in completion(false) },
+                alert: @escaping (Window, String) -> Void = { _, _ in },
+                fetchArchiveMediaResource: @escaping (LocalFileArchiveMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> = { _ in .complete() },
+                interactivelyFetched: @escaping (any AccountContextProtocol, MediaFetchCategory, MessageId, AnyMediaReference, MediaResourceReference, IndexSet, MediaResourceStatsCategory, Bool) -> Signal<Void, NoError> = { _, _, _, _, _, _, _, _ in .complete() },
+                cancelInteractiveFetches: @escaping (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Void = { _, _, _, _ in },
+                toggleInteractiveFetchPaused: @escaping (any AccountContextProtocol, String, Bool) -> Void = { _, _, _ in },
+                fetchStatus: @escaping (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Signal<MediaResourceStatus, NoError> = { _, _, _, _ in .single(.Local) }) {
         self.themePreview = themePreview
         self.drawBackground = drawBackground
         self.topicIcon = topicIcon
-        self.diceCache = diceCache
-        self.startModalPreview = startModalPreview
+        self.interactiveSymbolData = interactiveSymbolData
+        self.savePanel = savePanel
+        self.showSavedPathSuccess = showSavedPathSuccess
+        self.confirmLockdownCategory = confirmLockdownCategory
+        self.alert = alert
+        self.fetchArchiveMediaResource = fetchArchiveMediaResource
+        self.interactivelyFetched = interactivelyFetched
+        self.cancelInteractiveFetches = cancelInteractiveFetches
+        self.toggleInteractiveFetchPaused = toggleInteractiveFetchPaused
+        self.fetchStatus = fetchStatus
+    }
+
+    public init(themePreview: @escaping (ColorPalette, Wallpaper, TableBackgroundMode) -> CGImage,
+                drawBackground: @escaping (TableBackgroundMode, ColorPalette, Bool, NSRect, CGContext) -> Void,
+                topicIcon: @escaping (NSSize, [NSColor], [NSColor], String) -> DrawingContext,
+                diceCache: @escaping () -> Any?) {
+        self.init(themePreview: themePreview, drawBackground: drawBackground, topicIcon: topicIcon)
     }
 
     private static var installed: MediaRenderHooks?
@@ -36,4 +78,12 @@ public struct MediaRenderHooks {
     public static func install(_ hooks: MediaRenderHooks) {
         installed = hooks
     }
+}
+
+func confirmLockdownCategory(for window: Window, category: LockdownMode.Category, scope: LockdownMode.Scope = .baseline, title: String, information: String, action: String, blockedInformation: String, useLoomCaption: Bool = true, completion: @escaping (Bool) -> Void) {
+    MediaRenderHooks.shared.confirmLockdownCategory(window, category, scope, title, information, action, blockedInformation, useLoomCaption, completion)
+}
+
+func alert(for window: Window, info: String) {
+    MediaRenderHooks.shared.alert(window, info)
 }

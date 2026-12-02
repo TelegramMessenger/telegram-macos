@@ -1,0 +1,115 @@
+meta analytics = "peer_info.media.saved_chats"
+meta background = "card"
+meta ready = "data"
+meta priority = "medium"
+
+import chatList
+import peers
+import savedPeers
+import ui
+
+state data = ["ready": false, "items": []] from chatList.saved()
+state query = "" from savedPeers.query()
+state matches = ["query": "", "items": []] from savedPeers.search(query)
+state marks = [] from peers.get(map(matches.items, "id"))
+state menuId = ""
+state deleteId = ""
+
+func moved(items, from, to) = from < to
+    ? slice(items, 0, from) + slice(items, from + 1, to + 1) + [items[from]] + slice(items, to + 1, count(items))
+    : slice(items, 0, to) + [items[from]] + slice(items, to, from) + slice(items, from + 1, count(items))
+
+func menuItems(chat) = filter([
+    chat.canUnhide ? ["title": l10n("HiddenChats.ShowInMainList"), "id": "unhide", "icon": "menu_show"] : nil,
+    chat.canUnhide ? ["separator": true] : nil,
+    chat.isMyNotes ? ["title": l10n("Account.OpenInWindow"), "id": "window", "icon": "menu_open_with"] : nil,
+    chat.isMyNotes ? ["separator": true] : nil,
+    ["title": l10n(chat.pinned ? "ChatList.Context.Unpin" : "ChatList.Context.Pin"), "id": "pin", "icon": chat.pinned ? "menu_unpin" : "menu_pin"],
+    ["title": l10n("ChatList.Context.Preview"), "id": "preview", "icon": "menu_eye"],
+    ["separator": true],
+    ["title": l10n("ChatList.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true]
+], item => item != nil)
+
+on menu(id) {
+    let chat = find(data.items, chat => chat.id == id)
+    if chat != nil && savedPeers.menuAllowed() {
+        menuId = id
+        savedPeers.trackMenu("open")
+        ui.menu("picked", menuItems(chat))
+    }
+}
+
+on picked(action) {
+    let chat = find(data.items, chat => chat.id == menuId)
+    menuId = ""
+    if chat != nil && savedPeers.menuAllowed() {
+        if action == "preview" { savedPeers.preview() }
+        if action == "window" && chat.isMyNotes { savedPeers.openInWindow() }
+        if action == "pin" { savedPeers.pin(chat.id, chat.pinned) }
+        if action == "unhide" { savedPeers.unhide(chat.id) }
+        if action == "delete" {
+            deleteId = chat.id
+            savedPeers.trackMenu("delete")
+            ui.confirm("deleteConfirmed", nil, l10n("Chat.Context.DeleteSaved"), l10n("Confirm.Delete"))
+        }
+    }
+}
+
+on deleteConfirmed() {
+    let id = deleteId
+    deleteId = ""
+    if id != "" { savedPeers.delete(id) }
+}
+on pinError(text) { ui.info(text) }
+
+on reorder(from, to) {
+    let pinned = filter(data.items, chat => chat.pinned)
+    if from != to && from >= 0 && to >= 0 && from < count(pinned) && to < count(pinned) {
+        let reordered = moved(pinned, from, to)
+        data.items = reordered + filter(data.items, chat => !chat.pinned)
+        savedPeers.reorder(map(reordered, "id"))
+    }
+}
+
+component SavedChat(chat) {
+    //TODOLOOM(E-046) ChatListRow needs rich previews, sender lines, thumbnails and chat-list interaction parity.
+    ChatListRow(id: chat.id, avatar: chat.avatar, title: chat.title, text: chat.text, date: chat.date, pinned: chat.pinned, muted: chat.muted)
+        .onTap { if chat.threadId != nil { chatList.openSaved(chat.threadId) } }
+}
+
+component SearchPeer(peer, mark) {
+    VStack(spacing: 0) {
+        PeerRow(id: "search-\(peer.id)", avatar: peer.avatar, title: peer.title, badge: mark.badge ?? "", mark: mark.mark ?? "", markWidth: mark.markWidth ?? 16, leftMark: mark.leftMark ?? "", trust: mark.trust ?? "", height: 40, photo: 30, inset: 10)
+            .onTap { chatList.openSaved(peer.id) }
+        Spacer()
+        Divider().padding(leading: (mark.leftMark ?? "") == "" ? 50 : 68)
+    }.frame(height: 40).fillWidth()
+}
+
+if query != "" && matches.query != "" {
+    if count(matches.items) == 0 {
+        FillScreen(bottom: 0) { EmptyState().id("empty-search").accessibility(l10n("RequestJoin.List.SearchEmpty.Header")) }.background(.card)
+    } else {
+        ScrollView {
+            List(spacing: 0) {
+                for peer in matches.items key peer.id {
+                    SearchPeer(peer: peer, mark: find(marks, item => item.id == peer.id))
+                }
+            }
+        }.background(.card).fillHeight()
+    }
+} else {
+    let pinned = filter(data.items, chat => chat.pinned)
+    let recent = filter(data.items, chat => !chat.pinned)
+    ScrollView {
+        List(spacing: 0) {
+            if count(pinned) > 0 {
+                VStack(spacing: 0) {
+                    for chat in pinned key chat.id { SavedChat(chat: chat) }
+                        .onMove { emit("reorder", from, to) }
+                }.fillWidth()
+            }
+            for chat in recent key chat.id { SavedChat(chat: chat) }
+        }
+    }.background(.card).fillHeight()
+}

@@ -23,38 +23,34 @@ public enum AIAssistantConnection: Equatable {
         return status.paired && status.phase == .ready && status.ready
     }
 
-    public var canChat: Bool {
-        return isOnline
-    }
-
     public var statusText: String {
         switch self {
         case .notRunning:
-            return strings().aiAssistantServiceNotRunning
+            return L.aiAssistant.serviceNotRunning
         case .unreachable:
-            return strings().aiAssistantServiceOfflineStatus
+            return L.aiAssistant.serviceOfflineStatus
         case let .connected(status):
             guard status.paired else {
-                return status.pairingRequested ? strings().aiAssistantServiceWaitingForApproval : strings().aiAssistantServiceNotConnectedStatus
+                return status.pairingRequested ? L.aiAssistant.serviceWaitingForApproval : L.aiAssistant.serviceNotConnectedStatus
             }
             guard status.hasKey else {
-                return status.signInEnded ? strings().aiAssistantServiceSignInAgainStatus : strings().aiAssistantServiceChooseModelStatus
+                return status.signInEnded ? L.aiAssistant.serviceSignInAgainStatus : L.aiAssistant.serviceChooseModelStatus
             }
             switch status.phase {
             case .notProvisioned:
-                return strings().aiAssistantServiceSettingUp
+                return L.aiAssistant.serviceSettingUp
             case .provisioning:
-                return status.detail.isEmpty ? strings().aiAssistantServiceSettingUp : strings().aiAssistantServiceSettingUpDetail(status.detail.lowercased())
+                return status.detail.isEmpty ? L.aiAssistant.serviceSettingUp : L.aiAssistant.serviceSettingUpDetail(status.detail.lowercased())
             case .installingPlugin:
-                return strings().aiAssistantServiceInstallingPlugin
+                return L.aiAssistant.serviceInstallingPlugin
             case .starting:
-                return strings().aiAssistantServiceConnectingStatus
+                return L.aiAssistant.serviceConnectingStatus
             case .ready:
-                return status.ready ? strings().aiAssistantServiceOnlineStatus : strings().aiAssistantServiceConnectingStatus
+                return status.ready ? L.aiAssistant.serviceOnlineStatus : L.aiAssistant.serviceConnectingStatus
             case .stopped:
-                return strings().aiAssistantServiceStopped
+                return L.aiAssistant.serviceStopped
             case .failed:
-                return strings().aiAssistantServiceSomethingWentWrong
+                return L.aiAssistant.serviceSomethingWentWrong
             }
         }
     }
@@ -62,28 +58,27 @@ public enum AIAssistantConnection: Equatable {
     public var settingsText: String {
         switch self {
         case .notRunning:
-            return strings().aiAssistantServiceOff
+            return L.aiAssistant.serviceOff
         case .unreachable:
-            return strings().aiAssistantServiceOffline
+            return L.aiAssistant.serviceOffline
         case let .connected(status):
             guard status.paired else {
-                return strings().aiAssistantServiceNotConnected
+                return L.aiAssistant.serviceNotConnected
             }
             guard status.hasKey else {
-                return status.signInEnded ? strings().aiAssistantServiceSignInAgain : strings().aiAssistantServiceChooseModel
+                return status.signInEnded ? L.aiAssistant.serviceSignInAgain : L.aiAssistant.serviceChooseModel
             }
-            return isOnline ? strings().aiAssistantServiceOnline : strings().aiAssistantServiceConnecting
+            return isOnline ? L.aiAssistant.serviceOnline : L.aiAssistant.serviceConnecting
         }
     }
 }
 
 public final class AIAssistantService {
-    public static let shared = AIAssistantService(isAvailable: DictatorAvailability.isIncluded)
+    public static let shared = AIAssistantService()
 
     public static let harnessBundleIdentifier = "org.telegram.agent-harness"
     private static let enabledKey = "aiAssistant.enabled"
 
-    public let isAvailable: Bool
     private let queue = Queue(name: "AIAssistantService")
     private let connectionValue = Atomic<AIAssistantConnection>(value: .notRunning)
     private let appHooksValue = Atomic<(version: Int, hooks: [LocalAgentAppHook])>(value: (-1, []))
@@ -116,16 +111,10 @@ public final class AIAssistantService {
     private var lastHealthy: Date?
     private var lockdownUnsupportedSince: Date?
     private var lockdownObserver: NSObjectProtocol?
-    private let lockdownEnforcedValue = Atomic<Bool>(value: false)
 
-    public var lockdownEnforced: Bool {
-        return lockdownEnforcedValue.with { $0 }
-    }
-
-    public init(defaults: UserDefaults = .standard, passcodeGate: LocalAgentPasscodeGate = .shared, isAvailable: Bool = true, makeClient: @escaping () -> LocalAgentClient = { LocalAgentClient() }) {
+    public init(defaults: UserDefaults = .standard, passcodeGate: LocalAgentPasscodeGate = .shared, makeClient: @escaping () -> LocalAgentClient = { LocalAgentClient() }) {
         self.defaults = defaults
         self.passcodeGate = passcodeGate
-        self.isAvailable = isAvailable
         self.makeClient = makeClient
         self.enabledPromise = ValuePromise(defaults.bool(forKey: AIAssistantService.enabledKey), ignoreRepeated: true)
     }
@@ -166,31 +155,35 @@ public final class AIAssistantService {
 
     public var isEnabled: Bool {
         get {
-            return isAvailable && defaults.bool(forKey: AIAssistantService.enabledKey)
+            return defaults.bool(forKey: AIAssistantService.enabledKey)
         }
         set {
-            guard isAvailable else {
-                return
-            }
             defaults.set(newValue, forKey: AIAssistantService.enabledKey)
             enabledPromise.set(newValue)
         }
     }
 
     public var enabled: Signal<Bool, NoError> {
-        guard isAvailable else {
-            return .single(false)
-        }
         let installed = DictatorInstaller.shared.state |> map { $0.app != nil } |> distinctUntilChanged
         return combineLatest(enabledPromise.get(), installed) |> map { $0 && $1 } |> distinctUntilChanged
     }
 
-    public var isHarnessInstalled: Bool {
-        return LocalAgentClient.socketCandidates.contains(where: { FileManager.default.fileExists(atPath: $0) })
+    public var isAssistantTabVisible: Bool {
+        return Self.showsAssistantTab(enabled: isEnabled && DictatorInstaller.shared.value.app != nil, connection: currentConnection)
+    }
+
+    public var assistantTabVisibility: Signal<Bool, NoError> {
+        return combineLatest(enabled, connection)
+        |> map { Self.showsAssistantTab(enabled: $0, connection: $1) }
+        |> distinctUntilChanged
+    }
+
+    static func showsAssistantTab(enabled: Bool, connection: AIAssistantConnection) -> Bool {
+        return enabled && connection != .notRunning
     }
 
     public func start() {
-        guard isAvailable, timer == nil else {
+        guard timer == nil else {
             return
         }
         let timer = SwiftSignalKit.Timer(timeout: 2, repeat: true, completion: { [weak self] in
@@ -212,9 +205,6 @@ public final class AIAssistantService {
     }
 
     public func refresh() {
-        guard isAvailable else {
-            return
-        }
         queue.async { [weak self] in
             self?.modelInfoForced = true
             self?.poll()
@@ -288,18 +278,15 @@ public final class AIAssistantService {
 
     private func syncLockdown(_ status: LocalAgentStatus, client: LocalAgentClient) {
         let local = LockdownMode.effectiveRule(for: .assistant) != .allow
-        _ = lockdownEnforcedValue.swap(status.lockdown == local && local)
         guard LocalAgentLockdownSync.shouldPost(local: local, remote: status.lockdown, unsupportedSince: lockdownUnsupportedSince) else {
             return
         }
         switch client.setLockdown(local) {
-        case let .success(enforced):
+        case .success:
             lockdownUnsupportedSince = nil
-            _ = lockdownEnforcedValue.swap(local && enforced)
             Logger.shared.log("AIAssistant", "lockdown \(local ? "on" : "off") sent to Dictator")
         case let .failure(error):
             lockdownUnsupportedSince = Date()
-            _ = lockdownEnforcedValue.swap(false)
             Logger.shared.log("AIAssistant", "Dictator didn't take lockdown \(local ? "on" : "off") (\(error.text)); the agent rules in Telegram still apply")
         }
     }

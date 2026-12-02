@@ -25,6 +25,55 @@ final class TelegramMediaFile {
     var rule: LockdownRule
     init(_ rule: LockdownRule) { self.rule = rule }
 }
+
+typealias APTransition = [Int]
+
+struct APEntry: Equatable {
+    let index: Int
+    let peer: Int?
+
+    static func savedMusic(_ reference: FileMediaReference, _ index: Int32) -> APEntry {
+        switch reference {
+        case let .savedMusic(peer, _): return .init(index: Int(index), peer: peer)
+        case .standalone: return .init(index: Int(index), peer: nil)
+        }
+    }
+}
+
+enum FileMediaReference { case savedMusic(peer: Int, media: TelegramMediaFile), standalone(media: TelegramMediaFile) }
+
+enum ProfileSavedMusicContext {
+    struct State {
+        enum DataState { case loading, ready }
+        var files: [TelegramMediaFile]
+        var count: Int32? = nil
+        var dataState: DataState = .ready
+    }
+}
+
+final class ProfileSnapshots {
+    let state = ValuePipe<ProfileSavedMusicContext.State>()
+    let pending = ValuePipe<Void>()
+    var preparedPeers: [Int?] = []
+
+    func transitions() -> Signal<(APTransition, ProfileSavedMusicContext.State), NoError> {
+        let profileMusicContext = (state: state.signal(), account: Account())
+        let context = (account: profileMusicContext.account, window: 0)
+        let peerReference: Int? = 42
+        let selectedFile: TelegramMediaFile? = nil
+        let previous = Atomic<[APEntry]>(value: [])
+
+        func prepareItems(from old: [APEntry], to updated: [APEntry], account: Account) -> Signal<APTransition, NoError> {
+            return pending.signal() |> take(1) |> map { _ in
+                self.preparedPeers.append(contentsOf: updated.map(\.peer))
+                return updated.filter { !old.contains($0) }.map(\.index)
+            }
+        }
+
+        __PROFILE_TRANSITIONS__
+        return apply
+    }
+}
 enum LockdownContentPolicy {
     static var automaticMediaRestricted = false
     static var isEnabled = true
@@ -68,6 +117,9 @@ final class APSongItem: Equatable {
         self.status = status
         self.state = .playing(current: status.timestamp, duration: status.duration, progress: 0)
     }
+    func setProgress(_ fraction: Double) {
+        status = status.withUpdatedTimestamp(status.duration * fraction)
+    }
     func pullResource() -> Signal<APResource, NoError> {
         Signal { [weak self] subscriber in
             guard let self else { return EmptyDisposable }
@@ -93,6 +145,7 @@ final class MediaPlayer {
     var timebaseSubscriptions = 0
     var pauses = 0
     var plays = 0
+    var seeks: [Double] = []
     var actionAtEnd: End = .stop
     var status: Signal<MediaPlayerStatus, NoError> {
         Signal { [weak self] subscriber in
@@ -118,14 +171,20 @@ final class MediaPlayer {
     }
     func play() { plays += 1 }
     func pause() { pauses += 1 }
-    func seek(timestamp: Double) {}
+    func seek(timestamp: Double) { seeks.append(timestamp) }
     var completion: () -> Void { if case let .action(f) = actionAtEnd { return f }; return {} }
 }
 final class SessionControlCenter { var activations = 0; func activate() { activations += 1 } }
 class APController {
     let controlCenter = SessionControlCenter()
     enum Status { case playing, paused, stopped }
-    struct State { var status: Status = .stopped }
+    struct State {
+        enum RepeatState { case none, circle, one }
+        enum OrderState { case normal, reversed, random }
+        var status: Status = .stopped
+        var repeatState: RepeatState = .none
+        var orderState: OrderState = .normal
+    }
     var onState: (() -> Void)?
     var onBuffer: (() -> Void)?
     var state = State() { didSet { onState?() } }
@@ -151,12 +210,27 @@ class APController {
     let itemDisposable = MetaDisposable()
     var prevNextDisposable = DisposableSet()
     let items = Atomic<[APItem]>(value: [])
+    var pullItems: [APItem] { items.with { $0 } }
+    var current = -1
+    var played: [Int] = []
+    var needNext: Bool { true }
     var bufferingStatus: Signal<(Int, Int64)?, NoError> = .single(nil) { didSet { onBuffer?() } }
-    func audioPlayerDidFinishPlaying() { finishes += 1 }
+    func audioPlayerDidFinishPlaying() {
+        finishes += 1
+        if !pullItems.isEmpty, current >= 0 { finishQueue() }
+    }
     func notifySongDidChangedTimebase(item: APSongItem, animated: Bool) { timebaseEvents += 1; onTimebase?() }
     func notifySongDidStopPlaying(item: APSongItem, animated: Bool) { stopEvents += 1; onStop?() }
+    func notifyStateChanged(item: APSongItem, animated: Bool) {}
     func updateUIAfterTick(_ status: MediaPlayerStatus) { ticks += 1 }
-    func dequeueCurrent() { if let song { replace(song) } }
+    func dequeueCurrent() {
+        if pullItems.indices.contains(current) {
+            replace(pullItems[current])
+        } else if let song {
+            replace(song)
+        }
+    }
+    func complete() { state.status = .stopped; stop() }
     func replace(_ item: APSongItem) { stop(); song = item; play(with: item) }
     deinit { timer?.invalidate(); statusDisposable.dispose(); timebaseDisposable.dispose(); itemDisposable.dispose(); prevNextDisposable.dispose() }
     __PLAY__
@@ -167,6 +241,9 @@ class APController {
     __TIMEBASE__
     __STOP__
     __TIMER__
+    __QUEUE_CONTROLS__
+    __FINISH_QUEUE__
+    __SEEK__
 }
 
 final class ConsumptionMessages {
@@ -197,6 +274,66 @@ final class APChatVoiceController: APController {
 final class APProfileSavedController: APController {}
 
 final class PlaybackTests: XCTestCase {
+    func testProfileQueueStepsSeeksShufflesAndRepeats() {
+        let controller = APProfileSavedController()
+        let tracks = (1...3).map(APSongItem.init)
+        controller.items.swap(tracks)
+        controller.current = 2
+        controller.dequeueCurrent()
+        XCTAssertEqual(controller.state.status, .playing)
+        XCTAssertTrue(controller.set(trackProgress: 0.5))
+        XCTAssertEqual(controller.mediaPlayer?.seeks, [50])
+        XCTAssertTrue(controller.pause())
+        XCTAssertTrue(controller.play())
+        XCTAssertTrue(controller.next())
+        XCTAssertTrue(controller.song === tracks[1])
+        XCTAssertTrue(controller.prev())
+        XCTAssertTrue(controller.song === tracks[2])
+
+        controller.toggleShuffle()
+        XCTAssertTrue(controller.next())
+        let shuffled = controller.song
+        XCTAssertFalse(shuffled === tracks[2])
+        XCTAssertTrue(controller.prev())
+        XCTAssertTrue(controller.song === tracks[2])
+        controller.toggleShuffle()
+
+        controller.mediaPlayer?.completion()
+        drain()
+        XCTAssertTrue(controller.song === tracks[1])
+        controller.mediaPlayer?.completion()
+        drain()
+        XCTAssertTrue(controller.song === tracks[0])
+        controller.mediaPlayer?.completion()
+        drain()
+        XCTAssertEqual(controller.state.status, .paused)
+        XCTAssertTrue(controller.play())
+
+        controller.nextRepeatState()
+        controller.mediaPlayer?.completion()
+        drain()
+        XCTAssertTrue(controller.song === tracks[2])
+        controller.nextRepeatState()
+        let player = controller.mediaPlayer
+        player?.completion()
+        drain()
+        XCTAssertTrue(controller.song === tracks[2])
+        XCTAssertFalse(controller.mediaPlayer === player)
+    }
+
+    func testProfileCacheAndNetworkSnapshotsApplyInOrder() {
+        let snapshots = ProfileSnapshots()
+        var queue: [Int] = []
+        let subscription = snapshots.transitions().start(next: { transition, _ in queue.append(contentsOf: transition) })
+        defer { subscription.dispose() }
+        snapshots.state.putNext(.init(files: [.init(.allow)]))
+        snapshots.state.putNext(.init(files: [.init(.allow), .init(.allow)]))
+        snapshots.pending.putNext(())
+        snapshots.pending.putNext(())
+        XCTAssertEqual(queue, [0, 1])
+        XCTAssertEqual(snapshots.preparedPeers, [42, 42, 42])
+    }
+
     override func setUp() {
         MediaPlayer.instances.removeAll()
         MediaPlayer.initialStatus = nil

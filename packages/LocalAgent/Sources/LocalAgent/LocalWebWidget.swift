@@ -9,8 +9,8 @@ public enum LocalWebWidget {
     public static let defaultHeight: Int32 = 360
     public static let minHeight: Int32 = 120
     public static let maxHeight: Int32 = 1600
-    public static let refusal = strings().localWebWidgetRefusal
-    public static let fallback = strings().localWebWidgetFallback
+    public static let refusal = L.localWebWidget.refusal
+    public static let fallback = L.localWebWidget.fallback
 
     private static let prefixes: [String: String] = ["cdn.jsdelivr.net": "/npm/"]
 
@@ -51,35 +51,6 @@ public enum LocalWebWidget {
             return false
         }
         return url == nil || url?.scheme?.lowercased() == "about"
-    }
-
-    public static var bridgeScript: String {
-        return """
-        (function () {
-          var post = function (message) {
-            try { window.webkit.messageHandlers.\(messageHandler).postMessage(message); } catch (error) {}
-          };
-          var last = 0;
-          var measure = function () {
-            var body = document.body, root = document.documentElement;
-            var height = Math.ceil(Math.max(body ? body.scrollHeight : 0, root ? root.scrollHeight : 0));
-            if (height > 0 && Math.abs(height - last) > 1) {
-              last = height;
-              post({ type: "size", height: height });
-            }
-          };
-          window.TelegramWebWidget = {
-            resize: function (height) { post({ type: "size", height: Math.ceil(Number(height) || 0) }); },
-            done: function () { post({ type: "done" }); }
-          };
-          window.addEventListener("load", function () {
-            measure();
-            if (window.ResizeObserver && document.body) {
-              new ResizeObserver(measure).observe(document.body);
-            }
-          });
-        })();
-        """
     }
 
     public static func page(_ html: String) -> String {

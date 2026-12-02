@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantThinkingRunsTests: XCTestCase {
+final class AIAssistantThinkingRunsTests: LocalAgentTestCase {
     private func agent(_ id: Int32, _ agent: Int) -> AIAssistantRecord {
         return AIAssistantRecord(id: id, outgoing: false, text: "", date: 0, agent: agent, agentName: "Agent \(agent)")
     }

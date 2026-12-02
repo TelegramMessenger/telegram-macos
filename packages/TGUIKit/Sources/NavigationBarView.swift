@@ -17,10 +17,8 @@ public struct NavigationBarStyle {
     public static let defaultHeight: CGFloat = 64
 
     public let height:CGFloat
-    public let enableBorder:Bool
-    public init(height:CGFloat, enableBorder:Bool = true, custom: Bool = false) {
+    public init(height:CGFloat) {
         self.height = height
-        self.enableBorder = enableBorder
     }
 
     public var has: Bool {
@@ -120,10 +118,7 @@ public class NavigationBarView: View {
     }
     
     var startPosition: CGFloat {
-//        if let navigation = self.navigation {
-//            return navigation.navigationBarLeftPosition
-//        }
-        return 0
+        return navigation?.navigationBarLeftPosition ?? 0
     }
     
     

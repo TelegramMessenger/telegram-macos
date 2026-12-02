@@ -123,7 +123,6 @@ private final class Logger {
     func log(_ category: String, _ message: String) { Self.messages.append(category + ": " + message) }
 }
 private enum System {
-    static var legacyMenu = false
     static func updateScaleFactor(_ value: CGFloat) {}
 }
 private enum NSScreen { static let main: NSScreen? = nil; var backingScaleFactor: CGFloat { 1 } }

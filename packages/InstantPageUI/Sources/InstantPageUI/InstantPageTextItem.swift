@@ -56,17 +56,19 @@ public struct InstantPageTextStrikethroughItem {
 
 public struct InstantPageTextSpoilerItem {
     public let frame: CGRect
-    public init(frame: CGRect) {
+    public let range: NSRange
+    public init(frame: CGRect, range: NSRange) {
         self.frame = frame
+        self.range = range
     }
 }
 
 public struct InstantPageTextEmojiItem {
     public let frame: CGRect
     public let range: NSRange
-    public let emoji: ChatTextCustomEmojiAttribute
+    public let emoji: TextInputTextCustomEmojiAttribute
     public let textColor: NSColor?
-    public init(frame: CGRect, range: NSRange, emoji: ChatTextCustomEmojiAttribute, textColor: NSColor?) {
+    public init(frame: CGRect, range: NSRange, emoji: TextInputTextCustomEmojiAttribute, textColor: NSColor?) {
         self.frame = frame
         self.range = range
         self.emoji = emoji
@@ -77,7 +79,7 @@ public struct InstantPageTextEmojiItem {
 private struct PendingInstantPageTextEmojiItem {
     public let xOffset: CGFloat
     public let range: NSRange
-    public let emoji: ChatTextCustomEmojiAttribute
+    public let emoji: TextInputTextCustomEmojiAttribute
     public let size: CGFloat
     public let textColor: NSColor?
 }
@@ -141,8 +143,6 @@ public final class InstantPageTextLine {
     public let emojiItems: [InstantPageTextEmojiItem]
     public let isRTL: Bool
     public let attributedString: NSAttributedString
-
-    public let separatesTiles: Bool = false
 
     public let characterRects: [CGRect]?
 
@@ -326,10 +326,6 @@ public final class InstantPageTextLine {
         
         return attributedString.attributedSubstring(from: range)
     }
-    
-    public func removeSelection() {
-        selectRect = NSZeroRect
-    }
 }
 
 
@@ -345,30 +341,16 @@ private func frameForLine(_ line: InstantPageTextLine, boundingWidth: CGFloat, a
 
 public final class InstantPageTextItem: InstantPageItem {
     public var codeHighlight: InstantPageCodeHighlight?
-    public var hasLinks: Bool = false
-    
-    public let isInteractive: Bool = false
-    
     public let attributedString: NSAttributedString
     public let lines: [InstantPageTextLine]
     public let rtlLineIndices: Set<Int>
     public var frame: CGRect
     public let alignment: NSTextAlignment
-    public let medias: [InstantPageMedia] = []
     public let anchors: [String: (Int, Bool)]
-    public let wantsView: Bool = false
-    public let separatesTiles: Bool = false
-    public var selectable: Bool = true
 
     public var isSpoilerRevealed: Bool = false
 
     public var instantPageTheme: InstantPageTheme?
-
-    public var accessibilityHeadingLevel: Int?
-
-    public var accessibilityText: String {
-        return TGUIKitAccessibility.spokenText(attributedString).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
 
     public var hasButtons: Bool {
         for line in self.lines where !line.buttonItems.isEmpty { return true }
@@ -565,89 +547,7 @@ public final class InstantPageTextItem: InstantPageItem {
         
         context.restoreGState()
     }
-    
-    public func linkSelectionViews() -> [InstantPageLinkSelectionView] {
-        return []
-    }
-    
-    public func matchesAnchor(_ anchor: String) -> Bool {
-        return false
-    }
-    
-    public func view(arguments: InstantPageItemArguments, currentExpandedDetails: [Int : Bool]?) -> (InstantPageView & NSView)? {
-        return nil
-    }
-    
-    public func matchesView(_ node: InstantPageView) -> Bool {
-        return false
-    }
-    
-    public func distanceThresholdGroup() -> Int? {
-        return nil
-    }
-    
-    public func distanceThresholdWithGroupCount(_ count: Int) -> CGFloat {
-        return 0.0
-    }
-    
-    public func lineRects() -> [CGRect] {
-        let boundsWidth = self.frame.width
-        var rects: [CGRect] = []
-        var topLeft = CGPoint(x: CGFloat.greatestFiniteMagnitude, y: 0.0)
-        var bottomRight = CGPoint()
-        
-        var lastLineFrame: CGRect?
-        for i in 0 ..< self.lines.count {
-            let line = self.lines[i]
-            
-            var lineFrame = line.frame
-            for imageItem in line.imageItems {
-                if imageItem.frame.minY < lineFrame.minY {
-                    let delta = lineFrame.minY - imageItem.frame.minY - 2.0
-                    lineFrame = CGRect(x: lineFrame.minX, y: lineFrame.minY - delta, width: lineFrame.width, height: lineFrame.height + delta)
-                }
-                if imageItem.frame.maxY > lineFrame.maxY {
-                    let delta = imageItem.frame.maxY - lineFrame.maxY - 2.0
-                    lineFrame = CGRect(x: lineFrame.minX, y: lineFrame.minY, width: lineFrame.width, height: lineFrame.height + delta)
-                }
-            }
-            lineFrame = lineFrame.insetBy(dx: 0.0, dy: -4.0)
-            if self.alignment == .center {
-                lineFrame.origin.x = floor((boundsWidth - lineFrame.size.width) / 2.0)
-            } else if self.alignment == .right {
-                lineFrame.origin.x = boundsWidth - lineFrame.size.width
-            } else if self.alignment == .natural && self.rtlLineIndices.contains(i) {
-                lineFrame.origin.x = boundsWidth - lineFrame.size.width
-            }
-            
-            if lineFrame.minX < topLeft.x {
-                topLeft = CGPoint(x: lineFrame.minX, y: topLeft.y)
-            }
-            if lineFrame.maxX > bottomRight.x {
-                bottomRight = CGPoint(x: lineFrame.maxX, y: bottomRight.y)
-            }
-            
-            if self.lines.count > 1 && i == self.lines.count - 1 {
-                lastLineFrame = lineFrame
-            } else {
-                if lineFrame.minY < topLeft.y {
-                    topLeft = CGPoint(x: topLeft.x, y: lineFrame.minY)
-                }
-                if lineFrame.maxY > bottomRight.y {
-                    bottomRight = CGPoint(x: bottomRight.x, y: lineFrame.maxY)
-                }
-            }
-        }
-        rects.append(CGRect(x: topLeft.x, y: topLeft.y, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y))
-        if self.lines.count > 1, var lastLineFrame = lastLineFrame {
-            let delta = lastLineFrame.minY - bottomRight.y
-            lastLineFrame = CGRect(x: lastLineFrame.minX, y: bottomRight.y, width: lastLineFrame.width, height: lastLineFrame.height + delta)
-            rects.append(lastLineFrame)
-        }
-        
-        return rects
-    }
-    
+
     public func effectiveWidth() -> CGFloat {
         var width: CGFloat = 0.0
         for line in self.lines {
@@ -655,14 +555,6 @@ public final class InstantPageTextItem: InstantPageItem {
         }
         return ceil(width)
     }
-    
-    public func plainText() -> String {
-        if let first = self.lines.first, let last = self.lines.last {
-            return self.attributedString.attributedSubstring(from: NSMakeRange(first.range.location, last.range.location + last.range.length - first.range.location)).string
-        }
-        return ""
-    }
-    
 }
 
 
@@ -1018,7 +910,7 @@ private func renderedAttributedStringForRichText(_ text: RichText, styleStack: I
             return pointer.assumingMemoryBound(to: RunStruct.self).pointee.width
         })
         let delegate = CTRunDelegateCreate(&callbacks, extentBuffer)
-        let emoji = ChatTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: alt)
+        let emoji = TextInputTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: alt)
         let result = NSMutableAttributedString(string: " ", attributes: attributes)
         let range = NSRange(location: 0, length: result.length)
         result.addAttributes([
@@ -1484,6 +1376,16 @@ public func layoutTextItemWithString(_ string: NSAttributedString, boundingWidth
                 spoilerFrameHeight += ceil(typographicDescent - typographicLeading) + 2.0
             }
 
+            string.enumerateAttribute(TextInputAttributes.spoiler, in: lineRange, options: []) { flag, range, _ in
+                guard flag as? Bool == true else { return }
+                let lowerX = CTLineGetOffsetForStringIndex(line, range.location, nil)
+                let upperX = CTLineGetOffsetForStringIndex(line, range.location + range.length, nil)
+                let leading = floor(min(lowerX, upperX))
+                let trailing = ceil(max(lowerX, upperX))
+                let frame = CGRect(x: workingLineOrigin.x + leading, y: workingLineOrigin.y + lineBaselineOffset,
+                                   width: trailing - leading, height: spoilerFrameHeight)
+                spoilerItems.append(InstantPageTextSpoilerItem(frame: frame, range: range))
+            }
             string.enumerateAttributes(in: lineRange, options: []) { attributes, range, _ in
                 if attributes[.instantPageStrikethroughAttribute] != nil {
                     let lowerX = floor(CTLineGetOffsetForStringIndex(line, range.location, nil))
@@ -1491,12 +1393,6 @@ public func layoutTextItemWithString(_ string: NSAttributedString, boundingWidth
                     let x = lowerX < upperX ? lowerX : upperX
                     let color = (attributes[.foregroundColor] as? NSColor) ?? .black
                     strikethroughItems.append(InstantPageTextStrikethroughItem(frame: CGRect(x: workingLineOrigin.x + x, y: workingLineOrigin.y + lineBaselineOffset, width: abs(upperX - lowerX), height: fontLineHeight), color: color))
-                }
-                if let flag = attributes[TextInputAttributes.spoiler] as? Bool, flag {
-                    let lowerX = floor(CTLineGetOffsetForStringIndex(line, range.location, nil))
-                    let upperX = ceil(CTLineGetOffsetForStringIndex(line, range.location + range.length, nil))
-                    let x = lowerX < upperX ? lowerX : upperX
-                    spoilerItems.append(InstantPageTextSpoilerItem(frame: CGRect(x: workingLineOrigin.x + x, y: workingLineOrigin.y + lineBaselineOffset, width: abs(upperX - lowerX), height: spoilerFrameHeight)))
                 }
                 if let color = attributes[.instantPageMarkerColorAttribute] as? NSColor {
                     var lineHeight = fontLineHeight
@@ -1629,13 +1525,13 @@ public func layoutTextItemWithString(_ string: NSAttributedString, boundingWidth
     var topInset: CGFloat = 0.0
     var bottomInset: CGFloat = 0.0
     var additionalItems: [InstantPageItem] = []
-    if let webpage = webpage {
+    if webpage != nil {
         let offset = requiresScroll ? CGPoint() : offset
         for line in textItem.lines {
             let lineFrame = frameForLine(line, boundingWidth: textWidth, alignment: alignment)
             for imageItem in line.imageItems {
-                if let image = media[imageItem.id] as? TelegramMediaFile {
-                    let item = InstantPageImageItem(frame: imageItem.frame.offsetBy(dx: lineFrame.minX + offset.x, dy: offset.y), webPage: webpage, media: InstantPageMedia(index: -1, media: image, webpage: webpage, url: nil, caption: nil, credit: nil), interactive: false, roundCorners: false, fit: false)
+                if media[imageItem.id] is TelegramMediaFile {
+                    let item = InstantPageImageItem(frame: imageItem.frame.offsetBy(dx: lineFrame.minX + offset.x, dy: offset.y))
                     additionalItems.append(item)
                     
                     if item.frame.minY < topInset {
@@ -1648,18 +1544,7 @@ public func layoutTextItemWithString(_ string: NSAttributedString, boundingWidth
             }
         }
     }
-    
-//    if requiresScroll {
-//        textItem.frame = textItem.frame.offsetBy(dx: 0.0, dy: fabs(topInset))
-//        for var item in additionalItems {
-//            item.frame = item.frame.offsetBy(dx: 0.0, dy: fabs(topInset))
-//        }
-//
-//        let scrollableItem = InstantPageScrollableTextItem(frame: CGRect(x: 0.0, y: 0.0, width: boundingWidth + horizontalInset * 2.0, height: height + fabs(topInset) + bottomInset), item: textItem, additionalItems: additionalItems, totalWidth: textWidth, horizontalInset: horizontalInset, rtl: textItem.containsRTL)
-//        items.append(scrollableItem)
-//    } else {
-        items.append(contentsOf: additionalItems)
-//    }
+    items.append(contentsOf: additionalItems)
     
     return (requiresScroll ? nil : textItem, items, textItem.frame.size)
 }

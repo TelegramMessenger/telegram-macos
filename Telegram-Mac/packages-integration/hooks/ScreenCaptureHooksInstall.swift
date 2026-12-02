@@ -1,14 +1,11 @@
 import Cocoa
 import TGUIKit
 import CallsUI
+import TelegramCallsCore
 
 func installScreenCaptureUIHooks() {
     ScreenCaptureUIHooks.install(ScreenCaptureUIHooks(groupCallWindowBackground: {
         return GroupCallTheme.windowBackground
-    }, groupCallGrayStatusColor: {
-        return GroupCallTheme.grayStatusColor
-    }, groupCallTitleColor: {
-        return GroupCallTheme.titleColor
     }, groupCallAccent: {
         return GroupCallTheme.accent
     }, groupCallSecondary: {

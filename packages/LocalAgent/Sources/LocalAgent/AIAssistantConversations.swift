@@ -118,9 +118,9 @@ public struct AIAssistantConversation: Codable, Equatable {
 }
 
 public final class AIAssistantConversations {
-    public static let defaultTitle = strings().aiAssistantConversationsNewChat
-    public static let temporaryTitle = strings().aiAssistantConversationsTemporaryChat
-    public static let mainTitle = strings().aiAssistantConversationsGeneral
+    public static let defaultTitle = L.aiAssistant.conversationsNewChat
+    public static let temporaryTitle = L.aiAssistant.conversationsTemporaryChat
+    public static let mainTitle = L.aiAssistant.conversationsGeneral
     static let legacyMainTitle = "AI Assistant"
 
     public let directory: URL
@@ -262,6 +262,13 @@ public final class AIAssistantConversations {
 
     public func conversation(_ id: Int32) -> AIAssistantConversation? {
         return conversations.first { $0.id == id }
+    }
+
+    public func conversation(chatKey: String, account: Int64) -> AIAssistantConversation? {
+        guard let parsed = AIAssistantConversation.parse(chatKey: chatKey), parsed.account == account, let found = conversation(parsed.conversation), found.chatKey(account: account) == chatKey else {
+            return nil
+        }
+        return found
     }
 
     public func conversation(agent: Int) -> AIAssistantConversation? {

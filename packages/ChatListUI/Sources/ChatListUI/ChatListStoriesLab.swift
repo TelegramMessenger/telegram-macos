@@ -38,7 +38,7 @@ public enum ChatListStoriesLab {
             return false
         }
         let implementation = imp_implementationWithBlock(block)
-        for cls in [ScrollView.self, TableView.self, TableRowView.self] as [AnyClass] {
+        for cls in [ScrollView.self] as [AnyClass] {
             if let method = class_getClassMethod(cls, selector) {
                 method_setImplementation(method, implementation)
             }
@@ -274,7 +274,6 @@ private final class ChatListStoriesLabSession {
         var stripMustScroll: Bool = false
         var listMustScroll: Bool = false
         var stripMustStay: Bool = false
-        var prepareStrip: CGFloat? = nil
     }
 
     private func plan(_ scenario: String) -> Plan? {
@@ -338,7 +337,7 @@ private final class ChatListStoriesLabSession {
         StoryRevealLabRegistry.routing = [:]
         StoryRevealLabRegistry.layoutMs = []
         StoryRevealLabRegistry.eventMs = []
-        Queue.mainQueue().after(0.35, {
+        Queue.mainQueue().after(0.35, { [self] in
             let before = target.storyLabSnapshot()
             if plan.startRevealed && before.progress < 1 {
                 self.report.add(scenario: scenario, run: 0, metrics: ["startProgress": Double(before.progress)], notes: ["error": "could not start revealed"])
@@ -464,6 +463,9 @@ private final class ChatListStoriesLabSession {
         var maxJump: Double = 0
         var flips = 0
         var maxDesync: Double = 0
+        var maxArchiveAvatarError: Double = 0
+        var headerListSamples = 0
+        var archiveAvatarSamples = 0
         var maxStripStep: Double = 0
         var stripTravel: Double = 0
         var listTravel: Double = 0
@@ -478,7 +480,12 @@ private final class ChatListStoriesLabSession {
             let s = self.samples[i].snapshot
             maxListOffset = max(maxListOffset, Double(s.tableOffsetVisual))
             maxSideways = max(maxSideways, abs(Double(s.tableOffsetX)))
+            if let error = s.archiveAvatarError {
+                maxArchiveAvatarError = max(maxArchiveAvatarError, Double(error))
+                archiveAvatarSamples += 1
+            }
             if let row = s.firstRowTopVisual, abs(s.tableOffsetVisual) <= 0.5 {
+                headerListSamples += 1
                 if restGap == nil {
                     restGap = Double(row - s.searchBottomVisual)
                 }
@@ -513,6 +520,9 @@ private final class ChatListStoriesLabSession {
         metrics["maxProgressStep"] = maxJump
         metrics["flips"] = Double(flips)
         metrics["maxDesyncPt"] = maxDesync
+        metrics["maxArchiveAvatarErrorPt"] = maxArchiveAvatarError
+        metrics["headerListSamples"] = Double(headerListSamples)
+        metrics["archiveAvatarSamples"] = Double(archiveAvatarSamples)
         metrics["maxStripStepPt"] = maxStripStep
         metrics["stripTravelPt"] = stripTravel
         metrics["listTravelPt"] = listTravel
@@ -551,6 +561,9 @@ private final class ChatListStoriesLabSession {
         }
         if maxDesync > 1.5 {
             problems.append(String(format: "header/list desync %.1f pt", maxDesync))
+        }
+        if maxArchiveAvatarError > 1.5 {
+            problems.append(String(format: "archive avatar/ring desync %.1f pt", maxArchiveAvatarError))
         }
         if !plan.listMayScroll && listTravel > 2 {
             problems.append(String(format: "list moved %.0f pt", listTravel))

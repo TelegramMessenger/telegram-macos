@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentCatalogRefreshTests: XCTestCase {
+final class LocalAgentCatalogRefreshTests: LocalAgentTestCase {
     private var folder: URL!
 
     override func setUp() {

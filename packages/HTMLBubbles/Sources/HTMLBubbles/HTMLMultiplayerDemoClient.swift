@@ -1,10 +1,12 @@
 import LockdownMode
 import Foundation
 import AppKit
+import LoomAssetClient
+import LoomAssetWire
 
 protocol HTMLMultiplayerDemoSession: AnyObject {
     func start(state: HTMLBubbleState)
-    func receive(_ text: String, state: HTMLBubbleState)
+    func receive(_ action: [String: Any], state: HTMLBubbleState)
     func openLink(_ text: String, forceWatch: Bool)
 }
 
@@ -30,7 +32,6 @@ final class HTMLMultiplayerDemoClient: HTMLMultiplayerDemoSession {
     private var lastHost: ObjectIdentifier?
     private var pending: [String: [String: Any]] = [:]
     private var lastPing: TimeInterval = 0
-    private var latency = 0
 
     init(name: String, accountKey: String, openExternalLink: @escaping (String) -> Void) {
         self.openExternalLink = openExternalLink
@@ -81,9 +82,10 @@ final class HTMLMultiplayerDemoClient: HTMLMultiplayerDemoSession {
         }
     }
 
-    func receive(_ text: String, state: HTMLBubbleState) {
+    func receive(_ input: [String: Any], state: HTMLBubbleState) {
         self.state = state
-        guard let data = text.data(using: .utf8), var action = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let type = action["type"] as? String else { return }
+        var action = input
+        guard let type = action["type"] as? String else { return }
         switch type {
         case "sync":
             maintain()
@@ -157,6 +159,7 @@ final class HTMLMultiplayerDemoClient: HTMLMultiplayerDemoSession {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = body.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
         session.dataTask(with: request) { [weak self] data, response, error in
+            let result = error == nil ? data.flatMap(Self.readObject) : nil
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.loading = false
@@ -166,7 +169,7 @@ final class HTMLMultiplayerDemoClient: HTMLMultiplayerDemoSession {
                         self.openLink(link.text, forceWatch: link.forceWatch)
                     }
                 }
-                guard error == nil, let data = data, let result = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+                guard let result = result else {
                     self.nextRetry = Date().timeIntervalSince1970 + 4
                     self.publish(error: "Connection interrupted. Your match is safe; please try again.")
                     return
@@ -215,19 +218,20 @@ final class HTMLMultiplayerDemoClient: HTMLMultiplayerDemoSession {
 
     private func read(_ task: URLSessionWebSocketTask, generation: Int) {
         task.receive { [weak self, weak task] result in
+            let value: [String: Any]?
+            switch result {
+            case .success(.string(let text)):
+                value = Self.readObject(Data(text.utf8))
+            case .success(.data(let bytes)):
+                value = Self.readObject(bytes)
+            default:
+                value = nil
+            }
             DispatchQueue.main.async {
                 guard let self = self, let task = task, generation == self.socketGeneration, self.socket === task else { return }
                 switch result {
-                case let .success(message):
-                    let data: Data?
-                    switch message {
-                    case let .string(text): data = text.data(using: .utf8)
-                    case let .data(bytes): data = bytes
-                    @unknown default: data = nil
-                    }
-                    if let data = data, let value = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
-                        self.handle(value)
-                    }
+                case .success:
+                    if let value = value { self.handle(value) }
                     self.read(task, generation: generation)
                 case .failure:
                     self.socket = nil
@@ -238,6 +242,11 @@ final class HTMLMultiplayerDemoClient: HTMLMultiplayerDemoSession {
                 }
             }
         }
+    }
+
+    private static func readObject(_ data: Data) -> [String: Any]? {
+        let value = try? LoomAssetClient.shared.value(data, operation: .widgetCallback)
+        return value?.foundationObject as? [String: Any]
     }
 
     private func handle(_ value: [String: Any]) {
@@ -254,8 +263,6 @@ final class HTMLMultiplayerDemoClient: HTMLMultiplayerDemoSession {
         case "error":
             if let id = value["requestId"] as? String { pending.removeValue(forKey: id) } else { pending.removeAll() }
             publish(error: value["error"] as? String ?? "This action could not be completed.")
-        case "pong":
-            latency = max(1, Int((Date().timeIntervalSince1970 - lastPing) * 1000))
         default:
             break
         }

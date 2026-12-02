@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class LegacyRecordingControl: Control {
     var legacyReads = 0
@@ -169,8 +170,10 @@ final class AccessibilityVisibilityTests: XCTestCase {
         let button = Control(frame: NSMakeRect(0, 0, 300, 300))
         button.set(handler: { _ in }, for: .Click)
         button.addSubview(text("Unlimited posting"))
-        let table = TableView(frame: NSMakeRect(0, 40, 300, 200))
-        button.addSubview(table)
+        let list = NSView(frame: NSMakeRect(0, 40, 300, 200))
+        list.setAccessibilityElement(true)
+        list.setAccessibilityRole(.list)
+        button.addSubview(list)
         XCTAssertNil(button.accessibilityLabel(), "a long description of a whole panel is not a button name")
     }
 

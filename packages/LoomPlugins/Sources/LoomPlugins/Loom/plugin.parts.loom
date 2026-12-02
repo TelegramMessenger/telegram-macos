@@ -1,0 +1,102 @@
+component PluginIcon(plugin) {
+    if plugin.icon != "" {
+        Image(plugin.icon).frame(width: 42, height: 42).cornerRadius(10, curve: "continuous").clip()
+    } else {
+        ZStack(alignment: .center) {
+            Text(plugin.initial).font(size: 19, weight: .semibold).color(.accent)
+        }.frame(width: 42, height: 42).background(color(.accent, 0.14)).cornerRadius(10, curve: "continuous")
+    }
+}
+
+component PluginIdentity(plugin) {
+    HStack(spacing: 12, alignment: .center) {
+        PluginIcon(plugin: plugin)
+        VStack(spacing: 3, alignment: .leading) {
+            Text(plugin.name).font(size: 15, weight: .semibold).color(.text).fillWidth()
+            Text(plugin.publisher).font(size: 12).color(.secondary).fillWidth()
+            if plugin.origin != "" {
+                Text(plugin.origin).font(size: 12, weight: .semibold).color(.accent).fillWidth()
+            } else {
+                Text(plugin.signer).font(size: 12).color(.secondary).fillWidth()
+            }
+        }.grow(1)
+    }.fillWidth()
+}
+
+component DetailPermissions(pluginID, title, entries) {
+    if entries.count > 0 {
+        SectionGap()
+        Header(text: title)
+        Card(trailing: 0) {
+            for grant, i in entries key grant.id {
+                if i > 0 { RowSeparator() }
+                HStack(spacing: 10, alignment: .center) {
+                    VStack(spacing: 4, alignment: .leading) {
+                        Text(grant.title).font(size: 13, weight: .semibold).color(.text)
+                        Text(grant.explanation).font(size: 12).color(.secondary).fillWidth()
+                        Text(grant.reason).font(size: 12).color(.text).fillWidth()
+                    }.grow(1)
+                    Toggle(value: grant.allowed).onChange { emit("toggleGrant", pluginID, grant.id) }.onTap { emit("toggleGrant", pluginID, grant.id) }.id("grant:\(grant.id)").accessibility(grant.title)
+                }.padding(h: 14, v: 12).fillWidth()
+            }
+        }
+    }
+}
+
+component PluginDetails(plugin, journal, uninstall) {
+    VStack(spacing: 0, alignment: .leading) {
+        SectionGap()
+        Card(trailing: 0) {
+            VStack(spacing: 10, alignment: .leading) {
+                PluginIdentity(plugin: plugin)
+                Text(plugin.places).font(size: 12).color(.secondary).fillWidth()
+            }.padding(h: 14, v: 14).fillWidth()
+            if plugin.undoable {
+                RowSeparator()
+                ActionRow(title: l10n("Plugins.Undo"), id: "undo:\(plugin.id)", color: "accent").onTap { emit("undo", plugin.id) }
+            }
+            if plugin.enabled {
+                for page in plugin.pages key page.id {
+                    RowSeparator()
+                    Row(id: "page:\(page.id)") {
+                        RowTitle(text: page.title)
+                        Spacer()
+                        RowNext()
+                    }.onTap { emit("page", plugin.id, page.id) }
+                }
+            }
+        }
+        if plugin.grants.count == 0 {
+            Footer(text: l10n("Plugins.NoGrants"))
+        } else {
+            DetailPermissions(pluginID: plugin.id, title: l10n("Plugins.RequiredPermissions"), entries: plugin.grants.filter(grant => grant.required))
+            DetailPermissions(pluginID: plugin.id, title: l10n("Plugins.OptionalPermissions"), entries: plugin.grants.filter(grant => !grant.required))
+        }
+        if plugin.requiredExplanation != "" {
+            Footer(text: plugin.requiredExplanation)
+        }
+        SectionGap()
+        Header(text: l10n("Plugins.Journal"))
+        Card(trailing: 0) {
+            if journal.count == 0 {
+                Text(l10n("Plugins.EmptyJournal")).font(size: 12).color(.secondary).padding(h: 14, v: 12).fillWidth()
+            } else {
+                for item, i in journal key item.id {
+                    if i > 0 { RowSeparator() }
+                    HStack(spacing: 10) {
+                        Text(item.time).font(size: 12).color(.secondary)
+                        Text(item.operation).font(size: 12).color(.text).lineLimit(1)
+                        Spacer()
+                        Text(item.result).font(size: 12).color(.secondary)
+                    }.padding(h: 14, v: 10).fillWidth()
+                }
+            }
+        }
+        if uninstall {
+            SectionGap()
+            Card {
+                ActionRow(title: l10n("Plugins.Uninstall"), id: "uninstall", color: "red").onTap { emit("remove", plugin.id) }
+            }
+        }
+    }.fillWidth()
+}

@@ -38,7 +38,7 @@ final class LabWindow {
 struct LabAccount { let peerId = "account" }
 struct LabMessage { let id = "message" }
 final class Context { let window = LabWindow(); let account = LabAccount() }
-func VCardModalController(context: Context, vCard: DocumentContact, contact: TelegramMediaContact, updates: Signal<DocumentContact, NoError>, onClose: @escaping () -> Void) -> LabModal {
+func VCardModalController(context: Context, vCard: DocumentContact, contact: TelegramMediaContact, updates: Signal<DocumentContact, NoError>, onClose: @escaping () -> Void) -> LabModal? {
     LabModal(value: vCard, updates: updates, onClose: onClose)
 }
 func showModal(with value: LabModal, for window: LabWindow, morphSource: (() -> NSView?)?) {

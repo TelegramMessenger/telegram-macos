@@ -1,0 +1,24 @@
+component RichMarkupFace(e, t) {
+    if e.t {
+        Rect().frame(width: e.w, height: e.h).backdrop(material: "window", tint: e.t)
+    }
+    Text(spans: t[e.textIndex]).contentTransition("textMorph").offset(x: e.tx, y: e.ty)
+    if e.icon {
+        Image(e.icon).frame(width: e.iw, height: e.ih).offset(x: e.w - e.iw - 5, y: 5)
+    }
+}
+
+component RichMarkupButton(e, t) {
+    if e.u {
+        ZStack(alignment: .topLeading) {
+            RichMarkupFace(e: e, t: t)
+        }.frame(width: e.w, height: e.h).background(e.c)
+            .cornerRadius(topLeading: e.tl, topTrailing: e.tr, bottomLeading: e.bl, bottomTrailing: e.br)
+            .clip().pressScale(0.97).offset(x: e.x, y: e.y).id(e.i)
+    } else {
+        ZStack(alignment: .topLeading) {
+            RichMarkupFace(e: e, t: t)
+        }.frame(width: e.w, height: e.h).background(e.c)
+            .cornerRadius(e.r).clip().pressScale(0.97).offset(x: e.x, y: e.y).id(e.i)
+    }
+}

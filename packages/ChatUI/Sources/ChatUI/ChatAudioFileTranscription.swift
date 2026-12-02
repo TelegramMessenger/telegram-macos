@@ -8,17 +8,17 @@ import Localization
 func audioFileTranscriptionErrorText(_ error: AudioFileTranscriptionError) -> String {
     switch error {
     case .premiumRequired:
-        return strings().chatAudioFileTranscriptionPremiumRequired
+        return L.chatAudio.fileTranscriptionPremiumRequired
     case let .limitExceeded(seconds):
-        return strings().chatAudioFileTranscriptionLimitExceededOther(Int(seconds))
+        return L.chatAudio.fileTranscriptionLimitExceeded(Int(seconds))
     case .tooBig:
-        return strings().chatAudioFileTranscriptionTooBig
+        return L.chatAudio.fileTranscriptionTooBig
     case .tooLong:
-        return strings().chatAudioFileTranscriptionTooLong
+        return L.chatAudio.fileTranscriptionTooLong
     case .invalidAudio, .inputFileInvalid:
-        return strings().chatAudioFileTranscriptionInvalidAudio
+        return L.chatAudio.fileTranscriptionInvalidAudio
     case .failed, .generic, .timedOut:
-        return strings().chatAudioFileTranscriptionFailed
+        return L.chatAudio.fileTranscriptionFailed
     }
 }
 

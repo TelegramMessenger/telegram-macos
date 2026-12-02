@@ -23,11 +23,11 @@ class RoundFiveTests(unittest.TestCase):
         self.assertIn('cached.lockdown == lockdown', source)
 
     def test_named_external_values_use_literal_substitution(self):
-        for module, name in [('PaymentsUI', 'PaymentsCheckoutRecurrentRowItem'), ('StarsUI', 'GiftingController'), ('StoriesUI', 'StoryPremRequiredInput'), ('AuthUI', 'LoginWidgetConfirmation')]:
+        for module, name in [('PaymentsUI', 'PaymentsCheckoutRecurrentRowItem'), ('StarsUI', 'GiftingController'), ('StoriesUI', 'StoryInputNotice'), ('AuthUI', 'LoginWidgetConfirmation')]:
             source = read(f'packages/{module}/Sources/{module}/{name}.swift')
             self.assertIn('MarkdownTemplateValues()', source, name)
             self.assertIn('values.render(', source, name)
-        source = read('packages/ChatUI/Sources/ChatUI/ChatServiceItem.swift')
+        source = '\n'.join(path.read_text() for path in sorted((ROOT / 'packages/ChatUI/Sources/ChatUI').glob('ChatServiceItem.swift')) + sorted((ROOT / 'packages/ChatUI/Sources/ChatUI').glob('ChatServiceContent*.swift')))
         for key in ['chatServiceDisabledTheme', 'chatServiceUpdateTheme', 'chatServiceVoiceChatInvitationForYou', 'chatServiceVoiceChatInvitation']:
             self.assertIn(key + '(values.insert(authorName)', source)
 

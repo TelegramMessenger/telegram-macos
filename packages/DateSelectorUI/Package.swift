@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -10,27 +10,27 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
-        .package(name: "GeneralRows", path: "../GeneralRows"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
-        .package(name: "CalendarUI", path: "../CalendarUI"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ],
     targets: [
         .target(
             name: "DateSelectorUI",
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
-                .product(name: "GeneralRows", package: "GeneralRows", condition: nil),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
-                .product(name: "CalendarUI", package: "CalendarUI", condition: nil),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
             ],
-            path: "Sources/DateSelectorUI"),
+            path: "Sources/DateSelectorUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
     ]
 )

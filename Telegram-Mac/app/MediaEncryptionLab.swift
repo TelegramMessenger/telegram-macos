@@ -442,7 +442,7 @@ final class OptimizeDatabaseLab {
         if let container = ApiEnvironment.containerURL {
             _ = ColdStartStrings.applyStored(in: container)
         }
-        let view = OpmizeDatabaseView(frame: content.bounds)
+        let view = DatabaseUpgradeView(frame: content.bounds)
         content.addSubview(view)
         window.makeKeyAndOrderFront(nil)
         self.window = window
@@ -481,7 +481,7 @@ final class OptimizeDatabaseLab {
 final class PasscodeStrengthWindowLab {
     private let output: String
     private var window: Window?
-    private let lab = PasscodeStrengthLab()
+    private var lab: PasscodeStrengthLab?
 
     static func runIfRequested() -> Bool {
         guard let output = ProcessInfo.processInfo.environment["TG_PASSCODE_LAB"] else {
@@ -525,6 +525,10 @@ final class PasscodeStrengthWindowLab {
         let window = Window(contentRect: NSMakeRect(160, 160, 520, 330), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.backgroundColor = theme.colors.listBackground
+        guard let lab = PasscodeStrengthLab(environment: telegramLoomUI) else {
+            exit(1)
+        }
+        self.lab = lab
         let controller = lab.controller
         controller._frameRect = NSMakeRect(0, 0, 520, 330)
         window.contentView = controller.view
@@ -562,7 +566,7 @@ final class PasscodeStrengthWindowLab {
         for (time, passcode, shot) in steps {
             DispatchQueue.main.asyncAfter(deadline: .now() + time) {
                 if let passcode {
-                    self.lab.set(passcode: passcode)
+                    self.lab?.set(passcode: passcode)
                 }
                 if let shot {
                     self.capture(shot)

@@ -1,0 +1,27 @@
+meta background = "clear"
+meta size = "fixed"
+meta acceptsFocus = false
+meta analytics = "alerts.progress_modal"
+
+state data = nil
+
+if data != nil {
+    ZStack(alignment: .topLeading) {
+        VStack(spacing: 5, alignment: .leading) {
+            Text(spans: data.title.spans)
+                .frame(width: data.title.width, height: data.title.height)
+                .accessibility(role: data.title.spoken == "" ? "none" : "staticTextValue", value: data.title.spoken)
+                .id("title")
+            Text(spans: data.body.spans)
+                .frame(width: data.body.width, height: data.body.height)
+                .accessibility(role: data.body.spoken == "" ? "none" : "staticTextValue", value: data.body.spoken)
+                .id("text")
+        }.padding(10).id("textModal")
+    }
+    .frame(width: data.paneWidth, height: data.paneHeight)
+    .cornerRadius(data.radius)
+    .glass(radius: data.radius, tint: data.tint, tintAlpha: 0.9, shadow: false, border: false)
+    .border(data.rim, data.isDark ? 0 : data.hairline)
+    .shadow(color: data.shadowColor, radius: 8, x: 0, y: -2, opacity: data.isDark ? 0 : 0.12)
+    .id("toast")
+}

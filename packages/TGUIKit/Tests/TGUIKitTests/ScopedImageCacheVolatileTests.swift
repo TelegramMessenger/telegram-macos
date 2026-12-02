@@ -4,6 +4,7 @@ import Darwin
 import ImageIO
 import SwiftSignalKit
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class VolatileClock {
     var now: CFAbsoluteTime = 1000

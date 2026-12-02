@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantCallTranscriptionTests: XCTestCase {
+final class AIAssistantCallTranscriptionTests: LocalAgentTestCase {
     private let queue = DispatchQueue(label: "call-transcription-tests")
 
     override func setUp() {
@@ -135,7 +135,7 @@ final class AIAssistantCallTranscriptionTests: XCTestCase {
     }
 }
 
-final class LocalAgentUsageLockTests: XCTestCase {
+final class LocalAgentUsageLockTests: LocalAgentTestCase {
     func testUsageIsKeptAndNotSentWhileLocked() {
         let gate = LocalAgentPasscodeGate(locked: true)
         var clients = 0
@@ -154,7 +154,7 @@ final class LocalAgentUsageLockTests: XCTestCase {
     }
 }
 
-final class AIAssistantCallAudioTests: XCTestCase {
+final class AIAssistantCallAudioTests: LocalAgentTestCase {
     private var base: URL!
     private var previousBase: URL!
 

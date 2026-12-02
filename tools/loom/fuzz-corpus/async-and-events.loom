@@ -1,0 +1,23 @@
+import time
+import events
+import journal
+
+state status = "Ready"
+
+on message(topic, payload) {
+    status = payload
+    journal.print(payload)
+}
+
+on read() {
+    try {
+        let results = await all(time.sleep(10), time.sleep(20))
+        events.send("finished", count(results))
+    } catch error { journal.print(error) }
+}
+
+VStack {
+    Text(status)
+    Button("Read") { emit("read") }
+    Button("Cancel") { time.cancelAwaits() }
+}

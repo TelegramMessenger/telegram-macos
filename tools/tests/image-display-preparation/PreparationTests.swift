@@ -40,7 +40,7 @@ private final class DrawingContext {
     var bytesPerRow: Int { context.bytesPerRow }
     var bytes: UnsafeMutableRawPointer { context.data! }
 
-    init(size: CGSize, scale: CGFloat) {
+    init(size: CGSize, scale: CGFloat, clear: Bool = false) {
         context = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0, space: ImageDecodeLimits.colorSpace, bitmapInfo: ImageDecodeLimits.bitmapInfo)!
     }
 

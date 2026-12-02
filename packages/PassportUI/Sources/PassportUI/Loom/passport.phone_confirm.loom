@@ -1,0 +1,44 @@
+title "SecureId.InstallPhone.Title"
+meta done = "Navigation.Done"
+meta analytics = "passport.phone_code"
+
+import passport
+import text
+import ui
+
+state phoneFormatted = ""
+state codeLength = 0
+state code = ""
+
+on input(id, raw) {
+    if id == "phoneCode" {
+        code = text.digits(raw)
+        if codeLength > 0 && utf16(code) == codeLength {
+            passport.commitPhone("phoneCommitted", code)
+        }
+    }
+}
+
+on done() {
+    if code == "" {
+        ui.shake("phoneCode")
+    } else {
+        passport.commitPhone("phoneCommitted", code)
+    }
+}
+
+on phoneCommitted(ok) {
+    if ok { ui.done() } else { ui.shake("phoneCode") }
+}
+
+Screen {
+    SectionGap()
+    Header(text: l10n("SecureId.PhoneNumber.Header"))
+    Card {
+        HStack(spacing: 0) {
+            Text(l10n("SecureId.PhoneNumber.ConfirmCode.Placeholder")).font(.body).color(.text).lineLimit(1).frame(width: 104)
+            TextField(l10n("SecureId.PhoneNumber.ConfirmCode.InputPlaceholder"), text: $code).limit(codeLength > 0 ? codeLength : 6).allow("[0-9]").id("phoneCode").fillWidth().onChange { emit("input", "phoneCode", code) }.onTap { emit("done") }
+        }.pixelCenter().padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
+    }
+    Footer(text: l10n("SecureId.PhoneNumber.ConfirmCode.Desc", phoneFormatted))
+}

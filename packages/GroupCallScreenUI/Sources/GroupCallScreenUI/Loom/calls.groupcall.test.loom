@@ -1,0 +1,452 @@
+test "the mocked call source renders loading, connecting, and connected states" {
+    fixture("connection-publication")
+    expect(!element("call-title").exists)
+    expect(!element("controls-bar").exists)
+    advance(10)
+    expect(element("call-title").text == "Design Sync")
+    expect(element("speak-btn").disabled)
+    advance(15)
+    expect(element("speak-btn").visible && !element("speak-btn").disabled)
+    tap("speak-btn")
+    expectCall("groupCallScreen.toggleSpeaker")
+}
+
+test "voice calls render the title, buttons, invitation, and active and inactive participants" {
+    expect(element("call-title").text == "Design Sync")
+    expect(!element("captions-btn").exists)
+    expect(element("pin-window-btn").visible)
+    expect(element("settings-btn").visible)
+    expect(element("left-action-btn").visible)
+    expect(element("leave-btn").visible)
+    expect(!element("video-btn").exists)
+    expect(!element("screen-btn").exists)
+    expect(!element("message-btn").exists)
+    expect(!element("hide-peers-btn").exists)
+    expect(element("controls-hit-area").frame.width == 220)
+    expect(element("speak-btn").frame.x == 150)
+    expect(element("speak-btn").frame.y == 500)
+    expect(element("speak-background").frame.width == 48)
+    expect(element("speak-blob").frame.width == 60)
+    expect(!element("speak-progress").exists)
+    expect(element("left-action-btn-label").text == "settings")
+    expect(element("participants-list").frame.y == 54)
+    expect(element("invite-members-row").visible)
+    expect(contains(element("peer-ada").text, "120% Speaking"))
+    expect(contains(element("peer-dina").text, "Can be invited"))
+    tap("pin-window-btn")
+    expectCall("groupCallScreen.setWindowPinned", args: [true])
+    tap("left-action-btn")
+    expectCall("groupCallScreen.openSettings", args: ["left-action-btn"])
+    tap("settings-btn")
+    expectCall("groupCallScreen.openSettings", args: ["settings-btn"])
+    tap("invite-members-row")
+    expectCall("groupCallScreen.inviteMembers")
+    tap("peer-action-ada")
+    expectCall("groupCallScreen.openPeerMenu", args: ["101"])
+    tap("peer-action-dina")
+    expectCall("groupCallScreen.invitePeer", args: ["102"])
+    tap("leave-btn")
+    expectCall("groupCallScreen.leave", args: [false])
+}
+
+test "the minimum-width video call renders both paused media states and its five action targets" {
+    fixture("narrow-video")
+    expect(element("recording-dot").visible)
+    expect(element("video-tile-ada-camera").visible)
+    expect(element("video-tile-ben-screen").visible)
+    expect(element("video-paused-ada-camera").visible)
+    expect(element("video-paused-ben-screen").visible)
+    expect(element("controls-hit-area").frame.width == 340)
+    expect(element("video-btn").frame.x == 36)
+    expect(element("screen-btn").frame.x == 100)
+    expect(element("speak-btn").frame.x == 150)
+    expect(element("message-btn").frame.x == 232)
+    expect(element("leave-btn").frame.x == 296)
+    expect(element("screen-btn").frame.width == 48)
+    expect(element("video-btn-label").text == "video")
+    expect(element("screen-btn-label").text == "screen")
+    expect(element("message-btn-label").text == "settings")
+    expect(element("leave-btn-label").text == "leave")
+    expect(element("screen-btn-label").frame.width == 100)
+    expect(element("screen-btn-label").frame.y == element("screen-btn").frame.y + 53)
+    expect(!element("left-action-btn").exists)
+    tap("recording-dot")
+    expectCall("ui.toast")
+    tap("video-btn")
+    expectCall("groupCallScreen.shareVideo", args: [false])
+    tap("screen-btn")
+    expectCall("groupCallScreen.shareScreencast", args: [false])
+    tap("message-btn")
+    expectCall("groupCallScreen.openSettings", args: ["message-btn"])
+}
+
+test "the minimum-width video call renders Message and opens the composer when comments are enabled" {
+    fixture("narrow-video-message")
+    expect(element("message-btn-label").text == "message")
+    expect(element("message-btn").frame.width == 48)
+    tap("message-btn")
+    expectCall("groupCallScreen.setMessageInputOpen", args: [true])
+    expectCall("groupCallScreen.openSettings", count: 0)
+}
+
+test "a connecting camera and screen share beep while the mic stays disabled" {
+    fixture("connecting")
+    expect(element("speak-btn").disabled)
+    expect(element("speak-background").frame.width == 46)
+    expect(element("speak-rim").frame.width == 48)
+    expect(element("speak-rim").frame.x == element("speak-background").frame.x - 1)
+    expect(element("speak-rim").frame.y == element("speak-background").frame.y - 1)
+    expect(element("speak-progress").visible)
+    expect(!element("speak-blob").exists)
+    tap("video-btn")
+    tap("screen-btn")
+    expectCall("ui.beep", count: 2)
+    expectCall("groupCallScreen.shareVideo", count: 0)
+    expectCall("groupCallScreen.shareScreencast", count: 0)
+}
+
+test "a reconnecting player restores auto-hidden controls and keeps Leave available" {
+    fixture("video-reconnecting")
+    expect(element("video-tile-ada-camera").visible)
+    expect(element("speak-progress").visible)
+    expect(element("speak-btn").disabled)
+    expect(element("leave-btn").visible && !element("leave-btn").disabled)
+    tap("leave-btn")
+    expectCall("groupCallScreen.leave", args: [false])
+}
+
+test "the muted admin state raises the hand and blocks both sharing actions" {
+    fixture("muted-by-admin")
+    expect(element("speak-rim").visible)
+    expect(!element("speak-btn").disabled)
+    tap("speak-btn")
+    expectCall("groupCallScreen.raiseHand")
+    expectCall("groupCallScreen.playRaiseHandAnimation")
+    tap("video-btn")
+    tap("screen-btn")
+    expectCall("ui.info", count: 2)
+    expectCall("groupCallScreen.shareVideo", count: 0)
+    expectCall("groupCallScreen.shareScreencast", count: 0)
+}
+
+test "an already raised hand replays its animation" {
+    fixture("raised-hand")
+    expect(element("speak-rim").visible)
+    tap("speak-btn")
+    expectCall("groupCallScreen.raiseHand", count: 0)
+    expectCall("groupCallScreen.playRaiseHandAnimation")
+}
+
+test "the live voice call displays and dismisses a microphone tooltip" {
+    fixture("live-voice")
+    expect(element("controls-tooltip").visible)
+    expect(element("controls-tooltip-arrow").visible)
+    expect(element("controls-tooltip-close").visible)
+    tap("controls-tooltip-close")
+    expectCall("groupCallScreen.dismissTooltip", args: ["micro"])
+    tap("speak-btn")
+    expectCall("groupCallScreen.toggleSpeaker")
+}
+
+test "fullscreen video shows its sidebar, speaker shortcut, and presentation controls" {
+    fixture("wide-video")
+    expect(element("video-area").frame.width == 505)
+    expect(element("participants-list").frame.width == 200)
+    expect(element("peer-ada").visible && element("peer-ben").visible)
+    expect(!element("peer-action-ada").exists)
+    expect(element("stop-self-presentation").visible)
+    expect(element("video-back-ada-screen").visible)
+    expect(element("video-pin-ada-screen").visible)
+    expect(element("speaking-tooltip").visible)
+    expect(element("hide-peers-btn").visible)
+    expect(element("speak-btn").frame.x == 220)
+    expect(element("speak-btn").frame.y == 475)
+    expect(element("speak-rim").frame.width == 48)
+    expect(element("speak-rim").frame.x == element("speak-background").frame.x)
+    expect(element("speak-rim").frame.y == element("speak-background").frame.y)
+    expect(!element("video-btn-label").exists)
+    expect(!element("screen-btn-label").exists)
+    expect(!element("message-btn-label").exists)
+    expect(!element("leave-btn-label").exists)
+    tap("video-back-ada-screen")
+    expectCall("groupCallScreen.focusVideo", args: [""])
+    tap("video-pin-ada-screen")
+    expectCall("groupCallScreen.unpinVideo")
+    tap("stop-self-presentation")
+    expectCall("groupCallScreen.cancelShareScreencast", count: 1)
+    tap("screen-btn")
+    expectCall("groupCallScreen.cancelShareScreencast", count: 2)
+    tap("video-btn")
+    expectCall("groupCallScreen.cancelShareVideo")
+    tap("speaking-tooltip")
+    expectCall("groupCallScreen.focusVideo", args: ["ben-camera"])
+    tap("hide-peers-btn")
+    expectCall("groupCallScreen.togglePeersHidden")
+    tap("pin-window-btn")
+    expectCall("groupCallScreen.setWindowPinned", args: [false])
+}
+
+test "fullscreen controls auto-hide without removing the title or sidebar toggle" {
+    fixture("video-hidden-controls")
+    expect(element("call-title").visible)
+    expect(element("hide-peers-btn").visible)
+    expect(!element("participants-list").exists)
+    expect(!element("controls-bar").visible)
+    expect(!element("speak-btn").visible)
+    expect(element("speak-btn").disabled && element("video-btn").disabled)
+}
+
+test "fullscreen camera coaching keeps the hidden control bar visible until dismissal" {
+    fixture("video-tooltip")
+    expect(element("controls-bar").visible)
+    expect(element("controls-tooltip").visible)
+    expect(element("controls-tooltip-arrow").frame.width == 30)
+    tap("controls-tooltip-close")
+    expectCall("groupCallScreen.dismissTooltip", args: ["camera"])
+}
+
+test "the video limit shows an in-context placeholder and guards both share buttons" {
+    fixture("video-limit")
+    expect(element("video-limit-placeholder").visible)
+    expect(contains(element("video-limit-placeholder").text, "30 participants"))
+    tap("video-btn")
+    tap("screen-btn")
+    expectCall("ui.info", count: 2)
+    expectCall("groupCallScreen.shareVideo", count: 0)
+    expectCall("groupCallScreen.shareScreencast", count: 0)
+}
+
+test "replacing an existing presentation waits for confirmation" {
+    fixture("video-confirm-share")
+    tap("screen-btn")
+    expectCall("groupCallScreen.confirm")
+    expectCall("groupCallScreen.shareScreencast", count: 0)
+    advance(25)
+    expectCall("groupCallScreen.shareScreencast", args: [false])
+}
+
+test "a stream waiting for its first frame displays a centered spinner" {
+    fixture("stream-loading")
+    expect(element("no-stream-spinner").visible)
+    expect(element("no-stream-spinner").frame.y == 285)
+    expect(!element("no-stream-error").visible)
+    expect(!element("video-area").exists)
+    expect(!element("participants-list").exists)
+    expect(!element("video-btn").exists)
+    expect(!element("screen-btn").exists)
+}
+
+test "a stream timeout shows the error alongside the spinner" {
+    fixture("stream-timeout")
+    expect(element("no-stream-spinner").visible)
+    expect(element("no-stream-spinner").frame.y == 266)
+    expect(element("no-stream-error").frame.y == 304)
+    expect(element("no-stream-error").text == "The stream has not started yet.")
+    tap("speak-btn")
+    expectCall("groupCallScreen.toggleWindowFullScreen")
+}
+
+test "a playing stream fills the window and opens comments from the left action" {
+    fixture("stream-playing")
+    expect(element("video-tile-stream").visible)
+    expect(element("video-area").frame.width == 710)
+    expect(!element("no-stream-view").exists)
+    expect(!element("hide-peers-btn").exists)
+    expect(!element("participants-list").exists)
+    tap("left-action-btn")
+    expectCall("groupCallScreen.setMessageInputOpen", args: [true])
+}
+
+test "the organizer can start a scheduled call before it connects" {
+    fixture("scheduled-organizer")
+    expect(element("speak-rim").visible)
+    expect(element("schedule-view").visible)
+    expect(element("schedule-timer").text == "01:23")
+    expect(!element("participants-list").exists)
+    expect(!element("speak-btn").disabled)
+    tap("speak-btn")
+    expectCall("groupCallScreen.startVoiceChat")
+}
+
+test "a scheduled call viewer sets a reminder with a toast" {
+    fixture("scheduled-viewer")
+    tap("speak-btn")
+    expectCall("ui.toast")
+    expectCall("groupCallScreen.toggleReminder", args: [true])
+}
+
+test "a subscribed viewer sees the late countdown and can cancel the reminder" {
+    fixture("scheduled-late")
+    expect(element("schedule-timer").text == "00:01")
+    tap("speak-btn")
+    expectCall("ui.toast", count: 0)
+    expectCall("groupCallScreen.toggleReminder", args: [false])
+}
+
+test "recording stops and organizer leave choices dispatch only after mock responses" {
+    fixture("recording-organizer")
+    tap("recording-dot")
+    expectCall("groupCallScreen.confirm")
+    expectCall("groupCallScreen.stopRecording", count: 0)
+    advance(25)
+    expectCall("groupCallScreen.stopRecording")
+    expectCall("ui.toast")
+    tap("leave-btn")
+    expectCall("groupCallScreen.confirmOption")
+    expectCall("groupCallScreen.leave", count: 0)
+    advance(25)
+    expectCall("groupCallScreen.leave", args: [false])
+    tap("leave-btn")
+    advance(25)
+    expectCall("groupCallScreen.leave", args: [true])
+}
+
+test "a voice conference places its encryption key above participants and invitation actions below them" {
+    fixture("conference")
+    expect(element("conference-key-pill").visible)
+    expect(element("conference-key-pill").frame.y < element("peer-ada").frame.y)
+    expect(element("invite-members-row").frame.y > element("peer-dina").frame.y)
+    expect(element("share-invite-row").visible)
+    tap("conference-key-pill")
+    expectCall("groupCallScreen.setShowConferenceKey", args: [true])
+    tap("share-invite-row")
+    expectCall("groupCallScreen.shareInviteLinks")
+}
+
+test "the revealed conference key has four emojis and closes by button or backdrop" {
+    fixture("conference-key")
+    expect(!element("conference-key-pill").exists)
+    expect(contains(element("conference-key-card").text, "🚀 🎯 🔥 💎"))
+    expect(element("conference-key-backdrop").visible)
+    tap("conference-key-close")
+    tap("conference-key-backdrop")
+    expectCall("groupCallScreen.setShowConferenceKey", args: [false], count: 2)
+}
+
+test "a fullscreen conference places the compact key in the sidebar" {
+    fixture("conference-sidebar")
+    expect(element("conference-key-pill").frame.width == 200)
+    expect(element("conference-key-pill").frame.x == element("participants-list").frame.x)
+    expect(element("conference-key-pill").frame.y < element("participants-list").frame.y)
+}
+
+test "a fullscreen conference moves its key into the video when the sidebar is hidden" {
+    fixture("conference-no-sidebar")
+    expect(!element("participants-list").exists)
+    expect(element("conference-key-pill").visible)
+    expect(element("conference-key-pill").frame.x > element("video-area").frame.x)
+    expect(element("conference-key-pill").frame.x < element("video-area").frame.width)
+}
+
+test "preparing captions leaves the transcript panel empty" {
+    fixture("captions-preparing")
+    expect(!element("captions-btn").exists)
+    expect(!element("caption-panel").exists)
+}
+
+test "floating comments stay above the caption band and the controls" {
+    fixture("captions-and-comments")
+    expect(element("caption-text").text == "Ada: Welcome to the call\nLet’s start")
+    expect(element("caption-panel").frame.x == 160)
+    expect(element("caption-panel").frame.y == 411)
+    expect(element("message-author-hi").text == "Ada")
+    expect(element("message-text-hi").text == "Hello everyone")
+    expect(!element("message-author-link").exists)
+    expect(element("message-text-link").text == "Ben Agenda")
+    expect(element("caption-panel").frame.height <= 72)
+    expect(element("caption-panel").frame.y + element("caption-panel").frame.height == 465)
+    expect(element("message-scroll").frame.y + element("message-scroll").frame.height == 385)
+    expect(element("message-scroll").frame.y + element("message-scroll").frame.height < element("caption-panel").frame.y)
+    expect(element("caption-panel").frame.y < element("speak-btn").frame.y)
+    tap("message-link")
+    expectCall("groupCallScreen.openPeerMenu", args: ["103"])
+}
+
+test "opening the composer hides live captions without taking away the input" {
+    fixture("captions-with-composer")
+    expect(element("message-input").visible)
+    expect(!element("caption-panel").exists)
+    type("message-input", "Draft")
+    expect(state("messageText") == "Draft")
+}
+
+test "revealing the conference key hides live captions without hiding the key" {
+    fixture("captions-with-conference-key")
+    expect(element("conference-key-card").visible)
+    expect(!element("caption-panel").exists)
+    tap("conference-key-close")
+    expectCall("groupCallScreen.setShowConferenceKey", args: [false])
+}
+
+test "the comment composer renders reactions, input, emoji, and send and rejects overlong input" {
+    fixture("message-composer")
+    expect(element("send-message-overlay").visible)
+    expect(element("reactions-bar").visible)
+    expect(element("message-input").visible)
+    expect(element("message-emoji-btn").visible)
+    expect(element("send-message-btn").visible)
+    tap("message-emoji-btn")
+    expectCall("groupCallScreen.openMessageEmoji")
+    tap("send-message-btn")
+    expectCall("groupCallScreen.sendMessage", count: 0)
+    type("message-input", "Hello")
+    expect(state("messageText") == "Hello")
+    handle("input", args: ["message-input", "This is too long", []])
+    expect(state("messageText") == "Hello")
+    expectCall("ui.shake", args: ["message-input"])
+    handle("input", args: ["message-input", "12345678😀", []])
+    expect(state("messageText") == "Hello")
+    expectCall("ui.shake", args: ["message-input"], count: 2)
+    tap("send-message-btn")
+    expectCall("groupCallScreen.sendMessage", args: ["Hello", []])
+    tap("message-overlay-backdrop")
+    expectCall("groupCallScreen.setMessageInputOpen", args: [false])
+    expect(state("messageText") == "")
+}
+
+test "narrow composer places the native editor, action buttons and reactions on their legacy frames" {
+    fixture("message-composer")
+    expect(element("message-composer").frame.x == 20)
+    expect(element("message-composer").frame.y == 456)
+    expect(element("message-composer").frame.width == 340)
+    expect(element("message-composer").frame.height == 40)
+    expect(element("message-input").frame.x == 30)
+    expect(element("message-input").frame.y == 459)
+    expect(element("message-input").frame.width == 235)
+    expect(element("message-input").frame.height == 34)
+    expect(element("message-emoji-btn").frame.x == 285)
+    expect(element("message-emoji-btn").frame.y == 461)
+    expect(element("message-emoji-btn").frame.width == 30)
+    expect(element("send-message-btn").frame.x == 325)
+    expect(element("send-message-btn").frame.y == 464)
+    expect(element("send-message-btn").frame.width == 25)
+    expect(element("reactions-bar").frame.x == 15)
+    expect(element("reactions-bar").frame.y == 396)
+    expect(element("reactions-bar").frame.width == 350)
+    expect(element("reactions-bar").frame.height == 50)
+    type("message-input", "Draft")
+    expect(state("messageText") == "Draft")
+    tap("message-emoji-btn")
+    expectCall("groupCallScreen.openMessageEmoji")
+    tap("send-message-btn")
+    expectCall("groupCallScreen.sendMessage", args: ["Draft", []])
+}
+
+test "wide composer centers above video controls and reserves space for participants" {
+    fixture("composer-geometry-wide")
+    expect(element("message-composer").frame.x == 90)
+    expect(element("message-composer").frame.y == 531)
+    expect(element("reactions-bar").frame.x == 85)
+    expect(element("reactions-bar").frame.y == 471)
+    expect(element("message-composer").frame.x + 170 == element("speak-btn").frame.x + 40)
+    tap("message-overlay-backdrop")
+    expectCall("groupCallScreen.setMessageInputOpen", args: [false])
+}
+
+test "composer stays centered on the call panel at the sidebar threshold" {
+    fixture("composer-geometry-tight-sidebar")
+    expect(element("message-composer").frame.x == -20)
+    expect(element("message-composer").frame.y == 531)
+    expect(element("reactions-bar").frame.x == -25)
+    expect(element("reactions-bar").frame.y == 471)
+}

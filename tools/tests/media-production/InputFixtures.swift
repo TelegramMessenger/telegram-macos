@@ -26,7 +26,7 @@ enum MediaResourceUserLocation { case other }
 enum MediaResourceUserContentType { case other }
 enum MediaBoxFetchPriority { case elevated }
 enum MediaResourceStatsCategory { case generic }
-enum ResourceDataRangeMode { case complete }
+enum ResourceDataRangeMode { case complete, partial }
 
 final class MediaBox {
     var requested: ((Range<Int64>, @escaping ((Data, Bool)) -> Void) -> Void)?
@@ -43,7 +43,7 @@ final class MediaBox {
         }
     }
     func resourceData(_ resource: MediaResource) -> Signal<MediaResourceData, NoError> { .never() }
-    func resourceData(_ resource: MediaResource, size: Int64, in range: Range<Int64>, mode: ResourceDataRangeMode) -> Signal<(Data, Bool), NoError> {
+    func resourceData(_ resource: MediaResource, size: Int64, in range: Range<Int64>, mode: ResourceDataRangeMode, notifyAboutIncomplete: Bool = false) -> Signal<(Data, Bool), NoError> {
         Signal { subscriber in
             self.requested?(range, { subscriber.putNext($0) })
             return ActionDisposable { self.disposed?() }

@@ -26,10 +26,6 @@ public struct InstantPageV2RevealCostMap {
         self.itemSegments = itemSegments
     }
 
-    public func isImmediateDraftItem(at index: Int) -> Bool {
-        return self.itemSegments.indices.contains(index) && self.draftSegments[self.itemSegments[index]].noAnimate
-    }
-
     public func immediateDraftVisibilityChanged(from previous: [DraftSegmentKey: Int], to current: [DraftSegmentKey: Int]) -> Bool {
         let before = self.firstUnfinishedDraftSegment(previous)
         let after = self.firstUnfinishedDraftSegment(current)
@@ -407,7 +403,7 @@ private func computeEntries(items: [InstantPageV2LaidOutItem], cursor: inout Int
                 rows.append(InstantPageV2RevealCostMap.TableRow(startCount: rowStart, cells: cells))
             }
             entries.append(.table(start: start, end: cursor, rows: rows, title: titleMap))
-        case .formula, .mediaImage, .mediaVideo, .mediaMap, .mediaCoverImage, .mediaPlaceholder,
+        case .formula, .mediaImage, .mediaVideo, .mediaMap, .mediaPlaceholder,
              .divider, .listMarker, .blockQuoteBar, .blockQuoteDecoration, .shape, .pullQuoteMark, .anchor,
              .buttonRow, .unsupported:
             let start = cursor
@@ -532,56 +528,4 @@ private func resolveEntry(_ entry: InstantPageV2RevealCostMap.Entry, item: Insta
         }
         return .table(InstantPageV2TableReveal(title: titleReveal, cells: cellReveals, visibleHeight: visibleHeight))
     }
-}
-
-
-public func instantPageV2RevealClipRects(textItem: InstantPageTextItem, charCount: Int) -> [CGRect] {
-    var remaining = charCount
-    var rects: [CGRect] = []
-    var pendingFullPrefix: CGRect?
-
-    for line in textItem.lines {
-        if remaining <= 0 { break }
-
-        let lineFrame = textItem.alignedLineFrame(line)
-        let lineUnion: CGRect?
-        let isFullLine: Bool
-        if let characterRects = line.characterRects {
-            let revealCount = min(characterRects.count, remaining)
-            isFullLine = revealCount >= characterRects.count
-            var union: CGRect?
-            for index in 0 ..< revealCount {
-                let rect = characterRects[index]
-                if rect.isEmpty { continue }
-                let glyphRect = CGRect(
-                    x: lineFrame.minX + rect.minX,
-                    y: lineFrame.minY + lineFrame.height - rect.maxY,
-                    width: rect.width,
-                    height: rect.height
-                )
-                union = union?.union(glyphRect) ?? glyphRect
-            }
-            lineUnion = union
-            remaining -= characterRects.count
-        } else {
-            lineUnion = line.range.length > 0 ? lineFrame : nil
-            isFullLine = remaining >= line.range.length
-            remaining -= line.range.length
-        }
-
-        guard let lineUnion else { continue }
-        if isFullLine {
-            pendingFullPrefix = pendingFullPrefix?.union(lineUnion) ?? lineUnion
-        } else {
-            if let pending = pendingFullPrefix {
-                rects.append(pending)
-            }
-            pendingFullPrefix = nil
-            rects.append(lineUnion)
-        }
-    }
-    if let pendingFullPrefix {
-        rects.append(pendingFullPrefix)
-    }
-    return rects
 }

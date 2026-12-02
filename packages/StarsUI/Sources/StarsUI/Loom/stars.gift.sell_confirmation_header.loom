@@ -1,0 +1,25 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state header = ["title": "", "label": "", "backdrop": "", "sticker": "", "market": ""]
+
+VStack(spacing: 0, alignment: .center) {
+    Spacer().frame(height: 15)
+    HStack(spacing: 0, alignment: .center) {
+        ZStack(alignment: .topLeading) {
+            if header.backdrop != "" {
+                Image(header.backdrop).frame(width: 60, height: 60).accessibility(role: "none")
+            }
+            if header.sticker != "" {
+                Media(header.sticker).frame(width: 50, height: 50).offset(x: 5, y: 5).accessibility(role: "none")
+            }
+        }.frame(width: 60, height: 60).cornerRadius(10, curve: "continuous").clip().id("gift")
+        ZStack(alignment: .center) {
+            Image("icon.giftTransferChevron").offsetX(2).accessibility(role: "none")
+        }.frame(width: 45, height: 70)
+        Image(header.market).frame(width: 60, height: 60).accessibility(role: "none").id("market")
+    }.frame(width: 165, height: 70).accessibility(role: "none")
+    Spacer()
+    Text(header.title).font(size: 14, weight: .medium).color(.text).lineLimit(1).padding(bottom: 10).id("title")
+}.pixelCenter("round").frame(height: 120).fillWidth()
+    .accessibility(header.title, role: "groupWithChildren", value: header.label).id("header")

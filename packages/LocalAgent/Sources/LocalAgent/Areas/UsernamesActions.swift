@@ -28,15 +28,15 @@ public protocol LocalAgentUsernamesEnvironment: AnyObject {
 
 public extension LocalAgentUsernamesEnvironment {
     func usernames(_ owner: LocalAgentChat?) -> Result<[LocalAgentUsername], LocalAgentActionError> {
-        return .failure(.failed(L10n.usernamesActionsUsernamesCanTBeReadHere))
+        return .failure(.failed(L.usernamesActions.usernamesCanTBeReadHere))
     }
 
     func setUsernameActive(_ owner: LocalAgentChat?, name: String, active: Bool) -> String? {
-        return L10n.usernamesActionsUsernamesCanTBeChangedHere
+        return L.usernamesActions.usernamesCanTBeChangedHere
     }
 
     func reorderUsernames(_ owner: LocalAgentChat?, names: [String]) -> String? {
-        return L10n.usernamesActionsUsernamesCanTBeChangedHere
+        return L.usernamesActions.usernamesCanTBeChangedHere
     }
 }
 
@@ -77,7 +77,7 @@ extension LocalAgentActionDispatcher {
             return nil
         }
         return usernameOwner(params, permissions: permissions).flatMap { owner -> Result<Any, LocalAgentActionError> in
-            let whose = owner.map { "“\($0.title)”" } ?? L10n.usernamesActionsYou
+            let whose = owner.map { "“\($0.title)”" } ?? L.usernamesActions.you
             return self.environment.usernames(owner).flatMap { current -> Result<Any, LocalAgentActionError> in
                 let ownerJSON: Any = owner?.json ?? "me"
                 let activate = LocalAgentActionDispatcher.string(params["activate"]).map(LocalAgentActionDispatcher.bareUsername)
@@ -86,13 +86,13 @@ extension LocalAgentActionDispatcher {
                 if let name = activate ?? deactivate {
                     let active = activate != nil
                     guard let username = current.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
-                        return .failure(.invalid("@\(name) is not one of \(whose == L10n.usernamesActionsYou ? "your" : whose + "'s") usernames; usernames without activate lists them"))
+                        return .failure(.invalid("@\(name) is not one of \(whose == L.usernamesActions.you ? "your" : whose + "'s") usernames; usernames without activate lists them"))
                     }
                     if username.active == active {
                         return .success(["owner": ownerJSON, "username": "@" + username.name, "active": active, "changed": false])
                     }
-                    let text = active ? L10n.usernamesActionsTurnOnForItWill(username.name, whose, whose == L10n.usernamesActionsYou ? L10n.usernamesActionsYourProfile : whose) : L10n.usernamesActionsTurnOffForItStays(username.name, whose)
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: active ? L10n.usernamesActionsShowUsername : L10n.usernamesActionsHideUsername, text: text, actionTitle: active ? L10n.usernamesActionsShow : L10n.usernamesActionsHide)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    let text = active ? L.usernamesActions.turnOnForItWill(username.name, whose, whose == L.usernamesActions.you ? L.usernamesActions.yourProfile : whose) : L.usernamesActions.turnOffForItStays(username.name, whose)
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: active ? L.usernamesActions.showUsername : L.usernamesActions.hideUsername, text: text, actionTitle: active ? L.usernamesActions.show : L.usernamesActions.hide)).flatMap { () -> Result<Any, LocalAgentActionError> in
                         if let error = self.environment.setUsernameActive(owner, name: username.name, active: active) {
                             return .failure(.failed(error))
                         }
@@ -110,14 +110,14 @@ extension LocalAgentActionDispatcher {
                     if names == current.map(\.name) {
                         return .success(["owner": ownerJSON, "order": names.map { "@" + $0 }, "changed": false])
                     }
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.usernamesActionsReorderUsernames, text: L10n.usernamesActionsShowUsernamesInThisOrder(whose == L10n.usernamesActionsYou ? L10n.usernamesActionsYour : whose + "'s", names.map { "@" + $0 }.joined(separator: ", ")), actionTitle: L10n.usernamesActionsReorder)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.usernamesActions.reorderUsernames, text: L.usernamesActions.showUsernamesInThisOrder(whose == L.usernamesActions.you ? L.usernamesActions.your : whose + "'s", names.map { "@" + $0 }.joined(separator: ", ")), actionTitle: L.usernamesActions.reorder)).flatMap { () -> Result<Any, LocalAgentActionError> in
                         if let error = self.environment.reorderUsernames(owner, names: names) {
                             return .failure(.failed(error))
                         }
                         return .success(["owner": ownerJSON, "order": names.map { "@" + $0 }, "changed": true])
                     }
                 }
-                return .success(["owner": ownerJSON, "usernames": current.map(\.json), "note": L10n.usernamesActionsSetUsernameChangesTheEditableOneCollectibleOnesCanBe])
+                return .success(["owner": ownerJSON, "usernames": current.map(\.json), "note": L.usernamesActions.setUsernameChangesTheEditableOneCollectibleOnesCanBe])
             }
         }
     }
@@ -146,7 +146,7 @@ extension TelegramAgentEnvironment {
             return .failure(.invalid("unknown chat"))
         }
         guard let list = loadedUsernames(target.peerId) else {
-            return .failure(.failed(L10n.usernamesActionsUsernamesDidnTLoadTryAgain))
+            return .failure(.failed(L.usernamesActions.usernamesDidnTLoadTryAgain))
         }
         return .success(list.map { (username: TelegramPeerUsername) -> LocalAgentUsername in
             LocalAgentUsername(name: username.username, active: username.flags.contains(TelegramPeerUsername.Flags.isActive), editable: username.flags.contains(TelegramPeerUsername.Flags.isEditable))
@@ -165,15 +165,15 @@ extension TelegramAgentEnvironment {
                 return .single(error)
             }
         guard let outcome = wait(signal |> take(1), timeout: 20) else {
-            return L10n.usernamesActionsTelegramDidnTAnswerTryAgain
+            return L.usernamesActions.telegramDidnTAnswerTryAgain
         }
         switch outcome {
         case .none:
             return nil
         case .activeLimitReached?:
-            return L10n.usernamesActionsTooManyUsernamesAreShownAlreadyHideOneFirst
+            return L.usernamesActions.tooManyUsernamesAreShownAlreadyHideOneFirst
         case .generic?:
-            return L10n.usernamesActionsTelegramDidnTChangeOnlyTheOwnerCan(name)
+            return L.usernamesActions.telegramDidnTChangeOnlyTheOwnerCan(name)
         }
     }
 
@@ -182,7 +182,7 @@ extension TelegramAgentEnvironment {
             return "unknown chat"
         }
         guard let list = loadedUsernames(target.peerId) else {
-            return L10n.usernamesActionsUsernamesDidnTLoadTryAgain
+            return L.usernamesActions.usernamesDidnTLoadTryAgain
         }
         let ordered = names.compactMap { name in list.first { $0.username == name } }
         let signal: Signal<Bool, NoError> = context.engine.peers.reorderAddressNames(domain: target.domain, names: ordered)
@@ -193,8 +193,8 @@ extension TelegramAgentEnvironment {
                 return .single(false)
             }
         guard let done = wait(signal |> take(1), timeout: 20) else {
-            return L10n.usernamesActionsTelegramDidnTAnswerTryAgain
+            return L.usernamesActions.telegramDidnTAnswerTryAgain
         }
-        return done ? nil : L10n.usernamesActionsTelegramDidnTReorderTheUsernamesOnlyTheOwnerCan
+        return done ? nil : L.usernamesActions.telegramDidnTReorderTheUsernamesOnlyTheOwnerCan
     }
 }

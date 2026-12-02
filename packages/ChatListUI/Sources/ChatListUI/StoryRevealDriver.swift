@@ -1,15 +1,25 @@
 import Cocoa
 import TGUIKit
 
+protocol StoryRevealScrollTarget: AnyObject {
+    var revealOffset: CGFloat { get }
+    var revealLimit: CGFloat { get }
+    func revealScroll(to y: CGFloat)
+}
+
+protocol StoryRevealBody: StoryRevealScrollTarget {
+    var hasStorySpace: Bool { get }
+}
+
 final class StoryRevealDriver {
     let model: StoryRevealModel
-    private weak var table: TableView?
+    weak var table: StoryRevealScrollTarget?
     private var link: SharedDisplayLinkDriver.Link?
     private let now: () -> Double
 
     var didChange: (_ previousFraction: CGFloat, _ tracking: Bool) -> Void = { _, _ in }
 
-    init(table: TableView, model: StoryRevealModel = StoryRevealModel(), now: @escaping () -> Double = CACurrentMediaTime) {
+    init(table: StoryRevealScrollTarget?, model: StoryRevealModel = StoryRevealModel(), now: @escaping () -> Double = CACurrentMediaTime) {
         self.table = table
         self.model = model
         self.now = now
@@ -43,7 +53,7 @@ final class StoryRevealDriver {
             return false
         }
         let previous = self.snapshot
-        let decision = self.model.handle(input, tableOffset: table.documentOffset.y)
+        let decision = self.model.handle(input, tableOffset: table.revealOffset)
         self.sync(from: previous)
         return decision == .consumed
     }
@@ -53,7 +63,7 @@ final class StoryRevealDriver {
             return
         }
         let previous = self.snapshot
-        self.model.tableDidScroll(offset: table.documentOffset.y, time: self.now())
+        self.model.tableDidScroll(offset: table.revealOffset, time: self.now())
         self.sync(from: previous)
     }
 
@@ -115,11 +125,11 @@ final class StoryRevealDriver {
         guard let table = self.table else {
             return
         }
-        let limit = max(0, table.documentSize.height - table.clipView.bounds.height)
-        let target = table.documentOffset.y + delta
+        let limit = table.revealLimit
+        let target = table.revealOffset + delta
         let y = min(max(0, target), limit)
-        if abs(table.documentOffset.y - y) > 0.01 {
-            table.clipView.scroll(to: NSPoint(x: 0, y: y), animated: false)
+        if abs(table.revealOffset - y) > 0.01 {
+            table.revealScroll(to: y)
         }
         if target >= limit {
             self.model.stopGlide()

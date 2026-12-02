@@ -1,0 +1,7 @@
+state context = [:]
+
+VStack(spacing: 12, alignment: .leading) {
+    Text("Note Preview").font(size: 18, weight: .semibold).id("title")
+    Text((context.payload ?? "") == "" ? "Nothing written yet" : context.payload).font(size: 14).fillWidth().id("preview")
+    Spacer()
+}.padding(20).fillWidth().fillHeight().background(.background)

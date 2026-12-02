@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -12,12 +12,12 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
-        .package(name: "GeneralRows", path: "../GeneralRows"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "AlertsUI", path: "../AlertsUI"),
         .package(name: "ProxyUtils", path: "../ProxyUtils"),
         .package(name: "QRCodeUtils", path: "../QRCodeUtils"),
-        .package(name: "AppAnalytics", path: "../AppAnalytics"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ],
     targets: [
         .target(
@@ -26,13 +26,22 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
-                .product(name: "GeneralRows", package: "GeneralRows", condition: nil),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
                 .product(name: "AlertsUI", package: "AlertsUI", condition: nil),
                 .product(name: "ProxyUtils", package: "ProxyUtils", condition: nil),
                 .product(name: "QRCodeUtils", package: "QRCodeUtils", condition: nil),
-                .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
             ],
-            path: "Sources/ProxyUI"),
+            path: "Sources/ProxyUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(
+            name: "ProxyUITests",
+            dependencies: [
+                "ProxyUI",
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
+            ]),
     ]
 )

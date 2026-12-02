@@ -1,0 +1,152 @@
+import telegram
+import store
+
+title "Saved Messages Tags"
+
+state savedTag = nil from store.watch("telegram.demo.savedTag", nil)
+state activeTag = nil
+state cursor = nil
+state pickedSlice = ""
+
+state tags = "__loading__" from telegram.savedMessages.tags()
+state tagCounts = "__loading__" from telegram.savedMessages.tagCounts()
+state messages = "__loading__" from telegram.savedMessages.messages(tag: activeTag, count: 25, cursor: cursor)
+state hasSavedPeers = "__loading__" from telegram.messages.hasSavedPeers()
+state savedPeerHead = "__loading__" from telegram.messages.savedPeerHead()
+state savedPeersCount = "__loading__" from telegram.messages.savedPeersCount()
+
+on change(name) {
+    if name == "savedTag" && savedTag != nil && activeTag == nil {
+        activeTag = savedTag
+    }
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Saved Messages & Reaction Tags").font(.title)
+            Text("Live reaction tags, tag breakdown chart, filtered Saved Messages, and saved-by-peer summary").font(.caption).color(.secondary)
+        }
+
+        PanelBox(heading: "Saved Tags", note: "Saved peers: \(savedPeersCount != "__loading__" && savedPeersCount != nil ? str(savedPeersCount) : "0") · Has peers: \(hasSavedPeers == true ? "yes" : "no")") {
+            if tags == "__loading__" {
+                StateBanner(kind: "loading", message: "Loading Saved Messages tags…").id("tags-loading")
+            } else if tags == nil {
+                StateBanner(kind: "error", message: "Saved tags unavailable.").id("tags-error")
+            } else {
+                Wrap(spacing: 6) {
+                    Text("All Saved").font(.caption).padding(h: 10, v: 5).background(activeTag == nil ? .accent : .surface).color(activeTag == nil ? .accentText : .text).cornerRadius(12).onTap {
+                        activeTag = nil
+                        cursor = nil
+                        messages = "__loading__"
+                        store.remove("telegram.demo.savedTag")
+                    }.id("tag-all")
+                    for t, i in slice(tags, 0, 50) key i {
+                        let key = t.reaction.kind == "stars" ? "stars" : (t.reaction.kind == "custom" ? "custom:\(t.reaction.value ?? "")" : (t.reaction.value ?? "⭐"))
+                        let label = (t.reaction.value ?? "★") + (t.title != nil && t.title != "" ? " " + t.title : "") + " (\(t.count ?? 0))"
+                        let on = activeTag == key
+                        Text(label).font(.caption).padding(h: 10, v: 5).background(on ? .accent : .surface).color(on ? .accentText : .text).cornerRadius(12).onTap {
+                            activeTag = key
+                            cursor = nil
+                            messages = "__loading__"
+                            store.set("telegram.demo.savedTag", key)
+                        }.id("tag-\(i)")
+                    }
+                }
+                Text("Saved peer list head: \(savedPeerHead != "__loading__" && savedPeerHead != nil ? str(savedPeerHead) : "none")").font(.caption).monospaced().color(.secondary)
+            }
+        }
+
+        if tagCounts != "__loading__" && tagCounts != nil && count(tagCounts) > 0 {
+            PanelBox(heading: "Tag Distribution", note: pickedSlice == "" ? "Native PieChart" : "Selected: \(pickedSlice)") {
+                let palette = ["#3d9df5", "#f5a33d", "#5ac85a", "#c35af5", "#ff5e7e", "#20b2aa"]
+                let slices = filter(map(tagCounts, (tc, i) => ["id": tc.reaction.value ?? "tag\(i)", "count": tc.count ?? 0, "color": palette[i % 6]]), s => s.count > 0)
+                if count(slices) > 0 {
+                    HStack(spacing: 16) {
+                        PieChart(slices, text: "\(sum(slices, "count")) tagged")
+                            .borderColor(.background).lineWidth(1).color(.text).tint("#ffffff")
+                            .frame(width: 160, height: 140)
+                            .onChange { pickedSlice = newValue }
+                            .id("saved-tags-pie")
+                        VStack(spacing: 4, alignment: .leading) {
+                            for s in slice(slices, 0, 50) key s.id {
+                                HStack(spacing: 8) {
+                                    Circle().fill(s.color).frame(width: 10, height: 10)
+                                    Text(s.id).font(.caption)
+                                    Spacer()
+                                    Text("\(s.count)").font(.caption).bold()
+                                }.frame(width: 140)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        PanelBox(heading: "Saved Messages", note: activeTag ?? "All") {
+            if messages == "__loading__" {
+                StateBanner(kind: "loading", message: "Loading Saved Messages…").id("saved-loading")
+            } else if messages == nil {
+                StateBanner(kind: "error", message: "Saved Messages unavailable.").id("saved-error")
+            } else if count(messages.items ?? []) == 0 {
+                StateBanner(kind: "empty", message: "No saved messages with this tag.").id("saved-empty")
+            } else {
+                ScrollView {
+                    List(spacing: 6) {
+                        for msg in messages.items ?? [] key msg.id {
+                            VStack(spacing: 2, alignment: .leading) {
+                                Text(msg.text ?? "").font(.body)
+                                Text(msg.id).font(size: 10).monospaced().color(.secondary)
+                            }.padding(8).background(.surface).cornerRadius(8).fillWidth().id("saved-" + msg.id)
+                        }
+                    }
+                }.frame(height: 180)
+                if messages.hasEarlier == true && messages.nextCursor != nil {
+                    Button("Load more saved messages") {
+                        cursor = messages.nextCursor
+                        messages = "__loading__"
+                    }.id("saved-load-more")
+                }
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.savedMessages.tags (live)",
+            "telegram.savedMessages.tagCounts (live)",
+            "telegram.savedMessages.messages (live)",
+            "telegram.messages.hasSavedPeers (live)",
+            "telegram.messages.savedPeerHead (live)",
+            "telegram.messages.savedPeersCount (live)"
+        ])
+    }.padding(16)
+}.background(.surface)

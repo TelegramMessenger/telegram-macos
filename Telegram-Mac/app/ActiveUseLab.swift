@@ -450,7 +450,7 @@ private final class ActiveUseLabSession {
             guard let controller = navigation.controller as? ChatController, controller.chatLocation.peerId == chat.peerId else {
                 return false
             }
-            return controller.view.window != nil && controller.genericView.tableView.count > 2
+            return controller.view.window != nil && controller.genericView.historyCount > 2
         }, completion: { [weak self] opened in
             guard let self else {
                 return
@@ -466,13 +466,27 @@ private final class ActiveUseLabSession {
         })
     }
 
-    private func wheel(_ table: TableView, delta: Double) {
+    private func wheel(_ table: ChatControllerView, delta: Double) {
+        if let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(delta), wheel2: 0, wheel3: 0), let nsEvent = NSEvent(cgEvent: event) {
+            table.historyScrollWheel(with: nsEvent)
+        }
+    }
+
+    private func wheel(_ table: NSScrollView, delta: Double) {
         if let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(delta), wheel2: 0, wheel3: 0), let nsEvent = NSEvent(cgEvent: event) {
             table.scrollWheel(with: nsEvent)
         }
     }
 
-    private func scroll(_ table: TableView, steps: Int, pixels: Double, interval: Double, completion: @escaping () -> Void) {
+    private func scroll(_ table: ChatControllerView, steps: Int, pixels: Double, interval: Double, completion: @escaping () -> Void) {
+        self.scroll(steps: steps, interval: interval, wheel: { [weak self] in self?.wheel(table, delta: pixels) }, completion: completion)
+    }
+
+    private func scroll(_ table: NSScrollView, steps: Int, pixels: Double, interval: Double, completion: @escaping () -> Void) {
+        self.scroll(steps: steps, interval: interval, wheel: { [weak self] in self?.wheel(table, delta: pixels) }, completion: completion)
+    }
+
+    private func scroll(steps: Int, interval: Double, wheel: @escaping () -> Void, completion: @escaping () -> Void) {
         var remaining = steps
         func step() {
             if self.finished {
@@ -483,7 +497,7 @@ private final class ActiveUseLabSession {
                 return
             }
             remaining -= 1
-            self.wheel(table, delta: pixels)
+            wheel()
             self.pulseEventLoop()
             Queue.mainQueue().after(interval, step)
         }
@@ -517,7 +531,7 @@ private final class ActiveUseLabSession {
                     let steps = Int(self.configuration.double("-PerfLabScrollSteps", 4))
                     let pixels = self.configuration.double("-PerfLabScrollStep", 400)
                     let interval = self.configuration.double("-PerfLabScrollInterval", 1.5)
-                    self.scroll(controller.genericView.tableView, steps: steps, pixels: pixels, interval: interval, completion: { [weak self] in
+                    self.scroll(controller.genericView, steps: steps, pixels: pixels, interval: interval, completion: { [weak self] in
                         guard let self else {
                             return
                         }
@@ -529,7 +543,7 @@ private final class ActiveUseLabSession {
                 }
                 let steps = Int(self.configuration.double("-PerfLabScrollSteps", 14))
                 let pixels = self.configuration.double("-PerfLabScrollStep", 600)
-                self.scroll(controller.genericView.tableView, steps: steps, pixels: pixels, interval: 0.35, completion: { [weak self] in
+                self.scroll(controller.genericView, steps: steps, pixels: pixels, interval: 0.35, completion: { [weak self] in
                     controller.chatInteraction.scrollToLatest(false)
                     self?.after(1.5, { [weak self] in
                         self?.runChat(index: index + 1)
@@ -881,7 +895,7 @@ private final class ActiveUseLabSession {
                 guard let self else {
                     return
                 }
-                let table = controller.genericView.tableView
+                let table = controller.genericView
                 let steps = Int(self.configuration.double("-PerfLabScrollSteps", 6))
                 self.scroll(table, steps: steps, pixels: self.configuration.double("-PerfLabScrollStep", 400), interval: 0.6, completion: { [weak self] in
                     self?.after(2.0, { [weak self] in
@@ -892,7 +906,7 @@ private final class ActiveUseLabSession {
         })
     }
 
-    private func resizeCycle(remaining: Int, table: TableView) {
+    private func resizeCycle(remaining: Int, table: ChatControllerView) {
         guard remaining > 0 else {
             self.finishResize(table: table)
             return
@@ -947,7 +961,7 @@ private final class ActiveUseLabSession {
         })
     }
 
-    private func finishResize(table: TableView) {
+    private func finishResize(table: ChatControllerView) {
         let steps = self.resizeSteps
         let settles = self.resizeSettles
         let mean = steps.isEmpty ? 0 : steps.reduce(0, +) / Double(steps.count)
@@ -959,11 +973,11 @@ private final class ActiveUseLabSession {
             "resizeStepMaxMs": steps.max() ?? 0,
             "resizeSettleMeanMs": settles.isEmpty ? 0 : settles.reduce(0, +) / Double(settles.count),
             "resizeSettleMaxMs": settles.max() ?? 0,
-            "tableRows": Double(table.count)
+            "tableRows": Double(table.historyCount)
         ]
         self.notes["resizeSettlesMs"] = settles.map { activeUseRound($0) }.joined(separator: " ")
         self.report.add(scenario: "resize", run: 0, metrics: metrics, notes: self.notes)
-        let text = "active-use resize \(self.configuration.label): \(steps.count) steps, mean \(activeUseRound(mean)) ms, p50 \(activeUseRound(metrics["resizeStepP50Ms"] ?? 0)), p90 \(activeUseRound(metrics["resizeStepP90Ms"] ?? 0)), max \(activeUseRound(metrics["resizeStepMaxMs"] ?? 0)) ms; settle main-thread ms after each drag: \(self.notes["resizeSettlesMs"] ?? ""); \(table.count) rows\nheap: \(self.heapMarks.joined(separator: "; "))\nchats: \(self.notes["chats"] ?? "")"
+        let text = "active-use resize \(self.configuration.label): \(steps.count) steps, mean \(activeUseRound(mean)) ms, p50 \(activeUseRound(metrics["resizeStepP50Ms"] ?? 0)), p90 \(activeUseRound(metrics["resizeStepP90Ms"] ?? 0)), max \(activeUseRound(metrics["resizeStepMaxMs"] ?? 0)) ms; settle main-thread ms after each drag: \(self.notes["resizeSettlesMs"] ?? ""); \(table.historyCount) rows\nheap: \(self.heapMarks.joined(separator: "; "))\nchats: \(self.notes["chats"] ?? "")"
         self.finished = true
         self.sampler?.invalidate()
         self.watchdog?.invalidate()
@@ -1032,15 +1046,12 @@ private final class ActiveUseLabSession {
     }
 
     private func entertainmentButton() -> ImageButton? {
-        guard let controller = self.chatController else {
-            return nil
-        }
-        return self.views(of: ChatInputActionsView.self, in: controller.view).first?.entertaiments
+        return nil
     }
 
-    private func entertainmentTable() -> TableView? {
+    private func entertainmentTable() -> NSScrollView? {
         let root = self.context.bindings.entertainmentViewController.view
-        return self.views(of: TableView.self, in: root).filter { $0.window != nil && $0.visibleRect.height > 50 }.max(by: { $0.visibleRect.height < $1.visibleRect.height })
+        return self.views(of: NSScrollView.self, in: root).filter { $0.window != nil && $0.visibleRect.height > 50 }.max(by: { $0.visibleRect.height < $1.visibleRect.height })
     }
 
     private func runPanels() {
@@ -1076,8 +1087,7 @@ private final class ActiveUseLabSession {
                     guard let self else {
                         return
                     }
-                    let tabs = self.views(of: GlassSegmentView.self, in: self.context.bindings.entertainmentViewController.view).first
-                    tabs?.didSelect?(1)
+                    self.context.bindings.entertainmentViewController.show(.stickers)
                     self.mark("stickers tab")
                     self.after(2.0, { [weak self] in
                         guard let self, let table = self.entertainmentTable() else {
@@ -1087,7 +1097,7 @@ private final class ActiveUseLabSession {
                             guard let self else {
                                 return
                             }
-                            tabs?.didSelect?(0)
+                            self.context.bindings.entertainmentViewController.show(.emoji)
                             self.after(1.0, { [weak self] in
                                 guard let self else {
                                     return
@@ -1118,22 +1128,12 @@ private final class ActiveUseLabSession {
             self.runSearch()
             return
         }
-        var target: ChatRowItem?
-        let table = controller.genericView.tableView
-        let visible = table.visibleRows()
-        if visible.location != NSNotFound {
-            for row in visible.location ..< min(table.count, visible.location + visible.length) {
-                if let item = table.item(at: row) as? ChatRowItem, let message = item.message, message.id.namespace == Namespaces.Message.Cloud, item.canReact {
-                    target = item
-                }
-            }
-        }
-        guard let target else {
+        guard let pickerSignal = controller.genericView.historyVisibleReactionPicker() else {
             self.mark("no reactable message")
             self.runSearch()
             return
         }
-        self.actionDisposable.set((target.menuAdditionView |> take(1) |> deliverOnMainQueue).start(next: { [weak self] picker in
+        self.actionDisposable.set((pickerSignal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] picker in
             guard let self else {
                 return
             }
@@ -1215,7 +1215,7 @@ private final class ActiveUseLabSession {
                     return
                 }
                 if let controller {
-                    self.wheel(controller.genericView.tableView, delta: 600)
+                    self.wheel(controller.genericView, delta: 600)
                 }
                 self.after(1.5, {
                     step(index + 1)

@@ -8,10 +8,11 @@ final class LockdownBrowserNavigationTests: XCTestCase {
             LockdownMode.isEnabled = true
             LockdownMode.setRule(.never, for: .links)
             let browser = BrowserNavigationHarness()
-            browser.reload()
-            browser.navigateBack()
-            browser.navigateForward()
-            browser.navigateTo(historyItem: BrowserContentState.HistoryItem(webItem: "history"))
+            browser.currentState.backList = [BrowserContentState.HistoryItem(webItem: "history")]
+            browser.navigate("reload", target: .null)
+            browser.navigate("back", target: .null)
+            browser.navigate("forward", target: .null)
+            browser.navigate("backHistory", target: .int(0))
             XCTAssertEqual(browser.webView.actions, ["reload", "back", "forward", "history"])
             XCTAssertEqual(NavigationPrompts.confirmations, 0)
             XCTAssertEqual(NavigationPrompts.blocked, 0)
@@ -22,15 +23,15 @@ final class LockdownBrowserNavigationTests: XCTestCase {
         withDefaults {
             LockdownMode.isEnabled = true
             let browser = BrowserNavigationHarness()
-            browser.navigateTo(address: "https://example.com/default")
+            browser.navigate("address", target: .string("https://example.com/default"))
             XCTAssertEqual(browser.webView.actions, ["https://example.com/default"])
             XCTAssertEqual(NavigationPrompts.confirmations, 0)
             LockdownMode.setRule(.never, for: .links)
-            browser.navigateTo(address: "https://example.com/never")
+            browser.navigate("address", target: .string("https://example.com/never"))
             XCTAssertEqual(browser.webView.actions, ["https://example.com/default"])
             XCTAssertEqual(NavigationPrompts.blocked, 1)
             LockdownMode.isEnabled = false
-            browser.navigateTo(address: "https://example.com/off")
+            browser.navigate("address", target: .string("https://example.com/off"))
             XCTAssertEqual(browser.webView.actions, ["https://example.com/default", "https://example.com/off"])
             XCTAssertEqual(NavigationPrompts.confirmations, 0)
         }

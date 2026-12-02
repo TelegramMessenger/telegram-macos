@@ -84,6 +84,22 @@ class BetaNotesTests(unittest.TestCase):
         result = subprocess.run([sys.executable, "-I", str(SCRIPT)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 64)
 
+    def test_replace_outputs_only_the_release_note_as_written(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.repository(directory, [
+                "Bump the build number to 1\n\nChangelog:\n- Shipped",
+                "Skipped beta\n\nChangelog:\nFixed:\n- Older fixes",
+                "Bump the build number to 2\n\nChangelog:\nA single release note.\n\nChangelog-Mode: replace",
+            ])
+            self.assertEqual(self.run_script(directory), "A single release note.\n")
+
+    def test_replace_in_an_earlier_commit_does_not_override_the_release(self):
+        messages = [
+            "Earlier push\n\nChangelog:\nEarlier note\n\nChangelog-Mode: replace",
+            "Current push\n\nChangelog:\n- Current note",
+        ]
+        self.assertEqual(notes.collect(messages), "• Earlier note\n• Current note")
+
 
 if __name__ == "__main__":
     unittest.main()

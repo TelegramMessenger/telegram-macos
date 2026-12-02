@@ -1,0 +1,42 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta ready = "data"
+meta analytics = "auth.email_code"
+
+import authEmail
+import ui
+
+state data = ["ready": false, "locked": false, "error": "", "errorRevision": 0, "lastError": "", "pattern": ""] from authEmail.state()
+state lastErrorRevision = 0
+
+on change(name) {
+    if name == "data" {
+        if data.error != "" && data.errorRevision != lastErrorRevision {
+            ui.shake("code")
+        }
+        lastErrorRevision = data.errorRevision
+    }
+}
+
+func errorText(kind) = kind == "invalid" ? l10n("TwoStepAuth.EmailCodeInvalid") : kind == "expired" ? l10n("TwoStepAuth.EmailCodeExpired") : kind == "flood" ? l10n("Login.FloodWait") : kind == "generic" ? l10n("UnknownError") : ""
+
+VStack(spacing: 0) {
+    if data.ready {
+        Media("lottie:email_recovery:once").frame(width: 140, height: 140).accessibility(role: "none")
+        Text(l10n("Login.New.Email.Header")).font(size: 22, weight: .medium).color(.text).padding(top: 20)
+        Text(l10n("Login.New.Email.Info")).font(size: 13.5).color(.secondary).textAlign(.center).padding(top: 10)
+        CodeField(count: 6).secretField("authEmail.code").frame(width: 300, height: 40).margin(top: 20).disabled(data.locked).id("code")
+            .accessibility(l10n("Login.New.Email.Header"))
+            .onChange { if newValue.kind != "delete" { authEmail.edit() } }
+        ZStack(alignment: .top) {
+            ErrorLabel(text: errorText(data.lastError), shown: data.error != "")
+        }.padding(top: 10).frame(height: 40).fillWidth()
+        Button {
+            Text(l10n("Login.Next")).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center).offsetY(-1)
+        }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).background(data.locked ? .secondary : .accent)
+            .cornerRadius(18, curve: "continuous").pressScale(1.03).pressOpacity(1).disabled(data.locked).id("next")
+            .onTap { if !data.locked { authEmail.submit() } }
+        Text(l10n("Login.New.Email.Footer", data.pattern)).font(size: 15).color(.secondary).markdown("links").lineLimit(1).textAlign(.center)
+            .padding(top: 20).id("footer").onLink { authEmail.reset() }
+    }
+}.pixelCenter("round").fillWidth().fillHeight()

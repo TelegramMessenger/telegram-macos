@@ -41,7 +41,7 @@ extension LocalAgentActionDispatcher {
             return .failure(.invalid("action is list, chats, create, link, unlink, collapse, requests, approve or decline"))
         }
         guard let joined = environment.communities() else {
-            return .failure(.failed(L10n.communitiesActionsLoadFailed))
+            return .failure(.failed(L.communitiesActions.loadFailed))
         }
         func community() -> Result<LocalAgentChat, LocalAgentActionError> {
             let wanted = LocalAgentActionDispatcher.string(params["community"]).map { "\($0)".lowercased() } ?? ""
@@ -58,14 +58,14 @@ extension LocalAgentActionDispatcher {
         }
         switch operation {
         case "list":
-            return confirmIfNeeded(rule, request(L10n.communitiesActionsViewCommunities)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.communities.actionsViewCommunities)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 .success(["communities": joined.filter { !permissions.isBlocked($0) }.map(\.json), "note": "chats with community lists its groups and channels."])
             }
         case "chats":
             return community().flatMap { found in
-                self.confirmIfNeeded(rule, self.request(L10n.communitiesActionsViewChats(found.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, self.request(L.communities.actionsViewChats(found.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let chats = self.environment.communityChats(found) else {
-                        return .failure(.failed(L10n.communitiesActionsChatsLoadFailed))
+                        return .failure(.failed(L.communitiesActions.chatsLoadFailed))
                     }
                     return .success(["community": found.json, "chats": chats.filter { !permissions.isBlocked($0.chat) }.map { item -> [String: Any] in
                         var object = item.chat.json
@@ -82,7 +82,7 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("title is the community's name"))
             }
             return administeredChat(params, permissions: permissions).flatMap { chat in
-                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.communitiesActionsCreateCommunity, text: L10n.communitiesActionsCreateConfirmation(title, chat.title, visible ? L10n.communitiesActionsVisibleToMembers : ""), actionTitle: L10n.communitiesActionsCreate)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.communities.actionsCreateCommunity, text: L.communities.actionsCreateConfirmation(title, chat.title, visible ? L.communities.actionsVisibleToMembers : ""), actionTitle: L.communities.actionsCreate)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.environment.editCommunity(.create(title: title, chat: chat, visible: visible)).map { created -> Any in
                         ["created": created.map { $0.json as Any } ?? title]
                     }
@@ -92,8 +92,8 @@ extension LocalAgentActionDispatcher {
             return community().flatMap { found in
                 self.administeredChat(params, permissions: permissions).flatMap { chat in
                     let link = operation == "link"
-                    let text = link ? L10n.communitiesActionsAddChatConfirmation(chat.title, found.title) : L10n.communitiesActionsRemoveChatConfirmation(chat.title, found.title)
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: link ? L10n.communitiesActionsAddToCommunity : L10n.communitiesActionsRemoveFromCommunity, text: text, actionTitle: link ? L10n.communitiesActionsAdd : L10n.communitiesActionsRemove)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    let text = link ? L.communities.actionsAddChatConfirmation(chat.title, found.title) : L.communities.actionsRemoveChatConfirmation(chat.title, found.title)
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: link ? L.communities.actionsAddToCommunity : L.communities.actionsRemoveFromCommunity, text: text, actionTitle: link ? L.communities.actionsAdd : L.communities.actionsRemove)).flatMap { () -> Result<Any, LocalAgentActionError> in
                         self.environment.editCommunity(link ? .link(community: found, chat: chat, visible: visible) : .unlink(community: found, chat: chat)).map { _ -> Any in
                             ["community": found.json, "chat": chat.json, "done": operation]
                         }
@@ -105,7 +105,7 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("collapsed is true (show the community as one row in the chat list) or false"))
             }
             return community().flatMap { found in
-                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: collapsed ? L10n.communitiesActionsCollapseCommunity : L10n.communitiesActionsExpandCommunity, text: collapsed ? L10n.communitiesActionsCollapseConfirmation(found.title) : L10n.communitiesActionsExpandConfirmation(found.title), actionTitle: collapsed ? L10n.communitiesActionsCollapse : L10n.communitiesActionsExpand)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: collapsed ? L.communities.actionsCollapseCommunity : L.communities.actionsExpandCommunity, text: collapsed ? L.communities.actionsCollapseConfirmation(found.title) : L.communities.actionsExpandConfirmation(found.title), actionTitle: collapsed ? L.communities.actionsCollapse : L.communities.actionsExpand)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.environment.editCommunity(.collapse(community: found, collapsed: collapsed)).map { _ -> Any in
                         ["community": found.json, "collapsed": collapsed]
                     }
@@ -140,21 +140,21 @@ extension TelegramAgentEnvironment {
     private func communityError(_ error: CommunityPeerLinkError) -> LocalAgentActionError {
         switch error {
         case .adminRequired:
-            return .failed(L10n.communitiesActionsAdminRequired)
+            return .failed(L.communitiesActions.adminRequired)
         case .requestCreated:
-            return .failed(L10n.communitiesActionsAddRequested)
+            return .failed(L.communitiesActions.addRequested)
         case .peersTooMuch:
-            return .failed(L10n.communitiesActionsChatLimitReached)
+            return .failed(L.communitiesActions.chatLimitReached)
         case let .serverProvided(text):
             return .failed(text)
         case .generic:
-            return .failed(L10n.communitiesActionsChangeFailed)
+            return .failed(L.communitiesActions.changeFailed)
         }
     }
 
     private func linkToCommunity(_ community: LocalAgentChat, chat: LocalAgentChat, action: CommunityPeerLinkAction) -> Result<LocalAgentChat?, LocalAgentActionError> {
         guard let communityId = peerId(community), let peerId = peerId(chat) else {
-            return .failure(.failed(L10n.communitiesActionsChatUnavailable))
+            return .failure(.failed(L.communitiesActions.chatUnavailable))
         }
         switch finish(context.engine.peers.toggleCommunityPeerLink(communityId: communityId, peerId: peerId, action: action), timeout: 20) {
         case .some(.none):
@@ -162,7 +162,7 @@ extension TelegramAgentEnvironment {
         case let .some(.some(error)):
             return .failure(communityError(error))
         case .none:
-            return .failure(.failed(L10n.communitiesActionsRequestTimedOut))
+            return .failure(.failed(L.communitiesActions.requestTimedOut))
         }
     }
 
@@ -171,7 +171,7 @@ extension TelegramAgentEnvironment {
         switch edit {
         case let .create(title, chat, visible):
             guard let peerId = peerId(chat) else {
-                return .failure(.failed(L10n.communitiesActionsChatUnavailable))
+                return .failure(.failed(L.communitiesActions.chatUnavailable))
             }
             var created: PeerId?
             let signal = peers.createCommunity(title: title, about: nil, peerId: peerId, visible: visible) |> map { id -> Void in
@@ -182,11 +182,11 @@ extension TelegramAgentEnvironment {
                 let peer = created.flatMap { id in wait(context.account.postbox.transaction { $0.getPeer(id) }).flatMap { $0 } }
                 return .success(peer.map { self.chat(from: $0, unread: nil) })
             case .some(.some(.adminRequired)):
-                return .failure(.failed(L10n.communitiesActionsChatAdminRequired(chat.title)))
+                return .failure(.failed(L.communitiesActions.chatAdminRequired(chat.title)))
             case .some(.some):
-                return .failure(.failed(L10n.communitiesActionsCreateFailed))
+                return .failure(.failed(L.communitiesActions.createFailed))
             case .none:
-                return .failure(.failed(L10n.communitiesActionsRequestTimedOut))
+                return .failure(.failed(L.communitiesActions.requestTimedOut))
             }
         case let .link(community, chat, visible):
             return linkToCommunity(community, chat: chat, action: .link(visible: visible))
@@ -194,15 +194,15 @@ extension TelegramAgentEnvironment {
             return linkToCommunity(community, chat: chat, action: .unlink)
         case let .collapse(community, collapsed):
             guard let communityId = peerId(community) else {
-                return .failure(.failed(L10n.communitiesActionsCommunityUnavailable))
+                return .failure(.failed(L.communitiesActions.communityUnavailable))
             }
             switch finish(peers.toggleCommunityCollapsedInDialogs(communityId: communityId, collapsed: collapsed), timeout: 20) {
             case .some(.none):
                 return .success(nil)
             case .some(.some):
-                return .failure(.failed(L10n.communitiesActionsUpdateFailed))
+                return .failure(.failed(L.communitiesActions.updateFailed))
             case .none:
-                return .failure(.failed(L10n.communitiesActionsRequestTimedOut))
+                return .failure(.failed(L.communitiesActions.requestTimedOut))
             }
         }
     }

@@ -48,7 +48,6 @@ public struct PasscodeCredentialHooks {
     }
 
     public func recoveringWalletProtection(current: String?, confirm: @escaping PasscodeWalletResetConfirmation, operation: @escaping (@escaping PasscodeCredentialSyncCompletion) -> Void, completion: @escaping PasscodeCredentialSyncCompletion) {
-        let resetWalletProtection = self.resetWalletProtection
         operation { result in
             guard case let .failure(error) = result, error.requiresWalletProtectionReset else {
                 completion(result)
@@ -59,18 +58,22 @@ public struct PasscodeCredentialHooks {
                     completion(result)
                     return
                 }
-                resetWalletProtection(current) { reset in
-                    guard case .success = reset else {
-                        completion(reset)
-                        return
-                    }
-                    operation { retried in
-                        if case let .failure(error) = retried, error.requiresWalletProtectionReset {
-                            completion(.failure(.failed))
-                        } else {
-                            completion(retried)
-                        }
-                    }
+                self.retryAfterWalletProtectionReset(current: current, operation: operation, completion: completion)
+            }
+        }
+    }
+
+    func retryAfterWalletProtectionReset(current: String?, operation: @escaping (@escaping PasscodeCredentialSyncCompletion) -> Void, completion: @escaping PasscodeCredentialSyncCompletion) {
+        resetWalletProtection(current) { reset in
+            guard case .success = reset else {
+                completion(reset)
+                return
+            }
+            operation { result in
+                if case let .failure(error) = result, error.requiresWalletProtectionReset {
+                    completion(.failure(.failed))
+                } else {
+                    completion(result)
                 }
             }
         }

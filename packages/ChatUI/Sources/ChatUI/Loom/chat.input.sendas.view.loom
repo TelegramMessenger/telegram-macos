@@ -1,0 +1,35 @@
+import chatInputSendAs
+component ChatInputSendAsPartBody(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let s = st.s
+    ZStack(alignment: .topLeading) {
+        for it in s.items key it.key {
+            Image(it.avatar)
+                .frame(width: it.side, height: it.side)
+                .scale(it.scale)
+                .keyframes(scale: it.ks, times: it.kt, duration: s.d, curve: "linear", since: it.since)
+                .margin(leading: it.x, top: it.y)
+                .id(idp + "avatar." + str(it.key))
+        }
+    }
+        .frame(width: s.w, height: s.h)
+        .accessibility(role: "none")
+}
+
+component ChatInputSendAsPart(key, st) {
+    if key == "" {
+        ChatInputSendAsPartBody(key: key, st: st)
+    } else {
+        ZStack(alignment: .topLeading) {
+            if st.s.off != true {
+                ChatInputSendAsPartBody(key: key, st: st)
+                    .accessibility(st.s.label, role: "button")
+                    .onTap { chatInputSendAs.tap() }
+                    .onLongPress { chatInputSendAs.tap() }
+                    .onMenu { chatInputSendAs.tap() }
+                    .transition("grow@0.01|shrink@0.01")
+                    .animation(duration: st.s.anim == true ? 0.2 : 0, curve: "easeOut")
+            }
+        }
+    }
+}

@@ -35,17 +35,6 @@ public struct GiftCraftChanceIndicator: Equatable {
     }
 }
 
-public struct GiftCraftFeature {
-    public let icon: CGImage
-    public let title: String
-    public let description: String
-    public init(icon: CGImage, title: String, description: String) {
-        self.icon = icon
-        self.title = title
-        self.description = description
-    }
-}
-
 public struct GiftCraftingAreaData {
     public let context: (any AccountContextProtocol)
     public let selectedSlots: [ProfileGiftsContext.State.StarGift?]

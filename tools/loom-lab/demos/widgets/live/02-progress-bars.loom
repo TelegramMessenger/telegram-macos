@@ -1,0 +1,62 @@
+title "Upload progress"
+import time
+import format
+state run = 0
+state t = 0 from time.tick(33, 125, run)
+state avg = [0.0, 0.0149, 0.0596, 0.134, 0.2364, 0.3404, 0.4373, 0.5271, 0.6065, 0.6843, 0.7562, 0.8194, 0.8711, 0.9115, 0.9408, 0.9628, 0.9788, 0.9888, 0.995, 0.9988, 1.0]
+state tasks = [
+    ["id": 0, "ext": "PDF", "name": "kit-v2-spec.pdf", "size": 12.4, "ms": 2600, "color": "#5856d6"],
+    ["id": 1, "ext": "MOV", "name": "demo-feed.mov", "size": 48.1, "ms": 3800, "color": "#ff9500"],
+    ["id": 2, "ext": "PNG", "name": "cover@3x.png", "size": 2.0, "ms": 1400, "color": "#34c759"],
+    ["id": 3, "ext": "ZIP", "name": "icons-all.zip", "size": 31.7, "ms": 3200, "color": "#30b0c7"]
+]
+
+component Bar(width, color, seconds, lead, height = 8) {
+    ZStack(alignment: .leading) {
+        Rect().frame(width: width, height: height).fill(color).cornerRadius(height / 2).keyframes(width: [0, width], duration: seconds, delay: lead, curve: cubicBezier(0.455, 0.03, 0.515, 0.955), restart: run)
+    }.frame(height: height).fillWidth().background("#7f7f7f1f").cornerRadius(height / 2)
+}
+
+component TaskRow(task, p, lead) {
+    VStack(spacing: 6, alignment: .leading) {
+        HStack(spacing: 10) {
+            Text(task.ext).font(size: 10, weight: .heavy).color(.white).frame(width: 30, height: 30).background(task.color).cornerRadius(8)
+            VStack(spacing: 0, alignment: .leading) {
+                Text(task.name).font(size: 14, weight: .semibold)
+                Text("\(fixed(task.size, 1)) MB · " + (p >= 1 ? "done" : (p > 0 ? fixed(task.size * p, 1) + " MB sent" : "waiting"))).font(size: 11).color(.muted)
+            }.grow()
+            Text("\(round(p * 100))%").font(size: 13, weight: .bold).monospaced().color(p >= 1 ? "#34c759" : "#000000").textAlign(.trailing).frame(width: 44)
+        }
+        Bar(width: 364, color: p >= 1 ? "#34c759" : task.color, seconds: task.ms / 1000, lead: lead)
+    }.padding(v: 8)
+}
+
+component Eased(task, x, lead) { TaskRow(task: task, p: x < 0.5 ? 2 * x * x : 1 - (2 - 2 * x) * (2 - 2 * x) / 2, lead: lead) }
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text("Uploading 4 files").font(size: 16, weight: .bold)
+            Spacer()
+            Text(t * 33 < (run > 0 ? 0 : 300) ? "" : (t * 33 - (run > 0 ? 0 : 300) >= 3800 ? "all done" : "about \(ceil((3800 - (t * 33 - (run > 0 ? 0 : 300))) / 1000)) s left")).font(size: 11).color(.muted)
+        }
+        for task in tasks key task.id {
+            Eased(task: task, x: min(1, max(0, t * 33 - (run > 0 ? 0 : 300)) / task.ms), lead: run > 0 ? 0 : 0.3)
+            Divider()
+        }
+        VStack(spacing: 0, alignment: .leading) {
+            HStack(spacing: 0) {
+                Text("Total \(round(avg[min(20, floor(max(0, t * 33 - (run > 0 ? 0 : 300)) / 190))] * 100))%").font(size: 12, weight: .bold)
+                Spacer()
+                Text("94.2 MB").font(size: 12).color(.muted)
+            }
+            VStack {
+                ZStack(alignment: .leading) {
+                    Rect().frame(width: 364, height: 12).fill(.blue).cornerRadius(6).keyframes(width: [0, 5.4, 21.7, 48.8, 86.0, 123.9, 159.2, 191.9, 220.8, 249.1, 275.3, 298.3, 317.1, 331.8, 342.5, 350.5, 356.3, 359.9, 362.2, 363.6, 364], duration: 3.8, delay: run > 0 ? 0 : 0.3, restart: run)
+                }.frame(height: 12).fillWidth().background("#7f7f7f1f").cornerRadius(6)
+            }.fillWidth().padding(top: 6)
+        }.padding(top: 10)
+        HStack { Spacer(); Text("Restart").font(size: 14, weight: .semibold).padding(h: 14, v: 6).background("#7f7f7f1f").cornerRadius(9).pressColor("#7f7f7f38").onTap { run += 1 } }.padding(top: 10)
+    }.padding(h: 14, v: 12).frame(width: 392).background(.card).border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(14)
+    Spacer()
+}.font(size: 14).color(.text).fillWidth().fillHeight()

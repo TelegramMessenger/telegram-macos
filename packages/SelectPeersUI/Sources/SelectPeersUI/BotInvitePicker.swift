@@ -21,8 +21,8 @@ public func presentBotInvitePicker(context: any AccountContextProtocol, window: 
     let selection = selectModalPeers(
         window: window,
         context: context,
-        title: strings().botInvitePickerTitle,
-        status: strings().botInvitePickerRecipientLimitOther(Int(limit), bot.displayTitle),
+        title: L.bot.invitePickerTitle,
+        status: L.bot.invitePickerRecipientLimit(Int(limit), bot.displayTitle),
         limit: limit,
         behavior: behavior,
         confirmation: { [weak window] recipients -> Signal<Bool, NoError> in
@@ -39,12 +39,12 @@ public func presentBotInvitePicker(context: any AccountContextProtocol, window: 
                 return .single(false)
             }
         },
-        okTitle: strings().botInvitePickerInvite,
+        okTitle: L.bot.invitePickerInvite,
         preventsConcurrentConfirmation: true
     )
     _ = selection.start(next: { [weak window] _ in
         if let window {
-            showModalText(for: window, text: strings().botInvitePickerInvitationSent)
+            showModalText(for: window, text: L.bot.invitePickerInvitationSent)
         }
     })
 }
@@ -52,18 +52,18 @@ public func presentBotInvitePicker(context: any AccountContextProtocol, window: 
 private func botInviteErrorText(_ error: InviteUsersToBotError) -> String {
     switch error {
     case .invalidUsers:
-        return strings().botInvitePickerChooseDifferentPeople
+        return L.bot.invitePickerChooseDifferentPeople
     case .tooManyUsers:
-        return strings().botInvitePickerTooManyUsersOther(Int(botInviteRecipientLimit))
+        return L.bot.invitePickerTooManyUsers(Int(botInviteRecipientLimit))
     case .notOwner:
-        return strings().botInvitePickerOnlyOwner
+        return L.bot.invitePickerOnlyOwner
     case .alreadyStarted:
-        return strings().botInvitePickerAlreadyStarted
+        return L.bot.invitePickerAlreadyStarted
     case .privacyRestricted:
-        return strings().botInvitePickerPrivacyRestricted
+        return L.bot.invitePickerPrivacyRestricted
     case .rateLimited:
-        return strings().botInvitePickerRateLimited
+        return L.bot.invitePickerRateLimited
     case .failed:
-        return strings().botInvitePickerSendFailed
+        return L.bot.invitePickerSendFailed
     }
 }

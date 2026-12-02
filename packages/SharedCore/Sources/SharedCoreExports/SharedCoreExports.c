@@ -38,6 +38,8 @@ extern void BN_set_word(void);
 extern void BN_sub_word(void);
 extern void BN_to_ASN1_INTEGER(void);
 extern void CRYPTO_ctr128_encrypt(void);
+extern void FIPS_mode(void);
+extern void FIPS_mode_set(void);
 extern void MD5(void);
 extern void d2i_X509(void);
 extern void DTLS_method(void);
@@ -235,6 +237,8 @@ __attribute__((used)) static void (*const sharedcore_openssl[])(void) = {
     BN_sub_word,
     BN_to_ASN1_INTEGER,
     CRYPTO_ctr128_encrypt,
+    FIPS_mode,
+    FIPS_mode_set,
     MD5,
     d2i_X509,
     DTLS_method,

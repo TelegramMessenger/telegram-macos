@@ -28,26 +28,3 @@ public struct PeerEquatable: Equatable {
         return lhs.peer.isEqual(rhs.peer)
     }
 }
-
-public struct CachedDataEquatable: Equatable {
-    public let data: CachedPeerData
-    public init?(data: CachedPeerData?) {
-        if let data = data {
-            self.data = data
-        } else {
-            return nil
-        }
-    }
-    public init?(_ data: CachedPeerData?) {
-        self.init(data: data)
-    }
-    public init(data: CachedPeerData) {
-        self.data = data
-    }
-    public init(_ data: CachedPeerData) {
-        self.init(data: data)
-    }
-    public static func ==(lhs: CachedDataEquatable, rhs: CachedDataEquatable) -> Bool {
-        return lhs.data.isEqual(to: rhs.data)
-    }
-}

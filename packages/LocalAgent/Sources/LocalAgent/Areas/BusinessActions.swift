@@ -244,7 +244,7 @@ public extension LocalAgentBusinessEnvironment {
 }
 
 extension LocalAgentActionDispatcher {
-    static let quickReplyMissing = L10n.businessActionsQuickRepliesLoadFailed
+    static let quickReplyMissing = L.businessActions.quickRepliesLoadFailed
 
     static func shortcutName(_ raw: String) -> String {
         return raw.hasPrefix("/") ? String(raw.dropFirst()) : raw
@@ -253,7 +253,7 @@ extension LocalAgentActionDispatcher {
     func performBusiness(action: String, params: [String: Any], rule: LocalAgentRule, permissions: LocalAgentPermissions) -> Result<Any, LocalAgentActionError>? {
         switch action {
         case "quick_replies":
-            return confirmIfNeeded(rule, request(L10n.businessActionsSeeYourQuickReplies)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.businessActions.seeYourQuickReplies)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let replies = self.environment.quickReplies() else {
                     return .failure(.failed(LocalAgentActionDispatcher.quickReplyMissing))
                 }
@@ -269,9 +269,9 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("quick replies are sent in chats with people"))
                 }
                 return self.quickReply(shortcut).flatMap { reply in
-                    self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.businessActionsSendAsYou, text: L10n.businessActionsSendQuickReplyOther(reply.shortcut, Int(reply.messages), chat.title), actionTitle: L10n.businessActionsSend)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.businessActions.sendAsYou, text: L.businessActions.sendQuickReply(reply.shortcut, Int(reply.messages), chat.title), actionTitle: L.businessActions.send)).flatMap { () -> Result<Any, LocalAgentActionError> in
                         guard self.environment.sendQuickReply(reply, to: chat) else {
-                            return .failure(.failed(L10n.businessActionsQuickReplySendFailed))
+                            return .failure(.failed(L.businessActions.quickReplySendFailed))
                         }
                         return .success(["sent": "/" + reply.shortcut, "messages": reply.messages, "chat": chat.json])
                     }
@@ -288,7 +288,7 @@ extension LocalAgentActionDispatcher {
             if let existing = environment.quickReplies(), existing.contains(where: { $0.shortcut.lowercased() == shortcut.lowercased() }) {
                 return .failure(.invalid("/\(shortcut) already exists; delete_quick_reply it first or pick another name"))
             }
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.businessActionsCreateAQuickReply, text: L10n.businessActionsSaveQuickReply(shortcut, String(text.prefix(200))), actionTitle: L10n.businessActionsCreate)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.businessActions.createAQuickReply, text: L.businessActions.saveQuickReply(shortcut, String(text.prefix(200))), actionTitle: L.businessActions.create)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 self.environment.createQuickReply(shortcut: shortcut, text: text).map { reply -> Any in
                     ["created": "/" + reply.shortcut, "preview": reply.preview]
                 }
@@ -298,14 +298,14 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("shortcut is required, as listed by quick_replies"))
             }
             return quickReply(LocalAgentActionDispatcher.shortcutName(raw)).flatMap { reply in
-                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.businessActionsDeleteAQuickReply, text: L10n.businessActionsDeleteQuickReplyOther(reply.shortcut, Int(reply.messages)), actionTitle: L10n.businessActionsDelete)).flatMap { () -> Result<Any, LocalAgentActionError> in
-                    self.environment.deleteQuickReply(reply) ? .success(["deleted": "/" + reply.shortcut]) : .failure(.failed(L10n.businessActionsQuickReplyDeleteFailed))
+                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.businessActions.deleteAQuickReply, text: L.businessActions.deleteQuickReply(reply.shortcut, Int(reply.messages)), actionTitle: L.businessActions.delete)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    self.environment.deleteQuickReply(reply) ? .success(["deleted": "/" + reply.shortcut]) : .failure(.failed(L.businessActions.quickReplyDeleteFailed))
                 }
             }
         case "business_settings":
-            return confirmIfNeeded(rule, request(L10n.businessActionsSeeYourTelegramBusinessSettings)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.businessActions.seeYourTelegramBusinessSettings)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let settings = self.environment.businessSettings() else {
-                    return .failure(.failed(L10n.businessActionsSettingsLoadFailed))
+                    return .failure(.failed(L.businessActions.settingsLoadFailed))
                 }
                 return .success(settings)
             }
@@ -324,7 +324,7 @@ extension LocalAgentActionDispatcher {
                 }
             }
             let summary = hours.map { "\($0.readable.joined(separator: ", ")) (\($0.timezone))" } ?? "no opening hours"
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.businessActionsChangeOpeningHours, text: L10n.businessActionsSetBusinessHours(summary), actionTitle: L10n.businessActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.businessActions.changeOpeningHours, text: L.businessActions.setBusinessHours(summary), actionTitle: L.businessActions.change)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.setBusinessHours(hours) {
                     return .failure(.failed(error))
                 }
@@ -341,7 +341,7 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("give both latitude and longitude, or neither"))
             }
             let shown = params["off"] as? Bool == true ? nil : address
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.businessActionsChangeBusinessLocation, text: shown.map { L10n.businessActionsShowBusinessLocation($0) } ?? L10n.businessActionsRemoveBusinessLocation, actionTitle: L10n.businessActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.businessActions.changeBusinessLocation, text: shown.map { L.businessActions.showBusinessLocation($0) } ?? L.businessActions.removeBusinessLocation, actionTitle: L.businessActions.change)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.setBusinessLocation(address: shown, latitude: shown == nil ? nil : latitude, longitude: shown == nil ? nil : longitude) {
                     return .failure(.failed(error))
                 }
@@ -349,9 +349,9 @@ extension LocalAgentActionDispatcher {
             }
         case "set_greeting_message", "set_away_message":
             let greeting = action == "set_greeting_message"
-            let name = greeting ? L10n.businessActionsGreeting : L10n.businessActionsAwayMessage
+            let name = greeting ? L.businessActions.greeting : L.businessActions.awayMessage
             if params["off"] as? Bool == true {
-                return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.businessActionsDisableAutoMessageTitle(name), text: L10n.businessActionsStopAutoMessage(name), actionTitle: L10n.businessActionsTurnOff)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.businessActions.disableAutoMessageTitle(name), text: L.businessActions.stopAutoMessage(name), actionTitle: L.businessActions.turnOff)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.environment.setAutoMessage(greeting: greeting, nil, quickReplyId: nil).map { .failure(.failed($0)) } ?? .success([greeting ? "greeting" : "away": "off"])
                 }
             }
@@ -371,7 +371,7 @@ extension LocalAgentActionDispatcher {
             guard (title?.count ?? 0) <= 32, (text?.count ?? 0) <= 70 else {
                 return .failure(.invalid("the intro title is up to 32 characters and the text up to 70"))
             }
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.businessActionsChangeTheBusinessIntro, text: off ? L10n.businessActionsRemoveIntro : L10n.businessActionsSetIntro(title ?? "", text ?? ""), actionTitle: L10n.businessActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.businessActions.changeTheBusinessIntro, text: off ? L.businessActions.removeIntro : L.businessActions.setIntro(title ?? "", text ?? ""), actionTitle: L.businessActions.change)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.setBusinessIntro(title: off ? nil : title, text: off ? nil : text) {
                     return .failure(.failed(error))
                 }
@@ -379,7 +379,7 @@ extension LocalAgentActionDispatcher {
             }
         case "business_links":
             guard let links = environment.businessLinks() else {
-                return .failure(.failed(L10n.businessActionsChatLinksLoadFailed))
+                return .failure(.failed(L.businessActions.chatLinksLoadFailed))
             }
             return .success(["links": links.map(\.json)])
         case "create_business_link", "edit_business_link":
@@ -403,18 +403,18 @@ extension LocalAgentActionDispatcher {
                     existing = link
                 }
             }
-            let confirmation = LocalAgentConfirmation(title: creating ? L10n.businessActionsCreateAChatLink : L10n.businessActionsChangeAChatLink, text: creating ? L10n.businessActionsCreateChatLink(text) : L10n.businessActionsChangeChatLink(existing?.url ?? "", text), actionTitle: creating ? L10n.businessActionsCreate : L10n.businessActionsChange)
+            let confirmation = LocalAgentConfirmation(title: creating ? L.businessActions.createAChatLink : L.businessActions.changeAChatLink, text: creating ? L.businessActions.createChatLink(text) : L.businessActions.changeChatLink(existing?.url ?? "", text), actionTitle: creating ? L.businessActions.create : L.businessActions.change)
             return confirmIfNeeded(rule, confirmation).flatMap {
                 self.environment.saveBusinessLink(url: existing?.url, text: text, title: title).map { $0.json as Any }
             }
         case "delete_business_link":
             return businessLink(params["link"]).flatMap { link in
-                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.businessActionsDeleteAChatLink, text: L10n.businessActionsDeleteChatLink(link.url), actionTitle: L10n.businessActionsDelete)).flatMap { () -> Result<Any, LocalAgentActionError> in
-                    self.environment.deleteBusinessLink(url: link.url) ? .success(["deleted": link.url]) : .failure(.failed(L10n.businessActionsChatLinkDeleteFailed))
+                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.businessActions.deleteAChatLink, text: L.businessActions.deleteChatLink(link.url), actionTitle: L.businessActions.delete)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    self.environment.deleteBusinessLink(url: link.url) ? .success(["deleted": link.url]) : .failure(.failed(L.businessActions.chatLinkDeleteFailed))
                 }
             }
         case "disconnect_business_bot":
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.businessActionsDisconnectTheChatbot, text: L10n.businessActionsDisconnectChatbot, actionTitle: L10n.businessActionsDisconnect)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.businessActions.disconnectTheChatbot, text: L.businessActions.disconnectChatbot, actionTitle: L.businessActions.disconnect)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 self.environment.disconnectBusinessBot().map { .failure(.failed($0)) } ?? .success(["chatbot": "disconnected"])
             }
         default:
@@ -427,7 +427,7 @@ extension LocalAgentActionDispatcher {
             return .failure(.invalid("link is required, as listed by business_links"))
         }
         guard let links = environment.businessLinks() else {
-            return .failure(.failed(L10n.businessActionsChatLinksLoadFailed))
+            return .failure(.failed(L.businessActions.chatLinksLoadFailed))
         }
         let key = LocalAgentActionDispatcher.linkSlug(raw)
         guard let link = links.first(where: { LocalAgentActionDispatcher.linkSlug($0.url) == key || $0.title?.caseInsensitiveCompare(raw) == .orderedSame }) else {
@@ -483,7 +483,7 @@ extension LocalAgentActionDispatcher {
     }
 
     func applyAutoMessage(_ message: LocalAgentAutoMessage, greeting: Bool, rule: LocalAgentRule) -> Result<Any, LocalAgentActionError> {
-        let name = greeting ? L10n.businessActionsGreeting : L10n.businessActionsAwayMessage
+        let name = greeting ? L.businessActions.greeting : L.businessActions.awayMessage
         let defaultShortcut = greeting ? "hello" : "away"
         let who = message.recipients.isEmpty ? "all private chats" : message.recipients.map { $0.replacingOccurrences(of: "_", with: " ") }.joined(separator: ", ")
         var when = ""
@@ -507,11 +507,11 @@ extension LocalAgentActionDispatcher {
         }
         let content = message.text.map { "“\($0.prefix(200))”" } ?? "/\(message.shortcut ?? "")"
         let replaces = message.text != nil && (environment.quickReplies()?.contains(where: { $0.shortcut == defaultShortcut }) ?? false)
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.businessActionsEnableAutoMessageTitle(name), text: L10n.businessActionsEnableAutoMessage(content, when, who, replaces ? L10n.businessActionsReplaceQuickReply(defaultShortcut) : ""), actionTitle: L10n.businessActionsTurnOn)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.businessActions.enableAutoMessageTitle(name), text: L.businessActions.enableAutoMessage(content, when, who, replaces ? L.businessActions.replaceQuickReply(defaultShortcut) : ""), actionTitle: L.businessActions.turnOn)).flatMap { () -> Result<Any, LocalAgentActionError> in
             let reply: LocalAgentQuickReply
             if let text = message.text {
                 if let existing = self.environment.quickReplies()?.first(where: { $0.shortcut == defaultShortcut }), !self.environment.deleteQuickReply(existing) {
-                    return .failure(.failed(L10n.businessActionsQuickReplyReplaceFailed(defaultShortcut)))
+                    return .failure(.failed(L.businessActions.quickReplyReplaceFailed(defaultShortcut)))
                 }
                 switch self.environment.createQuickReply(shortcut: defaultShortcut, text: text) {
                 case let .failure(error):
@@ -562,13 +562,13 @@ extension TelegramAgentEnvironment {
     func createQuickReply(shortcut: String, text: String) -> Result<LocalAgentQuickReply, LocalAgentActionError> {
         let message = EnqueueMessage.message(text: text, attributes: [OutgoingQuickReplyMessageAttribute(shortcut: shortcut)], inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         guard wait(enqueueMessages(account: context.account, peerId: context.account.peerId, messages: [message]), timeout: 15) != nil else {
-            return .failure(.failed(L10n.businessActionsQuickReplySaveFailed))
+            return .failure(.failed(L.businessActions.quickReplySaveFailed))
         }
         let list = context.engine.accountData.shortcutMessageList(onlyRemote: true) |> filter { list in
             !list.isLoading && list.items.contains(where: { $0.shortcut == shortcut && $0.id != nil })
         }
         guard let item = wait(list, timeout: 20)?.items.first(where: { $0.shortcut == shortcut }), let id = item.id else {
-            return .failure(.failed(L10n.businessActionsQuickReplyNotConfirmed(shortcut)))
+            return .failure(.failed(L.businessActions.quickReplyNotConfirmed(shortcut)))
         }
         return .success(LocalAgentQuickReply(id: id, shortcut: shortcut, preview: TelegramAgentEnvironment.describe(item.topMessage._asMessage()), messages: item.totalCount))
     }
@@ -684,12 +684,12 @@ extension TelegramAgentEnvironment {
 
     func setBusinessHours(_ hours: LocalAgentBusinessHours?) -> String? {
         let value = hours.map { TelegramBusinessHours(timezoneId: $0.timezone, weeklyTimeIntervals: $0.intervals.map { TelegramBusinessHours.WorkingTimeInterval(startMinute: $0.lowerBound, endMinute: $0.upperBound) }) }
-        return wait(context.engine.accountData.updateAccountBusinessHours(businessHours: value) |> map { _ in true } |> then(.single(true)), timeout: 15) == nil ? L10n.businessActionsOpeningHoursSaveFailed : nil
+        return wait(context.engine.accountData.updateAccountBusinessHours(businessHours: value) |> map { _ in true } |> then(.single(true)), timeout: 15) == nil ? L.businessActions.openingHoursSaveFailed : nil
     }
 
     func setBusinessLocation(address: String?, latitude: Double?, longitude: Double?) -> String? {
         let value = address.map { TelegramBusinessLocation(address: $0, coordinates: latitude.flatMap { lat in longitude.map { TelegramBusinessLocation.Coordinates(latitude: lat, longitude: $0) } }) }
-        return wait(context.engine.accountData.updateAccountBusinessLocation(businessLocation: value) |> map { _ in true } |> then(.single(true)), timeout: 15) == nil ? L10n.businessActionsLocationSaveFailed : nil
+        return wait(context.engine.accountData.updateAccountBusinessLocation(businessLocation: value) |> map { _ in true } |> then(.single(true)), timeout: 15) == nil ? L.businessActions.locationSaveFailed : nil
     }
 
     func setAutoMessage(greeting: Bool, _ message: LocalAgentAutoMessage?, quickReplyId: Int32?) -> String? {
@@ -711,12 +711,12 @@ extension TelegramAgentEnvironment {
                 return TelegramBusinessAwayMessage(shortcutId: id, recipients: TelegramAgentEnvironment.recipients(message), schedule: schedule, sendWhenOffline: message.onlyWhenOffline)
             } })
         }
-        return wait(signal |> map { _ in true } |> then(.single(true)), timeout: 15) == nil ? (greeting ? L10n.businessActionsGreetingSaveFailed : L10n.businessActionsAwayMessageSaveFailed) : nil
+        return wait(signal |> map { _ in true } |> then(.single(true)), timeout: 15) == nil ? (greeting ? L.businessActions.greetingSaveFailed : L.businessActions.awayMessageSaveFailed) : nil
     }
 
     func setBusinessIntro(title: String?, text: String?) -> String? {
         let intro = (title != nil || text != nil) ? TelegramBusinessIntro(title: title ?? "", text: text ?? "", stickerFile: nil) : nil
-        return wait(context.engine.accountData.updateBusinessIntro(intro: intro) |> map { _ in true } |> then(.single(true)), timeout: 15) == nil ? L10n.businessActionsIntroSaveFailed : nil
+        return wait(context.engine.accountData.updateBusinessIntro(intro: intro) |> map { _ in true } |> then(.single(true)), timeout: 15) == nil ? L.businessActions.introSaveFailed : nil
     }
 
     func businessLinks() -> [LocalAgentBusinessLink]? {
@@ -736,12 +736,12 @@ extension TelegramAgentEnvironment {
         } |> `catch` { error -> Signal<Result<LocalAgentBusinessLink, LocalAgentActionError>, NoError> in
             switch error {
             case .tooManyLinks:
-                return .single(.failure(.failed(L10n.businessActionsChatLinksLimitReached)))
+                return .single(.failure(.failed(L.businessActions.chatLinksLimitReached)))
             case .generic:
-                return .single(.failure(.failed(L10n.businessActionsChatLinkSaveFailed)))
+                return .single(.failure(.failed(L.businessActions.chatLinkSaveFailed)))
             }
         }
-        return wait(mapped, timeout: 15) ?? .failure(.failed(L10n.businessActionsAnswerFailed))
+        return wait(mapped, timeout: 15) ?? .failure(.failed(L.businessActions.answerFailed))
     }
 
     func deleteBusinessLink(url: String) -> Bool {
@@ -749,6 +749,6 @@ extension TelegramAgentEnvironment {
     }
 
     func disconnectBusinessBot() -> String? {
-        return wait(context.engine.accountData.setAccountConnectedBot(bot: nil) |> map { _ in true } |> then(.single(true)), timeout: 15) == nil ? L10n.businessActionsChatbotDisconnectFailed : nil
+        return wait(context.engine.accountData.setAccountConnectedBot(bot: nil) |> map { _ in true } |> then(.single(true)), timeout: 15) == nil ? L.businessActions.chatbotDisconnectFailed : nil
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import LoomAssetWire
 import XCTest
 import WidgetSandbox
 import WidgetSandboxNova
@@ -6,6 +7,30 @@ import WidgetSandboxNova
 @testable import WidgetRenderServer
 
 final class WidgetRenderXPCTests: XCTestCase {
+    func testCheckedRendererReplyCarriesTypedGeometry() {
+        let state = WidgetRenderState(hasSelection: true, selectedText: "Hello",
+                                      horizontalScrollRegions: [CGRect(x: 10, y: 12, width: 100, height: 22)])
+        let payload = WidgetRenderReplyEncoder.encode(state)
+        XCTAssertEqual(WidgetRenderXPCInterface.decodeReply(WidgetRenderState.self, from: payload), state)
+        XCTAssertNil(WidgetRenderXPCInterface.decodeReply(WidgetRenderState.self, from: payload.dropLast()))
+        let legacy = WidgetRenderXPCInterface.encode(state)
+        XCTAssertNil(WidgetRenderXPCInterface.decodeReply(WidgetRenderState.self, from: legacy))
+    }
+
+    func testPreparedMessageSourceSizeCoversItsPayload() throws {
+        let source = Data(#"{"type":"event","ev":{"type":"input","value":"abc"}}"#.utf8)
+        let payload = try XCTUnwrap(WidgetRenderReplyEncoder.prepareJSON(source))
+        let value = try LoomAssetValuePayload.decode(payload, limits: .widgetRenderMessage)
+        var nodes = 0
+        XCTAssertEqual(Receiver.minimumSourceBytes(value, nodes: &nodes), source.count)
+        XCTAssertEqual(nodes, 5)
+        let list = Data(#"[1,"",[],{},null,false]"#.utf8)
+        var listNodes = 0
+        let listValue = try LoomAssetValuePayload.decode(try XCTUnwrap(WidgetRenderReplyEncoder.prepareJSON(list)), limits: .widgetRenderMessage)
+        XCTAssertEqual(Receiver.minimumSourceBytes(listValue, nodes: &listNodes), list.count)
+        XCTAssertEqual(listNodes, 7)
+    }
+
     private var listener: NSXPCListener!
     private var service: WidgetRenderService!
     private var window: NSWindow!

@@ -12,9 +12,11 @@ private final class QrStudioPatternNode {
     var isTemplate = false
 }
 
-final class QrStudioEmojiPatternView: View, QrStudioBackgroundContent {
+final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
     private static let lattice = QrStudioLattice(dx: 86.0, dy: 70.0, velocity: CGVector(dx: -3.5, dy: -5.5), lag: 0.04 ... 0.26, orbit: 3.0 ... 10.0)
     private static let nodeSide: CGFloat = 38.0
+
+    let layer = qrStudioMakeRootLayer(masksToBounds: false)
 
     private let context: any AccountContextProtocol
     private let meshView: QrStudioMeshBackgroundView
@@ -39,13 +41,19 @@ final class QrStudioEmojiPatternView: View, QrStudioBackgroundContent {
     }
 
     private static func exportItem(cell: QrStudioLattice.Cell, time: Double, fileCount: Int) -> QrStudioExportPatternItem {
-        let phase = cell.hash * 2.0 * .pi
+        let phase: Double = cell.hash * 2.0 * .pi
         let isBig = cell.r.isMultiple(of: 2)
+        let bob: Double = 3.0 * sin(time * 0.45 + phase)
+        let sizeFactor: Double = isBig ? 1.3 : 0.9
+        let jitter: Double = 0.92 + 0.16 * cell.hash
+        let side: CGFloat = CGFloat(48.0 * sizeFactor * jitter) * QrStudioEmojiPatternView.nodeSide / 48.0
+        let tilt: Double = 4.0 * sin(time * 0.3 + phase)
+        let degrees: Double = (cell.hash - 0.5) * 26.0 + tilt
         return QrStudioExportPatternItem(
             content: .sticker(qrStudioEmojiIndex(r: cell.r, c: cell.c, count: fileCount)),
-            point: CGPoint(x: cell.point.x, y: cell.point.y + CGFloat(3.0 * sin(time * 0.45 + phase))),
-            side: CGFloat(48.0 * (isBig ? 1.3 : 0.9) * (0.92 + 0.16 * cell.hash)) * QrStudioEmojiPatternView.nodeSide / 48.0,
-            degrees: (cell.hash - 0.5) * 26.0 + 4.0 * sin(time * 0.3 + phase),
+            point: CGPoint(x: cell.point.x, y: cell.point.y + CGFloat(bob)),
+            side: side,
+            degrees: degrees,
             hash: cell.hash
         )
     }
@@ -64,19 +72,9 @@ final class QrStudioEmojiPatternView: View, QrStudioBackgroundContent {
         self.files = files
         self.meshView = QrStudioMeshBackgroundView(palette: palette)
 
-        super.init(frame: CGRect())
-
-        self.addSubview(self.meshView)
+        self.layer.addSublayer(self.meshView.layer)
         self.nodesLayer.zPosition = 1.0
-        self.layer?.addSublayer(self.nodesLayer)
-    }
-
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+        self.layer.addSublayer(self.nodesLayer)
     }
 
     func update(size: CGSize, revealCenter: CGPoint) {
@@ -84,7 +82,7 @@ final class QrStudioEmojiPatternView: View, QrStudioBackgroundContent {
         self.revealCenter = revealCenter
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        self.meshView.frame = CGRect(origin: CGPoint(), size: size)
+        self.meshView.layer.frame = CGRect(origin: CGPoint(), size: size)
         self.nodesLayer.frame = CGRect(origin: CGPoint(), size: size)
         CATransaction.commit()
         self.meshView.update(size: size, revealCenter: revealCenter)

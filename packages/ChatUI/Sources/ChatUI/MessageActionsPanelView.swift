@@ -19,7 +19,7 @@ import ChatHistoryModel
 
 
 
-public class MessageActionsPanelView: Control, Notifable {
+public class MessageActionsPanelView: Control {
 
     private let deleteButton: ImageButton = ImageButton()
     private let forwardButton: ImageButton = ImageButton()
@@ -32,23 +32,16 @@ public class MessageActionsPanelView: Control, Notifable {
     private var countGhost: LiquidGlassView?
     private var forwardGhost: LiquidGlassView?
 
-    /// Most-recent chat theme passed in via `updateLocalizationAndTheme`.
-    /// Stored so `updateUI` — which fires on every selection change from
-    /// the `Notifable` observer — can re-render against the chat palette
-    /// instead of the global app `theme`. Without this, selecting messages
-    /// in a chat with a custom palette would render counts/icons against
-    /// the app theme colours.
     private var currentChatTheme: TelegramPresentationTheme?
-    private var surfaceColors: (background: NSColor, foreground: NSColor, secondary: NSColor)?
+    private let selectionDisposable = MetaDisposable()
 
-    public func setSurfaceColors(_ colors: (background: NSColor, foreground: NSColor, secondary: NSColor)?) {
-        surfaceColors = colors
-        if let state = chatInteraction?.presentation, state.selectionState != nil {
-            notify(with: state, oldValue: state, animated: false)
-        } else {
-            updateLocalizationAndTheme(theme: currentChatTheme ?? theme)
-        }
-    }
+    private var loomHost: ChatInputSelectionLoomHost?
+    private var loomFailed = false
+    private var loomDisplay: ChatInputSelectionDisplay?
+    private let loomCache = ChatInputSelectionLayoutCache()
+    private let deleteAnchor = ChatInputSelectionMorphAnchor(frame: .zero)
+    private var loomGlass = false
+    private var morphGlassHidden = false
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -70,8 +63,8 @@ public class MessageActionsPanelView: Control, Notifable {
         countContainer.layer?.cornerRadius = 20
         countContainer.layer?.masksToBounds = true
         countContainer.isAccessibilityDecorative = true
-        deleteButton.setAccessibilityLabel(strings().voiceOverMessageContextDelete)
-        forwardButton.setAccessibilityLabel(strings().voiceOverMessageContextForward)
+        deleteButton.setAccessibilityLabel(L.voiceOver.messageContextDelete)
+        forwardButton.setAccessibilityLabel(L.voiceOver.messageContextForward)
 
         let container = makeGlassEffectContainer(frame: bounds, flipped: true, spacing: 0)
         container.wantsLayer = true
@@ -103,6 +96,10 @@ public class MessageActionsPanelView: Control, Notifable {
         addSubview(forwardButton)
         addSubview(countContainer)
 
+        deleteAnchor.additionalGlassEffectView = deleteGhost
+        deleteAnchor.isHidden = true
+        addSubview(deleteAnchor)
+
         updateLocalizationAndTheme(theme: theme)
     }
 
@@ -123,13 +120,19 @@ public class MessageActionsPanelView: Control, Notifable {
         transition.updateFrame(view: forwardButton, frame: forwardFrame)
 
         let maxTextWidth = forwardButton.frame.minX - gap - deleteButton.frame.maxX - gap - 20
-        countTitle.resize(maxTextWidth)
-        let containerWidth = countTitle.frame.width + 20
-        let containerX = (size.width - containerWidth) / 2
-        let containerFrame = NSMakeRect(containerX, 0, containerWidth, contentHeight)
 
-        transition.updateFrame(view: countContainer, frame: containerFrame)
-        countTitle.center()
+        let containerFrame: NSRect
+        if usesLoom(size: size) {
+            containerFrame = updateLoom(size: size, deleteFrame: deleteFrame, forwardFrame: forwardFrame, maxTextWidth: maxTextWidth, contentHeight: contentHeight, transition: transition)
+        } else {
+            countTitle.resize(maxTextWidth)
+            let containerWidth = countTitle.frame.width + 20
+            let containerX = (size.width - containerWidth) / 2
+            containerFrame = NSMakeRect(containerX, 0, containerWidth, contentHeight)
+
+            transition.updateFrame(view: countContainer, frame: containerFrame)
+            countTitle.center()
+        }
 
         if let container = glassContainer, let content = glassContent {
             transition.updateFrame(view: container, frame: bounds)
@@ -138,6 +141,61 @@ public class MessageActionsPanelView: Control, Notifable {
             syncMessageActionsGhost(countGhost, frame: containerFrame, transition: transition)
             syncMessageActionsGhost(forwardGhost, frame: forwardFrame, transition: transition)
         }
+    }
+
+    private func usesLoom(size: NSSize) -> Bool {
+        if loomHost != nil {
+            return true
+        }
+        guard !loomFailed, let context = chatInteraction?.context, let display = loomDisplay, size.width > 0, size.height > 0 else {
+            return false
+        }
+        let frames = ChatInputSelectionLayoutCache.frames(size: size)
+        let layout = loomLayout(size: size, display: display, deleteFrame: frames.delete, forwardFrame: frames.forward, maxTextWidth: frames.maxTextWidth, contentHeight: frames.contentHeight)
+        guard let host = ChatInputSelectionLoomHost(context: context, layout: layout) else {
+            loomFailed = true
+            return false
+        }
+        host.onTap = { [weak self] id in
+            self?.performLoomTap(id)
+        }
+        deleteAnchor.onHold = { [weak host] held in
+            host?.hold(held)
+        }
+        loomHost = host
+        host.view.frame = NSRect(origin: .zero, size: size)
+        addSubview(host.view)
+        loomGlass = true
+        glassContainer?.isHidden = true
+        syncLoomGlass()
+        deleteButton.isHidden = true
+        forwardButton.isHidden = true
+        countContainer.isHidden = true
+        deleteAnchor.isHidden = false
+        countTitle.update(nil)
+        return true
+    }
+
+    private func loomLayout(size: NSSize, display: ChatInputSelectionDisplay, deleteFrame: NSRect, forwardFrame: NSRect, maxTextWidth: CGFloat, contentHeight: CGFloat) -> ChatInputSelectionLoomHost.Layout {
+        let activeTheme = currentChatTheme ?? theme
+        return loomCache.layout(size: size, display: display, ink: activeTheme.colors.text, deleteFrame: deleteFrame, forwardFrame: forwardFrame, maxTextWidth: maxTextWidth, contentHeight: contentHeight)
+    }
+
+    private func updateLoom(size: NSSize, deleteFrame: NSRect, forwardFrame: NSRect, maxTextWidth: CGFloat, contentHeight: CGFloat, transition: ContainedViewLayoutTransition) -> NSRect {
+        guard let host = loomHost, let display = loomDisplay else {
+            return NSMakeRect(size.width / 2, 0, 0, contentHeight)
+        }
+        let layout = loomLayout(size: size, display: display, deleteFrame: deleteFrame, forwardFrame: forwardFrame, maxTextWidth: maxTextWidth, contentHeight: contentHeight)
+        host.update(layout, transition: transition)
+        transition.updateFrame(view: deleteAnchor, frame: deleteFrame)
+        return layout.count.frame
+    }
+
+    private func performLoomTap(_ id: String) {
+        guard let chatInteraction, let display = loomDisplay else {
+            return
+        }
+        ChatInputSelectionLayoutCache.perform(id, display: display, chatInteraction: chatInteraction, morphSource: { [weak self] in self?.deleteAnchor })
     }
 
     private func syncMessageActionsGhost(_ ghost: LiquidGlassView?, frame: NSRect, transition: ContainedViewLayoutTransition) {
@@ -153,20 +211,20 @@ public class MessageActionsPanelView: Control, Notifable {
     private var chatInteraction:ChatInteraction?
     private var forwardingRestrictionText: String?
     
-    private static func restrictionText(for presentation: ChatPresentationInterfaceState) -> String {
+    public static func restrictionText(for presentation: ChatPresentationInterfaceState) -> String {
         if presentation.peer is TelegramGroup {
-            return strings().conversationCopyProtectionForwardingDisabledGroup
+            return L.conversation.copyProtectionForwardingDisabledGroup
         }
         if let peer = presentation.peer as? TelegramChannel {
             if case .broadcast = peer.info {
-                return strings().conversationCopyProtectionForwardingDisabledChannel
+                return L.conversation.copyProtectionForwardingDisabledChannel
             }
-            return strings().conversationCopyProtectionForwardingDisabledGroup
+            return L.conversation.copyProtectionForwardingDisabledGroup
         }
         if let peer = presentation.peer as? TelegramUser, peer.botInfo != nil {
-            return strings().conversationCopyProtectionForwardingDisabledBot
+            return L.conversation.copyProtectionForwardingDisabledBot
         }
-        return strings().conversationCopyProtectionForwardingDisabledSecret
+        return L.conversation.copyProtectionForwardingDisabledSecret
     }
 
     private func updateUI(_ canDelete:Bool , _ canForward:Bool, _ count:Int, forwardingRestrictionText: String? = nil) -> Void {
@@ -185,45 +243,34 @@ public class MessageActionsPanelView: Control, Notifable {
         // applied.
         let activeTheme = currentChatTheme ?? theme
 
-        let text = count == 0 ? strings().messageActionsPanelEmptySelected : strings().messageActionsPanelSelectedCountOther(count)
-        let color = (!canForward && !canDelete) || count == 0
-            ? surfaceColors?.secondary ?? activeTheme.colors.grayText
-            : surfaceColors?.foreground ?? activeTheme.colors.text
-        let layout = TextViewLayout(.initialize(string: text, color: color, font: .medium(.title)), maximumNumberOfLines: 1, truncationType: .middle)
+        let display = ChatInputSelectionDisplay.make(canDelete: canDelete, canForward: canForward, count: count, restriction: forwardingRestrictionText, theme: activeTheme)
+        let text = display.text
+        let color = display.color
+        loomDisplay = display
 
         updateLocalizationAndTheme(theme: activeTheme)
 
-        countTitle.update(layout)
+        if loomHost == nil {
+            let layout = TextViewLayout(.initialize(string: text, color: color, font: .medium(.title)), maximumNumberOfLines: 1, truncationType: .middle)
+            countTitle.update(layout)
+        }
         needsLayout = true
     }
 
-    public func notify(with value: Any, oldValue: Any, animated:Bool) {
-        if let value = value as? ChatPresentationInterfaceState, let selectionState = value.selectionState {
-            if value.reportMode != nil {
-                updateUI(true, selectionState.selectedIds.count > 0, selectionState.selectedIds.count)
-            } else {
-                updateUI(value.canInvokeBasicActions.delete, value.canInvokeBasicActions.forward, selectionState.selectedIds.count, forwardingRestrictionText: value.canInvokeBasicActions.forward ? nil : MessageActionsPanelView.restrictionText(for: value))
-            }
-        }
+    private func applySelection(_ selection: ChatInputSelectionPresentation) {
+        updateUI(selection.canDelete, selection.canForward, selection.count, forwardingRestrictionText: selection.restriction)
     }
 
     deinit {
-    }
-
-    public func isEqual(to other: Notifable) -> Bool {
-        if let other = other as? MessageActionsPanelView {
-            return self == other
-        }
-        return false
+        selectionDisposable.dispose()
     }
 
 
     public func prepare(with chatInteraction:ChatInteraction) -> Void {
-        if let chatInteraction = self.chatInteraction {
-            chatInteraction.remove(observer: self)
-        }
         self.chatInteraction = chatInteraction
-        self.chatInteraction?.add(observer: self)
+        selectionDisposable.set(chatInteraction.selectionPanelUpdates.start(next: { [weak self] selection in
+            if let selection { self?.applySelection(selection) }
+        }))
 
         forwardButton.set(handler: { [weak chatInteraction, weak self] _ in
             guard let chatInteraction else {
@@ -239,7 +286,9 @@ public class MessageActionsPanelView: Control, Notifable {
             chatInteraction?.deleteSelectedMessages(morphSource: { [weak self] in self?.deleteButton })
         }, for: .Click)
 
-        self.notify(with: chatInteraction.presentation, oldValue: chatInteraction.presentation, animated: false)
+        if let selection = ChatInputSelectionPresentation(chatInteraction.presentation) {
+            applySelection(selection)
+        }
         
     }
 
@@ -249,20 +298,24 @@ public class MessageActionsPanelView: Control, Notifable {
         let theme = (theme as! TelegramPresentationTheme)
         self.currentChatTheme = theme
 
-        let ink = surfaceColors?.foreground ?? theme.colors.text
-        deleteButton.set(image: TelegramThemeHooks.shared.image(.iconMessageActionPanelDelete).precomposed(ink), for: .Normal)
-        forwardButton.set(image: TelegramThemeHooks.shared.image(.iconMessageActionPanelForward).precomposed(ink), for: .Normal)
+        if loomHost == nil {
+            let ink = theme.colors.text
+            deleteButton.set(image: TelegramThemeHooks.shared.image(.iconMessageActionPanelDelete).precomposed(ink), for: .Normal)
+            forwardButton.set(image: TelegramThemeHooks.shared.image(.iconMessageActionPanelForward).precomposed(ink), for: .Normal)
 
-        deleteButton.setGlassEffect(size: NSMakeSize(40, 40), tintColor: theme.colors.background.withAlphaComponent(0.4))
-        forwardButton.setGlassEffect(size: NSMakeSize(40, 40), tintColor: theme.colors.background.withAlphaComponent(0.4))
-        deleteButton.setGlassEffectHidden(true)
-        forwardButton.setGlassEffectHidden(true)
-        deleteButton.additionalGlassEffectView = deleteGhost
-        forwardButton.additionalGlassEffectView = forwardGhost
+            deleteButton.setGlassEffect(size: NSMakeSize(40, 40), tintColor: theme.colors.background.withAlphaComponent(0.4))
+            forwardButton.setGlassEffect(size: NSMakeSize(40, 40), tintColor: theme.colors.background.withAlphaComponent(0.4))
+            deleteButton.setGlassEffectHidden(true)
+            forwardButton.setGlassEffectHidden(true)
+            deleteButton.additionalGlassEffectView = deleteGhost
+            forwardButton.additionalGlassEffectView = forwardGhost
 
 
-        deleteButton.sizeToFit(.zero, NSMakeSize(40, 40), thatFit: true)
-        forwardButton.sizeToFit(.zero, NSMakeSize(40, 40), thatFit: true)
+            deleteButton.sizeToFit(.zero, NSMakeSize(40, 40), thatFit: true)
+            forwardButton.sizeToFit(.zero, NSMakeSize(40, 40), thatFit: true)
+        } else {
+            needsLayout = true
+        }
 
         backgroundColor = .clear
 
@@ -281,19 +334,27 @@ public class MessageActionsPanelView: Control, Notifable {
         // `deleteButton` / `forwardButton` internal glass needs the same
         // tint via `glassTintColor` since those pills are still visible on
         // the legacy (pre-glassContainer) path.
-        let chatGlassTint = (surfaceColors?.background ?? theme.colors.background).withAlphaComponent(0.4)
+        let chatGlassTint = theme.colors.background.withAlphaComponent(0.4)
         deleteGhost?.customTint = chatGlassTint
         countGhost?.customTint = chatGlassTint
         forwardGhost?.customTint = chatGlassTint
-        deleteButton.glassForegroundColor = surfaceColors?.foreground
-        forwardButton.glassForegroundColor = surfaceColors?.foreground
         deleteButton.glassTintColor = chatGlassTint
         forwardButton.glassTintColor = chatGlassTint
+        syncLoomGlass()
+    }
+
+    private func syncLoomGlass() {
+        guard loomGlass, let host = loomHost else {
+            return
+        }
+        let activeTheme = currentChatTheme ?? theme
+        let tint = activeTheme.colors.background.withAlphaComponent(0.4)
+        host.glass(on: true, hidden: morphGlassHidden, tint: tint, appearance: ChatInputRootGlassLoomHost.appearance(activeTheme))
     }
 
     public override func viewDidMoveToWindow() {
         if window == nil {
-            self.chatInteraction?.remove(observer: self)
+            selectionDisposable.set(nil)
             self.resignFirstResponder()
         }
     }
@@ -315,5 +376,7 @@ extension MessageActionsPanelView: ChatInputGlassMorphing {
         deleteGhost?.isHidden = hidden
         countGhost?.isHidden = hidden
         forwardGhost?.isHidden = hidden
+        morphGlassHidden = hidden
+        syncLoomGlass()
     }
 }

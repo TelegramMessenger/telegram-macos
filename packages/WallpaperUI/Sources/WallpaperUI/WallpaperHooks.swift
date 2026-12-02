@@ -1,52 +1,40 @@
 import Cocoa
 import TGUIKit
-import Postbox
 import TelegramCore
-import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
 import ChatHistoryModel
-import GeneralRows
 import ColorPalette
 import ThemeSettings
+import LoomUI
 
-public protocol WallpaperChatPreviewContext: AnyObject {
-
-}
-
-public protocol WallpaperStickerView: View {
-    var overridePlayValue: Bool? { get set }
-    func updateWallpaperSticker(sticker: StickerPackItem, size: NSSize, context: any AccountContextProtocol, table: TableView?, animated: Bool)
+public protocol WallpaperChatPreview: AnyObject {
+    func update(entries: [ChatHistoryEntry], presentation: TelegramPresentationTheme)
+    func height(width: CGFloat) -> CGFloat
+    func makeControl() -> LoomNativeControl?
 }
 
 public protocol WallpaperPremiumConfiguration {
     var minChannelCustomWallpaperLevel: Int32 { get }
 }
 
+public extension AppAction where Input == String, Output == Void {
+    static var wallpaperShareLink: Self { .init("wallpaper.shareLink") }
+}
+
+public extension AppAction where Input == Void, Output == any WallpaperPremiumConfiguration {
+    static var wallpaperPremiumConfiguration: Self { .init("wallpaper.premiumConfiguration") }
+}
+
 public struct WallpaperHooks {
-    public let makeChatPreviewContext: (any AccountContextProtocol, @escaping () -> CGRect) -> WallpaperChatPreviewContext
-    public let makeChatPreviewItem: (NSSize, WallpaperChatPreviewContext, ChatHistoryEntry, TelegramPresentationTheme) -> TableRowItem
-    public let updateChatPreviewBackground: (NSView, Bool, Bool) -> Void
-    public let shareLink: (any AccountContextProtocol, String) -> Void
-    public let makeStickerView: (NSRect) -> WallpaperStickerView
-    public let premiumConfiguration: (any AccountContextProtocol) -> any WallpaperPremiumConfiguration
+    public let makeChatPreview: (any AccountContextProtocol) -> (any WallpaperChatPreview)?
     public let boostLevelBadgeImage: (String) -> CGImage
     public let generateTheme: (ColorPalette, TelegramTheme?, Bool, CGFloat, ThemeWallpaper, NSSize) -> TelegramPresentationTheme
 
-    public init(makeChatPreviewContext: @escaping (any AccountContextProtocol, @escaping () -> CGRect) -> WallpaperChatPreviewContext,
-                makeChatPreviewItem: @escaping (NSSize, WallpaperChatPreviewContext, ChatHistoryEntry, TelegramPresentationTheme) -> TableRowItem,
-                updateChatPreviewBackground: @escaping (NSView, Bool, Bool) -> Void,
-                shareLink: @escaping (any AccountContextProtocol, String) -> Void,
-                makeStickerView: @escaping (NSRect) -> WallpaperStickerView,
-                premiumConfiguration: @escaping (any AccountContextProtocol) -> any WallpaperPremiumConfiguration,
+    public init(makeChatPreview: @escaping (any AccountContextProtocol) -> (any WallpaperChatPreview)?,
                 boostLevelBadgeImage: @escaping (String) -> CGImage,
                 generateTheme: @escaping (ColorPalette, TelegramTheme?, Bool, CGFloat, ThemeWallpaper, NSSize) -> TelegramPresentationTheme) {
-        self.makeChatPreviewContext = makeChatPreviewContext
-        self.makeChatPreviewItem = makeChatPreviewItem
-        self.updateChatPreviewBackground = updateChatPreviewBackground
-        self.shareLink = shareLink
-        self.makeStickerView = makeStickerView
-        self.premiumConfiguration = premiumConfiguration
+        self.makeChatPreview = makeChatPreview
         self.boostLevelBadgeImage = boostLevelBadgeImage
         self.generateTheme = generateTheme
     }
@@ -70,34 +58,13 @@ public struct WallpaperHooks {
         _shared = hooks
     }
 
-    public static let placeholder = WallpaperHooks(makeChatPreviewContext: { _, _ in
-        PlaceholderChatPreviewContext()
-    }, makeChatPreviewItem: { initialSize, _, _, _ in
-        GeneralRowItem(initialSize, stableId: arc4random())
-    }, updateChatPreviewBackground: { _, _, _ in
-    }, shareLink: { _, _ in
-    }, makeStickerView: { frame in
-        WallpaperPlaceholderStickerView(frame: frame)
-    }, premiumConfiguration: { _ in
-        WallpaperPlaceholderPremiumConfiguration()
-    }, boostLevelBadgeImage: { _ in
+    public static let placeholder = WallpaperHooks(makeChatPreview: { _ in nil }, boostLevelBadgeImage: { _ in
         generateImage(NSMakeSize(1, 1), contextGenerator: { size, ctx in
             ctx.clear(size.bounds)
         })!
     }, generateTheme: { _, _, _, _, _, _ in
         theme
     })
-}
-
-private final class PlaceholderChatPreviewContext: WallpaperChatPreviewContext {
-
-}
-
-final class WallpaperPlaceholderStickerView: View, WallpaperStickerView {
-    var overridePlayValue: Bool? = nil
-    func updateWallpaperSticker(sticker: StickerPackItem, size: NSSize, context: any AccountContextProtocol, table: TableView?, animated: Bool) {
-
-    }
 }
 
 struct WallpaperPlaceholderPremiumConfiguration: WallpaperPremiumConfiguration {

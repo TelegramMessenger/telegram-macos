@@ -1,0 +1,14 @@
+import ui
+import "./chat.input.recordmode.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+state s = ["video": false, "color": "#000000"]
+
+on update(value) {
+    s = value
+}
+
+ChatInputRecordModePart(key: "", st: ["s": s])

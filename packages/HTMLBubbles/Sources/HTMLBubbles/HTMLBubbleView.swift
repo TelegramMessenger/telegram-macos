@@ -29,24 +29,13 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         return view
     }()
     private var currentSize: CGSize = .zero
-    private var activeTransition: HTMLBubbleTransition?
     private let indicatorLayer = CALayer()
     private var contentExtent: CGFloat = 0
     private var scrollX: CGFloat = 0
-    private var appliedVersion: Int = -1
     private let statsOverlay = HTMLBubbleStatsOverlay()
     private var statsTimer: SwiftSignalKit.Timer?
 
     public var onContentChanged: ((_ size: NSSize, _ animated: Bool) -> Void)?
-
-    struct PendingTransition {
-        let kind: String
-        let top: CGFloat
-        let unchangedBottom: CGFloat
-        let pinned: Bool
-    }
-
-    static let resizeDuration: CFTimeInterval = 0.2
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -154,7 +143,6 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
                 self?.contentDidChange()
             }
             currentKey = nil
-            appliedVersion = -1
             removeTiles()
             scrollX = 0
             contentExtent = 0
@@ -176,7 +164,7 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         self.maxWidth = maxWidth
         let key = state.renderKey(width: maxWidth, appearance: appearance, scale: backingScale)
         if let rendering = rendering, rendering.key == key {
-            apply(rendering, transition: nil)
+            apply(rendering)
         } else if currentKey != key {
             scheduleRender()
         }
@@ -289,12 +277,12 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         attachTwidget()
     }
 
-    func isTwidgetShown(outside scrollView: NSScrollView) -> Bool {
-        return isDisplayed && enclosingScrollView !== scrollView
+    func isTwidgetShown(outside scrollView: HTMLTwidgetHistory) -> Bool {
+        return isDisplayed && HTMLTwidgetHistories.history(of: self) !== scrollView
     }
 
     private func attachTwidgetSpace() {
-        if let state = state, let table = enclosingScrollView as? TableView {
+        if let state = state, let table = HTMLTwidgetHistories.history(of: self) {
             _ = HTMLTwidgetTableSpace.space(for: table, engine: state.engine)
         }
     }
@@ -406,9 +394,6 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil {
-            finishTransition()
-        }
         NotificationCenter.default.removeObserver(self)
         releaseTwidgetIfHidden()
         updateStatsTimer()
@@ -496,45 +481,20 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         let width = maxWidth
         let scale = backingScale
         let colorSpace = window?.colorSpace?.cgColorSpace
-        let applied = appliedVersion
-        let previousTiles = currentTiles
-        let previousSize = currentSize
         let previous = currentRendering
         renderQueue.async { [weak self] in
             let result = HTMLBubbleRenderer.render(state: state, appearance: appearance, width: width, scale: scale, colorSpace: colorSpace, previous: previous)
-            var pending: HTMLBubbleView.PendingTransition?
-            if applied >= 0, !previousTiles.isEmpty, let kind = state.transition(after: applied, upTo: result.version), var top = HTMLBubbleDiff.firstChange(old: previousTiles, new: result.tiles) {
-                var bottom: CGFloat = 0
-                var pinned = false
-                if abs(previousSize.height - result.size.height) >= 0.5, HTMLBubbleTransition.opensOrCloses(kind) {
-                    let pins = HTMLBubbleView.pinnedEdges(new: result, old: previous, newHeight: result.size.height, oldHeight: previousSize.height, scale: scale)
-                    if let pinnedTop = pins.top {
-                        top = pinnedTop
-                    }
-                    if let pinnedBottom = pins.bottom {
-                        bottom = pinnedBottom
-                        pinned = true
-                    } else {
-                        bottom = HTMLBubbleDiff.unchangedBottom(old: previousTiles, oldHeight: previousSize.height, new: result.tiles, newHeight: result.size.height, above: top)
-                    }
-                }
-                pending = HTMLBubbleView.PendingTransition(kind: kind, top: top, unchangedBottom: bottom, pinned: pinned)
-            }
             DispatchQueue.main.async {
                 guard let self = self else {
                     return
                 }
                 self.rendering = false
                 if self.state === state, self.bubbleAppearance == appearance, self.maxWidth == width {
-                    var transition: HTMLBubbleView.PendingTransition?
-                    if let pending = pending, self.appliedVersion == applied, self.isHTMLBubbleVisible {
-                        transition = pending
-                    }
-                    self.apply(result, transition: transition)
+                    self.apply(result)
                     let scrollable = result.size.width > width + 0.5
                     let expected = NSMakeSize(min(result.size.width, width), result.size.height + (scrollable ? HTMLBubbleView.scrollIndicatorInset : 0))
                     if expected != self.frame.size {
-                        self.onContentChanged?(result.size, transition != nil)
+                        self.onContentChanged?(result.size, false)
                     }
                 }
                 if self.renderAgain {
@@ -545,40 +505,12 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         }
     }
 
-    private static func pinnedEdges(new: HTMLBubbleRendering, old: HTMLBubbleRendering?, newHeight: CGFloat, oldHeight: CGFloat, scale: CGFloat) -> (top: CGFloat?, bottom: CGFloat?) {
-        guard let old = old else {
-            return (nil, nil)
-        }
-        func align(_ value: CGFloat) -> CGFloat {
-            return (value * scale).rounded() / scale
-        }
-        var top: CGFloat?
-        let headerNew = new.pinTop
-        let headerOld = old.pinTop
-        if !headerNew.isNull, !headerOld.isNull, abs(headerNew.maxY - headerOld.maxY) < 1 {
-            top = align(headerNew.maxY)
-        }
-        var bottom: CGFloat?
-        let footerNew = new.pinBottom
-        let footerOld = old.pinBottom
-        if !footerNew.isNull, !footerOld.isNull, abs((oldHeight - footerOld.minY) - (newHeight - footerNew.minY)) < 1 {
-            bottom = align(newHeight - footerNew.minY)
-        }
-        return (top, bottom)
-    }
-
-    private func apply(_ rendering: HTMLBubbleRendering, transition: HTMLBubbleView.PendingTransition?) {
+    private func apply(_ rendering: HTMLBubbleRendering) {
         currentKey = rendering.key
-        appliedVersion = rendering.version
         contentExtent = rendering.size.width
         let scale = backingScale
-        let previousTiles = currentTiles
-        let previousSize = currentSize
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if transition != nil || activeTransition.map({ !$0.covers(rendering.size) }) == true {
-            finishTransition()
-        }
         while tileLayers.count < rendering.tiles.count {
             let tile = CALayer()
             tile.contentsGravity = .resize
@@ -599,57 +531,13 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
         currentTiles = rendering.tiles
         currentRendering = rendering
         currentSize = rendering.size
-        activeTransition?.mirror(rendering.tiles)
-        if let transition = transition, !previousTiles.isEmpty {
-            if abs(previousSize.height - rendering.size.height) >= 0.5, HTMLBubbleTransition.opensOrCloses(transition.kind) {
-                let completion: (HTMLBubbleTransition) -> Void = { [weak self] finished in
-                    guard let self = self, self.activeTransition === finished else {
-                        return
-                    }
-                    self.finishTransition()
-                }
-                stopReveal()
-                activeTransition = HTMLBubbleTransition(resizing: previousTiles, oldSize: previousSize, to: rendering.tiles, newSize: rendering.size, unchangedTop: transition.top, unchangedBottom: transition.unchangedBottom, pinned: transition.pinned, contentLayer: contentLayer, tilesLayer: tilesLayer, scale: scale, duration: HTMLBubbleView.resizeDuration, completion: completion)
-            } else {
-                reveal(kind: transition.kind)
-            }
-        }
         CATransaction.commit()
         updateScroll()
-    }
-
-    private func reveal(kind: String) {
-        guard let layer = layer else {
-            return
-        }
-        HTMLBubbleTransition.reveal(layer, kind: kind, size: bounds.size)
-    }
-
-    private func stopReveal() {
-        layer?.removeAnimation(forKey: "transition.opacity")
-        layer?.removeAnimation(forKey: "transition.motion")
-    }
-
-    public func layoutTransitionStarted(_ transition: ContainedViewLayoutTransition) {
-        activeTransition?.startSlide(transition)
-    }
-
-    public func pinContent(_ anchor: TableRowResizeAnchor, transition: ContainedViewLayoutTransition) {
-        guard let view = twidgetView, view.superview === self else {
-            return
-        }
-        anchor.pin(view, transition: transition)
-    }
-
-    private func finishTransition() {
-        activeTransition?.finish()
-        activeTransition = nil
     }
 
     private func removeTiles() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        finishTransition()
         for tile in tileLayers {
             tile.removeFromSuperlayer()
         }
@@ -688,7 +576,7 @@ public final class HTMLBubbleView: View, HTMLBubbleVisibility, HorizontalScrollC
     }
 
     private lazy var unavailableLabel: NSTextField = {
-        let label = NSTextField(labelWithString: strings().htmlWidgetStoreWidgetUnavailable)
+        let label = NSTextField(labelWithString: L.htmlWidget.storeWidgetUnavailable)
         label.alignment = .center
         label.font = .normal(13)
         label.textColor = .secondaryLabelColor

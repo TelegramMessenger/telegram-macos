@@ -77,8 +77,8 @@ enum OfflineAccountSeed {
         return PixelDimensions(width: 640, height: 360)
     }
 
-    private static func user(_ id: PeerId, _ firstName: String, _ lastName: String) -> TelegramUser {
-        return TelegramUser(id: id, accessHash: nil, firstName: firstName, lastName: lastName, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    private static func user(_ id: PeerId, _ firstName: String, _ lastName: String, storiesHidden: Bool? = nil) -> TelegramUser {
+        return TelegramUser(id: id, accessHash: nil, firstName: firstName, lastName: lastName, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: storiesHidden, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
     private static func file(_ item: Item, mimeType: String, size: Int, attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
@@ -146,6 +146,40 @@ enum OfflineAccountSeed {
         }
         for hole in transaction.allChatListHoles(groupId: .root) {
             transaction.replaceChatListHole(groupId: .root, index: hole.index, hole: nil)
+        }
+        if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STORIES"] == "1" {
+            populateStoryChats(transaction: transaction, timestamp: now)
+        }
+    }
+
+    private static func populateStoryChats(transaction: Transaction, timestamp: Int32) {
+        let names = ["Anna", "Boris", "Clara", "Dmitri", "Elena", "Fyodor", "Galina", "Igor", "Julia", "Kirill", "Lydia", "Maya", "Nina", "Oleg", "Polina", "Roman", "Sofia", "Timur", "Vera", "Yuri"]
+        let peers = names.enumerated().map { index, name in
+            let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_100 + Int64(index)))
+            return user(id, name, "", storiesHidden: index >= 16)
+        }
+        transaction.updatePeersInternal(peers, update: { _, updated in updated })
+        let subscriptions = CodableEntry(Stories.SubscriptionsState(opaqueState: "offline-lab", refreshId: 0, hasMore: false))
+        transaction.replaceAllStorySubscriptions(key: .filtered, state: subscriptions, peerIds: peers.prefix(16).map(\.id))
+        transaction.replaceAllStorySubscriptions(key: .hidden, state: subscriptions, peerIds: peers.suffix(4).map(\.id))
+
+        var messages: [StoreMessage] = []
+        let expiration = timestamp + 86_400
+        for (index, peer) in peers.enumerated() {
+            let group = peer.storiesHidden == true ? Namespaces.PeerGroup.archive : PeerGroupId.root
+            let date = timestamp - Int32(index + 2) * 60
+            let story = Stories.StoredItem.placeholder(Stories.Placeholder(id: 1, timestamp: date, expirationTimestamp: expiration, isCloseFriends: false, isLiveItem: false))
+            if let value = CodableEntry(story), let state = CodableEntry(Stories.PeerState(maxReadId: 0)) {
+                transaction.setStoryItems(peerId: peer.id, items: [StoryItemsTableEntry(value: value, id: story.id, expirationTimestamp: expiration, isCloseFriends: false, isLiveStream: false)])
+                transaction.setPeerStoryState(peerId: peer.id, state: StoredStoryPeerState(entry: state, maxSeenId: 0))
+            }
+            transaction.updatePeerChatListInclusion(peer.id, inclusion: .ifHasMessagesOrOneOf(groupId: group, pinningIndex: nil, minTimestamp: nil))
+            messages.append(StoreMessage(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: date, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peer.id, text: "See you tomorrow", attributes: [], media: []))
+            transaction.removeHole(peerId: peer.id, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
+        }
+        _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
+        for hole in transaction.allChatListHoles(groupId: Namespaces.PeerGroup.archive) {
+            transaction.replaceChatListHole(groupId: Namespaces.PeerGroup.archive, index: hole.index, hole: nil)
         }
     }
 }

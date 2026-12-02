@@ -57,7 +57,7 @@ final class MemberTagTextMotion {
         let bounds = source.bounds
         let penOffset = CGFloat(CTLineGetPenOffsetForFlush(line.line, line.penFlush, Double(layout.layoutSize.width)))
         let scale = max(1, source.contentsScale)
-        let runs = CTLineGetGlyphRuns(line.line) as! [CTRun]
+        let runs = line.line.chatGlyphRuns
         var location = 0
         glyphs = zip(current, starts).compactMap { character, start in
             let length = String(character).utf16.count

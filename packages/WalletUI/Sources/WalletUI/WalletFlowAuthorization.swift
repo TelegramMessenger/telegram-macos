@@ -6,8 +6,8 @@ import WalletContext
 import PasscodeCore
 import Localization
 
-let walletRestoreFlowReason = strings().walletFlowAuthorizationRestoreReason
-let walletConfirmAccessFlowReason = strings().walletFlowAuthorizationConfirmAccessReason
+let walletRestoreFlowReason = L.wallet.flowAuthorizationRestoreReason
+let walletConfirmAccessFlowReason = L.wallet.flowAuthorizationConfirmAccessReason
 
 @available(macOS 10.15, *)
 final class WalletFlowAuthorization {
@@ -67,8 +67,8 @@ func presentWalletRestoreError(environment: WalletUIEnvironment, _ error: Wallet
         cancel()
         return
     }
-    let message = walletAuthorizationErrorMessage(error) ?? (title: strings().walletFlowAuthorizationRestoreFailedTitle, text: strings().walletFlowAuthorizationCheckConnection)
-    environment.verifyAlert(for: window, header: message.title, information: message.text, ok: strings().walletFlowAuthorizationRetry, cancel: strings().walletFlowAuthorizationCancel, successHandler: { _ in
+    let message = walletAuthorizationErrorMessage(error) ?? (title: L.wallet.flowAuthorizationRestoreFailedTitle, text: L.wallet.flowAuthorizationCheckConnection)
+    environment.verifyAlert(for: window, header: message.title, information: message.text, ok: L.wallet.flowAuthorizationRetry, cancel: L.wallet.flowAuthorizationCancel, successHandler: { _ in
         retry()
     }, cancelHandler: cancel)
 }
@@ -141,22 +141,22 @@ public func walletEnsureSigningAccess(context: any AccountContextProtocol, envir
         }
         restore?()
     } else {
-        environment.verifyAlert(for: window, header: strings().walletTransactionControllerSecretPhraseRequiredTitle, information: strings().walletTonConnectSecretPhraseRequiredInfo, ok: strings().walletTransactionControllerProceed, cancel: strings().walletTransactionControllerCancel, successHandler: { _ in
+        environment.verifyAlert(for: window, header: L.wallet.transactionControllerSecretPhraseRequiredTitle, information: L.wallet.tonConnectSecretPhraseRequiredInfo, ok: L.wallet.transactionControllerProceed, cancel: L.wallet.transactionControllerCancel, successHandler: { _ in
             var imported = false
-            let controller = WalletImportController(context: context, environment: environment, walletContext: walletContext, mode: .enterRecoveryPhrase, onImported: {
+            guard let controller = WalletImportController(context: context, environment: environment, walletContext: walletContext, mode: .enterRecoveryPhrase, onImported: {
                 imported = true
                 next()
-            })
-            if let cancelled {
-                let existing = controller.current.willDisappear
-                controller.current.willDisappear = { controller in
-                    existing?(controller)
+            }, onClose: cancelled.map { cancelled in
+                {
                     Queue.mainQueue().async {
                         if !imported {
                             cancelled()
                         }
                     }
                 }
+            }) else {
+                cancelled?()
+                return
             }
             showModal(with: controller, for: window)
         }, cancelHandler: { cancelled?() })

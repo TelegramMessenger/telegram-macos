@@ -45,7 +45,7 @@ private func eventually(_ timeout: TimeInterval = 5, _ condition: () -> Bool) ->
     return condition()
 }
 
-final class LocalAgentSocketWatcherTests: XCTestCase {
+final class LocalAgentSocketWatcherTests: LocalAgentTestCase {
     private var root: String!
 
     override func setUp() {

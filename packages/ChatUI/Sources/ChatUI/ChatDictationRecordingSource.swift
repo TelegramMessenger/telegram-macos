@@ -47,7 +47,7 @@ final class ChatDictationRecordingSource {
         let queue = self.queue
         switch audio {
         case let .recording(recorder):
-            queue.async {
+            queue.async { [self] in
                 self.consume = consume
             }
             let tap: (Data) -> Void = { [weak self] data in
@@ -63,7 +63,7 @@ final class ChatDictationRecordingSource {
             }))
         case let .clip(clip, trimRange):
             let samples = trimRange.map { Int(($0.lowerBound * ChatDictationRecordingSource.sampleRate).rounded()) ..< Int(($0.upperBound * ChatDictationRecordingSource.sampleRate).rounded()) }
-            queue.async {
+            queue.async { [self] in
                 self.consume = consume
                 self.feed(snapshot: clip, trimRange: samples)
                 if !self.stopped {

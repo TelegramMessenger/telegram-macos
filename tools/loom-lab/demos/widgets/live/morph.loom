@@ -1,0 +1,31 @@
+title "Morph"
+state open = false
+state extra = 0
+
+component Card(title, note, color, wide) {
+    VStack(spacing: 0, alignment: .leading) {
+        Text(title).font(size: 14, weight: .bold)
+        if note != "" { Text(note).font(size: 14) }
+    }.color(.white).padding(10).frame(width: wide ? 256 : 130).background(color).cornerRadius(12).animation(.smooth)
+}
+
+component Chip(title) { Text(title).font(size: 14).color("#111111").padding(h: 10, v: 4).background("#e5e5ea").cornerRadius(13).animation(.smooth) }
+
+component Btn(title) { Text(title).font(size: 14, weight: .semibold).color(.white).padding(h: 12, v: 6).background(.blue).cornerRadius(8) }
+
+VStack(spacing: 0, alignment: .leading) {
+    HStack(spacing: 8) {
+        Btn(title: "Morph").onTap { withAnimation(0.35) { open.toggle() } }
+        Btn(title: "Add").onTap { withAnimation(0.35) { extra += 1 } }
+    }.padding(10)
+    Wrap(spacing: 8) {
+        for c in (open ? ["b", "a", "c"] : ["a", "b", "c"]) key c {
+            if c == "a" { Card(title: "Card A", note: open ? "expanded to show more" : "compact", color: "#ff3b30", wide: open).matchedGeometry("a") }
+            if c == "b" { Card(title: "Card B", note: open ? "one line\ntwo lines\nthree lines" : "one line", color: "#34c759", wide: false).matchedGeometry("b") }
+            if c == "c" { Card(title: "Card C", note: "", color: "#5856d6", wide: false).matchedGeometry("c") }
+        }
+        for chip, i in ["alpha", open ? "beta gamma delta" : "beta", "epsilon"] key i { Chip(title: chip) }
+        for x in range(extra) key x { Chip(title: "extra \(x)").transition(.pop) }
+    }.padding(leading: 10, trailing: 10, bottom: 10).frame(width: 400)
+    Spacer()
+}.font(size: 14).fillWidth().fillHeight()

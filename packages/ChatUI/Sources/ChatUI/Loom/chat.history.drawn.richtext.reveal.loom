@@ -1,0 +1,13 @@
+component RtReveal(e, t) {
+    if e.th && e.rd {
+        ZStack(alignment: .topLeading) {
+            Text(spans: t[e.pi]).keyframes(reveal: [e.rf, e.rt], duration: e.rd, restart: e.rs)
+        }.mask(["value": "thinking", "period": 1.0]).offset(x: e.x, y: e.y).id(e.i)
+    } else if e.th {
+        Text(spans: t[e.pi]).mask(["value": "thinking", "period": 1.0]).offset(x: e.x, y: e.y).id(e.i)
+    } else if e.rd {
+        Text(spans: t[e.pi]).keyframes(reveal: [e.rf, e.rt], duration: e.rd, restart: e.rs).offset(x: e.x, y: e.y).id(e.i)
+    } else {
+        Text(spans: t[e.pi]).offset(x: e.x, y: e.y).id(e.i)
+    }
+}

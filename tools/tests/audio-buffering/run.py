@@ -6,24 +6,23 @@ import tempfile
 
 root = Path(__file__).resolve().parents[3]
 parser = argparse.ArgumentParser()
-parser.add_argument('--list-source', type=Path, default=root / 'packages/AudioPlayerUI/Sources/AudioPlayerUI/PlayerListController.swift')
-parser.add_argument('--inline-source', type=Path, default=root / 'packages/AudioPlayerUI/Sources/AudioPlayerUI/InlineAudioPlayerView.swift')
+parser.add_argument('--list-source', type=Path, default=root / 'packages/AudioPlayerUI/Sources/AudioPlayerUI/AudioPlayerListLoomLibrary.swift')
+parser.add_argument('--model-source', type=Path, default=root / 'packages/AudioPlayerUI/Sources/AudioPlayerUI/AudioPlayerBarModel.swift')
 parser.add_argument('--core-source', type=Path, default=root / 'packages/AudioPlayerCore/Sources/AudioPlayerCore/AudioPlayerController.swift')
 args = parser.parse_args()
-listing, inline, core = [p.read_text() for p in [args.list_source, args.inline_source, args.core_source]]
+listing, model, core = [p.read_text() for p in [args.list_source, args.model_source, args.core_source]]
 
 def section(text, start, end):
     offset = text.index(start)
     return text[offset:text.index(end, offset)]
 
-view = listing[listing.index('final class PlayerListView'):]
+observer = listing[listing.index('    private final class PlaybackObserver:'):listing.rindex('\n}')]
+observer = observer.replace('    private final class PlaybackObserver:', 'final class PlaybackObserver:', 1)
 fixture = Path(__file__).with_name('BufferingTests.swift').read_text()
 for key, value in [
-    ('__HELPER__', (root / 'packages/AudioPlayerUI/Sources/AudioPlayerUI/AudioPlayerBuffering.swift').read_text()),
-    ('__LIST_BINDING__', section(view, '    deinit {', '    fileprivate func updateState(')),
-    ('__LIST_SET__', section(view, '    func setController(', '    override func updateLocalizationAndTheme')),
-    ('__LIST_DELEGATES__', view[view.index('    private func update(_ song:') if '    private func update(_ song:' in view else view.index('    func songDidChanged('):view.index('\n}\n\n\npublic class PlayerListController')]),
-    ('__INLINE_STATUS__', section(inline, '    func updateStatus(', '    private var playProgressStyle:')),
+    ('__HELPER__', (root / 'packages/AudioPlayerUI/Sources/AudioPlayerUI/AudioPlayerBuffering.swift').read_text().replace('import LoomCore\n', '')),
+    ('__MODEL__', model.replace('import AudioPlayerCore\n', '').replace('import LocalAnimations\n', '').replace('import LoomCore\n', '')),
+    ('__PLAYLIST_OBSERVER__', observer),
     ('__CORE_BUFFER__', section(core, '    private let bufferingStatusValuePromise', '    fileprivate var timer:').replace('public private(set)', '')),
     ('__STOP__', section(core, '    public func stop() {', '    @discardableResult public func set(trackProgress:')),
     ('__LISTENERS__', section(core, '    public func add(listener:', '\n}\n\npublic class APChatController')),

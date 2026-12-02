@@ -1,90 +1,15 @@
 import Cocoa
 import TGUIKit
 
-protocol ChatLayerHostedVisibility: AnyObject {
-    var visibilityView: NSView? { get set }
-    func hostDidMoveToWindow()
-}
-
 final class ChatLayerRowView: ChatLayerSceneView {
-    private(set) var forwardHeader: ChatLayerTextNode?
     private(set) var senderName: ChatLayerTextNode?
     private var senderBindingVersion: UInt64 = 0
-    private(set) var forwardName: ChatLayerTextNode?
-    private var forwardBindingVersion: UInt64 = 0
-    private(set) var statusNode: ChatLayerButtonNode?
     weak var layerHitBackground: NSView?
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        (statusNode?.layer as? ChatLayerHostedVisibility)?.hostDidMoveToWindow()
-    }
-
-    func updateStatus(_ layer: (SimpleLayer & ChatLayerHostedVisibility)?, label: String? = nil, origin: NSPoint, animated: Bool, action: @escaping () -> Void) {
-        guard let layer else {
-            guard let previous = statusNode else { return }
-            restoreStatus(previous)
-            previous.resetInteraction()
-            statusNode = nil
-            do { try root.setChildren(root.children.filter { $0 !== previous }) }
-            catch { assertionFailure("Invalid status tree") }
-            if animated {
-                root.layer.addSublayer(previous.layer)
-                let layer = previous.layer
-                layer.animateAlpha(from: CGFloat(layer.opacity), to: 0, duration: 0.2, timingFunction: .easeOut, removeOnCompletion: false, completion: { [weak self, weak layer] _ in
-                    layer?.removeFromSuperlayer()
-                    self?.releaseEmptyLayerContent()
-                })
-            } else {
-                releaseEmptyLayerContent()
-            }
-            return
-        }
-        if let statusNode, statusNode.layer === layer {
-            statusNode.action = action
-            statusNode.accessibilityLabel = label
-        } else {
-            if let previous = statusNode {
-                restoreStatus(previous)
-                previous.resetInteraction()
-                statusNode = nil
-                do { try root.setChildren(root.children.filter { $0 !== previous }) }
-                catch { assertionFailure("Invalid status tree") }
-            }
-            let node = ChatLayerButtonNode(id: "status", label: "", layer: layer, action: action)
-            node.cursor = nil
-            node.acceptsKeyboardFocus = false
-            node.accessibilityRole = .button
-            node.accessibilityLabel = label
-            node.frame = NSRect(origin: origin, size: layer.bounds.size)
-            statusNode = node
-            root.layer.zPosition = 1
-            do { try root.setChildren(root.children + [node]) }
-            catch { assertionFailure("Invalid status tree") }
-        }
-        layer.visibilityView = self
-    }
 
     private(set) var adminBadgeNode: ChatLayerControlNode?
     private var adminBadgeText: ChatLayerTextNode?
     private var adminBadgeTextMotion: MemberTagTextMotion?
     private var adminBadgeBackground: ChatLayerNode?
-
-    var hasAdminBadgeNode: Bool { adminBadgeNode != nil }
-
-    #if DEBUG
-    var debugAdminBadgeHit: Bool? {
-        guard let node = adminBadgeNode, node.userInteractionEnabled, let window else { return nil }
-        let center = NSPoint(x: node.frame.midX, y: node.frame.midY)
-        guard window.contentView?.hitTest(convert(center, to: nil)) === self else { return false }
-        var current = hitNode(at: center)
-        while let candidate = current {
-            if candidate === node { return true }
-            current = candidate.parent
-        }
-        return false
-    }
-    #endif
 
     func updateAdminBadge(_ layout: TextViewLayout?, origin: NSPoint, background: NSColor?, backgroundFrame: NSRect, interactive: Bool, animated: Bool, animateText: Bool = false, action: @escaping () -> Void) {
         guard let layout else {
@@ -106,7 +31,7 @@ final class ChatLayerRowView: ChatLayerSceneView {
         } else {
             node = ChatLayerControlNode(id: "admin-badge")
             node.frame = NSRect(origin: origin, size: size)
-            text = ChatLayerTextNode(id: "admin-badge-text", selectable: false)
+            text = ChatLayerTextNode(id: "admin-badge-text")
             text.frame = NSRect(origin: .zero, size: size)
             do { try node.setChildren([text]) }
             catch { assertionFailure("Invalid admin badge tree") }
@@ -170,41 +95,6 @@ final class ChatLayerRowView: ChatLayerSceneView {
         }
     }
 
-    func layoutAdminBadge(origin: NSPoint, backgroundFrame: NSRect, transition: ContainedViewLayoutTransition) {
-        if let node = adminBadgeNode {
-            var frame = NSRect(origin: origin, size: node.frame.size)
-            if let background = layerHitBackground, node.layer.superlayer === background.layer {
-                frame = background.convert(frame, from: self)
-            }
-            node.updateFrame(frame, transition: transition)
-        }
-        if let current = adminBadgeBackground {
-            var frame = backgroundFrame
-            if let background = layerHitBackground, current.layer.superlayer === background.layer {
-                frame = background.convert(frame, from: self)
-            }
-            current.updateFrame(frame, transition: transition)
-            current.layer.cornerRadius = backgroundFrame.height / 2
-        }
-    }
-
-    func moveAdminBadgeForShake(into background: NSView) -> (() -> Void)? {
-        guard let layer = background.layer else { return nil }
-        let nodes: [ChatLayerNode] = [adminBadgeBackground, adminBadgeNode].compactMap { $0 }
-        guard !nodes.isEmpty else { return nil }
-        for node in nodes {
-            let frame = background.convert(node.frame, from: self)
-            layer.addSublayer(node.layer)
-            node.frame = frame
-        }
-        return { [weak self] in
-            guard let self else { return }
-            for node in nodes where node === self.adminBadgeNode || node === self.adminBadgeBackground {
-                self.restoreStatus(node)
-            }
-        }
-    }
-
     private func removeAdminBadgeBackground(animated: Bool) {
         guard let node = adminBadgeBackground else { return }
         adminBadgeBackground = nil
@@ -212,7 +102,6 @@ final class ChatLayerRowView: ChatLayerSceneView {
     }
 
     private func removeAdminBadgeNode(_ node: ChatLayerNode, animated: Bool) {
-        restoreStatus(node)
         (node as? ChatLayerControlNode)?.removeAllHandlers()
         do { try root.setChildren(root.children.filter { $0 !== node }) }
         catch { assertionFailure("Invalid admin badge tree") }
@@ -240,104 +129,11 @@ final class ChatLayerRowView: ChatLayerSceneView {
         removeAdminBadgeNode(node, animated: animated)
     }
 
-    func layoutChromeNode(_ node: ChatLayerNode, frame: NSRect, transition: ContainedViewLayoutTransition) {
-        var frame = frame
-        if let background = layerHitBackground, node.layer.superlayer === background.layer {
-            frame = background.convert(frame, from: self)
-        }
-        node.updateFrame(frame, transition: transition)
-    }
-
-    func moveChromeNodeForShake(_ node: ChatLayerNode, into background: NSView) -> (() -> Void)? {
-        guard let layer = background.layer, node.parent === root else { return nil }
-        let frame = background.convert(node.frame, from: self)
-        layer.addSublayer(node.layer)
-        node.frame = frame
-        return { [weak self, weak node] in
-            guard let self, let node, node.parent === self.root else { return }
-            self.restoreStatus(node)
-        }
-    }
-
-    func layoutStatus(origin: NSPoint, transition: ContainedViewLayoutTransition) {
-        guard let statusNode else { return }
-        var frame = NSRect(origin: origin, size: statusNode.layer.bounds.size)
-        if let background = layerHitBackground, statusNode.layer.superlayer === background.layer {
-            frame = background.convert(frame, from: self)
-        }
-        statusNode.updateFrame(frame, transition: transition)
-    }
-
-    func moveStatusForShake(into background: NSView) -> (() -> Void)? {
-        guard let node = statusNode, let layer = background.layer else { return nil }
-        let frame = background.convert(node.frame, from: self)
-        layer.addSublayer(node.layer)
-        node.frame = frame
-        return { [weak self, weak node] in
-            guard let self, let node, self.statusNode === node else { return }
-            self.restoreStatus(node)
-        }
-    }
-
-    private func restoreStatus(_ node: ChatLayerNode) {
-        guard let background = layerHitBackground, node.layer.superlayer === background.layer else { return }
-        let frame = convert(node.frame, from: background)
-        root.layer.addSublayer(node.layer)
-        node.frame = frame
-    }
-
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect, deferred: true)
     }
 
     required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    func updateForwardHeader(_ layout: TextViewLayout?, frame: NSRect, animated: Bool) {
-        guard let layout else {
-            guard let previous = forwardHeader else { return }
-            forwardHeader = nil
-            do { try root.setChildren(root.children.filter { $0 !== previous }) }
-            catch { assertionFailure("Invalid row header tree") }
-            if animated && window != nil && !visibleRect.isEmpty {
-                let layer = previous.layer
-                root.layer.addSublayer(layer)
-                layer.animateAlpha(from: CGFloat(layer.presentation()?.opacity ?? layer.opacity), to: 0, duration: 0.2, timingFunction: .easeOut, removeOnCompletion: false, completion: { [weak self, weak layer] _ in
-                    layer?.removeFromSuperlayer()
-                    self?.releaseEmptyLayerContent()
-                })
-            } else {
-                releaseEmptyLayerContent()
-            }
-            return
-        }
-        let current: ChatLayerTextNode
-        if let forwardHeader {
-            current = forwardHeader
-        } else {
-            current = ChatLayerTextNode(id: "forward-header", selectable: false)
-            current.frame = frame
-            forwardHeader = current
-            root.layer.zPosition = 1
-            do { try root.setChildren(root.children + [current]) }
-            catch { assertionFailure("Invalid row header tree") }
-        }
-        current.update(layout, knownHasLinks: false, knownHasFormattedDates: false)
-        current.acceptsPointerEvents = false
-        current.acceptsKeyboardFocus = false
-    }
-
-    override func layout() {
-        if let senderName, senderName.layer.superlayer !== root.layer {
-            invalidateHitIndex()
-        } else if let forwardName, forwardName.layer.superlayer !== root.layer {
-            invalidateHitIndex()
-        }
-        super.layout()
-    }
-
-    func layoutForwardHeader(frame: NSRect, transition: ContainedViewLayoutTransition) {
-        forwardHeader?.updateFrame(frame, transition: transition)
-    }
 
     override func hitNode(at point: NSPoint) -> ChatLayerNode? {
         guard mayHitNode(at: point) else { return nil }
@@ -368,19 +164,11 @@ final class ChatLayerRowView: ChatLayerSceneView {
         return super.accessibilityHitTest(point)
     }
 
-    func revealSenderName() {
-        guard let layer = senderName?.layer else {
-            return
-        }
-        layer.animateAlpha(from: 0, to: 1, duration: 0.3)
-    }
-
     func updateSenderName(_ layout: TextViewLayout?, toolTip: String?, frame: NSRect, animated: Bool) {
         senderBindingVersion &+= 1
         let version = senderBindingVersion
         guard let layout else {
             guard let previous = senderName else { return }
-            restoreName(previous)
             previous.resetInteraction()
             guard senderBindingVersion == version else { return }
             senderName = nil
@@ -403,7 +191,7 @@ final class ChatLayerRowView: ChatLayerSceneView {
         if let senderName {
             current = senderName
         } else {
-            current = ChatLayerTextNode(id: "sender-name", selectable: false)
+            current = ChatLayerTextNode(id: "sender-name")
             current.frame = frame
             senderName = current
             root.layer.zPosition = 1
@@ -413,102 +201,5 @@ final class ChatLayerRowView: ChatLayerSceneView {
         current.update(layout, knownHasFormattedDates: false)
         guard senderBindingVersion == version else { return }
         current.toolTip = toolTip
-    }
-
-    @discardableResult
-    func updateForwardName(_ layout: TextViewLayout?, frame: NSRect, animated: Bool) -> Bool {
-        forwardBindingVersion &+= 1
-        let version = forwardBindingVersion
-        guard let layout else {
-            guard let previous = forwardName else { return true }
-            restoreName(previous)
-            previous.resetInteraction()
-            guard forwardBindingVersion == version else { return false }
-            forwardName = nil
-            dismissTooltip(for: self)
-            do { try root.setChildren(root.children.filter { $0 !== previous }) }
-            catch { assertionFailure("Invalid forwarded name tree") }
-            guard forwardBindingVersion == version else { return false }
-            if animated && window != nil && !visibleRect.isEmpty {
-                root.layer.addSublayer(previous.layer)
-                let layer = previous.layer
-                layer.animateAlpha(from: CGFloat(layer.opacity), to: 0, duration: 0.2, timingFunction: .easeOut, removeOnCompletion: false, completion: { [weak self, weak layer] _ in
-                    layer?.removeFromSuperlayer()
-                    self?.releaseEmptyLayerContent()
-                })
-                layer.animateScaleCenter(from: 1, to: 0.01, duration: 0.2, removeOnCompletion: false, timingFunction: .easeOut)
-            } else {
-                releaseEmptyLayerContent()
-            }
-            return true
-        }
-        let current: ChatLayerTextNode
-        if let forwardName {
-            current = forwardName
-        } else {
-            current = ChatLayerTextNode(id: "forward-name", selectable: false)
-            current.frame = frame
-            forwardName = current
-            root.layer.zPosition = 1
-            do { try root.setChildren(root.children + [current]) }
-            catch { assertionFailure("Invalid forwarded name tree") }
-        }
-        current.update(layout, knownHasFormattedDates: false)
-        return forwardBindingVersion == version
-    }
-
-    func layoutSenderName(origin: NSPoint, transition: ContainedViewLayoutTransition) {
-        guard let senderName else { return }
-        var frame = NSRect(origin: origin, size: senderName.frame.size)
-        if let background = layerHitBackground, senderName.layer.superlayer === background.layer {
-            frame = background.convert(frame, from: self)
-        }
-        senderName.updateFrame(frame, transition: transition)
-    }
-
-    func layoutForwardName(origin: NSPoint, transition: ContainedViewLayoutTransition) {
-        guard let forwardName else { return }
-        var frame = NSRect(origin: origin, size: forwardName.frame.size)
-        if let background = layerHitBackground, forwardName.layer.superlayer === background.layer {
-            frame = background.convert(frame, from: self)
-        }
-        forwardName.updateFrame(frame, transition: transition)
-    }
-
-    func moveSenderNameForShake(into background: NSView) -> (() -> Void)? {
-        guard let node = senderName, let layer = background.layer else { return nil }
-        let frame = background.convert(node.frame, from: self)
-        layer.addSublayer(node.layer)
-        node.frame = frame
-        return { [weak self, weak node] in
-            guard let self, let node, self.senderName === node else { return }
-            self.restoreName(node)
-        }
-    }
-
-    func moveForwardNameForShake(into background: NSView) -> (() -> Void)? {
-        guard let node = forwardName, let layer = background.layer else { return nil }
-        let frame = background.convert(node.frame, from: self)
-        layer.addSublayer(node.layer)
-        node.frame = frame
-        return { [weak self, weak node] in
-            guard let self, let node, self.forwardName === node else { return }
-            self.restoreName(node)
-        }
-    }
-
-    var forwardNameFrame: NSRect? {
-        guard let node = forwardName else { return nil }
-        if let background = layerHitBackground, node.layer.superlayer === background.layer {
-            return convert(node.frame, from: background)
-        }
-        return node.frame
-    }
-
-    private func restoreName(_ node: ChatLayerTextNode) {
-        guard let background = layerHitBackground, node.layer.superlayer === background.layer else { return }
-        let frame = convert(node.frame, from: background)
-        root.layer.addSublayer(node.layer)
-        node.frame = frame
     }
 }

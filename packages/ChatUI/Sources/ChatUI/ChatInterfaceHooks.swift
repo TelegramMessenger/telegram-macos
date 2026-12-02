@@ -39,50 +39,59 @@ public enum ChatInterfaceInAppLink {
     case other
 }
 
+public extension AppAction where Input == Void, Output == Void {
+    static var chatInterfaceFreezeAlert: Self { .init("chatInterface.freezeAlert") }
+}
+
+public extension AppAction where Input == String, Output == Signal<Peer?, NoError> {
+    static var chatInterfaceResolveUsername: Self { .init("chatInterface.resolveUsername") }
+}
+
+public extension AppAction where Input == (PeerId, Bool, GroupCallSummary), Output == Signal<GroupCallPanelData?, GetCurrentGroupCallError> {
+    static var chatInterfaceMakeGroupCallPanelData: Self { .init("chatInterface.makeGroupCallPanelData") }
+}
+
+public extension AppAction where Input == (ChatInterfaceTempState, PeerId), Output == Void {
+    static var chatInterfaceSetTempState: Self { .init("chatInterface.setTempState") }
+}
+
+public extension AppAction where Input == Void, Output == InputSources {
+    static var chatInterfaceInputSource: Self { .init("chatInterface.inputSource") }
+}
+
+public extension AppAction where Input == (ReplyMarkupButtonAction.PeerTypes, String), Output == Void {
+    static var chatInterfaceShareSwitchInlineQuery: Self { .init("chatInterface.shareSwitchInlineQuery") }
+}
+
+public extension AppAction where Input == (String, EnginePeer, MessageActionUrlAuthResult.ClientData?, MessageActionUrlAuthResult.Flags, MessageActionUrlSubject, [String]?, EnginePeer.Id?), Output == Void {
+    static var chatInterfaceShowLoginWidgetConfirmation: Self { .init("chatInterface.showLoginWidgetConfirmation") }
+}
+
+public extension AppAction where Input == String, Output == ChatInterfaceInAppLink {
+    static var chatInterfaceUrlPreviewInAppLink: Self { .init("chatInterface.urlPreviewInAppLink") }
+}
+
+public extension AppAction where Input == Void, Output == Signal<Bool, NoError> {
+    static var chatInterfaceNewsFeedEnabled: Self { .init("chatInterface.newsFeedEnabled") }
+}
+
 public struct ChatInterfaceHooks {
-    public let freezeAlert: (any AccountContextProtocol) -> Void
-    public let resolveUsername: (String, any AccountContextProtocol) -> Signal<Peer?, NoError>
-    public let makeGroupCallPanelData: (any AccountContextProtocol, PeerId, Bool, GroupCallSummary) -> Signal<GroupCallPanelData?, GetCurrentGroupCallError>
-    public let setChatInterfaceTempState: (any AccountContextProtocol, ChatInterfaceTempState, PeerId) -> Void
-    public let inputSource: (any AccountContextProtocol) -> InputSources
     public let executeUrl: (ChatInteraction, String) -> Void
     public let executeConfirmedUrl: (ChatInteraction, String) -> Void
-    public let shareSwitchInlineQuery: (any AccountContextProtocol, ReplyMarkupButtonAction.PeerTypes, String) -> Void
-    public let showLoginWidgetConfirmation: (any AccountContextProtocol, String, EnginePeer, MessageActionUrlAuthResult.ClientData?, MessageActionUrlAuthResult.Flags, MessageActionUrlSubject, [String]?, EnginePeer.Id?) -> Void
-    public let makeNewPollController: (ChatInteraction, Bool?) -> InputDataModalController
+    public let makeNewPollController: (ChatInteraction, Bool?) -> ModalViewController?
     public let makeTopicIconFile: (String, Int32, Bool) -> TelegramMediaFile
     public let peerIsForum: (Peer) -> Bool
-    public let urlPreviewInAppLink: (String, any AccountContextProtocol) -> ChatInterfaceInAppLink
-    public let newsFeedEnabled: (any AccountContextProtocol) -> Bool
 
-    public init(freezeAlert: @escaping (any AccountContextProtocol) -> Void,
-                resolveUsername: @escaping (String, any AccountContextProtocol) -> Signal<Peer?, NoError>,
-                makeGroupCallPanelData: @escaping (any AccountContextProtocol, PeerId, Bool, GroupCallSummary) -> Signal<GroupCallPanelData?, GetCurrentGroupCallError>,
-                setChatInterfaceTempState: @escaping (any AccountContextProtocol, ChatInterfaceTempState, PeerId) -> Void,
-                inputSource: @escaping (any AccountContextProtocol) -> InputSources,
-                executeUrl: @escaping (ChatInteraction, String) -> Void,
+    public init(executeUrl: @escaping (ChatInteraction, String) -> Void,
                 executeConfirmedUrl: @escaping (ChatInteraction, String) -> Void,
-                shareSwitchInlineQuery: @escaping (any AccountContextProtocol, ReplyMarkupButtonAction.PeerTypes, String) -> Void,
-                showLoginWidgetConfirmation: @escaping (any AccountContextProtocol, String, EnginePeer, MessageActionUrlAuthResult.ClientData?, MessageActionUrlAuthResult.Flags, MessageActionUrlSubject, [String]?, EnginePeer.Id?) -> Void,
-                makeNewPollController: @escaping (ChatInteraction, Bool?) -> InputDataModalController,
+                makeNewPollController: @escaping (ChatInteraction, Bool?) -> ModalViewController?,
                 makeTopicIconFile: @escaping (String, Int32, Bool) -> TelegramMediaFile,
-                peerIsForum: @escaping (Peer) -> Bool,
-                urlPreviewInAppLink: @escaping (String, any AccountContextProtocol) -> ChatInterfaceInAppLink,
-                newsFeedEnabled: @escaping (any AccountContextProtocol) -> Bool) {
-        self.freezeAlert = freezeAlert
-        self.resolveUsername = resolveUsername
-        self.makeGroupCallPanelData = makeGroupCallPanelData
-        self.setChatInterfaceTempState = setChatInterfaceTempState
-        self.inputSource = inputSource
+                peerIsForum: @escaping (Peer) -> Bool) {
         self.executeUrl = executeUrl
         self.executeConfirmedUrl = executeConfirmedUrl
-        self.shareSwitchInlineQuery = shareSwitchInlineQuery
-        self.showLoginWidgetConfirmation = showLoginWidgetConfirmation
         self.makeNewPollController = makeNewPollController
         self.makeTopicIconFile = makeTopicIconFile
         self.peerIsForum = peerIsForum
-        self.urlPreviewInAppLink = urlPreviewInAppLink
-        self.newsFeedEnabled = newsFeedEnabled
     }
 
     private static var _shared: ChatInterfaceHooks?

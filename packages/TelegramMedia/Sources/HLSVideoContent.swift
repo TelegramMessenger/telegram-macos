@@ -1,7 +1,7 @@
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import TGUIKit
+import LoomNative
 import Foundation
 import AppKit
 import TelegramMediaResources
@@ -17,81 +17,7 @@ internal extension PixelDimensions {
 }
 
 
-public enum PlatformVideoContentId: Hashable {
-    case message(MessageId, UInt32, MediaId)
-    case instantPage(MediaId, MediaId)
-    
-    public static func ==(lhs: PlatformVideoContentId, rhs: PlatformVideoContentId) -> Bool {
-        switch lhs {
-        case let .message(messageId, stableId, mediaId):
-            if case .message(messageId, stableId, mediaId) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .instantPage(pageId, mediaId):
-            if case .instantPage(pageId, mediaId) = rhs {
-                return true
-            } else {
-                return false
-            }
-        }
-    }
-    
-    public func hash(into hasher: inout Hasher) {
-        switch self {
-        case let .message(messageId, _, mediaId):
-            hasher.combine(messageId)
-            hasher.combine(mediaId)
-        case let .instantPage(pageId, mediaId):
-            hasher.combine(pageId)
-            hasher.combine(mediaId)
-        }
-    }
-}
-
-
-
-public final class HLSVideoContent : UniversalVideoContent {
-    public let id: AnyHashable
-    public let nativeId: PlatformVideoContentId
-    let userLocation: MediaResourceUserLocation
-    public let fileReference: FileMediaReference
-    public let dimensions: CGSize
-    public let duration: Double
-    let streamVideo: Bool
-    let loopVideo: Bool
-    let enableSound: Bool
-    let baseRate: Double
-    let fetchAutomatically: Bool
-    
-    public init(id: PlatformVideoContentId, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, streamVideo: Bool = false, loopVideo: Bool = false, enableSound: Bool = true, baseRate: Double = 1.0, fetchAutomatically: Bool = true) {
-        self.id = id
-        self.userLocation = userLocation
-        self.nativeId = id
-        self.fileReference = fileReference
-        self.dimensions = self.fileReference.media.dimensions?.size ?? CGSize(width: 480, height: 320)
-        self.duration = self.fileReference.media.duration ?? 0.0
-        self.streamVideo = streamVideo
-        self.loopVideo = loopVideo
-        self.enableSound = enableSound
-        self.baseRate = baseRate
-        self.fetchAutomatically = fetchAutomatically
-    }
-    
-    public func isEqual(to other: UniversalVideoContent) -> Bool {
-        if let other = other as? HLSVideoContent {
-            if case let .message(_, stableId, _) = self.nativeId {
-                if case .message(_, stableId, _) = other.nativeId {
-                    if self.fileReference.media.isInstantVideo {
-                        return true
-                    }
-                }
-            }
-        }
-        return false
-    }
-    
+public enum HLSVideoContent {
     public static func qualityKey(keys: [Int], initialQuality: UniversalVideoContentVideoQuality?) -> Int? {
         switch initialQuality {
         case let .quality(quality)?:

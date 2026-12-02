@@ -3,6 +3,7 @@ import TGUIKit
 import Localization
 import WidgetRenderXPC
 import WidgetSandbox
+import LoomCore
 
 public enum TwidgetRemoteRendering {
     #if DEBUG
@@ -86,20 +87,19 @@ public enum TwidgetRemoteRendering {
     public static var iconResolver: WidgetAssetResolver = { _ in nil }
 }
 
-final class TwidgetUnavailableRenderer: NSObject, Renderer, TwidgetRendering {
+final class TwidgetUnavailableRenderer: NSObject, Renderer, ParsedMessageRenderer, TwidgetRendering {
     static let height: CGFloat = 60
 
     var onMessage: ((String) -> Void)?
+    var onParsedMessage: ((_ message: [String: Any], _ encoded: [String: String]) -> Void)?
     var onDiag: ((String, String) -> Void)?
     var preparesOffscreen = false
     var keepsTilesWhileHidden = false
     var colorMatrix: [Double]?
     var resizeAnchor: WidgetResizeAnchor?
-    var prefersBottomResize = false
     var selectedText: String? { return nil }
     var onTextSelectionChange: ((Bool) -> Void)?
     var textSelectionColor: NSColor = .clear
-    var resizeHint: TwidgetResizeHint? { return nil }
     var stats: (frames: Int, update: Double, draw: Double, composited: Int) { return (0, 0, 0, 0) }
 
     private let label: NSTextField
@@ -108,7 +108,7 @@ final class TwidgetUnavailableRenderer: NSObject, Renderer, TwidgetRendering {
 
     init(width: CGFloat) {
         container = NSView(frame: NSRect(x: 0, y: 0, width: max(width, 1), height: TwidgetUnavailableRenderer.height))
-        label = NSTextField(labelWithString: strings().htmlWidgetStoreWidgetUnavailable)
+        label = NSTextField(labelWithString: L.htmlWidget.storeWidgetUnavailable)
         super.init()
         label.alignment = .center
         label.lineBreakMode = .byTruncatingTail
@@ -129,16 +129,23 @@ final class TwidgetUnavailableRenderer: NSObject, Renderer, TwidgetRendering {
             guard let self = self, !self.destroyed else {
                 return
             }
-            self.onMessage?("{\"type\":\"ready\"}")
-            self.onMessage?("{\"type\":\"size\",\"height\":\(Int(TwidgetUnavailableRenderer.height)),\"painted\":true}")
+            self.deliver(["type": "ready"])
+            self.deliver(["type": "size", "height": Int(TwidgetUnavailableRenderer.height), "painted": true])
         }
     }
 
     func send(_ json: String) {
-        guard !destroyed, let message = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], message["type"] as? String == "query", let id = (message["qid"] as? NSNumber)?.intValue else {
+        let maximumBytes = 64 * 1024
+        guard !destroyed, json.utf8.count <= maximumBytes,
+              case let .record(message)? = LoomJSON.decodeUTF8(Data(json.utf8), maxBytes: maximumBytes, maxNodes: 8_192),
+              message["type"]?.asString == "query", case let .int(id)? = message["qid"] else {
             return
         }
-        onMessage?("{\"type\":\"result\",\"qid\":\(id),\"result\":null}")
+        deliver(["type": "result", "qid": id, "result": NSNull()], encoded: ["result": "null"])
+    }
+
+    private func deliver(_ message: [String: Any], encoded: [String: String] = [:]) {
+        onParsedMessage?(message, encoded)
     }
 
     func setTheme(_ theme: String) {}
@@ -150,6 +157,7 @@ final class TwidgetUnavailableRenderer: NSObject, Renderer, TwidgetRendering {
     func destroy() {
         destroyed = true
         onMessage = nil
+        onParsedMessage = nil
         onDiag = nil
     }
 
@@ -166,23 +174,15 @@ final class TwidgetUnavailableRenderer: NSObject, Renderer, TwidgetRendering {
     }
 }
 
-struct TwidgetResizeHint {
-    let oldHeight: CGFloat
-    let newHeight: CGFloat
-    let resize: HTMLTwidgetResize
-}
-
 protocol TwidgetRendering: AnyObject {
     var view: NSView { get }
     var preparesOffscreen: Bool { get set }
     var keepsTilesWhileHidden: Bool { get set }
     var resizeAnchor: WidgetResizeAnchor? { get set }
-    var prefersBottomResize: Bool { get set }
     var selectedText: String? { get }
     var onTextSelectionChange: ((Bool) -> Void)? { get set }
     var textSelectionColor: NSColor { get set }
     var colorMatrix: [Double]? { get set }
-    var resizeHint: TwidgetResizeHint? { get }
     var stats: (frames: Int, update: Double, draw: Double, composited: Int) { get }
     func setVisible(_ visible: Bool)
     func clearTextSelection()
@@ -191,12 +191,6 @@ protocol TwidgetRendering: AnyObject {
 }
 
 extension RemoteWidgetRenderer: TwidgetRendering {
-    var resizeHint: TwidgetResizeHint? {
-        return lastResizeDiff.map {
-            TwidgetResizeHint(oldHeight: CGFloat($0.oldHeight), newHeight: CGFloat($0.newHeight), resize: HTMLTwidgetResize(unchangedTop: CGFloat($0.unchangedTop), unchangedBottom: CGFloat($0.unchangedBottom), pointerFrom: $0.pointerFrom.map { CGFloat($0) }, pointerTo: $0.pointerTo.map { CGFloat($0) }, keepsBottom: $0.keepsBottom))
-        }
-    }
-
     var stats: (frames: Int, update: Double, draw: Double, composited: Int) {
         return (framesShown, 0, 0, 0)
     }

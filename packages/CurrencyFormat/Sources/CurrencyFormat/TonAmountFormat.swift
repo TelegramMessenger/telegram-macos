@@ -56,7 +56,7 @@ public func formatTonAmountText(_ value: Int64, showPlus: Bool = false, maxDecim
 }
 
 public func walletGramsUnitText(_ value: String) -> String {
-    return value == "1" ? strings().tonAmountFormatGram(value) : strings().tonAmountFormatGrams(value)
+    return value == "1" ? L.tonAmountFormat.gram(value) : L.tonAmountFormat.grams(value)
 }
 
 public func formatGramsText(_ amount: Int64, maxDecimalPositions: Int) -> String {

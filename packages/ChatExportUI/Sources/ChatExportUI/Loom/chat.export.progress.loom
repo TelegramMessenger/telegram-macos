@@ -1,0 +1,71 @@
+title "ChatExport.ExportingTitle"
+meta presentation = "modal"
+meta button = "ChatExport.Cancel"
+meta buttonState = "button"
+meta closeButton = true
+meta analytics = "export.chat.progress"
+meta ready = "data"
+
+import exportProgress
+import ui
+
+state data = ["ready": false] from exportProgress.state()
+state button = ["title": "ChatExport.Cancel", "destructive": true]
+state closed = false
+
+on change(name) {
+    if name == "data" && data.closed && !closed {
+        closed = true
+        ui.done()
+    }
+}
+
+on primary() {
+    if !closed {
+        closed = true
+        exportProgress.cancel()
+        ui.done()
+    }
+}
+
+component ProgressRow(id, progress, text) {
+    VStack(spacing: 8, alignment: .leading) {
+        ZStack(alignment: .leading) {
+            Rect().background(.track).frame(height: 6).cornerRadius(3).fillWidth()
+            HStack(spacing: 0) {
+                Rect().background(.accent).frame(width: "\(progress * 100)%", height: 6).cornerRadius(3).animation(duration: 0.2, curve: "linear")
+                Spacer()
+            }.frame(height: 6).fillWidth()
+        }.frame(height: 6).fillWidth()
+        Text(text).font(.body).lineLimit(1)
+    }.padding(leading: 14, trailing: 14, top: 15).frame(height: 58).fillWidth().id(id).accessibility(text, value: "\(round(progress * 100))%")
+}
+
+component PasswordSection() {
+    Header(text: l10n("EncryptedExport.PasswordForThisExport"))
+    Card(trailing: 0) {
+        HStack(spacing: 16) {
+            Media("export:password").frame(height: 50).grow().id("export_password")
+            ImageButton(image: "icon.fastCopyLink", width: 30, height: 30, scale: 1.03)
+                .id("export_copy_password").accessibility(l10n("EncryptedExport.CopyPassword"))
+                .onTap { exportProgress.copyPassword() }
+        }.pixelCenter("round").padding(leading: 14, trailing: 8).frame(height: 50).fillWidth()
+    }
+    Footer(text: l10n("EncryptedExport.SavePasswordAdvice")).color(.text)
+    SectionGap()
+}
+
+Screen {
+    if data.ready {
+        SectionGap()
+        if data.password { PasswordSection() }
+        Header(text: data.peerTitle)
+        Card { ProgressRow(id: "messages", progress: data.progress, text: data.line) }
+        if data.downloadsMedia {
+            SectionGap()
+            Header(text: l10n("ChatExport.DownloadingFiles"))
+            Card { ProgressRow(id: "media", progress: data.mediaProgress, text: data.mediaText) }
+        }
+        SectionGap()
+    }
+}

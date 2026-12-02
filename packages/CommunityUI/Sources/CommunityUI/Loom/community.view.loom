@@ -1,0 +1,223 @@
+title "CommunityView.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta button = "CommunityView.AddChatToCommunity"
+meta width = 360
+meta height = 500
+meta analytics = "community"
+meta ready = "community"
+meta titleState = "heading"
+
+import community
+import navigate
+import ui
+
+state community = nil from community.viewState()
+state heading = ""
+state canAddChats = false
+state removal = ""
+
+func section(chat) = chat.joined || (chat.bot && chat.timestamp != nil) ? "joined" : !chat.bot && chat.readable ? "visible" : "requestable"
+
+on change(name) {
+    if name == "community" { heading = community.title ?? "CommunityView.Title" }
+}
+
+on toggle(id) {
+    if id == "collapse" && community.title != nil { community.setViewCollapsed(!community.collapsed) }
+}
+
+on open(id) {
+    if id == "edit" && community.admin {
+        ui.done()
+        community.openViewEdit()
+    } else if id == "requests" && community.admin && community.pending > 0 {
+        community.openViewRequests()
+    } else if any(community.chats, chat => chat.id == id) {
+        navigate.chat(id)
+        ui.done()
+    }
+}
+
+on button(id) {
+    if any(community.chats, chat => chat.id == id && chat.miniApp) {
+        ui.done()
+        community.openMiniApp(id)
+    }
+}
+
+on communityViewRequestSettings() {
+    ui.done()
+    community.openViewEdit()
+}
+
+on menu(id) {
+    let chat = find(community.chats, item => item.id == id)
+    if chat != nil && section(chat) != "requestable" {
+        var items = []
+        if chat.miniApp { items = items + [["title": l10n("ChatList.OpenMiniApp"), "id": ["app", id], "icon": "menu_folder_bot"]] }
+        if section(chat) == "joined" {
+            items = items + [["title": l10n(chat.muted ? "CommunityView.Unmute" : "CommunityView.Mute"), "id": ["mute", id], "icon": chat.muted ? "menu_unmuted" : "menu_mute"]]
+        }
+        if community.admin {
+            items = items + [
+                ["title": l10n(chat.hidden ? "CommunityView.ShowChat" : "CommunityView.HideChat"), "id": ["visibility", id], "icon": chat.hidden ? "menu_eye" : "menu_eye_slash"],
+                ["title": l10n("CommunityView.RemoveFromCommunity"), "id": ["remove", id], "icon": "menu_delete", "destructive": true]
+            ]
+        }
+        if count(items) > 0 { ui.menu("chatMenu", items) }
+    }
+}
+
+on chatMenu(choice) {
+    let id = choice[1]
+    let chat = find(community.chats, item => item.id == id)
+    if chat != nil && section(chat) != "requestable" {
+        if choice[0] == "app" {
+            emit("button", id)
+        } else if choice[0] == "mute" && section(chat) == "joined" {
+            community.toggleViewMute(id)
+        } else if choice[0] == "visibility" && community.admin {
+            community.changeViewLink(id, chat.hidden)
+        } else if choice[0] == "remove" && community.admin {
+            removal = id
+            ui.confirm("removeConfirmed", nil, l10n("CommunityView.RemoveChatConfirm"), l10n("CommunityView.Remove"))
+        }
+    }
+}
+
+on removeConfirmed() {
+    let id = removal
+    removal = ""
+    if community.admin && any(community.chats, chat => chat.id == id && section(chat) != "requestable") {
+        community.changeViewLink(id, nil)
+    }
+}
+
+on communityViewFailed() { ui.info(l10n("CommunityView.SomethingWentWrong")) }
+
+on primary() {
+    if canAddChats { community.pickViewChat(l10n("CommunityView.AddChatToCommunity")) }
+}
+
+on communityViewChatPicked(id) {
+    if canAddChats { community.openViewAddChat(id) }
+}
+
+component CountBadge(text, size, height, ink, fill) {
+    HStack(spacing: 0) {
+        Text(text).font(size: size, weight: .medium).color(ink).lineLimit(1).padding(h: 4)
+    }.justify(.center).pixelCenter("round").frame(minWidth: height, height: height).background(fill).cornerRadius(height / 2, curve: "drawn").accessibility(role: "none")
+}
+
+component PreviewRow(chat, separator) {
+    let message = count(chat.preview) > 0
+    let hasUnread = chat.unread > 0 || chat.markedUnread
+    let muted = chat.unread > 0 && chat.muted
+    let badgeText = chat.unread > 0 ? str(chat.unread) : " "
+    let date = chat.miniApp ? "" : chat.date
+    ZStack(alignment: .bottom) {
+        HStack(spacing: 10) {
+            ZStack(alignment: .bottomTrailing) {
+                Image(chat.avatar).frame(width: 44, height: 44)
+                if chat.hidden { Image("icon.communityHidden").frame(width: 20, height: 20).offset(x: 2, y: 2) }
+            }.frame(width: 44, height: 44)
+            HStack(spacing: chat.miniApp ? 8 : 0) {
+                ZStack(alignment: .top) {
+                    VStack(spacing: 3, alignment: .leading) {
+                        HStack(spacing: 6, alignment: .top) {
+                            Text(chat.title).font(size: 14, weight: .medium).color(.text).lineLimit(1).grow()
+                            if date != "" { Text(date).font(.callout).color(.secondary).lineLimit(1).padding(top: 1) }
+                            else { Spacer().frame(width: 0) }
+                        }.fillWidth()
+                        if message {
+                            HStack(spacing: 6, alignment: .top) {
+                                Text(spans: chat.preview).font(.body).color(.secondary).lineLimit(1).grow()
+                                if hasUnread { CountBadge(text: badgeText, size: 11, height: 20, ink: "card", fill: muted ? "chatBadgeMuted" : "chatBadge").offsetY(-2) }
+                                else { Spacer().frame(width: 0) }
+                            }.fillWidth()
+                        }
+                    }.padding(top: 12).fillWidth()
+                    if !message && hasUnread {
+                        ZStack(alignment: .bottomTrailing) {
+                            CountBadge(text: badgeText, size: 11, height: 20, ink: "card", fill: muted ? "chatBadgeMuted" : "chatBadge")
+                        }.padding(bottom: 12).fillHeight().fillWidth()
+                    }
+                }.grow().fillHeight()
+                if chat.miniApp {
+                    TextButton(title: l10n("ChatList.OpenMiniApp"), size: 12, weight: "medium", background: color(.accent, 0.1), radius: 12, height: 24, padH: 20, scale: 1.03)
+                        .id("app-" + chat.id).onTap { emit("button", chat.id) }
+                }
+            }.pixelCenter("round").grow()
+        }.pixelCenter("round").padding(leading: 10, trailing: 12).frame(height: 64).fillWidth().pressScale(1.03)
+            .onTap { emit("open", chat.id) }.onMenu { emit("menu", chat.id) }.id(chat.id)
+            .accessibility(chat.title, role: "button", value: join(filter([join(map(chat.preview, "text"), ""), date, chat.muted ? l10n("VoiceOver.Common.Muted") : ""], part => part != ""), ", "))
+            .accessibilityAction(chat.miniApp ? l10n("ChatList.OpenMiniApp") : "") { emit("button", chat.id) }
+        if separator { RowSeparator(inset: 50).fillWidth() }
+    }
+}
+
+component RequestRow(chat, separator) {
+    let status = chat.members > 0 ? l10n("CommunityView.Members_other", chat.members) : ""
+    ZStack(alignment: .bottom) {
+        ZStack(alignment: .top) {
+            PeerRow(id: chat.id, avatar: chat.avatar, title: chat.title, status: status,
+                    button: chat.miniApp ? l10n("ChatList.OpenMiniApp") : "")
+        }.frame(height: 50).fillWidth()
+        if separator { RowSeparator(inset: 46).fillWidth() }
+    }
+}
+
+component ChatSection(title, chats, requestable = false) {
+    if count(chats) > 0 {
+        Header(text: title)
+        Card(trailing: 0) {
+            List(spacing: 0) {
+                for chat, index in chats key chat.id {
+                    let separator = index < count(chats) - 1
+                    if requestable { RequestRow(chat: chat, separator: separator) }
+                    else { PreviewRow(chat: chat, separator: separator) }
+                }
+            }
+        }
+        SectionGap()
+    }
+}
+
+FillScreen(bottom: 0) {
+    VStack(spacing: 0, alignment: .leading) {
+        SectionGap().frame(height: 10)
+        if community.title != nil {
+            Card {
+                SwitchRow(title: l10n("CommunityView.ShowAsOneChat"), on: community.collapsed, id: "collapse")
+            }
+            Footer(text: l10n("CommunityView.ShowAsOneChatInfo"))
+            if community.admin {
+                SectionGap()
+                Card {
+                    Row(id: "edit") { RowTitle(text: l10n("CommunityView.EditCommunity")); Spacer(); RowNext() }
+                    if community.pending > 0 {
+                        RowSeparator()
+                        Row(id: "requests") {
+                            RowTitle(text: l10n("CommunityView.PendingRequests"))
+                            Spacer()
+                            CountBadge(text: str(community.pending), size: 12, height: 22, ink: "badgeOnAccent", fill: "accent")
+                        }.accessibility(value: str(community.pending))
+                    }
+                }
+            }
+            SectionGap()
+        }
+        let chats = community.chats ?? []
+        let sorted = sortBy(chats, chat => -(chat.timestamp ?? 0))
+        for group in [
+            ["id": "joined", "title": "CommunityView.SectionChatsYouAreIn"],
+            ["id": "visible", "title": "CommunityView.SectionChatsYouCanJoin"],
+            ["id": "requestable", "title": "CommunityView.SectionChatsYouCanRequestToJoin"]
+        ] key group.id {
+            let requestable = group.id == "requestable"
+            let rows = filter(requestable ? chats : sorted, chat => section(chat) == group.id)
+            ChatSection(title: l10n(group.title), chats: rows, requestable: requestable)
+        }
+    }.fillWidth()
+}

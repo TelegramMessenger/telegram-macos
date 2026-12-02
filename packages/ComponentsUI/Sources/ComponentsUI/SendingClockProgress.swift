@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 
 open class SendingClockProgress: View {
     

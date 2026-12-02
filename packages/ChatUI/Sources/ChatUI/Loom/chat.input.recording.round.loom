@@ -1,0 +1,13 @@
+import "./chat.input.recording.round.view.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state s = ["icon": "", "x": 0, "y": 0, "iconW": 0, "iconH": 0, "w": 40, "h": 40, "gx": 0, "gy": 0, "gw": 40, "gh": 40, "glass": true]
+
+on update(value) {
+    s = value
+}
+
+ChatInputRecordingRoundPart(key: "", st: ["s": s])

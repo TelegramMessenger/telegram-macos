@@ -676,13 +676,6 @@ extension DocumentCanvasView {
         return false
     }
 
-    func placeGapCursorBeforeFirstImage() {
-        guard let img = boxes.first(where: { $0 is ImageBlockBox }) else { return }
-        window?.makeFirstResponder(self)
-        anchor = img.nodeStart; head = img.nodeStart
-        needsDisplay = true; notifySelectionChanged()
-    }
-
     // MARK: - Text commit entry point (was UIKeyInput.insertText)
 
     /// The text-commit entry point called by `NSTextInputClient.insertText(_:replacementRange:)` and

@@ -4,30 +4,13 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import PollResultsUI
+import LocationUI
 import ChatUI
 import LocalAgent
+import ChatHistoryModel
 
 func installPollResultsUIHooks() {
     var hooks = PollResultsHooks(
-        openPeerInfo: { context, peerId in
-        guard let context = context as? AccountContext else {
-            return
-        }
-        PeerInfoController.push(navigation: context.bindings.rootNavigation(), context: context, peerId: peerId) },
-        makeStickersPicker: { context, peerId, interaction, invokeSticker in
-            guard let context = context as? AccountContext, let chatInteraction = interaction as? ChatInteraction else {
-                return ViewController()
-            }
-            let stickersController = NStickersViewController(context)
-            stickersController.mode = .intro
-            let stickerInteractions = EntertainmentInteractions(.stickers, peerId: peerId)
-            stickerInteractions.sendSticker = { [weak stickersController] file, _, _, _ in
-                invokeSticker(file)
-                stickersController?.closePopover()
-            }
-            stickersController.update(with: stickerInteractions, chatInteraction: chatInteraction)
-            return stickersController
-        },
         generateMedia: { container, account, isSecretRelated in
             return Sender.generateMedia(for: container, account: account, isSecretRelated: isSecretRelated)
         }
@@ -41,6 +24,10 @@ func installPollResultsUIHooks() {
         return {
             glow.finish()
         }
+    }
+    hooks.makeLocationPickerModal = { interaction, selectCallback in
+        guard let locationInteraction = interaction as? any LocationChatInteraction else { return nil }
+        return LocationModalController(locationInteraction, destination: .select, selectCallback: selectCallback)
     }
     PollResultsHooks.install(hooks)
 }

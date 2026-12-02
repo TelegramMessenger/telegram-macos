@@ -1,0 +1,7 @@
+meta presentation = "modal"
+meta closable = false
+meta modalBackground = "clear"
+
+Screen {
+    Spacer().frame(height: 0)
+}

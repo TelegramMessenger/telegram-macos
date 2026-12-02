@@ -272,7 +272,7 @@ private func actualDiamondView(_ use: SubmoduleDiamondUse) -> InteractiveDiamond
     return view
 }
 
-final class DiamondSubmoduleCompatibilityTests: XCTestCase {
+final class DiamondSubmoduleCompatibilityTests: WalletUITestCase {
     private func repositoryRoot() -> URL {
         return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
@@ -1159,7 +1159,7 @@ final class DiamondSubmoduleCompatibilityTests: XCTestCase {
 
     func testChatCardLandingBumpMatchesSubmodule() throws {
         let submodule = try String(contentsOf: repositoryRoot().appendingPathComponent("submodules/telegram-ios/submodules/TelegramUI/Components/Chat/ChatMessageTransferBubbleContentNode/Sources/ChatMessageTransferBubbleContentNode.swift"), encoding: .utf8)
-        let actual = try String(contentsOf: repositoryRoot().appendingPathComponent("packages/ChatUI/Sources/ChatUI/ChatServiceItem.swift"), encoding: .utf8)
+        let actual = try String(contentsOf: repositoryRoot().appendingPathComponent("packages/ChatUI/Sources/ChatUI/ChatWalletTransferView.swift"), encoding: .utf8)
         let submoduleBump = try XCTUnwrap(submodule.range(of: "private func animateDiamondLandingBump(power: CGFloat) {").map { String(submodule[$0.lowerBound...].prefix(900)) })
         let actualBump = try XCTUnwrap(actual.range(of: "private func animateDiamondLandingBump(power: CGFloat) {").map { String(actual[$0.lowerBound...].prefix(1300)) })
         for line in [

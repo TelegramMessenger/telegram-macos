@@ -21,11 +21,11 @@ with tempfile.TemporaryDirectory(prefix='passcode-integration-') as temporary:
     (package / 'Tests').mkdir(exist_ok=True)
     for name in ['Passcode.swift', 'PasscodeCrypto.swift', 'PasscodeKeychainScope.swift']:
         shutil.copy2(core / 'Sources' / name, package / 'Sources' / name)
-    dependencies = [root / 'submodules/telegram-ios/submodules/SSignalKit', root / 'submodules/BuildConfig']
+    dependencies = [root / 'submodules/telegram-ios/submodules/SSignalKit', root / 'submodules/BuildConfig', root / 'packages/Loom', root / 'packages/LoomTelegram']
     package_dependencies = ', '.join('.package(path: ' + json.dumps(str(path)) + ')' for path in dependencies)
     (package / 'Package.swift').write_text('''// swift-tools-version:5.9
 import PackageDescription
-let package = Package(name: "PasscodeIntegration", platforms: [.macOS(.v10_15)], dependencies: [''' + package_dependencies + '''], targets: [.target(name: "PasscodeCore", dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit")], path: "Sources"), .target(name: "PasscodeUI", dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit"), .product(name: "BuildConfig", package: "BuildConfig")], path: "PasscodeSources"), .testTarget(name: "PasscodeUITests", dependencies: ["PasscodeUI", .product(name: "BuildConfig", package: "BuildConfig"), .product(name: "SwiftSignalKit", package: "SSignalKit")], path: "PasscodeTests"), .testTarget(name: "IntegrationTests", dependencies: ["PasscodeCore", "PasscodeUI", .product(name: "BuildConfig", package: "BuildConfig"), .product(name: "SwiftSignalKit", package: "SSignalKit")], path: "Tests")])
+let package = Package(name: "PasscodeIntegration", platforms: [.macOS(.v10_15)], dependencies: [''' + package_dependencies + '''], targets: [.target(name: "PasscodeCore", dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit")], path: "Sources"), .target(name: "PasscodeUI", dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit"), .product(name: "BuildConfig", package: "BuildConfig"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram")], path: "PasscodeSources"), .testTarget(name: "PasscodeUITests", dependencies: ["PasscodeUI", .product(name: "BuildConfig", package: "BuildConfig"), .product(name: "SwiftSignalKit", package: "SSignalKit"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram")], path: "PasscodeTests"), .testTarget(name: "IntegrationTests", dependencies: ["PasscodeCore", "PasscodeUI", .product(name: "BuildConfig", package: "BuildConfig"), .product(name: "SwiftSignalKit", package: "SSignalKit")], path: "Tests")])
 ''')
     inputs = [root / 'Telegram-Mac/packages-integration/hooks/PasscodeUIHooksInstall.swift', root / 'Telegram-Mac/account/AccountManagerSetup.swift', root / 'packages/PasscodeUI/Sources/PasscodeUI/PasscodeCredentialHooks.swift', root / 'packages/PasscodeUI/Sources/PasscodeUI/LegacyPasscodeUnlock.swift']
     for path in inputs:
@@ -56,13 +56,13 @@ let package = Package(name: "PasscodeIntegration", platforms: [.macOS(.v10_15)],
     metadata = app[metadata_start:app.index('                self.applyLaunchLocalization(localization, rootPath: rootPath)', metadata_start)]
     launch_fixture = Path(__file__).with_name('LaunchCompletionTests.swift').read_text().replace('__APP_LAUNCH_METADATA__', metadata)
     (package / 'Tests/LaunchCompletionTests.swift').write_text(launch_fixture)
-    controller = (root / 'packages/PasscodeUI/Sources/PasscodeUI/PasscodeLockController.swift').read_text()
-    methods = controller[controller.index('    private func checkDeviceKey('):controller.index('    private var touchIdCalled')]
-    disappear = controller[controller.index('    public override func viewWillDisappear('):controller.index('    public override func viewDidLoad()', controller.index('    public override func viewWillDisappear('))]
+    controller = (root / 'packages/PasscodeUI/Sources/PasscodeUI/PasscodeLock.swift').read_text()
+    methods = controller[controller.index('    private func checkDeviceKey('):controller.index('    func callTouchId(')]
+    disappear = controller[controller.index('    func disappear() {'):controller.index('    func start() {')]
     fixture = Path(__file__).with_name('ControllerTests.swift').read_text().replace('__PASSCODE_CHECK_METHODS__', methods).replace('__PASSCODE_DISAPPEAR_METHOD__', disappear)
     (package / 'Tests/ControllerTests.swift').write_text(fixture)
-    cold = (root / 'packages/PasscodeUI/Sources/PasscodeUI/ColdStartPasslockController.swift').read_text()
-    cold_methods = cold[cold.index('    private func apply('):cold.index('    public override var isVisualEffectBackground')]
+    cold = (root / 'packages/PasscodeUI/Sources/PasscodeUI/ColdStartLock.swift').read_text()
+    cold_methods = cold[cold.index('    private func apply('):cold.index('    private func focus()')]
     cold_fixture = Path(__file__).with_name('ColdStartControllerTests.swift').read_text().replace('__COLD_START_METHODS__', cold_methods)
     (package / 'Tests/ColdStartControllerTests.swift').write_text(cold_fixture)
     share = (root / 'TelegramShare/ShareViewController.swift').read_text()
@@ -81,7 +81,7 @@ let package = Package(name: "PasscodeIntegration", platforms: [.macOS(.v10_15)],
     (package / 'Tests/ShareControllerTests.swift').write_text(share_fixture)
     (package / 'PasscodeSources').mkdir(exist_ok=True)
     (package / 'PasscodeTests').mkdir(exist_ok=True)
-    for name in ['PasscodeVerification.swift', 'PasscodeLockTrigger.swift', 'DeviceKeyRecovery.swift', 'ColdStartLockState.swift']:
+    for name in ['PasscodeVerification.swift', 'PasscodeLockTrigger.swift', 'DeviceKeyRecovery.swift', 'ColdStartLockState.swift', 'ColdStartLockModel.swift', 'ColdStartLockLoomBridge.swift']:
         shutil.copy2(root / 'packages/PasscodeUI/Sources/PasscodeUI' / name, package / 'PasscodeSources' / name)
     for path in (root / 'packages/PasscodeUI/Tests/PasscodeUITests').glob('*.swift'):
         shutil.copy2(path, package / 'PasscodeTests' / path.name)

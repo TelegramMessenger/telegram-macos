@@ -1,6 +1,7 @@
 import Cocoa
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class AssignmentCountingLayer: CALayer {
     var assignments = 0

@@ -1,6 +1,6 @@
 import Cocoa
 import Metal
-import TGUIKit
+import LoomNative
 
 public final class InteractiveDiamondView: View {
     public enum Appearance: UInt32, CaseIterable, Sendable {
@@ -110,6 +110,13 @@ public final class InteractiveDiamondView: View {
         let width = max(base.width, 2.0 * max(position.x - container.minX, container.maxX - position.x))
         let height = max(base.height, 2.0 * max(position.y - container.minY, container.maxY - position.y))
         return CGSize(width: ceil(width), height: ceil(height))
+    }
+
+    public func setRenderingContainer(_ container: CALayer?) {
+        let parent = container ?? self.layer
+        guard self.diamondLayer.superlayer !== parent else { return }
+        self.diamondLayer.removeFromSuperlayer()
+        parent?.addSublayer(self.diamondLayer)
     }
 
     public var isRenderingEnabled: Bool {

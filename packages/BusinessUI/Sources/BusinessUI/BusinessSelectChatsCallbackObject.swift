@@ -46,9 +46,9 @@ public class BusinessSelectChatsCallbackObject : ShareObject {
             return nil
         }
         if contacts.contains(peer.id) {
-            return strings().businessMessageContact
+            return L.business.messageContact
         } else {
-            return strings().businessMessageNonContact
+            return L.business.messageNonContact
         }
     }
     
@@ -62,7 +62,7 @@ public class BusinessSelectChatsCallbackObject : ShareObject {
         return "ChatList.Add.Placeholder"
     }
     public override var interactionOk: String {
-        return strings().chatListFilterAddDone
+        return L.chatList.filterAddDone
     }
     public override var alwaysEnableDone: Bool {
         return true

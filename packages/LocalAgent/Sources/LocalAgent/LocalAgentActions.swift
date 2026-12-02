@@ -16,7 +16,7 @@ public extension LocalAgentEnvironment {
     }
 }
 
-public protocol LocalAgentEnvironment: LocalAgentAppearanceEnvironment, LocalAgentInsightsEnvironment, LocalAgentStoriesEnvironment, LocalAgentAccountEnvironment, LocalAgentHousekeepingEnvironment, LocalAgentContactsEnvironment, LocalAgentBotsEnvironment, LocalAgentGroupsEnvironment, LocalAgentCommentsEnvironment, LocalAgentGiftsEnvironment, LocalAgentReadingEnvironment, LocalAgentListsEnvironment, LocalAgentBusinessEnvironment, LocalAgentChannelMessagesEnvironment, LocalAgentJoinRequestsEnvironment, LocalAgentAdminEnvironment, LocalAgentMiniAppsEnvironment, LocalAgentFolderLinksEnvironment, LocalAgentStoryArchiveEnvironment, LocalAgentStorageEnvironment, LocalAgentInviteLinksEnvironment, LocalAgentReportEnvironment, LocalAgentLiveLocationEnvironment, LocalAgentChatCleanupEnvironment, LocalAgentAppSettingsEnvironment, LocalAgentChatTranslationEnvironment, LocalAgentChatToolsEnvironment, LocalAgentChatSettingsEnvironment, LocalAgentNameColorEnvironment, LocalAgentAffiliateEnvironment, LocalAgentProfileExtrasEnvironment, LocalAgentSoundsEnvironment, LocalAgentStickerSetEnvironment, LocalAgentChatImportEnvironment, LocalAgentCommunitiesEnvironment, LocalAgentMyBotsEnvironment, LocalAgentNetworkUsageEnvironment, LocalAgentMacLocationEnvironment, LocalAgentQRCodeEnvironment, LocalAgentPersonalChannelEnvironment, LocalAgentProfileMusicEnvironment, LocalAgentScreenEnvironment, LocalAgentSwitchAccountEnvironment, LocalAgentQuickReactionEnvironment, LocalAgentProfilePhotosEnvironment, LocalAgentArchiveSettingsEnvironment, LocalAgentFolderOrderEnvironment, LocalAgentSavedStickersEnvironment, LocalAgentCloseFriendsEnvironment, LocalAgentPrivacyExceptionsEnvironment, LocalAgentFrequentContactsEnvironment, LocalAgentCallHistoryEnvironment, LocalAgentStoryStealthEnvironment, LocalAgentStickerOrderEnvironment, LocalAgentMentionsEnvironment, LocalAgentMutedChatsEnvironment, LocalAgentScreenshotEnvironment, LocalAgentShortcutsEnvironment, LocalAgentWidgetsEnvironment, LocalAgentPlayerEnvironment, LocalAgentStarsSubscriptionsEnvironment, LocalAgentStarsHistoryEnvironment, LocalAgentMessageCountsEnvironment, LocalAgentPeopleInsightEnvironment, LocalAgentAudienceEnvironment, LocalAgentLookupsEnvironment, LocalAgentDownloadsEnvironment, LocalAgentCallControlEnvironment, LocalAgentSettingsSearchEnvironment, LocalAgentDraftEnvironment, LocalAgentDefaultAutoDeleteEnvironment, LocalAgentWebSessionsEnvironment, LocalAgentChatFocusEnvironment, LocalAgentProfileOpenEnvironment, LocalAgentNavigationEnvironment, LocalAgentAccountListsEnvironment, LocalAgentReactionNotificationsEnvironment, LocalAgentFeaturedAndReceiptEnvironment, LocalAgentDownloadStartEnvironment, LocalAgentDoNotTranslateEnvironment, LocalAgentViewerEnvironment, LocalAgentRecognizeTextEnvironment, LocalAgentFolderLinkAndStickersEnvironment, LocalAgentStorySearchEnvironment, LocalAgentAppIconEnvironment, LocalAgentMemberTagEnvironment, LocalAgentUsernamesEnvironment, LocalAgentGlobalPrivacyEnvironment, LocalAgentAppearanceExtrasEnvironment, LocalAgentChatExportHtmlEnvironment, LocalAgentCommunityRequestsEnvironment, LocalAgentNewsFeedbackEnvironment, LocalAgentSelectMessagesEnvironment, LocalAgentCustomEmojiEnvironment, LocalAgentUIControlEnvironment {
+public protocol LocalAgentEnvironment: LocalAgentAppearanceEnvironment, LocalAgentInsightsEnvironment, LocalAgentStoriesEnvironment, LocalAgentAccountEnvironment, LocalAgentHousekeepingEnvironment, LocalAgentContactsEnvironment, LocalAgentBotsEnvironment, LocalAgentGroupsEnvironment, LocalAgentCommentsEnvironment, LocalAgentGiftsEnvironment, LocalAgentReadingEnvironment, LocalAgentListsEnvironment, LocalAgentBusinessEnvironment, LocalAgentChannelMessagesEnvironment, LocalAgentJoinRequestsEnvironment, LocalAgentAdminEnvironment, LocalAgentMiniAppsEnvironment, LocalAgentFolderLinksEnvironment, LocalAgentStoryArchiveEnvironment, LocalAgentStorageEnvironment, LocalAgentInviteLinksEnvironment, LocalAgentReportEnvironment, LocalAgentLiveLocationEnvironment, LocalAgentChatCleanupEnvironment, LocalAgentAppSettingsEnvironment, LocalAgentChatTranslationEnvironment, LocalAgentChatToolsEnvironment, LocalAgentChatSettingsEnvironment, LocalAgentNameColorEnvironment, LocalAgentAffiliateEnvironment, LocalAgentProfileExtrasEnvironment, LocalAgentSoundsEnvironment, LocalAgentStickerSetEnvironment, LocalAgentChatImportEnvironment, LocalAgentCommunitiesEnvironment, LocalAgentMyBotsEnvironment, LocalAgentNetworkUsageEnvironment, LocalAgentMacLocationEnvironment, LocalAgentQRCodeEnvironment, LocalAgentPersonalChannelEnvironment, LocalAgentProfileMusicEnvironment, LocalAgentScreenEnvironment, LocalAgentSwitchAccountEnvironment, LocalAgentQuickReactionEnvironment, LocalAgentProfilePhotosEnvironment, LocalAgentArchiveSettingsEnvironment, LocalAgentFolderOrderEnvironment, LocalAgentSavedStickersEnvironment, LocalAgentCloseFriendsEnvironment, LocalAgentPrivacyExceptionsEnvironment, LocalAgentFrequentContactsEnvironment, LocalAgentCallHistoryEnvironment, LocalAgentStoryStealthEnvironment, LocalAgentStickerOrderEnvironment, LocalAgentMentionsEnvironment, LocalAgentMutedChatsEnvironment, LocalAgentScreenshotEnvironment, LocalAgentShortcutsEnvironment, LocalAgentWidgetsEnvironment, LocalAgentPlayerEnvironment, LocalAgentStarsSubscriptionsEnvironment, LocalAgentStarsHistoryEnvironment, LocalAgentMessageCountsEnvironment, LocalAgentPeopleInsightEnvironment, LocalAgentAudienceEnvironment, LocalAgentLookupsEnvironment, LocalAgentDownloadsEnvironment, LocalAgentCallControlEnvironment, LocalAgentSettingsSearchEnvironment, LocalAgentDraftEnvironment, LocalAgentDefaultAutoDeleteEnvironment, LocalAgentWebSessionsEnvironment, LocalAgentChatFocusEnvironment, LocalAgentProfileOpenEnvironment, LocalAgentNavigationEnvironment, LocalAgentAccountListsEnvironment, LocalAgentReactionNotificationsEnvironment, LocalAgentFeaturedAndReceiptEnvironment, LocalAgentDownloadStartEnvironment, LocalAgentDoNotTranslateEnvironment, LocalAgentViewerEnvironment, LocalAgentRecognizeTextEnvironment, LocalAgentFolderLinkAndStickersEnvironment, LocalAgentStorySearchEnvironment, LocalAgentAppIconEnvironment, LocalAgentMemberTagEnvironment, LocalAgentUsernamesEnvironment, LocalAgentGlobalPrivacyEnvironment, LocalAgentAppearanceExtrasEnvironment, LocalAgentChatExportHtmlEnvironment, LocalAgentCommunityRequestsEnvironment, LocalAgentNewsFeedbackEnvironment, LocalAgentSelectMessagesEnvironment, LocalAgentCustomEmojiEnvironment, LocalAgentUIControlEnvironment, LocalAgentLoomEnvironment, LocalAgentAddonEnvironment {
     var passcodeGate: LocalAgentPasscodeGate { get }
     func resolveChat(_ reference: String) -> LocalAgentChat?
     func resolveUsername(_ name: String) -> LocalAgentChat?
@@ -44,7 +44,7 @@ public protocol LocalAgentEnvironment: LocalAgentAppearanceEnvironment, LocalAge
     func markRead(_ chat: LocalAgentChat) -> Bool
     func mute(_ chat: LocalAgentChat, minutes: Int?) -> Bool
     func archive(_ chat: LocalAgentChat, archived: Bool) -> Bool
-    func confirm(_ confirmation: LocalAgentConfirmation) -> Bool
+    func confirm(_ confirmation: LocalAgentConfirmation) -> LocalAgentPendingConfirmation.Outcome
     func handOff(_ confirmation: LocalAgentConfirmation) -> Bool
     func archivedChats(limit: Int) -> [LocalAgentChat]
     func folders() -> [LocalAgentFolder]?
@@ -252,6 +252,9 @@ public enum LocalAgentActionError: Error, Equatable {
     case neverAvailable(String)
     case blocked(String)
     case declined
+    case unanswered
+    case awaitingApproval(LocalAgentAwaitingApproval)
+    case approvalChanged
     case wouldAsk
     case chatNotFound(String)
     case invalid(String)
@@ -260,23 +263,29 @@ public enum LocalAgentActionError: Error, Equatable {
     public var text: String {
         switch self {
         case .disabled:
-            return strings().localAgentActionsTheUserTurnedOffTelegramActionsForTheAgent
+            return L.localAgent.actionsTheUserTurnedOffTelegramActionsForTheAgent
         case .passcodeLocked:
-            return strings().localAgentActionsTelegramIsLockedUnlockTelegramAndMakeANew
+            return L.localAgent.actionsTelegramIsLockedUnlockTelegramAndMakeANew
         case let .notAllowed(action):
-            return strings().localAgentActionsNotAllowedByTheUserSTelegramPermissions(action)
+            return L.localAgent.actionsNotAllowedByTheUserSTelegramPermissions(action)
         case let .lockdown(action):
-            return strings().localAgentActionsLockdownActionDisabled(action)
+            return L.localAgent.actionsLockdownActionDisabled(action)
         case let .neverAvailable(title):
-            return strings().localAgentActionsIsNeverAvailableToTheAgentSecretChatsAnd(title)
+            return L.localAgent.actionsIsNeverAvailableToTheAgentSecretChatsAnd(title)
         case let .blocked(title):
-            return strings().localAgentActionsTheUserBlockedTheAgentFrom(title)
+            return L.localAgent.actionsTheUserBlockedTheAgentFrom(title)
         case .declined:
-            return strings().localAgentActionsTheUserDeclinedThisRequest
+            return L.localAgent.actionsTheUserDeclinedThisRequest
+        case .unanswered:
+            return L.localAgent.actionsTheUserDidnTAnswerInTime
+        case .awaitingApproval:
+            return LocalAgentAwaitingApproval.note
+        case .approvalChanged:
+            return "This changed since the user approved it, so nothing was done. Ask again only if it is still needed."
         case .wouldAsk:
-            return strings().localAgentActionsThisNeedsTheUserSConfirmationAndThisRequest
+            return L.localAgent.actionsThisNeedsTheUserSConfirmationAndThisRequest
         case let .chatNotFound(reference):
-            return strings().localAgentActionsNoChatMatches(reference)
+            return L.localAgent.actionsNoChatMatches(reference)
         case let .invalid(message):
             return message
         case let .failed(message):
@@ -288,7 +297,7 @@ public enum LocalAgentActionError: Error, Equatable {
 public final class LocalAgentActionDispatcher {
     public static let maxTextLength = 4096
 
-    public static let foregroundActions: Set<String> = ["select_messages", "export_chat_html", "app_icon", "open_media", "open_qr_studio", "open_chat", "open_profile", "open_setting", "show_search", "show_folder", "show_chat_search", "open_invoice_checkout", "draft_message", "call", "open_in_app", "join_voice_chat", "current_screen", "widgets_list", "widget_read", "widget_click", "widget_keys", "widget_script", "ui_snapshot", "ui_press", "ui_action", "ui_set_value", "ui_scroll", "ui_focus"]
+    public static let foregroundActions: Set<String> = ["select_messages", "export_chat_html", "app_icon", "open_media", "open_qr_studio", "open_chat", "open_profile", "open_setting", "show_search", "show_folder", "show_chat_search", "open_invoice_checkout", "draft_message", "call", "open_in_app", "join_voice_chat", "current_screen", "widgets_list", "widget_read", "widget_click", "widget_keys", "widget_script", "ui_snapshot", "ui_press", "ui_action", "ui_set_value", "ui_scroll", "ui_focus", "loom_demo"]
 
     let environment: LocalAgentEnvironment
     let isBackground: Bool
@@ -299,6 +308,10 @@ public final class LocalAgentActionDispatcher {
     private let lifetime: LocalAgentPasscodeGate
     let operationAccess: LocalAgentOperationAccess?
     var lockdownCategory: LockdownMode.Category?
+    var chatKey: String?
+    var currentCall: (action: String, params: [String: Any])?
+    var callerAgent: Int?
+    var fromHook = false
 
     public init(environment: LocalAgentEnvironment, isBackground: Bool = false, permissions: @escaping () -> LocalAgentPermissions) {
         self.environment = environment
@@ -329,11 +342,13 @@ public final class LocalAgentActionDispatcher {
         self.unreadReadTime = dispatcher.unreadReadTime
     }
 
-    func authorizedDispatcher() -> LocalAgentActionDispatcher {
+    func authorizedDispatcher(chatKey: String? = nil) -> LocalAgentActionDispatcher {
         guard operationAccess == nil else {
             return self
         }
-        return LocalAgentActionDispatcher(copying: self, access: LocalAgentOperationAccess(gates: [environment.passcodeGate, lifetime]))
+        let operation = LocalAgentActionDispatcher(copying: self, access: LocalAgentOperationAccess(gates: [environment.passcodeGate, lifetime]))
+        operation.chatKey = chatKey
+        return operation
     }
 
     func revoke() {
@@ -366,6 +381,9 @@ public final class LocalAgentActionDispatcher {
         }
         if action != "batch" {
             audit?(action, params.filter { $0.key != LocalAgentActionDispatcher.taintedParameter && $0.key != LocalAgentActionDispatcher.saidParameter && $0.key != "_host" }, result)
+        }
+        if case let .failure(.awaitingApproval(awaiting)) = result {
+            return dispatcher.authorizedResult(.success(awaiting.json))
         }
         return dispatcher.authorizedResult(result)
     }
@@ -447,8 +465,13 @@ public final class LocalAgentActionDispatcher {
         }
         let permissions = policy ?? self.permissions()
         let previousCategory = lockdownCategory
+        let previousCall = currentCall
         lockdownCategory = LocalAgentPermissions.lockdownCategory(for: action, params: params)
-        defer { lockdownCategory = previousCategory }
+        currentCall = (action, params)
+        defer {
+            lockdownCategory = previousCategory
+            currentCall = previousCall
+        }
         guard permissions.enabled else {
             return .failure(.disabled)
         }
@@ -459,9 +482,16 @@ public final class LocalAgentActionDispatcher {
             guard params["_host"] as? Bool == true else {
                 return .failure(.notAllowed(action))
             }
-            let title = LocalAgentActionDispatcher.string(params["title"]) ?? L10n.localAgentActionsAgentRequest
+            let title = LocalAgentActionDispatcher.string(params["title"]) ?? L.localAgent.actionsAgentRequest
             let text = LocalAgentActionDispatcher.string(params["text"]) ?? ""
-            return confirmIfNeeded(.confirm, LocalAgentConfirmation(title: title, text: text, actionTitle: L10n.localAgentActionsAllow)).map { ["approved": true] }
+            switch confirmIfNeeded(.confirm, LocalAgentConfirmation(title: title, text: text, actionTitle: L.localAgent.actionsAllow)) {
+            case .success:
+                return .success(["approved": true])
+            case .failure(.unanswered):
+                return .success(["approved": false, "answered": false])
+            case let .failure(error):
+                return .failure(error)
+            }
         }
         var rule = permissions.rule(for: action)
         if rule == .deny {
@@ -481,7 +511,7 @@ public final class LocalAgentActionDispatcher {
             return .failure(.wouldAsk)
         }
         if isBackground, LocalAgentActionDispatcher.foregroundActions.contains(action) {
-            return .failure(.failed(L10n.localAgentActionsShowsSomethingOnScreenAndThisConversationSTelegramAccount(action)))
+            return .failure(.failed(L.localAgent.actionsShowsSomethingOnScreenAndThisConversationSTelegramAccount(action)))
         }
         if let key = LocalAgentActionDispatcher.postingActions[action], let reference = LocalAgentActionDispatcher.string(params[key]) ?? (params[key] as? NSNumber)?.stringValue, let target = environment.resolveChat(reference) {
             if let problem = environment.postingProblem(target) {
@@ -499,6 +529,11 @@ public final class LocalAgentActionDispatcher {
                 return .failure(.invalid("calls is a list of 1 to \(LocalAgentActionDispatcher.batchLimit) {\"name\": action, \"arguments\": {...}}"))
             }
             let calls = requested.prefix(LocalAgentActionDispatcher.batchLimit)
+            guard !calls.contains(where: { call in
+                (call["name"] as? String).map { LocalAgentActionDispatcher.actionName($0).hasPrefix("addon_") } ?? false
+            }) else {
+                return .failure(.invalid("Call add-on tools individually"))
+            }
             let stopOnError = params["stop_on_error"] as? Bool ?? false
             var results: [[String: Any]] = []
             calls: for call in calls {

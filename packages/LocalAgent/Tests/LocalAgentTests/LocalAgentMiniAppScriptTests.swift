@@ -3,7 +3,7 @@ import WebKit
 @testable import LocalAgent
 
 @available(macOS 11.0, *)
-final class LocalAgentMiniAppScriptTests: XCTestCase {
+final class LocalAgentMiniAppScriptTests: LocalAgentTestCase {
     private static let page = """
     <html><head><title>Shop</title><style>
     #list { height: 100px; overflow-y: auto; } .row { height: 60px; } .card { cursor: pointer; }

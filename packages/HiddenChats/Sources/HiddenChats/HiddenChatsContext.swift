@@ -283,12 +283,6 @@ public final class HiddenChatsContext {
         return self.current.opensWithoutHistory(peerId) ? now : nil
     }
 
-    public func hasMainSessions(for peerId: PeerId, before timestamp: Int32) -> Bool {
-        return self.mainSessionsValue.with { sessions in
-            return sessions[peerId]?.contains(where: { $0.start < timestamp }) ?? false
-        }
-    }
-
     public func isVisibleWithoutHistory(_ message: Message, floor: Int32) -> Bool {
         if message.timestamp >= floor {
             return true

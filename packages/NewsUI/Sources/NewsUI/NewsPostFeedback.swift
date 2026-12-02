@@ -160,13 +160,6 @@ enum NewsFeedbackTiming {
     static func pruned(_ times: [String: Double], now: Double) -> [String: Double] {
         return times.filter { now - $0.value < appearWindow }
     }
-
-    static func playsAppear(appearTime: Double?, now: Double) -> Bool {
-        guard let appearTime = appearTime else {
-            return false
-        }
-        return now - appearTime < appearWindow
-    }
 }
 
 enum NewsPostVote: Equatable {

@@ -1,0 +1,87 @@
+// Loom2D game: Dandelion Post. The seed pod sits on a spring at the stem: drag it back and let go to
+// fling a seed past the spinning windmill into the mailbox riding up and down its post.
+// Joints: a spring (the pod), a motorised revolute (the windmill) and a prismatic lift with limits
+// whose motor turns around at each end (p2d.motor). The dotted sight is p2d.raycast along the aim.
+title "Dandelion Post"
+import p2d
+
+state seeds = []
+state serial = 0
+state shots = 12
+state delivered = 0
+state sight = nil
+state liftUp = true
+state lift = [320, 300] from p2d.position("mailbox", 100)
+
+on drag(id, x, y) {
+    if id == "pod" {
+        let dx = 70 - x
+        let dy = 420 - y
+        sight = p2d.raycast(70, 420, 70 + dx * 12, 420 + dy * 12)
+    }
+}
+
+on drop(id, x, y, vx, vy) {
+    sight = nil
+    if id == "pod" && shots > 0 && (abs(70 - x) + abs(420 - y)) > 24 {
+        seeds.append(["id": "s\(serial)", "x": x, "y": y, "vx": (70 - x) * 9, "vy": (420 - y) * 9])
+        serial += 1
+        shots -= 1
+    }
+}
+
+on sensor(box, seed) {
+    if box == "mailbox" {
+        let i = findIndex(seeds, s => s.id == seed)
+        if i >= 0 {
+            seeds.remove(at: i)
+            delivered += 1
+            p2d.burst(lift[0], lift[1] - 30, 40, 500)
+        }
+    }
+}
+
+on tick(dt) {
+    if liftUp && lift[1] < 170 { liftUp = false; p2d.motor("mailbox", 90) }
+    if !liftUp && lift[1] > 470 { liftUp = true; p2d.motor("mailbox", -90) }
+}
+
+VStack(spacing: 8) {
+    HStack {
+        Text("Dandelion Post").font(size: 20, weight: "bold")
+        Spacer()
+        Text("\(delivered) ✉︎ · \(shots) left").font(size: 15, weight: "semibold").monospaced()
+    }.padding(h: 16).padding(top: 14)
+    Physics(gravity: [0, 700]) {
+        Rect().frame(width: 6, height: 200).fill("#5a8f3e").offset(x: 67, y: 420)
+        Circle().frame(width: 8, height: 8).fill("#5a8f3e").offset(x: 66, y: 416).id("stem")
+        Circle().frame(width: 36, height: 36).fill("#f4f1e8").border("#d8d2c0", width: 2).offset(x: 52, y: 402)
+            .body(.dynamic, gravityScale: 0, drag: true, collide: false, linearDamping: 0.5)
+            .joint(to: "stem", kind: .spring, hertz: 3, damping: 0.25)
+            .id("pod")
+        Circle().frame(width: 12, height: 12).fill("#8e8e93").offset(x: 194, y: 254).id("hub")
+        Rect().frame(width: 130, height: 10).cornerRadius(5).fill("#c7c7cc").offset(x: 135, y: 255)
+            .body(.dynamic, density: 3).joint(to: "hub", kind: .revolute, motor: 70, torque: 100000).id("blade")
+        Rect().frame(width: 4, height: 360).fill("#8e8e93").offset(x: 318, y: 140).id("post")
+        ZStack { Text("✉︎").font(size: 22).color("#ffffff") }
+            .frame(width: 56, height: 40).background("#ff3b30").cornerRadius(6).offset(x: 292, y: 300)
+            .body(.dynamic, gravityScale: 0, fixedRotation: true, sensor: true)
+            .joint(to: "post", kind: .prismatic, axis: [0, 1], lower: -150, upper: 150, motor: -90, torque: 100000)
+            .id("mailbox")
+        for s in seeds key s.id {
+            Circle().frame(width: 12, height: 12).fill("#6b4f2a").offset(x: s.x - 6, y: s.y - 6)
+                .body(.dynamic, velocity: [s.vx, s.vy], restitution: 0.3, friction: 0.8, bullet: true).id(s.id)
+        }
+        if sight != nil {
+            Circle().frame(width: 10, height: 10).fill("#ff9f0a").offset(x: sight.x - 5, y: sight.y - 5)
+        }
+    }
+    .frame(height: 620).fillWidth()
+    .background(color("#ffe8a3", opacity: 0.25))
+    .cornerRadius(18)
+    .clip()
+    HStack(spacing: 12) {
+        Button("New day") { seeds = []; shots = 12; delivered = 0; p2d.reset() }
+        Text(shots == 0 ? "Out of seeds" : "Drag the pod back and let go").color(.secondary)
+    }.padding(bottom: 12)
+}

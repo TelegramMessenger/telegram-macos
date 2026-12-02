@@ -29,9 +29,44 @@ public struct AIAssistantRecord: Codable, Equatable {
         public var io: [String: [String: String]]?
         public var web: String?
         public var pendingWeb: String?
+        public var loom: String?
+        public var loomVersion: Int?
+        public var loomState: String?
+        public var project: String?
+        public var plugin: [String: String]?
+        public var pluginEntry: String?
+
+        public static let maxLoomBytes = 64 * 1024
+        public static let maxLoomStateBytes = 16 * 1024
+        public static let maxPluginBytes = 384 * 1024
+        public static let maxPluginFiles = 64
 
         private enum CodingKeys: String, CodingKey {
-            case html, width, height, name, data, io, web
+            case html, width, height, name, data, io, web, loom, loomVersion, loomState, project, plugin, pluginEntry
+        }
+
+        public var isPlugin: Bool {
+            return project != nil
+        }
+
+        public static func validProject(_ id: String) -> Bool {
+            let parts = id.split(separator: ".", omittingEmptySubsequences: false)
+            return id.utf8.count <= 100 && parts.count == 2 && parts[0] == "assistant" && !parts[1].isEmpty &&
+                parts[1].utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 }
+        }
+
+        public mutating func attach(project: String, name: String, entry: String, files: [String: String]) -> Bool {
+            guard Widget.validProject(project), files[entry] != nil, files.count <= Widget.maxPluginFiles,
+                  files.reduce(0, { $0 + $1.key.utf8.count + $1.value.utf8.count }) <= Widget.maxPluginBytes else {
+                return false
+            }
+            self.project = project
+            self.plugin = files
+            self.pluginEntry = entry
+            self.loom = files[entry]
+            self.loomVersion = 1
+            self.name = nil
+            return true
         }
 
         public init(html: String, width: Int32, height: Int32, name: String? = nil, data: String? = nil) {
@@ -47,17 +82,36 @@ public struct AIAssistantRecord: Codable, Equatable {
         }
 
         public init?(_ object: Any?) {
-            guard let object = object as? [String: Any], let html = object["html"] as? String, !html.isEmpty else {
+            guard let object = object as? [String: Any] else {
+                return nil
+            }
+            let html = object["html"] as? String ?? ""
+            let hasLoom = (object["loom"] as? String).map { !$0.isEmpty } ?? false
+            let project = (object["project"] as? String).flatMap { Widget.validProject($0) ? $0 : nil }
+            guard !html.isEmpty || hasLoom || project != nil else {
                 return nil
             }
             let width = (object["width"] as? NSNumber)?.int32Value ?? 0
             let height = (object["height"] as? NSNumber)?.int32Value ?? 0
             let name = (object["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             self.init(html: html, width: min(max(width, 0), 600), height: min(max(height, 0), 16_384), name: name)
+            if let project {
+                self.project = project
+                self.name = nil
+                return
+            }
             if let page = object["web"] as? String, !page.isEmpty, page.utf8.count <= LocalWebWidget.maxBytes {
                 self.pendingWeb = page
                 self.name = nil
                 self.height = LocalWebWidget.height(Int(height == 0 ? LocalWebWidget.defaultHeight : height))
+            } else if let loom = object["loom"] as? String, !loom.isEmpty {
+                let carriesBytecode = object.keys.contains(where: { $0.lowercased().contains("loomb") || $0.lowercased().contains("bytecode") })
+                self.loom = loom.utf8.count <= Widget.maxLoomBytes ? loom : String(decoding: Array(loom.utf8.prefix(Widget.maxLoomBytes + 1)), as: UTF8.self)
+                self.loomVersion = carriesBytecode ? 0 : (object["loomVersion"] as? NSNumber)?.intValue ?? 1
+                if let state = object["state"] as? [String: Any], JSONSerialization.isValidJSONObject(state),
+                   let data = try? JSONSerialization.data(withJSONObject: state), data.count <= Widget.maxLoomStateBytes {
+                    self.loomState = String(data: data, encoding: .utf8)
+                }
             }
         }
     }
@@ -227,7 +281,7 @@ public struct AIAssistantRecord: Codable, Equatable {
         }
 
         public var caption: String {
-            return strings().aiAssistantHistoryMessageFrom(label)
+            return L.aiAssistant.historyMessageFrom(label)
         }
 
         public var context: String {
@@ -257,6 +311,7 @@ public struct AIAssistantRecord: Codable, Equatable {
     public var checklist: Checklist?
     public var sentTo: String?
     public var sender: Sender?
+    public var approval: Approval?
 
     public struct Location: Codable, Equatable {
         public var latitude: Double
@@ -288,7 +343,7 @@ public struct AIAssistantRecord: Codable, Equatable {
         }
 
         public var preview: String {
-            return title ?? strings().aiAssistantHistoryLocation
+            return title ?? L.aiAssistant.historyLocation
         }
     }
 
@@ -315,7 +370,7 @@ public struct AIAssistantRecord: Codable, Equatable {
 
         public var markdown: String {
             let lines = items.map { "- [\($0.done ? "x" : " ")] \($0.text)" }
-            return ([title.isEmpty ? L10n.aiAssistantHistoryChecklist : L10n.aiAssistantHistoryChecklistTitle(title)] + lines).joined(separator: "\n")
+            return ([title.isEmpty ? L.aiAssistant.historyChecklist : L.aiAssistant.historyChecklistTitle(title)] + lines).joined(separator: "\n")
         }
 
         public var context: String {
@@ -349,6 +404,26 @@ public struct AIAssistantRecord: Codable, Equatable {
             self.direct = direct
             self.tool = tool
             self.params = params
+        }
+    }
+
+    public struct Approval: Codable, Equatable {
+        public var call: LocalAgentDeferredCall?
+        public var fingerprint: LocalAgentApprovalFingerprint
+        public var asked: Int32
+        public var expires: Int32
+        public var remote: String?
+
+        public init(call: LocalAgentDeferredCall?, fingerprint: LocalAgentApprovalFingerprint, asked: Int32, expires: Int32, remote: String? = nil) {
+            self.call = call
+            self.fingerprint = fingerprint
+            self.asked = asked
+            self.expires = expires
+            self.remote = remote
+        }
+
+        public func isLive(now: Date = Date()) -> Bool {
+            return TimeInterval(expires) > now.timeIntervalSince1970
         }
     }
 
@@ -562,11 +637,11 @@ public final class AIAssistantHistory {
         case 1:
             return names[0]
         case 2:
-            return strings().aiAssistantHistoryTwoNames(names[0], names[1])
+            return L.aiAssistant.historyTwoNames(names[0], names[1])
         case 3:
-            return strings().aiAssistantHistoryThreeNames(names[0], names[1], names[2])
+            return L.aiAssistant.historyThreeNames(names[0], names[1], names[2])
         default:
-            return strings().aiAssistantHistoryMoreNamesOther(names[0], names[1], names.count - 2)
+            return L.aiAssistant.historyMoreNames(names[0], names[1], names.count - 2)
         }
     }
 
@@ -929,10 +1004,6 @@ public final class AIAssistantHistory {
             return nil
         }
         return (try? AIAssistantEncryptedStorage.read(from: directory.appendingPathComponent(name))).flatMap { String(data: $0, encoding: .utf8) }
-    }
-
-    public func webSnapshotURL(_ widget: AIAssistantRecord.Widget) -> URL? {
-        return nil
     }
 
     static func isWebPageName(_ name: String) -> Bool {
@@ -1368,17 +1439,17 @@ public struct AIAssistantPreview: Equatable {
             return
         }
         if last.kind == .summary {
-            self.text = strings().aiAssistantHistoryConversationCompacted
+            self.text = L.aiAssistant.historyConversationCompacted
         } else if let widget = last.widget, last.text.isEmpty {
-            self.text = AIAssistantPreview.text(widget) ?? strings().aiAssistantHistoryWidget
+            self.text = AIAssistantPreview.text(widget) ?? L.aiAssistant.historyWidget
         } else if last.voice != nil && last.text.isEmpty {
-            self.text = strings().aiAssistantHistoryVoiceMessage
+            self.text = L.aiAssistant.historyVoiceMessage
         } else if let attachment = last.attachment, last.text.isEmpty {
-            self.text = attachment.isImage ? strings().aiAssistantHistoryPhoto : (attachment.isVideo ? strings().aiAssistantHistoryVideo : attachment.name)
+            self.text = attachment.isImage ? L.aiAssistant.historyPhoto : (attachment.isVideo ? L.aiAssistant.historyVideo : attachment.name)
         } else if let location = last.location, last.text.isEmpty {
             self.text = location.preview
         } else if let checklist = last.checklist, last.text.isEmpty {
-            self.text = checklist.title.isEmpty ? strings().aiAssistantHistoryChecklist : checklist.title
+            self.text = checklist.title.isEmpty ? L.aiAssistant.historyChecklist : checklist.title
         } else if let speaker = last.speaker ?? last.sender?.name {
             self.text = speaker + ": " + last.text.replacingOccurrences(of: "\n", with: " ")
         } else {
@@ -1392,16 +1463,16 @@ public struct AIAssistantPreview: Equatable {
         let title = (object["ti"] as? String ?? object["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if let state = object["state"] as? String, object["steps"] != nil || object["total"] != nil {
             let total = (object["total"] as? NSNumber)?.intValue ?? 0
-            let steps = total > 0 ? strings().aiAssistantHistoryStepsCountOther(total) : ""
+            let steps = total > 0 ? L.aiAssistant.historyStepsCount(total) : ""
             switch state {
             case "running":
-                return "⏳ " + (title.isEmpty ? strings().aiAssistantHistoryWorking : title) + steps
+                return "⏳ " + (title.isEmpty ? L.aiAssistant.historyWorking : title) + steps
             case "done":
-                return "✅ " + (title.isEmpty ? strings().aiAssistantHistoryDone : title) + steps
+                return "✅ " + (title.isEmpty ? L.aiAssistant.historyDone : title) + steps
             case "failed":
-                return "⚠️ " + (title.isEmpty ? strings().aiAssistantHistoryStoppedWithError : title)
+                return "⚠️ " + (title.isEmpty ? L.aiAssistant.historyStoppedWithError : title)
             default:
-                return "⏹ " + (title.isEmpty ? strings().aiAssistantHistoryStopped : title)
+                return "⏹ " + (title.isEmpty ? L.aiAssistant.historyStopped : title)
             }
         }
         if let state = object["state"] as? String, object["action"] != nil, !title.isEmpty {

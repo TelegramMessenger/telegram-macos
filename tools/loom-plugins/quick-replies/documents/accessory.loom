@@ -1,0 +1,47 @@
+import telegram
+import store
+import plugin
+import tpl from "./templates.loom"
+
+state context = [:]
+state grants = [] from plugin.grants()
+state storedTemplates = nil from store.watch("templates", nil)
+state activePeer = nil
+state prefix = ""
+
+async func applyQuickChip(slug: string, body: string) {
+    let text = tpl.renderBody(body, l10n("DefaultChat"), l10n("DefaultChat"), l10n("DefaultMe"), "Today", l10n("DefaultTopic"))
+    if contains(grants, "drafts.write") && activePeer != nil {
+        try {
+            let res = await telegram.write.saveDraft(activePeer, text, nil, nil)
+        } catch err {}
+    } else {
+        plugin.openPanel("panel", ["slug": slug])
+    }
+}
+
+on invoke(input) {
+    if input.peerId != nil { activePeer = input.peerId }
+    if input.inputPrefix != nil { prefix = input.inputPrefix }
+}
+
+exclusive on pickChip(slug, body) { await applyQuickChip(slug, body) }
+
+HStack(spacing: 6, alignment: .center) {
+    let all = tpl.resolvedTemplates(storedTemplates)
+    let chips = tpl.matchingPrefix(all, prefix)
+
+    Text(l10n("AccessoryLabel")).font(size: 10, weight: .semibold).color(.secondary)
+    for item in chips key item.id {
+        Text("/" + item.slug)
+            .font(size: 11, weight: .medium)
+            .padding(h: 8, v: 4)
+            .background(.card)
+            .color(.accent)
+            .cornerRadius(10)
+            .onTap { emit("pickChip", item.slug, item.body) }
+            .id("chip-" + item.slug)
+    }
+    Spacer()
+    Button(l10n("AccessoryMore")) { plugin.openPanel("panel") }.id("accessory-more")
+}.padding(h: 10, v: 6).fillWidth().frame(height: 44).background(.groupedBackground)

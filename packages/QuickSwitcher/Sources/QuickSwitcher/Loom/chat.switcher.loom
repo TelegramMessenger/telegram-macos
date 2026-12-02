@@ -1,0 +1,92 @@
+meta presentation = "modal"
+meta size = "fixed"
+meta header = false
+meta modalBackground = "clear"
+meta dim = false
+meta analytics = "macos.chat_switcher"
+meta ready = "peers"
+
+import ui
+import altTab
+
+state peers = ["ready": false, "items": []] from altTab.peers()
+state input = ["seq": 0, "delta": 0, "released": false] from altTab.input()
+state selected = 0
+state finished = false
+
+func total() = count(peers.items)
+func rows() = total() > 4 ? [0, 1] : [0]
+func rowItems(row) = filter(peers.items, item => item.index >= row * 4 && item.index < row * 4 + 4)
+
+on change(name) {
+    if name == "peers" && peers.ready && total() > 0 {
+        selected = min(1, total() - 1)
+        altTab.announce(peers.items[selected].title)
+    }
+    if name == "input" && input.seq > 0 {
+        if input.released {
+            emit("confirm")
+        } else {
+            emit("step", input.delta)
+        }
+    }
+}
+
+on step(delta) {
+    let n = total()
+    if n > 0 {
+        emit("select", (selected + delta + n) % n)
+    }
+}
+
+on select(index) {
+    if index != selected && index >= 0 && index < total() {
+        selected = index
+        altTab.announce(peers.items[index].title)
+    }
+}
+
+on pick(index) {
+    emit("select", index)
+    emit("confirm")
+}
+
+on key(name) {
+    if name == "return" {
+        emit("confirm")
+    } else {
+        ui.pass()
+    }
+}
+
+on confirm() {
+    if !finished {
+        finished = true
+        if selected >= 0 && selected < total() {
+            altTab.open(peers.items[selected].id)
+        }
+        ui.done()
+    }
+}
+
+component Cell(item, active) {
+    ZStack(alignment: .top) {
+        if active {
+            Rect().fill("clear").border("accent", 2).cornerRadius(12).frame(width: 72, height: 76).margin(top: 2)
+        }
+        Image(item.avatar).frame(width: 50, height: 50).margin(top: 8).id("peer_\(item.index)").onTap { emit("pick", item.index) }
+        Text(item.title).font(size: 11).color("white").lineLimit(1).truncation(.middle).frame(maxWidth: 62).margin(top: 62)
+    }.frame(width: 80, height: 80).accessibility(item.title, role: "radioButton", value: active)
+}
+
+ZStack(alignment: .topLeading) {
+    VStack(spacing: 0, alignment: .leading) {
+        for row in rows() key row {
+            HStack(spacing: 0) {
+                for item in rowItems(row) key item.id {
+                    Cell(item: item, active: item.index == selected)
+                }
+            }
+        }
+    }.padding(top: 5).accessibility(l10n("VoiceOver.AltTab.RecentChats"), role: "radioGroup")
+}.backdrop(material: "ultraDark").cornerRadius(12).clip().fillWidth().fillHeight()

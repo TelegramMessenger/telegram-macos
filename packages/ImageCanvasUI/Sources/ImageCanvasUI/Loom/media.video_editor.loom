@@ -1,0 +1,160 @@
+meta presentation = "modal"
+meta size = "fixed"
+meta header = false
+meta modalBackground = "clear"
+meta background = "clear"
+meta backdrop = "blur"
+meta analytics = "media_editor.video"
+meta returnKey = "done"
+meta structuralAnimation = 0
+meta widthState = "width"
+
+import ui
+import videoEditor
+import videoTrim
+
+state width = 720
+state editor = ["muted": false, "hasAudio": false, "crop": false, "paint": false, "tools": false, "quality": "HD", "explicitQuality": false, "qualityEnabled": true, "qualities": [], "changed": false] from videoEditor.state()
+state scrubber = nil from videoTrim.state("scrubber", scrubberWidth())
+state trimFocus = ""
+state closing = false
+
+func rowWidth() = min(width - 32, 440)
+func scrubberWidth() = min(width - 32, 720)
+func icon(name, on) = "canvas:videoEditor:" + name + (on ? ":on" : "")
+
+on done() {
+    if !closing {
+        if editor.changed {
+            closing = true
+            videoEditor.finish()
+            ui.done()
+        } else {
+            emit("cancel")
+        }
+    }
+}
+
+on cancel() {
+    if !closing {
+        if editor.changed {
+            ui.confirm("discard", nil, l10n("EditImageControl.Confirm.Discard"), l10n("Alert.Discard"))
+        } else {
+            emit("discard")
+        }
+    }
+}
+
+on discard() {
+    if !closing {
+        closing = true
+        videoEditor.cancelled()
+        ui.done()
+    }
+}
+
+on close() {
+    emit("cancel")
+}
+
+on trimPointer(id, phase, value) {
+    if phase == "press" {
+        trimFocus = id
+    }
+    videoTrim.pointer(id, phase, value)
+}
+
+on trimSelect(id) {
+    videoTrim.select(id)
+}
+
+on trimKey(id, name) {
+    videoTrim.key(id, name)
+}
+
+on key(name) {
+    if trimFocus != "" && (name == "left" || name == "right") {
+        videoTrim.key(trimFocus, name)
+    } else {
+        ui.pass()
+    }
+}
+
+on quality() {
+    if editor.qualityEnabled {
+        ui.menu("qualityPicked", editor.qualities)
+    }
+}
+
+on qualityPicked(id) {
+    videoEditor.quality(id)
+}
+
+component EditorGlassIcon(id, image, label) {
+    ImageButton(image: image, width: 40, height: 40, scale: 1.03, hardImage: true)
+        .glass(radius: 999, appearance: "dark", interactive: true)
+        .id(id)
+        .accessibility(label, role: "button")
+}
+
+component EditorRoundIcon(id, image, label, fill, opacity = 1) {
+    ImageButton(image: image, width: 40, height: 40, scale: 1.03, hardImage: true)
+        .background(fill, opacity: opacity)
+        .cornerRadius(20)
+        .id(id)
+        .accessibility(label, role: "button")
+}
+
+VStack(spacing: 0, alignment: .center) {
+    Media("videoEditor:player")
+        .fillWidth()
+        .grow()
+        .margin(leading: 24, top: 24, trailing: 24, bottom: 12)
+        .id("player")
+
+    HStack(spacing: 0) {
+        if editor.hasAudio {
+            EditorGlassIcon(id: "mute", image: editor.muted ? "canvas:videoEditor:gif" : "canvas:videoEditor:sound", label: l10n(editor.muted ? "VoiceOver.Common.Unmute" : "VoiceOver.Common.Mute"))
+                .onTap { videoEditor.mute() }
+        }
+        Spacer()
+    }
+        .frame(width: scrubberWidth(), height: 40)
+        .margin(bottom: 8)
+
+    ZStack(alignment: .topLeading) {
+        if scrubber != nil {
+            TrimTimeline(t: scrubber, id: "scrubber")
+        }
+    }
+        .frame(width: scrubberWidth(), height: 48)
+
+    ZStack {
+        HStack(spacing: 0) {
+            EditorRoundIcon(id: "cancel", image: "canvas:close", label: l10n("VoiceOver.Common.Cancel"), fill: "#ffffff", opacity: 0.15)
+                .onTap { emit("cancel") }
+            Spacer()
+            EditorRoundIcon(id: "done", image: "canvas:check", label: l10n("VoiceOver.Common.Done"), fill: "accent")
+                .onTap { emit("done") }
+        }
+            .frame(width: rowWidth(), height: 40)
+
+        HStack(spacing: 10) {
+            EditorGlassIcon(id: "crop", image: icon("crop", editor.crop), label: l10n("VoiceOver.Common.Crop"))
+                .onTap { videoEditor.crop() }
+            EditorGlassIcon(id: "paint", image: icon("paint", editor.paint), label: l10n("VoiceOver.Common.Draw"))
+                .onTap { videoEditor.paint() }
+            EditorGlassIcon(id: "tools", image: icon("tools", editor.tools), label: l10n("EditVideo.Controller.Tools"))
+                .onTap { videoEditor.tools() }
+            EditorGlassIcon(id: "quality", image: "canvas:videoEditor:quality:" + editor.quality + (editor.explicitQuality ? ":on" : ""), label: l10n("EditVideo.Controller.Quality"))
+                .opacity(editor.qualityEnabled ? 1 : 0.4)
+                .disabled(!editor.qualityEnabled)
+                .onTap { emit("quality") }
+        }
+            .frame(height: 40)
+    }
+        .frame(width: rowWidth(), height: 40)
+        .margin(top: 16, bottom: 16)
+}
+    .fillWidth()
+    .fillHeight()

@@ -16,6 +16,7 @@ fail() {
 
 python3 "$SOURCE_DIR/buildbox/verify-no-labs.py" "$APP"
 python3 -I "$SOURCE_DIR/buildbox/verify-x86_64-loading.py" "$APP"
+python3 -I "$SOURCE_DIR/buildbox/loom-strip-sources.py" --check "$APP"
 
 expected_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$SOURCE_DIR/Telegram-Mac/Info.plist")
 built_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")

@@ -5,7 +5,8 @@ import tempfile
 root = Path(__file__).resolve().parents[3]
 chat = root / 'packages/ChatUI'
 controller = (chat / 'Sources/ChatUI/ChatController.swift').read_text()
-host = controller[controller.index('extension ChatControllerView: ChatVoiceTranscriptionHost {'):]
+controller_view = (chat / 'Sources/ChatUI/ChatControllerView.swift').read_text()
+host = controller_view[controller_view.index('extension ChatControllerView: ChatVoiceTranscriptionHost {'):]
 fixture = Path(__file__).with_name('TransitionTests.swift').read_text().replace('__HOST__', host)
 text_tests = (chat / 'Tests/ChatUITests/ChatInputDictationTextTests.swift').read_text().replace('@testable import ChatUI\n', '')
 
@@ -35,9 +36,15 @@ cursor_tests = Path(__file__).with_name('CursorTests.swift').read_text()
 for placeholder, signature in [('__COMPOSER_DID_UPDATE__', 'func composerDidUpdate('), ('__MAKE_INSERTION__', 'private func makeInsertion('), ('__UPDATE_COMPOSER__', 'private func updateComposer()')]:
     cursor_tests = cursor_tests.replace(placeholder, source_block(coordinator, signature))
 cursor_tests = cursor_tests.replace('__PREPARE_COMPOSER__', source_block(coordinator, 'private func prepareComposer()').replace('private ', ''))
+document_composer = (chat / 'Sources/ChatUI/ChatInputDocumentComposer.swift').read_text()
 width_tests = Path(__file__).with_name('WidthTests.swift').read_text()
-for placeholder, signature in [('__IS_SEND_IN_FIELD__', 'var isSendButtonInField:'), ('__SEND_SLOT__', 'private func sendSlot('), ('__UPDATE_SEND_BUTTON__', 'private func updateSendButton('), ('__SET_TRANSCRIBING__', 'func setTranscribing(')]:
-    width_tests = width_tests.replace(placeholder, source_block(input_view, signature))
+for placeholder, source_text, signature in [
+    ('__IS_SEND_IN_FIELD__', document_composer, '    var isSendButtonInField: Bool {\n'),
+    ('__SEND_SLOT__', document_composer, 'private func sendSlot('),
+    ('__UPDATE_SEND_BUTTON__', input_view, 'private func updateSendButton('),
+    ('__SET_TRANSCRIBING__', input_view, 'func setTranscribing('),
+]:
+    width_tests = width_tests.replace(placeholder, source_block(source_text, signature))
 cursor_tests = cursor_tests.replace('__UPDATE_SELECTION__', source_block(input_view, 'private func updateTranscriptionSelection('))
 growth_tests = Path(__file__).with_name('InputGrowthTests.swift').read_text().replace('__INPUT_DID_UPDATE__', source_block(input_view, 'textInteractions.inputDidUpdate = {'))
 input_text_view = (root / 'packages/InputView/Sources/InputView/ChatInputTextView.swift').read_text()
@@ -57,24 +64,41 @@ dictation_start_tests = Path(__file__).with_name('DictationStartTests.swift').re
 for placeholder, code in [('__AUTO_START__', auto_start), ('__START_DICTATION__', source_block(recording_view, 'func startDictation()')), ('__ACTIVATE__', activation), ('__MORPH_POLICY__', morph_policy), ('__END_DICTATION__', end_dictation)]:
     dictation_start_tests = dictation_start_tests.replace(placeholder, code)
 recording_source = (chat / 'Sources/ChatUI/ChatDictationRecordingSource.swift').read_text()
-source_start = source_block(recording_source, 'func start(')
-snapshot_callback = source_start[source_start.index('                guard let self'):source_start.index('            }))')]
+voice_initializer = next(line for line in controller.splitlines() if "let state = ChatRecordingAudioState(" in line and "autohold: hold" in line)
+voice_preupload = voice_initializer.split("liveUpload: ", 1)[1].split(", autohold:", 1)[0]
 language_tests = Path(__file__).with_name('LanguageSwitchTests.swift').read_text()
-for placeholder, code in [('__RESTART__', source_block(coordinator, 'private func restartForLanguageChange()')), ('__MAKE_INSERTION__', source_block(coordinator, 'private func makeInsertion(')), ('__UPDATE_COMPOSER__', source_block(coordinator, 'private func updateComposer()')), ('__SOURCE_INIT__', source_block(recording_source, 'init(audio:')), ('__RECEIVE__', source_block(recording_source, 'private func receive(')), ('__FEED__', source_block(recording_source, 'private func feed(snapshot:')), ('__DECODE__', source_block(recording_source, 'private func decode(')), ('__SNAPSHOT__', snapshot_callback)]:
-    language_tests = language_tests.replace(placeholder, code.replace('private ', ''))
+for placeholder, code in [('__LANGUAGE_MENU__', source_block(coordinator, 'func languageMenu(')),
+                          ('__PCM_DECIMATOR__', source_block(recording_source, 'struct ChatDictationPCMDecimator')),
+                          ('__VOICE_PREUPLOAD__', voice_preupload)]:
+    language_tests = language_tests.replace(placeholder, code)
 hold = source_block(recording_view, 'private func hold(')
 mouse_handler = source_block(hold, 'let proccessMouseUp:')
 click_tests = Path(__file__).with_name('ClickTests.swift').read_text().replace('__MOUSE_HANDLER__', mouse_handler.replace('KeyHandlerResult', 'RecordingClickResult'))
-send_button = (chat / 'Sources/ChatUI/ChatInputSendButton.swift').read_text()
-waveform_tests = Path(__file__).with_name('WaveformTests.swift').read_text().replace('__ACTIVATE_SEND__', source_block(send_button, 'private func activateSend()').replace('private ', ''))
+send_model = (chat / 'Sources/ChatUI/ChatInputSendModel.swift').read_text()
+send_provider = (chat / 'Sources/ChatUI/ChatInputSendProvider.swift').read_text()
+waveform_tests = Path(__file__).with_name('WaveformTests.swift').read_text().replace('__ACTIVATE_SEND__', source_block(send_model, 'static func activateSend(').replace('ChatInteraction', 'DictationButtonInteraction'))
 
 flight_tests = Path(__file__).with_name('ButtonFlightTests.swift').read_text()
-animation_utils = (root / 'packages/TGUIKit/Sources/CAAnimationUtils.swift').read_text()
-completion = source_block(animation_utils, 'public class CALayerAnimationDelegate:') + '\n' + source_block(animation_utils, 'public extension CAAnimation {')
-for placeholder, code in [('__ANIMATION_COMPLETION__', completion), ('__SET_DICTATING__', source_block(send_button, 'func setDictating(')), ('__DICTATION_APPEARANCE__', source_block(send_button, 'private func updateDictationAppearance()')), ('__FINISH_DICTATION__', source_block(send_button, 'private func finishDictationTransition()')), ('__PLANE_FLIGHT__', source_block(send_button, 'private func animatePlaneFlight()').replace('ChatInputSendButton.', 'FlightButton.')), ('__BUTTON_FLIGHT__', source_block(send_button, 'func animateDictationTransition(').replace('ChatInputSendButton.', 'FlightButton.')), ('__CANCEL_FLIGHT__', source_block(send_button, 'private func cancelDictationTransition()')), ('__DETACH_FLIGHT__', source_block(send_button, 'public override func viewDidMoveToWindow()')), ('__CAPTURE_ORIGIN__', source_block(recording_view, 'private func dictationButtonOrigin()').replace('private ', ''))]:
+resting_flight = next(line for line in send_model.splitlines() if 'static let restingFlight:' in line)
+model_flight = '\n'.join([
+    source_block(send_model, 'static func animatesDictation('),
+    source_block(send_model, 'static func springTimeline('),
+    source_block(send_model, 'static func fade('),
+    source_block(send_model, 'static func dictationFlight('),
+    resting_flight,
+]).replace('ChatInputSendModel.', 'FlightSendModel.')
+for placeholder, code in [
+    ('__MODEL_FLIGHT__', model_flight),
+    ('__SET_DICTATING__', source_block(send_provider, '    func setDictating(_ value: Bool, animated: Bool) {').replace('ChatInputSendModel.', 'FlightSendModel.')),
+    ('__FINISH_DICTATION__', source_block(send_provider, 'private func finishDictationTransition()').replace('private ', '').replace('ChatInputSendModel.', 'FlightSendModel.')),
+    ('__BUTTON_FLIGHT__', source_block(send_provider, '    func animateDictationTransition(from origin: ChatDictationButtonOrigin) {').replace('ChatInputSendModel.', 'FlightSendModel.')),
+    ('__CANCEL_FLIGHT__', source_block(send_provider, 'private func cancelDictationTransition()').replace('private ', '').replace('ChatInputSendModel.', 'FlightSendModel.')),
+    ('__CAPTURE_ORIGIN__', source_block(recording_view, 'private func dictationButtonOrigin()').replace('private ', '')),
+]:
     flight_tests = flight_tests.replace(placeholder, code)
 
-shortcut_tests = Path(__file__).with_name('ShortcutTests.swift').read_text().replace('__RECORDING_SHORTCUT__', source_block(controller, 'private func startRecordingShortcut()').replace('private ', '').replace('KeyHandlerResult', 'ShortcutResult'))
+key_actions = (chat / 'Sources/ChatUI/ChatController+KeyActions.swift').read_text()
+shortcut_tests = Path(__file__).with_name('ShortcutTests.swift').read_text().replace('__RECORDING_SHORTCUT__', source_block(key_actions, 'func startRecordingShortcut()').replace('KeyHandlerResult', 'ShortcutResult'))
 
 with tempfile.TemporaryDirectory(prefix='voice-to-text-') as temporary:
     directory = Path(temporary)
@@ -95,11 +119,10 @@ let package = Package(name: "VoiceToText", platforms: [.macOS(.v10_15)], targets
     (directory / 'Tests/InputGrowthTests.swift').write_text(growth_tests)
     (directory / 'Tests/InputAnchorTests.swift').write_text(anchor_tests)
     (directory / 'Tests/TextTests.swift').write_text(text_tests)
-    (directory / 'Tests/TextEffect.swift').write_text((chat / 'Sources/ChatUI/ChatDictationTextEffect.swift').read_text())
+    (directory / 'Tests/TextEffect.swift').write_text((chat / 'Sources/ChatUI/ChatDictationTextEffect.swift').read_text().replace('import TGUIKit\n', ''))
     (directory / 'Tests/TextEffectTests.swift').write_text(Path(__file__).with_name('TextEffectTests.swift').read_text())
     (directory / 'Tests/Waveform.swift').write_text((chat / 'Sources/ChatUI/ChatDictationWaveform.swift').read_text())
     (directory / 'Tests/Aura.swift').write_text((chat / 'Sources/ChatUI/ChatDictationAura.swift').read_text())
-    (directory / 'Tests/WaveformView.swift').write_text((chat / 'Sources/ChatUI/ChatDictationWaveformView.swift').read_text().replace('import TGUIKit\n', ''))
     (directory / 'Tests/WaveformTests.swift').write_text(waveform_tests)
     (directory / 'Tests/ButtonFlightTests.swift').write_text(flight_tests)
     (directory / 'Tests/DictationText.swift').write_text((chat / 'Sources/ChatUI/ChatInputDictationText.swift').read_text())

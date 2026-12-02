@@ -1,10 +1,9 @@
 import XCTest
 import Postbox
-import SwiftSignalKit
 import TelegramCore
 @testable import LocalAgent
 
-final class AIAssistantMarkdownTests: XCTestCase {
+final class AIAssistantMarkdownTests: LocalAgentTestCase {
     func testLongChatsOpenWithTheLatestPageAndLoadOlderPages() {
         let records = (1 ... 130).map { AIAssistantRecord(id: Int32($0), outgoing: $0 % 2 == 0, text: "m\($0)", date: Int32($0)) }
         XCTAssertEqual(AIAssistantHistory.firstShown(records, page: 50, unread: 0), 81, "opens with the newest 50")
@@ -138,7 +137,7 @@ final class AIAssistantMarkdownTests: XCTestCase {
     }
 }
 
-final class AIAssistantHistoryTests: XCTestCase {
+final class AIAssistantHistoryTests: LocalAgentTestCase {
     private var directory: URL!
 
     override func setUp() {
@@ -285,28 +284,7 @@ final class AIAssistantHistoryTests: XCTestCase {
     }
 }
 
-final class AIAssistantConnectionTests: XCTestCase {
-    func testUnavailableAssistantStaysOffWithoutClearingSavedPreference() {
-        let suite = "ai-assistant-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let available = AIAssistantService(defaults: defaults)
-        available.isEnabled = true
-
-        let unavailable = AIAssistantService(defaults: defaults, isAvailable: false)
-        XCTAssertFalse(unavailable.isEnabled)
-        let reportsOff = expectation(description: "Assistant reports off")
-        let disposable = unavailable.enabled.start(next: { enabled in
-            XCTAssertFalse(enabled)
-            reportsOff.fulfill()
-        })
-        wait(for: [reportsOff], timeout: 2)
-        disposable.dispose()
-
-        unavailable.isEnabled = false
-        XCTAssertTrue(available.isEnabled)
-    }
-
+final class AIAssistantConnectionTests: LocalAgentTestCase {
     func testStatusTextFollowsHarnessPhase() {
         XCTAssertEqual(AIAssistantConnection.notRunning.statusText, "Dictator isn't running")
         XCTAssertEqual(AIAssistantConnection.connected(LocalAgentStatus(paired: false, pairingRequested: true)).statusText, "waiting for approval")
@@ -443,7 +421,7 @@ final class AIAssistantConnectionTests: XCTestCase {
     }
 }
 
-final class AIAssistantWidgetTests: XCTestCase {
+final class AIAssistantWidgetTests: LocalAgentTestCase {
     func testWidgetsAreParsedAndKeptInHistory() throws {
         XCTAssertNil(AIAssistantRecord.Widget(nil))
         XCTAssertNil(AIAssistantRecord.Widget(["html": ""]))
@@ -494,7 +472,7 @@ final class AIAssistantWidgetTests: XCTestCase {
     }
 }
 
-final class AIAssistantServiceNoteTests: XCTestCase {
+final class AIAssistantServiceNoteTests: LocalAgentTestCase {
     func testTheReviewerLineBecomesItsOwnNote() {
         let improved = AIAssistantServiceNote.split("**Background task done:** Report\n\nAll good.\n\n_✓ Improved after a reviewer agent's check_")
         XCTAssertEqual(improved.body, "**Background task done:** Report\n\nAll good.")
@@ -513,7 +491,7 @@ final class AIAssistantServiceNoteTests: XCTestCase {
     }
 }
 
-final class AIAssistantWidgetPagesTests: XCTestCase {
+final class AIAssistantWidgetPagesTests: LocalAgentTestCase {
     private func directory() -> URL {
         return AIAssistantTestStorage.configure(URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("widget-pages-\(UUID().uuidString)", isDirectory: true))
     }

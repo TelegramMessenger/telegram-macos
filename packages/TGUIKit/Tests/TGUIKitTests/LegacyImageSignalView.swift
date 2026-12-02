@@ -2,6 +2,7 @@ import Cocoa
 import AVFoundation
 import SwiftSignalKit
 @testable import TGUIKit
+@testable import LoomNative
 
 private let threadPool = ThreadPool(threadCount: 2, threadPriority: 0.3)
 

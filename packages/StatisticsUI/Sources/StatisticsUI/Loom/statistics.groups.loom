@@ -1,0 +1,93 @@
+import "./statistics.overview.loom"
+title "GroupStats.Title"
+meta analytics = "peer_info.stats"
+meta ready = "data"
+meta priority = "medium"
+
+import groupsStats
+import peers
+
+state data = ["ready": false, "loading": true, "dates": "", "overview": nil, "graphs": [], "posters": [], "admins": [], "inviters": [], "peerIds": []] from groupsStats.state()
+state members = [] from peers.get(data.peerIds)
+state expanded = ["posters": false, "admins": false, "inviters": false]
+
+func known(ranking) = filter(ranking, member => find(members, p => p.id == member.id) != nil)
+func status(member) = join(map(member.metrics, metric => l10n(metric.key, metric.count)), ", ")
+
+component DatedHeader(text, dates) {
+    HStack(spacing: 0, alignment: .bottom) {
+        Text(text).font(.caption).color(.listGray)
+        Spacer()
+        Text(dates).font(size: 12).color(.listGray).lineLimit(1).offset(y: 2)
+    }.padding(leading: 34, top: 4, bottom: 7, trailing: 34)
+}
+
+component ChartSection(graph) {
+    SectionGap()
+    Header(text: l10n(graph.titleKey))
+    StatsChart(chart: graph.chart).id(graph.id)
+}
+
+component Ranking(id, title, entries) {
+    let visible = expanded[id] ? entries : slice(entries, 0, 10)
+    let remaining = count(entries) - count(visible)
+    DatedHeader(text: title, dates: data.dates)
+    Card(trailing: remaining > 0 ? 0 : 1) {
+        for member, i in visible key member.id {
+            let peer = find(members, p => p.id == member.id)
+            PeerRow(id: id + "-" + member.id, avatar: peer.avatar, title: peer.title, status: status(member), height: 56, photo: 36)
+                .onTap { groupsStats.openProfile(member.id) }
+            if i < count(visible) - 1 || remaining > 0 {
+                RowSeparator(inset: 46)
+            }
+        }
+        if remaining > 0 {
+            Row(id: "reveal-" + id) {
+                ZStack(alignment: .leading) {
+                    Image("icon.chatSearchUp").padding(leading: 4)
+                }.frame(width: 52)
+                Text(l10n("Stats.ShowMore_other", remaining)).font(.row).color(.accent).offset(y: -1)
+                Spacer()
+            }.pixelCenter("round").onTap { expanded[id] = true }
+        }
+    }
+}
+
+FillScreen(bottom: 0) {
+    if data.ready {
+        VStack(spacing: 0) {
+            VStack(spacing: 0, alignment: .leading) {
+                SectionGap()
+                if data.loading {
+                    Header(text: l10n("Stats.GroupOverview"))
+                } else {
+                    DatedHeader(text: l10n("Stats.GroupOverview"), dates: data.dates)
+                }
+                StatisticsOverview(overview: data.overview).id("overview")
+                for graph in data.graphs key graph.id { ChartSection(graph: graph) }
+                if !data.loading {
+                    let posters = known(data.posters)
+                    let admins = known(data.admins)
+                    let inviters = known(data.inviters)
+                    SectionGap()
+                    if count(posters) > 0 {
+                        Ranking(id: "posters", title: l10n("Stats.GroupTopPostersTitle"), entries: posters)
+                    }
+                    if count(admins) > 0 {
+                        if count(posters) > 0 { SectionGap() }
+                        Ranking(id: "admins", title: l10n("Stats.GroupTopAdminsTitle"), entries: admins)
+                    } else {
+                        SectionGap()
+                    }
+                    if count(inviters) > 0 {
+                        if count(posters) > 0 && count(admins) > 0 { SectionGap() }
+                        Ranking(id: "inviters", title: l10n("Stats.GroupTopInvitersTitle"), entries: inviters)
+                    }
+                    if count(inviters) == 0 || (count(posters) > 0 && count(admins) > 0) {
+                        SectionGap()
+                    }
+                }
+            }.frame(width: "infinity", maxWidth: 640)
+        }.fillWidth().pixelCenter()
+    }
+}

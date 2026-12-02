@@ -3,18 +3,18 @@ import XCTest
 
 final class AuthLoginTokenRefreshTests: XCTestCase {
     func testQrModeWithoutATokenRequestsOne() {
-        let state = AuthController.State(tokenAvailable: true, qrEnabled: true)
-        XCTAssertTrue(AuthController.renderNeedsLoginToken(state))
+        let state = AuthSession.State(tokenAvailable: true, qrEnabled: true)
+        XCTAssertTrue(AuthSession.renderNeedsLoginToken(state))
     }
 
     func testRenderWithATokenDoesNotRequestAnother() {
-        var state = AuthController.State(tokenAvailable: true, qrEnabled: true)
+        var state = AuthSession.State(tokenAvailable: true, qrEnabled: true)
         state.tokenResult = .loggedIn
-        XCTAssertFalse(AuthController.renderNeedsLoginToken(state))
+        XCTAssertFalse(AuthSession.renderNeedsLoginToken(state))
     }
 
     func testPhoneEntryDoesNotRequestATokenAfterQrWasClosed() {
-        XCTAssertFalse(AuthController.renderNeedsLoginToken(AuthController.State(tokenAvailable: false, qrEnabled: true)))
-        XCTAssertFalse(AuthController.renderNeedsLoginToken(AuthController.State(tokenAvailable: true, qrEnabled: false)))
+        XCTAssertFalse(AuthSession.renderNeedsLoginToken(AuthSession.State(tokenAvailable: false, qrEnabled: true)))
+        XCTAssertFalse(AuthSession.renderNeedsLoginToken(AuthSession.State(tokenAvailable: true, qrEnabled: false)))
     }
 }

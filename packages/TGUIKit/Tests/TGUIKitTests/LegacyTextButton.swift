@@ -1,5 +1,6 @@
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 private let textButtonSubtextDuration: Double = 0.22
 

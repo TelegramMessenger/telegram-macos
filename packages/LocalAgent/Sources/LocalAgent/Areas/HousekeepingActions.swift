@@ -49,9 +49,9 @@ extension LocalAgentActionDispatcher {
         switch action {
         case "scheduled_messages":
             return chat(params, permissions: permissions).flatMap { chat in
-                self.confirmIfNeeded(rule, self.request(L10n.housekeepingActionsViewScheduledMessages(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, self.request(L.housekeeping.actionsViewScheduledMessages(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let messages = self.environment.scheduledMessages(in: chat) else {
-                        return .failure(.failed(L10n.housekeepingActionsScheduledMessagesLoadFailed))
+                        return .failure(.failed(L.housekeeping.actionsScheduledMessagesLoadFailed))
                     }
                     let formatter = ISO8601DateFormatter()
                     return .success(["chat": chat.json, "scheduled": messages.map { message -> [String: Any] in
@@ -73,19 +73,19 @@ extension LocalAgentActionDispatcher {
                             return .failure(.invalid("reschedule needs schedule_at: an ISO 8601 date or unix time in the future"))
                         }
                         let when = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: TimeInterval(date)))
-                        return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.housekeepingActionsRescheduleTitle, text: L10n.housekeepingActionsRescheduleConfirmationOther(ids.count, chat.title, when), actionTitle: L10n.housekeepingActionsReschedule)).flatMap {
+                        return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.housekeeping.actionsRescheduleTitle, text: L.housekeeping.actionsRescheduleConfirmation(ids.count, chat.title, when), actionTitle: L.housekeeping.actionsReschedule)).flatMap {
                             self.environment.reschedule(ids, in: chat, at: date).map { .failure(.failed($0)) } ?? .success(["rescheduled": ids.map { Int($0) }, "scheduled_for": when])
                         }
                     }
                     let sendNow = operation == "send_now"
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: sendNow ? L10n.housekeepingActionsSendNowTitle : L10n.housekeepingActionsCancelScheduledMessagesTitle, text: sendNow ? L10n.housekeepingActionsSendScheduledOther(ids.count, chat.title) : L10n.housekeepingActionsCancelScheduledOther(ids.count, chat.title), actionTitle: sendNow ? L10n.housekeepingActionsSend : L10n.housekeepingActionsCancelMessages)).flatMap {
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: sendNow ? L.housekeeping.actionsSendNowTitle : L.housekeeping.actionsCancelScheduledMessagesTitle, text: sendNow ? L.housekeeping.actionsSendScheduled(ids.count, chat.title) : L.housekeeping.actionsCancelScheduled(ids.count, chat.title), actionTitle: sendNow ? L.housekeeping.actionsSend : L.housekeeping.actionsCancelMessages)).flatMap {
                         self.environment.manageScheduled(ids, in: chat, sendNow: sendNow).map { .failure(.failed($0)) } ?? .success([sendNow ? "sent" : "cancelled": ids.map { Int($0) }])
                     }
                 }
             }
         case "mark_unread":
             return chat(params, permissions: permissions).flatMap { chat in
-                self.confirmIfNeeded(rule, self.request(L10n.housekeepingActionsMarkAsUnread(chat.title))).flatMap {
+                self.confirmIfNeeded(rule, self.request(L.housekeeping.actionsMarkAsUnread(chat.title))).flatMap {
                     self.environment.markUnread(chat) ? .success(["unread": true, "chat": chat.json]) : .failure(.failed("could not mark the chat as unread"))
                 }
             }
@@ -94,28 +94,28 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("seconds is 0 (off) to 31536000 (a year), e.g. 86400 for a day"))
             }
             return chat(params, permissions: permissions).flatMap { chat in
-                let what = seconds == 0 ? L10n.housekeepingActionsTurnOffAutoDelete : L10n.housekeepingActionsAutoDeleteAfter(LocalAgentActionDispatcher.duration(seconds))
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.housekeepingActionsChangeAutoDeleteTitle, text: L10n.housekeepingActionsAutoDeleteConfirmation(what, chat.title), actionTitle: L10n.housekeepingActionsChange)).flatMap {
+                let what = seconds == 0 ? L.housekeeping.actionsTurnOffAutoDelete : L.housekeeping.actionsAutoDeleteAfter(LocalAgentActionDispatcher.duration(seconds))
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.housekeeping.actionsChangeAutoDeleteTitle, text: L.housekeeping.actionsAutoDeleteConfirmation(what, chat.title), actionTitle: L.housekeeping.actionsChange)).flatMap {
                     self.environment.setAutoDelete(chat, seconds: seconds).map { .failure(.failed($0)) } ?? .success(["chat": chat.json, "auto_delete_seconds": seconds])
                 }
             }
         case "unpin_all":
             return chat(params, permissions: permissions).flatMap { chat in
-                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.housekeepingActionsUnpinAllMessagesTitle, text: L10n.housekeepingActionsUnpinAllConfirmation(chat.title), actionTitle: L10n.housekeepingActionsUnpinAll)).flatMap {
+                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.housekeeping.actionsUnpinAllMessagesTitle, text: L.housekeeping.actionsUnpinAllConfirmation(chat.title), actionTitle: L.housekeeping.actionsUnpinAll)).flatMap {
                     self.environment.unpinAll(in: chat, topic: self.topic(params)).map { .failure(.failed($0)) } ?? .success(["unpinned_all": true, "chat": chat.json])
                 }
             }
         case "mark_all_read":
             let scope: Result<LocalAgentFolder?, LocalAgentActionError> = params["folder"] == nil ? .success(nil) : folder(params).map { Optional($0) }
             return scope.flatMap { folder in
-                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.housekeepingActionsMarkAllAsReadTitle, text: L10n.housekeepingActionsMarkAsReadConfirmation(folder.map { L10n.housekeepingActionsEveryChatIn($0.title) } ?? L10n.housekeepingActionsEveryChat), actionTitle: L10n.housekeepingActionsMarkAsRead)).flatMap {
+                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.housekeeping.actionsMarkAllAsReadTitle, text: L.housekeeping.actionsMarkAsReadConfirmation(folder.map { L.housekeeping.actionsEveryChatIn($0.title) } ?? L.housekeeping.actionsEveryChat), actionTitle: L.housekeeping.actionsMarkAsRead)).flatMap {
                     self.environment.markAllRead(folder: folder?.id) ? .success(["read": true, "folder": folder?.title ?? "all"]) : .failure(.failed("could not mark the chats as read"))
                 }
             }
         case "clear_history":
             return chat(params, permissions: permissions).flatMap { chat in
                 let forEveryone = params["for_everyone"] as? Bool ?? false
-                let confirmation = LocalAgentConfirmation(title: L10n.housekeepingActionsClearHistoryTitle, text: L10n.housekeepingActionsClearHistoryConfirmation(chat.title, forEveryone ? L10n.housekeepingActionsForEveryone : L10n.housekeepingActionsForYou), actionTitle: L10n.housekeepingActionsClear)
+                let confirmation = LocalAgentConfirmation(title: L.housekeeping.actionsClearHistoryTitle, text: L.housekeeping.actionsClearHistoryConfirmation(chat.title, forEveryone ? L.housekeeping.actionsForEveryone : L.housekeeping.actionsForYou), actionTitle: L.housekeeping.actionsClear)
                 return self.confirmIfNeeded(rule, confirmation).flatMap {
                     self.environment.clearHistory(chat, forEveryone: forEveryone) ? .success(["cleared": chat.json, "for_everyone": forEveryone]) : .failure(.failed("could not clear the history"))
                 }
@@ -170,7 +170,7 @@ extension TelegramAgentEnvironment {
         case .some(.none):
             return nil
         case .some(.some):
-            return L10n.housekeepingActionsAutoDeletePermissionDenied
+            return L.housekeeping.actionsAutoDeletePermissionDenied
         case .none:
             return "changing auto-delete timed out"
         }
@@ -184,7 +184,7 @@ extension TelegramAgentEnvironment {
         case .some(.none):
             return nil
         case .some(.some):
-            return L10n.housekeepingActionsUnpinPermissionDenied
+            return L.housekeeping.actionsUnpinPermissionDenied
         case .none:
             return "unpinning timed out"
         }

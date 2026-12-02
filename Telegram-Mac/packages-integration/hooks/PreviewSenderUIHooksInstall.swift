@@ -1,4 +1,5 @@
 import Cocoa
+import FoundationUtils
 import TGUIKit
 import TelegramCore
 import Postbox
@@ -12,45 +13,6 @@ import Localization
 import TelegramTheme
 import TelegramUtils
 import TelegramMediaUtils
-
-extension EmojiesController: @retroactive PreviewSenderEmojiesController {
-
-}
-
-private func mapPreviewSenderEmojiSelectedItem(_ item: PreviewSenderEmojiSelectedItem) -> EmojiesSectionRowItem.SelectedItem {
-    let source: EmojiesSectionRowItem.SelectedItem.Source
-    switch item.source {
-    case let .builtin(emoji):
-        source = .builtin(emoji)
-    case let .custom(fileId):
-        source = .custom(fileId)
-    }
-    let type: EmojiesSectionRowItem.SelectedItem.Selection
-    switch item.type {
-    case .normal:
-        type = .normal
-    case .transparent:
-        type = .transparent
-    }
-    return EmojiesSectionRowItem.SelectedItem(source: source, type: type)
-}
-
-func installPreviewSenderUIHooks() {
-    PreviewSenderUIHooks.install(PreviewSenderUIHooks(makeEmojies: { context, presentation in
-        let emojis = EmojiesController(context as! AccountContext, presentation: presentation)
-        return emojis
-    }, updateEmojies: { emoji, peerId, sendEmoji, sendAnimatedEmoji, chatInteraction in
-        let interactions = EntertainmentInteractions(.emoji, peerId: peerId)
-
-        interactions.sendEmoji = sendEmoji
-        interactions.sendAnimatedEmoji = sendAnimatedEmoji
-
-        (emoji as! EmojiesController).update(with: interactions, chatInteraction: chatInteraction)
-    }, showMessageEffectsWindow: { context, peerId, selectedItems, react, view in
-        let window = ReactionsWindowController(context as! AccountContext, peerId: peerId, selectedItems: selectedItems.map(mapPreviewSenderEmojiSelectedItem), react: react, moveTop: true, mode: .messageEffects)
-        window.show(view)
-    }))
-}
 
 private final class ImageCanvasEntertainment {
     private static var cached: ImageCanvasEntertainment?
@@ -87,7 +49,7 @@ private final class ImageCanvasEntertainment {
     }
 }
 
-private final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
+final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
     private let context: AccountContext
     private let entertainment: EntertainmentViewController
     private let disposable = MetaDisposable()
@@ -135,14 +97,12 @@ private final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
         }
         var dragImage: CGImage?
         var isDragging = false
-        var lastPoint = NSZeroPoint
         interactions?.dragItem = { [weak self] item, image, phase in
             guard let self else {
                 return
             }
             switch phase {
             case let .moved(point):
-                lastPoint = point
                 if let image = image {
                     dragImage = image
                 }
@@ -179,7 +139,7 @@ private final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
     private func pick(_ item: EntertainmentDragItem, disposable: MetaDisposable?, select: @escaping (EditImageCanvasStickerPick) -> Void) {
         switch item {
         case let .emoji(emoji):
-            if let image = ImageCanvasUIHooks.emojiImage(emoji) {
+            if let image = editImageCanvasEmojiImage(emoji) {
                 select(EditImageCanvasStickerPick(image: image, fileId: nil))
             }
         case let .file(file):
@@ -230,20 +190,6 @@ private final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
         }))
     }
 }
-
-func installImageCanvasUIHooks() {
-    ImageCanvasUIHooks.install(ImageCanvasUIHooks(makeStickerPicker: { context in
-        guard let context = context as? AccountContext else {
-            return nil
-        }
-        return ImageCanvasStickerPickerImpl(context: context)
-    }, confirm: { window, information, ok, action in
-        verifyAlert(for: window, information: information, ok: ok, successHandler: { _ in
-            action()
-        }, presentation: TelegramThemeHooks.shared.darkAppearance())
-    }))
-}
-
 
 func imageCanvasStickerPreview(account: Account, file: TelegramMediaFile,
                                size: CGSize = CGSize(width: 1024, height: 1024)) -> Signal<CGImage?, NoError> {

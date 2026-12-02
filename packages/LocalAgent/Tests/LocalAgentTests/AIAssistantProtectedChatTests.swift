@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantProtectedChatTests: XCTestCase {
+final class AIAssistantProtectedChatTests: LocalAgentTestCase {
     private let telegram = AIAssistantProtectedChat(title: "Telegram")
 
     private func starterStore() -> AIShortcutStore {

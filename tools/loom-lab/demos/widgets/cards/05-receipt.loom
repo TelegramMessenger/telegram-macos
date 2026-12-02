@@ -1,0 +1,63 @@
+title "Receipt"
+state items = [
+    ["name": "Trailhead Rain Jacket", "note": "Size M · Moss", "qty": 1, "price": "129.00", "total": "129.00"],
+    ["name": "Dune Daypack 22L", "note": "Sand", "qty": 1, "price": "62.00", "total": "62.00"],
+    ["name": "Tide Water Bottle", "note": "750 ml", "qty": 2, "price": "34.00", "total": "68.00"],
+    ["name": "Wool Socks, 3 pack", "note": "", "qty": 1, "price": "19.50", "total": "19.50"]
+]
+state sums = [["l": "Subtotal", "code": "", "v": "278.50", "green": false], ["l": "Discount", "code": "AUTUMN10", "v": "−27.85", "green": true], ["l": "Shipping", "code": "", "v": "0.00", "green": false], ["l": "VAT 19%", "code": "", "v": "47.63", "green": false]]
+state steps = [["t": "Ordered", "s": "done"], ["t": "Packed", "s": "done"], ["t": "Shipped", "s": "now"], ["t": "Out for delivery", "s": ""], ["t": "Delivered", "s": ""]]
+
+component Head(label, width, align) {
+    Text(upper(label)).font(size: 11, weight: .bold).color(.secondary).textAlign(align).frame(width: width)
+}
+
+component Num(value, width) {
+    Text(value).textAlign(.trailing).frame(width: width).lineLimit(1)
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    HStack { Text("Order 48213").font(size: 16, weight: .bold); Spacer(); Text("PAID").font(size: 11, weight: .bold).color(.green).padding(h: 8, v: 2).background(color(.green, opacity: 0.16)).cornerRadius(8) }
+    Text("Northwind Outdoor · 9 Oct 2026, 14:02 · Visa ending 4421").font(size: 11).color(.secondary)
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) { Text("ITEM").font(size: 11, weight: .bold).color(.secondary).grow(); Head(label: "Qty", width: 36, align: .center); Head(label: "Price", width: 64, align: .trailing); Head(label: "Total", width: 64, align: .trailing) }.padding(v: 4)
+        Divider()
+        for it in items key it.name {
+            HStack(spacing: 0, alignment: .top) {
+                VStack(spacing: 0, alignment: .leading) {
+                    Text(it.name)
+                    if it.note != "" { Text(it.note).font(size: 11).color(.secondary) }
+                }.grow()
+                Text("\(it.qty)").color(.secondary).textAlign(.center).frame(width: 36)
+                Num(value: it.price, width: 64)
+                Num(value: it.total, width: 64)
+            }.padding(v: 6)
+            Divider()
+        }
+    }.padding(top: 10)
+    VStack(spacing: 0, alignment: .leading) {
+        for r in sums key r.l {
+            HStack(spacing: 4) {
+                Text(r.l).color(.secondary)
+                if r.code != "" { Text(r.code).monospaced().color(.secondary) }
+                Spacer()
+                Text(r.v).color(r.green ? .green : .text)
+            }.padding(v: 3)
+        }
+        Rect().frame(height: 2).fill(.text).padding(top: 3)
+        HStack { Text("Total"); Spacer(); Text("€298.28") }.font(size: 17, weight: .heavy).padding(top: 8, bottom: 3)
+    }.padding(top: 10)
+    HStack(spacing: 0, alignment: .top) {
+        for st in steps key st.t {
+            VStack(spacing: 5) {
+                Rect().frame(height: 4).fill(st.s == "done" ? .green : (st.s == "now" ? .blue : .track)).cornerRadius(2).padding(h: 2)
+                Text(st.t).font(size: 10, weight: st.s == "now" ? .bold : .regular).color(st.s == "now" ? .blue : .secondary).textAlign(.center)
+            }.grow()
+        }
+    }.padding(top: 12)
+    HStack {
+        Text("DHL · JD014600003 · arrives Thu").font(size: 11).color(.secondary)
+        Spacer()
+        Text("Track").font(size: 12, weight: .semibold).padding(h: 10, v: 4).background(.surface).cornerRadius(9).onTap { emit("send", "Where is order 48213?") }
+    }.padding(top: 10)
+}.font(size: 14).lineHeight(1.3).padding(h: 14, v: 12).background(.card).border(.separator, 1).cornerRadius(14)

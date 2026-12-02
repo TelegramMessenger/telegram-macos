@@ -3,6 +3,8 @@ import SwiftSignalKit
 import Postbox
 import TelegramCore
 import HiddenChats
+import CallsUI
+import TelegramCallsCore
 
 
 
@@ -161,7 +163,7 @@ class SharedWakeupManager {
                         var otherParticipants: [EnginePeer] = state.otherParticipants
                         
                         #if DEBUG
-                        let fake = TelegramUser(id: PeerId(1), accessHash: nil, firstName: strings().appearanceSettingsChatPreviewUserName1, lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+                        let fake = TelegramUser(id: PeerId(1), accessHash: nil, firstName: L.appearanceSettings.chatPreviewUserName1, lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
                         
                         otherParticipants = [.init(fake)]
                         

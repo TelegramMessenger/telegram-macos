@@ -1,0 +1,41 @@
+title "ChannelMessages.Title"
+meta done = "Navigation.Done"
+meta analytics = "peer_info.direct_messages"
+meta ready = "data"
+meta priority = "medium"
+
+import suggestPost
+import ui
+
+state data = ["ready": false, "enabled": false, "stars": 500, "maximumStars": 10000, "commission": ""] from suggestPost.state()
+
+func price() = data.stars == 0 ? l10n("ChannelMessages.Paid.Free") : l10n("Star.List.Item.Count_other", data.stars)
+func info() = data.stars > 0 ? l10n("ChannelMessages.Paid.Info", data.commission + "%", suggestPost.usd(data.stars)) : l10n("ChannelMessages.Paid.Info.Zero", data.commission + "%")
+
+on update(id, value) { if id == "price" { data["stars"] = floor(value * data.maximumStars) } }
+on done() {
+    suggestPost.save(data.enabled, data.stars)
+    ui.done()
+}
+
+Screen {
+    if data.ready {
+        SectionGap()
+        StickerHeaderContent(source: "lottie:direct_messages") {
+            Text(l10n("ChannelMessages.Header")).font(.row).color(.secondary).textAlign(.center).padding(top: 10, bottom: 2).fillWidth()
+        }
+        SectionGap()
+        Card {
+            SwitchRow(title: l10n("ChannelMessages.Text"), on: data.enabled, id: "toggle").onTap { data["enabled"] = !data.enabled }
+        }
+        if data.enabled {
+            SectionGap()
+            Header(text: l10n("ChannelMessages.Paid.Header"))
+            Card(trailing: 0) {
+                PreciseSliderRow(value: data.stars / data.maximumStars, id: "price", markers: ["0", "\(data.maximumStars)"], showValue: price())
+            }
+            Footer(text: info())
+        }
+        SectionGap()
+    }
+}

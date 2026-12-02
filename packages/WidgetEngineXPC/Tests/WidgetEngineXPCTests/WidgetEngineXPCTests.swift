@@ -26,6 +26,7 @@ final class WidgetEngineXPCTests: XCTestCase {
 
     private var listener: NSXPCListener!
     private var service: WidgetEngineService!
+    private var recovery: WidgetEngineRecovery!
 
     override class func setUp() {
         super.setUp()
@@ -39,7 +40,9 @@ final class WidgetEngineXPCTests: XCTestCase {
         listener.delegate = service
         listener.resume()
         let endpoint = listener.endpoint
-        SandboxEngine.remoteChannelFactory = { WidgetEngineXPCChannel(endpoint: endpoint, features: $0, backend: $1) }
+        let recovery = WidgetEngineRecovery()
+        self.recovery = recovery
+        SandboxEngine.remoteChannelFactory = { WidgetEngineXPCChannel(endpoint: endpoint, features: $0, backend: $1, recovery: recovery) }
     }
 
     override func tearDown() {
@@ -198,7 +201,8 @@ final class WidgetEngineXPCTests: XCTestCase {
         mute.resume()
         defer { mute.invalidate() }
         let endpoint = mute.endpoint
-        SandboxEngine.remoteChannelFactory = { WidgetEngineXPCChannel(endpoint: endpoint, features: $0, backend: $1) }
+        let recovery: WidgetEngineRecovery = self.recovery
+        SandboxEngine.remoteChannelFactory = { WidgetEngineXPCChannel(endpoint: endpoint, features: $0, backend: $1, recovery: recovery) }
         let probe = Probe()
         let host = try WidgetHost(html: "<p>x</p>", options: WidgetHost.Options(), rendererFactory: { _, _, _ in probe })
         defer { host.destroy() }
@@ -397,8 +401,10 @@ final class WidgetEngineXPCTests: XCTestCase {
     }
 
     func testStartConfigRejectsInvalidGeometryBeforeNativeConstruction() {
-        let bytes = Data("{\"innerWidth\":-1,\"innerHeight\":100,\"devicePixelRatio\":2,\"theme\":\"light\"}".utf8)
-        XCTAssertNil(SandboxRemoteCoding.decodeConfig(bytes))
+        var config = SandboxConfig(innerWidth: 300, innerHeight: 100, devicePixelRatio: 2, theme: "light")
+        config.innerWidth = -1
+        let bytes = try? NSKeyedArchiver.archivedData(withRootObject: SandboxConfigWire(config), requiringSecureCoding: true)
+        XCTAssertNil(bytes.flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: SandboxConfigWire.self, from: $0) })
     }
 
     func testSilentOperationsHaveAWholeRequestDeadline() {
@@ -411,19 +417,19 @@ final class WidgetEngineXPCTests: XCTestCase {
             }
             func open(features: String, backend: String, reply: @escaping (String?) -> Void) { reply(nil) }
             func prewarm() {}
-            func start(html: String, config: Data) {}
+            func start(html: String, config: SandboxConfigWire) {}
             func event(_ json: String) {}
             func activationEvent(_ json: String, gesture: Int) {}
             func frame(_ time: Double) {}
             func viewport(width: Double, height: Double, dpr: Double) {}
             func resize(_ json: String) {}
-            func theme(_ theme: String, params: Data) {}
+            func theme(_ theme: String, params: NSDictionary) {}
             func contentSafeArea(_ area: Data) {}
-            func setData(_ data: Data) {}
+            func setData(chatData: String?, publicData: String?) {}
             func setVisible(_ visible: Bool) {}
             func press(began: Bool) {}
             func stop(_ reason: String) {}
-            func answer(request id: Int, outcome: Data) {}
+            func answer(request id: Int, answered: Bool, result: String?, failure: String?) {}
             func morph(_ html: String, reply: @escaping (Bool) -> Void) {}
             func evaluate(_ code: String, reply: @escaping (String?) -> Void) {}
             func collectGarbage() {}
@@ -452,6 +458,34 @@ final class WidgetEngineXPCTests: XCTestCase {
         XCTAssertEqual(WidgetEngineXPCInterface.decode(doubles: WidgetEngineXPCInterface.encode(doubles: [1, 2.5]), max: 4), [1, 2.5])
         XCTAssertNil(WidgetEngineXPCInterface.decode(doubles: Data([1, 2, 3]), max: 4))
         XCTAssertNil(WidgetEngineXPCInterface.decode(doubles: Data(count: 80), max: 4))
-        XCTAssertEqual(WidgetEngineXPCInterface.decode(strings: Data("not json".utf8)), [:])
+        XCTAssertEqual(WidgetEngineXPCInterface.strings(["a": "b"] as NSDictionary), ["a": "b"])
+        XCTAssertNil(WidgetEngineXPCInterface.strings(["a": 1] as NSDictionary))
+    }
+}
+
+final class WidgetReplyWireTests: XCTestCase {
+    func testReplyRoundTripFromSliceAndMalformedInput() {
+        let value = WidgetValidatorReply(text: "é🙂", nodes: 24, stopped: "limit", cpuMs: 1.25,
+                                         diagnostics: [["test", "details"]])
+        let bytes = WidgetValidatorXPCInterface.encode(value)
+        let framed = (Data([1, 2, 3]) + bytes).dropFirst(3)
+        XCTAssertEqual(WidgetValidatorXPCInterface.decode(WidgetValidatorReply.self, from: framed, max: bytes.count), value)
+        for end in 0..<bytes.count {
+            XCTAssertNil(WidgetValidatorXPCInterface.decode(WidgetValidatorReply.self, from: bytes.prefix(end), max: bytes.count))
+        }
+        XCTAssertNil(WidgetValidatorXPCInterface.decode(WidgetValidatorReply.self, from: bytes + Data([0]), max: bytes.count + 1))
+        for index in bytes.indices {
+            var mutation = bytes
+            mutation[index] ^= 0xff
+            if let reply = WidgetValidatorXPCInterface.decode(WidgetValidatorReply.self, from: mutation, max: bytes.count) {
+                XCTAssertEqual(WidgetValidatorXPCInterface.encode(reply), mutation)
+            }
+        }
+    }
+
+    func testStatsRefuseNonFiniteInput() {
+        XCTAssertNil(WidgetEngineXPCInterface.decode(doubles: WidgetEngineXPCInterface.encode(doubles: [.infinity]), max: 1))
+        let bytes = (Data([0]) + WidgetEngineXPCInterface.encode(doubles: [2.5])).dropFirst()
+        XCTAssertEqual(WidgetEngineXPCInterface.decode(doubles: bytes, max: 1), [2.5])
     }
 }

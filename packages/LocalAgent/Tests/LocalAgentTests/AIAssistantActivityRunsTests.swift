@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantActivityRunsTests: XCTestCase {
+final class AIAssistantActivityRunsTests: LocalAgentTestCase {
     private func item(_ id: Int32, _ mergeable: Bool, invisible: Bool = false) -> AIAssistantActivityRuns.Item {
         return AIAssistantActivityRuns.Item(id: id, mergeable: mergeable, invisible: invisible)
     }

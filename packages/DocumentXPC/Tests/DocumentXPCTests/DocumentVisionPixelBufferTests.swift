@@ -65,11 +65,18 @@ final class DocumentVisionPixelBufferTests: XCTestCase {
 
     @available(macOS 10.15, *)
     func testPixelBufferPreservesBothTransportLayoutsAlignmentAndSurfaceOwnership() throws {
+        var probe: CVPixelBuffer?
+        let supportsRGBA = CVPixelBufferCreate(kCFAllocatorDefault, 4, 4, kCVPixelFormatType_32RGBA, nil, &probe) == kCVReturnSuccess
         for bgra in [false, true] {
             guard let surface = DocumentLimits.makeSurface(width: 71, height: 197, clear: false, bgra: bgra) else { throw XCTSkip("IOSurface is unavailable") }
             let context = try XCTUnwrap(DocumentLimits.context(surface))
             context.setFillColor(CGColor(srgbRed: 0.8, green: 0.3, blue: 0.1, alpha: 0.5))
             context.fill(CGRect(x: 0, y: 0, width: surface.width, height: surface.height))
+            if !bgra && !supportsRGBA {
+                XCTAssertNil(DocumentSurfaceImage.makePixelBuffer(surface))
+                XCTAssertNotNil(DocumentSurfaceImage.make(surface))
+                continue
+            }
             let buffer = try XCTUnwrap(DocumentSurfaceImage.makePixelBuffer(surface))
             XCTAssertEqual(CVPixelBufferGetWidth(buffer), surface.width)
             XCTAssertEqual(CVPixelBufferGetHeight(buffer), surface.height)

@@ -1,0 +1,290 @@
+meta presentation = "modal"
+meta width = 340
+meta height = 300
+meta ready = "details"
+meta modalBackground = "card"
+meta background = "card"
+meta returnKey = "primary"
+meta analytics = "stars.reaction"
+
+import format
+import navigate
+import starReactions
+import ui
+
+state live = false
+state maximum = 1
+state details = nil from starReactions.details()
+state balance = 0 from starReactions.balance()
+state channels = [] from starReactions.identities()
+state showMe = true
+state visibilityEdited = false
+state identity = nil
+state slider = nil
+state snappedAtBalance = false
+state liveSliderPointer = nil
+state sent = false
+
+func initialAmount() = min(50, maximum)
+func position() = slider ?? starReactions.sliderPosition(initialAmount(), maximum)
+func sliderRatio() = maximum > 1 ? max(0, min(1, (position() - 1) / (maximum - 1))) : 0
+func amount() = slider == nil ? initialAmount() : starReactions.amountAt(slider, maximum)
+func sender() = identity ?? details.identity ?? details.own
+func privacy() = showMe ? sender().id : nil
+func sendingOptions() = count(channels) == 0 ? [] : [details.own] + channels
+func colorsFor(value) = starReactions.colors(live ? value : nil)
+func displayLeaders() = slice(sortBy(
+    map(details.leaders ?? [], row => row.mine ? ["key": row.key, "peer": sender(), "amount": row.amount + (slider == nil ? 0 : amount()), "anonymous": !showMe] : row)
+    + (slider != nil && !any(details.leaders ?? [], row => row.mine) ? [["key": "mine", "peer": sender(), "amount": amount(), "anonymous": !showMe]] : []),
+    row => -row.amount), 0, 3)
+
+on change(name) {
+    if name == "details" && details.ready && !visibilityEdited {
+        showMe = details.showMe
+        visibilityEdited = true
+    }
+}
+
+on slide(progress) {
+    if live && liveSliderPointer != nil {
+        let pointer = liveSliderPointer
+        liveSliderPointer = nil
+        let raw = pointer.fraction * maximum
+        if pointer.maySnap && pointer.fraction > sliderRatio() && amount() < balance && raw > balance {
+            slider = starReactions.sliderPosition(balance + 1, maximum)
+        } else {
+            slider = ceil(raw)
+        }
+    } else {
+        let requested = ceil(max(0, min(1, progress)) * maximum)
+        let next = starReactions.amountAt(requested, maximum)
+        if !snappedAtBalance && amount() < balance && next > balance {
+            slider = starReactions.sliderPosition(balance + 1, maximum)
+            snappedAtBalance = true
+        } else {
+            slider = requested
+            if next < balance { snappedAtBalance = false }
+        }
+    }
+    if amount() == balance { starReactions.haptic() }
+}
+
+on liveSliderWheel(progress) {
+    if live {
+        slider = maximum > 1 ? ceil(progress * maximum) : 1
+        if amount() == balance { starReactions.haptic() }
+    }
+}
+
+on chooseIdentity() {
+    ui.menu("identityPicked", map(sendingOptions(), peer => ["id": peer.id, "title": peer.title, "checked": sender().id == peer.id]))
+}
+
+on identityPicked(id) {
+    let peer = find(sendingOptions(), peer => peer.id == id)
+    if peer != nil { identity = peer }
+}
+
+on toggleVisibility() {
+    if !live {
+        visibilityEdited = true
+        showMe = !showMe
+        starReactions.updatePrivacy(privacy())
+    }
+}
+
+on primary() {
+    if details.hasPeer && !sent {
+        if amount() > balance {
+            starReactions.topUp(amount())
+        } else {
+            sent = true
+            starReactions.send(amount(), privacy(), "slider-knob")
+            ui.done()
+        }
+    }
+}
+
+on openSender(id) {
+    if id != "" {
+        ui.done()
+        starReactions.openSender(id)
+    }
+}
+
+component ReactionHeader(peer, hasChoices) {
+    ZStack {
+        HStack {
+            if hasChoices {
+                HStack(spacing: 5) {
+                    Image(peer.avatar).frame(width: 26, height: 26).cornerRadius(13)
+                    Image("icon.affiliateExpand").frame(width: 20).offset(x: -2)
+                }.pixelCenter().background(.track).cornerRadius(13, curve: "continuous")
+                    .pressScale(1.03).tapOnPress().onTap { emit("chooseIdentity") }.onMenu { emit("chooseIdentity") }
+                    .accessibility(peer.title, role: "button").id("send-as")
+            } else {
+                ImageButton(image: "icon.glassClose", width: 36, height: 36, radius: 18, scale: 1.03)
+                    .glass(radius: 18).accessibility(l10n("VoiceOver.Common.Close")).onTap { ui.done() }.id("dismiss")
+            }
+            Spacer()
+            Text(spans: starReactions.inlineStar(l10n("Star.Purchase.Balance", "🤡  " + str(balance)), "lottie:star_currency_new:once:plain"))
+                .font(.body).textAlign(.trailing).accessibility(l10n("Star.Purchase.Balance", str(balance))).id("balance")
+        }.pixelCenter().padding(leading: 10, trailing: 12)
+        Text(l10n("Stars.ReactScreen.Title")).font(size: 14, weight: .medium).textAlign(.center)
+            .frame(maxWidth: 235).offset(y: 0.5)
+    }.pixelCenter().fillWidth().frame(height: 50)
+}
+
+component AmountControl(value) {
+    let ratio = sliderRatio()
+    let tail = maximum > 1 ? position() / maximum : (live ? 0 : 1)
+    let knobX = max(2, min(292, 2 + floor(292 * ratio)))
+    let label = format.number(value)
+    let star = live ? "lottie:star_currency_new:still:tint" : "lottie:star_currency_new:once"
+    let badge = starReactions.badgeLayout(label)
+    let width = badge.width
+    let colors = colorsFor(value)
+    ZStack(alignment: .leading) {
+        VStack(spacing: 0) {
+            Spacer().frame(height: 58)
+            ZStack(alignment: .leading) {
+                Rect().background(.background).cornerRadius(15, curve: "continuous")
+                Rect().frame(width: knobX + 28, height: 30).gradient(colors: colors, angle: -17).cornerRadius(15)
+                Media("reactionSliderSparkles").frame(width: 320, height: 30).value(knobX + 13)
+                Rect().frame(width: 26, height: 26).background(.card).cornerRadius(13, curve: "continuous")
+                    .offset(x: knobX).id("slider-knob")
+                Slider(ratio, min: -13 / 307, max: 1).frame(width: 320, height: 30).opacity(0)
+                    .disabled(maximum <= 1).onChange { emit("slide", newValue) }
+                    .accessibility(l10n("Stars.ReactScreen.Title"), value: str(value)).id("amount")
+            }.frame(width: 320, height: 30)
+        }.frame(height: 88)
+        ZStack {
+            Media("reactionBadge").frame(width: width, height: 58).value(tail).tint(colors[0]).id("amount-badge")
+            Media("reactionSparkles").frame(width: width, height: 48).offset(x: badge.inset - 20, y: -15)
+            if badge.spans != nil {
+                ZStack(alignment: .topLeading) {
+                    Media(star).frame(width: 30, height: 30).color(.white)
+                        .margin(leading: badge.inset, top: badge.starTop)
+                    Text(spans: badge.spans).frame(width: badge.textWidth, height: badge.textHeight)
+                        .margin(leading: badge.inset + 32, top: badge.textTop).id("amount-label")
+                }.frame(width: width, height: 58)
+            } else {
+                HStack(spacing: 2) {
+                    Media(star).frame(width: 30, height: 30).color(.white).offset(y: -2)
+                    Text(label).font(size: 25, weight: .bold, design: .rounded).color(.white)
+                }.pixelCenter("round").offset(y: -4)
+            }
+        }.frame(width: width, height: 58).offset(x: knobX + 13 - width * tail, y: -24)
+    }.frame(width: 320, height: 88)
+}
+
+component SenderAvatar(row, visible) {
+    ZStack(alignment: .top) {
+        if visible {
+            Image(row.peer.avatar).frame(width: 50, height: 50).cornerRadius(25)
+        } else {
+            ZStack {
+                Circle().gradient(colors: ["#b8b8b8", "#b8b8b8@0.6"], angle: 90).cornerRadius(25)
+                Image("icon.starReactionAnonymous")
+            }.pixelCenter().frame(width: 50, height: 50)
+        }
+        HStack(spacing: 0) {
+            Image("icon.starReactionCount")
+            Text(starReactions.shortCount(row.amount)).font(size: 12, weight: .medium).color(.white).offset(x: 0.5)
+        }.pixelCenter().padding(leading: 6, trailing: 8, top: 1.5, bottom: 3.5)
+            .gradient(colors: colorsFor(row.amount), angle: 0).cornerRadius(10, curve: "continuous").border(.card, 2).clip().offset(y: 40)
+    }.pixelCenter("round").frame(width: 70, height: 50)
+}
+
+component TopSenders(rows) {
+    VStack(spacing: 20) {
+        if !live {
+            ZStack {
+                VStack(spacing: 0) { Spacer().frame(height: 18); Divider(); Spacer() }.frame(height: 36).padding(h: 10).fillWidth()
+                ZStack {
+                    ZStack {
+                        Text(l10n("Stars.ReactScreen.TopSenders")).font(size: 13, weight: .medium).color(.white).offset(x: 0.25)
+                    }.pixelCenter("round").padding(h: 10).frame(height: 36).gradient(colors: colorsFor(0), angle: 0).cornerRadius(18, curve: "continuous").clip()
+                }.padding(h: 10).background(.card)
+            }.pixelCenter().fillWidth()
+        }
+        HStack(spacing: 0) {
+            for row in rows key row.key {
+                let visible = !row.anonymous && row.peer != nil
+                let name = visible ? row.peer.name : l10n("Stars.ReactScreen.Anonymous")
+                let gap = floor((340 - count(rows) * 70) / (count(rows) + 1) * 2) / 2
+                Spacer().frame(width: gap)
+                VStack(spacing: 0) {
+                    SenderAvatar(row: row, visible: visible)
+                    Spacer()
+                    Text(name).font(.body).lineLimit(1).textAlign(.center).frame(width: 90)
+                }.pixelCenter().frame(width: 70, height: 80).pressScale(visible ? 1.03 : 1)
+                    .onTap { if visible { emit("openSender", row.peer.id) } }
+                    .accessibility(name, value: format.number(row.amount) + " " + l10n("VoiceOver.Common.Stars"))
+                    .id("sender." + str(row.key))
+            }
+        }.frame(width: 340, height: 80).justify(.start)
+    }.fillWidth()
+}
+
+component LivePreview(peer, value) {
+    ZStack {
+        HStack(spacing: 0) {
+            Image(peer.avatar).frame(width: 22, height: 22).cornerRadius(11)
+            Text(peer.name).font(size: 13, weight: .medium).color(.white).lineLimit(1).frame(maxWidth: 150).padding(leading: 8)
+            Text(spans: starReactions.inlineStar("🤡" + str(value), "icon.starReactionPreview"))
+                .font(.body).color(.white).padding(h: 3, v: 2).background("#00000033")
+                .cornerRadius(10, curve: "continuous").margin(leading: 4)
+                .accessibility(str(value) + " " + l10n("VoiceOver.Common.Stars"))
+        }.padding(leading: 2, trailing: 8).frame(height: 26).pixelCenter()
+            .background(colorsFor(value)[0]).cornerRadius(13, curve: "continuous")
+        Media("reactionLiveSparkles").frame(width: 90, height: 26)
+    }.pixelCenter().frame(height: 32).id("live-preview")
+}
+
+FillScreen(bottom: 0) {
+    let value = amount()
+    let leaders = displayLeaders()
+    VStack(spacing: 0) {
+        ReactionHeader(peer: sender(), hasChoices: details.own != nil && count(channels) > 0)
+        Spacer().frame(height: 10)
+        AmountControl(value: value)
+        SectionGap()
+        if live && count(leaders) > 0 {
+            TopSenders(rows: leaders)
+            SectionGap()
+        }
+        Text(details.sent != nil ? l10n("Stars.ReactScreen.SentValue_other", details.sent) : l10n("Stars.ReactScreen.Info", details.title ?? ""))
+            .font(.body).textAlign(.center).markdown("medium").disabled(true).padding(h: 20).fillWidth().id("info")
+        if live {
+            Spacer().frame(height: 12)
+            LivePreview(peer: details.own, value: value)
+            Spacer().frame(height: 10)
+        } else {
+            Spacer().frame(height: 22)
+            if count(leaders) > 0 {
+                TopSenders(rows: leaders)
+                Spacer().frame(height: 14)
+            }
+            ZStack {
+                Divider().padding(h: 10).alignSelf(.top)
+                HStack(spacing: 10) {
+                    Checkbox(selected: showMe).accessibility(role: "none")
+                    Text(l10n("Stars.ReactScreen.ShowMeInTop")).font(.body)
+                }.pixelCenter("round").offset(x: 1).frame(height: 40).onTap { emit("toggleVisibility") }
+                    .accessibility(l10n("Stars.ReactScreen.ShowMeInTop"), role: "checkBox", value: showMe).id("show-me")
+            }.pixelCenter().fillWidth().frame(height: 50)
+        }
+        Button {
+            Text(spans: starReactions.inlineStar(l10n("Stars.ReactScreen.Send_other", "🤡  ", value), "image:Icon_Peer_Premium"))
+                .font(size: 13, weight: .medium).color(.accentText).textAlign(.center).padding(h: 20)
+        }.fillWidth().frame(height: 40).justify(.center).pixelCenter("round").background(.accent)
+            .cornerRadius(20, curve: "continuous").pressScale(1.03)
+            .accessibility(l10n("Stars.ReactScreen.Send_other", "", value), role: "button")
+            .onTap { emit("primary") }.id("send").margin(h: 10)
+        Spacer().frame(height: 10)
+        Text(l10n("Stars.ReactScreen.Footer")).font(size: 12).color(.secondary).textAlign(.center)
+            .markdown().onLink { navigate.link(url) }.padding(h: 27, top: 6, bottom: 5).fillWidth().id("terms")
+        Spacer().frame(height: 10)
+    }.pixelCenter().fillWidth()
+}.background(.card)

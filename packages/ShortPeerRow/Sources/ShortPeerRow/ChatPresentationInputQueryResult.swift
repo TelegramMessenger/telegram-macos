@@ -2,11 +2,7 @@ import Cocoa
 import TelegramCore
 
 import Postbox
-#if SHARE
-import TelegramUtilsShare
-#else
 import TelegramUtils
-#endif
 
 public struct ChatInputCommand: Equatable {
     public let peer: EnginePeer

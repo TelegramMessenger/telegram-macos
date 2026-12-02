@@ -1,0 +1,227 @@
+import telegram
+import store
+
+title "Admin Statistics"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state savedMessage = nil from store.watch("telegram.demo.messageId", nil)
+state selectedPeer = nil
+state messageId = "message:2:42:0:7"
+state tab = 0
+state pickedSlice = ""
+
+state chats = "__loading__" from telegram.chats.list(folder: "root", count: 8)
+state eligibility = "__loading__" from telegram.stats.canView(peerId: selectedPeer)
+state channelStats = "__loading__" from telegram.stats.channel(peerId: selectedPeer)
+state groupStats = "__loading__" from telegram.stats.group(peerId: selectedPeer)
+state messageStats = "__loading__" from telegram.stats.message(messageId: messageId)
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        selectedPeer = savedPeer
+    }
+    if name == "savedMessage" && savedMessage != nil {
+        messageId = savedMessage
+    }
+    if name == "chats" && selectedPeer == nil && chats != "__loading__" && chats != nil && count(chats.items ?? []) > 0 {
+        selectedPeer = chats.items[0].peerId
+    }
+}
+
+func maxVal(values) = reduce(values, 1, (acc, v) => v > acc ? v : acc)
+func lineChartPath(values, w, h, peak) = count(values) <= 1 ? "M4 " + str(round(4 + (h - 8) - (values[0] ?? 0) * (h - 8) / max(1, peak))) + " L" + str(w - 4) + " " + str(round(4 + (h - 8) - (values[0] ?? 0) * (h - 8) / max(1, peak))) : join(map(values, (v, i) => (i == 0 ? "M" : "L") + str(round(4 + i * (w - 8) / max(1, count(values) - 1))) + " " + str(round(4 + (h - 8) - v * (h - 8) / max(1, peak)))), " ")
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component KpiTile(label, pair) {
+    let curr = pair.current ?? 0
+    let prev = pair.previous ?? 0
+    let delta = curr - prev
+    VStack(spacing: 2, alignment: .leading) {
+        Text(label).font(.caption).color(.secondary)
+        Text(compact(round(curr))).font(.title).bold()
+        Text((delta >= 0 ? "+" : "") + compact(round(delta))).font(size: 11).color(delta >= 0 ? .green : .red)
+    }.padding(10).background(.surface).cornerRadius(10).grow()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Admin Statistics").font(.title)
+            Text("Permission-gated channel, group, and message analytics with native Loom charts").font(.caption).color(.secondary)
+        }
+
+        PanelBox(heading: "Eligibility Gate (stats.canView)", note: selectedPeer ?? "Pick a channel/group") {
+            if chats != "__loading__" && chats != nil && count(chats.items ?? []) > 0 {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        for chat in slice(chats.items ?? [], 0, 50) key chat.id {
+                            let active = selectedPeer == chat.peerId
+                            Text(chat.title ?? chat.peer.title ?? chat.peerId)
+                                .font(.caption).padding(h: 10, v: 5)
+                                .background(active ? .accent : .surface)
+                                .color(active ? .accentText : .text)
+                                .cornerRadius(12)
+                                .onTap {
+                                    selectedPeer = chat.peerId
+                                    store.set("telegram.demo.peerId", chat.peerId)
+                                }
+                        }
+                    }
+                }.frame(height: 30)
+            }
+            if eligibility == "__loading__" {
+                StateBanner(kind: "loading", message: "Checking CachedChannelData.canViewStats…").id("stats-loading")
+            } else if eligibility == nil {
+                StateBanner(kind: "error", message: "Stats permission (stats.read) denied or peer unavailable.").id("stats-error")
+            } else {
+                HStack(spacing: 8) {
+                    Text(eligibility.canViewStats == true ? "ELIGIBLE" : "RESTRICTED")
+                        .font(size: 11).bold().padding(h: 8, v: 3)
+                        .background(eligibility.canViewStats == true ? color(.green, opacity: 0.16) : color(.orange, opacity: 0.16))
+                        .color(eligibility.canViewStats == true ? .green : .orange)
+                        .cornerRadius(6)
+                        .id("stats-eligibility-badge")
+                    Text("Channel: \(eligibility.isChannel == true ? "yes" : "no") · Group: \(eligibility.isGroup == true ? "yes" : "no") · Admin: \(eligibility.isAdmin == true ? "yes" : "no")")
+                        .font(.caption).color(.secondary)
+                }
+            }
+        }
+
+        Segments(titles: ["Channel Stats", "Group Stats", "Message Stats"], selected: tab, compact: true)
+            .frame(width: 360, height: 30)
+            .onChange { tab = newValue }
+            .id("stats-tabs")
+
+        if tab == 0 {
+            PanelBox(heading: "Channel Analytics", note: selectedPeer ?? "") {
+                if channelStats == "__loading__" {
+                    StateBanner(kind: "loading", message: "Loading channel stats…")
+                } else if channelStats == nil {
+                    StateBanner(kind: "empty", message: "Channel stats unavailable for this peer (requires channel admin stats access).")
+                } else {
+                    HStack(spacing: 8) {
+                        KpiTile(label: "Followers", pair: channelStats.followers)
+                        KpiTile(label: "Views / Post", pair: channelStats.viewsPerPost)
+                        KpiTile(label: "Shares / Post", pair: channelStats.sharesPerPost)
+                        KpiTile(label: "Reactions / Post", pair: channelStats.reactionsPerPost)
+                    }
+                    let posts = channelStats.postInteractions ?? []
+                    if count(posts) > 0 {
+                        let views = map(posts, p => p.views ?? 0)
+                        let peak = maxVal(views)
+                        HStack(spacing: 16, alignment: .bottom) {
+                            VStack(spacing: 4, alignment: .leading) {
+                                Text("Post Views Trend").font(.caption).color(.secondary)
+                                Path(lineChartPath(views, 190, 72, peak))
+                                    .frame(width: 190, height: 72)
+                                    .border(.accent, 2).lineCap("round").lineJoin("round")
+                                    .id("stats-channel-line")
+                            }.padding(8).background(.surface).cornerRadius(10)
+                            let notifOn = round(channelStats.enabledNotificationsValue ?? 0)
+                            let notifOff = max(0, round((channelStats.enabledNotificationsTotal ?? 0) - notifOn))
+                            if notifOn + notifOff > 0 {
+                                PieChart(
+                                    [["id": "notified", "count": notifOn, "color": "#3d9df5"], ["id": "muted", "count": max(1, notifOff), "color": "#8e8e93"]],
+                                    text: "\(round(notifOn * 100 / max(1, notifOn + notifOff)))% bell"
+                                ).borderColor(.background).lineWidth(1).color(.text).tint("#ffffff").frame(width: 150, height: 130).onChange { pickedSlice = newValue }.id("stats-notif-pie")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if tab == 1 {
+            PanelBox(heading: "Group Analytics & Top Posters", note: selectedPeer ?? "") {
+                if groupStats == "__loading__" {
+                    StateBanner(kind: "loading", message: "Loading group stats…")
+                } else if groupStats == nil {
+                    StateBanner(kind: "empty", message: "Group stats unavailable for this peer.")
+                } else {
+                    HStack(spacing: 8) {
+                        KpiTile(label: "Members", pair: groupStats.members)
+                        KpiTile(label: "Messages", pair: groupStats.messages)
+                        KpiTile(label: "Viewers", pair: groupStats.viewers)
+                        KpiTile(label: "Posters", pair: groupStats.posters)
+                    }
+                    if count(groupStats.topPosters ?? []) > 0 {
+                        let peak = maxVal(map(groupStats.topPosters ?? [], p => p.messageCount ?? 0))
+                        VStack(spacing: 6, alignment: .leading) {
+                            Text("Top Posters").font(.caption).bold().color(.secondary)
+                            for p in slice(groupStats.topPosters ?? [], 0, 50) key p.peerId {
+                                HStack(spacing: 8) {
+                                    Text(p.peerId).font(size: 11).monospaced().frame(width: 90)
+                                    Rect().fill(.accent).frame(width: max(12, round((p.messageCount ?? 0) * 160 / max(1, peak))), height: 12).cornerRadius(4)
+                                    Text("\(p.messageCount ?? 0)").font(.caption).bold()
+                                }
+                            }
+                        }.padding(8).background(.surface).cornerRadius(10).fillWidth()
+                    }
+                }
+            }
+        }
+
+        if tab == 2 {
+            PanelBox(heading: "Message Performance", note: messageId) {
+                TextField("Message ID", text: $messageId).id("stats-msg-id")
+                if messageStats == "__loading__" {
+                    StateBanner(kind: "loading", message: "Loading message stats…")
+                } else if messageStats == nil {
+                    StateBanner(kind: "empty", message: "Message stats unavailable for \(messageId).")
+                } else {
+                    HStack(spacing: 10) {
+                        VStack(spacing: 2, alignment: .leading) {
+                            Text("Views").font(.caption).color(.secondary)
+                            Text(compact(messageStats.views ?? 0)).font(.title).bold().color(.accent)
+                        }.padding(10).background(.surface).cornerRadius(10).grow()
+                        VStack(spacing: 2, alignment: .leading) {
+                            Text("Forwards").font(.caption).color(.secondary)
+                            Text(compact(messageStats.forwards ?? 0)).font(.title).bold()
+                        }.padding(10).background(.surface).cornerRadius(10).grow()
+                        VStack(spacing: 2, alignment: .leading) {
+                            Text("Reactions").font(.caption).color(.secondary)
+                            Text(compact(messageStats.reactions ?? 0)).font(.title).bold().color(.orange)
+                        }.padding(10).background(.surface).cornerRadius(10).grow()
+                    }
+                }
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.chats.list (live)",
+            "telegram.stats.canView (live)",
+            "telegram.stats.channel (live)",
+            "telegram.stats.group (live)",
+            "telegram.stats.message (live)"
+        ])
+    }.padding(16)
+}.background(.surface)

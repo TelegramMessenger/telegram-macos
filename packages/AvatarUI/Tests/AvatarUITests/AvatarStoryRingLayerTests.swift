@@ -1,6 +1,6 @@
 import XCTest
 import Cocoa
-import TGUIKit
+import LoomNative
 import ColorPalette
 import Postbox
 import TelegramCore

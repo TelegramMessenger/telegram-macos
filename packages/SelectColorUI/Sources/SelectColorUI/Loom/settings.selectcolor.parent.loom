@@ -1,0 +1,14 @@
+meta sections = "tabs"
+meta done = "Modal.Apply"
+
+import selectColorParent
+
+state tabs = ["titles": ["SelectColor.Tab.Profile", "SelectColor.Tab.Name"], "selected": 0, "label": "VoiceOver.Segment.ApplyColorTo"]
+
+on done() { selectColorParent.apply() }
+
+on removed() { selectColorParent.deactivate() }
+
+Screen {
+    Spacer().frame(height: 0)
+}

@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -7,12 +7,9 @@ let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("HiddenChats", "../HiddenChats"),
     ("InputDataUI", "../InputDataUI"),
-    ("GeneralRows", "../GeneralRows"),
     ("TelegramContext", "../TelegramContext"),
-    ("TelegramTheme", "../TelegramTheme"),
     ("TelegramUtils", "../TelegramUtils"),
     ("ShortPeerRow", "../ShortPeerRow"),
-    ("PremiumUI", "../PremiumUI"),
     ("AppAnalytics", "../AppAnalytics"),
 ]
 
@@ -23,12 +20,24 @@ let package = Package(
         .library(name: "InactiveChannelsUI", targets: ["InactiveChannelsUI"]),
     ],
     dependencies: [
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "InactiveChannelsUI",
             dependencies: [
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram")
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/InactiveChannelsUI"),
+            path: "Sources/InactiveChannelsUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(
+            name: "InactiveChannelsUITests",
+            dependencies: [
+                "InactiveChannelsUI",
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
+            ]),
     ]
 )

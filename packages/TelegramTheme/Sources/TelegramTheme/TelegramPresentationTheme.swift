@@ -53,7 +53,6 @@ public final class TelegramChatListTheme {
     public let selectedBackgroundColor: NSColor
     public let singleLayoutSelectedBackgroundColor: NSColor
     public let activeDraggingBackgroundColor: NSColor
-    public let pinnedBackgroundColor: NSColor
     public let contextMenuBackgroundColor: NSColor
     
     public let textColor: NSColor
@@ -63,8 +62,6 @@ public final class TelegramChatListTheme {
     
     public let activityColor: NSColor
     public let activitySelectedColor: NSColor
-    public let activityContextMenuColor: NSColor
-    public let activityPinnedColor: NSColor
     
     public let badgeTextColor: NSColor
     public let badgeBackgroundColor: NSColor
@@ -74,7 +71,7 @@ public final class TelegramChatListTheme {
     public let badgeMutedBackgroundColor: NSColor
     
 
-    public init(selectedBackgroundColor: NSColor, singleLayoutSelectedBackgroundColor: NSColor, activeDraggingBackgroundColor: NSColor, pinnedBackgroundColor: NSColor, contextMenuBackgroundColor: NSColor, textColor: NSColor, grayTextColor: NSColor, secretChatTextColor: NSColor, peerTextColor: NSColor, activityColor: NSColor, activitySelectedColor: NSColor, activityContextMenuColor: NSColor, activityPinnedColor: NSColor, badgeTextColor: NSColor, badgeBackgroundColor: NSColor, badgeSelectedTextColor: NSColor, badgeSelectedBackgroundColor: NSColor,  badgeMutedTextColor: NSColor, badgeMutedBackgroundColor: NSColor) {
+    public init(selectedBackgroundColor: NSColor, singleLayoutSelectedBackgroundColor: NSColor, activeDraggingBackgroundColor: NSColor, contextMenuBackgroundColor: NSColor, textColor: NSColor, grayTextColor: NSColor, secretChatTextColor: NSColor, peerTextColor: NSColor, activityColor: NSColor, activitySelectedColor: NSColor, badgeTextColor: NSColor, badgeBackgroundColor: NSColor, badgeSelectedTextColor: NSColor, badgeSelectedBackgroundColor: NSColor,  badgeMutedTextColor: NSColor, badgeMutedBackgroundColor: NSColor) {
         
         
         
@@ -83,7 +80,6 @@ public final class TelegramChatListTheme {
         self.selectedBackgroundColor = selectedBackgroundColor
         self.singleLayoutSelectedBackgroundColor = singleLayoutSelectedBackgroundColor
         self.activeDraggingBackgroundColor = activeDraggingBackgroundColor
-        self.pinnedBackgroundColor = pinnedBackgroundColor
         self.contextMenuBackgroundColor = contextMenuBackgroundColor
         self.textColor = textColor
         self.grayTextColor = grayTextColor
@@ -92,8 +88,6 @@ public final class TelegramChatListTheme {
         
         self.activityColor = activityColor
         self.activitySelectedColor = activitySelectedColor
-        self.activityPinnedColor = activityPinnedColor
-        self.activityContextMenuColor = activityContextMenuColor
         
         self.badgeTextColor = badgeTextColor
         self.badgeBackgroundColor = badgeBackgroundColor
@@ -422,37 +416,6 @@ open class TelegramPresentationTheme : PresentationTheme {
         }
     }
     
-    private var _chatSendingOverlayServiceFrame: CGImage?
-    private var _chatSendingOverlayServiceHour: CGImage?
-    private var _chatSendingOverlayServiceMin: CGImage?
-    open var chatSendingOverlayServiceFrame: CGImage {
-        if let icon = _chatSendingOverlayServiceFrame {
-            return icon
-        } else {
-            let new = TelegramThemeHooks.shared.sendingFrame(self.chatServiceItemTextColor)
-            _chatSendingOverlayServiceFrame = new
-            return new
-        }
-    }
-    open var chatSendingOverlayServiceHour: CGImage {
-        if let icon = _chatSendingOverlayServiceHour {
-            return icon
-        } else {
-            let new = TelegramThemeHooks.shared.clockMinImage(self.chatServiceItemTextColor)
-            _chatSendingOverlayServiceHour = new
-            return new
-        }
-    }
-    open var chatSendingOverlayServiceMin: CGImage {
-        if let icon = _chatSendingOverlayServiceMin {
-            return icon
-        } else {
-            let new = TelegramThemeHooks.shared.clockMinImage(self.chatServiceItemTextColor)
-            _chatSendingOverlayServiceMin = new
-            return new
-        }
-    }
-    
     private var _chatChannelViewsOverlayServiceBubble: CGImage?
     open var chatChannelViewsOverlayServiceBubble: CGImage {
         if let icon = _chatChannelViewsOverlayServiceBubble {
@@ -460,17 +423,6 @@ open class TelegramPresentationTheme : PresentationTheme {
         } else {
             let new = TelegramThemeHooks.shared.image(.iconChannelViews).precomposed(self.chatServiceItemTextColor)
             _chatChannelViewsOverlayServiceBubble = new
-            return new
-        }
-    }
-    
-    private var _chatPaidMessageOverlayServiceBubble: CGImage?
-    open var chatPaidMessageOverlayServiceBubble: CGImage {
-        if let icon = _chatPaidMessageOverlayServiceBubble {
-            return icon
-        } else {
-            let new = TelegramThemeHooks.shared.image(.iconPaidMessageStatus).precomposed(self.chatServiceItemTextColor)
-            _chatPaidMessageOverlayServiceBubble = new
             return new
         }
     }
@@ -486,30 +438,6 @@ open class TelegramPresentationTheme : PresentationTheme {
         }
     }
 
-    private var _chat_pinned_message_overlay_service_bubble: CGImage?
-    open var chat_pinned_message_overlay_service_bubble: CGImage {
-        if let icon = _chat_pinned_message_overlay_service_bubble {
-            return icon
-        } else {
-            let new = TelegramThemeHooks.shared.image(.iconChatPinnedMessage).precomposed(self.chatServiceItemTextColor)
-            _chat_pinned_message_overlay_service_bubble = new
-            return new
-        }
-    }
-    
-    
-    private var _chat_reply_count_overlay_service_bubble: CGImage?
-    open var chat_reply_count_overlay_service_bubble: CGImage {
-        if let icon = _chat_reply_count_overlay_service_bubble {
-            return icon
-        } else {
-            let new = TelegramThemeHooks.shared.image(.iconChatRepliesCount).precomposed(self.chatServiceItemTextColor)
-            _chat_reply_count_overlay_service_bubble = new
-            return new
-        }
-    }
-    
-    
     private var _chat_comments_overlay: CGImage?
     open var chat_comments_overlay: CGImage {
         if let icon = _chat_comments_overlay {
@@ -538,25 +466,6 @@ open class TelegramPresentationTheme : PresentationTheme {
             let new = TelegramThemeHooks.shared.chatGroupToggleUnselected(chatBackground ==  chatServiceItemColor ? colors.grayIcon.withAlphaComponent(0.6) : chatServiceItemColor, NSColor.black.withAlphaComponent(0.05))
             _chat_toggle_unselected = new
             return new
-        }
-    }
-    
-    private var _empty_chat_showtips: CGImage?
-    open var empty_chat_showtips: CGImage {
-        if let icon = _empty_chat_showtips {
-            return icon
-        } else {
-            _empty_chat_showtips = TelegramThemeHooks.shared.image(.iconEmptyShowTips).precomposed(chatServiceItemTextColor)
-            return _empty_chat_showtips!
-        }
-    }
-    private var _empty_chat_hidetips: CGImage?
-    open var empty_chat_hidetips: CGImage {
-        if let icon = _empty_chat_hidetips {
-            return icon
-        } else {
-            _empty_chat_hidetips = TelegramThemeHooks.shared.image(.iconEmptyCloseTips).precomposed(chatServiceItemTextColor)
-            return _empty_chat_hidetips!
         }
     }
 
@@ -933,8 +842,5 @@ public var themeSignal:Signal<TelegramPresentationTheme, NoError> {
 extension ColorPalette {
     public var transparentBackground: NSColor {
         return NSColor(patternImage: NSImage(cgImage: theme.icons.transparentBackground, size: theme.icons.transparentBackground.backingSize))
-    }
-    public var lottieTransparentBackground: NSColor {
-        return NSColor(patternImage: NSImage(cgImage: theme.icons.lottieTransparentBackground, size: theme.icons.lottieTransparentBackground.backingSize))
     }
 }

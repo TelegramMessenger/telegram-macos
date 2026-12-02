@@ -3,7 +3,7 @@ import SwiftSignalKit
 import InputView
 import TGUIKit
 
-public final class ChatDocumentPasteCoordinator: Notifable {
+public final class ChatDocumentPasteCoordinator {
     private final class Entry {
         var position: Int
         var replacements: [Range<Int>]
@@ -39,6 +39,7 @@ public final class ChatDocumentPasteCoordinator: Notifable {
     }
 
     private weak var interaction: ChatInteraction?
+    private let inputDisposable = MetaDisposable()
     private var entries: [Entry] = []
     private var previousText = ""
     private var draining = false
@@ -50,8 +51,19 @@ public final class ChatDocumentPasteCoordinator: Notifable {
         if self.interaction !== interaction {
             dispose()
             self.interaction = interaction
-            previousText = interaction.presentation.effectiveInput.inputText
-            interaction.add(observer: self)
+            var previous = interaction.presentation.effectiveInput
+            previousText = previous.inputText
+            let input = interaction.effectiveInputUpdates
+                |> map { $0.value }
+                |> distinctUntilChanged
+                |> deliverOnMainQueue
+            inputDisposable.set(input.start(next: { [weak self] value in
+                let old = previous
+                previous = value
+                guard let self, !self.applying, old != value else { return }
+                self.observe(value.inputText, oldSelection: old.inputText == self.previousText ? old.selectionRange : nil, newSelection: value.selectionRange)
+                self.drain()
+            }))
         }
         observe(interaction.presentation.effectiveInput.inputText)
         let entry = Entry(range: interaction.presentation.effectiveInput.selectionRange, action: interaction.captureDocumentPasteAction(), completion: completion)
@@ -68,18 +80,8 @@ public final class ChatDocumentPasteCoordinator: Notifable {
         }))
     }
 
-    public func notify(with value: Any, oldValue: Any, animated: Bool) {
-        guard Thread.isMainThread, !applying, let value = value as? ChatPresentationInterfaceState, let oldValue = oldValue as? ChatPresentationInterfaceState else { return }
-        let old = oldValue.effectiveInput
-        let new = value.effectiveInput
-        observe(new.inputText, oldSelection: old.inputText == previousText ? old.selectionRange : nil, newSelection: new.selectionRange)
-        drain()
-    }
-
-    public func isEqual(to other: Notifable) -> Bool { other === self }
-
     public func dispose() {
-        interaction?.remove(observer: self)
+        inputDisposable.set(nil)
         let entries = self.entries
         self.entries.removeAll()
         for entry in entries { entry.disposable.dispose() }
@@ -87,7 +89,10 @@ public final class ChatDocumentPasteCoordinator: Notifable {
         previousText = ""
     }
 
-    deinit { dispose() }
+    deinit {
+        dispose()
+        inputDisposable.dispose()
+    }
 
     private func observe(_ text: String, oldSelection: Range<Int>? = nil, newSelection: Range<Int>? = nil) {
         guard previousText != text else { return }
@@ -130,7 +135,7 @@ public final class ChatDocumentPasteCoordinator: Notifable {
         defer {
             draining = false
             if entries.isEmpty {
-                interaction.remove(observer: self)
+                inputDisposable.set(nil)
                 self.interaction = nil
                 previousText = ""
             }

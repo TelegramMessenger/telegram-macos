@@ -1,0 +1,70 @@
+title "NetworkUsage.NetworkUsage"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta analytics = "settings.network_usage"
+meta priority = "medium"
+
+import ui
+import format
+import networkUsage
+
+state data = ["ready": false, "total": 0, "totalSize": "", "since": "", "items": []] from networkUsage.stats()
+state revealed = []
+state chartParticles = true
+
+func title(id) = id == "messages" ? l10n("NetworkUsage.Title.Generic") : id == "photos" ? l10n("NetworkUsage.Title.Images") : id == "videos" ? l10n("NetworkUsage.Title.Videos") : id == "audio" ? l10n("NetworkUsage.Title.Audio") : l10n("NetworkUsage.Title.Files")
+func tint(id) = id == "photos" ? "chartLightBlue" : id == "videos" ? "chartBlue" : id == "files" ? "chartGreen" : id == "audio" ? "pink" : "orange"
+func badge(x) = x.count == 0 ? nil : [["text": format.percent(x.count / data.total, 2), "weight": "medium"], ["text": "  "], ["text": title(x.id)], ["text": "  "], ["text": x.size, "weight": "bold", "color": tint(x.id)]]
+func pieItem(x) = ["id": x.id, "count": max(x.count, 1), "color": tint(x.id), "badge": badge(x), "particle": chartParticles ? "icon.networkUsage.particle." + x.id : nil]
+func rows(items) = reduce(items, [], (acc, x) => acc + (contains(revealed, x.id) ? [["key": x.id, "item": x, "kind": "category", "inset": 34], ["key": x.id + ".sent", "item": x, "kind": "sent", "inset": 62], ["key": x.id + ".received", "item": x, "kind": "received", "inset": 62]] : [["key": x.id, "item": x, "kind": "category", "inset": 34]]))
+
+on toggle(id) { revealed = contains(revealed, id) ? filter(revealed, x => x != id) : revealed + [id] }
+on resetConfirmed() { networkUsage.reset() }
+
+SettingsScreen {
+    SectionGap()
+    if data.ready {
+        let items = sortBy(data.items, x => -x.count)
+        let list = rows(items)
+        if data.total != 0 {
+            PieChart(map(items, x => pieItem(x)), text: data.totalSize).borderColor(.background).lineWidth(1).color(.text).tint(.white).fillWidth().accessibility(data.totalSize)
+        } else {
+            ZStack {
+                Image("icon.networkUsage.clearedCircle").frame(width: 100, height: 100).transition(.bounce)
+                Image("icon.networkUsage.clearedCheck").frame(width: 100, height: 100).transition(.bounce)
+            }.frame(height: 100).fillWidth().accessibility(l10n("StorageUsage.Cleared"))
+        }
+        SectionGap().frame(height: 10)
+        VStack(spacing: 0, alignment: .center) {
+            Text(data.total == 0 ? l10n("NetworkUsage.NetworkUsage.Reset") : l10n("NetworkUsage.NetworkUsage")).font(size: 15, weight: .medium).color(.text).padding(leading: 1, top: 3, bottom: 3)
+            Text(data.since == "" ? l10n("NetworkUsage.NetworkUsageSinceNever") : l10n("NetworkUsage.NetworkUsageSince", data.since)).font(.caption).color(.listGray).padding(leading: 1)
+        }.padding(h: 20).fillWidth()
+        SectionGap()
+        Card {
+            for r, i in list key r.key {
+                if r.kind == "category" {
+                    Row(id: r.key) {
+                        RowIcon(name: "icon.networkUsage." + r.item.id)
+                        RowTitle(text: title(r.item.id))
+                        Spacer()
+                        RowValue(text: r.item.size).lineLimit(1).padding(leading: 16)
+                        Image(contains(revealed, r.item.id) ? "icon.networkUsage.chevronUp" : "icon.networkUsage.chevronDown").padding(leading: 6)
+                    }.onTap { emit("toggle", r.item.id) }
+                } else {
+                    Row(id: r.key) {
+                        RowIcon(name: r.kind == "sent" ? "icon.networkUsage.sent" : "icon.networkUsage.received")
+                        RowTitle(text: r.kind == "sent" ? l10n("NetworkUsage.BytesSent") : l10n("NetworkUsage.BytesReceived"))
+                        Spacer()
+                        Text(r.kind == "sent" ? r.item.sentSize : r.item.receivedSize).font(.row).color(.secondary).lineLimit(1).padding(leading: 16, top: 1)
+                    }
+                }
+                if i < count(list) - 1 { RowSeparator(inset: r.inset) }
+            }
+        }
+        Footer(text: l10n("NetworkUsage.Section.Info"))
+        SectionGap()
+        Card {
+            ActionRow(title: l10n("NetworkUsage.Reset"), id: "reset", color: "red").onTap { ui.confirm("resetConfirmed", nil, l10n("NetworkUsage.ResetConfirm.Info"), l10n("NetworkUsage.ResetConfirm.Ok")) }
+        }
+    }
+}

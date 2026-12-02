@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -371,6 +371,9 @@ public func chatTextAttributes(from attributedText: NSAttributedString) -> [Chat
 
 public final class ChatTextInputState: Codable, Equatable {
     public static func == (lhs: ChatTextInputState, rhs: ChatTextInputState) -> Bool {
+        if lhs === rhs {
+            return true
+        }
         return lhs.selectionRange == rhs.selectionRange && lhs.attributes == rhs.attributes && lhs.inputText == rhs.inputText
     }
 

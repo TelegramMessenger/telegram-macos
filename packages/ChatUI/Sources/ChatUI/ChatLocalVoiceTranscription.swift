@@ -4,45 +4,12 @@ import OnDeviceSpeech
 import Postbox
 @preconcurrency import SwiftSignalKit
 import TelegramCore
-import VoiceOpusReader
+import TelegramMedia
 
 enum LocalVoiceTranscriptionUpdate {
     case preview(LocalVoiceTranscript)
     case complete(LocalVoiceTranscript)
     case failed
-}
-
-func decodeVoiceTranscriptionPCM(path: String, isCancelled: () -> Bool) -> [Float]? {
-    guard let reader = voice_opus_open(path) else {
-        return nil
-    }
-    defer { voice_opus_close(reader) }
-
-    var stereo = [Float](repeating: 0, count: 11_520)
-    var pcm: [Float] = []
-    var sum: Float = 0
-    var pendingFrames = 0
-    while !isCancelled() {
-        let frames = stereo.withUnsafeMutableBufferPointer { buffer in
-            Int(voice_opus_read_stereo(reader, buffer.baseAddress, Int32(buffer.count)))
-        }
-        guard frames >= 0, frames <= stereo.count / 2 else {
-            return nil
-        }
-        if frames == 0 {
-            return pcm.isEmpty ? nil : pcm
-        }
-        for index in 0 ..< frames {
-            sum += stereo[index * 2] + stereo[index * 2 + 1]
-            pendingFrames += 1
-            if pendingFrames == 3 {
-                pcm.append(min(1, max(-1, sum / 6)))
-                sum = 0
-                pendingFrames = 0
-            }
-        }
-    }
-    return nil
 }
 
 private func voiceTranscriptionPath(account: Account, message: Message, file: TelegramMediaFile) -> Signal<String?, NoError> {
@@ -82,14 +49,7 @@ func locallyTranscribeVoiceMessage(account: Account, message: Message, file: Tel
                     }
                 }
 
-                let pcm = { () -> [Float]? in
-                    guard !Task.isCancelled, let lease = MediaBoxContent.lease(path: path, fileName: "voice.ogg") else {
-                        return nil
-                    }
-                    defer { lease.release() }
-                    return decodeVoiceTranscriptionPCM(path: lease.path, isCancelled: { Task.isCancelled })
-                }()
-                guard let pcm, !Task.isCancelled else { return }
+                guard let pcm = await VoiceTranscriptionDecoder.read(path: path), !Task.isCancelled else { return }
 
                 let models = SpeechModels.shared
                 async let identified = models.languageID(Array(pcm.prefix(90 * 16_000)), wait: true, explicit: true)

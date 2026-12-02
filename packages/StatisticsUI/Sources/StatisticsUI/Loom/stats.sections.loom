@@ -1,0 +1,7 @@
+meta sections = "tabs"
+
+state tabs = ["titles": ["Stats.Statistics"], "selected": 0, "label": "VoiceOver.Stats.Sections"]
+
+Screen {
+    Spacer().frame(height: 0)
+}

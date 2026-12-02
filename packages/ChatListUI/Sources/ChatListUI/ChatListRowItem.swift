@@ -1,4 +1,5 @@
 import Cocoa
+import CoreText
 import TGUIKit
 import Postbox
 import TelegramCore
@@ -9,7 +10,6 @@ import Localization
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import GeneralRows
 import LocalAnimations
 import MessageUtils
 import MessageTextUtils
@@ -26,49 +26,9 @@ import ChatModeTypes
 import InlineStickerLayer
 import AppAnalytics
 import HiddenChats
+import LoomCore
+import LoomUI
 
-
-public class ChatListTags {
-    
-    public struct Extender {
-        public var tag: ChatListTag
-        public var index: Int
-    }
-    public var tags: [ChatListTag]
-    public var extender: Extender?
-    
-    public var effective: [ChatListTag] {
-        if let extender {
-            return tags.prefix(upTo: extender.index) + [extender.tag]
-        } else {
-            return tags
-        }
-    }
-    
-    public init(tags: [ChatListTag], extender: Extender? = nil) {
-        self.tags = tags
-        self.extender = extender
-    }
-}
-
-public struct ChatListTag {
-    public let text: TextViewLayout
-    public let selected: TextViewLayout
-    public let color: NSColor
-    public let selectedColor: NSColor
-    
-    public var size: NSSize {
-        return NSMakeSize(text.layoutSize.width + 4, text.layoutSize.height + 4)
-    }
-}
-
-private func chatListTagColors(_ accent: NSColor) -> (foreground: NSColor, background: NSColor) {
-    let palette = theme.colors
-    if palette.parent.isMonochrome {
-        return (palette.text, palette.grayForeground)
-    }
-    return (accent, accent.withAlphaComponent(0.1))
-}
 
 public enum ChatListPinnedType {
     case some
@@ -77,58 +37,121 @@ public enum ChatListPinnedType {
     case ad(EngineChatList.AdditionalItem)
 }
 
+struct ChatListMiniAppCaption {
+    let text: String
+    let size: CGSize
 
-public final class SelectChatListItemPresentation : Equatable {
-    public let selected:Set<ChatLocation>
-    public static func ==(lhs:SelectChatListItemPresentation, rhs:SelectChatListItemPresentation) -> Bool {
-        return lhs.selected == rhs.selected
+    init() {
+        text = L.chatList.openMiniApp
+        let caption = NSAttributedString(string: text, attributes: [.font: NSFont.medium(.text)])
+        size = TextSystem.shapeAttributedText(caption, maxWidth: .greatestFiniteMagnitude, alignment: .center)?.size ?? .zero
     }
-    
-    public init(_ selected:Set<ChatLocation> = Set()) {
-        self.selected = selected
+
+    func button(rowHeight: CGFloat, margin: CGFloat, pinned: Bool) -> Value {
+        let width = size.width + 16
+        let height = size.height + 8
+        let pin = theme.icons.pinnedImage
+        let trailing = margin + 1 + (pinned ? pin.systemSize.width + 5 : 0)
+        let top = floorToScreenPixels(rowHeight - margin - 1 - pin.backingSize.height / 2 - height / 2)
+        return .record([
+            "text": .string(text), "width": .double(width), "height": .double(height),
+            "top": .double(top), "trailing": .double(trailing)
+        ])
     }
-    
-    public func deselect(chatLocation:ChatLocation) -> SelectChatListItemPresentation {
-        var chatLocations:Set<ChatLocation> = Set<ChatLocation>()
-        chatLocations.formUnion(selected)
-        let _ = chatLocations.remove(chatLocation)
-        return SelectChatListItemPresentation(chatLocations)
+}
+
+struct ChatListMonoForumCaption {
+    let text: String
+    let size: CGSize
+
+    init() {
+        text = L.chatList.monoforumHolder
+        let caption = NSAttributedString(string: text, attributes: [.font: NSFont.normal(.small)])
+        size = TextSystem.shapeAttributedText(caption, maxWidth: .greatestFiniteMagnitude, alignment: .center)?.size ?? .zero
     }
-    
-    public func withToggledSelected(_ chatLocation: ChatLocation) -> SelectChatListItemPresentation {
-        var chatLocations:Set<ChatLocation> = Set<ChatLocation>()
-        chatLocations.formUnion(selected)
-        if chatLocations.contains(chatLocation) {
-            let _ = chatLocations.remove(chatLocation)
+
+    var record: Value {
+        .record(["text": .string(text), "width": .double(size.width + 4), "height": .double(size.height + 4)])
+    }
+}
+
+final class ChatListMiniAppMenu {
+    private final class Selection {
+        let caption: String
+        let word: String
+
+        init(caption: String, word: String) {
+            self.caption = caption
+            self.word = word
+        }
+    }
+
+    private let selections = NSMapTable<Element, Selection>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
+    private let copy: (String) -> Void
+
+    init(copy: @escaping (String) -> Void = LoomView.copyPlainText) {
+        self.copy = copy
+    }
+
+    func show(key: String, text: String, in view: LoomView) {
+        guard let event = view.menuEvent, let button = view.element(id: "mini-app-" + key) else { return }
+        let point = view.convert(event.locationInWindow, from: nil)
+        let x = point.x - view.rect(of: button).minX
+        let menu = ContextMenu()
+        menu.addItem(makeCopyItem(for: button, caption: text, x: x))
+        AppMenu.show(menu: menu, event: event, for: view)
+    }
+
+    func makeCopyItem(for button: Element, caption: String, x: CGFloat) -> ContextMenuItem {
+        let word: String?
+        if let existing = selections.object(forKey: button), existing.caption == caption {
+            word = existing.word
         } else {
-            chatLocations.insert(chatLocation)
+            selections.removeObject(forKey: button)
+            word = Self.word(in: caption, at: x)
+            if let word {
+                selections.setObject(Selection(caption: caption, word: word), forKey: button)
+            }
         }
-        return SelectChatListItemPresentation(chatLocations)
+        return ContextMenuItem(localizedString("Text.Copy"), handler: { [copy] in
+            if let word { copy(word) }
+        }, itemImage: TextView.context_copy_animation)
     }
-    
+
+    private static func word(in text: String, at x: CGFloat) -> String? {
+        let caption = NSAttributedString(string: text, attributes: [.font: NSFont.medium(.text)])
+        guard let layout = TextSystem.shapeAttributedText(caption, maxWidth: .greatestFiniteMagnitude, alignment: .center),
+              let line = layout.lines.first, let origin = layout.origins.first else { return nil }
+        let localX = x - origin.x
+        guard localX < CTLineGetTypographicBounds(line, nil, nil, nil) else { return nil }
+        let index = CTLineGetStringIndexForPosition(line, CGPoint(x: localX, y: 0))
+        guard index >= 0, index <= layout.string.length else { return nil }
+        let position = min(index, layout.string.length - 1)
+        let string = layout.string
+        func isWordCharacter(at position: Int) -> Bool {
+            let unit = string.substring(with: NSRange(location: position, length: 1))
+            let rest = unit.trimmingCharacters(in: .alphanumerics)
+            return rest.isEmpty || rest == "_" || rest == "\u{FFFD}"
+        }
+        guard isWordCharacter(at: position) else { return string.substring(with: NSRange(location: position, length: 1)) }
+        let last = string.length - 1
+        var leading = position
+        var trailing = position
+        var range = NSRange(location: position, length: 1)
+        while true {
+            let atLeadingWord = isWordCharacter(at: leading)
+            let atTrailingWord = isWordCharacter(at: trailing)
+            if atLeadingWord && leading > 0 { leading -= 1 }
+            if atTrailingWord && trailing < last { trailing += 1 }
+            range.location = atLeadingWord ? leading : leading + 1
+            range.length = trailing - range.location
+            if trailing == last && isWordCharacter(at: trailing) { range.length += 1 }
+            if (!atLeadingWord || leading == 0) && (!atTrailingWord || trailing == last) { break }
+        }
+        return string.substring(with: range)
+    }
 }
 
-public enum ChatListRowState : Equatable {
-    case plain
-    case deletable(onRemove:(ChatLocation)->Void, deletable:Bool)
-    
-    public static func ==(lhs: ChatListRowState, rhs: ChatListRowState) -> Bool {
-        switch lhs {
-        case .plain:
-            if case .plain = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .deletable(_, let deletable):
-            if case .deletable(_, deletable) = rhs {
-                return true
-            } else {
-                return false
-            }
-        }
-    }
-}
 
 
 func chatListHasUnreadIncomingGramTransfer(_ messages: [Message], readState: EnginePeerReadCounters?, accountPeerId: PeerId) -> Bool {
@@ -149,8 +172,7 @@ func chatListGramBadgeHidesUnreadCounter(hasGramBadge: Bool, unreadCount: Int32?
     return hasGramBadge && unreadCount == 1
 }
 
-public class ChatListRowItem: TableRowItem {
-    static let playsVideoAvatars = false
+public class ChatListRowItem: ChatListRow {
     
 
     public struct Badge {
@@ -182,22 +204,6 @@ public class ChatListRowItem: TableRowItem {
     public let groupId: EngineChatList.Group
     public let forumTopicData: EngineChatList.ForumTopicData?
     public let forumTopicItems:[EngineChatList.ForumTopicData]
-    public var hasForumIcon: Bool {
-        if chatNameLayout != nil, forumTopicNameLayout != nil {
-            if forumTopicData != nil {
-                return true
-            } else if let peer = peer, TelegramUtilsHooks.shared.peerIsForum(peer), titleMode == .forumInfo, case .topic = mode {
-                return true
-            } else if let peer = peer, peer.isCommunity {
-                return true
-            }
-        }
-        return false
-    }
-    
-    public var isPaidSubscriptionChannel: Bool {
-        return (peer as? TelegramChannel)?.subscriptionUntilDate != nil
-    }
     
     public let chatListIndex:ChatListIndex?
     public var peerId:PeerId? {
@@ -263,44 +269,40 @@ public class ChatListRowItem: TableRowItem {
         return mentionsCount != nil || hasGramBadge
     }
 
-    private var displayLayout:TextViewLayout?
-    private var displaySelectedLayout:TextViewLayout?
-    private var displaySelectedUsesMayItemsFalse: Bool = false
-    
-    private var dateLayout:TextViewLayout?
-    private var dateSelectedLayout:TextViewLayout?
+    struct SearchCaptions {
+        var title: NSAttributedString?
+        var date: NSAttributedString?
+        var author: NSAttributedString?
+        var forum: NSAttributedString?
+        var preview: NSAttributedString?
+        var dateWidth: CGFloat = 0
+        var titleHeight: CGFloat = 0
+    }
 
+    private(set) var searchCaptions: SearchCaptions?
 
-    private var messageLayout:TextViewLayout?
-    private var messageSelectedLayout:TextViewLayout?
-    private var messageSelectedMaxLines: Int32 = 2
-    private var messageSelectedCutout: TextViewCutout? = nil
-    
-    public private(set) var topicsLayout: ChatListTopicNameAndTextLayout?
-    
-    private var chatNameLayout:TextViewLayout?
-    private var chatNameSelectedLayout:TextViewLayout?
+    private struct MeasuredCaption {
+        let text: NSAttributedString
+        private(set) var size = CGSize.zero
 
-    private var forumTopicNameLayout:TextViewLayout?
-    private var forumTopicNameSelectedLayout:TextViewLayout?
-    private var displaySelectedPendingWidth: CGFloat?
-    private var chatNameSelectedPendingWidth: CGFloat?
-    private var forumTopicNameSelectedPendingWidth: CGFloat?
-    private var messageSelectedPendingWidth: CGFloat?
+        mutating func measure(width: CGFloat) {
+            size = TextSystem.shapeAttributedParagraph(text, width: width, lineLimit: 1).size
+        }
+    }
 
-            
-    public private(set) var peerNotificationSettings:PeerNotificationSettings?
+    private var displayCaption: NSAttributedString?
+    private var measuredTitleHeight: CGFloat?
+    private var dateCaptionWidth: CGFloat = 0
+    private var previewCaption: NSAttributedString?
+    private var authorCaption: MeasuredCaption?
+    private var forumTopicCaption: MeasuredCaption?
+
     public private(set) var readState:EnginePeerReadCounters?
     
     
     
     private var badgeNode:BadgeNode? = nil
-    private var badgeSelectedNode:BadgeNode? = nil
     private var badgeText: String?
-    
-    private var shortBadgeNode:BadgeNode? = nil
-    private var shortBadgeSelectedNode:BadgeNode? = nil
-
 
     private let _animateArchive:Atomic<Bool> = Atomic(value: false)
     
@@ -324,8 +326,7 @@ public class ChatListRowItem: TableRowItem {
     }
     
     
-    var isForumSidebarRow = false
-    var usesCompactLayout: Bool { context.layout == .minimisize && !isForumSidebarRow }
+    var usesCompactLayout: Bool { context.layout == .minimisize }
 
     private var topicActionPermissions: ForumTopicActionPermissions? {
         guard case let .topic(threadId, data) = mode, let peer = peer as? TelegramChannel else { return nil }
@@ -379,9 +380,6 @@ public class ChatListRowItem: TableRowItem {
     public let isScam: Bool
     public let isFake: Bool
 
-    
-    public private(set) var photos: [TelegramPeerPhoto] = []
-    private let peerPhotosDisposable = MetaDisposable()
 
     
     public var isOutMessage:Bool {
@@ -458,40 +456,14 @@ public class ChatListRowItem: TableRowItem {
         return self.hasFailed
     }
     
-    public var isSavedMessage: Bool {
-        return peer?.id == context.peerId
-    }
-    public var isAnonynousSavedMessage: Bool {
-        return peer?.id.isAnonymousSavedMessages == true
-    }
-    public var isRepliesChat: Bool {
-        return peer?.id == repliesPeerId
-    }
-    
-    public override var identifier: String {
-        if hideStatus == .collapsed {
-            return super.identifier + "collapsed"
-        } else if hideStatus == .normal {
-            return super.identifier + "normal"
-        }
-        return super.identifier
-    }
-    
     public let hasDraft:Bool
     public let hideContent: Bool
     private let hasFailed: Bool
     public let pinnedType:ChatListPinnedType
     public let activities: [PeerListState.InputActivities.Activity]
     
-    public var toolTip: String? {
-        return messageLayout?.attributedString.string
-    }
-    
-    public private(set) var isOnline: Bool?
-    
     public private(set) var hasActiveGroupCall: Bool = false
     
-    private var presenceManager:PeerPresenceStatusManager?
     private var relativeDateTimer: RelativeDateUpdateTimer?
 
     public let hideStatus: ItemHideStatus?
@@ -504,9 +476,6 @@ public class ChatListRowItem: TableRowItem {
     public let contentImageTrailingSpace: CGFloat = 5.0
     public private(set) var contentImageSpecs: [(message: Message, media: Media, size: CGSize)] = []
 
-
-    public let isArchiveItem: Bool
-    
     public init(_ initialSize:NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, pinnedType: ChatListPinnedType, groupId: EngineChatList.Group, groupItems: [EngineChatList.GroupItem.Item], messages: [Message], unreadCount: Int, activities: [PeerListState.InputActivities.Activity] = [], animateGroup: Bool = false, hideStatus: ItemHideStatus = .normal, hasFailed: Bool = false, filter: ChatListFilter = .allChats, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false, getHideProgress:(()->CGFloat?)? = nil, openStory: @escaping(StoryInitialIndex?, Bool, Bool)->Void = { _, _, _ in }, storyState: EngineStorySubscriptions? = nil, isContact: Bool = false) {
         let relativeDateReferenceTimestamp = Date().timeIntervalSince1970
         self.groupId = groupId
@@ -536,7 +505,6 @@ public class ChatListRowItem: TableRowItem {
         self.appearMode = appearMode
         self.isMuted = false
         self.isContact = false
-        self.isOnline = nil
         self.getHideProgress = getHideProgress
         self.hideStatus = hideStatus
         self.autoremoveTimeout = nil
@@ -546,15 +514,12 @@ public class ChatListRowItem: TableRowItem {
         self.isScam = false
         self.hideContent = hideContent
         self.isFake = false
-        self.openMiniApp = nil
-        self.openMiniAppSelected = nil
-        self.monoforumMessages = nil
-        self.monoforumMessagesSelected = nil
+        self.miniAppCaption = nil
+        self.monoforumCaption = nil
         self.filter = filter
         self.hasFailed = hasFailed
-        self.isArchiveItem = true
         self.folders = nil
-        self.tags = nil
+        self.hasFolderTags = false
         self.canPreviewChat = false
         if let storyState = storyState, storyState.items.count > 0 {
             let unseenCount: Int = storyState.items.reduce(0, {
@@ -569,11 +534,10 @@ public class ChatListRowItem: TableRowItem {
         }
                 
         let titleText:NSMutableAttributedString = NSMutableAttributedString()
-        let _ = titleText.append(string: strings().chatListArchivedChats, color: theme.chatList.textColor, font: .medium(.title))
+        let _ = titleText.append(string: L.chatList.archivedChats, color: theme.chatList.textColor, font: .medium(.title))
         titleText.setSelected(color: theme.colors.listSelectionText ,range: titleText.range)
         
-        self.displayLayout = TextViewLayout(titleText, maximumNumberOfLines: 1)
-        self.displaySelectedUsesMayItemsFalse = true
+        self.displayCaption = titleText
         
         hasDraft = false
         
@@ -587,15 +551,13 @@ public class ChatListRowItem: TableRowItem {
             let range = date.append(string: DateUtils.string(forMessageListDate: Int32(clamping: Int64(time))), color: theme.colors.grayText, font: .normal(.short))
             date.setSelected(color: theme.colors.listSelectionGrayText,range: range)
 
-            self.dateLayout = TextViewLayout(date, mayItems: false)
-            self.dateLayout?.measure(width: .greatestFiniteMagnitude)
+            self.dateCaptionWidth = TextSystem.shapeAttributedParagraph(date, width: .greatestFiniteMagnitude).size.width
             
         }
         
         
         let mutedCount = unreadCount
         
-        self.highlightText = nil
         self.draft = nil
         
         photo = .ArchivedChats
@@ -605,7 +567,7 @@ public class ChatListRowItem: TableRowItem {
         setupRelativeDateTimer(relativeTo: relativeDateReferenceTimestamp)
 
         if case .hidden(true) = hideStatus {
-            hideItem(animated: false, reload: false)
+            isAutohidden = true
         }
 
 
@@ -642,20 +604,17 @@ public class ChatListRowItem: TableRowItem {
         }
         
         if messageText.string.isEmpty, let storyState = storyState, storyState.items.count > 0 {
-            messageText = .initialize(string: strings().chatListArchiveStoryCountOther(storyState.items.count), color: theme.chatList.grayTextColor, font: .normal(.text))
+            messageText = .initialize(string: L.chatList.archiveStoryCount(storyState.items.count), color: theme.chatList.grayTextColor, font: .normal(.text))
         }
         
         if let messageText = messageText.previewPrefix(lines: 2).trimmed.mutableCopy() as? NSMutableAttributedString, !messageText.string
             .isEmpty {
-            self.messageLayout = .init(messageText, maximumNumberOfLines: 2)
-            self.messageSelectedMaxLines = 2
-            self.messageSelectedCutout = nil
+            self.previewCaption = messageText
         }
 
         _ = makeSize(initialSize.width, oldWidth: 0)
     }
     
-    private let highlightText: String?
     
     private let draft:EngineChatList.Draft?
     
@@ -673,15 +632,6 @@ public class ChatListRowItem: TableRowItem {
             }
         }
 
-        public var isForumLike: Bool {
-            switch self {
-            case .topic, .savedMessages:
-                return true
-            case .chat:
-                return false
-            }
-        }
-        
         public var threadId: Int64? {
             switch self {
             case let .topic(threadId, _):
@@ -699,9 +649,6 @@ public class ChatListRowItem: TableRowItem {
             default:
                 return nil
             }
-        }
-        public var isGeneralTopic: Bool {
-            return threadId == 1
         }
     }
     public enum TitleMode {
@@ -729,32 +676,20 @@ public class ChatListRowItem: TableRowItem {
         return story?.hasLiveItems == true && self.peer?.id != context.peerId
     }
     
-
-    public var isSelectedForum: Bool {
-        if let selectedForum = selectedForum, isForum {
-            if selectedForum == peerId {
-                return true
-            }
-        }
-        return false
-    }
-    
     public let displayAsTopics: Bool
     public let folders: FilterData?
     
     
-    public let tags: ChatListTags?
+    private let hasFolderTags: Bool
     
     public let canPreviewChat: Bool
     
-    public let openMiniApp: TextViewLayout?
-    public let openMiniAppSelected: TextViewLayout?
+    let miniAppCaption: ChatListMiniAppCaption?
     
-    public let monoforumMessages: TextViewLayout?
-    public let monoforumMessagesSelected: TextViewLayout?
+    let monoforumCaption: ChatListMonoForumCaption?
 
 
-    public init(_ initialSize:NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, mode: Mode, messages: [Message], index: ChatListIndex? = nil, readState:EnginePeerReadCounters? = nil, draft:EngineChatList.Draft? = nil, pinnedType:ChatListPinnedType = .none, renderedPeer:EngineRenderedPeer, peerPresence: EnginePeer.Presence? = nil, forumTopicData: EngineChatList.ForumTopicData? = nil, forumTopicItems:[EngineChatList.ForumTopicData] = [], activities: [PeerListState.InputActivities.Activity] = [], highlightText: String? = nil, associatedGroupId: EngineChatList.Group = .root, isMuted:Bool = false, hasFailed: Bool = false, hasUnreadMentions: Bool = false, hasUnreadReactions: Bool = false, hasUnreadVotes: Bool = false, hasAssistantReply: Bool = false, showBadge: Bool = true, filter: ChatListFilter = .allChats, hideStatus: ItemHideStatus? = nil, titleMode: TitleMode = .normal, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false, getHideProgress:(()->CGFloat?)? = nil, selectedForum: PeerId? = nil, autoremoveTimeout: Int32? = nil, story: EngineChatList.StoryStats? = nil, openStory: @escaping(StoryInitialIndex?, Bool, Bool)->Void = { _, _, _ in }, storyState: EngineStorySubscriptions? = nil, isContact: Bool = false, displayAsTopics: Bool = false, folders: FilterData? = nil, communityCategories: [PeerId: ChatListFilterPeerCategories] = [:], canPreviewChat: Bool = false, titleOverride: String? = nil, savedMessagesParentPeerId: PeerId? = nil) {
+    public init(_ initialSize:NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, mode: Mode, messages: [Message], index: ChatListIndex? = nil, readState:EnginePeerReadCounters? = nil, draft:EngineChatList.Draft? = nil, pinnedType:ChatListPinnedType = .none, renderedPeer:EngineRenderedPeer, forumTopicData: EngineChatList.ForumTopicData? = nil, forumTopicItems:[EngineChatList.ForumTopicData] = [], activities: [PeerListState.InputActivities.Activity] = [], projectsSearchCaptions: Bool = false, associatedGroupId: EngineChatList.Group = .root, isMuted:Bool = false, hasFailed: Bool = false, hasUnreadMentions: Bool = false, hasUnreadReactions: Bool = false, hasUnreadVotes: Bool = false, hasAssistantReply: Bool = false, showBadge: Bool = true, filter: ChatListFilter = .allChats, hideStatus: ItemHideStatus? = nil, titleMode: TitleMode = .normal, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false, getHideProgress:(()->CGFloat?)? = nil, selectedForum: PeerId? = nil, autoremoveTimeout: Int32? = nil, story: EngineChatList.StoryStats? = nil, openStory: @escaping(StoryInitialIndex?, Bool, Bool)->Void = { _, _, _ in }, storyState: EngineStorySubscriptions? = nil, isContact: Bool = false, displayAsTopics: Bool = false, folders: FilterData? = nil, communityCategories: [PeerId: ChatListFilterPeerCategories] = [:], canPreviewChat: Bool = false, titleOverride: String? = nil, savedMessagesParentPeerId: PeerId? = nil) {
         self.savedMessagesParentPeerId = savedMessagesParentPeerId
         let relativeDateReferenceTimestamp = Date().timeIntervalSince1970
         
@@ -776,19 +711,6 @@ public class ChatListRowItem: TableRowItem {
             if value.text.isEmpty {
                 draft = nil
             }
-        }
-        
-        if let peerPresence = peerPresence?._asPresence(), context.peerId != renderedPeer.peerId, renderedPeer.peerId != servicePeerId {
-            let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
-            let relative = relativeUserPresenceStatus(peerPresence, timeDifference: context.timeDifference, relativeTo: Int32(clamping: Int64(timestamp)))
-            switch relative {
-            case .online:
-                self.isOnline = true
-            default:
-                self.isOnline = false
-            }
-        } else {
-            self.isOnline = nil
         }
         
         if let peer = renderedPeer.chatMainPeer?._asPeer() as? TelegramChannel, peer.flags.contains(.hasActiveVoiceChat) {
@@ -819,12 +741,11 @@ public class ChatListRowItem: TableRowItem {
         self.groupId = .root
         self.hasFailed = hasFailed
         self.filter = filter
-        self.isArchiveItem = false
         self.displayAsTopics = displayAsTopics
         self.hideContent = hideContent
         self.appearMode = appearMode
         self.associatedGroupId = associatedGroupId
-        self.highlightText = highlightText
+        self.searchCaptions = projectsSearchCaptions ? SearchCaptions() : nil
         self._stableId = stableId
         self.isContact = isContact
         self.folders = folders
@@ -835,77 +756,23 @@ public class ChatListRowItem: TableRowItem {
         self.hasGramBadge = chatListHasUnreadIncomingGramTransfer(messages, readState: readState, accountPeerId: context.peerId)
 
         if let peer, let botInfo = peer.botInfo, botInfo.flags.contains(.hasWebApp), readState == nil || readState?.count == 0, !hasGramBadge, splitState != .minimisize {
-            self.openMiniApp = .init(.initialize(string: strings().chatListOpenMiniApp, color: theme.colors.underSelectedColor, font: .medium(.text)), alignment: .center)
-            self.openMiniApp?.measure(width: .greatestFiniteMagnitude)
-            
-            self.openMiniAppSelected = .init(.initialize(string: strings().chatListOpenMiniApp, color: theme.colors.accentSelect, font: .medium(.text)), alignment: .center)
-            self.openMiniAppSelected?.measure(width: .greatestFiniteMagnitude)
+            self.miniAppCaption = ChatListMiniAppCaption()
         } else {
-            self.openMiniApp = nil
-            self.openMiniAppSelected = nil
+            self.miniAppCaption = nil
         }
         
-        if let peer = peer, peer.isMonoForum {
-            self.monoforumMessages = .init(.initialize(string: strings().chatListMonoforumHolder, color: theme.colors.grayText, font: .normal(.small)), alignment: .center)
-            self.monoforumMessagesSelected = .init(.initialize(string: strings().chatListMonoforumHolder, color: theme.colors.accentSelect, font: .normal(.small)), alignment: .center)
-            
-            self.monoforumMessages?.measure(width: .greatestFiniteMagnitude)
-            self.monoforumMessagesSelected?.measure(width: .greatestFiniteMagnitude)
-
-        } else {
-            self.monoforumMessages = nil
-            self.monoforumMessagesSelected = nil
-        }
+        self.monoforumCaption = peer?.isMonoForum == true ? ChatListMonoForumCaption() : nil
         
         if let folders, folders.showTags, let peer, splitState != .minimisize, mode.threadData == nil {
-            var tags: [ChatListTag] = []
-            var filtered: [ChatListFilter] = []
-            for tab in folders.tabs {
-                if tab != filter {
-                    if tab.contains(peer, groupId: groupId._asGroup(), isRemovedFromTotalUnreadCount: isMuted, isUnread: readState?.count != 0, isContact: isContact, communityCategories: communityCategories) {
-                        filtered.append(tab)
-                    }
-                }
-            }
-            for tab in filtered {
-                let color: NSColor?
-                if let dataColor = tab.data?.color {
-                    let index = Int(dataColor.rawValue)
-                    color = theme.colors.peerColors(index % 7).bottom
-                } else {
-                    color = nil
-                }
-                if let color = color {
-                    
-                    let colors = chatListTagColors(color)
-                    let attr = NSMutableAttributedString()
-                    attr.append(string: tab.title.uppercased(), color: colors.foreground, font: .bold(10))
-                    InlineStickerItem.apply(to: attr, associatedMedia: [:], entities: tab.entities, isPremium: context.isPremium, playPolicy: tab.enableAnimations ? nil : .framesCount(1))
-
-                    
-                    let attrSelected = NSMutableAttributedString()
-                    attrSelected.append(string: tab.title.uppercased(), color: theme.colors.accentSelect, font: .bold(10))
-                    InlineStickerItem.apply(to: attrSelected, associatedMedia: [:], entities: tab.entities, isPremium: context.isPremium)
-
-                    
-                    let text = TextViewLayout(attr)
-                    text.measure(width: .greatestFiniteMagnitude)
-                    
-                    let textSelected = TextViewLayout(attrSelected)
-                    textSelected.measure(width: .greatestFiniteMagnitude)
-
-                    tags.append(.init(text: text, selected: textSelected, color: colors.background, selectedColor: theme.colors.underSelectedColor))
-                }
-            }
-            if !tags.isEmpty {
-                self.tags = .init(tags: tags, extender: nil)
-            } else {
-                self.tags = nil
+            let peerGroupId = groupId._asGroup()
+            self.hasFolderTags = folders.tabs.contains { tab in
+                tab != filter && tab.data?.color != nil
+                    && tab.contains(peer, groupId: peerGroupId, isRemovedFromTotalUnreadCount: isMuted, isUnread: readState?.count != 0, isContact: isContact, communityCategories: communityCategories)
             }
         } else {
-            self.tags = nil
+            self.hasFolderTags = false
         }
-        
+
         if let peer = peer {
             self.isVerified = peer.isVerified
             self.isPremium = peer.isPremium && peer.id != context.peerId
@@ -937,9 +804,9 @@ public class ChatListRowItem: TableRowItem {
             if let titleOverride {
                 text = titleOverride
             } else if case .savedMessages = mode, peer?.id == context.peerId {
-                text = strings().peerMyNotes
+                text = L.peer.myNotes
             } else if peer?.id == context.peerId {
-                text = strings().peerSavedMessages
+                text = L.peer.savedMessages
             } else {
                 if let peer = peer, peer.isMonoForum {
                     text = renderedPeer.chatOrMonoforumMainPeer?._asPeer().displayTitle
@@ -955,14 +822,12 @@ public class ChatListRowItem: TableRowItem {
         }
         titleText.setSelected(color: theme.colors.listSelectionText ,range: titleText.range)
         
-        self.displayLayout = TextViewLayout(titleText, maximumNumberOfLines: 1)
-        self.displaySelectedUsesMayItemsFalse = false
-                
-        if !forumTopicItems.isEmpty, let message = messages.first, tags == nil {
-            self.topicsLayout = .init(context, message: message, items: forumTopicItems, draft: draft)
+        if projectsSearchCaptions {
+            self.searchCaptions?.title = titleText
+        } else {
+            self.displayCaption = titleText
         }
-    
-        
+                
         if case let .ad(item) = pinnedType {
             let sponsored:NSMutableAttributedString = NSMutableAttributedString()
             let range: NSRange
@@ -970,12 +835,11 @@ public class ChatListRowItem: TableRowItem {
             case let .psa(type, _):
                 range = sponsored.append(string: localizedPsa("psa.chatlist", type: type), color: theme.colors.grayText, font: .normal(.short))
             case .proxy:
-                range = sponsored.append(string: strings().chatListSponsoredChannel, color: theme.colors.grayText, font: .normal(.short))
+                range = sponsored.append(string: L.chatList.sponsoredChannel, color: theme.colors.grayText, font: .normal(.short))
             }
             sponsored.setSelected(color: theme.colors.listSelectionGrayText, range: range)
 
-            self.dateLayout = TextViewLayout(sponsored, mayItems: false)
-            self.dateLayout?.measure(width: .greatestFiniteMagnitude)
+            self.dateCaptionWidth = TextSystem.shapeAttributedParagraph(sponsored, width: .greatestFiniteMagnitude).size.width
             
         } else if let message = messages.first {
             let date:NSMutableAttributedString = NSMutableAttributedString()
@@ -984,23 +848,18 @@ public class ChatListRowItem: TableRowItem {
             let range = date.append(string: DateUtils.string(forMessageListDate: Int32(clamping: Int64(time))), color: theme.colors.grayText, font: .normal(.short))
             date.setSelected(color: theme.colors.listSelectionGrayText, range: range)
 
-            self.dateLayout = TextViewLayout(date, mayItems: false)
-            self.dateLayout?.measure(width: .greatestFiniteMagnitude)
-                      
-            if forumTopicItems.isEmpty || tags != nil {
-                var author: Peer?
-                if message.isImported, let info = message.forwardInfo {
-                    if let peer = info.author {
-                        author = peer
-                    } else if let signature = info.authorSignature {
-                        author = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(0)), accessHash: nil, firstName: signature, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-                    }
-                } else {
-                    author = message.author
-                }
+            if projectsSearchCaptions {
+                self.searchCaptions?.date = date
+                self.searchCaptions?.dateWidth = TextSystem.shapeAttributedParagraph(date, width: .greatestFiniteMagnitude, lineLimit: 1).size.width
+            } else {
+                self.dateCaptionWidth = TextSystem.shapeAttributedParagraph(date, width: .greatestFiniteMagnitude).size.width
+            }
+
+            if forumTopicItems.isEmpty || hasFolderTags {
+                let author = ChatListMessageSender.resolve(message)?.peer
                 if let author = author, let peer = peer, peer as? TelegramUser == nil, !peer.isChannel, draft == nil {
                     if !(message.extendedMedia is TelegramMediaAction) {
-                        var peerText: String = (author.id == context.account.peerId ? "\(strings().chatListYou)" : author.displayTitle)
+                        var peerText: String = (author.id == context.account.peerId ? "\(L.chatList.you)" : author.displayTitle)
                         
                         let topicNameAttributed = NSMutableAttributedString()
 
@@ -1015,7 +874,11 @@ public class ChatListRowItem: TableRowItem {
                         }
 
                         if !topicNameAttributed.string.isEmpty {
-                            self.forumTopicNameLayout = .init(topicNameAttributed, maximumNumberOfLines: 1)
+                            if projectsSearchCaptions {
+                                self.searchCaptions?.forum = topicNameAttributed
+                            } else {
+                                self.forumTopicCaption = MeasuredCaption(text: topicNameAttributed)
+                            }
                         }
                         
                         let attr = NSMutableAttributedString()
@@ -1027,7 +890,11 @@ public class ChatListRowItem: TableRowItem {
                         attr.setSelected(color: theme.colors.listSelectionGrayText, range: attr.range)
 
                         if !attr.string.isEmpty {
-                            self.chatNameLayout = .init(attr, maximumNumberOfLines: 1)
+                            if projectsSearchCaptions {
+                                self.searchCaptions?.author = attr
+                            } else {
+                                self.authorCaption = MeasuredCaption(text: attr)
+                            }
                         }
                     }
                 }
@@ -1035,53 +902,8 @@ public class ChatListRowItem: TableRowItem {
                 let isSecret: Bool
                 isSecret = renderedPeer.peers[renderedPeer.peerId]?._asPeer() is TelegramSecretChat
                 
-                var contentImageSpecs = self.contentImageSpecs
-                let contentImageSize = self.contentImageSize
-                
                 if draft == nil, !isSecret, forumTopicItems.isEmpty {
-                    var index: Int32 = 0
-                    let insert:(Message, Media, Bool)->Void = { message, media, increment in
-                        var message = message
-                        if increment {
-                            message = message.withUpdatedId(.init(peerId: message.id.peerId, namespace: message.id.namespace, id: message.id.id + index))
-                        }
-                        if LockdownContentPolicy.restricts(message) {
-                            index += 1
-                            return
-                        }
-                        if let image = media as? TelegramMediaImage {
-                            if let _ = largestImageRepresentation(image.representations) {
-                                let fitSize = contentImageSize
-                                contentImageSpecs.append((message, image, fitSize))
-                            }
-                        } else if let file = media as? TelegramMediaFile {
-                            if file.isVideo, !file.isInstantVideo, let _ = file.dimensions, !file.probablySticker {
-                                let fitSize = contentImageSize
-                                contentImageSpecs.append((message, file, fitSize))
-                            }
-                        }
-                        index += 1
-                    }
-                    
-                    for message in messages {
-                        inner: for media in message.media {
-                            if let media = media as? TelegramMediaPaidContent {
-                                for extended in media.extendedMedia {
-                                    switch extended {
-                                    case let .preview(dimensions, immediateThumbnailData, _):
-                                        if let immediateThumbnailData, let dimensions {
-                                            insert(message, TelegramMediaImage(dimension: dimensions, immediateThumbnailData: immediateThumbnailData), true)
-                                        }
-                                    case let .full(media):
-                                        insert(message, media, true)
-                                    }
-                                }
-                            } else if !message.containsSecretMedia && !message.isMediaSpoilered {
-                                insert(message, media, false)
-                            }
-                        }
-                    }
-                    self.contentImageSpecs = contentImageSpecs
+                    self.contentImageSpecs = chatListPreviewMedia(messages, size: contentImageSize)
                 }
             }
         }
@@ -1143,7 +965,7 @@ public class ChatListRowItem: TableRowItem {
         setupRelativeDateTimer(relativeTo: relativeDateReferenceTimestamp)
 
         if case .hidden(true) = hideStatus {
-            hideItem(animated: false, reload: false)
+            isAutohidden = true
         }
 
         if showBadge, !chatListGramBadgeHidesUnreadCounter(hasGramBadge: hasGramBadge, unreadCount: readState?.count) {
@@ -1166,17 +988,8 @@ public class ChatListRowItem: TableRowItem {
        
         
       
-        if self.isOnline == true, let presence = peerPresence?._asPresence() {
-            presenceManager = PeerPresenceStatusManager(update: { [weak self] in
-                self?.isOnline = false
-                self?.redraw(animated: true)
-            })
-            presenceManager?.reset(presence: presence, timeDifference: Int32(context.timeDifference))
-        }
-        
-        if forumTopicItems.isEmpty || tags != nil {
+        if forumTopicItems.isEmpty || hasFolderTags {
             var messageText: NSAttributedString?
-            var textCutout: TextViewCutout?
             if case let .ad(promo) = pinnedType, message == nil {
                 switch promo.promoInfo.content {
                 case let .psa(_, message):
@@ -1191,34 +1004,17 @@ public class ChatListRowItem: TableRowItem {
                 }
             } else {
                 messageText = chatListText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, folder: false, applyUserName: false, isPremium: context.isPremium)
-                if !textLeftCutout.isZero {
-                    textCutout = TextViewCutout(topLeft: CGSize(width: textLeftCutout, height: 14))
-                }
             }
             if let messageText = messageText?.previewPrefix(lines: 2).trimmed, !messageText.string.isEmpty {
-                self.messageLayout = .init(messageText, maximumNumberOfLines: chatNameLayout != nil || tags != nil ? 1 : 2, cutout: textCutout)
-                
-                self.messageSelectedMaxLines = chatNameLayout != nil || tags != nil ? 1 : 2
-                self.messageSelectedCutout = textCutout
+                if projectsSearchCaptions {
+                    self.searchCaptions?.preview = messageText
+                } else {
+                    self.previewCaption = messageText
+                }
             }
         }
         
         _ = makeSize(initialSize.width, oldWidth: 0)
-        
-        
-        if ChatListRowItem.playsVideoAvatars, let peer = peer, peer.isPremium, peer.id != context.peerId, peer.hasVideo, !TelegramUtilsHooks.shared.isLite(.animations) {
-            self.photos = syncPeerPhotos(peerId: peer.id).map { $0.value }
-            let signal = peerPhotos(context: context, peerId: peer.id, force: false) |> deliverOnMainQueue
-            peerPhotosDisposable.set(signal.start(next: { [weak self] photos in
-                let photos = photos.map { $0.value }
-                if self?.photos != photos {
-                    self?.photos = photos
-                    DispatchQueue.main.async {
-                        self?.noteHeightOfRow(animated: true)
-                    }
-                }
-            }))
-        }
     }
     
     public let margin:CGFloat = 9
@@ -1248,39 +1044,6 @@ public class ChatListRowItem: TableRowItem {
 
         return isMuted
     }
-    
-    public var isLastPinned: Bool {
-        switch pinnedType {
-        case .last:
-            return true
-        default:
-            return false
-        }
-    }
-    
-    
-    public var isFixedItem: Bool {
-        switch pinnedType {
-        case .some, .ad, .last:
-            return true
-        default:
-            return false
-        }
-    }
-
-    public var canResortPinned: Bool {
-        switch mode {
-        case .topic:
-            if let peer = self.peer as? TelegramChannel {
-                return peer.hasPermission(.pinMessages)
-            } else {
-                return false
-            }
-        default:
-            return true
-        }
-    }
-
 
     public var isAd: Bool {
         switch pinnedType {
@@ -1292,10 +1055,7 @@ public class ChatListRowItem: TableRowItem {
     }
     
     public var titleWidth:CGFloat {
-        var dateSize:CGFloat = 0
-        if let dateLayout = dateLayout {
-            dateSize = dateLayout.layoutSize.width
-        }
+        let dateSize = searchCaptions?.dateWidth ?? dateCaptionWidth
         
         let peer = self.renderedPeer?.chatOrMonoforumMainPeer?._asPeer() ?? self.peer
         
@@ -1313,8 +1073,8 @@ public class ChatListRowItem: TableRowItem {
             offset += 10
         }
         
-        if let ctxMonoforumMessages {
-            offset += ctxMonoforumMessages.layoutSize.width + 10
+        if let monoforumCaption {
+            offset += monoforumCaption.size.width + 10
         }
         
         offset += (leftInset - 20)
@@ -1327,7 +1087,7 @@ public class ChatListRowItem: TableRowItem {
             offset += 10
         }
         offset += 5
-        return max(200, size.width) - margin * 3 - dateSize - (isOutMessage ? isRead ? 20 : 12 : 0) - offset
+        return max(200, width) - margin * 3 - dateSize - (isOutMessage ? isRead ? 20 : 12 : 0) - offset
     }
     
     public var chatNameWidth:CGFloat {
@@ -1349,16 +1109,16 @@ public class ChatListRowItem: TableRowItem {
         }
         w += (leftInset - 20)
         
-        if let topicsLayout = forumTopicNameLayout, let _ = tags {
-            w += topicsLayout.layoutSize.width + 5
+        if hasFolderTags, let forumTopicCaption {
+            w += forumTopicCaption.size.width + 5
             w += 40
         }
-        if let _ = tags, !contentImageSpecs.isEmpty {
+        if hasFolderTags, !contentImageSpecs.isEmpty {
             w += CGFloat(contentImageSpecs.count) * 16
             w += 40
         }
 
-        return max(200, size.width) - margin * 3 - w - (isOutMessage ? isRead ? 20 : 12 : 0)
+        return max(200, width) - margin * 3 - w - (isOutMessage ? isRead ? 20 : 12 : 0)
     }
     
     public var messageWidth:CGFloat {
@@ -1379,45 +1139,23 @@ public class ChatListRowItem: TableRowItem {
             w += 20
         }
         
-        if let openMiniApp {
-            w += openMiniApp.layoutSize.width + 28
+        if let miniAppCaption {
+            w += miniAppCaption.size.width + 28
         }
         
         w += (leftInset - 20)
         
-        if let chatNameLayout = chatNameLayout, let _ = tags {
-            w += chatNameLayout.layoutSize.width + 5
+        if hasFolderTags, let authorCaption {
+            w += authorCaption.size.width + 5
         }
-        if let topicsLayout = forumTopicNameLayout, let _ = tags {
-            w += topicsLayout.layoutSize.width + 5
+        if hasFolderTags, let forumTopicCaption {
+            w += forumTopicCaption.size.width + 5
         }
-        if let _ = tags, !contentImageSpecs.isEmpty {
+        if hasFolderTags, !contentImageSpecs.isEmpty {
             w += CGFloat(contentImageSpecs.count) * 16
         }
         
-        return (max(200, size.width) - margin * 3) - w - (chatNameLayout != nil ? textLeftCutout : 0)
-    }
-    
-    public var inputActivityWidth: CGFloat {
-        var w: CGFloat = 0
-        if let badgeNode = badgeNode {
-            w += badgeNode.size.width + 5
-        }
-        if showsMentionSlot {
-            w += 24
-        }
-        if let _ = reactionsCount {
-            w += 24
-        }
-        if hasAssistantReply {
-            w += 24
-        }
-        if isPinned && badgeNode == nil {
-            w += 20
-        }
-        w += (leftInset - 20)
-        
-        return (max(200, size.width) - margin * 3) - w - (chatNameLayout != nil ? textLeftCutout : 0)
+        return (max(200, width) - margin * 3) - w - (authorCaption != nil || searchCaptions?.author != nil ? textLeftCutout : 0)
     }
     
     public var leftInset:CGFloat {
@@ -1443,58 +1181,23 @@ public class ChatListRowItem: TableRowItem {
     
     public override func makeSize(_ width: CGFloat, oldWidth:CGFloat) -> Bool {
         let result = super.makeSize(width, oldWidth: oldWidth)
-        
-
-        displayLayout?.measure(width: titleWidth)
-        displaySelectedPendingWidth = titleWidth
-
-        
-        if let forumTopicNameLayout = forumTopicNameLayout, let chatNameLayout = self.chatNameLayout {
-            var width = chatNameWidth / 2 - 20
-            chatNameLayout.measure(width: width)
-            chatNameSelectedPendingWidth = width
-            
-            width = chatNameWidth - chatNameLayout.layoutSize.width - 20
-            forumTopicNameLayout.measure(width: width)
-            forumTopicNameSelectedPendingWidth = width
-        } else {
-            chatNameLayout?.measure(width: chatNameWidth)
-            chatNameSelectedPendingWidth = chatNameWidth
+        if let title = searchCaptions?.title {
+            let height = TextSystem.shapeAttributedParagraph(title, width: titleWidth, lineLimit: 1).size.height
+            searchCaptions?.titleHeight = height
+            return result
         }
-        
 
-        messageLayout?.measure(width: messageWidth)
-        messageSelectedPendingWidth = messageWidth
-        
-
-        self.topicsLayout?.measure(messageWidth)
-   
-        
-        if let tags = self.tags {
-            var maxX: CGFloat = 0
-            let prevExtender = tags.extender
-            tags.extender = nil
-            for i in 0 ..< tags.tags.count {
-                maxX += tags.tags[i].size.width + 3
-                if maxX + 20 > chatNameWidth - 20 {
-                    if prevExtender?.index != i  {
-                        let colors = chatListTagColors(theme.colors.grayIcon)
-                        let text = TextViewLayout(.initialize(string: "+\(tags.tags.count - i)", color: colors.foreground, font: .bold(10)))
-                        let selectedText = TextViewLayout(.initialize(string: "+\(tags.tags.count - i)", color: theme.colors.accentSelect, font: .bold(10)))
-                        
-                        text.measure(width: .greatestFiniteMagnitude)
-                        selectedText.measure(width: .greatestFiniteMagnitude)
-                        let tag = ChatListTag(text: text, selected: selectedText, color: colors.background, selectedColor: theme.colors.underSelectedColor)
-                        tags.extender = .init(tag: tag, index: i)
-                    } else {
-                        tags.extender = prevExtender
-                    }
-                    
-                    break
-                }
-            }
+        if case .topic = mode, let displayCaption {
+            measuredTitleHeight = TextSystem.shapeAttributedParagraph(displayCaption, width: titleWidth, lineLimit: 1).size.height
         }
-        
+
+        if var authorCaption {
+            let nameWidth = chatNameWidth
+            authorCaption.measure(width: forumTopicCaption == nil ? nameWidth : nameWidth / 2 - 20)
+            self.authorCaption = authorCaption
+            forumTopicCaption?.measure(width: nameWidth - authorCaption.size.width - 20)
+        }
+
         return result
     }
     
@@ -1505,42 +1208,6 @@ public class ChatListRowItem: TableRowItem {
     }
     
     
-    public func openPeerStory() {
-        if let peerId = peerId {
-            let table = self.table
-            self.openStory(.init(peerId: peerId, id: nil, messageId: nil, takeControl: { [weak table] peerId, _, storyId in
-                var view: NSView?
-                table?.enumerateItems(with: { item in
-                    if let item = item as? ChatListRowItem, item.peerId == peerId {
-                        view = item.takeStoryControl()
-                    }
-                    return view == nil
-                })
-                return view
-            }, setProgress: { [weak self] signal in
-                self?.setStoryProgress(signal)
-            }), true, false)
-        } else if let storyState = self.storyState, !storyState.items.isEmpty {
-            let table = self.table
-            self.openStory(.init(peerId: storyState.items[0].peer.id, id: nil, messageId: nil, takeControl: { [weak table] peerId, _, storyId in
-                var view: NSView?
-                table?.enumerateItems(with: { item in
-                    if let item = item as? ChatListRowItem, item.peerId == nil {
-                        view = item.takeStoryControl()
-                    }
-                    return view == nil
-                })
-                return view
-            }, setProgress: { [weak self] signal in
-                self?.setStoryProgress(signal)
-            }), false, true)
-        }
-    }
-
-    public var isCommunity: Bool {
-        return peer?.isCommunity == true
-    }
-
     public var owningCommunityId: PeerId? {
         return (peer as? TelegramChannel)?.linkedCommunityId
     }
@@ -1555,12 +1222,6 @@ public class ChatListRowItem: TableRowItem {
         }
     }
 
-    private func takeStoryControl() -> NSView? {
-        (self.view as? ChatListRowView)?.takeStoryControl()
-    }
-    private func setStoryProgress(_ signal:Signal<Never, NoError>)  {
-        (self.view as? ChatListRowView)?.setStoryProgress(signal)
-    }
     
     public var markAsUnread: Bool {
         return !isSecret && !isUnreadMarked && badgeNode == nil && !showsMentionSlot && !self.mode.savedMessages && peer?.isForumOrMonoForum != true
@@ -1575,11 +1236,11 @@ public class ChatListRowItem: TableRowItem {
     }
     
     public static func collapseOrExpandArchive(context: any AccountContextProtocol) {
-        ChatListUIHooks.shared.chatListCollapseOrExpandArchive(context)
+        AppActions.perform(.chatListCollapseOrExpandArchive, context, ())
     }
     
     public static func toggleHideArchive(context: any AccountContextProtocol) {
-        ChatListUIHooks.shared.chatListToggleHideArchive(context)
+        AppActions.perform(.chatListToggleHideArchive, context, ())
     }
     
     public func toggleHideArchive() {
@@ -1594,7 +1255,7 @@ public class ChatListRowItem: TableRowItem {
             title += ", " + trust
         }
         if let count = unreadCount, count > 0 {
-            return title + "\n" + strings().voiceOverChatUnreadMessagesOther(Int(count))
+            return title + "\n" + L.voiceOver.chatUnreadMessages(Int(count))
         }
         return title
     }
@@ -1605,14 +1266,14 @@ public class ChatListRowItem: TableRowItem {
             return preview.isEmpty ? nil : preview
         }
         guard hasMessage else {
-            return strings().voiceOverChatListMessageEmpty
+            return L.voiceOver.chatListMessageEmpty
         }
-        var parts: [String] = [incoming ? strings().voiceOverChatListMessage : strings().voiceOverChatListOutgoingMessage]
+        var parts: [String] = [incoming ? L.voiceOver.chatListMessage : L.voiceOver.chatListOutgoingMessage]
         if incoming, let author = author?.trimmingCharacters(in: .whitespacesAndNewlines), !author.isEmpty {
-            parts.append(strings().voiceOverChatListMessageFrom(author))
+            parts.append(L.voiceOver.chatListMessageFrom(author))
         }
         if !incoming, read {
-            parts.append(strings().voiceOverChatListMessageRead)
+            parts.append(L.voiceOver.chatListMessageRead)
         }
         if !preview.isEmpty {
             parts.append(preview)
@@ -1621,150 +1282,12 @@ public class ChatListRowItem: TableRowItem {
     }
 
     public override var accessibilityLabel: String? {
-        return ChatListRowItem.accessibilityLabel(title: displayLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), trust: peer.flatMap { PremiumStatusControl.accessibilityTrustLabel($0) }, unreadCount: readState?.count)
+        return ChatListRowItem.accessibilityLabel(title: (searchCaptions?.title ?? displayCaption).map(TGUIKitAccessibility.spokenText), trust: peer.flatMap { PremiumStatusControl.accessibilityTrustLabel($0) }, unreadCount: readState?.count)
     }
 
     public override var accessibilityValue: String? {
         let message = messages.first
-        return ChatListRowItem.accessibilityValue(isArchive: isGroup, hasMessage: message != nil, incoming: message?.flags.contains(.Incoming) ?? false, author: chatNameLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText), read: isRead, preview: messageLayout.map(\.attributedString).map(TGUIKitAccessibility.spokenText))
-    }
-
-    public override var accessibilityRole: NSAccessibility.Role? {
-        return .button
-    }
-
-    public override var accessibilityIncludesChildren: Bool {
-        return false
-    }
-
-    public override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
-        var actions: [NSAccessibilityCustomAction] = []
-        if avatarStoryIndicator != nil, !showsCommunityDropdown, context.layout != .minimisize, selectedForum == nil {
-            actions.append(NSAccessibilityCustomAction(name: strings().voiceOverCommonStories, handler: { [weak self] in
-                self?.openPeerStory()
-                return true
-            }))
-        }
-        if isGroup || isAd || context.isFrozen {
-            return actions.isEmpty ? nil : actions
-        }
-        if let communityRemoveAction = self.communityRemoveAction {
-            actions.append(NSAccessibilityCustomAction(name: strings().chatListRemoveFromCommunity, handler: {
-                communityRemoveAction()
-                return true
-            }))
-            return actions
-        }
-        let context = self.context
-        let isUnread = badgeNode != nil || showsMentionSlot || isUnreadMarked
-        let pinTitle = isPinned ? strings().chatListContextUnpin : strings().chatListContextPin
-        let muteTitle = isMuted ? strings().chatListContextUnmute : strings().chatListContextMute
-
-        if case let .topic(threadId, data) = mode {
-            guard let peer = peer as? TelegramChannel else {
-                return actions.isEmpty ? nil : actions
-            }
-            if isUnread {
-                let peerId = peer.id
-                actions.append(NSAccessibilityCustomAction(name: strings().chatListContextMaskAsRead, handler: {
-                    ChatListRowItem.markTopicAsRead(context: context, peerId: peerId, threadId: threadId)
-                    return true
-                }))
-            }
-            if peer.hasPermission(.pinMessages) {
-                actions.append(NSAccessibilityCustomAction(name: pinTitle, handler: { [weak self] in
-                    self?.togglePinned()
-                    return true
-                }))
-            }
-            actions.append(NSAccessibilityCustomAction(name: muteTitle, handler: { [weak self] in
-                self?.toggleMuted()
-                return true
-            }))
-            if canCloseTopic {
-                actions.append(NSAccessibilityCustomAction(name: isClosedTopic ? strings().chatListRowItemReopenTopic : strings().chatListRowItemCloseTopic, handler: { [weak self] in
-                    self?.toggleClosedTopic()
-                    return true
-                }))
-            }
-            if canDeleteTopic {
-                actions.append(NSAccessibilityCustomAction(name: strings().chatListContextDelete, handler: { [weak self] in
-                    self?.delete()
-                    return true
-                }))
-            }
-            return actions
-        }
-
-        if groupId == .root {
-            actions.append(NSAccessibilityCustomAction(name: pinTitle, handler: { [weak self] in
-                self?.togglePinned()
-                return true
-            }))
-        }
-
-        guard let peerId = peerId, let mainPeer = peer, let peer = renderedPeer?.peers[peerId]?._asPeer() else {
-            return actions.isEmpty ? nil : actions
-        }
-
-        if groupId == .root, canArchive || associatedGroupId != .root {
-            if associatedGroupId == .root {
-                actions.append(NSAccessibilityCustomAction(name: strings().chatListSwipingArchive, handler: { [weak self] in
-                    self?.toggleArchive()
-                    return true
-                }))
-            } else {
-                actions.append(NSAccessibilityCustomAction(name: strings().chatListSwipingUnarchive, handler: { [weak self] in
-                    self?.toggleArchive(unarchive: true)
-                    return true
-                }))
-            }
-        }
-
-        if context.peerId != peer.id, !mode.savedMessages {
-            actions.append(NSAccessibilityCustomAction(name: muteTitle, handler: { [weak self] in
-                self?.toggleMuted()
-                return true
-            }))
-        }
-
-        if !isSecret, !mode.savedMessages {
-            if markAsUnread {
-                actions.append(NSAccessibilityCustomAction(name: strings().chatListContextMaskAsUnread, handler: {
-                    ChatListRowItem.markAsUnread(context: context, peerId: peerId)
-                    return true
-                }))
-            } else if isUnread {
-                actions.append(NSAccessibilityCustomAction(name: strings().chatListContextMaskAsRead, handler: {
-                    ChatListRowItem.markAsRead(context: context, peerId: peerId)
-                    return true
-                }))
-            }
-        }
-
-        let deleteTitle: String?
-        if mode.savedMessages {
-            deleteTitle = strings().chatListContextDelete
-        } else if mainPeer is TelegramUser {
-            deleteTitle = strings().chatListContextDeleteChat
-        } else if peer is TelegramGroup {
-            deleteTitle = strings().chatListContextDeleteAndExit
-        } else if let peer = peer as? TelegramChannel, !peer.flags.contains(.hasGeo) {
-            if case .broadcast = peer.info {
-                deleteTitle = strings().chatListContextLeaveChannel
-            } else {
-                deleteTitle = strings().chatListContextLeaveGroup
-            }
-        } else {
-            deleteTitle = nil
-        }
-        if let deleteTitle = deleteTitle {
-            actions.append(NSAccessibilityCustomAction(name: deleteTitle, handler: { [weak self] in
-                self?.delete()
-                return true
-            }))
-        }
-        return actions
+        return ChatListRowItem.accessibilityValue(isArchive: isGroup, hasMessage: message != nil, incoming: message?.flags.contains(.Incoming) ?? false, author: (searchCaptions?.author ?? authorCaption?.text).map(TGUIKitAccessibility.spokenText), read: isRead, preview: (searchCaptions?.preview ?? previewCaption).map(TGUIKitAccessibility.spokenText))
     }
 
     public static func markAsUnread(context: any AccountContextProtocol, peerId: PeerId) {
@@ -1816,16 +1339,16 @@ public class ChatListRowItem: TableRowItem {
         } else {
             var options:[ModalOptionSet] = []
             
-            options.append(ModalOptionSet(title: strings().chatListMute1Hour, selected: false, editable: true))
-            options.append(ModalOptionSet(title: strings().chatListMute4Hours, selected: false, editable: true))
-            options.append(ModalOptionSet(title: strings().chatListMute8Hours, selected: false, editable: true))
-            options.append(ModalOptionSet(title: strings().chatListMute1Day, selected: false, editable: true))
-            options.append(ModalOptionSet(title: strings().chatListMute3Days, selected: false, editable: true))
-            options.append(ModalOptionSet(title: strings().chatListMuteForever, selected: true, editable: true))
+            options.append(ModalOptionSet(title: L.chatList.mute1Hour, selected: false, editable: true))
+            options.append(ModalOptionSet(title: L.chatList.mute4Hours, selected: false, editable: true))
+            options.append(ModalOptionSet(title: L.chatList.mute8Hours, selected: false, editable: true))
+            options.append(ModalOptionSet(title: L.chatList.mute1Day, selected: false, editable: true))
+            options.append(ModalOptionSet(title: L.chatList.mute3Days, selected: false, editable: true))
+            options.append(ModalOptionSet(title: L.chatList.muteForever, selected: true, editable: true))
             
             let intervals:[Int32] = [60 * 60, 60 * 60 * 4, 60 * 60 * 8, 60 * 60 * 24, 60 * 60 * 24 * 3, Int32.max]
             
-            showModal(with: ModalOptionSetController(context: context, options: options, selectOne: true, actionText: (strings().chatInputMute, theme.colors.accent), title: strings().peerInfoNotifications, result: { result in
+            showModal(with: ModalOptionSetController(context: context, options: options, selectOne: true, actionText: (L.chat.inputMute, theme.colors.accent), title: L.peerInfo.notifications, result: { result in
                 
                 for (i, option) in result.enumerated() {
                     inner: switch option {
@@ -1856,9 +1379,9 @@ public class ChatListRowItem: TableRowItem {
             _ = signal.start(error: { error in
                 switch error {
                 case let .limitReached(count):
-                    alert(for: context.window, info: strings().chatListContextPinErrorTopicsOther(count))
+                    alert(for: context.window, info: L.chatList.contextPinErrorTopics(count))
                 default:
-                    alert(for: context.window, info: strings().unknownError)
+                    alert(for: context.window, info: L.unscoped.unknownError)
                 }
             })
         case let .savedMessages(threadId):
@@ -1866,9 +1389,9 @@ public class ChatListRowItem: TableRowItem {
             _ = signal.start(error: { error in
                 switch error {
                 case let .limitReached(count):
-                    alert(for: context.window, info: strings().chatListContextPinErrorTopicsOther(count))
+                    alert(for: context.window, info: L.chatList.contextPinErrorTopics(count))
                 default:
-                    alert(for: context.window, info: strings().unknownError)
+                    alert(for: context.window, info: L.unscoped.unknownError)
                 }
             })
         case .chat:
@@ -1885,10 +1408,12 @@ public class ChatListRowItem: TableRowItem {
                 switch result {
                 case .limitExceeded:
                     if context.isPremium {
-                        verifyAlert_button(for: context.window, information: strings().chatListContextPinErrorNew2, ok: strings().alertOK, cancel: "", option: strings().chatListContextPinErrorNewSetupFolders, successHandler: { result in
+                        verifyAlert_button(for: context.window, information: L.chatList.contextPinErrorNew2, ok: L.alert.ok, cancel: "", option: L.chatList.contextPinErrorNewSetupFolders, successHandler: { result in
                             switch result {
                             case .thrid:
-                                context.bindings.rootNavigation().push(ChatListUIHooks.shared.makeChatListFiltersListController(context))
+                                if let controller = AppActions.perform(.chatListMakeFiltersListController, context, ()) {
+                                    context.bindings.rootNavigation().push(controller)
+                                }
                             default:
                                 break
                             }
@@ -1896,12 +1421,12 @@ public class ChatListRowItem: TableRowItem {
 
                     } else {
                         if case .filter = filter {
-                            FeatureNavigationHooks.shared.showPremiumLimit(context, .pinInFolders(.group(ChatListUIHooks.shared.chatListFilterId(filter))))
+                            AppActions.perform(.featureShowPremiumLimit, context, (.pinInFolders(.group(ChatListUIHooks.shared.chatListFilterId(filter))), nil))
                         } else {
                             if case .archive = associatedGroupId {
-                                FeatureNavigationHooks.shared.showPremiumLimit(context, .pinInArchive)
+                                AppActions.perform(.featureShowPremiumLimit, context, (.pinInArchive, nil))
                             } else {
-                                FeatureNavigationHooks.shared.showPremiumLimit(context, .pin)
+                                AppActions.perform(.featureShowPremiumLimit, context, (.pin, nil))
                             }
                         }
                     }
@@ -1920,7 +1445,7 @@ public class ChatListRowItem: TableRowItem {
         if let peerId = peerId {
             switch associatedGroupId {
             case .root:
-                ChatListUIHooks.shared.chatListSetAnimateGroupNextTransition(context, EngineChatList.Group.archive)
+                AppActions.perform(.chatListSetAnimateGroupNextTransition, context, EngineChatList.Group.archive)
                 _ = context.engine.peers.updatePeersGroupIdInteractively(peerIds: [peerId], groupId: .archive).start()
             default:
                 _ = context.engine.peers.updatePeersGroupIdInteractively(peerIds: [peerId], groupId: .root).start()
@@ -1962,12 +1487,16 @@ public class ChatListRowItem: TableRowItem {
         return chatListMenuItems(screen: screen) |> map { items in
             var items = items
             if let hiddenPeerId = hiddenPeerId {
-                items.insert(ContextMenuItem("Show in Main List", handler: { //TODOLANG
+                items.insert(ContextMenuItem(L.hiddenChats.showInMainList, handler: {
                     _ = hiddenChats.unhide([hiddenPeerId]).start()
                 }, itemImage: MenuAnimation.menu_show.value), at: 0)
                 if items.count > 1 {
                     items.insert(ContextSeparatorItem(), at: 1)
                 }
+            }
+            if let peerId = self.peerId, let plugins = ChatListPluginHooks.menu?(self.context, peerId), !plugins.isEmpty {
+                if !items.isEmpty { items.append(ContextSeparatorItem()) }
+                items.append(contentsOf: plugins)
             }
             if !items.isEmpty {
                 Analytics.shared.send(AnalyticsEvents.menuOpen(menu: .chatListItem, screen: screen, via: .rightClick))
@@ -1982,7 +1511,7 @@ public class ChatListRowItem: TableRowItem {
         }
 
         if let communityRemoveAction = self.communityRemoveAction {
-            return .single([ContextMenuItem(strings().chatListRemoveFromCommunity, handler: communityRemoveAction, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value)])
+            return .single([ContextMenuItem(L.chatList.removeFromCommunity, handler: communityRemoveAction, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value)])
         }
         
         _ = self.message
@@ -2053,27 +1582,27 @@ public class ChatListRowItem: TableRowItem {
             var items:[ContextMenuItem] = []
             
             if isUnread {
-                items.append(ContextMenuItem(strings().chatListContextMaskAsRead, handler: {
+                items.append(ContextMenuItem(L.chatList.contextMaskAsRead, handler: {
                     select(.markRead)
                     ChatListRowItem.markTopicAsRead(context: context, peerId: peer.id, threadId: threadId)
                 }, itemImage: MenuAnimation.menu_read.value))
             }
             
             if !peer.hasSensitiveContent(platform: "ios", contentSettings: context.contentSettings) {
-                items.append(ContextMenuItem(strings().chatListContextPreview, handler: {
+                items.append(ContextMenuItem(L.chatList.contextPreview, handler: {
                     ChatListRowItem.previewTopic(peerId: peer.id, threadId: threadId, context: context)
                 }, itemImage: MenuAnimation.menu_eye.value))
             }
 
             if peer.hasPermission(.pinMessages) {
-                items.append(ContextMenuItem(!isPinned ? strings().chatListContextPin : strings().chatListContextUnpin, handler: togglePin, itemImage: !isPinned ? MenuAnimation.menu_pin.value : MenuAnimation.menu_unpin.value))
+                items.append(ContextMenuItem(!isPinned ? L.chatList.contextPin : L.chatList.contextUnpin, handler: togglePin, itemImage: !isPinned ? MenuAnimation.menu_pin.value : MenuAnimation.menu_unpin.value))
             }
 
             
-            items.append(ContextMenuItem(isMuted ? strings().chatListContextUnmute : strings().chatListContextMute, handler: toggleMute, itemImage: isMuted ? MenuAnimation.menu_unmuted.value : MenuAnimation.menu_mute.value))
+            items.append(ContextMenuItem(isMuted ? L.chatList.contextUnmute : L.chatList.contextMute, handler: toggleMute, itemImage: isMuted ? MenuAnimation.menu_unmuted.value : MenuAnimation.menu_mute.value))
                         
             if threadId == 1, peer.hasPermission(.manageTopics), let peerId = peerId {
-                items.append(ContextMenuItem(data.isHidden ? strings().chatListContextUnhideGeneral : strings().chatListContextHideGeneral, handler: {
+                items.append(ContextMenuItem(data.isHidden ? L.chatList.contextUnhideGeneral : L.chatList.contextHideGeneral, handler: {
                     
                     _ = context.engine.peers.setForumChannelTopicHidden(id: peerId, threadId: threadId, isHidden: !data.isHidden).start()
                     
@@ -2082,11 +1611,11 @@ public class ChatListRowItem: TableRowItem {
             }
             
             if canCloseTopic {
-                items.append(ContextMenuItem(isClosedTopic ? strings().chatListRowItemReopenTopic : strings().chatListRowItemCloseTopic, handler: toggleTopic, itemImage: !isClosedTopic ? MenuAnimation.menu_pause.value : MenuAnimation.menu_play.value))
+                items.append(ContextMenuItem(isClosedTopic ? L.chatList.rowItemReopenTopic : L.chatList.rowItemCloseTopic, handler: toggleTopic, itemImage: !isClosedTopic ? MenuAnimation.menu_pause.value : MenuAnimation.menu_play.value))
             }
             if canDeleteTopic {
                 items.append(ContextSeparatorItem())
-                items.append(ContextMenuItem(strings().chatListContextDelete, handler: deleteChat, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
+                items.append(ContextMenuItem(L.chatList.contextDelete, handler: deleteChat, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
             }
             
            
@@ -2167,13 +1696,13 @@ public class ChatListRowItem: TableRowItem {
             
             if let mainPeer = peer, let peerId = peerId, let peer = renderedPeer?.peers[peerId] {
                 
-                headGroup.append(ContextMenuItem(strings().accountOpenInWindow, handler: {
-                    ChatListUIHooks.shared.openPeerInNewWindow(context, peerId)
+                headGroup.append(ContextMenuItem(L.account.openInWindow, handler: {
+                    AppActions.perform(.chatListOpenPeerInNewWindow, context, peerId)
                 }, itemImage: MenuAnimation.menu_open_with.value))
                 
                 if peer._asPeer().isCommunity {
-                    zeroGroup.append(ContextMenuItem(strings().chatListUngroup, handler: {
-                        verifyAlert(for: context.window, header: strings().chatListUngroupChats, information: strings().chatListUngroupChatsInfo, ok: strings().chatListUngroup, successHandler: { _ in
+                    zeroGroup.append(ContextMenuItem(L.chatList.ungroup, handler: {
+                        verifyAlert(for: context.window, header: L.chatList.ungroupChats, information: L.chatList.ungroupChatsInfo, ok: L.chatList.ungroup, successHandler: { _ in
                             let disposable = MetaDisposable()
                             disposable.set(context.engine.peers.toggleCommunityCollapsedInDialogs(communityId: peerId, collapsed: false).start(error: { _ in
                                 disposable.dispose()
@@ -2185,7 +1714,7 @@ public class ChatListRowItem: TableRowItem {
                 }
 
                 if !isAd && groupId == .root {
-                    firstGroup.append(ContextMenuItem(!isPinned ? strings().chatListContextPin : strings().chatListContextUnpin, handler: togglePin, itemImage: !isPinned ? MenuAnimation.menu_pin.value : MenuAnimation.menu_unpin.value))
+                    firstGroup.append(ContextMenuItem(!isPinned ? L.chatList.contextPin : L.chatList.contextUnpin, handler: togglePin, itemImage: !isPinned ? MenuAnimation.menu_pin.value : MenuAnimation.menu_unpin.value))
                 }
                 
                 
@@ -2194,15 +1723,15 @@ public class ChatListRowItem: TableRowItem {
                 if groupId == .root, (canArchive || associatedGroupId != .root) {
                     
                     
-                    secondGroup.append(ContextMenuItem(associatedGroupId == .root && !isArchived ? strings().chatListSwipingArchive : strings().chatListSwipingUnarchive, handler: {
+                    secondGroup.append(ContextMenuItem(associatedGroupId == .root && !isArchived ? L.chatList.swipingArchive : L.chatList.swipingUnarchive, handler: {
                         toggleArchive(isArchived)
                     }, itemImage: associatedGroupId == .root && !isArchived ? MenuAnimation.menu_archive.value : MenuAnimation.menu_unarchive.value))
                 }
                 
                 if context.peerId != peer.id, !isAd, !mode.savedMessages {
-                    let muteItem = ContextMenuItem(isMuted ? strings().chatListContextUnmute : strings().chatListContextMute, handler: toggleMute, itemImage: isMuted ? MenuAnimation.menu_unmuted.value : MenuAnimation.menu_mute.value)
+                    let muteItem = ContextMenuItem(isMuted ? L.chatList.contextUnmute : L.chatList.contextMute, handler: toggleMute, itemImage: isMuted ? MenuAnimation.menu_unmuted.value : MenuAnimation.menu_mute.value)
                     
-                    let sound: ContextMenuItem = ContextMenuItem(strings().chatListContextSound, handler: {
+                    let sound: ContextMenuItem = ContextMenuItem(L.chatList.contextSound, handler: {
                         
                     }, itemImage: MenuAnimation.menu_music.value)
                     
@@ -2295,31 +1824,31 @@ public class ChatListRowItem: TableRowItem {
                     
                     if !isMuted, let peerId = effectivePeerId {
                         let submenu = ContextMenu()
-                        submenu.addItem(ContextMenuItem(strings().chatListMute1Hour, handler: {
+                        submenu.addItem(ContextMenuItem(L.chatList.mute1Hour, handler: {
                             select(.mute)
                             _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: 60 * 60 * 1).start()
                         }, itemImage: MenuAnimation.menu_mute_for_1_hour.value))
                         
-                        submenu.addItem(ContextMenuItem(strings().chatListMute8Hours, handler: {
+                        submenu.addItem(ContextMenuItem(L.chatList.mute8Hours, handler: {
                             select(.mute)
                             _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: 60 * 60 * 8).start()
                         }, itemImage: MenuAnimation.menu_mute_for_1_hour.value))
                         
-                        submenu.addItem(ContextMenuItem(strings().chatListMute3Days, handler: {
+                        submenu.addItem(ContextMenuItem(L.chatList.mute3Days, handler: {
                             select(.mute)
                             _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: 60 * 60 * 24 * 3).start()
                         }, itemImage: MenuAnimation.menu_mute_for_2_days.value))
                         
                         submenu.addItem(ContextSeparatorItem())
                         
-                        submenu.addItem(ContextMenuItem(strings().chatListMuteUntil, handler: {
+                        submenu.addItem(ContextMenuItem(L.chatList.muteUntil, handler: {
                             select(.mute)
-                            FeatureNavigationHooks.shared.selectDate(context, context.window, nil, nil, .date(title: strings().chatListMuteUntilTitle, doneTitle: strings().chatListMuteUntilOK), { date, _ in
+                            AppActions.perform(.featureSelectDate, context, (context.window, nil, nil, .date(title: L.chatList.muteUntilTitle, doneTitle: L.chatList.muteUntilOK), nil, { date, _ in
                                 _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: Int32(date.timeIntervalSince1970 - Date().timeIntervalSince1970)).start()
-                            })
+                            }, nil, nil))
                         }, itemImage: MenuAnimation.menu_schedule_message.value))
                         
-                        submenu.addItem(ContextMenuItem(strings().chatListMuteForever, handler: {
+                        submenu.addItem(ContextMenuItem(L.chatList.muteForever, handler: {
                             select(.mute)
                             _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: Int32.max).start()
                         }, itemImage: MenuAnimation.menu_mute.value))
@@ -2341,22 +1870,22 @@ public class ChatListRowItem: TableRowItem {
                 }
                 
                 if mainPeer is TelegramUser, !mode.savedMessages {
-                    thirdGroup.append(ContextMenuItem(strings().chatListContextClearHistory, handler: {
+                    thirdGroup.append(ContextMenuItem(L.chatList.contextClearHistory, handler: {
                         select(.clearHistory)
-                        clearHistory(context: context, peer: peer._asPeer(), mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
+                        clearHistory(context: context, peer: peer._asPeer(), mainPeer: mainPeer, canDeleteForAll: canDeleteForAll, useLoomCaption: true)
                     }, itemImage: MenuAnimation.menu_clear_history.value))
-                    thirdGroup.append(ContextMenuItem(strings().chatListContextDeleteChat, handler: deleteChat, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
+                    thirdGroup.append(ContextMenuItem(L.chatList.contextDeleteChat, handler: deleteChat, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
                 }
                 
                 if !isSecret {
                     if markAsUnread {
-                        firstGroup.append(ContextMenuItem(strings().chatListContextMaskAsUnread, handler: {
+                        firstGroup.append(ContextMenuItem(L.chatList.contextMaskAsUnread, handler: {
                             select(.markUnread)
                             ChatListRowItem.markAsUnread(context: context, peerId: peerId)
                         }, itemImage: MenuAnimation.menu_unread.value))
                         
                     } else if isUnread {
-                        firstGroup.append(ContextMenuItem(strings().chatListContextMaskAsRead, handler: {
+                        firstGroup.append(ContextMenuItem(L.chatList.contextMaskAsRead, handler: {
                             select(.markRead)
                             ChatListRowItem.markAsRead(context: context, peerId: peerId)
                         }, itemImage: MenuAnimation.menu_read.value))
@@ -2364,57 +1893,57 @@ public class ChatListRowItem: TableRowItem {
                 }
                 
                 if isAd {
-                    firstGroup.append(ContextMenuItem(strings().chatListContextHidePromo, handler: {
-                        ChatListUIHooks.shared.chatListHidePromoItem(context, peerId)
+                    firstGroup.append(ContextMenuItem(L.chatList.contextHidePromo, handler: {
+                        AppActions.perform(.chatListHidePromoItem, context, peerId)
                     }, itemImage: MenuAnimation.menu_archive.value))
                 }
                 if let peer = peer._asPeer() as? TelegramGroup, !isAd, !mode.savedMessages {
-                    thirdGroup.append(ContextMenuItem(strings().chatListContextClearHistory, handler: {
+                    thirdGroup.append(ContextMenuItem(L.chatList.contextClearHistory, handler: {
                         select(.clearHistory)
-                        clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
+                        clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll, useLoomCaption: true)
                     }, itemImage: MenuAnimation.menu_delete.value))
-                    thirdGroup.append(ContextMenuItem(strings().chatListContextDeleteAndExit, handler: deleteChat, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
+                    thirdGroup.append(ContextMenuItem(L.chatList.contextDeleteAndExit, handler: deleteChat, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
                 } else if let peer = peer._asPeer() as? TelegramChannel, !isAd, !peer.flags.contains(.hasGeo), !mode.savedMessages {
                     
                     if case .broadcast = peer.info {
-                        thirdGroup.append(ContextMenuItem(strings().chatListContextLeaveChannel, handler: deleteChat, itemMode: .destruct, itemImage: MenuAnimation.menu_leave.value))
+                        thirdGroup.append(ContextMenuItem(L.chatList.contextLeaveChannel, handler: deleteChat, itemMode: .destruct, itemImage: MenuAnimation.menu_leave.value))
                     } else if !isAd {
                         if peer.addressName == nil {
-                            thirdGroup.append(ContextMenuItem(strings().chatListContextClearHistory, handler: {
+                            thirdGroup.append(ContextMenuItem(L.chatList.contextClearHistory, handler: {
                                 select(.clearHistory)
-                                clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
+                                clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll, useLoomCaption: true)
                             }, itemImage: MenuAnimation.menu_clear_history.value))
                         } 
-                        thirdGroup.append(ContextMenuItem(strings().chatListContextLeaveGroup, handler: deleteChat, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
+                        thirdGroup.append(ContextMenuItem(L.chatList.contextLeaveGroup, handler: deleteChat, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
                     }
                 }
                 
             } else {
                 if !isAd, groupId == .root {
-                    firstGroup.append(ContextMenuItem(!isPinned ? strings().chatListContextPin : strings().chatListContextUnpin, handler: togglePin, itemImage: isPinned ? MenuAnimation.menu_unpin.value : MenuAnimation.menu_pin.value))
+                    firstGroup.append(ContextMenuItem(!isPinned ? L.chatList.contextPin : L.chatList.contextUnpin, handler: togglePin, itemImage: isPinned ? MenuAnimation.menu_unpin.value : MenuAnimation.menu_pin.value))
                 }
             }
             
             if mode.savedMessages {
                 thirdGroup.append(ContextSeparatorItem())
-                thirdGroup.append(ContextMenuItem(strings().chatListContextDelete, handler: deleteChat, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
+                thirdGroup.append(ContextMenuItem(L.chatList.contextDelete, handler: deleteChat, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
             }
             
             if groupId != .root, context.layout != .minimisize, let hideStatus = hideStatus, !mode.savedMessages {
                 switch hideStatus {
                 case .collapsed:
-                    firstGroup.append(ContextMenuItem(strings().chatListRevealActionExpand, handler: {
+                    firstGroup.append(ContextMenuItem(L.chatList.revealActionExpand, handler: {
                         ChatListRowItem.collapseOrExpandArchive(context: context)
                     }, itemImage: MenuAnimation.menu_expand.value))
                 default:
-                    firstGroup.append(ContextMenuItem(strings().chatListRevealActionCollapse, handler: {
+                    firstGroup.append(ContextMenuItem(L.chatList.revealActionCollapse, handler: {
                         ChatListRowItem.collapseOrExpandArchive(context: context)
                     }, itemImage: MenuAnimation.menu_collapse.value))
                 }
             }
             
             if peerId != nil {
-                firstGroup.append(ContextMenuItem(strings().chatListContextPreview, handler: {
+                firstGroup.append(ContextMenuItem(L.chatList.contextPreview, handler: {
                     previewChat()
                 }, itemImage: MenuAnimation.menu_eye.value))
             }
@@ -2433,7 +1962,7 @@ public class ChatListRowItem: TableRowItem {
 
                         let isIncluded = searchPeerFolderContains(item, peer: peer, state: folderState)
                         
-                        let menuItem = ContextMenuItem(item.title, handler: {
+                        let menuItem = ChatListFolderMenuItem(item.title, handler: {
                             
                             let limit = context.isPremium ? context.premiumLimits.dialog_filters_chats_limit_premium : context.premiumLimits.dialog_filters_chats_limit_default
                             
@@ -2460,28 +1989,21 @@ public class ChatListRowItem: TableRowItem {
                                 switch result {
                                 case .includeLimitReached:
                                     if context.isPremium {
-                                        alert(for: context.window, info: strings().chatListFilterIncludeLimitReached)
+                                        alert(for: context.window, info: L.chatList.filterIncludeLimitReached)
                                     } else {
-                                        FeatureNavigationHooks.shared.showPremiumLimit(context, .chatInFolders)
+                                        AppActions.perform(.featureShowPremiumLimit, context, (.chatInFolders, nil))
                                     }
                                 case .excludeLimitReached:
-                                    alert(for: context.window, info: strings().chatListFilterExcludeLimitReachedNew(limit))
+                                    alert(for: context.window, info: L.chatList.filterExcludeLimitReachedNew(limit))
                                 case .folderWouldBeEmpty:
-                                    alert(for: context.window, info: strings().chatListFilterErrorEmpty)
+                                    alert(for: context.window, info: L.chatList.filterErrorEmpty)
                                 case .updated, .unchanged:
                                     break
                                 }
                             })
                            
-                        }, state: isIncluded ? .on : nil, itemImage: ChatHistoryUIHooks.shared.folderEmoticonDrawable(FolderIcon(item).emoticon).value, attributedTitle: attr, customTextView: {
-                            let layout = TextViewLayout(attr)
-                            layout.measure(width: .greatestFiniteMagnitude)
-
-                            let textView = InteractiveTextView()
-                            textView.userInteractionEnabled = false
-                            textView.textView.isSelectable = false
-                            textView.set(text: layout, context: context)
-                            return textView
+                        }, state: isIncluded ? .on : nil, itemImage: ChatHistoryUIHooks.shared.folderEmoticonDrawable(FolderIcon(item).emoticon).value, attributedTitle: attr, customTextView: item.entities.isEmpty ? nil : { () -> NSView? in
+                            ChatListRowLoomMenu.folderCaption(attr, context: context)
                         })
                         submenu.append(menuItem)
                         menuItem.isEnabled = !isIncluded || !data.categories.isEmpty || data.includePeers.peers.count > 1
@@ -2490,7 +2012,7 @@ public class ChatListRowItem: TableRowItem {
             }
             
             if !submenu.isEmpty {
-                let item = ContextMenuItem(strings().chatListFilterAddToFolder, itemImage: MenuAnimation.menu_add_to_folder.value)
+                let item = ContextMenuItem(L.chatList.filterAddToFolder, itemImage: MenuAnimation.menu_add_to_folder.value)
                 let menu = ContextMenu()
                 for item in submenu {
                     menu.addItem(item)
@@ -2500,7 +2022,7 @@ public class ChatListRowItem: TableRowItem {
             }
 
             if let peerId = peerId, peerId.namespace != Namespaces.Peer.SecretChat, !isAd, case .chat = mode, case let .filter(filterId, _, _, _) = filter {
-                secondGroup.append(ContextMenuItem(strings().chatListFilterRemoveFromFolder, handler: {
+                secondGroup.append(ContextMenuItem(L.chatList.filterRemoveFromFolder, handler: {
                     let limit = context.isPremium ? context.premiumLimits.dialog_filters_chats_limit_premium : context.premiumLimits.dialog_filters_chats_limit_default
                     _ = context.engine.peers.updateChatListFiltersInteractively({ list in
                         var list = list
@@ -2510,7 +2032,7 @@ public class ChatListRowItem: TableRowItem {
                             } else {
                                 if !data.excludePeers.contains(peerId), data.excludePeers.count >= limit {
                                     Queue.mainQueue().async {
-                                        alert(for: context.window, info: strings().chatListFilterExcludeLimitReachedNew(Int(limit)))
+                                        alert(for: context.window, info: L.chatList.filterExcludeLimitReachedNew(Int(limit)))
                                     }
                                     return list
                                 }
@@ -2539,176 +2061,10 @@ public class ChatListRowItem: TableRowItem {
         }
     }
     
-    public var ctxDisplayLayout:TextViewLayout? {
-        if isActiveSelected {
-            if displaySelectedLayout == nil, let src = displayLayout?.attributedString, src.length > 0 {
-                let selected = src.mutableCopy() as! NSMutableAttributedString
-                if let color = selected.attribute(.selectedColor, at: 0, effectiveRange: nil) {
-                    selected.addAttribute(NSAttributedString.Key.foregroundColor, value: color, range: selected.range)
-                    if displaySelectedUsesMayItemsFalse {
-                        displaySelectedLayout = TextViewLayout(selected, mayItems: false)
-                    } else {
-                        displaySelectedLayout = TextViewLayout(selected, maximumNumberOfLines: 1)
-                    }
-                }
-            }
-            if let width = displaySelectedPendingWidth {
-                displaySelectedPendingWidth = nil
-                displaySelectedLayout?.measure(width: width)
-            }
-            return displaySelectedLayout
-        }
-        return displayLayout
-    }
-    
-    public var ctxOpenMiniApp: TextViewLayout? {
-        if invertsSelectedPills {
-            return openMiniAppSelected
-        }
-        return openMiniApp
-    }
-    
-    public var ctxMonoforumMessages: TextViewLayout? {
-        if invertsSelectedPills {
-            return monoforumMessagesSelected
-        }
-        return monoforumMessages
-    }
-    
-    public var isActiveSelected: Bool {
-        return isSelected && context.layout != .single && !(isForum && !isTopic)
-    }
+    public private(set) var isAutohidden: Bool = false
 
-    public var invertsSelectedPills: Bool {
-        return isActiveSelected && !theme.colors.hasSubtleListSelection
-    }
-    
-    public var isReplyToStory: Bool {
-        if self.messages.first(where: { $0.storyAttribute != nil }) != nil {
-            if isForum && !isTopic {
-                return false
-            }
-            return true
-        }
-        return false
-    }
-    
-    public var ctxChatNameLayout:TextViewLayout? {
-        if isActiveSelected {
-            if chatNameSelectedLayout == nil, let src = chatNameLayout?.attributedString {
-                let selectedText = src.mutableCopy() as! NSMutableAttributedString
-                if let color = selectedText.attribute(.selectedColor, at: 0, effectiveRange: nil) {
-                    selectedText.addAttribute(NSAttributedString.Key.foregroundColor, value: color, range: selectedText.range)
-                }
-                chatNameSelectedLayout = .init(selectedText, maximumNumberOfLines: 1)
-            }
-            if let width = chatNameSelectedPendingWidth {
-                chatNameSelectedPendingWidth = nil
-                chatNameSelectedLayout?.measure(width: width)
-            }
-            return chatNameSelectedLayout
-        }
-        return chatNameLayout
-    }
-    
-    public var ctxForumTopicNameLayout:TextViewLayout? {
-        if isActiveSelected {
-            if forumTopicNameSelectedLayout == nil, let src = forumTopicNameLayout?.attributedString {
-                let selectedText = src.mutableCopy() as! NSMutableAttributedString
-                selectedText.addAttribute(NSAttributedString.Key.foregroundColor, value: theme.colors.listSelectionGrayText, range: selectedText.range)
-                forumTopicNameSelectedLayout = .init(selectedText, maximumNumberOfLines: 1)
-            }
-            if let width = forumTopicNameSelectedPendingWidth {
-                forumTopicNameSelectedPendingWidth = nil
-                forumTopicNameSelectedLayout?.measure(width: width)
-            }
-            return forumTopicNameSelectedLayout
-        }
-        return forumTopicNameLayout
-    }
-    
-    
-    public var ctxMessageText:TextViewLayout? {
-        if self.activities.isEmpty {
-            if isActiveSelected {
-                if messageSelectedLayout == nil, let src = messageLayout?.attributedString {
-                    let selectedText = src.mutableCopy() as! NSMutableAttributedString
-                    if let color = selectedText.attribute(.selectedColor, at: 0, effectiveRange: nil) {
-                        selectedText.addAttribute(NSAttributedString.Key.foregroundColor, value: color, range: selectedText.range)
-                        messageSelectedLayout = .init(selectedText, maximumNumberOfLines: messageSelectedMaxLines, cutout: messageSelectedCutout)
-                    }
-                }
-                if let width = messageSelectedPendingWidth {
-                    messageSelectedPendingWidth = nil
-                    messageSelectedLayout?.measure(width: width)
-                }
-                return messageSelectedLayout
-            }
-            return messageLayout
-        }
-        return nil
-    }
-    
-    public var ctxDateLayout:TextViewLayout? {
-        if hasDraft {
-            return nil
-        }
-        if isActiveSelected {
-            if dateSelectedLayout == nil, let src = dateLayout?.attributedString {
-                let selectedDate = src.mutableCopy() as! NSMutableAttributedString
-                if let color = selectedDate.attribute(.selectedColor, at: 0, effectiveRange: nil) {
-                    selectedDate.addAttribute(NSAttributedString.Key.foregroundColor, value: color, range: selectedDate.range)
-                    let layout = TextViewLayout(selectedDate, mayItems: false)
-                    layout.measure(width: .greatestFiniteMagnitude)
-                    dateSelectedLayout = layout
-                }
-            }
-            return dateSelectedLayout
-        }
-        return dateLayout
-    }
-    
     public var ctxBadgeNode:BadgeNode? {
-        if isActiveSelected {
-            if badgeSelectedNode == nil, let text = badgeText {
-                if let source = shortBadgeSelectedNode {
-                    badgeSelectedNode = BadgeNode(textFrom: source, theme.chatList.badgeSelectedBackgroundColor)
-                } else {
-                    badgeSelectedNode = BadgeNode(.initialize(string: text, color: theme.chatList.badgeSelectedTextColor, font: .medium(.small)), theme.chatList.badgeSelectedBackgroundColor)
-                }
-            }
-            return badgeSelectedNode
-        }
         return badgeNode
-    }
-
-    public var ctxShortBadgeNode:BadgeNode? {
-        if isActiveSelected {
-            if shortBadgeSelectedNode == nil, let text = badgeText {
-                if let source = badgeSelectedNode {
-                    shortBadgeSelectedNode = BadgeNode(textFrom: source, theme.chatList.badgeSelectedBackgroundColor)
-                } else {
-                    shortBadgeSelectedNode = BadgeNode(.initialize(string: text, color: theme.chatList.badgeSelectedTextColor, font: .medium(.small)), theme.chatList.badgeSelectedBackgroundColor)
-                }
-            }
-            return shortBadgeSelectedNode
-        }
-        if shortBadgeNode == nil, let source = badgeNode {
-            shortBadgeNode = BadgeNode(textFrom: source, source.fillColor)
-        }
-        return shortBadgeNode
-    }
-    
-//    var ctxBadge: Badge? {
-//        if isSelected && context.layout != .single {
-//            return badgeSelected
-//        }
-//        return badge
-//    }
-    
-    
-    public override var instantlyResize: Bool {
-        return true
     }
 
     private func setupRelativeDateTimer(relativeTo timestamp: TimeInterval) {
@@ -2731,48 +2087,30 @@ public class ChatListRowItem: TableRowItem {
     }
 
     private func updateRelativeDates() {
-        var hasChanges = false
-        for layout in [messageLayout, messageSelectedLayout].compactMap({ $0 }) {
-            let mutable = layout.attributedString.mutableCopy() as! NSMutableAttributedString
-            var replacements: [(NSRange, String, TextViewFormattedDateData)] = []
-            mutable.enumerateAttribute(TextInputAttributes.formattedDate, in: NSRange(location: 0, length: mutable.length), options: []) { value, range, _ in
-                if let data = value as? TextViewFormattedDateData, data.isRelative {
-                    let newText = formatDateTimeEntity(format: .relative, date: data.date)
-                    if newText != data.text {
-                        replacements.append((range, newText, data))
-                    }
+        guard let previewCaption else { return }
+        let mutable = NSMutableAttributedString(attributedString: previewCaption)
+        var replacements: [(NSRange, String, TextViewFormattedDateData)] = []
+        mutable.enumerateAttribute(TextInputAttributes.formattedDate, in: NSRange(location: 0, length: mutable.length), options: []) { value, range, _ in
+            if let data = value as? TextViewFormattedDateData, data.isRelative {
+                let newText = formatDateTimeEntity(format: .relative, date: data.date)
+                if newText != data.text {
+                    replacements.append((range, newText, data))
                 }
             }
-            for (range, newText, oldData) in replacements.reversed() {
-                let currentAttributes = mutable.attributes(at: range.location, effectiveRange: nil)
-                var updatedAttributes = currentAttributes
-                updatedAttributes[TextInputAttributes.formattedDate] = TextViewFormattedDateData(text: newText, date: oldData.date, isRelative: true)
-                mutable.replaceCharacters(in: range, with: NSAttributedString(string: newText, attributes: updatedAttributes))
-                hasChanges = true
-            }
-            if !replacements.isEmpty {
-                layout.setAttributedString(mutable)
-            }
         }
-        if hasChanges {
-            let width = messageLayout?.constrainedWidth ?? 0
-            if width > 0 {
-                messageLayout?.measure(width: width)
-                messageSelectedPendingWidth = width
-            }
-            redraw(animated: false)
+        guard !replacements.isEmpty else { return }
+        for (range, newText, oldData) in replacements.reversed() {
+            var attributes = mutable.attributes(at: range.location, effectiveRange: nil)
+            attributes[TextInputAttributes.formattedDate] = TextViewFormattedDateData(text: newText, date: oldData.date, isRelative: true)
+            mutable.replaceCharacters(in: range, with: NSAttributedString(string: newText, attributes: attributes))
         }
+        self.previewCaption = mutable
     }
 
     deinit {
         relativeDateTimer?.invalidate()
-        peerPhotosDisposable.dispose()
     }
 
-    public override func viewClass() -> AnyClass {
-        return ChatListRowView.self
-    }
-  
     public override var height: CGFloat {
         if let hideStatus = hideStatus {
             switch hideStatus {
@@ -2790,7 +2128,7 @@ public class ChatListRowItem: TableRowItem {
         case .chat, .savedMessages:
             return 70
         case .topic:
-            return 53 + (displayLayout?.layoutSize.height ?? 17)
+            return 53 + (searchCaptions?.titleHeight ?? measuredTitleHeight ?? 17)
         }
     }
     
@@ -2826,7 +2164,7 @@ public class ChatListRowItem: TableRowItem {
     }
 
     private static func showPreview(context: any AccountContextProtocol, chatLocation: ChatLocation, holder: Atomic<ChatLocationContextHolder?>?) {
-        let controller = ChatListUIHooks.shared.makeChatControllerWithMode(context, chatLocation, .preview, holder)
+        guard let controller = AppActions.perform(.chatListMakeChatControllerWithMode, context, (chatLocation, .preview, holder)) else { return }
         let navigation:NavigationViewController = NavigationViewController(controller, context.window)
         navigation._frameRect = NSMakeRect(0, 0, 400, 500)
         

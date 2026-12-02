@@ -1,0 +1,116 @@
+title "GiftLink.Title"
+meta presentation = "modal"
+meta widthState = "viewportWidth"
+meta closeButton = true
+meta returnKey = "primary"
+meta button = "GiftLink.UseLink"
+meta buttonState = "button"
+meta analytics = "boosts.gift_link"
+meta ready = "data"
+
+import giftLink
+import ui
+
+state data = ["ready": false, "link": "", "hasFrom": false, "toMe": false, "hasTo": false, "canUse": false, "isGiveaway": false, "hasMessage": false, "months": 0, "date": "", "usedDate": nil, "from": nil, "to": nil] from giftLink.state()
+state viewportWidth = 340
+state button = ["title": "GiftLink.UseLink", "enabled": true]
+
+func duration() = data.months == 12 ? l10n("GiftLink.PremiumDuration.Year") : l10n("GiftLink.PremiumDuration.Months", data.months)
+func showsLink() = data.hasFrom || data.toMe
+func headerText() = showsLink() ? (data.usedDate == nil ? l10n("GiftLink.Info.NotUsed") : l10n("GiftLink.Info.Used")) : duration()
+func reasonText() = data.isGiveaway
+    ? (data.hasTo ? l10n("GiftLink.Row.Reason.Giveaway") : l10n("GiftLink.Row.Reason.Giveaway.Incomplete"))
+    : (data.hasFrom ? l10n("GiftLink.Row.Reason.Gift") : l10n("GiftLink.Row.Reason.Gift.JustGift"))
+func titles() = filter([data.from != nil ? l10n("GiftLink.Row.From") : nil, l10n("GiftLink.Row.To"), l10n("GiftLink.Row.Gift"), l10n("GiftLink.Row.Reason"), l10n("GiftLink.Row.Date")], t => t != nil)
+
+on change(name) {
+    if name == "data" { button["title"] = data.canUse ? "GiftLink.UseLink" : "Modal.OK" }
+}
+
+on primary() {
+    if data.canUse {
+        giftLink.apply()
+        ui.toast(l10n("GiftLink.UseSuccess"))
+    }
+    ui.done()
+}
+
+on link(url) {
+    if url == "share" { giftLink.share() }
+}
+
+on close() { ui.done() }
+
+component TableRow(layout, column, last = false) {
+    ZStack(alignment: .bottom) {
+        HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Spacer().frame(width: 10)
+                Text(spans: layout.left).frame(width: layout.leftWidth, height: layout.leftHeight)
+                Spacer()
+                Rect().frame(width: 1).fillHeight().background(.separator)
+            }.frame(width: column).fillHeight().pixelCenter("round").background(color(.separator, opacity: 0.3))
+            HStack(spacing: 0) { content; Spacer() }.padding(leading: 10, trailing: 10).grow().fillHeight().pixelCenter("round")
+        }.frame(height: layout.height)
+        if !last { Rect().frame(height: 1).fillWidth().background(.separator) }
+    }
+}
+
+component PeerValue(peer, layout) {
+    Image(peer.avatar).frame(width: 20, height: 20)
+    Spacer().frame(width: 5)
+    Text(spans: layout.right).frame(width: layout.rightWidth, height: layout.rightHeight)
+        .onTap { giftLink.openPeer("close", peer.id) }
+}
+
+Screen {
+    if data.ready {
+        Media("giftLink:scene").frame(height: 100).fillWidth().id("star").accessibility(role: "none")
+        Text(headerText()).font(.body).markdown().textAlign(.center).padding(h: 30, top: 15, bottom: 15).fillWidth().id("header")
+        if showsLink() {
+            Card(trailing: 0) {
+                Row(id: "link", height: 40) {
+                    Text(data.link).font(.body).lineLimit(1).grow()
+                    ImageButton(image: "icon.fastCopyLink", scale: 1.03).offset(x: 4).id("copy")
+                        .accessibility(l10n("VoiceOver.Common.Copy")).onTap { giftLink.copy(); ui.toast(l10n("Share.Link.Copied")) }
+                }
+            }
+            SectionGap()
+        }
+        let width = viewportWidth > 0 ? viewportWidth : 340
+        let column = giftLink.columnWidth(titles(), width, data.appearanceRevision)
+        VStack(spacing: 0) {
+            if data.from != nil {
+                let layout = giftLink.tableRow("from", l10n("GiftLink.Row.From"), data.from.title, "peer", width, column, data.appearanceRevision)
+                TableRow(layout, column) { PeerValue(data.from, layout) }
+            }
+            let recipient = giftLink.tableRow("to", l10n("GiftLink.Row.To"), data.to == nil ? l10n("GiftLink.NoRecipient") : data.to.title, data.to == nil ? "plain" : "peer", width, column, data.appearanceRevision)
+            TableRow(recipient, column) {
+                if data.to != nil {
+                    PeerValue(data.to, recipient)
+                } else {
+                    Text(spans: recipient.right).frame(width: recipient.rightWidth, height: recipient.rightHeight)
+                }
+            }
+            let gift = giftLink.tableRow("gift", l10n("GiftLink.Row.Gift"), duration(), "plain", width, column, data.appearanceRevision)
+            TableRow(gift, column) { Text(spans: gift.right).frame(width: gift.rightWidth, height: gift.rightHeight) }
+            let reason = giftLink.tableRow("reason", l10n("GiftLink.Row.Reason"), reasonText(), data.hasMessage ? "linkedReason" : "reason", width, column, data.appearanceRevision)
+            TableRow(reason, column) {
+                if data.hasMessage {
+                    Text(spans: reason.right).frame(width: reason.rightWidth, height: reason.rightHeight).onTap { giftLink.openMessage("close") }
+                } else {
+                    Text(spans: reason.right).frame(width: reason.rightWidth, height: reason.rightHeight)
+                }
+            }
+            let date = giftLink.tableRow("date", l10n("GiftLink.Row.Date"), data.date, "plain", width, column, data.appearanceRevision)
+            TableRow(date, column, last: true) { Text(spans: date.right).frame(width: date.rightWidth, height: date.rightHeight) }
+        }.background(.card).cornerRadius(20).border(.separator, 1).clip().margin(h: 20).id("rows")
+        if data.usedDate != nil {
+            Text(l10n("GiftLink.Info.Used.Info", data.usedDate)).font(.body).markdown().textAlign(.center).padding(h: 30, top: 15, bottom: 15).fillWidth().onLink { emit("link", url) }.id("info")
+        } else {
+            if data.to == nil {
+                Text(l10n("GiftLink.Info.NotUsed.Info")).font(.body).markdown().textAlign(.center).padding(h: 30, top: 15, bottom: 15).fillWidth().onLink { emit("link", url) }.id("info")
+            }
+        }
+    }
+}

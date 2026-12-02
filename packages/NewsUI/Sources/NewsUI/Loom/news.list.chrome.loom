@@ -1,0 +1,138 @@
+import newsList
+import "./news.list.skeleton.loom"
+
+func newsEdgeSmootherstep(t) = t * t * t * (t * (t * 6 - 15) + 10)
+
+component NewsEdge(tab, top, blur, e) {
+    let height = top + 20
+    let fade = 30
+    let colors = map(range(33), i => color(.background, opacity: 0.85 * (1 - newsEdgeSmootherstep(i / 32))))
+    let stops = map(range(33), i => i / 32)
+    if top > 0 {
+        ZStack(alignment: .topLeading) {
+            if blur {
+                ZStack {}.frame(height: height).fillWidth()
+                    .backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: fade)
+            }
+            ZStack {}.frame(height: height - fade).fillWidth().background(color(.background, opacity: 0.85))
+            ZStack {}.frame(height: fade).fillWidth().margin(top: height - fade)
+                .gradient(colors: colors, stops: stops, start: [0.5, 0], end: [0.5, 1])
+        }.frame(height: height).fillWidth()
+            .opacity(e.visible)
+            .animation(duration: e.animated ? 0.2 : 0, curve: "easeOut")
+            .hitThrough()
+            .accessibility(role: "none")
+            .id("news_edge\(tab)")
+    }
+}
+
+component NewsPill(tab, p, top) {
+    ZStack(alignment: .top) {
+        if p.title != nil && !p.refreshing {
+            ZStack(alignment: .top) {
+                HStack(spacing: 0, alignment: .center) {
+                    Text(p.title).font(size: 15, weight: .semibold).color(.accent).lineLimit(1)
+                }.pixelCenter().padding(horizontal: 16).frame(height: 36)
+                    .glass(radius: 999, shadow: true, border: true)
+                    .pressScale(1.03)
+                    .accessibility(p.label, role: "button")
+                    .onTap { newsList.openNewPosts(tab) }
+                    .id("news_pill\(tab)")
+            }.margin(top: top + 8)
+                .transition(p.animated ? "fade" : "none").animation(duration: 0.2, curve: "easeOut")
+                .id("news_pill_slot\(tab)")
+        }
+    }.fillWidth().fillHeight()
+}
+
+func newsRingPath(r) = "M22 \(22 - r) C\(22 + r * 0.5523) \(22 - r) \(22 + r) \(22 - r * 0.5523) \(22 + r) 22 C\(22 + r) \(22 + r * 0.5523) \(22 + r * 0.5523) \(22 + r) 22 \(22 + r) C\(22 - r * 0.5523) \(22 + r) \(22 - r) \(22 + r * 0.5523) \(22 - r) 22 C\(22 - r) \(22 - r * 0.5523) \(22 - r * 0.5523) \(22 - r) 22 \(22 - r) Z"
+
+component NewsRefreshRing(r) {
+    let burst = r.phase == "loading"
+    let pulling = r.phase == "pull"
+    let radii = [18.5, 19.438, 20.454, 21.388, 22.246, 23.035, 23.761, 24.427, 25.04, 25.603, 26.12, 26.596, 27.033]
+    let paths = map(radii, radius => newsRingPath(radius))
+    let widths = map(range(13), i => 1.5 * (1 - i / 12))
+    ZStack(alignment: .topLeading) {
+        Path(newsRingPath(18.5))
+            .frame(width: 37, height: 37).border(.accent, 1.5, opacity: 0.15)
+            .opacity(pulling ? 1 : 0)
+            .keyframes(opacity: burst ? [1, 0] : [], duration: 0.15, delay: 0.12, since: r.at, curve: "easeOut")
+            .offset(x: 3.5, y: 3.5)
+        ZStack(alignment: .topLeading) {
+            Path(newsRingPath(18.5))
+                .frame(width: 37, height: 37).border(.accent, 1.5).lineCap("round")
+                .stroke(start: 0, end: r.progress)
+                .animation(duration: 0.12, curve: "easeOut")
+                .keyframes(path: burst ? paths : [], lineWidth: burst ? widths : [], duration: 0.3, delay: 0.12, since: r.at, curve: "linear")
+                .offset(x: 3.5, y: 3.5)
+        }.frame(width: 44, height: 44)
+            .opacity(pulling ? 1 : 0)
+            .keyframes(opacity: burst ? [1, 0] : [], duration: 0.3, delay: 0.12, since: r.at, curve: "easeOut")
+    }.frame(width: 44, height: 44)
+        .opacity(r.phase == "finishing" ? 0 : r.ring)
+}
+
+component NewsRefreshDrop(tab, r, top) {
+    if r.phase != "idle" {
+        let loading = r.phase == "loading"
+        let finishing = r.phase == "finishing"
+        ZStack(alignment: .top) {
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    ZStack(alignment: .topLeading) {
+                        ZStack {}.frame(width: 44, height: 44).glass(radius: 22, shadow: true, border: true)
+                        NewsRefreshRing(r: r)
+                        ZStack(alignment: .topLeading) {
+                            Media(loading || finishing ? "news-drop:pop" : "news-drop:rest").color(.accent).frame(width: 28, height: 28)
+                        }.frame(width: 28, height: 28).margin(leading: 8, top: 8)
+                            .keyframes(rotation: loading && r.wobble ? [-4, 4] : [], duration: 0.75, autoreverse: true, repeat: true, curve: "easeInOut")
+                    }.frame(width: 44, height: 44)
+                        .keyframes(scale: loading ? [1, 1.06, 1] : [], times: [0, 0.57, 1], duration: 0.35, curves: ["easeOut", "easeInOut"], since: r.at)
+                }.frame(width: 44, height: 44)
+                    .keyframes(y: loading && r.bob ? [-1.5, 1.5] : [], duration: 0.8, autoreverse: true, repeat: true, curve: "easeInOut")
+            }.frame(width: 44, height: 44)
+                .scale(finishing ? 0.9 : (loading ? 1 : r.scale))
+                .opacity(finishing ? 0 : (loading ? 1 : r.opacity))
+                .keyframes(scale: finishing ? [1, 0.9] : [], opacity: finishing ? [1, 0] : [], duration: 0.2, since: r.at, curve: "easeOut")
+                .margin(top: top + 8)
+        }.fillWidth().fillHeight()
+            .hitThrough()
+            .accessibility(role: "none")
+            .id("news_refresh_drop\(tab)")
+    }
+}
+
+component NewsJumpSkeleton(tab, j, top) {
+    if j.skeleton != nil {
+        ZStack(alignment: .topLeading) {
+            NewsSkeleton(s: j.skeleton).id("news_jump_skeleton\(tab)")
+        }.fillWidth().fillHeight().margin(top: top)
+            .offset(y: j.active ? 0 : -j.distance)
+            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: j.animated ? 0.5 : 0)
+            .hitThrough()
+    }
+}
+
+component NewsSkeletonFade(tab, f) {
+    ZStack(alignment: .topLeading) {
+        NewsSkeleton(s: f.skeleton)
+            .opacity(0)
+            .keyframes(opacity: [1, 0], duration: 0.25, since: f.at, curve: "easeOut")
+            .margin(top: f.y)
+    }.fillWidth().fillHeight().hitThrough().id("news_fade\(tab)_\(f.id)")
+}
+
+component NewsListChrome(tab, chrome, edge, refresh, pill, hidden, gone, fade, pinch, pinchAnimation, anchorY) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            NewsJumpSkeleton(tab: tab, j: chrome.jump, top: chrome.top)
+            for f in chrome.fades key f.id {
+                NewsSkeletonFade(tab: tab, f: f)
+            }
+            NewsEdge(tab: tab, top: chrome.top, blur: chrome.blur, e: edge)
+            NewsPill(tab: tab, p: pill, top: chrome.top)
+            NewsRefreshDrop(tab: tab, r: refresh, top: chrome.top)
+        }.fillWidth().fillHeight().scale(pinch).anchor(x: 0.5, y: anchorY).animation(duration: pinchAnimation, curve: "easeOut").id("news_chrome_pinch\(tab)")
+    }.fillWidth().fillHeight().opacity(hidden ? 0 : 1).animation(fade).hidden(gone).aboveNatives().id("news_chrome\(tab)")
+}

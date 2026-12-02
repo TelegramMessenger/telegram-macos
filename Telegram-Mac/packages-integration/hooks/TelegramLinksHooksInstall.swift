@@ -1,6 +1,7 @@
 import Cocoa
 import TGUIKit
 import TelegramMediaUtils
+import TelegramUtils
 
 func installTelegramLinksHooks() {
     LinkHooks.install(LinkHooks(callbackLink: { text, handler in
@@ -24,10 +25,6 @@ func installTelegramLinksHooks() {
             return link
         }
         return nil
-    }, openAnyLink: { value in
-        if let value = value as? inAppLink {
-            execute(inapp: value)
-        }
     }, detectLinks: { attributedString, type in
         attributedString.detectLinks(type: type)
     }))

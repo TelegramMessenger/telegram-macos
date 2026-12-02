@@ -1,0 +1,39 @@
+import newsSearch
+import newsList
+import "./news.post.loom"
+
+component NewsSearchPanel(rows, avatars, status, bottomInset, pinch, pinchAnimation, anchorY) {
+    ZStack(alignment: .top) {
+        ZStack(alignment: .top) {
+            ScrollView {
+                List(spacing: 0) {
+                    for row in rows key row.key {
+                        if row.kind == "post" {
+                            NewsPostRow(row: row)
+                        }
+                    }
+                }.padding(bottom: bottomInset).fillWidth()
+            }.fillWidth().fillHeight().id("posts")
+            ZStack(alignment: .topLeading) {
+                for a in avatars key a.key {
+                    ZStack(alignment: .topLeading) {
+                        Image(a.avatar).frame(width: 36, height: 36)
+                            .matchedGeometry("news_avatar_\(a.match)").animation(a.morph)
+                            .accessibility(a.name, role: "button").onTap { newsList.openPeer(a.key) }.id("news_sticky_avatar_\(a.key)")
+                    }.frame(width: 36, height: 36).margin(leading: 14, top: a.y).offset(x: a.x)
+                }
+            }.fillWidth().fillHeight()
+            if status == "empty" || status == "failed" {
+                VStack(spacing: 0, alignment: .center) {
+                    Text(l10n(status == "failed" ? "News.SearchController.LoadFailed" : "News.SearchController.NoResults"))
+                        .font(.body).color(.secondary).textAlign(.center).id("status")
+                    if status == "failed" {
+                        TextButton(title: l10n("News.Controller.Retry"), size: 15, weight: "medium", padH: 12, padV: 8, scale: 1.03)
+                            .id("retry")
+                            .onTap { emit("retry") }.margin(top: 12)
+                    }
+                }.pixelCenter().padding(horizontal: 32, top: 32, bottom: 32).fillWidth()
+            }
+        }.fillWidth().fillHeight().scale(pinch).anchor(x: 0.5, y: anchorY).animation(duration: pinchAnimation, curve: "easeOut").id("news_search_pinch")
+    }.fillWidth().fillHeight()
+}

@@ -1,6 +1,7 @@
 import Foundation
 import Cocoa
-import TGUIKit
+import LoomNative
+import LoomUI
 import SwiftSignalKit
 
 
@@ -111,13 +112,16 @@ public final class HelloView: View, PremiumDecorationProtocol {
     
     func spawnPhrase(_ index: Int, positionIndex: Int) {
         let view = SimpleTextLayer()
+        let phrase = phrases[index]
         view.opacity = 0.0
-        view.string = phrases[index]
+        view.string = phrase
         let font = NSFont.avatar(24.0)
         view.font = font.fontName as CFTypeRef
         view.fontSize = font.pointSize
         
-        let size = TextButton.size(with: phrases[index], font: font)
+        let attributed = NSAttributedString(string: phrase, attributes: [.font: font])
+        let measured = TextSystem.shapeAttributedText(attributed, maxWidth: .greatestFiniteMagnitude, alignment: .natural)?.size ?? .zero
+        let size = CGSize(width: measured.width + (measured.width == 0 ? 0 : 10), height: measured.height + 1)
 
         view.foregroundColor =  NSColor(rgb: 0xffffff, alpha: CGFloat.random(in: 0.4 ... 0.6)).cgColor
         view.compositingFilter = "softLightBlendMode"

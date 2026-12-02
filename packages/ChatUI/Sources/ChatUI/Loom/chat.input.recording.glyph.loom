@@ -1,0 +1,33 @@
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state g = ["state": "", "stateX": 0, "stateY": 0, "stateW": 0, "stateH": 0, "lines": "", "linesX": 35, "linesY": 35, "linesW": 30, "linesH": 30, "send": 1, "linesOpacity": 0, "linesScale": 1, "w": 100, "h": 100]
+state m = 0
+
+on update(value) {
+    g = value
+}
+
+on motion(value) {
+    m = value
+}
+
+ZStack(alignment: .topLeading) {
+    Image(g.state)
+        .frame(width: g.stateW, height: g.stateH)
+        .margin(leading: g.stateX, top: g.stateY)
+        .opacity(g.send)
+        .animation(m)
+        .id("state")
+    Image(g.lines)
+        .frame(width: g.linesW, height: g.linesH)
+        .margin(leading: g.linesX, top: g.linesY)
+        .opacity(g.linesOpacity)
+        .scale(g.linesScale)
+        .animation(m)
+        .id("lines")
+}
+    .frame(width: g.w, height: g.h)
+    .accessibility(role: "none")

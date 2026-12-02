@@ -31,11 +31,11 @@ func searchPeerReadMenuItem(context: any AccountContextProtocol, peerId: PeerId,
         return readState |> deliverOnMainQueue |> map { isUnread -> ContextMenuItem? in
             if !isUnread && forum && !displaysAsMessages { return nil }
             if isUnread {
-                return ContextMenuItem(strings().chatListContextMaskAsRead, handler: {
+                return ContextMenuItem(L.chatList.contextMaskAsRead, handler: {
                     ChatListRowItem.markAsRead(context: context, peerId: peerId)
                 }, itemImage: MenuAnimation.menu_read.value)
             } else {
-                return ContextMenuItem(strings().chatListContextMaskAsUnread, handler: {
+                return ContextMenuItem(L.chatList.contextMaskAsUnread, handler: {
                     ChatListRowItem.markAsUnread(context: context, peerId: peerId)
                 }, itemImage: MenuAnimation.menu_unread.value)
             }

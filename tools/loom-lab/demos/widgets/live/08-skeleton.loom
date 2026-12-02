@@ -1,0 +1,57 @@
+title "Skeleton"
+import time
+state t = 0 from time.tick(1400, 1)
+
+component Sk(w = "infinity", h = 12, r = 6, top = 8) {
+    VStack { Rect().frame(height: h).fill("#7f7f7f38").cornerRadius(r).keyframes(opacity: [0.545, 0.545, 1, 1], times: [0, 0.5, 0.5, 1], duration: 0.8, repeat: true) }.frame(maxWidth: w).fillWidth().padding(top: top)
+}
+
+component Fact(value, label) {
+    VStack(spacing: 0) { Text(value).font(size: 15, weight: .bold); Text(label).font(size: 11).color(.muted) }.padding(v: 7).fillWidth().grow().background("#7f7f7f1f").cornerRadius(10)
+}
+
+component Chip(title) { Text(title).font(size: 12, weight: .semibold).padding(h: 9, v: 3).background("#7f7f7f1f").cornerRadius(8) }
+
+component Skeleton() {
+    VStack(spacing: 0, alignment: .leading) {
+        Sk(h: 140, r: 12, top: 0)
+        HStack(spacing: 10) {
+            Circle().frame(width: 36, height: 36).fill("#7f7f7f38").keyframes(opacity: [0.545, 0.545, 1, 1], times: [0, 0.5, 0.5, 1], duration: 0.8, repeat: true)
+            VStack(spacing: 0, alignment: .leading) { Sk(w: 130, top: 0); Sk(w: 80) }.grow()
+        }.padding(top: 10)
+        Sk(w: 255, h: 16, top: 12)
+        Sk()
+        Sk(w: 335)
+        Sk(w: 218)
+        HStack(spacing: 6) { Sk(w: 70, h: 22, top: 0).frame(width: 70); Sk(w: 54, h: 22, top: 0).frame(width: 54); Sk(w: 80, h: 22, top: 0).frame(width: 80); Spacer() }.padding(top: 10)
+        HStack(spacing: 6) { Sk(h: 44, top: 0).grow(); Sk(h: 44, top: 0).grow(); Sk(h: 44, top: 0).grow() }.padding(top: 8)
+        Text("loading…").font(size: 11).color(.muted).padding(top: 10)
+    }
+}
+
+component Content() {
+    VStack(spacing: 0, alignment: .leading) {
+        Rect().frame(height: 140).fillWidth().gradient(colors: ["#1d3557", "#457b9d", "#a8dadc"], stops: [0, 0.5, 1], angle: 45).cornerRadius(12)
+        HStack(spacing: 10) {
+            ZStack { Circle().frame(width: 36, height: 36).gradient(colors: ["#ffb86b", "#ff5e62"], angle: 45); Text("AC").font(size: 12, weight: .heavy).color(.white) }.frame(width: 36, height: 36)
+            VStack(spacing: 0, alignment: .leading) { Text("Ana Costa").bold(); Text("Lisbon · posted 2 h ago").font(size: 11).color(.muted) }.grow()
+            Text("1.2k views").font(size: 11).color(.muted)
+        }.padding(top: 10)
+        Text("Three days in Lisbon on a designer's budget").font(size: 17, weight: .heavy).padding(top: 10)
+        Text("Pastéis for breakfast, a tram you never catch, two museums that are free on Sunday and the one miradouro worth the climb. Everything below is walkable from Baixa; the one exception is a 20-minute ferry.").font(size: 12).color(.muted).padding(top: 6)
+        Wrap(spacing: 6) { Chip(title: "Travel"); Chip(title: "Lisbon"); Chip(title: "Budget"); Chip(title: "12 min read") }.padding(top: 8)
+        HStack(spacing: 6) { Fact(value: "€164", label: "3 days, all in"); Fact(value: "23 km", label: "walked"); Fact(value: "4", label: "pastéis") }.padding(top: 8)
+        HStack(spacing: 0) {
+            Text("loaded in 1.4 s · skeleton swapped in one innerHTML").font(size: 11).color(.muted)
+            Spacer()
+            Text("Reload").font(size: 14, weight: .semibold).padding(h: 14, v: 6).background("#7f7f7f1f").cornerRadius(9)
+        }.padding(top: 10)
+    }
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 0, alignment: .leading) {
+        if t == 0 { Skeleton() } else { Content() }
+    }.padding(h: 14, v: 12).frame(width: 392).background(.card).border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(14)
+    Spacer()
+}.font(size: 14).color(.text).fillWidth().fillHeight()

@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -13,17 +13,13 @@ let package = Package(
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
-        .package(name: "GeneralRows", path: "../GeneralRows"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "ShortPeerRow", path: "../ShortPeerRow"),
-        .package(name: "AvatarUI", path: "../AvatarUI"),
         .package(name: "TelegramMediaUtils", path: "../TelegramMediaUtils"),
-        .package(name: "AlertsUI", path: "../AlertsUI"),
-        .package(name: "LocalAnimations", path: "../LocalAnimations"),
         .package(name: "MessageTextUtils", path: "../MessageTextUtils"),
-        .package(name: "AvatarEditorUI", path: "../AvatarEditorUI"),
         .package(name: "FilePanels", path: "../FilePanels"),
-        .package(name: "AppAnalytics", path: "../AppAnalytics"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ],
     targets: [
         .target(
@@ -33,18 +29,25 @@ let package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
-                .product(name: "GeneralRows", package: "GeneralRows", condition: nil),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
                 .product(name: "ShortPeerRow", package: "ShortPeerRow", condition: nil),
-                .product(name: "AvatarUI", package: "AvatarUI", condition: nil),
                 .product(name: "TelegramMediaUtils", package: "TelegramMediaUtils", condition: nil),
-                .product(name: "AlertsUI", package: "AlertsUI", condition: nil),
-                .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil),
                 .product(name: "MessageTextUtils", package: "MessageTextUtils", condition: nil),
-                .product(name: "AvatarEditorUI", package: "AvatarEditorUI", condition: nil),
                 .product(name: "FilePanels", package: "FilePanels", condition: nil),
-                .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
             ],
-            path: "Sources/CommunityUI"),
+            path: "Sources/CommunityUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(
+            name: "CommunityUITests",
+            dependencies: [
+                "CommunityUI",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
+            ]),
     ]
 )

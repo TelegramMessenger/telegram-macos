@@ -1,0 +1,5 @@
+{
+  "EntertainmentUI -> Reactions": "Direct dependency after removing Reactions from TelegramContext",
+  "InputTextView -> TGModernGrowingTextView": "Hosts LoomInputControl moved out of InputDataUI hub",
+  "SceneEffects -> Reactions": "Direct dependency after removing Reactions from TelegramContext"
+}

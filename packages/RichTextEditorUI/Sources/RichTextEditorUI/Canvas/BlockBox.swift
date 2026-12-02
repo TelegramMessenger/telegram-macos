@@ -28,9 +28,6 @@ final class BlockBox {
     var topInset: CGFloat = BlockBox.defaultVerticalInset
     var bottomInset: CGFloat = BlockBox.defaultVerticalInset
 
-    /// A plain body paragraph (not a list item) — the spacing between two of these is tightened.
-    var isBodyParagraph: Bool { style == .body && listMembership == nil }
-
     /// A plain text paragraph — body OR heading (not a list item). Adjacent text paragraphs stack tight
     /// (line pitch), so stacked headings don't read as separated by a paragraph break (they differ by
     /// font size, not a big gap) — matching the compact chat/InstantPage rendering.

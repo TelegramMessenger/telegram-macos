@@ -71,13 +71,16 @@ import LockdownMode
 public final class Window {}
 final class WidgetContext { let window = Window() }
 enum HTMLWidgetLinkPrompt { static var isShown = false }
-struct WidgetStrings {
-    let inAppLinksConfirmOpenExternalHeader = "Open Link"
-    let inAppLinksConfirmOpenExternalOK = "Open"
-    let modalCancel = "Cancel"
-    func inAppLinksConfirmOpenExternalNew(_ url: String) -> String { url }
+enum L {
+    enum inAppLinks {
+        static let confirmOpenExternalHeader = "Open Link"
+        static let confirmOpenExternalOK = "Open"
+        static func confirmOpenExternalNew(_ url: String) -> String { url }
+    }
+    enum modal {
+        static let cancel = "Cancel"
+    }
 }
-func strings() -> WidgetStrings { WidgetStrings() }
 enum WidgetPromptSpy {
     static var ordinaryCount = 0
     static var dragCount = 0
@@ -203,7 +206,7 @@ final class WidgetLinkTests: XCTestCase {
 }
 '''
 (package/'Tests/LockdownWebPolicyTests/WidgetLinkTests.swift').write_text(widget_tests)
-payment = (root/'packages/PaymentsUI/Sources/PaymentsUI/PaymentWebInteractionController.swift').read_text()
+payment = (root/'packages/PaymentsUI/Sources/PaymentsUI/PaymentWebInteractionController.swift').read_text() + (root/'packages/PaymentsUI/Sources/PaymentsUI/PaymentWebLoomLibrary.swift').read_text()
 payment_adapters = r'''import Foundation
 import LockdownMode
 struct BotCheckoutPaymentWebToken { let title: String; let data: String; let saveOnServer: Bool }
@@ -243,7 +246,7 @@ payment_adapters += '''final class PaymentCallbackHost {
     func submit(_ message: WKScriptMessage) { handleScriptMessage(message) }
 '''
 payment_adapters += block(payment, '    private func handleScriptMessage(') + '\n'
-payment_adapters += block(payment, '   public func webView(').replace('public func', 'func') + '\n}\n'
+payment_adapters += block(payment, '    func webView(_ webView: WKWebView, decidePolicyFor') + '\n}\n'
 (package/'Sources/LockdownWebPolicyHarness/Payment.swift').write_text(payment_adapters)
 (package/'Tests/LockdownWebPolicyTests/PaymentCallbackTests.swift').write_text((root/'tools/tests/lockdown-web/PaymentCallbackTests.swift').read_text())
 tests = '''import XCTest

@@ -4,18 +4,19 @@ import Foundation
 import SwiftSignalKit
 import LocalAgent
 import LockdownMode
+import LoomCore
 
 enum AIAssistantLockdown {
-    static let widgetNote = strings().aiAssistantLockdownWidgetNote
-    static let chipTitle = strings().aiAssistantLockdownChipTitle
-    static let explanationTitle = strings().aiAssistantLockdownExplanationTitle
+    static let widgetNote = L.aiAssistant.lockdownWidgetNote
+    static let chipTitle = L.aiAssistant.lockdownChipTitle
+    static let explanationTitle = L.aiAssistant.lockdownExplanationTitle
     static var explanation: String {
         if LockdownMode.effectiveRule(for: .assistant) == .never {
-            return "Assistant access to Telegram is blocked by your Lockdown Mode settings. Change the Assistant rule in Settings → Privacy and Security → Lockdown Mode." //TODOLANG
+            return L.lockdown.blockedAssistant
         }
-        return "The assistant only reads. Everything it wants to change asks you first, it can't press buttons in Telegram, Telegram events don't start agents, and its replies show as plain text: no widgets, no images from the web, and links show their site. Change the Assistant rule in Settings → Privacy and Security → Lockdown Mode." //TODOLANG
+        return L.lockdown.assistantReadOnlyInfo
     }
-    static let openSettingsTitle = strings().aiAssistantLockdownOpenSettingsTitle
+    static let openSettingsTitle = L.aiAssistant.lockdownOpenSettingsTitle
 
     private static let value: ValuePromise<Bool> = {
         let promise = ValuePromise<Bool>(isOn, ignoreRepeated: true)
@@ -44,6 +45,9 @@ enum AIAssistantLockdown {
     }
 
     static func hides(_ widget: AIAssistantRecord.Widget, locked: Bool = AIAssistantLockdown.isOn) -> Bool {
+        if !LoomPlatform.supportsUntrustedContent {
+            return true
+        }
         return locked && !isBuiltIn(widget)
     }
 
@@ -53,6 +57,6 @@ enum AIAssistantLockdown {
     }
 
     static var markdownPolicy: DocumentMarkdownLockdown? {
-        isOn ? DocumentMarkdownLockdown(imageWithAlt: strings().aiAssistantLockdownImageWithAltFrom("{alt}", "{host}"), image: strings().aiAssistantLockdownImageFrom("{host}")) : nil
+        isOn ? DocumentMarkdownLockdown(imageWithAlt: L.aiAssistant.lockdownImageWithAltFrom("{alt}", "{host}"), image: L.aiAssistant.lockdownImageFrom("{host}")) : nil
     }
 }

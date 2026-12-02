@@ -1,0 +1,53 @@
+component PillText(t) {
+    if t.hosted == true {
+        Text(spans: t.spans).padding(h: 2, v: 3).frame(width: t.w + 4, height: t.h + 6)
+            .margin(leading: t.x - 2, top: t.y - 3).accessibility(role: "none")
+    } else {
+        Text(spans: t.spans).font(size: t.size, weight: t.weight).lineLimit(1).padding(leading: t.x - floor(t.x))
+            .frame(width: t.w + t.x - floor(t.x), height: t.h).margin(leading: floor(t.x), top: t.y)
+    }
+}
+
+component PillContent(d) {
+    ZStack(alignment: .topLeading) {
+        for i in d.images key i.id {
+            if d.playingMusic == nil || (i.name != "peerActions:pill:musicBars" && i.name != "peerActions:pill:musicWaveform") {
+                Image(i.name).frame(width: i.w, height: i.h).margin(leading: i.x, top: i.y)
+            }
+        }
+        if d.playingMusic != nil {
+            HStack(spacing: 1, alignment: .bottom) {
+                for bar in range(3) key bar {
+                    Rect().fill(d.playingMusic.color).frame(width: 2, height: 4).cornerRadius(1).anchor(.bottom)
+                        .keyframes(scaleY: [1, 1.8 + bar * 0.2], duration: 0.27 + bar * 0.08, repeat: true, autoreverse: true)
+                }
+            }.frame(width: 8, height: 8, alignment: .bottom).margin(leading: d.playingMusic.x, top: d.playingMusic.y)
+        }
+        for t in d.texts key t.id {
+            PillText(t: t)
+        }
+        for m in d.media ?? [] key m.id {
+            Media(m.name).frame(width: m.w, height: m.h).margin(leading: m.x, top: m.y)
+        }
+    }.frame(width: d.w, height: d.h)
+}
+
+component ProfilePill(data, key) {
+    ZStack(alignment: .topLeading) {
+        if data.glass != nil {
+            PillContent(d: data)
+                .glass(radius: data.glass.radius, tint: data.glass.tint == "" ? nil : data.glass.tint, tintAlpha: data.glass.tintAlpha, appearance: data.glass.appearance == "" ? nil : data.glass.appearance, shadow: data.glass.shadow == true, border: true, interactive: true)
+                .onTap { emit("pillTap", key) }
+                .accessibility(data.label, role: "button")
+                .margin(leading: data.outset, top: data.outset)
+                .id(key)
+        } else {
+            PillContent(d: data)
+                .background(data.fill).cornerRadius(data.radius ?? data.h / 2, curve: "continuous").pressScale(1.03)
+                .onTap { emit("pillTap", key) }
+                .accessibility(data.label, role: "button")
+                .margin(leading: data.outset, top: data.outset)
+                .id(key)
+        }
+    }
+}

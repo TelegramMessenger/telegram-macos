@@ -1,6 +1,7 @@
 import XCTest
 import Cocoa
 @testable import TGUIKit
+@testable import LoomNative
 
 final class TextRunDrawingTests: XCTestCase {
     override func setUp() {

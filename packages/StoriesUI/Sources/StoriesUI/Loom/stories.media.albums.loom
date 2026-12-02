@@ -1,0 +1,88 @@
+import storyMedia
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state data = ["chips": [], "access": false, "reorder": false, "shareable": false, "ink": "text", "fill": "text@0.05"] from storyMedia.albums()
+state pending = ["id": 0, "token": ""]
+
+func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
+
+func chipTitle(chip) = chip.kind == "all" ? l10n("StoryMedia.Album.All") : chip.title
+
+on open(id, kind) {
+    if kind == "add" {
+        storyMedia.newAlbum()
+    } else {
+        storyMedia.selectAlbum(id)
+    }
+}
+
+on menu(id, kind) {
+    if kind == "album" && data.access {
+        ui.menu("albumMenu", [["title": l10n("StoryMedia.Album.ContextMenu.AddStories"), "id": ["add", id], "icon": "menu_add"]]
+            + (data.shareable ? [["title": l10n("Modal.Share"), "id": ["share", id], "icon": "menu_share"]] : [])
+            + [["title": l10n("StoryMedia.Album.ContextMenu.Rename"), "id": ["rename", id], "icon": "menu_edit"], ["separator": true], ["title": l10n("StoryMedia.Album.ContextMenu.Delete"), "id": ["delete", id], "icon": "menu_delete", "destructive": true]])
+    }
+}
+
+on albumMenu(pick) {
+    let action = pick[0]
+    let id = pick[1]
+    if action == "add" { storyMedia.addToAlbum(id) }
+    if action == "share" { storyMedia.shareAlbum(id) }
+    if action == "rename" { storyMedia.renameAlbum(id) }
+    if action == "delete" { storyMedia.prepareDelete("deleteReady", id) }
+}
+
+on deleteReady(id, token) {
+    let chip = find(data.chips, c => c.id == id)
+    if chip != nil {
+        pending = ["id": id, "token": token]
+        ui.confirm("deleteConfirmed", nil, l10n("StoryMedia.Album.ContextMenu.Delete.Confirm", chip.title), nil)
+    }
+}
+
+on deleteConfirmed() {
+    storyMedia.deleteAlbum(pending.id, pending.token)
+}
+
+component AlbumChip(chip, ink, fill, fixed) {
+    VStack(spacing: 0) {
+        ZStack(alignment: .center) {
+            if chip.selected {
+                Rect().background(fill).cornerRadius(999).fillWidth().fillHeight().transition(.bounce).id("selection." + chip.id)
+            }
+            if chip.kind == "add" {
+                Text {
+                    Span("🤡").emoji("lottie:menu_add:still")
+                    Span("  " + l10n("StoryMedia.Album.Add"))
+                }.font(size: 14, weight: .medium).color(ink).lineLimit(1).padding(h: 10, v: 5).offset(y: -1)
+            } else {
+                Text(chipTitle(chip)).font(size: 14, weight: .medium).color(ink).lineLimit(1).padding(h: 10, v: 5)
+            }
+        }
+    }.justify(.center).padding(h: 2).frame(height: 40).pixelCenter("round")
+        .moveDisabled(fixed)
+        .pressOpacity(1)
+        .onTap { emit("open", chip.id, chip.kind) }
+        .onMenu { emit("menu", chip.id, chip.kind) }
+        .accessibility(chipTitle(chip), role: chip.kind == "add" ? "button" : "radioButton", value: chip.kind == "add" ? "" : (chip.selected ? "1" : "0"))
+        .id("chip." + chip.id)
+}
+
+HStack(spacing: 0) {
+    ScrollView(.horizontal) {
+        HStack(spacing: 0) {
+            for chip, i in data.chips key chip.id {
+                AlbumChip(chip: chip, ink: data.ink, fill: data.fill, fixed: chip.kind != "album" || !data.reorder)
+            }.onMove {
+                let source = data.chips[from]
+                let target = data.chips[to]
+                data["chips"] = moved(data.chips, from, to)
+                storyMedia.reorderAlbums(source.id, target.id)
+            }
+        }
+    }.id("albums")
+}.justify(.center).padding(h: 20).frame(height: 40).fillWidth().pixelCenter("round")

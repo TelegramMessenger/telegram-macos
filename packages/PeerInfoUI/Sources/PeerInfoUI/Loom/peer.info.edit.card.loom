@@ -1,0 +1,182 @@
+import peerEdit
+
+component EditCardBack(data, space, top, bottom) {
+    if data.coloured {
+        Rect().gradient(space: space).fillWidth().fillHeight()
+            .cornerRadius(topLeading: top, topTrailing: top, bottomLeading: bottom, bottomTrailing: bottom, curve: top > 0 && bottom > 0 ? "" : "path")
+    } else {
+        Rect().background(data.cardFill).fillWidth().fillHeight()
+            .cornerRadius(topLeading: top, topTrailing: top, bottomLeading: bottom, bottomTrailing: bottom, curve: top > 0 && bottom > 0 ? "" : "path")
+    }
+}
+
+component EditRowText(t) {
+    if t.clip != nil {
+        ZStack(alignment: .topLeading) {
+            Text(spans: t.spans).frame(width: t.w, height: t.h)
+                .margin(leading: t.x - t.clip.x, top: t.y).accessibility(role: "none")
+        }.frame(width: t.clip.w, height: t.clip.h).clip()
+            .margin(leading: floor(t.clip.x)).offset(x: t.clip.x - floor(t.clip.x), y: 0)
+            .accessibility(role: "none")
+    } else if t.hosted {
+        Text(spans: t.spans).frame(width: t.w, height: t.h)
+            .margin(leading: floor(t.x), top: t.y).offset(x: t.x - floor(t.x), y: 0)
+            .selectable(false).accessibility(role: "none")
+    } else {
+        Text(spans: t.spans).font(size: t.size, weight: t.weight).lineLimit(1).padding(leading: t.x - floor(t.x)).frame(width: t.w + t.x - floor(t.x), height: t.h).margin(leading: floor(t.x), top: t.y)
+    }
+}
+
+component EditRowImage(i) {
+    Image(i.image).frame(width: i.width, height: i.height).margin(leading: i.x, top: i.y)
+}
+
+component EditActionRow(r, key) {
+    ZStack(alignment: .topLeading) {
+        if r.icon != nil {
+            EditRowImage(i: r.icon)
+        }
+        EditRowText(t: r.title)
+        if r.afterName != nil {
+            EditRowImage(i: r.afterName)
+        }
+        if r.value != nil {
+            if r.value.background != nil {
+                Image(r.value.background).contentMode("stretch").pressTint("#00000000")
+                    .frame(width: r.value.w, height: r.value.h)
+                    .margin(leading: floor(r.value.x), top: r.value.y)
+                    .offset(x: r.value.x - floor(r.value.x), y: 0).accessibility(role: "none")
+            }
+            EditRowText(t: r.value)
+        }
+        if r.next != nil {
+            EditRowImage(i: r.next).opacity(r.next.alpha)
+        }
+        if r.badge != nil {
+            EditRowText(t: r.badge)
+        }
+        if r.toggle != nil {
+            RowSwitch(on: r.toggle.on, enabled: r.toggle.enabled).margin(leading: r.toggle.x, top: r.toggle.y)
+                .accessibility(role: "none").onChange { peerEdit.tap(r.index, key) }
+        }
+        if r.loading != nil {
+            RowLoading().frame(width: 20, height: 20).margin(leading: r.loading.x, top: r.loading.y)
+        }
+        if r.border != nil {
+            Rect().background(r.border.color).frame(width: r.border.w, height: r.border.h).margin(leading: r.border.x, top: r.border.y)
+        }
+    }.frame(height: r.height).fillWidth()
+        .cornerRadius(topLeading: r.topRadius, topTrailing: r.topRadius, bottomLeading: r.bottomRadius, bottomTrailing: r.bottomRadius)
+        .clip(r.topRadius > 0 || r.bottomRadius > 0)
+        .pressColor(r.pressColor)
+        .accessibility(r.label, role: r.toggle == nil ? "button" : "checkBox", value: r.toggle == nil ? r.accessibilityValue : r.toggle.on)
+        .onTap { peerEdit.tap(r.index, key) }
+}
+
+component EditFooter(r, key, showsLabel = false) {
+    ZStack(alignment: .topLeading) {
+        Text(spans: r.spans).onLink { peerEdit.link(url, key) }.selectable(false)
+            .frame(width: r.textWidth, height: r.textHeight).margin(leading: r.textX, top: r.textY)
+            .id(key + "footerText:" + r.id).accessibility(role: r.exposesLinks ? nil : showsLabel ? "staticText" : "none")
+    }.frame(height: r.height).fillWidth().accessibility(role: r.exposesLinks || showsLabel ? nil : "none").id(key + r.id)
+}
+
+component EditActionRows(card, data) {
+    VStack(spacing: 0) {
+        for r in card.rows key r.id {
+            if r.kind == "gap" {
+                Spacer().frame(height: r.height).id(data.key + r.id)
+            } else if r.kind == "footer" {
+                EditFooter(r: r, key: data.key)
+            } else {
+                ZStack(alignment: .topLeading) {
+                    EditCardBack(data: data, space: "peerEdit:" + data.key + "row:" + r.id, top: r.bgTop, bottom: r.bgBottom)
+                    EditActionRow(r: r, key: data.key).id(data.key + "row:" + r.id)
+                }.fillWidth()
+            }
+        }
+    }.fillWidth()
+}
+
+component EditField(field, text, data, separatorId) {
+    ZStack(alignment: .topLeading) {
+        EditCardBack(data: data, space: "peerEdit:" + data.key + "row:" + field.id, top: field.bgTop, bottom: field.bgBottom)
+        ZStack(alignment: .bottomTrailing) {
+            VStack(spacing: 0) {
+                ZStack(alignment: .bottomTrailing) {
+                    HStack(spacing: 0) {
+                        TextField(field.placeholder, text: text).id(data.key + field.id).fillWidth()
+                            .color(data.text).tint(data.placeholder).background(data.fieldBackground)
+                            .onChange { emit("input", field.id, text) }.onTap { emit("submit", field.id) }
+                    }.padding(trailing: 20).fillWidth()
+                    let length = utf16(text)
+                    if length >= floor(field.limit / 3) * 2 && length != field.limit {
+                        Text(str(field.limit - length)).font(size: 11)
+                            .color(length > field.limit ? data.counterOverflow : data.placeholder).padding(trailing: 2)
+                    }
+                }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
+                Spacer().frame(height: 1)
+            }.fillWidth()
+            if field.separator {
+                Divider().color(data.separator).margin(leading: 14, trailing: 14).id(data.key + separatorId)
+            }
+        }.fillWidth()
+    }.fillWidth().id(data.key + "row:" + field.id)
+}
+
+component EditCard(data, firstName, lastName, note, noteEntities, title, about) {
+    VStack(spacing: 0, justify: .start) {
+        for card in data.cards key str(data.session) + ":" + str(card.id) {
+            if card.kind == "names" {
+                VStack(spacing: 0) {
+                    for field in card.fields key field.id {
+                        if field.id == "firstName" {
+                            EditField(field: field, text: firstName, data: data, separatorId: "namesSeparator")
+                        } else if field.id == "lastName" {
+                            EditField(field: field, text: lastName, data: data, separatorId: "namesSeparator")
+                        }
+                    }
+                }.fillWidth().id(data.key + "names")
+            }
+            if card.kind == "notes" {
+                let field = card.fields[0]
+                Spacer().frame(height: card.gapHeight).id(data.key + "notesGap")
+                ZStack(alignment: .topLeading) {
+                    EditCardBack(data: data, space: "peerEdit:" + data.key + "row:note", top: field.bgTop, bottom: field.bgBottom)
+                    HStack(spacing: 0) {
+                        TextField(field.placeholder, text: note).rich(["entities": noteEntities, "transforms": true, "linkHosts": [], "counter": true, "emoji": true, "play": "loop", "emojiTint": data.emojiTint])
+                            .limit(field.limit).placeholderLines(1).id(data.key + field.id).fillWidth().color(data.text).tint(data.placeholder).background(data.fieldBackground)
+                            .onChange { emit("input", field.id, note, newValue.entities ?? noteEntities) }.onTap { emit("submit", field.id) }
+                    }.padding(leading: 14, top: 12, bottom: 12, trailing: 42).fillWidth()
+                }.fillWidth().id(data.key + "row:note")
+                if card.footerRow != nil {
+                    EditFooter(r: card.footerRow, key: data.key, showsLabel: true)
+                } else {
+                    Text(card.footer).font(size: 11.5).color(data.footerColor).markdown().onLink {}.selectable(false)
+                        .padding(leading: 14, top: 9, bottom: 2).fillWidth().id(data.key + "notesFooter")
+                }
+            }
+            if card.kind == "rows" {
+                EditActionRows(card: card, data: data)
+            }
+            if card.kind == "info" {
+                VStack(spacing: 0) {
+                    for field in card.fields key field.id {
+                        if field.id == "title" {
+                            EditField(field: field, text: title, data: data, separatorId: "infoSeparator")
+                        }
+                        if field.id == "about" {
+                            EditField(field: field, text: about, data: data, separatorId: "infoSeparator")
+                        }
+                    }
+                    if card.footerRow != nil {
+                        EditFooter(r: card.footerRow, key: data.key, showsLabel: true)
+                    } else if card.footer != nil {
+                        Text(card.footer).font(size: 11.5).color(data.footerColor).selectable(false)
+                            .padding(leading: 14, top: 5).fillWidth().id(data.key + "infoFooter")
+                    }
+                }.fillWidth().id(data.key + "info")
+            }
+        }
+    }.id(data.key + "body")
+}

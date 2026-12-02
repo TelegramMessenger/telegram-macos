@@ -67,6 +67,73 @@ final class ImageDecodeTests: XCTestCase {
         return data as Data
     }
 
+    func testPluginStaticRasterPolicyThroughClient() {
+        let png = encoded(side: 160)
+        let jpeg = encoded("public.jpeg")
+        let pngOptions = ImageDecodeOptions(maxPixelSize: 1024, thumbnail: false, transform: false, format: .pluginPNG)
+        let jpegOptions = ImageDecodeOptions(maxPixelSize: 1024, thumbnail: false, transform: false, format: .pluginJPEG)
+        var probe = pngOptions
+        probe.probeOnly = true
+        let cases: [(Data, ImageDecodeOptions, String?, Int?)] = [
+            (png, pngOptions, "public.png", 160),
+            (jpeg, jpegOptions, "public.jpeg", 160),
+            (png, probe, "public.png", nil),
+            (jpeg, pngOptions, nil, nil),
+            (png, jpegOptions, nil, nil),
+            (encoded(side: 1025), pngOptions, nil, nil),
+            (gzip(png), pngOptions, nil, nil),
+            (png + Data(count: ImageDecodeLimits.maximumPluginImageBytes), pngOptions, nil, nil)
+        ]
+        for (data, options, type, width) in cases {
+            let complete = expectation(description: "static image policy")
+            client.decode(data, options: options) { result in
+                XCTAssertEqual(result?.typeIdentifier, type)
+                XCTAssertEqual(result?.image?.width, width)
+                if type != nil { XCTAssertEqual(result?.frameCount, 1) }
+                complete.fulfill()
+            }
+            wait(for: [complete], timeout: 5)
+        }
+    }
+
+    func testPluginPolicyRejectsAnimatedPNG() throws {
+        let bytes = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(bytes, "public.png" as CFString, 2, nil))
+        CGImageDestinationSetProperties(destination, [kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGLoopCount: 0]] as CFDictionary)
+        for _ in 0..<2 {
+            CGImageDestinationAddImage(destination, bitmap(12), [kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGDelayTime: 0.1]] as CFDictionary)
+        }
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        let data = bytes as Data
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        XCTAssertEqual(CGImageSourceGetCount(source), 2)
+        let options = ImageDecodeOptions(maxPixelSize: 1024, format: .pluginPNG)
+        XCTAssertNil(ImageDecodeEngine.decode(data, options: options))
+    }
+
+    func testPluginRasterMutationsStayWithinStaticReplyPolicy() {
+        let seeds = [(encoded(side: 8), ImageDecodeFormat.pluginPNG), (encoded("public.jpeg", side: 8), .pluginJPEG)]
+        var random: UInt64 = 0x727b_1aa7_06d8_3642
+        for i in 0..<512 {
+            var (bytes, format) = seeds[i % seeds.count]
+            random ^= random << 13
+            random ^= random >> 7
+            random ^= random << 17
+            let offset = Int(random % UInt64(bytes.count))
+            if i.isMultiple(of: 2) {
+                bytes[offset] ^= UInt8(truncatingIfNeeded: random >> 32)
+            } else {
+                bytes = bytes.prefix(offset)
+            }
+            let options = ImageDecodeOptions(maxPixelSize: 1024, format: format)
+            if let reply = ImageDecodeEngine.decode(bytes, options: options), reply.2["status"] == nil {
+                let result = ImageDecodeResult(surface: reply.0, pixels: reply.1, metadata: reply.2, maximumPixelSize: 1024, expectsPixels: true)
+                XCTAssertEqual(result?.typeIdentifier, format.pluginImageType)
+                XCTAssertEqual(result?.frameCount, 1)
+            }
+        }
+    }
+
     private func gzip(_ data: Data) -> Data {
         var stream = z_stream()
         XCTAssertEqual(deflateInit2_(&stream, 6, Z_DEFLATED, 31, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)), Z_OK)

@@ -2,7 +2,7 @@ import Foundation
 import AVFoundation
 import CoreServices
 import Postbox
-import TGUIKit
+import LoomNative
 
 private var mediaBoxAssetLoaderKey: UInt8 = 0
 

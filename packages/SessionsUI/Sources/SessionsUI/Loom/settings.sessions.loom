@@ -1,0 +1,139 @@
+title "Telegram.RecentSessionsController"
+meta analytics = "settings.devices"
+meta commandBackKeyPassThrough = true
+
+import sessions
+import ui
+
+state focus = ""
+state data = ["loaded": false, "current": nil, "incomplete": [], "others": [], "hasOthers": false, "ttlText": "", "ttlOptions": []] from sessions.list()
+
+on appear() { if focus != "" { ui.reveal(focus) } }
+
+on loadMore(id) { sessions.loadMore() }
+
+on preview(id) { sessions.preview(id) }
+
+on select(id) { if data.loaded && id == "ttl" { ui.menu("ttlPicked", data.ttlOptions) } }
+
+on ttlPicked(days) { sessions.setTtl("ttlUpdated", days) }
+
+on ttlUpdated(status) { if status == "error" { ui.info(l10n("UnknownError")) } }
+
+on open(id) { if data.loaded && id == "terminateOthers" { ui.confirm("terminateOthersConfirmed", nil, l10n("RecentSessions.Confirm.TerminateOthers")) } }
+
+on terminateOthersConfirmed() { sessions.terminateOthers("terminated") }
+
+on terminated(status) {
+    if status == "freshReset" {
+        ui.info(l10n("RecentSessions.Error.FreshReset"))
+    } else if status == "error" {
+        ui.info(l10n("UnknownError"))
+    }
+}
+
+component SessionRow(s) {
+    ZStack(alignment: .topTrailing) {
+        HStack(spacing: 0, alignment: .top) {
+            ZStack(alignment: .topLeading) { Image(s.icon).frame(width: 24, height: 24) }.frame(width: 38)
+            VStack(spacing: 4, alignment: .leading) {
+                Text(s.displayTitle ?? s.title).font(.row).color(.text).lineLimit(1).padding(trailing: 62).offset(y: -2).id(s.current ? "currentTitle" : "\(s.id).title")
+                VStack(spacing: 2, alignment: .leading) {
+                    Text(s.app).font(.body).color(.text)
+                    if s.location != "" { Text(s.location).font(.body).color(.secondary) }
+                }.padding(trailing: 12).offset(y: -2)
+            }.fillWidth()
+        }.fillWidth()
+        Text(s.date).font(.body).color(s.current ? "accent" : "secondary").lineLimit(1)
+    }.padding(h: 14, top: 12, bottom: 11).frame(minHeight: 75).fillWidth().pressColor(.highlight).mask("row")
+        .onTap { emit("preview", s.id) }
+        .accessibility(s.title, help: "\(s.app), \(s.location), \(s.date)").id(s.id)
+}
+
+component SessionsCard(list) {
+    Card {
+        List(spacing: 0) {
+            for s, i in list key s.id {
+                if i > 0 { RowSeparator() }
+                SessionRow(s: s)
+            }
+        }.loadMore(token: count(data.others))
+    }
+}
+
+component SessionSkeletonRow(titleWidth, appWidth, locationWidth, id) {
+    ZStack(alignment: .topTrailing) {
+        HStack(spacing: 0, alignment: .top) {
+            ZStack(alignment: .topLeading) {
+                ShimmerBlock(radius: 6).frame(width: 24, height: 24)
+            }.frame(width: 38)
+            VStack(spacing: 6, alignment: .leading) {
+                ShimmerBlock(radius: 6).frame(width: titleWidth, height: 13)
+                ShimmerBlock(radius: 5).frame(width: appWidth, height: 11)
+                ShimmerBlock(radius: 5).frame(width: locationWidth, height: 11)
+            }.fillWidth()
+        }.fillWidth()
+        ShimmerBlock(radius: 5).frame(width: 44, height: 11)
+    }.padding(h: 14, top: 12, bottom: 12).frame(minHeight: 75).fillWidth().accessibility(role: "none").id(id)
+}
+
+SettingsScreen {
+    SectionGap()
+    HStack(spacing: 0, alignment: .bottom) {
+        Text(l10n("Sessions.CurrentSessionHeader")).font(.caption).color(.listGray).lineLimit(1)
+        Spacer()
+        Text(l10n("RecentSessions.Controller.Rename")).font(size: 11, weight: .medium).color(.accent).lineLimit(1)
+            .opacity(data.loaded ? 1 : 0.4)
+            .pressOpacity(0.7).onTap { if data.loaded { sessions.rename("currentTitle") } }.accessibility(role: "button").id("rename")
+    }.padding(leading: 34, top: 0, bottom: 5, trailing: 34).fillWidth()
+    Card {
+        if !data.loaded {
+            SessionSkeletonRow(titleWidth: 136, appWidth: 196, locationWidth: 128, id: "session-skeleton-current")
+            RowSeparator()
+            Row(id: "terminateOthers", enabled: false) { RowTitle(text: l10n("Sessions.TerminateOthers"), color: "red", enabled: false); Spacer() }
+        } else {
+            if data.current != nil {
+                SessionRow(s: data.current)
+                RowSeparator()
+            }
+            ActionRow(title: l10n("Sessions.TerminateOthers"), id: "terminateOthers", color: "red")
+        }
+    }
+    Footer(text: l10n("Sessions.TerminateDescription"), tight: true)
+    if !data.loaded {
+        SectionGap()
+        Header(text: l10n("Sessions.ActiveSessionsHeader"), tight: true)
+        Card {
+            SessionSkeletonRow(titleWidth: 124, appWidth: 184, locationWidth: 116, id: "session-skeleton-0")
+            RowSeparator()
+            SessionSkeletonRow(titleWidth: 152, appWidth: 204, locationWidth: 132, id: "session-skeleton-1")
+            RowSeparator()
+            SessionSkeletonRow(titleWidth: 112, appWidth: 172, locationWidth: 108, id: "session-skeleton-2")
+        }
+        SectionGap()
+        Header(text: l10n("RecentSessions.TTL.Header"), tight: true)
+        Card {
+            Row(id: "ttl", enabled: false) {
+                RowTitle(text: l10n("RecentSessions.TTL.Text"))
+                Spacer()
+                ShimmerBlock(radius: 6).frame(width: 60, height: 13)
+                RowNext()
+            }
+        }
+    } else if data.hasOthers {
+        SectionGap()
+        if count(data.incomplete) > 0 {
+            Header(text: l10n("RecentSessions.IncompleteAttemptHeader"), tight: true)
+            SessionsCard(list: data.incomplete)
+            Footer(text: l10n("RecentSessions.IncompleteAttemptDesc"), tight: true)
+            SectionGap()
+        }
+        Header(text: l10n("Sessions.ActiveSessionsHeader"), tight: true)
+        if count(data.others) > 0 { SessionsCard(list: data.others) }
+        SectionGap()
+        Header(text: l10n("RecentSessions.TTL.Header"), tight: true)
+        Card {
+            SelectorRow(title: l10n("RecentSessions.TTL.Text"), value: data.ttlText, id: "ttl")
+        }
+    }
+}

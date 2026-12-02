@@ -35,14 +35,6 @@ public enum LockdownContentPolicy {
         return LockdownMode.effectiveRule(for: .media) != .never
     }
 
-    public static var widgetRule: LockdownMode.Rule {
-        return widgetRule(scope: .baseline)
-    }
-
-    public static func widgetRule(scope: LockdownMode.Scope) -> LockdownMode.Rule {
-        return LockdownMode.effectiveRule(for: .miniApps, scope: scope)
-    }
-
     public static var lockdownChanged: Notification.Name {
         return LockdownMode.changed
     }
@@ -113,7 +105,14 @@ public enum LockdownContentPolicy {
     }
 
     public static func restricts(_ message: Message) -> Bool {
-        return restricts(rule: LockdownMode.effectiveRule(for: .media), trusted: trusts(message), revealed: isRevealed(message.id))
+        switch LockdownMode.effectiveRule(for: .media) {
+        case .allow:
+            return false
+        case .ask:
+            return !trusts(message) && !isRevealed(message.id)
+        case .never:
+            return !trusts(message)
+        }
     }
 
     public static func restricts(rule: LockdownMode.Rule, trusted: Bool, revealed: Bool) -> Bool {
@@ -127,7 +126,4 @@ public enum LockdownContentPolicy {
         }
     }
 
-    public static func restrictsWidget(_ message: Message, scope: LockdownMode.Scope = .baseline) -> Bool {
-        return restricts(rule: widgetRule(scope: scope), trusted: false, revealed: isRevealed(message.id))
-    }
 }

@@ -16,7 +16,7 @@ public func fileSizeLimitExceed(context: any AccountContextProtocol, fileSize: I
 
 public func showFileLimit(context: any AccountContextProtocol, fileSize: Int64?) {
     if context.isPremium {
-        alert(for: context.window, info: strings().appMaxFileSizeNew(String.prettySized(with: context.premiumLimits.upload_max_fileparts_premium, afterDot: 0, round: true)))
+        alert(for: context.window, info: L.app.maxFileSizeNew(String.prettySized(with: context.premiumLimits.upload_max_fileparts_premium, afterDot: 0, round: true)))
     } else {
         showPremiumLimit(context: context, type: fileSize != nil ? .uploadFile(Int(fileSize!)) : .uploadFile(nil))
     }

@@ -1,5 +1,4 @@
 import Foundation
-import AppKit
 import XCTest
 import TelegramCore
 import Postbox
@@ -58,16 +57,14 @@ func startedSecondsAgo(_ seconds: Double) -> Double {
 
 let conferenceMessageId = MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(9)), namespace: Namespaces.Message.Cloud, id: 42)
 
-enum TestTheme {
-    static let prepared: Void = {
-        _ = NSApplication.shared
-        for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand"] where NSImage(named: name) == nil {
-            let image = NSImage(size: NSSize(width: 10, height: 10))
-            image.lockFocus()
-            NSColor.gray.setFill()
-            NSRect(x: 0, y: 0, width: 10, height: 10).fill()
-            image.unlockFocus()
-            image.setName(name)
-        }
-    }()
+extension PeerCallSurfaceHost {
+    func update(_ state: PeerCallState, arguments: Arguments, hideOutside: Bool = false, largeVideo: Bool = false, keyAnimationDuration: Double = 0, corner: String = "bottomRight", large: PeerCallVideoLoomLibrary.Video? = nil, small: PeerCallVideoLoomLibrary.Video? = nil, force: Bool = false) {
+        update(PeerCallSurfaceUpdate(state: state, arguments: arguments, size: frame.size, hideOutside: hideOutside, largeVideo: largeVideo, keyAnimationDuration: keyAnimationDuration, corner: corner, large: large, small: small, forceVideo: force))
+    }
+
+    func update(duration: Double, corner: String, large: PeerCallVideoLoomLibrary.Video?, small: PeerCallVideoLoomLibrary.Video?, force: Bool = false) {
+        let external = makeExternal(.active(startTime: startedSecondsAgo(5), reception: 4, emoji: ""))
+        let state = makeState(external, peer: makeUser(firstName: "Alice"), accountPeer: makeUser(id: 2, firstName: "Me"))
+        update(PeerCallSurfaceUpdate(state: state, arguments: Arguments(toggleSecretKey: {}, openSettings: {}, addMembers: {}), size: frame.size, hideOutside: false, largeVideo: large != nil, keyAnimationDuration: duration, corner: corner, large: large, small: small, forceVideo: force))
+    }
 }

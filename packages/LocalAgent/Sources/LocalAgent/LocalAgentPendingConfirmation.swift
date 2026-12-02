@@ -5,6 +5,7 @@ public final class LocalAgentPendingConfirmation {
         case approved
         case declined
         case expired
+        case deferred
     }
 
     public enum Source: Equatable {
@@ -70,7 +71,14 @@ public final class LocalAgentPendingConfirmation {
 
 public protocol LocalAgentRemoteConfirming {
     func remoteConfirm(id: String, kind: String, title: String, text: String, action: String) -> Result<String, LocalAgentError>
+    func remoteConfirm(id: String, kind: String, title: String, text: String, action: String, lifetime: TimeInterval, resume: Bool) -> Result<String, LocalAgentError>
     func resolveRemoteConfirm(id: String, outcome: LocalAgentPendingConfirmation.Outcome) -> Result<Bool, LocalAgentError>
+}
+
+public extension LocalAgentRemoteConfirming {
+    func remoteConfirm(id: String, kind: String, title: String, text: String, action: String, lifetime: TimeInterval, resume: Bool) -> Result<String, LocalAgentError> {
+        return remoteConfirm(id: id, kind: kind, title: title, text: text, action: action)
+    }
 }
 
 extension LocalAgentClient: LocalAgentRemoteConfirming {}
@@ -113,14 +121,14 @@ public enum LocalAgentRemoteConfirmation {
         }
     }
 
-    public static func prompt(_ pending: LocalAgentPendingConfirmation, client: @escaping () -> LocalAgentRemoteConfirming = { LocalAgentClient() }, queue: DispatchQueue = DispatchQueue.global(qos: .userInitiated), main: DispatchQueue = .main, show: @escaping (@escaping (Bool) -> Void) -> () -> Void, completion: @escaping (Bool) -> Void) {
+    public static func prompt(_ pending: LocalAgentPendingConfirmation, client: @escaping () -> LocalAgentRemoteConfirming = { LocalAgentClient() }, queue: DispatchQueue = DispatchQueue.global(qos: .userInitiated), main: DispatchQueue = .main, show: @escaping (@escaping (Bool) -> Void) -> () -> Void, completion: @escaping (LocalAgentPendingConfirmation.Outcome) -> Void) {
         let presented = LocalAgentPresentedPrompt()
         pending.observe { outcome, source in
             main.async {
                 if source != .mac {
                     presented.close()
                 }
-                completion(outcome == .approved)
+                completion(outcome)
             }
         }
         let fallback = {
@@ -138,21 +146,49 @@ public enum LocalAgentRemoteConfirmation {
         })
     }
 
-    private static func ask(_ pending: LocalAgentPendingConfirmation, client: @escaping () -> LocalAgentRemoteConfirming, queue: DispatchQueue, unanswered: @escaping () -> Void) {
+    public static func resume(_ pending: LocalAgentPendingConfirmation, client: @escaping () -> LocalAgentRemoteConfirming = { LocalAgentClient() }, queue: DispatchQueue = DispatchQueue.global(qos: .utility)) {
+        guard pending.mayAskRemotely else { return }
+        ask(pending, client: client, queue: queue, resume: true, unanswered: {})
+        pending.observe { outcome, source in
+            guard source == .mac else { return }
+            queue.async {
+                _ = client().resolveRemoteConfirm(id: pending.id, outcome: outcome)
+            }
+        }
+    }
+
+    static let longLivedThreshold: TimeInterval = 10 * 60
+
+    private static func ask(_ pending: LocalAgentPendingConfirmation, client: @escaping () -> LocalAgentRemoteConfirming, queue: DispatchQueue, resume: Bool = false, now: @escaping () -> Date = Date.init, unanswered: @escaping () -> Void) {
         let confirmation = pending.confirmation
         queue.async {
-            guard pending.outcome == nil else { return }
-            switch client().remoteConfirm(id: pending.id, kind: pending.kind, title: confirmation.title, text: confirmation.text, action: confirmation.actionTitle) {
-            case .success("approved"):
-                pending.settle(.approved, from: .bot)
-            case .success("declined"):
-                pending.settle(.declined, from: .bot)
-            case .success("expired"):
-                pending.settle(.expired, from: .bot)
-            case .success("mac"):
-                break
-            default:
-                unanswered()
+            var attached = resume
+            while pending.outcome == nil {
+                let left = pending.expires.timeIntervalSince(now())
+                let longLived = left > longLivedThreshold
+                let started = now()
+                let answer = longLived ? client().remoteConfirm(id: pending.id, kind: pending.kind, title: confirmation.title, text: confirmation.text, action: confirmation.actionTitle, lifetime: left, resume: attached) : client().remoteConfirm(id: pending.id, kind: pending.kind, title: confirmation.title, text: confirmation.text, action: confirmation.actionTitle)
+                attached = true
+                switch answer {
+                case .success("approved"):
+                    pending.settle(.approved, from: .bot)
+                case .success("declined"):
+                    pending.settle(.declined, from: .bot)
+                case .success("expired"):
+                    if pending.expires <= now().addingTimeInterval(1) || !longLived {
+                        pending.settle(.expired, from: .bot)
+                    }
+                    return
+                case .success("waiting") where longLived:
+                    if now().timeIntervalSince(started) < 5 {
+                        Thread.sleep(forTimeInterval: 5)
+                    }
+                case .success("mac"):
+                    return
+                default:
+                    unanswered()
+                    return
+                }
             }
         }
     }

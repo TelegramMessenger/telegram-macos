@@ -1,0 +1,75 @@
+title "PaidMedia.Title"
+meta presentation = "modal"
+meta button = "PaidMedia.Ok"
+meta closeButton = true
+meta width = 340
+meta height = 300
+meta analytics = "chat.media_composer.price"
+
+import navigate
+import paidPrice
+import text
+import ui
+
+state maximum = 0 from paidPrice.maximum()
+state amount = ""
+state resolved = false
+
+func priceColor(price) = price > 0 && price <= maximum ? "text" : "red"
+
+component PaidPriceField(value) {
+    HStack(spacing: 6) {
+        Media("lottie:star_currency_new").frame(width: 24, height: 20).accessibility(role: "none")
+        TextField(l10n("PaidMedia.Placeholder"), text: value)
+            .rich(["transforms": false, "digits": true, "selectOnShake": false]).id("amount").fillWidth().color(priceColor(text.digits(value) - 0))
+            .onChange { emit("input", "amount", value) }
+            .onTap { emit("submit", "amount") }
+    }.padding(leading: 9, trailing: 10).frame(height: 40).fillWidth().background(.card).cornerRadius(10, curve: "continuous").margin(h: 20)
+}
+
+on input(id, raw) {
+    if id == "amount" && !resolved {
+        let digits = text.digits(raw)
+        let price = digits - 0
+        if price > maximum {
+            ui.shake("amount")
+            amount = str(max(0, maximum))
+        } else {
+            amount = digits
+        }
+    }
+}
+
+on submit(id) { if id == "amount" { emit("primary") } }
+
+on key(name) {
+    if name == "return" { emit("primary") } else { ui.pass() }
+}
+
+on primary() {
+    if !resolved {
+        let price = text.digits(amount) - 0
+        if price > 0 && price <= maximum {
+            resolved = true
+            ui.done(text.number(str(price)))
+        } else {
+            ui.shake("amount")
+        }
+    }
+}
+
+on link(url) { if !resolved { navigate.link(url) } }
+
+on closeButton() {
+    if !resolved {
+        resolved = true
+        paidPrice.cancelled()
+        ui.done()
+    }
+}
+
+Screen {
+    Header(text: l10n("PaidMedia.Header"))
+    PaidPriceField(value: $amount)
+    Footer(text: l10n("PaidMedia.Info")).id("info")
+}

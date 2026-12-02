@@ -1,0 +1,88 @@
+meta presentation = "embedded"
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import ui
+import editImageControls
+
+state data = [:] from editImageControls.state()
+
+on cancel() {
+    ui.done(nil)
+}
+
+on save() {
+    editImageControls.save()
+}
+
+on rotate() {
+    editImageControls.rotate()
+}
+
+on flip() {
+    editImageControls.flip()
+}
+
+on draw() {
+    editImageControls.draw()
+}
+
+on cutout() {
+    if data.allowsCutout {
+        editImageControls.cutout()
+    }
+}
+
+on aspect() {
+    if data.allowsAspect {
+        if data.aspectSelected {
+            editImageControls.setAspect(nil)
+        } else {
+            ui.menu("aspectPicked", data.aspects)
+        }
+    }
+}
+
+on aspectPicked(index) {
+    if data.allowsAspect && index >= 0 && index < count(data.aspects) {
+        editImageControls.setAspect(index)
+    }
+}
+
+component EditorTool(id, label, selected = false) {
+    let image = "editImageControls:" + id
+    ImageButton(image: image, width: 50, height: 40, selected: selected, hoverImage: image + ":hover", highlightImage: image)
+        .id(id)
+        .accessibility(l10n(label), role: "button")
+}
+
+HStack(spacing: 0) {
+    TextButton(title: l10n("Modal.Cancel"), size: 14, weight: "medium", color: "#ffffff", width: 75, height: 40)
+        .id("cancel")
+        .onTap { emit("cancel") }
+
+    HStack(spacing: 0) {
+        EditorTool(id: "rotate", label: "VoiceOver.Common.Rotate", selected: data.rotated)
+            .onTap { emit("rotate") }
+        EditorTool(id: "flip", label: "VoiceOver.Common.Flip", selected: data.flipped)
+            .onTap { emit("flip") }
+        EditorTool(id: "draw", label: "VoiceOver.Common.Draw", selected: data.drawn)
+            .onTap { emit("draw") }
+        EditorTool(id: "aspect", label: "VoiceOver.Common.AspectRatio", selected: data.aspectSelected)
+            .onTap { emit("aspect") }
+        if data.allowsCutout {
+            EditorTool(id: "cutout", label: "EditImage.Controls.CutOutObject")
+                .onTap { emit("cutout") }
+        }
+    }
+        .border("#000000", leading: 1, trailing: 1, opacity: 0.2)
+
+    TextButton(title: data.doneTitle ?? l10n("Navigation.Done"), size: 14, weight: "medium", color: "#2ea6ff", width: 75, height: 40)
+        .id("save")
+        .onTap { emit("save") }
+}
+    .frame(height: 40)
+    .fillWidth()
+    .background("#303030")
+    .cornerRadius(6)

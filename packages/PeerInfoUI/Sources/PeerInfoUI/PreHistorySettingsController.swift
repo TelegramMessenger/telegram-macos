@@ -4,91 +4,46 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import InputDataUI
-import GeneralRows
 import Localization
 import TelegramContext
 import TelegramUtils
-import TelegramTheme
-import ColorPalette
 import AlertsUI
-import InAppSettings
-import InactiveChannelsUI
 import AppAnalytics
+import LoomCore
 
-
-private final class Arguments {
-    public let context: any AccountContextProtocol
-    public let toggle: (Bool) -> Void
-    public init(context: any AccountContextProtocol, toggle: @escaping (Bool) -> Void) {
-        self.context = context
-        self.toggle = toggle
-    }
-}
 
 private struct State : Equatable {
-    public var enabled: Bool?
-    public var defaultValue: Bool = false
-    public var isGroup: Bool = false
-    public var linkedDiscussionPeerId: PeerId?
-    public var peerTitle: String = ""
-    public var peerHasAdminRights: Bool = false
-    public var peerHasPinPermission: Bool = false
+    var enabled: Bool?
+    var defaultValue: Bool = false
+    var isGroup: Bool = false
+    var linkedDiscussionPeerId: PeerId?
+    var peerTitle: String = ""
+    var peerHasAdminRights: Bool = false
+    var peerHasPinPermission: Bool = false
 }
 
-private let _id_visible = InputDataIdentifier("_id_visible")
-private let _id_hidden = InputDataIdentifier("_id_hidden")
+private final class PreHistoryScreenController: LoomScreenController {
+    override var removeAfterDisapper: Bool { true }
+}
 
-private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
-    var entries: [InputDataEntry] = []
-
-    var sectionId: Int32 = 0
-    var index: Int32 = 0
-
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-
-    entries.append(.desc(sectionId: sectionId, index: index, text: .plain(strings().preHistorySettingsHeader), data: .init(color: theme.colors.listGrayText, viewType: .textTopItem)))
-    index += 1
-
-    let enabled = state.enabled ?? state.defaultValue
-
-    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_visible, data: .init(name: strings().peerInfoPreHistoryVisible, color: theme.colors.text, type: .selectable(enabled), viewType: .firstItem, action: {
-        arguments.toggle(true)
-    })))
-    index += 1
-
-    entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_hidden, data: .init(name: strings().peerInfoPreHistoryHidden, color: theme.colors.text, type: .selectable(!enabled), viewType: .lastItem, action: {
-        arguments.toggle(false)
-    })))
-    index += 1
-
-    let description: String
-    if enabled {
-        description = strings().preHistorySettingsDescriptionVisible
-    } else if state.isGroup {
-        description = strings().preHistorySettingsDescriptionGroupHidden
-    } else {
-        description = strings().preHistorySettingsDescriptionHidden
+public func PreHistorySettingsController(context: any AccountContextProtocol, peerId: PeerId, onComplete: @escaping (PeerId?) -> Void) -> ViewController? {
+    guard let environment = (context as? LoomUIContextProviding)?.loomUI,
+          let controller = try? PreHistoryScreenController(.bundled(id: "peerinfo.prehistory", bundle: .module), environment: environment, titleKey: "PeerInfo.PreHistory") else {
+        return nil
     }
-    entries.append(.desc(sectionId: sectionId, index: index, text: .plain(description), data: .init(color: theme.colors.listGrayText, viewType: .textBottomItem)))
-    index += 1
-
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-
-    return entries
-}
-
-public func PreHistorySettingsController(context: any AccountContextProtocol, peerId: PeerId, onComplete: @escaping (PeerId?) -> Void) -> InputDataController {
+    controller.doneTitleKey = "Navigation.Done"
 
     let actionsDisposable = DisposableSet()
 
-    let initialState = State()
-    let statePromise = ValuePromise(initialState, ignoreRepeated: true)
-    let stateValue = Atomic(value: initialState)
-    let updateState: ((State) -> State) -> Void = { f in
-        statePromise.set(stateValue.modify(f))
+    let stateValue = Atomic(value: State())
+    let render: (State) -> Void = { [weak controller] state in
+        controller?.set("visible", .bool(state.enabled ?? state.defaultValue))
+        controller?.set("group", .bool(state.isGroup))
     }
+    let updateState: ((State) -> State) -> Void = { f in
+        render(stateValue.modify(f))
+    }
+    updateState { $0 }
 
     var close: (() -> Void)? = nil
     var completionFired = false
@@ -98,15 +53,15 @@ public func PreHistorySettingsController(context: any AccountContextProtocol, pe
         onComplete(resultPeerId)
     }
 
-    let arguments = Arguments(context: context, toggle: { enabled in
+    let select: (Bool) -> Void = { enabled in
         updateState { current in
             var current = current
             current.enabled = enabled
             return current
         }
-    })
+    }
 
-    actionsDisposable.add(context.account.postbox.peerView(id: peerId).start(next: { peerView in
+    actionsDisposable.add((context.account.postbox.peerView(id: peerId) |> deliverOnMainQueue).start(next: { peerView in
         updateState { current in
             var current = current
             let cachedData = peerView.cachedData as? CachedChannelData
@@ -124,27 +79,21 @@ public func PreHistorySettingsController(context: any AccountContextProtocol, pe
         }
     }))
 
-    let signal = statePromise.get() |> deliverOnPrepareQueue |> map { state in
-        return InputDataSignalValue(entries: entries(state, arguments: arguments))
-    }
-
-    let controller = InputDataController(dataSignal: signal, title: strings().peerInfoPreHistory, hasDone: true)
     controller.analyticsScreen = .peerInfoHistoryVisibility
-
 
     controller.onDeinit = {
         fireCompletion(nil)
         actionsDisposable.dispose()
     }
 
-    controller.validateData = { _ in
+    let done: () -> Void = {
         let state = stateValue.with { $0 }
         let value = state.enabled
 
         guard let value = value, value != state.defaultValue else {
             fireCompletion(nil)
             close?()
-            return .none
+            return
         }
 
         if peerId.namespace == Namespaces.Peer.CloudGroup {
@@ -167,12 +116,12 @@ public func PreHistorySettingsController(context: any AccountContextProtocol, pe
             }, error: { error in
                 switch error {
                 case .tooManyChannels:
-                    showInactiveChannels(context: context, source: .upgrade)
+                    AppActions.perform(.featureShowInactiveChannels, context, (.upgrade, nil))
                 case .generic:
-                    alert(for: context.window, info: strings().unknownError)
+                    alert(for: context.window, info: L.unscoped.unknownError)
                 }
             })
-            return .none
+            return
         }
 
         let updateSignal: Signal<PeerId?, NoError> = context.engine.peers.updateChannelHistoryAvailabilitySettingsInteractively(peerId: peerId, historyAvailableForNewMembers: value)
@@ -181,9 +130,9 @@ public func PreHistorySettingsController(context: any AccountContextProtocol, pe
             |> deliverOnMainQueue
 
         if let linkedDiscussionPeerId = state.linkedDiscussionPeerId {
-            verifyAlert_button(for: context.window, information: strings().preHistoryConfirmUnlink(state.peerTitle), successHandler: { _ in
+            verifyAlert_button(for: context.window, information: L.preHistory.confirmUnlink(state.peerTitle), successHandler: { _ in
                 if !state.peerHasAdminRights || !state.peerHasPinPermission {
-                    alert(for: context.window, info: strings().channelErrorDontHavePermissions)
+                    alert(for: context.window, info: L.channel.errorDontHavePermissions)
                 } else {
                     let combined = context.engine.peers.updateGroupDiscussionForChannel(channelId: linkedDiscussionPeerId, groupId: nil)
                         |> `catch` { _ in .complete() }
@@ -201,7 +150,19 @@ public func PreHistorySettingsController(context: any AccountContextProtocol, pe
                 close?()
             })
         }
-        return .none
+    }
+
+    controller.onEvent = { event, args in
+        switch (event, args.first?.asString) {
+        case ("open", "visible"?):
+            select(true)
+        case ("open", "hidden"?):
+            select(false)
+        case ("done", _):
+            done()
+        default:
+            break
+        }
     }
 
     close = { [weak controller] in

@@ -1,0 +1,173 @@
+import telegram
+import store
+
+title "Live Event Streams"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state selectedPeer = "peer:2:42"
+state msgFilter = "all"
+state callScope = "all"
+state folder = "root"
+
+state evNewMessage = "__loading__" from telegram.events.onNewMessage(filter: msgFilter, peerId: selectedPeer)
+state evEdit = "__loading__" from telegram.events.onEdit(peerId: selectedPeer)
+state evDelete = "__loading__" from telegram.events.onDelete(peerId: selectedPeer)
+state evReaction = "__loading__" from telegram.events.onReaction(peerId: selectedPeer)
+state evReadState = "__loading__" from telegram.events.onReadState(peerId: selectedPeer)
+state evTyping = "__loading__" from telegram.events.onTyping(peerId: selectedPeer)
+state evChatList = "__loading__" from telegram.events.onChatListChange(folder: folder)
+state evCall = "__loading__" from telegram.events.onCall(scope: callScope)
+state evStory = "__loading__" from telegram.events.onStoryPosted(peerId: "peer:0:9")
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        selectedPeer = savedPeer
+    }
+}
+
+component EventCard(heading, badge, body, meta) {
+    VStack(spacing: 4, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            Text(badge).font(size: 11).monospaced().padding(h: 7, v: 2).background(.surface).cornerRadius(6).color(.secondary)
+        }
+        Text(body).font(.body).color(.text).fillWidth()
+        Text(meta).font(.caption).color(.secondary).fillWidth()
+    }.padding(12).background(.card).cornerRadius(12).fillWidth()
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 12, alignment: .leading) {
+        HStack(spacing: 10) {
+            VStack(spacing: 2, alignment: .leading) {
+                Text("Live Event Streams").font(.title)
+                Text("Typed, filtered, coalesced, hidden-chat-safe background & live streams").font(.caption).color(.secondary)
+            }
+            Spacer()
+            Text(selectedPeer).font(size: 11).monospaced().padding(h: 8, v: 4).background(.card).cornerRadius(8).color(.secondary)
+        }
+
+        Segments(titles: ["All", "Mentions", "Media"], selected: msgFilter == "all" ? 0 : (msgFilter == "mentions" ? 1 : 2), compact: true)
+            .frame(width: 260, height: 30)
+            .onChange {
+                msgFilter = newValue == 0 ? "all" : (newValue == 1 ? "mentions" : "media")
+            }
+            .id("events-filter")
+
+        if evNewMessage == "__loading__" {
+            StateBanner(kind: "loading", message: "Listening for live events…")
+        } else if evNewMessage == nil {
+            StateBanner(kind: "empty", message: "No live newMessage events received.")
+        } else {
+            EventCard(
+                heading: "New Message",
+                badge: "seq \(evNewMessage.seq) · ×\(evNewMessage.coalescedCount)",
+                body: evNewMessage.message != nil ? (evNewMessage.message.text ?? "") : "Message event",
+                meta: "peer \(evNewMessage.peerId) · mention: \(evNewMessage.isMention == true ? "yes" : "no") · media: \(evNewMessage.hasMedia == true ? "yes" : "no")"
+            )
+        }
+
+        if evEdit != "__loading__" && evEdit != nil {
+            EventCard(
+                heading: "Message Edit",
+                badge: "seq \(evEdit.seq)",
+                body: evEdit.message != nil ? (evEdit.message.text ?? "") : "Edited",
+                meta: "previous: \(evEdit.previousText ?? "—")"
+            )
+        }
+
+        if evDelete != "__loading__" && evDelete != nil {
+            EventCard(
+                heading: "Message Delete",
+                badge: "\(count(evDelete.messageIds ?? [])) deleted",
+                body: "Removed message IDs coalesced into one payload",
+                meta: "peer \(evDelete.peerId) · local: \(evDelete.isLocal == true ? "yes" : "no")"
+            )
+        }
+
+        if evReaction != "__loading__" && evReaction != nil {
+            EventCard(
+                heading: "Reaction",
+                badge: "\(count(evReaction.reactions ?? [])) total",
+                body: "Message \(evReaction.messageId) updated by \(evReaction.actorPeerId ?? "peer")",
+                meta: "added: \(count(evReaction.added ?? [])) · removed: \(count(evReaction.removed ?? []))"
+            )
+        }
+
+        if evReadState != "__loading__" && evReadState != nil {
+            EventCard(
+                heading: "Read State",
+                badge: "unread \(evReadState.unreadCount)",
+                body: "Inbox watermark #\(evReadState.maxIncomingReadId) · Outbox #\(evReadState.maxOutgoingReadId)",
+                meta: "peer \(evReadState.peerId)"
+            )
+        }
+
+        if evTyping != "__loading__" && evTyping != nil {
+            EventCard(
+                heading: "Typing Activity",
+                badge: "\(evTyping.activeCount) active",
+                body: "Live peer typing and upload indicators",
+                meta: "peer \(evTyping.peerId)"
+            )
+        }
+
+        if evChatList != "__loading__" && evChatList != nil {
+            EventCard(
+                heading: "Chat List Change",
+                badge: evChatList.folder,
+                body: "\(evChatList.changeKind) · \(count(evChatList.peerIds ?? [])) chats touched",
+                meta: "coalesced ×\(evChatList.coalescedCount)"
+            )
+        }
+
+        if evCall != "__loading__" && evCall != nil {
+            EventCard(
+                heading: "Call Event",
+                badge: evCall.state,
+                body: "Call \(evCall.callId) with \(evCall.peerId)",
+                meta: "incoming: \(evCall.isIncoming == true ? "yes" : "no") · video: \(evCall.isVideo == true ? "yes" : "no")"
+            )
+        }
+
+        if evStory != "__loading__" && evStory != nil {
+            EventCard(
+                heading: "Story Posted",
+                badge: "#\(evStory.storyId)",
+                body: evStory.story != nil ? (evStory.story.text ?? "New story") : "New story",
+                meta: "peer \(evStory.peerId) · pinned: \(evStory.isPinned == true ? "yes" : "no")"
+            )
+        }
+
+        ApiFooter(apis: [
+            "telegram.events.onNewMessage (live)",
+            "telegram.events.onEdit (live)",
+            "telegram.events.onDelete (live)",
+            "telegram.events.onReaction (live)",
+            "telegram.events.onReadState (live)",
+            "telegram.events.onTyping (live)",
+            "telegram.events.onChatListChange (live)",
+            "telegram.events.onCall (live)",
+            "telegram.events.onStoryPosted (live)"
+        ])
+    }.padding(16)
+}.background(.surface)

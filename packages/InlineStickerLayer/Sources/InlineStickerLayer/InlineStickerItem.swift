@@ -1,6 +1,6 @@
 import Cocoa
 import TelegramUtils
-import TGUIKit
+import LoomNative
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -8,10 +8,10 @@ import InputView
 import TelegramTheme
 import TelegramMedia
 
-public final class InlineStickerItem : Hashable {
+public final class InlineStickerItem : NSObject {
 
     public enum Source : Equatable {
-        case attribute(ChatTextCustomEmojiAttribute)
+        case attribute(TextInputTextCustomEmojiAttribute)
         case reference(StickerPackItem)
         case avatar(EnginePeer)
         case rendered(CGImage)
@@ -19,7 +19,7 @@ public final class InlineStickerItem : Hashable {
         public static func == (lhs: Source, rhs: Source) -> Bool {
             switch (lhs, rhs) {
             case let (.attribute(l), .attribute(r)):
-                return l == r
+                return l.hasSameRendering(as: r)
             case let (.reference(l), .reference(r)):
                 return l.file.fileId == r.file.fileId
             case let (.avatar(l), .avatar(r)):
@@ -32,20 +32,17 @@ public final class InlineStickerItem : Hashable {
         }
     }
 
+    public static func loomEmojiId(_ value: Any) -> String? {
+        guard let item = value as? InlineStickerItem, case let .attribute(emoji) = item.source else { return nil }
+        return "\(emoji.fileId)"
+    }
+
     public let source: Source
     public let playPolicy: LottiePlayPolicy?
     public init(source: Source, playPolicy: LottiePlayPolicy? = nil) {
         self.source = source
         self.playPolicy = playPolicy
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(ObjectIdentifier(self))
-    }
-
-
-    public static func ==(lhs: InlineStickerItem, rhs: InlineStickerItem) -> Bool {
-        return lhs === rhs
+        super.init()
     }
 
     public static func apply(to attr: NSMutableAttributedString, associatedMedia: [MediaId : Media], entities: [MessageTextEntity], isPremium: Bool, ignoreSpoiler: Bool = false, offset: Int = 0, playPolicy: LottiePlayPolicy? = nil) {
@@ -95,7 +92,7 @@ public final class InlineStickerItem : Hashable {
 }
 
 extension InlineStickerItem: EmbeddedCustomEmojiAttributeValue {
-    public var customEmojiAttribute: ChatTextCustomEmojiAttribute? {
+    public var customEmojiAttribute: TextInputTextCustomEmojiAttribute? {
         if case let .attribute(attribute) = source {
             return attribute
         }

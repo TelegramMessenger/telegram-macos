@@ -1,0 +1,167 @@
+import telegram
+import store
+
+title "Forum Topics & Threads"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state selected = "peer:2:42"
+state threadId = "99"
+state topicQuery = ""
+state threadCursor = nil
+
+state threads = "__loading__" from telegram.chats.threads(peerId: selected, isMonoforum: false)
+state pinnedTopics = "__loading__" from telegram.chats.pinnedTopics(id: selected)
+state searchedTopics = "__loading__" from telegram.chats.searchForumTopics(peerId: selected, query: topicQuery == "" ? nil : topicQuery, iconEmojiId: nil)
+state threadInfo = "__loading__" from telegram.messages.threadInfo(peerId: selected, threadId: threadId)
+state threadMessages = "__loading__" from telegram.messages.thread(peerId: selected, threadId: threadId, count: 20, cursor: threadCursor)
+state sendAsPeers = "__loading__" from telegram.chats.sendAsPeers(peerId: selected)
+state suggestions = "__loading__" from telegram.chats.suggestions(peerId: selected)
+state nextOwner = "__loading__" from telegram.chats.nextOwner(peerId: selected)
+state boostStatus = "__loading__" from telegram.chats.boostStatus(peerId: selected)
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        selected = savedPeer
+    }
+    if name == "threads" && threads != "__loading__" && threads != nil && count(threads.items ?? []) > 0 {
+        let firstThread = threads.items[0].threadId
+        if firstThread != nil {
+            threadId = str(firstThread)
+        }
+    }
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Forum Topics & Reply Threads").font(.title)
+            Text("Forum threads, pinned topics, topic search, paginated replies, boost level, and send-as peers").font(.caption).color(.secondary)
+        }
+
+        PanelBox(heading: "Forum Topics", note: "Pinned: \(pinnedTopics != "__loading__" && pinnedTopics != nil ? count(pinnedTopics) : 0)") {
+            SearchField("Search forum topics", text: $topicQuery).id("topic-search")
+            if threads == "__loading__" || threads.isLoading == true {
+                StateBanner(kind: "loading", message: "Loading forum topics…").id("threads-loading")
+            } else if threads == nil {
+                StateBanner(kind: "error", message: "Threads unavailable for \(selected).").id("threads-error")
+            } else if count(threads.items ?? []) == 0 {
+                StateBanner(kind: "empty", message: "No forum topics in \(selected).").id("threads-empty")
+            } else {
+                ScrollView {
+                    List(spacing: 6) {
+                        for t in threads.items ?? [] key t.threadId {
+                            let tid = str(t.threadId)
+                            let active = threadId == tid
+                            HStack(spacing: 8) {
+                                Text(t.data.title ?? "Topic #\(tid)").font(.body).bold().color(active ? .accentText : .text)
+                                Spacer()
+                                if (t.data.unreadCount ?? 0) > 0 {
+                                    Text("\(t.data.unreadCount)").font(.caption).padding(h: 7, v: 2).background(active ? "#ffffff" : .accent).color(active ? .accent : .accentText).cornerRadius(8)
+                                }
+                            }
+                            .padding(8).background(active ? .accent : .surface).cornerRadius(8).fillWidth()
+                            .onTap {
+                                threadId = tid
+                                threadCursor = nil
+                                threadMessages = "__loading__"
+                            }
+                            .id("topic-" + tid)
+                        }
+                    }
+                }.frame(height: 150)
+            }
+            Text("Topic search hits: \(searchedTopics != "__loading__" && searchedTopics != nil ? count(searchedTopics) : 0)").font(.caption).color(.secondary)
+        }
+
+        PanelBox(heading: "Thread Messages", note: threadInfo != "__loading__" && threadInfo != nil ? (threadInfo.title ?? "Thread #\(threadId)") : "Thread #\(threadId)") {
+            if threadInfo != "__loading__" && threadInfo != nil {
+                HStack(spacing: 12) {
+                    Text("Unread: \(threadInfo.unreadCount ?? 0)").font(.caption).color(.secondary)
+                    Text("Closed: \(threadInfo.isClosed == true ? "yes" : "no")").font(.caption).color(.secondary)
+                    Text("Hidden: \(threadInfo.isHidden == true ? "yes" : "no")").font(.caption).color(.secondary)
+                }
+            }
+            if threadMessages == "__loading__" {
+                StateBanner(kind: "loading", message: "Loading thread messages…")
+            } else if threadMessages == nil {
+                StateBanner(kind: "error", message: "Thread messages unavailable.")
+            } else if count(threadMessages.items ?? []) == 0 {
+                StateBanner(kind: "empty", message: "No replies in thread #\(threadId).")
+            } else {
+                ScrollView {
+                    List(spacing: 6) {
+                        for msg in threadMessages.items ?? [] key msg.id {
+                            Text(msg.text ?? "").font(.body).padding(8).background(.surface).cornerRadius(8).fillWidth()
+                        }
+                    }
+                }.frame(height: 150)
+                if threadMessages.hasEarlier == true && threadMessages.nextCursor != nil {
+                    Button("Load earlier replies") {
+                        threadCursor = threadMessages.nextCursor
+                        threadMessages = "__loading__"
+                    }.id("thread-load-more")
+                }
+            }
+        }
+
+        PanelBox(heading: "Group Governance & Boost Status", note: selected) {
+            HStack(spacing: 10) {
+                VStack(spacing: 2, alignment: .leading) {
+                    Text("Boost Level").font(.caption).color(.secondary)
+                    Text(boostStatus != "__loading__" && boostStatus != nil ? "Lv.\(boostStatus.level ?? 0) (\(boostStatus.boosts ?? 0) boosts)" : "—").font(.body).bold()
+                }.padding(8).background(.surface).cornerRadius(8).grow()
+                VStack(spacing: 2, alignment: .leading) {
+                    Text("Send-As Peers").font(.caption).color(.secondary)
+                    Text("\(sendAsPeers != "__loading__" && sendAsPeers != nil ? count(sendAsPeers) : 0) options").font(.body).bold()
+                }.padding(8).background(.surface).cornerRadius(8).grow()
+                VStack(spacing: 2, alignment: .leading) {
+                    Text("Next Owner").font(.caption).color(.secondary)
+                    Text(nextOwner != "__loading__" && nextOwner != nil ? (nextOwner.title ?? "None") : "None").font(.body).bold()
+                }.padding(8).background(.surface).cornerRadius(8).grow()
+            }
+            Text("Peer suggestions: \(suggestions != "__loading__" && suggestions != nil ? count(suggestions) : 0)").font(.caption).color(.secondary)
+        }
+
+        ApiFooter(apis: [
+            "telegram.chats.threads (live)",
+            "telegram.chats.pinnedTopics (live)",
+            "telegram.chats.searchForumTopics (once)",
+            "telegram.messages.thread (live)",
+            "telegram.messages.threadInfo (live)",
+            "telegram.chats.sendAsPeers (once)",
+            "telegram.chats.suggestions (live)",
+            "telegram.chats.nextOwner (once)",
+            "telegram.chats.boostStatus (once)"
+        ])
+    }.padding(16)
+}.background(.surface)

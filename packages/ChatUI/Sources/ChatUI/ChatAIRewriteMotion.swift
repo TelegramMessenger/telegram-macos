@@ -32,6 +32,55 @@ enum ChatAIRewriteMotion {
         let phase = elapsed / planeLoop * 2 * .pi
         return CGPoint(x: 1.9 * sin(phase) + 0.28 * sin(phase * 12), y: 1.1 * (1 - cos(phase)))
     }
+
+    static func wordRanges(in text: String, within range: NSRange, limit: Int = 160) -> [NSRange] {
+        let utf16 = text.utf16
+        let clamped = NSIntersectionRange(range, NSRange(location: 0, length: utf16.count))
+        guard clamped.length > 0, limit > 0 else { return [] }
+        let scalars = text.unicodeScalars
+        let endOffset = NSMaxRange(clamped)
+        var offset = clamped.location
+        var index = utf16.index(utf16.startIndex, offsetBy: offset)
+        var ranges: [NSRange] = []
+        var runStart: Int?
+        while offset < endOffset {
+            let unit = utf16[index]
+            let isSpace: Bool
+            let step: Int
+            if unit < 0x80 {
+                isSpace = unit == 0x20 || (unit >= 0x09 && unit <= 0x0D)
+                step = 1
+            } else if let scalarIndex = index.samePosition(in: scalars) {
+                let scalar = scalars[scalarIndex]
+                let scalarUnits = scalar.utf16.count
+                if offset + scalarUnits <= endOffset {
+                    isSpace = scalar.properties.isWhitespace
+                    step = scalarUnits
+                } else {
+                    isSpace = false
+                    step = 1
+                }
+            } else {
+                isSpace = false
+                step = 1
+            }
+            if isSpace {
+                if let start = runStart {
+                    ranges.append(NSRange(location: start, length: offset - start))
+                    runStart = nil
+                    if ranges.count == limit { return ranges }
+                }
+            } else if runStart == nil {
+                runStart = offset
+            }
+            offset += step
+            index = utf16.index(index, offsetBy: step)
+        }
+        if let start = runStart, ranges.count < limit {
+            ranges.append(NSRange(location: start, length: offset - start))
+        }
+        return ranges
+    }
 }
 
 final class ChatAIRewriteLight {

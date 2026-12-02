@@ -67,25 +67,6 @@ final class ConfirmationParticles {
         births.deinitialize()
         births.deallocate()
     }
-
-    func renderForLab(size: CGSize, progress: CGFloat, scale: CGFloat, steps: Int, delta: Double = 1 / 60, reduced: Bool = false, background: NSColor = theme.colors.grayBackground) -> CGImage? {
-        let frame = advance(size: size, progress: progress, steps: steps, delta: delta, reduced: reduced)
-        guard let renderer = ConfirmationParticleRenderer.shared else { return nil }
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: Int(size.width * scale), height: Int((size.height + Self.overflow * 2) * scale), mipmapped: false)
-        descriptor.usage = [.renderTarget]
-        descriptor.storageMode = .shared
-        guard let texture = renderer.device.makeTexture(descriptor: descriptor), let command = renderer.queue.makeCommandBuffer() else { return nil }
-        renderer.encode(frame, size: size, scale: scale, background: background, texture: texture, command: command)
-        command.commit()
-        command.waitUntilCompleted()
-        guard command.status == .completed else { return nil }
-        let row = texture.width * 4
-        var bytes = [UInt8](repeating: 0, count: row * texture.height)
-        bytes.withUnsafeMutableBytes { texture.getBytes($0.baseAddress!, bytesPerRow: row, from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0) }
-        let data = Data(bytes) as CFData
-        guard let provider = CGDataProvider(data: data) else { return nil }
-        return CGImage(width: texture.width, height: texture.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue).union(.byteOrder32Little), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-    }
 }
 
 final class ConfirmationParticleRenderer {

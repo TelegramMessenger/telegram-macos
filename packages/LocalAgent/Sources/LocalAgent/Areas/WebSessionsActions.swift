@@ -39,9 +39,9 @@ extension LocalAgentActionDispatcher {
         guard action == "web_sessions" else {
             return nil
         }
-        return confirmIfNeeded(rule, request(L10n.webSessionsActionsSeeTheWebsitesYouLoggedInToWithTelegram)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        return confirmIfNeeded(rule, request(L.webSessionsActions.seeTheWebsitesYouLoggedInToWithTelegram)).flatMap { () -> Result<Any, LocalAgentActionError> in
             guard let sessions = self.environment.webSessions() else {
-                return .failure(.failed(L10n.webSessionsActionsConnectedWebsitesDidnTLoadTryAgain))
+                return .failure(.failed(L.webSessionsActions.connectedWebsitesDidnTLoadTryAgain))
             }
             let formatter = ISO8601DateFormatter()
             let items = sessions.sorted { $0.active > $1.active }.map { session -> [String: Any] in
@@ -51,7 +51,7 @@ extension LocalAgentActionDispatcher {
                 }
                 return object
             }
-            return .success(["websites": items, "note": L10n.webSessionsActionsWebsitesTheUserLoggedInToWithTelegramDisconnectingOne])
+            return .success(["websites": items, "note": L.webSessionsActions.websitesTheUserLoggedInToWithTelegramDisconnectingOne])
         }
     }
 }

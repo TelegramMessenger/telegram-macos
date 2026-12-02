@@ -74,6 +74,6 @@ private:
     PlayoutBatch batch_;
 };
 
-webrtc::scoped_refptr<webrtc::AudioMixer> makeMixer() { return rtc::make_ref_counted<Mixer>(); }
+webrtc::scoped_refptr<webrtc::AudioMixer> makeMixer() { return webrtc::make_ref_counted<Mixer>(); }
 
 }

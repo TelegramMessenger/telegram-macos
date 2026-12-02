@@ -37,9 +37,6 @@ You can report bug or suggestions feature for Telegram for macOS on [Telegram’
 ### Translations
 You can help translate Telegram for macOS on [Telegram’s translations platform](https://translations.telegram.org). Pick your language, then look for the macOS translation set.
 
-<!--### Third-party libraries-->
-<!--See [LIBRARIES](LIBRARIES.md).-->
-
 ## Permissions
 Telegram strives to protect your privacy.  This app asks for as few permissions as possible:
 
@@ -65,6 +62,12 @@ You can fork this application and make something awesome! Make sure that your fo
 3. **Don’t** use our standard logo (white paper plane in a blue circle) for your fork.
 3. **Do** read and follow our [security guidelines](https://core.telegram.org/mtproto/security_guidelines) to make sure you take good care of your users’ data and protect their privacy.
 4. **Do** publish your code. The [GPL license](LICENSE) requires it!
+
+## Working on the code
+
+- [docs/START_HERE.md](docs/START_HERE.md) explains the architecture: the app's UI is written in Loom, a declarative UI language and engine (`packages/Loom`), and almost every feature lives in a Swift package under `packages/`.
+- [docs/HOW_TO.md](docs/HOW_TO.md) has step-by-step recipes (add a screen, a setting, a string, an XPC service; fix a crash from a report; port a feature from telegram-ios).
+- `tools/tgdocs/tgdocs` searches all of it from the terminal: `tgdocs search "<words>"`, `tgdocs module <Package>`, `tgdocs where "<UI text, screen id or type>"`. [AGENTS.md](AGENTS.md) holds the rules for coding agents and humans alike.
 
 ## How to Build
 

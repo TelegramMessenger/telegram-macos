@@ -13,12 +13,15 @@ import Postbox
 import SwiftSignalKit
 import TGUIKit
 import TelegramMedia
-import GeneralRows
 import InAppSettings
 import BuildConfig
 import PasscodeCore
 import LocalAuthentication
 import TelegramMediaUtils
+import PasscodeUI
+import LocalAnimations
+import TelegramTheme
+import TelegramUtils
 
 @available(macOS 10.15, *)
 func showWallet(context: AccountContext, for window: Window, morphSource: (() -> NSView?)? = nil, opensCollectibles: Bool = false) {
@@ -52,22 +55,17 @@ func walletTonAddressActions(context: AccountContext, walletContext: WalletConte
 }
 
 @available(macOS 10.15, *)
-func WalletController(context: AccountContext, walletContext: WalletContext) -> InputDataModalController {
-    WalletUI.WalletController(context: context, environment: AppWalletUIEnvironment(context), walletContext: walletContext)
-}
-
-@available(macOS 10.15, *)
-func WalletSendController(context: AccountContext, walletContext: WalletContext, initialAddress: String? = nil, initialAmount: Int64? = nil) -> InputDataModalController {
+func WalletSendController(context: AccountContext, walletContext: WalletContext, initialAddress: String? = nil, initialAmount: Int64? = nil) -> ModalViewController? {
     WalletUI.WalletSendController(context: context, environment: AppWalletUIEnvironment(context), walletContext: walletContext, initialAddress: initialAddress, initialAmount: initialAmount)
 }
 
 @available(macOS 10.15, *)
-func WalletSendController(context: AccountContext, walletContext: WalletContext, peer: Peer, initialAmount: Int64? = nil, transferAnimation: WalletSendTransferAnimation? = nil, transferAnimationWillStart: ((String) -> Void)? = nil, completed: (() -> Void)? = nil) -> InputDataModalController {
+func WalletSendController(context: AccountContext, walletContext: WalletContext, peer: Peer, initialAmount: Int64? = nil, transferAnimation: WalletSendTransferAnimation? = nil, transferAnimationWillStart: ((String) -> Void)? = nil, completed: (() -> Void)? = nil) -> ModalViewController? {
     WalletUI.WalletSendController(context: context, environment: AppWalletUIEnvironment(context), walletContext: walletContext, peer: peer, initialAmount: initialAmount, transferAnimation: transferAnimation, transferAnimationWillStart: transferAnimationWillStart, completed: completed)
 }
 
 @available(macOS 10.15, *)
-func WalletSendController(context: AccountContext, walletContext: WalletContext, peer: Peer, address: String, publicKey: Data? = nil, initialAmount: Int64? = nil) -> InputDataModalController {
+func WalletSendController(context: AccountContext, walletContext: WalletContext, peer: Peer, address: String, publicKey: Data? = nil, initialAmount: Int64? = nil) -> ModalViewController? {
     WalletUI.WalletSendController(context: context, environment: AppWalletUIEnvironment(context), walletContext: walletContext, peer: peer, address: address, publicKey: publicKey, initialAmount: initialAmount)
 }
 
@@ -94,23 +92,23 @@ func showWalletPeerBalance(context: AccountContext, walletContext: WalletContext
 
 func walletLogoutConfirmationText(context: AccountContext) -> Signal<String, NoError> {
     guard #available(macOS 10.15, *) else {
-        return .single(strings().accountConfirmLogoutText)
+        return .single(L.account.confirmLogoutText)
     }
-    return WalletUI.walletLogoutConfirmationText(walletContext: context.walletContext, appConfiguration: context.appConfiguration, defaultText: strings().accountConfirmLogoutText)
+    return WalletUI.walletLogoutConfirmationText(walletContext: context.walletContext, appConfiguration: context.appConfiguration, defaultText: L.account.confirmLogoutText)
 }
 
 @available(macOS 10.15, *)
-func WalletTransactionController(context: AccountContext, walletContext: WalletContext, subject: WalletTransactionSubject, origin: WalletTransactionOrigin = .wallet, decryptCommentOnOpen: Bool = false, onSuccess: (() -> Void)? = nil) -> InputDataModalController {
+func WalletTransactionController(context: AccountContext, walletContext: WalletContext, subject: WalletTransactionSubject, origin: WalletTransactionOrigin = .wallet, decryptCommentOnOpen: Bool = false, onSuccess: (() -> Void)? = nil) -> ModalViewController? {
     WalletUI.WalletTransactionController(context: context, environment: AppWalletUIEnvironment(context), walletContext: walletContext, subject: subject, origin: origin, decryptCommentOnOpen: decryptCommentOnOpen, onSuccess: onSuccess)
 }
 
 @available(macOS 10.15, *)
-func WalletInfoController(context: AccountContext, walletContext: WalletContext, mode: WalletInfoMode, completion: (() -> Void)? = nil) -> InputDataModalController {
+func WalletInfoController(context: AccountContext, walletContext: WalletContext, mode: WalletInfoMode, completion: (() -> Void)? = nil) -> ModalViewController? {
     WalletUI.WalletInfoController(context: context, environment: AppWalletUIEnvironment(context), walletContext: walletContext, mode: mode, completion: completion)
 }
 
 @available(macOS 10.15, *)
-func WalletTonConnectController(context: AccountContext, walletContext: WalletContext, subject: WalletTonConnectSubject, showConnectionSuccess: Bool, approve: @escaping (@escaping (Result<Void, WalletContext.WalletError>) -> Void) -> Void, cancelled: @escaping () -> Void, closed: @escaping () -> Void) -> (InputDataModalController, () -> Void) {
+func WalletTonConnectController(context: AccountContext, walletContext: WalletContext, subject: WalletTonConnectSubject, showConnectionSuccess: Bool, approve: @escaping (@escaping (Result<Void, WalletContext.WalletError>) -> Void) -> Void, cancelled: @escaping () -> Void, closed: @escaping () -> Void) -> (LoomModalController, () -> Void)? {
     WalletUI.WalletTonConnectController(context: context, environment: AppWalletUIEnvironment(context), walletContext: walletContext, subject: subject, showConnectionSuccess: showConnectionSuccess, approve: approve, cancelled: cancelled, closed: closed)
 }
 
@@ -141,21 +139,12 @@ private final class AppWalletUIEnvironment: WalletUIEnvironment {
 
     func openAccountProtection() {
         closeAllModals(window: context.window)
-        context.bindings.rootNavigation().push(twoStepVerificationUnlockController(context: context, mode: .access(nil), presentController: { [context] controller, _, animated in
-            let navigation = context.bindings.rootNavigation()
-            if !animated {
-                navigation.stackInsert(controller, at: navigation.stackCount)
-            } else {
-                navigation.push(controller)
-            }
-        }))
+        LoomScreens.open("settings.twostep", context: context, presentation: .push)
     }
 
     func openPasscodeSettings() {
         closeAllModals(window: context.window)
-        let controller = PasscodeSettingsViewController(context)
-        controller.installsForWallet = true
-        context.bindings.rootNavigation().push(controller)
+        LoomScreens.open("settings.passcode_settings", context: context, native: ["installsForWallet": true], presentation: .push)
     }
 
     func rarityBadge(_ rarity: StarGift.UniqueGift.Attribute.Rarity) -> (text: String, color: NSColor?) {
@@ -166,22 +155,33 @@ private final class AppWalletUIEnvironment: WalletUIEnvironment {
         let gifts = context.engine.payments.cachedStarGifts() |> take(1)
         let value = context.engine.payments.getUniqueStarGiftValueInfo(slug: gift.slug)
         _ = showModalProgress(signal: combineLatest(queue: .mainQueue(), gifts, value), for: context.window).start(next: { [context] gifts, value in
-            if let generic = gifts?.first(where: { $0.generic?.id == gift.giftId })?.generic, let value {
-                showModal(with: StarGift_NftValue_Controller(context: context, gift: generic, uniqueGift: gift, valueInfo: value), for: context.window)
+            if let generic = gifts?.first(where: { $0.generic?.id == gift.giftId })?.generic, let value,
+               let controller = LoomScreens.modal("stars.nft_value", context: context, native: [
+                   "gift": generic,
+                   "uniqueGift": gift,
+                   "valueInfo": value,
+               ]) {
+                showModal(with: controller, for: context.window)
             }
         })
     }
 
     func openGiftStore(_ gift: StarGift.Gift) {
-        showModal(with: StarGift_MarketplaceController(context: context, peerId: context.peerId, gift: gift), for: context.window)
+        if let marketplace = StarGift_MarketplaceController(context: context, peerId: context.peerId, gift: gift) {
+            showModal(with: marketplace, for: context.window)
+        }
     }
 
     func openGift(_ gift: StarGift.UniqueGift) {
-        showModal(with: StarGift_Nft_Controller(context: context, gift: .unique(gift), source: .previewWear(.init(context.myPeer!), gift)), for: context.window)
+        if let controller = StarGift_Nft_Controller(context: context, gift: .unique(gift), source: .previewWear(.init(context.myPeer!), gift)) {
+            showModal(with: controller, for: context.window)
+        }
     }
 
     func openGiftListing(_ gift: StarGift.UniqueGift) {
-        showModal(with: StarGift_Nft_Controller(context: context, gift: .unique(gift), source: .quickLook(nil, gift)), for: context.window)
+        if let controller = StarGift_Nft_Controller(context: context, gift: .unique(gift), source: .quickLook(nil, gift)) {
+            showModal(with: controller, for: context.window)
+        }
     }
 
     func openExternalURL(_ url: String) {
@@ -202,21 +202,8 @@ private final class AppWalletUIEnvironment: WalletUIEnvironment {
         alert(for: window, header: header, info: text, ok: ok, onDeinit: onClose, presentation: walletAlertPresentation)
     }
 
-    func presentAlert(window: Window, header: String?, ok: String, content: @escaping (NSSize, AnyHashable) -> TableRowItem) {
-        showModalAlert(for: window, data: ModalAlertData(title: header, info: "", ok: ok, footer: .init(id: "content", value: { initialSize, stableId, _, _ in
-            content(initialSize, stableId)
-        })), completion: { _ in }, presentation: walletAlertPresentation)
-    }
-
     func presentDismissableAlert(window: Window, header: String?, text: String?, ok: String) -> () -> Void {
         showDismissableModalAlert(for: window, data: ModalAlertData(title: header, info: text ?? "", ok: ok), presentation: walletAlertPresentation)
-    }
-
-    func presentConfirmation(window: Window, header: String, ok: String, cancel: String, content: @escaping (NSSize, AnyHashable, @escaping () -> Void) -> TableRowItem, confirmed: @escaping () -> Void) {
-        let data = ModalAlertData(title: header, info: "", ok: ok, mode: .confirm(text: cancel, isThird: false), footer: .init(id: "content", value: { initialSize, stableId, _, updateSize in
-            content(initialSize, stableId, updateSize)
-        }))
-        showModalAlert(for: window, data: data, completion: { _ in confirmed() }, presentation: walletAlertPresentation)
     }
 
     func presentConfirmation(window: Window, header: String, text: String?, ok: String, cancel: String, buttonStyle: Bool, confirmed: @escaping () -> Void, cancelled: @escaping () -> Void) {
@@ -235,10 +222,6 @@ private final class AppWalletUIEnvironment: WalletUIEnvironment {
 
     func presentText(window: Window, text: String, title: String?, button: String?, callback: ((String) -> Void)?) {
         showModalText(for: window, text: text, title: title, button: button, callback: callback)
-    }
-
-    func clipboardString() -> String? {
-        NSPasteboard.general.string(forType: .string)
     }
 
     func copyToClipboard(_ text: String) {
@@ -264,46 +247,12 @@ private final class AppWalletUIEnvironment: WalletUIEnvironment {
         }
     }
 
-    func makeLoadingRow(_ size: NSSize, stableId: AnyHashable, height: CGFloat, viewType: GeneralViewType) -> TableRowItem {
-        LoadingTableItem(size, height: height, stableId: stableId, viewType: viewType)
-    }
-
-    func makePeerRow(_ size: NSSize, stableId: AnyHashable, peer: Peer, status: String?, isResolving: Bool, viewType: GeneralViewType, action: @escaping () -> Void, deselect: (() -> Void)?) -> TableRowItem {
-        ShortPeerRowItem(size, peer: peer, account: context.account, context: context, stableId: stableId, height: 44, photoSize: NSMakeSize(30, 30), status: status, inset: NSEdgeInsets(left: 20, right: 20), generalType: isResolving ? .loading : .none, viewType: viewType, action: action, rightActions: deselect.map { callback in
-            ShortPeerRowItem.RightActions(actions: [.init(icon: theme.icons.recentDismiss, index: 0)], callback: { _, _ in callback() })
-        } ?? .init(actions: [], callback: { _, _ in }))
-    }
-
-    func makeAnimatedHeader(_ size: NSSize, stableId: AnyHashable, sticker: WalletUIAnimation?, text: NSAttributedString, infoText: NSAttributedString, stickerSize: NSSize, image: CGImage?, infoLinkHandler: ((String) -> Void)?, viewType: GeneralViewType) -> TableRowItem {
-        let animation: LocalAnimatedSticker?
-        switch sticker {
-        case .wallet_word_list: animation = .wallet_word_list
-        case .wallet_word_check: animation = .wallet_word_check
-        case nil: animation = nil
-        }
-        let interactions: TextViewInteractions
-        if let infoLinkHandler {
-            interactions = TextViewInteractions(processURL: { value in
-                if let value = value as? String {
-                    infoLinkHandler(value)
-                }
-            })
-        } else {
-            interactions = globalLinkExecutor
-        }
-        return AnimatedStickerHeaderItem(size, stableId: stableId, context: context, sticker: animation, text: text, infoText: infoText, stickerSize: stickerSize, image: image, viewType: viewType, interactions: interactions)
-    }
-
     func webFilePhoto(photo: TelegramMediaWebFile, scale: CGFloat, useActualDimensions: Bool) -> Signal<ImageDataTransformation, NoError> {
         chatMessageWebFilePhoto(account: context.account, photo: photo, scale: scale, useActualDimensions: useActualDimensions)
     }
 
     func ownerAvatar(_ peer: Peer, size: NSSize, font: NSFont) -> Signal<CGImage?, NoError> {
         peerAvatarImage(account: context.account, photo: .peer(peer, peer.smallProfileImage, peer.namePeerColor, peer.displayLetters, nil, nil), displayDimensions: size, font: font, genCap: true, synchronousLoad: false) |> map { $0.0 }
-    }
-
-    func makeAvatar(font: NSFont) -> WalletUIAvatarView {
-        AppWalletUIAvatarView(account: context.account, font: font)
     }
 
     func setCollectibleAnimation(in view: Control, contents: Data?, key: String, size: NSSize) {
@@ -358,10 +307,10 @@ private func makeWalletPasscodePrompt(rootPath: String, namespace: String, lifet
     if biometrics {
         authenticateBiometrics = { completion in
             let laContext = LAContext()
-            laContext.localizedReason = strings().walletBiometricsConfirmAccess
+            laContext.localizedReason = L.wallet.biometricsConfirmAccess
             laContext.localizedFallbackTitle = ""
             laContext.touchIDAuthenticationAllowableReuseDuration = 0
-            laContext.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: strings().walletBiometricsConfirmAccess) { success, _ in
+            laContext.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: L.wallet.biometricsConfirmAccess) { success, _ in
                 Queue.concurrentDefaultQueue().async {
                     let result: WalletUIPasscodeVerification
                     if success {
@@ -432,58 +381,25 @@ func requestWalletPasscodeAuthorization(context: AccountContext?, request: Walle
     })
 }
 
-private final class AppWalletUIAvatarView: WalletUIAvatarView {
-    private let avatar: AvatarControl
-    private let account: Account
-
-    init(account: Account, font: NSFont) {
-        self.account = account
-        self.avatar = AvatarControl(font: font)
-        super.init(frame: .zero)
-        autoresizesSubviews = true
-        avatar.autoresizingMask = [.width, .height]
-        avatar.userInteractionEnabled = false
-        addSubview(avatar)
-    }
-
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func layout() {
-        super.layout()
-        avatar.frame = bounds
-    }
-
-    override func update(peer: Peer?, synchronousLoad: Bool) {
-        avatar.attemptLoadNextSynchronous = synchronousLoad
-        avatar.setPeer(account: account, peer: peer)
-    }
-}
-
 private func onchainGiftSaleErrorText(_ error: StarGiftOnchainSaleError) -> String {
     switch error {
-    case .saleDisabled: return strings().walletUIIntegrationListingsUnavailable
-    case .notForSale: return strings().walletUIIntegrationNotForSale
-    case .priceChanged: return strings().walletUIIntegrationPriceChanged
-    case .priceInvalid: return strings().walletUIIntegrationPriceInvalid
-    case .notMinted: return strings().walletUIIntegrationNotMinted
-    case .saleActive: return strings().walletUIIntegrationSaleActive
-    case .saleInactive: return strings().walletUIIntegrationSaleInactive
-    case .notOwner: return strings().walletUIIntegrationNotOwner
-    case .itemNotFound: return strings().walletUIIntegrationGiftNotFound
-    case .selfPurchase: return strings().walletUIIntegrationSelfPurchase
-    case .walletUnavailable: return strings().walletUIIntegrationOpenWalletToContinue
-    case .walletCreating: return strings().walletUIIntegrationWalletCreating
-    case .transactionCreationFailed: return strings().walletUIIntegrationTransactionCreationFailed
-    case .disallowedStarGift: return strings().giftSendDisallowError
-    case .paidMessageRequired: return "This recipient requires payment for messages. Try sending the gift without a message." //TODOLANG
+    case .saleDisabled: return L.walletUI.integrationListingsUnavailable
+    case .notForSale: return L.walletUI.integrationNotForSale
+    case .priceChanged: return L.walletUI.integrationPriceChanged
+    case .priceInvalid: return L.walletUI.integrationPriceInvalid
+    case .notMinted: return L.walletUI.integrationNotMinted
+    case .saleActive: return L.walletUI.integrationSaleActive
+    case .saleInactive: return L.walletUI.integrationSaleInactive
+    case .notOwner: return L.walletUI.integrationNotOwner
+    case .itemNotFound: return L.walletUI.integrationGiftNotFound
+    case .selfPurchase: return L.walletUI.integrationSelfPurchase
+    case .walletUnavailable: return L.walletUI.integrationOpenWalletToContinue
+    case .walletCreating: return L.walletUI.integrationWalletCreating
+    case .transactionCreationFailed: return L.walletUI.integrationTransactionCreationFailed
+    case .disallowedStarGift: return L.gift.sendDisallowError
+    case .paidMessageRequired: return L.walletUI.integrationPaidMessageRequired
     case let .serverProvided(text): return text
-    case .generic: return strings().unknownError
+    case .generic: return L.unscoped.unknownError
     }
 }
 
@@ -500,6 +416,17 @@ func canManageOnchainGift(context: AccountContext, gift: StarGift.UniqueGift, wa
     }
     guard !gift.flags.contains(.isFixedSale), case let .address(owner) = gift.owner, let walletAddress else { return false }
     return WalletContext.isSelfTransfer(recipient: owner, walletAddress: walletAddress)
+}
+
+private extension StarGiftOnchainSaleAction {
+    var isBuy: Bool {
+        switch self {
+        case .buy, .buyStarsListing:
+            return true
+        case .list, .changePrice, .cancel:
+            return false
+        }
+    }
 }
 
 @available(macOS 10.15, *)
@@ -537,13 +464,13 @@ func performOnchainGiftWalletAction(
         return
     }
     let ownsGift = canManageOnchainGift(context: context, gift: gift, walletAddress: info.address)
-    if case .buy = action {
+    if action.isBuy {
         guard !ownsGift else { showSaleError(.selfPurchase); return }
     } else {
         guard ownsGift else { showSaleError(.notOwner); return }
     }
     guard let operation = GiftOfferOperation(context: context, scope: "sale:\(gift.slug)") else {
-        showModalText(for: window, text: strings().walletUIIntegrationListingTransactionInProgress)
+        showModalText(for: window, text: L.walletUI.integrationListingTransactionInProgress)
         return
     }
     let environment = AppWalletUIEnvironment(context)
@@ -635,7 +562,7 @@ func performOnchainGiftWalletAction(
             case .wallet(.unavailable):
                 showSaleError(.walletUnavailable)
             case let .wallet(.insufficientBalance(required)):
-                if case .buy = action {
+                if action.isBuy {
                     depositForOnchainGiftOffer(context: context, window: window, required: required, retry: {
                         performOnchainGiftWalletAction(context: context, window: window, gift: gift, action: action, submitted: submitted, failed: failed)
                     })
@@ -643,13 +570,13 @@ func performOnchainGiftWalletAction(
                     showGiftOfferWalletError(.insufficientBalance(required: required), window: window)
                 }
             case .wallet:
-                alert(for: window, header: strings().walletSendControllerTransferFailedTitle, info: strings().walletSendControllerTransferFailedDetailedInfo)
+                alert(for: window, header: L.wallet.sendControllerTransferFailedTitle, info: L.wallet.sendControllerTransferFailedDetailedInfo)
             }
         })
     })
 }
 
-private let onchainGiftContractFeeLabel = "Contract fee" //TODOLANG
+private var onchainGiftContractFeeLabel: String { L.walletUI.integrationContractFee }
 
 private func onchainGiftPlatformFee(_ amount: Int64, basisPoints: Int32) -> (amount: Int64, rate: String) {
     let rate = Int64(min(10_000, max(0, basisPoints)))
@@ -667,107 +594,92 @@ private func presentOnchainGiftConfirmation(
     prepared: WalletContext.PreparedTransfer, saleAddress: String?, gaslessAvailable: Bool,
     approved: @escaping () -> Void, dismissed: @escaping () -> Void
 ) {
-    let diamond = NSImage(named: "Wallet_TransactionGram")?.precomposed()
-    func amountRow(_ label: String, _ amount: Int64, detail: String = "") -> InputDataTableBasedItem.Row {
+    func amountRow(_ label: String, _ amount: Int64, detail: String = "") -> WalletGiftReviewRow {
         let formattedAmount = formatTonAmountText(amount, maxDecimalPositions: nil)
-        let amountWithUnit = walletGramsUnitText(formattedAmount)
-        let value = diamond == nil ? amountWithUnit : formattedAmount
-        let text = NSMutableAttributedString()
-        text.append(string: value, color: theme.colors.text, font: .normal(.text))
-        text.append(string: detail, color: theme.colors.grayText, font: .normal(.text))
         return .init(
-            left: .init(.initialize(string: label, color: theme.colors.text, font: .normal(.text))),
-            right: .init(
-                name: .init(text),
-                leftView: diamond.map { diamond in
-                    { previous in
-                        let view = previous as? ImageView ?? ImageView()
-                        view.image = diamond
-                        view.setFrameSize(WalletDetailsTableRowItem.iconSize, WalletDetailsTableRowItem.iconSize)
-                        view.contentGravity = .resizeAspect
-                        view.isAccessibilityDecorative = true
-                        return view
-                    }
-                },
-                accessibilityValue: amountWithUnit + detail
-            )
+            label: label,
+            value: formattedAmount,
+            detail: detail,
+            gram: true,
+            spokenValue: L.tonAmountFormat.gram(formattedAmount) + detail
         )
     }
 
     let giftName = "\(gift.title) #\(gift.number)"
     let title: String
     let summary: String
-    var rows: [InputDataTableBasedItem.Row] = []
-    var paymentLabel = strings().walletUIIntegrationWalletTransfer
+    var rows: [WalletGiftReviewRow] = []
+    var paymentLabel = L.walletUI.integrationWalletTransfer
     var explanation: String?
     var fixedListingPrice: Int64?
     let showsNetworkFee = prepared.fee > 0 || prepared.gaslessAmount == nil
-    let networkFee = showsNetworkFee ? strings().walletUIIntegrationNetworkFee(walletGramsUnitText(formatTonAmountText(prepared.fee, maxDecimalPositions: nil))) : nil
+    let networkFee = showsNetworkFee ? L.walletUI.integrationNetworkFee(L.tonAmountFormat.gram(formatTonAmountText(prepared.fee, maxDecimalPositions: nil))) : nil
     if saleAddress == nil && gaslessAvailable {
-        explanation = strings().walletUIIntegrationWalletMayCoverFee
+        explanation = L.walletUI.integrationWalletMayCoverFee
     }
     switch action {
     case let .list(amount):
-        title = saleAddress == nil ? strings().walletUIIntegrationListOnFragment : strings().walletUIIntegrationConfirmSale
-        summary = strings().walletUIIntegrationListGiftConfirmation(giftName, fragmentGiftDisplayPrice(amount))
-        rows.append(amountRow(strings().walletUIIntegrationListingPrice, amount))
+        title = saleAddress == nil ? L.walletUI.integrationListOnFragment : L.walletUI.integrationConfirmSale
+        summary = L.walletUI.integrationListGiftConfirmation(giftName, fragmentGiftDisplayPrice(amount))
+        rows.append(amountRow(L.walletUI.integrationListingPrice, amount))
         fixedListingPrice = saleAddress != nil ? amount : nil
     case let .changePrice(amount):
-        title = strings().walletUIIntegrationChangePrice
-        summary = strings().walletUIIntegrationChangePriceConfirmation(giftName, fragmentGiftDisplayPrice(amount))
-        rows.append(amountRow(strings().walletUIIntegrationNewListingPrice, amount))
+        title = L.walletUI.integrationChangePrice
+        summary = L.walletUI.integrationChangePriceConfirmation(giftName, fragmentGiftDisplayPrice(amount))
+        rows.append(amountRow(L.walletUI.integrationNewListingPrice, amount))
         fixedListingPrice = saleAddress != nil ? amount : nil
     case .cancel:
-        let unlistTitle = "Unlist \(gift.title) #\(gift.number.formattedWithSeparator)" //TODOLANG
-        let unlistSummary = "The gift will be removed from sale and stay in your wallet." //TODOLANG
+        let unlistTitle = L.walletUI.integrationUnlistTitle(gift.title, gift.number.formattedWithSeparator)
+        let unlistSummary = L.walletUI.integrationUnlistSummary
         rows.append(amountRow(onchainGiftContractFeeLabel, prepared.amount))
         if let gaslessAmount = prepared.gaslessAmount {
-            rows.append(amountRow(strings().walletUIIntegrationGaslessAlternative, gaslessAmount))
+            rows.append(amountRow(L.walletUI.integrationGaslessAlternative, gaslessAmount))
         }
         let note = networkFee.map { NSAttributedString.initialize(string: $0, color: theme.colors.grayText, font: .normal(.short)) }
         presentGiftWalletReview(
             context: context, window: window, gift: gift, title: unlistTitle, summary: unlistSummary,
-            confirmationTitle: strings().giftUnlistConfirmOk, rows: rows, note: note,
+            confirmationTitle: L.gift.unlistConfirmOk, rows: rows, note: note,
             showsCloseButton: true, approved: approved, dismissed: dismissed
         )
         return
-    case let .buy(amount, recipientId, _, _, _):
-        title = saleAddress == nil ? strings().walletUIIntegrationBuyFromFragment : strings().walletUIIntegrationBuyOnBlockchain
+    case let .buy(amount, recipientId, _, _, _), let .buyStarsListing(amount, recipientId, _, _, _):
+        title = saleAddress == nil ? L.walletUI.integrationBuyFromFragment : L.walletUI.integrationBuyOnBlockchain
         if let recipientId, recipientId != context.peerId {
-            summary = strings().walletUIIntegrationBuyGiftForRecipient(giftName)
+            summary = L.walletUI.integrationBuyGiftForRecipient(giftName)
         } else {
-            summary = strings().walletUIIntegrationBuyGift(giftName)
+            summary = L.walletUI.integrationBuyGift(giftName)
         }
-        rows.append(amountRow(strings().walletUIIntegrationListingPrice, amount))
-        paymentLabel = saleAddress == nil ? strings().walletUIIntegrationWalletPayment : strings().walletUIIntegrationContractPayment
+        rows.append(amountRow(L.walletUI.integrationListingPrice, amount))
+        paymentLabel = saleAddress == nil ? L.walletUI.integrationWalletPayment : L.walletUI.integrationContractPayment
         if saleAddress != nil {
-            explanation = strings().walletUIIntegrationContractPaymentIncludesFees
+            explanation = L.walletUI.integrationContractPaymentIncludesFees
         }
     }
     if let fixedListingPrice {
         let platformFee = onchainGiftPlatformFee(fixedListingPrice, basisPoints: gift.feeBps ?? 200)
-        rows.append(amountRow(strings().walletTransactionControllerPlatformFee, platformFee.amount, detail: platformFee.rate))
-        rows.append(amountRow(strings().walletUIIntegrationYouReceive, fixedListingPrice - platformFee.amount))
+        rows.append(amountRow(L.wallet.transactionControllerPlatformFee, platformFee.amount, detail: platformFee.rate))
+        rows.append(amountRow(L.walletUI.integrationYouReceive, fixedListingPrice - platformFee.amount))
         paymentLabel = onchainGiftContractFeeLabel
         explanation = networkFee
     }
     rows.append(amountRow(paymentLabel, prepared.amount))
     if fixedListingPrice == nil, showsNetworkFee {
-        rows.append(amountRow(strings().walletUIIntegrationEstimatedNetworkFee, prepared.fee))
+        rows.append(amountRow(L.walletUI.integrationEstimatedNetworkFee, prepared.fee))
     }
     if let gaslessAmount = prepared.gaslessAmount {
-        rows.append(amountRow(strings().walletUIIntegrationGaslessAlternative, gaslessAmount))
+        rows.append(amountRow(L.walletUI.integrationGaslessAlternative, gaslessAmount))
     }
-    let addressLabel = saleAddress == nil ? strings().walletUIIntegrationRecipient : strings().walletUIIntegrationSaleContract
+    let addressLabel = saleAddress == nil ? L.walletUI.integrationRecipient : L.walletUI.integrationSaleContract
     let address = saleAddress ?? prepared.recipient
     rows.append(.init(
-        left: .init(.initialize(string: addressLabel, color: theme.colors.text, font: .normal(.text))),
-        right: .init(name: .init(walletAddressGrid(WalletContext.transferAddress(from: address, preserveBounce: true) ?? address, font: .code(.text), columnCount: 3)))
+        label: addressLabel,
+        value: WalletContext.transferAddress(from: address, preserveBounce: true) ?? address,
+        isAddress: true
     ))
     let note = explanation.map { NSAttributedString.initialize(string: $0, color: theme.colors.grayText, font: .normal(.short)) }
     presentGiftWalletReview(
         context: context, window: window, gift: gift, title: title, summary: summary,
-        confirmationTitle: strings().walletControllerConfirm, rows: rows, note: note,
+        confirmationTitle: L.wallet.controllerConfirm, rows: rows, note: note,
         showsCloseButton: true, approved: approved, dismissed: dismissed
     )
 }
@@ -807,8 +719,10 @@ private func fundOnchainGiftPurchase(context: AccountContext, window: Window, re
     }
     let deposit = {
         form?.close()
-        showModal(with: WalletUI.WalletReceiveController(context: context, environment: AppWalletUIEnvironment(context),
-                                                         walletContext: wallet, address: address, closed: form?.reopen), for: window)
+        if let controller = WalletUI.WalletReceiveController(context: context, environment: AppWalletUIEnvironment(context),
+                                                             walletContext: wallet, address: address, closed: form?.reopen) {
+            showModal(with: controller, for: window)
+        }
     }
     guard required > 0, let balance = wallet.stateValue.balance.currentValue, required > balance else {
         deposit()
@@ -831,19 +745,19 @@ private func fundOnchainGiftPurchase(context: AccountContext, window: Window, re
             deposit()
             return
         }
-        let title = strings().walletUIIntegrationUseGramEarnings
-        let price = walletGramsUnitText(formatTonAmountText(amount, maxDecimalPositions: nil))
-        let summary = strings().walletUIIntegrationMoveGramEarnings(price)
-        let data = ModalAlertData(title: title, info: summary, ok: strings().walletTransactionControllerProceed,
-                                  mode: .confirm(text: strings().modalCancel, isThird: false), showCloseButton: true)
+        let title = L.walletUI.integrationUseGramEarnings
+        let price = L.tonAmountFormat.gram(formatTonAmountText(amount, maxDecimalPositions: nil))
+        let summary = L.walletUI.integrationMoveGramEarnings(price)
+        let data = ModalAlertData(title: title, info: summary, ok: L.wallet.transactionControllerProceed,
+                                  mode: .confirm(text: L.modal.cancel, isThird: false), showCloseButton: true)
         var proceeded = false
         form?.close()
         showModalAlert(for: window, data: data, completion: { _ in
             proceeded = true
             var withdrawalPending = false
             var passwordClosed = false
-            let password = InputPasswordController(context: context, title: title,
-                desc: strings().walletUIIntegrationMoveEarningsPassword(price),
+            guard let password = InputPasswordController(context: context, title: title,
+                desc: L.walletUI.integrationMoveEarningsPassword(price),
                 checker: { password in
                     Signal { subscriber in
                         guard wallet.stateValue.walletAddress == address,
@@ -861,7 +775,7 @@ private func fundOnchainGiftPurchase(context: AccountContext, window: Window, re
                                     operation.hold(until: Int32(clamping: Int64(context.timestamp) + 60))
                                     subscriber.putCompletion()
                                     form?.reopen()
-                                    showModalText(for: window, text: strings().walletUIIntegrationCheckWithdrawalStatus, title: strings().walletUIIntegrationWithdrawalStatusUnknown, forceDark: true)
+                                    showModalText(for: window, text: L.walletUI.integrationCheckWithdrawalStatus, title: L.walletUI.integrationWithdrawalStatusUnknown, forceDark: true)
                                 } else {
                                     withdrawalPending = false
                                     if passwordClosed {
@@ -884,8 +798,8 @@ private func fundOnchainGiftPurchase(context: AccountContext, window: Window, re
                                 if funded, let retry {
                                     retry()
                                 } else {
-                                    let title = funded ? strings().walletUIIntegrationWalletBalanceUpdated : strings().walletUIIntegrationWithdrawalSubmitted
-                                    let text = funded ? strings().walletUIIntegrationEarningsInWallet : strings().walletUIIntegrationAwaitWalletFunds
+                                    let title = funded ? L.walletUI.integrationWalletBalanceUpdated : L.walletUI.integrationWithdrawalSubmitted
+                                    let text = funded ? L.walletUI.integrationEarningsInWallet : L.walletUI.integrationAwaitWalletFunds
                                     form?.reopen()
                                     showModalText(for: window, text: text, title: title, forceDark: true)
                                 }
@@ -893,8 +807,11 @@ private func fundOnchainGiftPurchase(context: AccountContext, window: Window, re
                         })
                         return EmptyDisposable
                     }
-                })
-            password.current.onDeinit = {
+                }) else {
+                form?.reopen()
+                return
+            }
+            password.screen.onDeinit = {
                 passwordClosed = true
                 if !withdrawalPending {
                     form?.reopen()
@@ -911,7 +828,8 @@ private func fundOnchainGiftPurchase(context: AccountContext, window: Window, re
 
 @available(macOS 10.15, *)
 func canMakeStarGiftOnchainOffer(context: AccountContext, gift: StarGift.UniqueGift) -> Bool {
-    guard context.walletContext != nil, WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable,
+    guard !StarsHooks.shared.restrictGiftResaleToStars,
+          context.walletContext != nil, WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable,
           gift.giftAddress != nil, !gift.slug.isEmpty, gift.hostPeerId != context.peerId,
           !gift.flags.contains(.isBurned), !gift.isMySale, !gift.isListedOnchain, gift.resellAmounts?.isEmpty != false,
           case let .address(owner) = gift.owner else {
@@ -1011,7 +929,7 @@ func sendStarGiftOnchainOffer(context: AccountContext, window: Window, gift: Sta
     guard canMakeStarGiftOnchainOffer(context: context, gift: gift) else {
         fundingForm?.finishPreparation()
         fundingForm?.reopen()
-        alert(for: window, info: strings().walletUIIntegrationGiftOfferIneligible)
+        alert(for: window, info: L.walletUI.integrationGiftOfferIneligible)
         return
     }
     if let fundingForm, checkEarnings, let wallet = context.walletContext,
@@ -1057,12 +975,16 @@ func sendStarGiftOnchainOffer(context: AccountContext, window: Window, gift: Sta
 @available(macOS 10.15, *)
 func resolveStarGiftOnchainOffer(context: AccountContext, messageId: MessageId, decision: StarGiftOnchainOfferDecision) {
     let window = context.window
+    if case .accept = decision, StarsHooks.shared.restrictGiftResaleToStars {
+        alert(for: window, info: L.walletUI.integrationOfferUnavailable)
+        return
+    }
     let loadCard = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId))
     |> map { $0.flatMap { StarGiftOnchainOfferCard(message: $0._asMessage()) } }
     |> deliverOnMainQueue
     _ = loadCard.startStandalone(next: { card in
         guard let card, card.allows(decision, at: context.timestamp), let gift = card.offer.gift.unique else {
-            alert(for: window, info: strings().walletUIIntegrationOfferUnavailable)
+            alert(for: window, info: L.walletUI.integrationOfferUnavailable)
             return
         }
         let scope = "card:\(card.messageId.id)"
@@ -1085,10 +1007,10 @@ func resolveStarGiftOnchainOffer(context: AccountContext, messageId: MessageId, 
                 showGiftOfferInProgress(window)
                 return
             }
-            verifyAlert(for: window, information: strings().chatServiceOfferRejectConfirm, ok: strings().chatServiceOfferReject, successHandler: { _ in
+            verifyAlert(for: window, information: L.chat.serviceOfferRejectConfirm, ok: L.chat.serviceOfferReject, successHandler: { _ in
                 _ = isStillAvailable.startStandalone(next: { available in
                     guard available else {
-                        alert(for: window, info: strings().walletUIIntegrationOfferUnavailable)
+                        alert(for: window, info: L.walletUI.integrationOfferUnavailable)
                         return
                     }
                     let request = context.engine.payments.declineStarGiftOnchainOffer(offerMessageId: card.messageId.id)
@@ -1099,7 +1021,7 @@ func resolveStarGiftOnchainOffer(context: AccountContext, messageId: MessageId, 
                     }, completed: {
                         operation.hold(until: Int32(clamping: Int64(context.timestamp) + 60))
                         _ = context.engine.payments.markStarGiftOnchainOfferLocally(messageId: card.messageId, offerId: card.offer.offerId, flags: .declined).startStandalone()
-                        showModalText(for: window, text: strings().walletUIIntegrationAwaitOnchainConfirmation, title: strings().walletUIIntegrationDeclineRequested, forceDark: true)
+                        showModalText(for: window, text: L.walletUI.integrationAwaitOnchainConfirmation, title: L.walletUI.integrationDeclineRequested, forceDark: true)
                     })
                 })
             })
@@ -1108,38 +1030,19 @@ func resolveStarGiftOnchainOffer(context: AccountContext, messageId: MessageId, 
 }
 
 private func showGiftOfferInProgress(_ window: Window) {
-    showModalText(for: window, text: strings().walletUIIntegrationCheckServiceChat, title: strings().walletUIIntegrationOfferActionInProgress, forceDark: true)
+    showModalText(for: window, text: L.walletUI.integrationCheckServiceChat, title: L.walletUI.integrationOfferActionInProgress, forceDark: true)
 }
 
 @available(macOS 10.15, *)
 private func showGiftOfferRequestError(_ error: TonApiRequestError, context: AccountContext, window: Window) {
-    let description = error.description
-    let text: String
-    if error.code == 420 {
-        text = strings().walletUIIntegrationTooManyAttempts
-    } else if description.hasPrefix("WALLET_") || description.contains("WALLET_REQUIRED") || description.contains("WALLET_NOT_FOUND") {
-        verifyAlert(for: window, information: strings().walletUIIntegrationSetUpWalletForOffer, ok: strings().walletUIIntegrationOpenWallet, successHandler: { _ in
+    switch StarGiftOnchainOfferRequestFailure(code: Int(error.code), description: error.description) {
+    case .walletSetup:
+        verifyAlert(for: window, information: L.walletUI.integrationSetUpWalletForOffer, ok: L.walletUI.integrationOpenWallet, successHandler: { _ in
             showWallet(context: context, for: window)
         })
-        return
-    } else if description.contains("OFFER_ALREADY_ACTIVE") {
-        text = "You already have an active offer for this gift. Withdraw it in your chat with Telegram to make a new one." //TODOLANG
-    } else if description.contains("OFFER_INTENT_CONFLICT") {
-        text = "Your previous offer for this gift is still being processed. Please try again in a minute." //TODOLANG
-    } else if description.contains("NOT_MINTED") {
-        text = "This gift isn't on the blockchain yet." //TODOLANG
-    } else if description.contains("SELF") {
-        text = strings().walletUIIntegrationSelfPurchase
-    } else if description.contains("ON_SALE") || description.contains("SALE_ACTIVE") || description.contains("RESALE") {
-        text = "This gift is listed for sale. Remove it from sale first to accept the offer." //TODOLANG
-    } else if description.contains("NOT_OWNER") || description.contains("OWNER_INVALID") {
-        text = "This gift is no longer in your wallet." //TODOLANG
-    } else if description.contains("AMOUNT") || description.contains("PRICE") {
-        text = "This price is outside the allowed range." //TODOLANG
-    } else {
-        text = strings().walletUIIntegrationOfferActionUnavailable
+    case let .message(text):
+        alert(for: window, info: text)
     }
-    alert(for: window, info: text)
 }
 
 @available(macOS 10.15, *)
@@ -1168,12 +1071,12 @@ private func performGiftOfferTransfer(
 ) {
     guard let wallet = context.walletContext, WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable else {
         fundingForm?.finishPreparation()
-        alert(for: window, info: strings().walletUIIntegrationWalletUnavailable)
+        alert(for: window, info: L.walletUI.integrationWalletUnavailable)
         return
     }
     guard case let .wallet(info) = wallet.stateValue.phase else {
         fundingForm?.finishPreparation()
-        verifyAlert(for: window, information: strings().walletUIIntegrationSetUpWalletForOffer, ok: strings().walletUIIntegrationOpenWallet, successHandler: { _ in
+        verifyAlert(for: window, information: L.walletUI.integrationSetUpWalletForOffer, ok: L.walletUI.integrationOpenWallet, successHandler: { _ in
             showWallet(context: context, for: window)
         })
         return
@@ -1230,7 +1133,7 @@ private func performGiftOfferTransfer(
                             }
                             fundingForm?.reopen()
                             _ = wallet.discardPreparedTransfer(prepared).startStandalone()
-                            alert(for: window, info: strings().walletUIIntegrationOfferActionExpired)
+                            alert(for: window, info: L.walletUI.integrationOfferActionExpired)
                             return
                         }
                         operation.hold(until: prepared.expiresAt)
@@ -1243,18 +1146,18 @@ private func performGiftOfferTransfer(
                         _ = (submission |> deliverOnMainQueue).startStandalone(next: { pending in
                             withExtendedLifetime(operation) {
                                 if pending.status == .submissionUnknown {
-                                    showModalText(for: window, text: strings().walletUIIntegrationCheckServiceChat, title: strings().walletUIIntegrationSubmissionStatusUnknown, forceDark: true)
+                                    showModalText(for: window, text: L.walletUI.integrationCheckServiceChat, title: L.walletUI.integrationSubmissionStatusUnknown, forceDark: true)
                                 } else if decision == nil {
                                     forgetIntent?()
-                                    showModalText(for: window, text: strings().walletUIIntegrationAwaitOnchainConfirmation, title: strings().walletUIIntegrationOfferSubmitted, forceDark: true, onPresented: { notice in
-                                        observeFundedGiftOffer(context: context, window: window, offerId: transaction.offerId, submissionNotice: notice)
+                                    showModalText(for: window, text: L.walletUI.integrationAwaitOnchainConfirmation, title: L.walletUI.integrationOfferSubmitted, forceDark: true, onPresented: { dismissNotice in
+                                        observeFundedGiftOffer(context: context, window: window, offerId: transaction.offerId, dismissSubmissionNotice: dismissNotice)
                                     })
                                 } else {
                                     if let messageId, let offerId, didSend.with({ $0 }) {
                                         let flags: StarGiftOnchainOffer.Flags = decision == .accept ? .accepting : .cancelling
                                         _ = context.engine.payments.markStarGiftOnchainOfferLocally(messageId: messageId, offerId: offerId, flags: flags).startStandalone()
                                     }
-                                    showModalText(for: window, text: strings().walletUIIntegrationAwaitOnchainConfirmation, title: strings().walletUIIntegrationSubmittedToWallet, forceDark: true)
+                                    showModalText(for: window, text: L.walletUI.integrationAwaitOnchainConfirmation, title: L.walletUI.integrationSubmittedToWallet, forceDark: true)
                                 }
                             }
                         }, error: { error in
@@ -1291,7 +1194,7 @@ private func performGiftOfferTransfer(
                 case let .wallet(error):
                     showGiftOfferWalletError(error, window: window)
                 case .staleOffer:
-                    alert(for: window, info: strings().walletUIIntegrationOfferUnavailable)
+                    alert(for: window, info: L.walletUI.integrationOfferUnavailable)
                 }
             }
         })
@@ -1304,7 +1207,7 @@ private func giftOfferDeadline(_ timestamp: Int32) -> String {
     return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
 }
 
-private func observeFundedGiftOffer(context: AccountContext, window: Window, offerId: Int64, submissionNotice: ModalViewController) {
+private func observeFundedGiftOffer(context: AccountContext, window: Window, offerId: Int64, dismissSubmissionNotice: @escaping () -> Void) {
     let telegram = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(777000))
     let history = context.account.postbox.aroundMessageHistoryViewForLocation(
         .peer(peerId: telegram, threadId: nil), anchor: .upperBound,
@@ -1322,11 +1225,11 @@ private func observeFundedGiftOffer(context: AccountContext, window: Window, off
     |> take(1)
     |> timeout(60, queue: .mainQueue(), alternate: .single(nil))
     |> deliverOnMainQueue
-    _ = funded.startStandalone(next: { [weak window, weak context, weak submissionNotice] offer in
+    _ = funded.startStandalone(next: { [weak window, weak context] offer in
         guard let window, let context, let offer, offer.expiresAt > context.timestamp else { return }
         let amount = formatTonAmountText(offer.amount, maxDecimalPositions: nil)
-        submissionNotice?.close()
-        showModalText(for: window, text: strings().walletUIIntegrationGramHeldUntil(amount, giftOfferDeadline(offer.expiresAt)), title: strings().walletUIIntegrationOfferSent, forceDark: true)
+        dismissSubmissionNotice()
+        showModalText(for: window, text: L.walletUI.integrationGramHeldUntil(amount, giftOfferDeadline(offer.expiresAt)), title: L.walletUI.integrationOfferSent, forceDark: true)
     })
 }
 
@@ -1338,91 +1241,82 @@ private func presentGiftOfferWalletReview(
 ) {
     let giftName = "\(gift.title) #\(gift.number)"
     func gramPrice(_ value: Int64) -> String {
-        walletGramsUnitText(formatTonAmountText(value, maxDecimalPositions: nil))
+        L.tonAmountFormat.gram(formatTonAmountText(value, maxDecimalPositions: nil))
     }
     let price = gramPrice(amount)
-    let networkFee = strings().walletUIIntegrationNetworkFee(gramPrice(prepared.fee))
+    let networkFee = L.walletUI.integrationNetworkFee(gramPrice(prepared.fee))
     let title: String
     let summary: String
     let confirm: String
-    var rows: [InputDataTableBasedItem.Row] = []
+    var rows: [WalletGiftReviewRow] = []
 
-    let gramIcon = NSImage(named: "Wallet_TransactionGram")?.precomposed()
-    func row(_ label: String, _ value: String, gram: Bool = false, detail: String? = nil) -> InputDataTableBasedItem.Row {
-        let text = NSMutableAttributedString(string: value, attributes: [.foregroundColor: theme.colors.text, .font: NSFont.normal(.text)])
-        if let detail {
-            text.append(string: detail, color: theme.colors.grayText, font: .normal(.text))
-        }
-        return .init(
-            left: .init(.initialize(string: label, color: theme.colors.text, font: .normal(.text))),
-            right: .init(name: .init(text), leftView: gram ? { previous in
-                let view = previous as? ImageView ?? ImageView()
-                view.image = gramIcon
-                view.setFrameSize(16, 16)
-                view.isAccessibilityDecorative = true
-                view.contentGravity = .resizeAspect
-                return view
-            } : nil, accessibilityValue: gram ? walletGramsUnitText(value) + (detail ?? "") : nil)
+    func row(_ label: String, _ value: String, gram: Bool = false, detail: String? = nil) -> WalletGiftReviewRow {
+        .init(
+            label: label,
+            value: value,
+            detail: detail,
+            gram: gram,
+            spokenValue: gram ? L.tonAmountFormat.gram(value) + (detail ?? "") : nil
         )
     }
-    func gramRow(_ label: String, _ amount: Int64, detail: String? = nil) -> InputDataTableBasedItem.Row {
+    func gramRow(_ label: String, _ amount: Int64, detail: String? = nil) -> WalletGiftReviewRow {
         row(label, formatTonAmountText(amount, maxDecimalPositions: nil), gram: true, detail: detail)
     }
     let platformFee = onchainGiftPlatformFee(amount, basisPoints: feeBasisPoints ?? gift.feeBps ?? 200)
     switch decision {
     case .accept:
-        title = strings().walletUIIntegrationConfirmSale
-        summary = strings().walletUIIntegrationSellGiftConfirmation(giftName, price)
-        confirm = strings().starNftSellButtonSell
+        title = L.walletUI.integrationConfirmSale
+        summary = L.walletUI.integrationSellGiftConfirmation(giftName, price)
+        confirm = L.star.nftSellButtonSell
         let fiat = starGiftOnchainOfferFiatEstimate(amount, context: context).map { " (\($0))" }
         rows = [
-            gramRow(strings().walletUIIntegrationPrice, amount, detail: fiat),
-            gramRow(strings().walletTransactionControllerPlatformFee, platformFee.amount, detail: platformFee.rate),
-            gramRow(strings().walletUIIntegrationYouReceive, amount - platformFee.amount),
+            gramRow(L.walletUI.integrationPrice, amount, detail: fiat),
+            gramRow(L.wallet.transactionControllerPlatformFee, platformFee.amount, detail: platformFee.rate),
+            gramRow(L.walletUI.integrationYouReceive, amount - platformFee.amount),
             gramRow(onchainGiftContractFeeLabel, prepared.amount),
         ]
         if let gaslessAmount = prepared.gaslessAmount {
-            rows.append(gramRow(strings().walletUIIntegrationGaslessAlternative, gaslessAmount))
+            rows.append(gramRow(L.walletUI.integrationGaslessAlternative, gaslessAmount))
         }
-        rows += getTransferAttributesRows(gift: gift, includeValue: false, orderForSale: true)
-        rows.append(row(strings().giftUniqueAvailability, strings().walletUIIntegrationIssuedAvailabilityOther(Int(gift.availability.issued), gift.availability.issued.formattedWithSeparator, gift.availability.total.formattedWithSeparator)))
+        rows += giftWalletReviewAttributeRows(gift)
+        rows.append(row(L.gift.uniqueAvailability, L.walletUI.integrationIssuedAvailability(Int(gift.availability.issued), gift.availability.issued.formattedWithSeparator, gift.availability.total.formattedWithSeparator)))
     case .cancel:
-        title = strings().walletUIIntegrationWithdrawOffer
+        title = L.walletUI.integrationWithdrawOffer
         if let fine = transaction.fine, fine > 0 {
             let fee = gramPrice(fine)
-            summary = strings().walletUIIntegrationEarlyWithdrawalCost(fee, strings().walletUIIntegrationRefundAfterConfirmation)
-            confirm = strings().walletUIIntegrationWithdrawForFee(fee)
+            summary = L.walletUI.integrationEarlyWithdrawalCost(fee, L.walletUI.integrationRefundAfterConfirmation)
+            confirm = L.walletUI.integrationWithdrawForFee(fee)
         } else {
-            summary = strings().walletUIIntegrationWithdrawOfferConfirmation(price, giftName)
-            confirm = strings().fragmentStarWithdraw
+            summary = L.walletUI.integrationWithdrawOfferConfirmation(price, giftName)
+            confirm = L.fragment.starWithdraw
         }
     case .decline:
         dismissed()
         return
     case nil:
-        title = strings().starGiftOfferConfirmTitle
-        summary = strings().walletUIIntegrationOfferGiftConfirmation(price, giftName)
-        confirm = strings().walletUIIntegrationConfirm
-        let ownerReceives = "Owner receives" //TODOLANG
+        title = L.starGift.offerConfirmTitle
+        summary = L.walletUI.integrationOfferGiftConfirmation(price, giftName)
+        confirm = L.walletUI.integrationConfirm
+        let ownerReceives = L.walletUI.integrationOwnerReceives
         rows = [
-            gramRow(strings().walletUIIntegrationYourOffer, amount),
-            gramRow(strings().walletTransactionControllerPlatformFee, platformFee.amount, detail: platformFee.rate),
+            gramRow(L.walletUI.integrationYourOffer, amount),
+            gramRow(L.wallet.transactionControllerPlatformFee, platformFee.amount, detail: platformFee.rate),
             gramRow(ownerReceives, amount - platformFee.amount),
         ]
         if prepared.amount >= amount {
             rows.append(gramRow(onchainGiftContractFeeLabel, prepared.amount - amount))
         }
-        rows.append(gramRow(strings().walletUIIntegrationContractPayment, prepared.amount))
-        rows.append(row(strings().walletUIIntegrationYouReceive, giftName))
-        rows.append(row(strings().walletUIIntegrationOfferExpires, giftOfferDeadline(transaction.expiresAt)))
+        rows.append(gramRow(L.walletUI.integrationContractPayment, prepared.amount))
+        rows.append(row(L.walletUI.integrationYouReceive, giftName))
+        rows.append(row(L.walletUI.integrationOfferExpires, giftOfferDeadline(transaction.expiresAt)))
     }
 
     let note = NSMutableAttributedString()
     if decision == nil {
-        let refund = "If the seller declines your offer or it expires, any refund amount will be shown in the Telegram service chat.\n" //TODOLANG
+        let refund = L.walletUI.integrationOfferRefundNote + "\n"
         note.append(string: refund, color: theme.colors.text, font: .normal(.text))
     } else if decision == .cancel {
-        let contractPayment = "\(strings().walletUIIntegrationContractPayment): \(gramPrice(prepared.amount))\n"
+        let contractPayment = "\(L.walletUI.integrationContractPayment): \(gramPrice(prepared.amount))\n"
         note.append(string: contractPayment, color: theme.colors.grayText, font: .normal(.short))
     }
     if prepared.fee > 0 || prepared.gaslessAmount == nil {
@@ -1435,92 +1329,50 @@ private func presentGiftOfferWalletReview(
     )
 }
 
+private func giftWalletReviewAttributeRows(_ gift: StarGift.UniqueGift) -> [WalletGiftReviewRow] {
+    let order: [StarGift.UniqueGift.Attribute.AttributeType] = [.model, .pattern, .backdrop]
+    return order.flatMap { type in
+        gift.attributes.filter { $0.attributeType == type }.compactMap { attribute in
+            let label: String
+            let value: String
+            let rarity: StarGift.UniqueGift.Attribute.Rarity
+            switch attribute {
+            case let .model(name, _, rate, _):
+                (label, value, rarity) = (L.gift.uniqueModel, name, rate)
+            case let .pattern(name, _, rate):
+                (label, value, rarity) = (L.gift.uniqueSymbol, name, rate)
+            case let .backdrop(name, _, _, _, _, _, rate):
+                (label, value, rarity) = (L.gift.uniqueBackdrop, name, rate)
+            default:
+                return nil
+            }
+            return .init(label: label, value: value, badge: .init(title: rarity.badgeText, color: rarity.badgeColor))
+        }
+    }
+}
+
 @available(macOS 10.15, *)
 private func presentGiftWalletReview(
     context: AccountContext, window: Window, gift: StarGift.UniqueGift?, title: String, summary: String,
-    confirmationTitle: String, rows: [InputDataTableBasedItem.Row], note: NSAttributedString?,
-    showsCloseButton: Bool, approved: @escaping () -> Void, dismissed: @escaping () -> Void
+    confirmationTitle: String, rows: [WalletGiftReviewRow], note: NSAttributedString?,
+    showsCloseButton: Bool,
+    approved: @escaping () -> Void, dismissed: @escaping () -> Void
 ) {
-    var closeReview: () -> Void = {}
-    var confirmed = false
-    let confirm = {
-        guard !confirmed else { return }
-        confirmed = true
-        closeReview()
-        approved()
-    }
-    let finish = {
-        if !confirmed {
-            dismissed()
+    let header = gift.map { gift in
+        { (close: (() -> Void)?) -> WalletGiftReviewHeaderRegion in
+            let region = TransferUniqueGiftHeader.region(gift: gift, context: context, transferType: .onchainConfirmation(title), close: close)
+            return WalletGiftReviewHeaderRegion(state: region.state, images: region.images, layers: region.layers, onEvent: region.onEvent)
         }
     }
-    let makeTable: ((NSSize, AnyHashable) -> TableRowItem)? = rows.isEmpty ? nil : { size, stableId in
-        InputDataTableBasedItem(size, stableId: stableId, viewType: .singleItem, rows: rows, context: context)
-    }
-    let makeNote: ((NSSize, AnyHashable) -> TableRowItem)? = note.map { note in
-        return { size, stableId in
-            GeneralTextRowItem(size, stableId: stableId, text: note, alignment: .center,
-                               inset: NSEdgeInsets(left: 20, right: 20, top: showsCloseButton && gift != nil ? 10 : 5, bottom: 5),
-                               centerViewAlignment: true, detectLinks: false, viewType: .plain(.single))
-        }
-    }
-    guard let gift else {
-        let table = makeTable.map { make in ModalAlertData.Footer(id: "review", value: { size, stableId, _, _ in make(size, stableId) }) }
-        let footerNote = makeNote.map { make in ModalAlertData.Footer(id: "review_note", value: { size, stableId, _, _ in make(size, stableId) }) }
-        var data = ModalAlertData(title: title, info: summary, ok: confirmationTitle,
-                                  mode: .confirm(text: strings().modalCancel, isThird: false),
-                                  footer: table ?? footerNote, footer1: table == nil ? nil : footerNote,
-                                  width: 300, showCloseButton: showsCloseButton)
-        data.stacksButtons = true
-        data.infoEmphasisFont = .bold(.text)
-        closeReview = showDismissableModalAlert(for: window, data: data, completion: { _ in confirm() }, onDeinit: finish)
+    let review = WalletGiftReview(
+        title: title, summary: summary, confirmationTitle: confirmationTitle, rows: rows, note: note,
+        showsCloseButton: showsCloseButton, header: header
+    )
+    guard let controller = walletGiftReviewController(context: context, review: review, approved: approved, dismissed: dismissed) else {
+        dismissed()
         return
     }
-
-    var entries: [InputDataEntry] = []
-    func append(_ id: String, _ item: @escaping (NSSize, AnyHashable) -> TableRowItem) {
-        entries.append(.custom(sectionId: 0, index: Int32(entries.count), value: .none, identifier: .init(id), equatable: nil, comparable: nil, item: { item($0, $1) }))
-    }
-    let summaryText = NSAttributedString.initialize(string: summary, color: theme.colors.darkGrayText, font: .normal(.text)).detectBold(with: .bold(.text))
-    append("gift") { size, stableId in
-        TransferUniqueGiftHeaderItem(size, stableId: stableId, gift: gift, context: context,
-                                     transferType: .onchainConfirmation(title),
-                                     close: showsCloseButton ? { closeReview() } : nil)
-    }
-    append("summary") { size, stableId in
-        GeneralTextRowItem(size, stableId: stableId, text: summaryText, alignment: .center,
-                           inset: NSEdgeInsets(left: 20, right: 20, top: 0, bottom: 20),
-                           centerViewAlignment: true, detectLinks: false, viewType: .plain(.single))
-    }
-    if let makeTable {
-        append("review", makeTable)
-    }
-    if let makeNote {
-        append("review_note", makeNote)
-    }
-    let controller = InputDataController(dataSignal: .single(InputDataSignalValue(entries: entries)), title: "", hasDone: false)
-    controller.analyticsScreen = .appAlert
-    controller.validateData = { _ in
-        confirm()
-        return .none
-    }
-    controller.onDeinit = finish
-    let colors = theme.colors
-    let monochrome = colors.parent.isMonochrome
-    controller.getBackgroundColor = {
-        monochrome ? (colors.isDark ? colors.grayBackground : colors.background) : colors.listBackground
-    }
-    let interactions = ModalInteractions(acceptTitle: confirmationTitle, accept: confirm, cancelTitle: strings().modalCancel, cancel: {
-        closeReview()
-    }, height: 80)
-    interactions.glassButtons = true
-    let modal = InputDataModalController(controller, modalInteractions: interactions, size: NSMakeSize(320, 0))
-    modal.horizontalInset = 120
-    modal._hasBorder = monochrome
-    closeReview = { [weak modal] in
-        modal?.close()
-    }
-    showModal(with: modal, for: window, animationType: .scaleCenter)
+    showModal(with: controller, for: window, animationType: .scaleCenter)
 }
 
 @available(macOS 10.15, *)
@@ -1529,11 +1381,11 @@ private func showGiftOfferWalletError(_ error: WalletContext.WalletError, window
     case .authorizationCancelled:
         break
     case let .insufficientBalance(required):
-        alert(for: window, header: strings().walletSendControllerTransferFailedTitle, info: strings().walletUIIntegrationRequiredWalletBalance(fragmentGiftDisplayPrice(required)))
+        alert(for: window, header: L.wallet.sendControllerTransferFailedTitle, info: L.walletUI.integrationRequiredWalletBalance(fragmentGiftDisplayPrice(required)))
     case .preparedTransferExpired:
-        alert(for: window, info: strings().walletUIIntegrationOfferActionExpired)
+        alert(for: window, info: L.walletUI.integrationOfferActionExpired)
     default:
-        alert(for: window, header: strings().walletSendControllerTransferFailedTitle, info: strings().walletSendControllerTransferFailedDetailedInfo)
+        alert(for: window, header: L.wallet.sendControllerTransferFailedTitle, info: L.wallet.sendControllerTransferFailedDetailedInfo)
     }
 }
 
@@ -1552,23 +1404,6 @@ func widgetWalletAvailable(_ context: AccountContext) -> Bool {
 }
 
 @available(macOS 10.15, *)
-func openWidgetWallet(context: AccountContext, message: Message, call: WidgetSandbox.WalletCall, complete: @escaping (Result<WidgetSandbox.WidgetRequestAnswer, WidgetSandbox.WidgetRequestFailure>) -> Void) {
-    let bot: TelegramUser?
-    if let inline = message.inlineBotAttribute, let id = inline.peerId {
-        bot = message.peers[id] as? TelegramUser
-    } else if let author = message.forwardInfo?.author as? TelegramUser, author.botInfo != nil {
-        bot = author
-    } else {
-        bot = message.author as? TelegramUser
-    }
-    guard let bot else { complete(.failure(.notAllowed)); return }
-    let messageId = message.id
-    openWidgetWallet(context: context, bot: bot, call: call, queryAnswer: { queryType, data in
-        context.engine.messages.requestBotWidgetQueryAnswer(messageId: messageId, data: data, queryType: queryType)
-    }, complete: complete)
-}
-
-@available(macOS 10.15, *)
 func openProfileWidgetWallet(context: AccountContext, bot: TelegramUser, call: WidgetSandbox.WalletCall, complete: @escaping (Result<WidgetSandbox.WidgetRequestAnswer, WidgetSandbox.WidgetRequestFailure>) -> Void) {
     let botId = bot.id
     openWidgetWallet(context: context, bot: bot, call: call, queryAnswer: { queryType, data in
@@ -1583,10 +1418,13 @@ private func openWidgetWallet(context: AccountContext, bot: TelegramUser, call: 
     let hasSigningWallet: Bool
     if case let .wallet(info) = wallet.stateValue.phase { hasSigningWallet = info.canSign } else { hasSigningWallet = false }
     if !hasSigningWallet {
+        guard let setup = WalletUI.WalletController(context: context, environment: AppWalletUIEnvironment(context), walletContext: wallet) else {
+            complete(.failure(.failed))
+            return
+        }
         let waiting = MetaDisposable()
         let demand = wallet.beginWalletScreenUpdates()
         var resuming = false
-        let setup = WalletUI.WalletController(context: context, environment: AppWalletUIEnvironment(context), walletContext: wallet)
         let closed = setup.onDeinit
         setup.onDeinit = {
             closed?()
@@ -1609,11 +1447,16 @@ private func openWidgetWallet(context: AccountContext, bot: TelegramUser, call: 
         let waiting = MetaDisposable()
         let demand = wallet.beginWalletScreenUpdates()
         var resuming = false
-        let receive = WalletUI.WalletReceiveController(context: context, environment: AppWalletUIEnvironment(context), walletContext: wallet, address: info.address, closed: {
+        guard let receive = WalletUI.WalletReceiveController(context: context, environment: AppWalletUIEnvironment(context), walletContext: wallet, address: info.address, closed: {
             waiting.dispose()
             demand.dispose()
             if !resuming { complete(.failure(.rejected)) }
-        })
+        }) else {
+            waiting.dispose()
+            demand.dispose()
+            complete(.failure(.rejected))
+            return
+        }
         waiting.set((wallet.state |> deliverOnMainQueue |> filter { ($0.balance.currentValue ?? 0) > 0 } |> take(1)).start(next: { [weak receive] _ in
             resuming = true
             receive?.close()
@@ -1651,7 +1494,7 @@ private func openWidgetWallet(context: AccountContext, bot: TelegramUser, call: 
     operations.add((wallet.prepareWidgetWalletCall(method: call.method, json: json, botId: bot.id.id._internalGetInt64Value(), botName: bot.displayTitle, botUsername: bot.addressName)
     |> deliverOnMainQueue).start(next: { value in
         prepared = value
-        let result = WalletUI.WalletTonConnectController(context: context, environment: AppWalletUIEnvironment(context), walletContext: wallet, subject: .operation(value.presentation), requestingBot: bot, inputDelay: 0.75, approve: { approvedUI in
+        guard let result = WalletUI.WalletTonConnectController(context: context, environment: AppWalletUIEnvironment(context), walletContext: wallet, subject: .operation(value.presentation), requestingBot: bot, inputDelay: 0.75, approve: { approvedUI in
             approved = true
             operations.add((wallet.completeWidgetWalletCall(value) |> deliverOnMainQueue).start(next: { queryType in
                 operations.add((queryAnswer(queryType, Data(call.data.utf8)) |> deliverOnMainQueue).start(next: { answer in
@@ -1672,7 +1515,10 @@ private func openWidgetWallet(context: AccountContext, bot: TelegramUser, call: 
             if !approved { finish(.failure(.rejected)) }
         }, closed: {
             if !approved { finish(.failure(.rejected)) }
-        })
+        }) else {
+            finish(.failure(.failed))
+            return
+        }
         showModal(with: result.0, for: context.window)
     }, error: { error in
         finish(.failure(failure(error)))

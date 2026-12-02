@@ -1,0 +1,85 @@
+title "CallSettings.Title"
+meta analytics = "settings.calls"
+meta ready = "devices"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta priority = "medium"
+
+import calls
+import ui
+
+state devices = ["ready": false, "camera": [], "input": [], "output": [], "defaultCamera": "", "defaultInput": "", "selected": ["camera": "", "input": "", "output": ""]] from calls.devices()
+state visible = true
+state captions = nil from calls.captionState()
+state level = 0 from calls.inputLevel(visible && devices.ready ? activeDevice(devices.selected.input, devices.defaultInput, first(filterEq(devices.input, "id", devices.selected.input)), first(filterEq(devices.input, "available", true))) : "")
+
+func activeDevice(selected, fallback, match, alt) = match != nil ? (match.available ? match.id : "") : (selected == "" ? fallback : (alt != nil ? alt.id : ""))
+
+component Device(kind, list, selected, fallback) {
+    DeviceResolved(kind: kind, selected: selected, fallback: fallback, match: first(filterEq(list, "id", selected)), alt: first(filterEq(list, "available", true)))
+}
+
+component DeviceResolved(kind, selected, fallback, match, alt) {
+    DeviceCard(kind: kind,
+               value: match != nil ? match.title : (selected != "" && alt != nil ? alt.title : l10n("CallSettings.Device.Default")),
+               active: activeDevice(selected, fallback, match, alt),
+               activeTitle: match != nil ? match.title : (alt != nil ? alt.title : ""))
+}
+
+component DeviceCard(kind, value, active, activeTitle) {
+    VStack(spacing: 0, alignment: .leading) {
+        if kind == "camera" { Header(text: l10n("CallSettings.Camera.Title")) } else { Header(text: l10n("CallSettings.Input.Title")) }
+        Card(trailing: active != "" ? 0 : 1) {
+            SelectorRow(title: l10n("CallSettings.Input.Text"), value: value, id: kind)
+            if active != "" {
+                RowSeparator()
+                if kind == "camera" { CameraPreview(id: active, title: activeTitle) } else { InputLevel() }
+            }
+        }
+    }.fillWidth()
+}
+
+component CameraPreview(id, title) {
+    Media("camera:\(id)").frame(height: 220).fillWidth().cornerRadius(20).accessibility(title, role: "image")
+}
+
+component InputLevel() {
+    HStack(spacing: 0) {
+        Text(l10n("CallSettings.InputLevel")).font(.row).color(.text).padding(top: 1); Spacer()
+        HStack(spacing: 4) {
+            for i in range(20) key i { Image(i < floor(level * 20 / 36) ? "icon.callLevelOn" : "icon.callLevelOff").frame(width: 4, height: 12) }
+        }.padding(v: 4, trailing: 4).accessibility(role: "none")
+    }.padding(h: 14).frame(height: 40).fillWidth().accessibility(l10n("CallSettings.InputLevel"), role: "staticText", value: "\(round(level * 100 / 36))%")
+}
+
+on appear() { calls.requestAccess() }
+on willAppear() { visible = true }
+on willDisappear() { visible = false }
+on select(id) { ui.menu(id + "Picked", [["title": l10n("CallSettings.Device.Default"), "id": ""]] + (id == "camera" ? devices.camera : (id == "input" ? devices.input : devices.output))) }
+on menu(id) {
+    if id != "captions" {
+        ui.menu(id + "Picked", [["title": l10n("CallSettings.Device.Default"), "id": ""]] + (id == "camera" ? devices.camera : (id == "input" ? devices.input : devices.output)))
+    }
+}
+on cameraPicked(id) { calls.setDevice("camera", id) }
+on inputPicked(id) { calls.setDevice("input", id) }
+on outputPicked(id) { calls.setDevice("output", id) }
+on toggle(id) {
+    if id == "captions" && captions != nil { calls.setCaptions(!captions) }
+}
+
+SettingsScreen {
+    if devices.ready {
+        SectionGap().frame(height: 10)
+        Device(kind: "camera", list: devices.camera, selected: devices.selected.camera, fallback: devices.defaultCamera)
+        SectionGap()
+        Device(kind: "input", list: devices.input, selected: devices.selected.input, fallback: devices.defaultInput)
+        SectionGap()
+        Header(text: l10n("VoiceChat.Settings.Output"))
+        Card { SelectorRow(title: l10n("VoiceChat.Settings.Output.Device"), value: first(filterEq(devices.output, "id", devices.selected.output)).title ?? l10n("CallSettings.Device.Default"), id: "output") }
+        if captions != nil {
+            SectionGap()
+            Card { SwitchRow(title: l10n("GroupCall.TitleView.LiveCaptions"), on: captions, id: "captions") }
+        }
+    }
+}

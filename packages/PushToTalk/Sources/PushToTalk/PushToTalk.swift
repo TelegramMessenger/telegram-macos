@@ -3,7 +3,7 @@ import TelegramContext
 import Foundation
 import HotKey
 import SwiftSignalKit
-import TGUIKit
+import LoomAppKit
 import InAppSettings
 import KeyboardKey
 
@@ -85,7 +85,7 @@ public final class KeyboardGlobalHandler {
     private let disposable = MetaDisposable()
     
     public enum Mode {
-        case local(WeakReference<Window>)
+        case local(WindowAttachment)
         case global
     }
     private let mode: Mode
@@ -157,7 +157,7 @@ public final class KeyboardGlobalHandler {
             observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main, using: { [weak self] _ in
                 self?.releaseHeldInput()
             }))
-            if case let .local(window) = mode, let window = window.value {
+            if case let .local(window) = mode, let window = window.window {
                 observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main, using: { [weak self] _ in
                     self?.releaseHeldInput()
                 }))
@@ -242,7 +242,7 @@ public final class KeyboardGlobalHandler {
         case .global:
             break
         case let .local(window):
-            if window.value?.windowNumber != event.windowNumber, !releasesHeldInput(event) {
+            if window.window?.windowNumber != event.windowNumber, !releasesHeldInput(event) {
                 return false
             }
         }
@@ -465,7 +465,7 @@ public final class PushToTalk {
 
     public init(sharedContext: any SharedAccountContextProtocol, window: Window) {
         self.monitor = KeyboardGlobalHandler(mode: .global)
-        self.spaceMonitor = KeyboardGlobalHandler(mode: .local(WeakReference(value: window)))
+        self.spaceMonitor = KeyboardGlobalHandler(mode: .local(WindowAttachment(window: window)))
         let settings = voiceCallSettings(sharedContext.accountManager) |> deliverOnMainQueue
         
         disposable.set(settings.start(next: { [weak self] settings in

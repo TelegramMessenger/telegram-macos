@@ -104,7 +104,7 @@ extension LocalAgentActionDispatcher {
             return .failure(.invalid("link is required; invite_links lists them"))
         }
         guard let links = environment.inviteLinks(chat, revoked: revoked)?.links else {
-            return .failure(.failed(L10n.inviteLinksActionsInviteLinksLoadFailed(chat.title)))
+            return .failure(.failed(L.inviteLinks.actionsInviteLinksLoadFailed(chat.title)))
         }
         guard let match = links.first(where: { $0.matches(reference) }) else {
             return .failure(.invalid("“\(chat.title)” has no \(revoked ? "revoked " : "")link \(reference); invite_links\(revoked ? " with revoked: true" : "") lists them"))
@@ -117,9 +117,9 @@ extension LocalAgentActionDispatcher {
         case "invite_links":
             return administeredChat(params, permissions: permissions).flatMap { chat in
                 let revoked = params["revoked"] as? Bool ?? false
-                return self.confirmIfNeeded(rule, self.request(L10n.inviteLinksActionsViewInviteLinks(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, self.request(L.inviteLinks.actionsViewInviteLinks(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let found = self.environment.inviteLinks(chat, revoked: revoked) else {
-                        return .failure(.failed(L10n.inviteLinksActionsInviteLinksLoadFailed(chat.title)))
+                        return .failure(.failed(L.inviteLinks.actionsInviteLinksLoadFailed(chat.title)))
                     }
                     return .success(["chat": chat.json, "revoked": revoked, "total": found.total, "links": found.links.map(\.json), "note": revoked ? "delete_invite_link removes revoked links for good." : "invite_link creates one; edit_invite_link changes name, expiry, limit or approval; revoke_invite_link stops one; invite_link_joins shows who joined."])
                 }
@@ -168,7 +168,7 @@ extension LocalAgentActionDispatcher {
                     if let approval {
                         changes.append(approval ? "require admin approval to join" : "let people join without approval")
                     }
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.inviteLinksActionsEditInviteLinkTitle, text: L10n.inviteLinksActionsEditInviteLinkConfirmation(link.link, chat.title, changes.joined(separator: ", ")), actionTitle: L10n.inviteLinksActionsSave)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.inviteLinks.actionsEditInviteLinkTitle, text: L.inviteLinks.actionsEditInviteLinkConfirmation(link.link, chat.title, changes.joined(separator: ", ")), actionTitle: L.inviteLinks.actionsSave)).flatMap { () -> Result<Any, LocalAgentActionError> in
                         self.environment.editInviteLink(chat, link: link.link, title: title, expireDate: expireDate, usageLimit: usageLimit, approval: approval).map { edited -> Any in
                             ["chat": chat.json, "link": edited.json]
                         }
@@ -178,8 +178,8 @@ extension LocalAgentActionDispatcher {
         case "revoke_invite_link":
             return administeredChat(params, permissions: permissions).flatMap { chat in
                 self.inviteLink(params, in: chat, revoked: false).flatMap { link -> Result<Any, LocalAgentActionError> in
-                    let text = link.isPermanent ? L10n.inviteLinksActionsReplacePrimaryLinkConfirmation(chat.title, link.link) : L10n.inviteLinksActionsRevokeLinkConfirmation(link.link, chat.title)
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.inviteLinksActionsRevokeInviteLinkTitle, text: text, actionTitle: L10n.inviteLinksActionsRevoke)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    let text = link.isPermanent ? L.inviteLinks.actionsReplacePrimaryLinkConfirmation(chat.title, link.link) : L.inviteLinks.actionsRevokeLinkConfirmation(link.link, chat.title)
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.inviteLinks.actionsRevokeInviteLinkTitle, text: text, actionTitle: L.inviteLinks.actionsRevoke)).flatMap { () -> Result<Any, LocalAgentActionError> in
                         self.environment.revokeInviteLink(chat, link: link.link).map { replacement -> Any in
                             var result: [String: Any] = ["chat": chat.json, "revoked": link.link]
                             if let replacement {
@@ -195,8 +195,8 @@ extension LocalAgentActionDispatcher {
                 let all = params["all_revoked"] as? Bool ?? false
                 let target: Result<LocalAgentInviteLink?, LocalAgentActionError> = all ? .success(nil) : self.inviteLink(params, in: chat, revoked: true).map { Optional($0) }
                 return target.flatMap { link -> Result<Any, LocalAgentActionError> in
-                    let text = link.map { L10n.inviteLinksActionsDeleteRevokedLinkConfirmation($0.link, chat.title) } ?? L10n.inviteLinksActionsDeleteAllRevokedLinksConfirmation(chat.title)
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.inviteLinksActionsDeleteInviteLinkTitle, text: text, actionTitle: L10n.inviteLinksActionsDelete)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    let text = link.map { L.inviteLinks.actionsDeleteRevokedLinkConfirmation($0.link, chat.title) } ?? L.inviteLinks.actionsDeleteAllRevokedLinksConfirmation(chat.title)
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.inviteLinks.actionsDeleteInviteLinkTitle, text: text, actionTitle: L.inviteLinks.actionsDelete)).flatMap { () -> Result<Any, LocalAgentActionError> in
                         if let error = self.environment.deleteRevokedInviteLinks(chat, link: link?.link) {
                             return .failure(.failed(error))
                         }
@@ -209,9 +209,9 @@ extension LocalAgentActionDispatcher {
                 let revoked = params["revoked"] as? Bool ?? false
                 return self.inviteLink(params, in: chat, revoked: revoked).flatMap { link -> Result<Any, LocalAgentActionError> in
                     let limit = LocalAgentActionDispatcher.int(params["limit"], default: 50, range: 1...200)
-                    return self.confirmIfNeeded(rule, self.request(L10n.inviteLinksActionsViewJoinedMembers(chat.title, link.link))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    return self.confirmIfNeeded(rule, self.request(L.inviteLinks.actionsViewJoinedMembers(chat.title, link.link))).flatMap { () -> Result<Any, LocalAgentActionError> in
                         guard let joins = self.environment.inviteLinkJoins(chat, link: link.link, limit: limit) else {
-                            return .failure(.failed(L10n.inviteLinksActionsJoinedMembersLoadFailed))
+                            return .failure(.failed(L.inviteLinks.actionsJoinedMembersLoadFailed))
                         }
                         let formatter = ISO8601DateFormatter()
                         let people = joins.filter { !permissions.isBlocked($0.user) }.map { join -> [String: Any] in
@@ -255,7 +255,7 @@ extension TelegramAgentEnvironment {
 
     func editInviteLink(_ chat: LocalAgentChat, link: String, title: String?, expireDate: Int32?, usageLimit: Int32?, approval: Bool?) -> Result<LocalAgentInviteLink, LocalAgentActionError> {
         guard let peerId = peerId(chat) else {
-            return .failure(.failed(L10n.inviteLinksActionsChatUnavailable))
+            return .failure(.failed(L.inviteLinks.actionsChatUnavailable))
         }
         var failed = false
         let signal = context.engine.peers.editPeerExportedInvitation(peerId: peerId, link: link, title: title, expireDate: expireDate, usageLimit: usageLimit, requestNeeded: approval) |> `catch` { _ -> Signal<ExportedInvitation?, NoError> in
@@ -263,17 +263,17 @@ extension TelegramAgentEnvironment {
             return .single(nil)
         }
         guard let result = wait(signal, timeout: 15) else {
-            return .failure(.failed(L10n.inviteLinksActionsRequestTimedOut))
+            return .failure(.failed(L.inviteLinks.actionsRequestTimedOut))
         }
         guard !failed, let edited = result.flatMap(inviteLink) else {
-            return .failure(.failed(L10n.inviteLinksActionsEditLinkFailed))
+            return .failure(.failed(L.inviteLinks.actionsEditLinkFailed))
         }
         return .success(edited)
     }
 
     func revokeInviteLink(_ chat: LocalAgentChat, link: String) -> Result<LocalAgentInviteLink?, LocalAgentActionError> {
         guard let peerId = peerId(chat) else {
-            return .failure(.failed(L10n.inviteLinksActionsChatUnavailable))
+            return .failure(.failed(L.inviteLinks.actionsChatUnavailable))
         }
         var failed = false
         let signal = context.engine.peers.revokePeerExportedInvitation(peerId: peerId, link: link) |> `catch` { _ -> Signal<RevokeExportedInvitationResult?, NoError> in
@@ -281,10 +281,10 @@ extension TelegramAgentEnvironment {
             return .single(nil)
         }
         guard let result = wait(signal, timeout: 15) else {
-            return .failure(.failed(L10n.inviteLinksActionsRequestTimedOut))
+            return .failure(.failed(L.inviteLinks.actionsRequestTimedOut))
         }
         guard !failed else {
-            return .failure(.failed(L10n.inviteLinksActionsRevokeLinkFailed))
+            return .failure(.failed(L.inviteLinks.actionsRevokeLinkFailed))
         }
         if case let .some(.replace(_, replacement)) = result {
             return .success(inviteLink(replacement))
@@ -294,19 +294,19 @@ extension TelegramAgentEnvironment {
 
     func deleteRevokedInviteLinks(_ chat: LocalAgentChat, link: String?) -> String? {
         guard let peerId = peerId(chat) else {
-            return L10n.inviteLinksActionsChatUnavailable
+            return L.inviteLinks.actionsChatUnavailable
         }
         guard let link else {
             let signal = context.engine.peers.deleteAllRevokedPeerExportedInvitations(peerId: peerId, adminId: context.peerId) |> map { _ in () } |> then(.single(()))
-            return wait(signal, timeout: 15) == nil ? L10n.inviteLinksActionsDeleteLinksTimedOut : nil
+            return wait(signal, timeout: 15) == nil ? L.inviteLinks.actionsDeleteLinksTimedOut : nil
         }
         switch finish(context.engine.peers.deletePeerExportedInvitation(peerId: peerId, link: link), timeout: 15) {
         case .some(.none):
             return nil
         case .some(.some):
-            return L10n.inviteLinksActionsDeleteLinkFailed
+            return L.inviteLinks.actionsDeleteLinkFailed
         case .none:
-            return L10n.inviteLinksActionsDeleteLinkTimedOut
+            return L.inviteLinks.actionsDeleteLinkTimedOut
         }
     }
 

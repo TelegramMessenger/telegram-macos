@@ -17,7 +17,6 @@ import TelegramMedia
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import GeneralRows
 import InputDataUI
 import AvatarUI
 import AlertsUI
@@ -62,13 +61,13 @@ public func openWebBot(_ bot: AttachMenuBot, context: any AccountContextProtocol
         }
     }
     if bot.flags.contains(.showInSettingsDisclaimer) || bot.flags.contains(.notActivated) {
-        let options: [ModalAlertData.Option] = [.init(string: strings().webBotAccountDisclaimerThird, isSelected: false, mandatory: true)]
+        let options: [ModalAlertData.Option] = [.init(string: L.webBot.accountDisclaimerThird, isSelected: false, mandatory: true)]
         var description: ModalAlertData.Description?
         let installBot = !bot.flags.contains(.notActivated) && bot.peer._asPeer().botInfo?.flags.contains(.canBeAddedToAttachMenu) == true && !bot.flags.contains(.showInAttachMenu)
         if installBot {
-            description = .init(string: strings().webBotAccountDesclaimerDesc(bot.shortName), onlyWhenEnabled: false)
+            description = .init(string: L.webBot.accountDesclaimerDesc(bot.shortName), onlyWhenEnabled: false)
         }
-        let data = ModalAlertData(title: strings().webBotAccountDisclaimerTitle, info: strings().webBotAccountDisclaimerText, description: description, ok: strings().webBotAccountDisclaimerOK, options: options)
+        let data = ModalAlertData(title: L.webBot.accountDisclaimerTitle, info: L.webBot.accountDisclaimerText, description: description, ok: L.webBot.accountDisclaimerOK, options: options)
         let decision = BrowserDecision(origin: origin)
         showModalAlert(for: context.window, data: data, completion: { _ in
             decision.resolve {
@@ -76,7 +75,7 @@ public func openWebBot(_ bot: AttachMenuBot, context: any AccountContextProtocol
                 installAttachMenuBot(context: context, peer: bot.peer._asPeer(), analyticsContext: origin.context, completion: { value in
                     guard value else { return }
                     if installBot {
-                        showModalText(for: context.window, text: strings().webAppAttachSuccess(bot.peer._asPeer().displayTitle))
+                        showModalText(for: context.window, text: L.webApp.attachSuccess(bot.peer._asPeer().displayTitle))
                     }
                     open()
                 })

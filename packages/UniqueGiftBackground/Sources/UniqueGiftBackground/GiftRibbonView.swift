@@ -1,6 +1,6 @@
 import Cocoa
 import TelegramTheme
-import TGUIKit
+import LoomNative
 
 public enum GiftRibbonPalette {
     public static func red(isDark: Bool) -> [NSColor] {
@@ -120,6 +120,24 @@ open class GiftRibbonView: View {
             }
         }
         needsLayout = true
+    }
+
+    public static func artwork(colors: [NSColor], direction: GradientImageDirection = .mirroredDiagonal, glass: Bool) -> CGImage? {
+        let tint = glass ? colors.map { $0.withAlphaComponent(min($0.alphaComponent, 0.65)) } : colors
+        return background(colors: tint, direction: direction)
+    }
+
+    public static func letteringImage(text: String, textColor: NSColor = .white) -> CGImage? {
+        let key = "\(text)\u{1}\(textColor)" as NSString
+        if let image = letterings.object(forKey: key) {
+            return image
+        }
+        let style = Style(text: text, colors: [], textColor: textColor, direction: .mirroredDiagonal, glass: false)
+        let image = renderLettering(for: style, size: naturalSize)
+        if let image {
+            letterings.setObject(image, forKey: key)
+        }
+        return image
     }
 
     private static func background(colors: [NSColor], direction: GradientImageDirection) -> CGImage? {

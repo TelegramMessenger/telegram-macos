@@ -69,11 +69,20 @@ public final class ChatLoadingReferenceModel: ChatAccessoryModel {
 
     public override var mediaInset: CGFloat { story ? 36 : 0 }
     public override var quoteIcon: CGImage? { quote == nil ? nil : presentation.quoteIcon }
-    public override var shimm: (NSPoint, CGImage?) { (.zero, skeleton) }
+    public var skeletonFrames: [CGRect] {
+        ChatReferenceSkeleton.frames(size: size, leftInset: leftInset, story: story, hasQuote: displaysQuote)
+    }
+
+    public override var shimm: (NSPoint, CGImage?) {
+        if skeleton == nil {
+            skeleton = ChatReferenceSkeleton.image(size: size, leftInset: leftInset, story: story, hasQuote: displaysQuote)
+        }
+        return (.zero, skeleton)
+    }
 
     public override func measureSize(_ width: CGFloat = 0, sizeToFit: Bool = false) {
         super.measureSize(width, sizeToFit: sizeToFit)
         if sizeToFit { self.size.width = min(max(0, width), max(self.size.width, story ? 190 : 160)) }
-        skeleton = ChatReferenceSkeleton.image(size: self.size, leftInset: self.leftInset, story: story, hasQuote: displaysQuote)
+        skeleton = nil
     }
 }

@@ -34,7 +34,7 @@ final class NewsTelemetryTests: XCTestCase {
         var reports: [Int64] = []
         var click: (() -> Void)?
         func content(response: Int64) -> NewsNativePostContent {
-            return NewsNativePostContent(key: "same rendered post", size: .zero, textOrigin: .zero, fontSize: 12, collapsedHeight: nil, canRevealText: false, makeView: {
+            return NewsNativePostContent(key: "same rendered post", size: .zero, textOrigin: .zero, fontSize: 12, collapsedHeight: nil, makeView: {
                 click = { reports.append(response) }
                 return NSView()
             })

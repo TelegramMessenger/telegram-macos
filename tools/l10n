@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+import argparse
+from collections import defaultdict
+import multiprocessing
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+
+from l10n_catalog import Catalog, CatalogError, ENGLISH_CATALOG, LEGACY_POSITION_LAYOUTS, parameter_types, read_catalog
+from l10n_generate import PLURAL_FORMS, is_generated, render, render_loom_keys
+from l10n_source import find_targets, rewrite, scan_file
+
+
+OWNED_ROOTS = ("packages", "Telegram-Mac", "TelegramShare", "tools/screen-lab", "tools/perflab/LockdownConfirmationLab")
+
+
+def target_picker(root, found, requested):
+    if not requested:
+        return found
+    selected = []
+    missing = set(requested)
+    for target in found:
+        relative = target.package_dir.relative_to(root)
+        names = {target.name, target.package_dir.name, str(relative), f"{relative}:{target.name}"}
+        matches = names.intersection(requested)
+        if matches:
+            selected.append(target)
+            missing.difference_update(matches)
+    if missing:
+        raise ValueError("unknown localization target or package: " + ", ".join(sorted(missing)))
+    return selected
+
+
+def _scan_files(paths):
+    if len(paths) < 64 or not hasattr(os, "fork"):
+        return dict(scan_file(path) for path in paths)
+    workers = min(os.cpu_count() or 1, 8)
+    if workers <= 1:
+        return dict(scan_file(path) for path in paths)
+    context = multiprocessing.get_context("fork")
+    with context.Pool(processes=workers) as pool:
+        return dict(pool.imap(scan_file, paths, chunksize=32))
+
+
+def collect(targets, catalog, root):
+    entries = defaultdict(dict)
+    references = {}
+    issues = set()
+    tables = {"key": catalog.entries, "legacy": catalog.legacy, "typed": catalog.typed}
+    target_paths = {}
+    unique_paths = set()
+    for target in targets:
+        paths = [
+            path for path in target.sources
+            if not (target.name == "Localization" and path.name == "Localizable.swift")
+        ]
+        target_paths[target] = paths
+        unique_paths.update(paths)
+    scanned = _scan_files(sorted(unique_paths))
+    for target in targets:
+        target_refs = [ref for path in target_paths[target] for ref in scanned[path]]
+        references[target] = target_refs
+        for ref in target_refs:
+            entry = tables[ref.kind].get(ref.spelling)
+            if entry is None:
+                if ref.required:
+                    issues.add(f"{ref.file.relative_to(root)}:{ref.line}: unknown localization {ref.kind} {ref.spelling!r}")
+            else:
+                entries[target][entry.key] = entry
+    if issues:
+        raise CatalogError("\n".join(sorted(issues)))
+    return entries, references
+
+
+def output_for(target):
+    return target.swift_dir / f"Strings+{target.name}.swift"
+
+
+def require_workspace_file(root, path):
+    resolved = path.resolve()
+    if not resolved.is_relative_to(root):
+        raise ValueError(f"localization path escapes worktree: {path}")
+    return resolved
+
+
+def apply_changes(changes):
+    for path, content in changes.items():
+        if content is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            permissions = path.stat().st_mode & 0o777 if path.exists() else 0o644
+            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+                temporary = Path(handle.name)
+                try:
+                    handle.write(content)
+                    handle.close()
+                    temporary.chmod(permissions)
+                    os.replace(temporary, path)
+                finally:
+                    temporary.unlink(missing_ok=True)
+
+
+def generated_changes(root, targets, entries, references):
+    changes = {}
+    for target in targets:
+        path = output_for(target)
+        if require_workspace_file(root, path) != path:
+            raise ValueError(f"generated output must have its own path: {path.relative_to(root)}")
+        used = entries[target]
+        expected = None
+        if used:
+            has_swift_access = any(ref.file.suffix == ".swift" and ref.required for ref in references[target])
+            source = render(used.values(), import_runtime=target.name != "Localization") if has_swift_access else render_loom_keys(used.values())
+            expected = source.encode()
+        actual = path.read_bytes() if path.is_file() else None
+        if actual != expected:
+            if actual is not None and not is_generated(actual):
+                raise ValueError(f"{path.relative_to(root)}: generated output path is occupied by ordinary source")
+            changes[path] = expected
+    return changes
+
+
+def orphaned_outputs(root, targets):
+    expected = {output_for(target) for target in targets}
+    for subtree in OWNED_ROOTS:
+        for current, directories, files in os.walk(root / subtree):
+            directories[:] = sorted(name for name in directories if not name.startswith("."))
+            for name in sorted(files):
+                if name.startswith("Strings+") and name.endswith(".swift"):
+                    path = Path(current) / name
+                    if path not in expected and not path.is_symlink() and is_generated(path.read_bytes()):
+                        yield path
+
+
+def source_changes(root, references, catalog):
+    grouped = defaultdict(dict)
+    for target_refs in references.values():
+        for reference in target_refs:
+            if reference.kind == "legacy":
+                path = require_workspace_file(root, reference.file)
+                grouped[path][reference.begin] = reference
+    changes = {}
+    for path, refs in grouped.items():
+        original = path.read_bytes()
+        migrated = rewrite(original.decode(), list(refs.values()), catalog.legacy).encode()
+        if migrated != original:
+            changes[path] = migrated
+    return changes
+
+
+def translation_issues(root, catalog):
+    issues = []
+    missing = []
+    for directory, prefix in (("Telegram-Mac", "Plugins."), ("TelegramShare", "ShareExtension.")):
+        translated_keys = {key for key in catalog.entries if key.startswith(prefix)}
+        for path in sorted((root / directory).glob("*.lproj/Localizable.strings")):
+            if path.parent.stem == "en":
+                continue
+            localized = read_catalog(path)
+            for key, raw in localized.items():
+                original = catalog.entries.get(key)
+                if original is None:
+                    issues.append(f"{path.relative_to(root)}:{raw.line}: no English localization for {key!r}")
+                    continue
+                actual, errors = parameter_types(raw.value)
+                expected, _ = parameter_types(original.raw.value, compatibility_key=key)
+                if actual != expected:
+                    errors.append(f"placeholder types are {actual}, expected {expected}")
+                issues.extend(f"{path.relative_to(root)}:{raw.line}: {key}: {error}" for error in errors)
+            locale = path.parent.stem
+            missing.extend(f"{directory}/{locale}: {key}" for key in sorted(translated_keys - set(localized)))
+    return issues, missing
+
+
+def lint(root, catalog, entries, show_all):
+    issues, missing = translation_issues(root, catalog)
+    issues.extend(catalog.placeholder_issues)
+    used = {key for target_entries in entries.values() for key in target_entries}
+    related = {f"{key.removesuffix('_other')}_{suffix}" for key in used if key.endswith("_other") for suffix in PLURAL_FORMS.values()}
+    unused = sorted(set(catalog.entries) - used - related)
+    for issue in issues:
+        print(issue, file=sys.stderr)
+    print(f"{len(unused)} English keys without a statically resolved Swift or Loom reference")
+    print(f"{len(missing)} missing entries in the bundled plugin and share translations")
+    grandfathered = sorted(set(LEGACY_POSITION_LAYOUTS) & set(catalog.entries))
+    print(f"{len(grandfathered)} retained legacy positional placeholder layouts")
+    if show_all:
+        for key in unused:
+            print(f"unused candidate: {key}")
+        for key in missing:
+            print(f"missing translation: {key}")
+        for key in grandfathered:
+            print(f"legacy placeholder layout: {key}")
+    print(f"{len(issues)} placeholder or catalog issues")
+    return bool(issues)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Generate and validate target-local Telegram localization accessors.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    gen = commands.add_parser("gen", help="generate target-local Swift accessors")
+    gen.add_argument("targets", nargs="*", help="target or package names; default: all")
+    gen.add_argument("--check", action="store_true", help="fail on missing, stale or orphaned target output")
+    gen.add_argument("--check-translations", action="store_true", help="also validate the bundled translation catalogs")
+    migration = commands.add_parser("migrate", help="rewrite legacy Swift accessors and generate the target output")
+    migration.add_argument("targets", nargs="+", help="target or package names")
+    lint_parser = commands.add_parser("lint", help="find unused keys, missing bundled translations and placeholder errors")
+    lint_parser.add_argument("--all", action="store_true", help="show every unused key and missing bundled translation")
+    commands.add_parser("list", help="list package and target selectors with generated output paths")
+    args = parser.parse_args(argv)
+    root = Path(__file__).resolve().parent.parent
+    try:
+        known_targets = find_targets(root)
+        selectors = getattr(args, "targets", [])
+        targets = target_picker(root, known_targets, selectors)
+        if args.command == "list":
+            for target in targets:
+                print(f"{target.package_dir.relative_to(root)}:{target.name}\t{output_for(target).relative_to(root)}")
+            return 0
+        catalog = Catalog.load(root / ENGLISH_CATALOG)
+        entries, references = collect(targets, catalog, root)
+        if args.command == "lint":
+            return int(lint(root, catalog, entries, args.all))
+        issues = list(catalog.placeholder_issues)
+        if getattr(args, "check_translations", False):
+            translation_errors, _ = translation_issues(root, catalog)
+            issues.extend(translation_errors)
+        if issues:
+            raise CatalogError("\n".join(issues))
+        migrated = {}
+        if args.command == "migrate":
+            migrated = source_changes(root, references, catalog)
+            added_owners = [target for target in known_targets if target not in references and any(
+                path.resolve() in migrated for path in target.sources if path.suffix == ".swift"
+            )]
+            if added_owners:
+                owner_entries, owner_references = collect(added_owners, catalog, root)
+                entries.update(owner_entries)
+                references.update(owner_references)
+                targets.extend(added_owners)
+        generated = generated_changes(root, targets, entries, references)
+        if not selectors:
+            generated.update((path, None) for path in orphaned_outputs(root, known_targets))
+        if getattr(args, "check", False):
+            for path in generated:
+                print(f"{path.relative_to(root)}: generated output is stale; run tools/l10n gen", file=sys.stderr)
+            return int(bool(generated))
+        if args.command == "migrate":
+            apply_changes(migrated)
+            print(f"Updated {len(migrated)} Swift source files")
+        apply_changes(generated)
+        print(f"Updated {len(generated)} generated files across {len(targets)} targets")
+        return 0
+    except (OSError, ValueError) as error:
+        print(error, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

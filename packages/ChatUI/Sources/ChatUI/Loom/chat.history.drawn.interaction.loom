@@ -1,0 +1,97 @@
+component DrawnSelection(x) {
+    for q in x.qh ?? [] key q.i {
+        Image(q.i).frame(width: q.w, height: q.h).offset(x: q.x, y: q.y).opacity(0.5)
+            .transition("fade|fade").animation(duration: 0.2, curve: "easeOut")
+    }
+    if x.sp {
+        Rect().background(x.sc).frame(width: x.sw, height: x.sh).mask(path: x.sp).animation(duration: 0)
+    }
+}
+
+component DrawnFocus(f, h) {
+    Rect().background(f.c).frame(height: h).fillWidth().opacity(0)
+        .keyframes(opacity: f.v, times: f.t, duration: f.d, curve: "linear", restart: f.n, since: f.s)
+}
+
+component DrawnReplyArrow(r) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    Circle().fill(r.sf).frame(width: 33, height: 33).opacity(r.sp)
+                    if r.ok {
+                        if r.ra {
+                            Path(r.ra).fill(r.c).fillRule("evenOdd").frame(width: 73, height: 73).offset(x: -20, y: -20).opacity(r.rao)
+                        }
+                        Path(r.fa).fill(r.c).fillRule("evenOdd").frame(width: 73, height: 73).offset(x: -20, y: -20)
+                    } else {
+                        Path("M16.5 0 C25.613 0 33 7.387 33 16.5 C33 25.613 25.613 33 16.5 33 C7.387 33 0 25.613 0 16.5 C0 7.387 7.387 0 16.5 0")
+                            .border(r.c, 2).stroke(end: r.p).lineCap("round").frame(width: 33, height: 33)
+                    }
+                    Image(r.i).frame(width: r.iw, height: r.ih).offset(x: r.ix, y: r.iy).opacity(r.fp).scale(r.fp)
+                }.frame(width: 33, height: 33).opacity(r.co)
+            }.frame(width: 33, height: 33).scale(r.s)
+                .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: r.out ? 0.3 : 0)
+        }.frame(width: 33, height: 33).opacity(r.o).animation(duration: r.out ? 0.3 : 0, curve: "easeOut")
+    }.frame(width: 33, height: 33).offset(x: r.x, y: r.y).animation(duration: r.dd, curve: "easeOut")
+}
+
+component DrawnCheck(c) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Image(c.u).frame(width: c.uw, height: c.uh).offset(x: c.ux, y: c.uy)
+            if c.s {
+                Image(c.si).frame(width: c.sw, height: c.sh).offset(x: c.sx, y: c.sy)
+                    .transition("springGrow@0.2/0.3|springShrink@0.2/0.3").animation(duration: 0.2, curve: "easeOut")
+            }
+        }.frame(width: c.w, height: c.h)
+            .keyframes(x: [c.in ? c.in : 0, 0], duration: 0.2, curve: "easeOut", restart: c.in ? c.in : 0)
+    }.frame(width: c.w, height: c.h).offset(x: c.x, y: c.y)
+        .transition("fade|shrink@0.01+x20").animation(duration: 0.2, curve: "easeOut")
+}
+
+component DrawnServiceSelection(v) {
+    Rect().background(v.c).border(v.b, 1.5).cornerRadius(v.r).frame(width: v.w, height: v.h).offset(x: v.x, y: v.y)
+        .transition("fade|fade").animation(duration: 0.2, curve: "easeOut")
+}
+
+component InteractiveRow(x, k, h) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            if x && (x.mh || (x.fo && x.fb)) {
+                if x.mh {
+                    Rect().background(x.mh).frame(height: h).fillWidth()
+                }
+                if x.fo && x.fb {
+                    DrawnFocus(f: x.fo, h: h)
+                }
+            }
+            content
+            if x && (x.sv || x.tk || (x.fo && !x.fb)) {
+                if x.sv {
+                    DrawnServiceSelection(v: x.sv)
+                }
+                if x.tk {
+                    for t in x.tk key t.id {
+                        DrawnCheck(c: t)
+                    }
+                }
+                if x.fo && !x.fb {
+                    DrawnFocus(f: x.fo, h: h)
+                }
+            }
+        }.frame(height: h).fillWidth().offset(x: x ? x.dx : 0).animation(duration: x ? x.dd : 0, curve: "easeOut")
+        if x && (x.rp || x.ck) {
+            if x.rp {
+                DrawnReplyArrow(r: x.rp)
+            }
+            if x.ck {
+                DrawnCheck(c: x.ck)
+            }
+        }
+    }.frame(height: h).fillWidth()
+        .accessibility(x && x.al ? x.al : "", role: x && x.al ? "group" : "", value: x && x.al ? x.av : "", help: x && x.al ? x.ah : "")
+        .accessibilityAction(x && x.al ? x.aa : "") { emit("drawnRow", k, "action", action) }
+        .onMenu { emit("drawnRow", k, "menu", 0) }
+        .id("m\(k)")
+}

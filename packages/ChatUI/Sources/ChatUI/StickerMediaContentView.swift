@@ -6,6 +6,7 @@ import TelegramCore
 import SwiftSignalKit
 import Postbox
 import TelegramContext
+import DiceCache
 import TelegramTheme
 import TelegramUtils
 import TelegramMedia
@@ -32,7 +33,7 @@ public class StickerMediaContentView: ChatMediaContentView {
             wantsLayer = true
             self.blendingMode = .withinWindow
             self.state = .active
-            self.material = .dark
+            self.material = NSVisualEffectView.Material(rawValue: 2) ?? .titlebar
             
             lockedView.image = theme.icons.premium_lock
             lockedView.sizeToFit()
@@ -179,8 +180,10 @@ public class StickerMediaContentView: ChatMediaContentView {
                     title = nil
                 }
                 
-                showModalText(for: context.window, text: strings().stickerPremiumClickInfo, title: title, callback: { _ in
-                    showModal(with:ChatMediaUIHooks.shared.makeStickerPackPreview(context, peerId, [.stickers(reference)]), for:window)
+                showModalText(for: context.window, text: L.sticker.premiumClickInfo, title: title, callback: { _ in
+                    if let preview = ChatMediaUIHooks.shared.makeStickerPackPreview(context, peerId, [.stickers(reference)]) {
+                        showModal(with: preview, for: window)
+                    }
                 })
                 suggestOpenPremiumPack = false
             } else {
@@ -198,13 +201,17 @@ public class StickerMediaContentView: ChatMediaContentView {
             }
             
             if let reference = media.stickerReference, media.fileName != "telegram-animoji.tgs" {
-                showModal(with:ChatMediaUIHooks.shared.makeStickerPackPreview(context, peerId, [.stickers(reference)]), for: context.window)
+                if let preview = ChatMediaUIHooks.shared.makeStickerPackPreview(context, peerId, [.stickers(reference)]) {
+                    showModal(with: preview, for: context.window)
+                }
             } else if let sticker = media.stickerText, !sticker.isEmpty {
                 let signal = context.diceCache.animationEffect(for: sticker.emojiUnmodified) |> deliverOnMainQueue
                 animationEffectDisposable.add(signal.start(next: { [weak self] files in
                     if files.isEmpty || media.customEmojiText != nil {
                         if let reference = media.emojiReference {
-                            showModal(with:ChatMediaUIHooks.shared.makeStickerPackPreview(context, peerId, [.emoji(reference)]), for: context.window)
+                            if let preview = ChatMediaUIHooks.shared.makeStickerPackPreview(context, peerId, [.emoji(reference)]) {
+                                showModal(with: preview, for: context.window)
+                            }
                         }
                     } else {
                         self?.parameters?.runEmojiScreenEffect(sticker)
@@ -220,7 +227,7 @@ public class StickerMediaContentView: ChatMediaContentView {
     }
     
     
-    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent:Message?, table:TableView?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
+    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent:Message?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
         
         
         let prev = self.media as? TelegramMediaFile
@@ -228,7 +235,7 @@ public class StickerMediaContentView: ChatMediaContentView {
         
         suggestOpenPremiumPack = false
                       
-        super.update(with: media, size: size, context: context, parent:parent,table:table, parameters:parameters, animated: animated, positionFlags: positionFlags)
+        super.update(with: media, size: size, context: context, parent:parent, parameters:parameters, animated: animated, positionFlags: positionFlags)
         
         self.fetchStatus = .Local
         
@@ -249,6 +256,7 @@ public class StickerMediaContentView: ChatMediaContentView {
                 performSubviewRemoval(view, animated: animated)
             }
             let content = contentClass.init(frame:size.bounds)
+            content.loomHistory = loomHistory
             self.content = content
             self.addSubview(content, positioned: .below, relativeTo: lockedView)
         }
@@ -262,7 +270,8 @@ public class StickerMediaContentView: ChatMediaContentView {
         
         let aspectSize = file.dimensions?.size.aspectFitted(size) ?? size
 
-        content.update(with: file, size: aspectSize, context: context, parent: parent, table: table, parameters: parameters, animated: animated, positionFlags: positionFlags, approximateSynchronousValue: approximateSynchronousValue)
+        content.loomHistory = loomHistory
+        content.update(with: file, size: aspectSize, context: context, parent: parent, parameters: parameters, animated: animated, positionFlags: positionFlags, approximateSynchronousValue: approximateSynchronousValue)
         
         content.userInteractionEnabled = false
         

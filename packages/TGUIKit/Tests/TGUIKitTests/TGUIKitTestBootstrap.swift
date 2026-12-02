@@ -6,6 +6,7 @@ enum TGUIKitTestBootstrap {
 
     private static let installed: Void = {
         _ = NSApplication.shared
+        installLegacyPresentationAdapters()
         NSApp.setActivationPolicy(.accessory)
         System.updateScaleFactor(2)
         System.liquidGlass = false

@@ -65,9 +65,9 @@ final class StickerDecodeTests: XCTestCase {
         XCTAssertTrue(routed.queue === ImageDecodeClient.synchronousQueue)
     }
 
-    func testDeferredThemeWallpaperDecodeUsesBoundedSynchronousQueue() {
+    func testDeferredThemeWallpaperDecodeRunsOffMain() {
         let routed = __THEME_QUEUE__
-        XCTAssertTrue(routed === ImageDecodeClient.synchronousQueue)
+        XCTAssertTrue(routed === DispatchQueue.global(qos: .userInitiated))
     }
 
     func testStickerFirstFrameDoesNotWaitForWallpaperMigrationOrImports() {

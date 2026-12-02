@@ -18,7 +18,6 @@ let package = Package(
         // .package(url: /* package url */, from: "1.0.0"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
-        .package(name: "TelegramTheme", path: "../TelegramTheme"),
     ],
     targets: [
         .target(name: "RadialDust", path: "Sources/RadialDust"),
@@ -27,13 +26,13 @@ let package = Package(
         .target(
             name: "DustLayer",
             dependencies: [.product(name: "SharedCore", package: "SharedCore"),
-                           .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
-                           .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil)],
+                           .product(name: "MetalEngine", package: "MetalEngine", condition: nil)],
             path: "Sources/",
             exclude: ["RadialDust"],
             resources: [.copy("DustEffectShaders.metal"),
                         .copy("loki_header.metal"),
                         .copy("loki.metal"),
-                        .copy("ThemeDissolveShaders.metal")])
+                        .copy("ThemeDissolveShaders.metal")]),
+        .testTarget(name: "DustLayerTests", dependencies: ["DustLayer"])
     ]
 )

@@ -1,4 +1,5 @@
 import Cocoa
+import HostedRows
 import TGUIKit
 import TelegramCore
 import Postbox
@@ -6,7 +7,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
 import Localization
-import GeneralRows
 import HTMLBubbles
 import WidgetSandbox
 import ChatUI
@@ -27,23 +27,14 @@ enum BotProfileWidgetMenuItem: Equatable {
     case report
 }
 
-enum BotProfileWidgetPhase: Equatable {
-    case start
-    case restart
-    case openApp
-    case message
-}
-
 enum BotProfileWidgetPolicy {
-    static func menuItems(isSelf: Bool, isMuted: Bool, isBlocked: Bool, hasUsername: Bool, canInvite: Bool, showsInfo: Bool = false) -> [BotProfileWidgetMenuItem] {
+    static func menuItems(isSelf: Bool, isMuted: Bool, isBlocked: Bool, hasUsername: Bool, showsInfo: Bool = false) -> [BotProfileWidgetMenuItem] {
         var items: [BotProfileWidgetMenuItem] = [showsInfo ? .viewWidget : .viewInfo, .openChat, .search]
         guard !isSelf else {
             return items
         }
         items.append(.mute(isMuted: isMuted))
-        if canInvite {
-            items.append(.invite)
-        }
+        items.append(.invite)
         if hasUsername {
             items.append(.share)
         }
@@ -51,29 +42,6 @@ enum BotProfileWidgetPolicy {
         items.append(.report)
         items.append(.stopBot(isBlocked: isBlocked))
         return items
-    }
-
-    static func phase(canQuery: Bool, chatIsEmpty: Bool, isBlocked: Bool, hasMainApp: Bool) -> BotProfileWidgetPhase {
-        if isBlocked {
-            return .restart
-        }
-        if !canQuery && chatIsEmpty {
-            return .start
-        }
-        return hasMainApp ? .openApp : .message
-    }
-
-    static func actionTitle(_ phase: BotProfileWidgetPhase) -> String {
-        switch phase {
-        case .start:
-            return strings().chatInputStartBot
-        case .restart:
-            return strings().peerInfoRestartBot
-        case .openApp:
-            return strings().botInfoOpenApp
-        case .message:
-            return strings().peerInfoActionMessage
-        }
     }
 
     static func needsNewHost(previous: BotProfileWidget?, next: BotProfileWidget) -> Bool {
@@ -97,21 +65,9 @@ enum BotProfileWidgetPolicy {
     static let navigationBarHeight = NavigationBarStyle.defaultHeight
     static let cardInset: CGFloat = 8
     static let cardCornerRadius: CGFloat = 20
-    static let actionButtonHeight: CGFloat = 40
-    static let actionButtonPadding: CGFloat = 12
-    static let actionButtonArea = actionButtonHeight + actionButtonPadding * 2
 
-    static func contentSafeArea(navigationOverflow: CGFloat = 0) -> WidgetContentSafeArea {
-        return WidgetContentSafeArea(top: Double(navigationBarHeight + max(0, navigationOverflow)), bottom: Double(actionButtonArea))
-    }
-
-    static func actionBarFrame(in size: NSSize) -> NSRect {
-        return NSMakeRect(0, size.height - actionButtonArea, size.width, actionButtonArea)
-    }
-
-    static func actionButtonFrame(in size: NSSize) -> NSRect {
-        let width = PeerInfoCardAppearance.cardWidth(for: size.width)
-        return NSMakeRect(floor((size.width - width) / 2), size.height - actionButtonArea + actionButtonPadding, width, actionButtonHeight)
+    static func contentSafeArea() -> WidgetContentSafeArea {
+        return WidgetContentSafeArea(top: Double(navigationBarHeight))
     }
 
     static func viewportHeight(profileHeight: CGFloat) -> CGFloat {
@@ -119,38 +75,85 @@ enum BotProfileWidgetPolicy {
     }
 }
 
-final class BotProfileWidgetRowItem: GeneralRowItem, HTMLTwidgetRow {
+final class BotProfileWidgetHeight {
+    private let layout: (CGFloat) -> CGFloat
+    private let observe: (@escaping () -> Void) -> Disposable
+    private let observer = MetaDisposable()
+    private var isObserving = false
+    private weak var row: HostedRowItem?
+    private(set) var width: CGFloat = 0
+    private(set) var value: CGFloat = 0
+
+    init(layout: @escaping (CGFloat) -> CGFloat, observe: @escaping (@escaping () -> Void) -> Disposable) {
+        self.layout = layout
+        self.observe = observe
+    }
+
+    deinit {
+        observer.dispose()
+    }
+
+    func measure(width: CGFloat) {
+        self.width = width
+        value = layout(width)
+    }
+
+    func attach(_ row: HostedRowItem) {
+        self.row = row
+        guard !isObserving else {
+            return
+        }
+        isObserving = true
+        observer.set(observe { [weak self] in
+            self?.contentDidChange()
+        })
+    }
+
+    func contentDidChange() {
+        guard let row, row.owner != nil, width > 0 else {
+            return
+        }
+        let height = layout(width)
+        if abs(height - value) > 0.5 {
+            value = height
+            row.noteHeightOfRow(animated: false)
+        }
+    }
+}
+
+final class BotProfileWidgetRowItem: PeerInfoRowItem, HTMLTwidgetRow {
     let state: HTMLBubbleState
     let appearance: HTMLBubbleAppearance
     let context: any AccountContextProtocol
     let peer: TelegramUser
     let openPeer: (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void
     private(set) var renderWidth: CGFloat = 0
-    private var contentHeight: CGFloat = 0
+    private let contentHeight: BotProfileWidgetHeight
     private var viewportHeight: CGFloat?
-    private var navigationOverflow: CGFloat = 0
-    private var twidgetObserver: Int?
     private var isLinkPromptShown = false
 
-    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, peer: TelegramUser, widget: BotProfileWidget, viewType: GeneralViewType, openPeer: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) {
+    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, peer: TelegramUser, widget: BotProfileWidget, viewType: PeerInfoViewType, openPeer: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) {
         self.context = context
         self.peer = peer
         self.openPeer = openPeer
         let widgetContext = HTMLWidgetContext(botProfilePeerId: peer.id, accountPeerId: context.peerId, basePath: context.account.basePath, locale: appCurrentLanguage.languageCode, canQuery: widget.canQuery, backgroundQuery: widget.backgroundQuery, viewer: context.myPeer as? TelegramUser, isPremium: context.isPremium, walletAvailable: ChatNavigationHooks.shared.widgetWalletAvailable(context))
-        self.state = HTMLWidgetStore.shared.profileState(widget: widget, context: widgetContext, viewportHeight: BotProfileWidgetPolicy.viewportHeight(profileHeight: initialSize.height), safeArea: BotProfileWidgetPolicy.deviceSafeArea(), contentSafeArea: BotProfileWidgetPolicy.contentSafeArea())
-        self.appearance = HTMLBubbleStyle.appearance(theme: theme, incoming: true)
+        let state = HTMLWidgetStore.shared.profileState(widget: widget, context: widgetContext, viewportHeight: BotProfileWidgetPolicy.viewportHeight(profileHeight: initialSize.height), safeArea: BotProfileWidgetPolicy.deviceSafeArea(), contentSafeArea: BotProfileWidgetPolicy.contentSafeArea())
+        let appearance = HTMLBubbleStyle.appearance(theme: theme, incoming: true)
+        self.state = state
+        self.appearance = appearance
+        self.contentHeight = BotProfileWidgetHeight(layout: { width in
+            return state.layout(width: width, appearance: appearance).height
+        }, observe: { handler in
+            let token = state.addObserver(handler)
+            return ActionDisposable {
+                DispatchQueue.main.async {
+                    state.removeObserver(token)
+                }
+            }
+        })
         super.init(initialSize, height: 1, stableId: stableId, viewType: viewType, inset: NSEdgeInsets())
         installHandlers()
         HTMLWidgetPublicData.shared.attachProfile(state: state, account: context.account, peers: context.engine.peers, botId: peer.id)
-    }
-
-    deinit {
-        if let token = twidgetObserver {
-            let state = self.state
-            DispatchQueue.main.async {
-                state.removeObserver(token)
-            }
-        }
     }
 
     var htmlTwidgetState: HTMLBubbleState {
@@ -166,7 +169,14 @@ final class BotProfileWidgetRowItem: GeneralRowItem, HTMLTwidgetRow {
     }
 
     override var height: CGFloat {
-        return max(contentHeight, 1)
+        return max(contentHeight.value, 1)
+    }
+
+    override func ownerDidUpdate() {
+        super.ownerDidUpdate()
+        if owner != nil {
+            contentHeight.attach(self)
+        }
     }
 
     override var instantlyResize: Bool {
@@ -185,46 +195,21 @@ final class BotProfileWidgetRowItem: GeneralRowItem, HTMLTwidgetRow {
         let result = super.makeSize(width, oldWidth: oldWidth)
         renderWidth = floor(max(width, 40))
         _ = state.prepareTwidget(appearance: appearance, width: renderWidth, wait: 0.025)
-        observeHeight()
-        contentHeight = state.layout(width: renderWidth, appearance: appearance).height
+        contentHeight.measure(width: renderWidth)
         return result
     }
 
-    private func observeHeight() {
-        let observe = { [weak self] in
-            guard let self, self.twidgetObserver == nil else {
-                return
-            }
-            self.twidgetObserver = self.state.addObserver { [weak self] in
-                self?.contentDidChange()
-            }
-        }
-        if Thread.isMainThread {
-            observe()
-        } else {
-            DispatchQueue.main.async(execute: observe)
-        }
-    }
-
-    func updateViewport(height: CGFloat, navigationOverflow: CGFloat) {
-        if let viewportHeight, abs(height - viewportHeight) <= 0.5, navigationOverflow == self.navigationOverflow {
+    func updateViewport(height: CGFloat) {
+        if let viewportHeight, abs(height - viewportHeight) <= 0.5 {
             return
         }
         viewportHeight = height
-        self.navigationOverflow = navigationOverflow
-        state.configureProfilePage(viewportHeight: height, safeArea: BotProfileWidgetPolicy.deviceSafeArea(), contentSafeArea: BotProfileWidgetPolicy.contentSafeArea(navigationOverflow: navigationOverflow))
+        state.configureProfilePage(viewportHeight: height, safeArea: BotProfileWidgetPolicy.deviceSafeArea(), contentSafeArea: BotProfileWidgetPolicy.contentSafeArea())
         contentDidChange()
     }
 
     func contentDidChange() {
-        guard table != nil, renderWidth > 0 else {
-            return
-        }
-        let height = state.layout(width: renderWidth, appearance: appearance).height
-        if abs(height - contentHeight) > 0.5 {
-            contentHeight = height
-            noteHeightOfRow(animated: false)
-        }
+        contentHeight.contentDidChange()
     }
 
     private func installHandlers() {
@@ -282,14 +267,14 @@ final class BotProfileWidgetRowItem: GeneralRowItem, HTMLTwidgetRow {
                 self?.isLinkPromptShown = false
             }
             if LockdownMode.effectiveRule(for: .links, scope: .extended) != .allow {
-                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: strings().inAppLinksConfirmOpenExternalHeader, information: strings().inAppLinksConfirmOpenExternalNew(url.absoluteString), action: strings().inAppLinksConfirmOpenExternalOK, blockedInformation: "Links are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inAppLinks.confirmOpenExternalHeader, information: L.inAppLinks.confirmOpenExternalNew(url.absoluteString), action: L.inAppLinks.confirmOpenExternalOK, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { confirmed in
                     done()
                     if confirmed { NSWorkspace.shared.open(url) }
                 }
                 return
             }
-            verifyAlert_button(for: context.window, header: strings().inAppLinksConfirmOpenExternalHeader, information: strings().inAppLinksConfirmOpenExternalNew(url.absoluteString), ok: strings().inAppLinksConfirmOpenExternalOK, cancel: strings().modalCancel, successHandler: { _ in
-                confirmLockdownCategory(for: self.context.window, category: .links, scope: .extended, title: strings().inAppLinksConfirmOpenExternalHeader, information: strings().inAppLinksConfirmOpenExternalNew(url.absoluteString), action: strings().inAppLinksConfirmOpenExternalOK, blockedInformation: "Links are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+            verifyAlert_button(for: context.window, header: L.inAppLinks.confirmOpenExternalHeader, information: L.inAppLinks.confirmOpenExternalNew(url.absoluteString), ok: L.inAppLinks.confirmOpenExternalOK, cancel: L.modal.cancel, successHandler: { _ in
+                confirmLockdownCategory(for: self.context.window, category: .links, scope: .extended, title: L.inAppLinks.confirmOpenExternalHeader, information: L.inAppLinks.confirmOpenExternalNew(url.absoluteString), action: L.inAppLinks.confirmOpenExternalOK, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { confirmed in
                     done()
                     if confirmed { NSWorkspace.shared.open(url) }
                 }
@@ -297,7 +282,7 @@ final class BotProfileWidgetRowItem: GeneralRowItem, HTMLTwidgetRow {
         case let .openTelegramLink(url):
             if url.host == "t.me", url.path.hasPrefix("/@id"), let rawId = Int64(url.path.dropFirst("/@id".count)), rawId > 0 {
                 let peerId = PeerId(rawId)
-                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: "Open Link?", information: url.absoluteString, action: "Open Link", blockedInformation: "Links are blocked by your Lockdown Mode settings.") { [weak self] confirmed in //TODOLANG
+                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { [weak self] confirmed in
                     if confirmed { self?.openPeer(peerId, peerId.namespace != Namespaces.Peer.CloudUser, nil, nil) }
                 }
                 return
@@ -308,7 +293,7 @@ final class BotProfileWidgetRowItem: GeneralRowItem, HTMLTwidgetRow {
     }
 }
 
-private final class BotProfileWidgetRowView: TableRowView {
+private final class BotProfileWidgetRowView: HostedRowView {
     private let htmlView = HTMLBubbleView(frame: .zero)
 
     required init(frame frameRect: NSRect) {
@@ -329,7 +314,7 @@ private final class BotProfileWidgetRowView: TableRowView {
         htmlView.frame = bounds
     }
 
-    override func set(item: TableRowItem, animated: Bool = false) {
+    override func set(item: HostedRowItem, animated: Bool = false) {
         super.set(item: item, animated: animated)
         guard let item = item as? BotProfileWidgetRowItem else {
             return

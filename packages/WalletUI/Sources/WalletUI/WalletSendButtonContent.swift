@@ -57,6 +57,11 @@ final class WalletSendButtonContentView: NSView {
         }
     }
 
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        layoutLines(titleSize: titleSize, subtitleSize: subtitleSize, transition: .immediate)
+    }
+
     func update(_ content: Content) {
         let previous = self.content
         var transition: ContainedViewLayoutTransition = .immediate

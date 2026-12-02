@@ -1,0 +1,38 @@
+// E-142 compose demo: a Scene3D view as a Loom2D body. The die card is a physics body with its own
+// Metal scene; throw it among the plain cards and the 3D view flies and rotates with the body.
+// (One Scene3D per view for now.)
+title "3D in a 2D body"
+import p2d
+
+state cards = [["id": "inbox", "t": "Inbox", "x": 40, "r": -8, "c": "#4c8bf5"], ["id": "music", "t": "Music", "x": 200, "r": 10, "c": "#bd5cf5"], ["id": "notes", "t": "Notes", "x": 120, "r": 4, "c": "#34c759"]]
+
+VStack(spacing: 10) {
+    Text("Throw the die").font(size: 20, weight: "bold").padding(top: 14)
+    Physics(gravity: [0, 1400]) {
+        Scene3D(camera: .perspective(fov: 40, position: [0, 2.2, 3.4]), background: "#f4f6fb") {
+            Light(.ambient, intensity: 0.6)
+            Light(.directional, intensity: 0.8, direction: [-0.4, -1, -0.5])
+            Mesh(.box).size(1.2).rotation([20, 30, 0]).spin([0, 70, 0]).material(.pbr("#ff5e57", roughness: 0.4))
+        }
+        .frame(width: 130, height: 130)
+        .cornerRadius(20)
+        .clip()
+        .offset(x: 110, y: 10)
+        .rotation(-12)
+        .body(.dynamic, shape: .rounded, restitution: 0.3, drag: true)
+        .id("die")
+        for c, i in cards key c.id {
+            Text(c.t).font(size: 17, weight: "semibold").color("#ffffff")
+                .padding(14).frame(width: 130, height: 70).background(c.c).cornerRadius(16)
+                .offset(x: c.x, y: 180 + i * 90).rotation(c.r)
+                .body(.dynamic, shape: .rounded, restitution: 0.25, drag: true)
+                .id(c.id)
+        }
+    }
+    .frame(height: 520).fillWidth()
+    .background("#00000010")
+    .cornerRadius(18)
+    .clip()
+    .padding(h: 12)
+    Button("Toss the die") { p2d.toss("die") }.padding(bottom: 12)
+}

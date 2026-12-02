@@ -24,6 +24,19 @@ public:
     }) {}
 };
 
+inline std::shared_ptr<const std::vector<uint8_t>> sharedDnnWeights(const uint8_t *bytes, size_t size) {
+    static std::mutex mutex;
+    static std::weak_ptr<const std::vector<uint8_t>> cached;
+    if (!bytes || !size || size > maximumDnnWeightsBytes) return nullptr;
+    std::lock_guard<std::mutex> lock(mutex);
+    if (auto current = cached.lock()) {
+        if (current->size() == size && std::equal(current->begin(), current->end(), bytes)) return current;
+    }
+    auto value = std::make_shared<const std::vector<uint8_t>>(bytes, bytes + size);
+    cached = value;
+    return value;
+}
+
 class ServiceSession {
 public:
     ~ServiceSession() {
@@ -65,7 +78,13 @@ public:
         if (!operation) {
             auto channels = xpc_dictionary_get_int64(request, "channels");
             if (decoder_ || (channels != 1 && channels != 2) || !mapping_.attach(xpc_dictionary_get_value(request, "memory"))) return true;
-            decoder_ = std::make_unique<DecoderSession>(int(channels), xpc_dictionary_get_bool(request, "generate_plc"), xpc_dictionary_get_bool(request, "previous_duration"));
+            std::shared_ptr<const std::vector<uint8_t>> dnnWeights;
+            if (xpc_dictionary_get_bool(request, "dred")) {
+                size_t weightsSize = 0;
+                auto weights = static_cast<const uint8_t *>(xpc_dictionary_get_data(request, "dnn_weights", &weightsSize));
+                dnnWeights = sharedDnnWeights(weights, weightsSize);
+            }
+            decoder_ = std::make_unique<DecoderSession>(int(channels), xpc_dictionary_get_bool(request, "generate_plc"), std::move(dnnWeights));
             if (xpc_dictionary_get_bool(request, "mailbox")) {
                 if (!request_.attach(request, "request_signal") || !response_.attach(request, "response_signal")) { decoder_.reset(); return true; }
                 worker_ = std::thread([this] { run(); });
@@ -80,7 +99,7 @@ public:
         auto bytes = static_cast<const uint8_t *>(xpc_dictionary_get_data(request, "bytes", &size));
         auto sequence = xpc_dictionary_get_uint64(request, "sequence");
         auto requested = xpc_dictionary_get_uint64(request, "requested");
-        if (!decoder_ || sequence != nextSequence_ || size > maximumPacketBytes || requested > maximumFrames || operation > uint64_t(Operation::reset)) return true;
+        if (!decoder_ || sequence != nextSequence_ || size > maximumPacketBytes || !validRequest(operation, requested)) return true;
         auto pcm = mapping_.get();
         pcm->started.store(sequence, std::memory_order_release);
         NativeFaultScope faultScope(pcm);
@@ -124,7 +143,7 @@ private:
             auto size = pcm->size.load();
             auto operation = pcm->operation.load();
             auto requested = pcm->requested.load();
-            if (size > maximumPacketBytes || operation < uint64_t(Operation::inspect) || operation > uint64_t(Operation::reset) || requested > maximumFrames) break;
+            if (size > maximumPacketBytes || !validRequest(operation, requested)) break;
             for (size_t i = 0; i < size; ++i) bytes[i] = pcm->bytes[i].load(std::memory_order_relaxed);
 #if CALLS_REMOTE_AUDIO_LAB
             auto stall = pcm->fault.load();

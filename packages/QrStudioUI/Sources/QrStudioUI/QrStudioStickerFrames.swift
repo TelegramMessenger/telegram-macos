@@ -20,14 +20,6 @@ func qrStudioTintKey(_ color: NSColor?) -> String {
     return String(format: "%.4f-%.4f-%.4f-%.4f", Double(color.redComponent), Double(color.greenComponent), Double(color.blueComponent), Double(color.alphaComponent))
 }
 
-func qrStudioFirstFrameImage(context: any AccountContextProtocol, file: TelegramMediaFile, pointSize: CGSize, completion: @escaping (CGImage?) -> Void) -> Disposable {
-    let pixelSide = Int(floor(max(pointSize.width, pointSize.height) * System.backingScale))
-    return (qrStudioDecodeExportSticker(context: context, file: file, pixelSide: pixelSide, tint: nil, firstFrameOnly: true)
-    |> deliverOnMainQueue).start(next: { sticker in
-        completion(sticker?.frames.first)
-    })
-}
-
 private final class QrStudioWeakFrames {
     weak var value: QrStudioExportSticker?
 

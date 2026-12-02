@@ -1,0 +1,211 @@
+import telegram
+import store
+
+title "Sticker, Emoji & GIF Search"
+
+state tab = 0
+state query = "cat"
+state emojiKind = "emoji"
+state gifCursor = nil
+state inspectMediaId = "media:0:501"
+state lastPickedPack = nil from store.watch("telegram.demo.stickerPack", nil)
+
+state stickerResults = "__loading__" from telegram.stickers.search(query: query, emoticon: ["😺"], inputLanguageCode: "en", scope: "all")
+state emojiResults = "__loading__" from telegram.stickers.searchEmoji(query: query, emoticon: ["😺"], inputLanguageCode: "en")
+state emojiKeywords = "__loading__" from telegram.stickers.searchEmojiKeywords(inputLanguageCode: "en", query: query, completeMatch: false)
+state gifResults = "__loading__" from telegram.search.gifs(query: query, cursor: gifCursor)
+state categories = "__loading__" from telegram.stickers.emojiCategories(kind: emojiKind)
+state savedStickers = "__loading__" from telegram.stickers.saved()
+state recentStickers = "__loading__" from telegram.stickers.recent()
+state savedGifs = "__loading__" from telegram.stickers.savedGifs()
+state stickerIsSaved = "__loading__" from telegram.stickers.isSaved(id: inspectMediaId)
+state gifIsSaved = "__loading__" from telegram.stickers.isGifSaved(id: inspectMediaId)
+state greetingSticker = "__loading__" from telegram.stickers.greeting()
+state installedPacks = "__loading__" from telegram.stickers.packs(namespace: "stickers")
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Sticker, Emoji & GIF Search").font(.title)
+            Text("Progressive sticker & emoji search, GIF pagination, categories, and live saved/recent shelves").font(.caption).color(.secondary)
+        }
+
+        PanelBox(heading: "Search Query", note: "Installed packs: \(installedPacks != "__loading__" && installedPacks != nil ? count(installedPacks) : 0)") {
+            SearchField("Search stickers, emoji, or GIFs", text: $query).id("sticker-query")
+            if categories != "__loading__" && categories != nil && count(categories.groups ?? []) > 0 {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        for grp in slice(categories.groups ?? [], 0, 50) key grp.id {
+                            Text(grp.title ?? str(grp.id)).font(.caption).padding(h: 10, v: 4).background(.surface).cornerRadius(10).onTap {
+                                query = lower(grp.title ?? query)
+                                gifCursor = nil
+                                stickerResults = "__loading__"
+                                gifResults = "__loading__"
+                            }
+                        }
+                    }
+                }.frame(height: 28)
+            }
+            HStack(spacing: 8) {
+                Text("Saved check (\(inspectMediaId)):").font(.caption).color(.secondary)
+                Text("Sticker \(stickerIsSaved == true ? "★" : "☆") · GIF \(gifIsSaved == true ? "★" : "☆")").font(.caption).bold()
+                Spacer()
+                if lastPickedPack != nil {
+                    Text("Last pack: \(lastPickedPack)").font(.caption).color(.accent)
+                }
+            }
+        }
+
+        Segments(titles: ["Stickers", "Emoji", "GIFs", "Saved & Recent"], selected: tab, compact: true)
+            .frame(width: 400, height: 30)
+            .onChange { tab = newValue }
+            .id("sticker-tabs")
+
+        if tab == 0 {
+            PanelBox(heading: "Sticker Results", note: stickerResults.isFinal == true ? "Final" : "Progressive") {
+                if stickerResults == "__loading__" {
+                    StateBanner(kind: "loading", message: "Searching stickers…").id("stickers-loading")
+                } else if stickerResults == nil {
+                    StateBanner(kind: "error", message: "Sticker search unavailable.").id("stickers-error")
+                } else if count(stickerResults.items ?? []) == 0 {
+                    StateBanner(kind: "empty", message: "No stickers found for \"\(query)\".").id("stickers-empty")
+                } else {
+                    ScrollView {
+                        LazyGrid(columns: 4, spacing: 8, rowSpacing: 8) {
+                            for item, i in stickerResults.items ?? [] key i {
+                                VStack(spacing: 4) {
+                                    Text(count(item.emoji ?? []) > 0 ? item.emoji[0] : "🎨").font(.title)
+                                    Text(item.file.id ?? "sticker").font(size: 10).monospaced().lineLimit(1).color(.secondary)
+                                }.padding(8).background(.surface).cornerRadius(10).fillWidth().onTap {
+                                    if item.file.id != nil { inspectMediaId = item.file.id }
+                                }
+                            }
+                        }
+                    }.frame(height: 170)
+                }
+            }
+        }
+
+        if tab == 1 {
+            PanelBox(heading: "Emoji & Keywords", note: "Kind: \(emojiKind)") {
+                HStack(spacing: 6) {
+                    for k in ["emoji", "status", "avatar", "stickers"] key k {
+                        Text(k).font(.caption).padding(h: 8, v: 4).background(emojiKind == k ? .accent : .surface).color(emojiKind == k ? .accentText : .text).cornerRadius(8).onTap {
+                            emojiKind = k
+                        }
+                    }
+                }
+                if emojiKeywords != "__loading__" && emojiKeywords != nil && count(emojiKeywords) > 0 {
+                    Wrap(spacing: 6) {
+                        for kw in slice(emojiKeywords, 0, 50) key kw.keyword {
+                            Text("\(kw.keyword): \(join(kw.emoticons ?? [], " "))").font(.caption).padding(h: 8, v: 4).background(.surface).cornerRadius(8)
+                        }
+                    }
+                }
+                if emojiResults == "__loading__" {
+                    StateBanner(kind: "loading", message: "Searching custom emoji…")
+                } else if emojiResults == nil {
+                    StateBanner(kind: "error", message: "Emoji search unavailable.")
+                } else if count(emojiResults.items ?? []) == 0 {
+                    StateBanner(kind: "empty", message: "No custom emoji found.")
+                } else {
+                    Text("\(count(emojiResults.items ?? [])) custom emoji matches (final: \(emojiResults.isFinal == true ? "yes" : "no"))").font(.caption).color(.secondary)
+                }
+            }
+        }
+
+        if tab == 2 {
+            PanelBox(heading: "GIF Grid", note: gifCursor == nil ? "Page 1" : "Cursor: \(gifCursor)") {
+                if gifResults == "__loading__" {
+                    StateBanner(kind: "loading", message: "Searching GIFs…")
+                } else if gifResults == nil {
+                    StateBanner(kind: "error", message: "GIF search unavailable.")
+                } else if count(gifResults.items ?? []) == 0 {
+                    StateBanner(kind: "empty", message: "No GIFs for \"\(query)\".")
+                } else {
+                    ScrollView {
+                        LazyGrid(columns: 3, spacing: 8, rowSpacing: 8) {
+                            for g, i in gifResults.items ?? [] key g.id {
+                                VStack(spacing: 4, alignment: .leading) {
+                                    Rect().fill(hsl((i * 59 + 210) % 360, 55, 50)).frame(height: 64).fillWidth().cornerRadius(8)
+                                    Text(g.title ?? g.type ?? g.id).font(.caption).lineLimit(1)
+                                }.padding(6).background(.surface).cornerRadius(10).fillWidth()
+                            }
+                        }
+                    }.frame(height: 180)
+                    if gifResults.nextCursor != nil {
+                        Button("Load more GIFs") {
+                            gifCursor = gifResults.nextCursor
+                            gifResults = "__loading__"
+                        }.id("gifs-load-more")
+                    }
+                }
+            }
+        }
+
+        if tab == 3 {
+            PanelBox(heading: "Saved, Recent & Greeting", note: "Live Postbox shelves") {
+                HStack(spacing: 10) {
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text("Saved Stickers").font(.caption).color(.secondary)
+                        Text("\(savedStickers != "__loading__" && savedStickers != nil ? count(savedStickers) : 0)").font(.title).bold()
+                    }.padding(8).background(.surface).cornerRadius(8).grow()
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text("Recent Stickers").font(.caption).color(.secondary)
+                        Text("\(recentStickers != "__loading__" && recentStickers != nil ? count(recentStickers) : 0)").font(.title).bold()
+                    }.padding(8).background(.surface).cornerRadius(8).grow()
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text("Saved GIFs").font(.caption).color(.secondary)
+                        Text("\(savedGifs != "__loading__" && savedGifs != nil ? count(savedGifs) : 0)").font(.title).bold()
+                    }.padding(8).background(.surface).cornerRadius(8).grow()
+                }
+                Text("Greeting sticker: \(greetingSticker != "__loading__" && greetingSticker != nil ? (greetingSticker.file.id ?? "ready") : "none")").font(.caption).color(.secondary)
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.stickers.search (progressive)",
+            "telegram.stickers.searchEmoji (progressive)",
+            "telegram.stickers.searchEmojiKeywords (once)",
+            "telegram.search.gifs (once)",
+            "telegram.stickers.emojiCategories (live)",
+            "telegram.stickers.saved (live)",
+            "telegram.stickers.recent (live)",
+            "telegram.stickers.savedGifs (live)",
+            "telegram.stickers.isSaved (live)",
+            "telegram.stickers.isGifSaved (live)",
+            "telegram.stickers.greeting (once)",
+            "telegram.stickers.packs (live)"
+        ])
+    }.padding(16)
+}.background(.surface)

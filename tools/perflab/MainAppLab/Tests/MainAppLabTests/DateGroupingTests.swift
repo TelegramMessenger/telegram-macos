@@ -4,7 +4,7 @@ import XCTest
 final class DateGroupingTests: XCTestCase {
     private func referenceMonth(_ timestamp: Int32, _ calendar: Calendar) -> Int64 {
         let date = Date(timeIntervalSince1970: Double(timestamp))
-        let start = calendar.date(from: calendar.dateComponents([.year, .month], from: date))!
+        let start = calendar.date(from: calendar.dateComponents([.era, .year, .month], from: date))!
         return Int64(calendar.date(byAdding: DateComponents(month: 1, day: -1), to: start)!.timeIntervalSince1970)
     }
 

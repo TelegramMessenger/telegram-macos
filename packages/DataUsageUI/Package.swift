@@ -1,13 +1,13 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
+    ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("HiddenChats", "../HiddenChats"),
     ("InputDataUI", "../InputDataUI"),
-    ("GeneralRows", "../GeneralRows"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
@@ -17,13 +17,11 @@ let deps: [(String, String)] = [
     ("ProxyUtils", "../ProxyUtils"),
     ("FilePanels", "../FilePanels"),
     ("ShortPeerRow", "../ShortPeerRow"),
-    ("SystemPermissions", "../SystemPermissions"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("AudioPlayerCore", "../AudioPlayerCore"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("TelegramMedia", "../TelegramMedia"),
     ("InlineMediaGrid", "../InlineMediaGrid"),
-    ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("GraphCore", "../../submodules/telegram-ios/submodules/GraphCore"),
 ]
 
@@ -34,13 +32,27 @@ let package = Package(
         .library(name: "DataUsageUI", targets: ["DataUsageUI"]),
     ],
     dependencies: [
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "DataUsageUI",
             dependencies: [
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/DataUsageUI",
-            resources: [.process("Resources/StorageUsageAssets.xcassets")]),
+            exclude: ["Loom"], resources: [.process("Resources/StorageUsageAssets.xcassets")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(
+            name: "DataUsageUITests",
+            dependencies: [
+                "DataUsageUI",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
+            ]),
     ]
 )

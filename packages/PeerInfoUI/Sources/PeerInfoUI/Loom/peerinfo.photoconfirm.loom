@@ -1,0 +1,40 @@
+title "UserInfo.Suggest.Title"
+meta presentation = "modal"
+meta button = "UserInfo.Suggest.Confirm.OK"
+meta closeButton = true
+meta returnKey = "primary"
+meta ready = "preview"
+meta width = 300
+meta height = 300
+meta analytics = "peer_info.photo_suggestion"
+
+import peerInfo
+import ui
+
+state setPhoto = false
+state preview = nil from peerInfo.photoConfirmation()
+state submitted = false
+
+on primary() {
+    if preview != nil && !submitted {
+        submitted = true
+        ui.done()
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    if preview != nil {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Image(preview.current).frame(width: 50, height: 50).contentMode("fill").accessibility(role: "none")
+                HStack { Image("icon.contactPhotoChevron").accessibility(role: "none") }
+                    .frame(width: 50).justify(.center)
+                Image(preview.proposed).frame(width: 50, height: 50).contentMode("fit").cornerRadius(25).clip()
+                    .accessibility(l10n("VoiceOver.Common.Photo"), role: "image")
+            }.frame(width: 150, height: 50)
+            Text(setPhoto ? l10n("UserInfo.SetPhoto.Confirm", preview.name, preview.name) : l10n("UserInfo.Suggest.Confirm", preview.name))
+                .font(.body).color(.listGray).textAlign(.center).fillWidth().padding(h: 34, top: 12)
+        }.id("preview").fillWidth()
+    }
+}

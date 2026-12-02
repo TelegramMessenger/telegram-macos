@@ -1,0 +1,41 @@
+title "KPI bars"
+state tiles = [["l": "Active users", "c": "blue", "v": "48,213", "d": "+12.4%", "up": true], ["l": "Revenue", "c": "green", "v": "€182.4k", "d": "+8.1%", "up": true], ["l": "Conversion", "c": "orange", "v": "3.42%", "d": "−0.3 pp", "up": false], ["l": "NPS", "c": "purple", "v": "61", "d": "+4", "up": true]]
+state signups = [["d": "Mon", "p": 38, "k": "lo"], ["d": "Tue", "p": 52, "k": ""], ["d": "Wed", "p": 61, "k": ""], ["d": "Thu", "p": 47, "k": ""], ["d": "Fri", "p": 100, "k": "hi"], ["d": "Sat", "p": 74, "k": ""], ["d": "Sun", "p": 30, "k": "lo"]]
+state sources = [["n": "Organic", "p": 46, "c": "blue"], ["n": "Direct", "p": 24, "c": "teal"], ["n": "Social", "p": 17, "c": "purple"], ["n": "Referral", "p": 9, "c": "orange"], ["n": "Email", "p": 4, "c": "green"]]
+
+component Caps(label) {
+    Text(upper(label)).font(size: 11, weight: .bold).color(.secondary)
+}
+
+component Tile(t) {
+    VStack(spacing: 2, alignment: .leading) {
+        HStack(spacing: 5) { Circle().frame(width: 7, height: 7).fill(t.c); Caps(label: t.l) }
+        HStack(spacing: 0) {
+            Text(t.v).font(size: 22, weight: .heavy).lineLimit(1)
+            Text(t.d).font(size: 11, weight: .bold).color(t.up ? .green : .red).padding(h: 7, v: 1).background(t.up ? color(.green, opacity: 0.18) : color(.red, opacity: 0.16)).cornerRadius(8).lineLimit(1)
+        }.justify(.spaceBetween).fillWidth()
+    }.padding(top: 9, leading: 11, trailing: 11, bottom: 8).background(.surface).border(.separator, 1).cornerRadius(12)
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    HStack { Text("Key numbers").font(size: 16, weight: .bold); Spacer(); Text("Week 41 vs 40").font(size: 12).color(.secondary) }
+    Grid(columns: 2, spacing: 10) { for t in tiles key t.l { Tile(t: t) } }.padding(top: 10, bottom: 8)
+    Caps(label: "Signups per day").padding(top: 6)
+    VStack(spacing: 0) {
+        HStack(spacing: 6, alignment: .bottom) {
+            for s in signups key s.d { Rect().frame(height: s.p * 0.9).fill(s.k == "hi" ? .green : (s.k == "lo" ? .track : .blue)).cornerRadius(topLeading: 4, topTrailing: 4).grow() }
+        }.frame(height: 90).padding(h: 3)
+        Divider()
+    }.padding(top: 8)
+    HStack(spacing: 0) { for s in signups key s.d { Text(s.d).font(size: 10).color(.secondary).textAlign(.center).grow() } }.padding(top: 3)
+    Caps(label: "Traffic by source").padding(top: 6)
+    VStack(spacing: 4) {
+        for s in sources key s.n {
+            HStack(spacing: 0) {
+                Text(s.n).font(size: 12).frame(width: 84)
+                Progress(s.p / 100).tint(s.c).frame(height: 10).grow()
+                Text("\(s.p)%").font(size: 12, weight: .bold).textAlign(.trailing).frame(width: 44)
+            }
+        }
+    }.padding(top: 6)
+}.font(size: 14).lineHeight(1.3).padding(h: 14, v: 12).background(.card).border(.separator, 1).cornerRadius(14)

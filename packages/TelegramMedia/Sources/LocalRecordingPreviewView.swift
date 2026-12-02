@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 import AVFoundation
 import SwiftSignalKit
 import ObjcUtils

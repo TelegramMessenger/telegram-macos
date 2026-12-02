@@ -63,15 +63,6 @@ final class HiddenChatsCoordinator {
             _ = hidden.deleteSpace(store: store).start()
             self?.leave(context: hidden, animated: true)
         }
-        HiddenChatsSettingsHook.isPrivate = { context in
-            return HiddenChatsContext.context(for: context.account).visibility |> map { $0.isPrivate } |> distinctUntilChanged
-        }
-        HiddenChatsSettingsHook.leave = { _ in
-            HiddenChatsCoordinator.shared.leaveAll(animated: true)
-        }
-        HiddenChatsSettingsHook.open = { context in
-            context.bindings.rootNavigation().push(HiddenChatsPhraseController(context: context))
-        }
         HiddenSpaceAbout.present = { context in
             let configuration = AboutFeatureConfiguration(
                 headerSticker: LocalAnimatedSticker.monkey_unsee,
@@ -80,9 +71,11 @@ final class HiddenChatsCoordinator {
                 description: HiddenSpaceAbout.description,
                 features: HiddenSpaceAbout.features.map { AboutFeatureConfiguration.Feature(icon: $0.icon, title: $0.title, description: $0.description) },
                 footerText: HiddenSpaceAbout.footer,
-                buttonTitle: strings().monetizationIntroUnderstood
+                buttonTitle: L.monetization.introUnderstood
             )
-            showModal(with: AboutFeatureModalController(context: context, configuration: configuration), for: context.window)
+            if let controller = AboutFeatureModalController(context: context, configuration: configuration) {
+                showModal(with: controller, for: context.window)
+            }
         }
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
@@ -146,7 +139,7 @@ final class HiddenChatsCoordinator {
             self?.leave(context: hidden, animated: true)
         }))
         self.startIdleTimer()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: { [weak self] in
+        DispatchQueue.main.async(execute: { [weak self] in
             guard let transition = self?.transition else {
                 return
             }
@@ -160,7 +153,7 @@ final class HiddenChatsCoordinator {
         let hidden = HiddenChatsContext.context(for: context.account)
         let excluded = Array(hidden.current.hiddenPeerIds) + [context.peerId]
         let behavior = SelectChatsBehavior(settings: [.contacts, .remote, .groups, .channels, .bots], excludePeerIds: excluded, limit: 100)
-        let signal = selectModalPeers(window: context.window, context: context, title: "Hide Chats", limit: 100, behavior: behavior) //TODOLANG
+        let signal = selectModalPeers(window: context.window, context: context, title: L.hiddenChats.hideChats, limit: 100, behavior: behavior)
         |> mapToSignal { peerIds -> Signal<Never, NoError> in
             scrubHiddenChatTraces(context: context, peerIds: Set(peerIds))
             return hidden.hide(peerIds) |> then(unpinHiddenChats(context: context, peerIds: Set(peerIds)))
@@ -243,7 +236,7 @@ final class HiddenChatsCoordinator {
         }
         if let leaveTransition = leaveTransition {
             self.transition = leaveTransition
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: { [weak self] in
+            DispatchQueue.main.async(execute: { [weak self] in
                 guard let transition = self?.transition, transition === leaveTransition else {
                     return
                 }

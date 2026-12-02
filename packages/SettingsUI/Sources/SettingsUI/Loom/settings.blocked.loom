@@ -1,0 +1,59 @@
+title "PrivacySettings.BlockedUsers"
+meta barButtons = "bar"
+meta commandBackKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta analytics = "settings.privacy.blocked"
+
+import blockedPeers
+import peers
+import ui
+
+state data = ["ready": false, "loading": true, "canLoadMore": false, "ids": [], "removing": []] from blockedPeers.state()
+state list = [] from peers.get(data.ids)
+state editing = false
+state bar = [["id": "edit", "title": "Navigation.Edit", "hidden": true]]
+state menuId = ""
+
+func editBar() = [["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": count(data.ids) == 0]]
+
+on change(name) {
+    if name == "data" { bar = editBar() }
+}
+on barButton(id) {
+    if id == "edit" {
+        editing = !editing
+        bar = editBar()
+    }
+}
+on open(id) { blockedPeers.open(id) }
+on remove(id) { blockedPeers.unblock(id) }
+on menu(id) {
+    if !editing {
+        menuId = id
+        ui.menu("menuPicked", [["title": l10n("Chat.Input.Unblock"), "id": "unblock", "icon": "menu_unblock"]])
+    }
+}
+on menuPicked(action) {
+    if action == "unblock" { blockedPeers.unblock(menuId) }
+}
+on loadMore(id) { blockedPeers.loadMore() }
+
+if data.ready && count(data.ids) == 0 {
+    FillScreen(bottom: 0) {
+        EmptyState(text: l10n("BlockedPeers.EmptyDescrpition"), loading: data.loading)
+    }
+} else {
+    SettingsScreen {
+        if data.ready {
+            SectionGap()
+            Card {
+                List(spacing: 0) {
+                    for peer, i in list key peer.id {
+                        if i > 0 { RowSeparator(inset: editing ? 80 : 42) }
+                        PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, badge: peer.badge ?? "", mark: peer.mark ?? "", markWidth: peer.markWidth ?? 16, leftMark: peer.leftMark ?? "", trust: peer.trust ?? "", height: 46, photo: 32, enabled: !contains(data.removing, peer.id), deleting: editing)
+                    }
+                }.loadMore(hasMore: data.canLoadMore, loading: data.loading, token: count(data.ids))
+            }
+        }
+    }
+}

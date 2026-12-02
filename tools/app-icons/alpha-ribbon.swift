@@ -4,7 +4,6 @@ import CoreText
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let sourceSet = root.appendingPathComponent("Telegram-Mac/Assets.xcassets/AppIcon.appiconset")
 let alphaSet = root.appendingPathComponent("Telegram-Mac/Assets.xcassets/AppIconAlpha.appiconset")
-let teleharnessLayer = root.appendingPathComponent("tools/agent-harness/App/Teleharness.icon/Assets/AlphaRibbon.svg")
 
 let label = "ALPHA"
 let ribbonTop = CGColor(srgbRed: 1.0, green: 0.553, blue: 0.247, alpha: 1)
@@ -163,79 +162,6 @@ func ribboned(_ image: CGImage, referenceBox: CGRect) -> CGImage {
     return context.makeImage()!
 }
 
-func svgPath(_ path: CGPath) -> String {
-    var parts: [String] = []
-    func f(_ p: CGPoint) -> String { String(format: "%.2f %.2f", p.x, p.y) }
-    path.applyWithBlock { element in
-        let points = element.pointee.points
-        switch element.pointee.type {
-        case .moveToPoint: parts.append("M" + f(points[0]))
-        case .addLineToPoint: parts.append("L" + f(points[0]))
-        case .addQuadCurveToPoint: parts.append("Q" + f(points[0]) + " " + f(points[1]))
-        case .addCurveToPoint: parts.append("C" + f(points[0]) + " " + f(points[1]) + " " + f(points[2]))
-        case .closeSubpath: parts.append("Z")
-        @unknown default: break
-        }
-    }
-    return parts.joined()
-}
-
-func labelPath(box: CGFloat, ribbon: Ribbon) -> CGPath {
-    let metrics = labelMetrics(box: box, ribbon: ribbon)
-    let line = labelLine(fontSize: metrics.fontSize)
-    let path = CGMutablePath()
-    let runs = CTLineGetGlyphRuns(line) as! [CTRun]
-    for run in runs {
-        let count = CTRunGetGlyphCount(run)
-        let attributes = CTRunGetAttributes(run) as! [CFString: Any]
-        let font = attributes[kCTFontAttributeName] as! CTFont
-        var glyphs = [CGGlyph](repeating: 0, count: count)
-        var positions = [CGPoint](repeating: .zero, count: count)
-        CTRunGetGlyphs(run, CFRange(location: 0, length: count), &glyphs)
-        CTRunGetPositions(run, CFRange(location: 0, length: count), &positions)
-        for index in 0..<count {
-            guard let glyph = CTFontCreatePathForGlyph(font, glyphs[index], nil) else { continue }
-            let transform = CGAffineTransform(scaleX: 1, y: -1).translatedBy(x: positions[index].x - metrics.width / 2, y: -metrics.capHeight / 2)
-            path.addPath(glyph, transform: transform)
-        }
-    }
-    return path
-}
-
-func teleharnessSVG() -> String {
-    let side: CGFloat = 1024
-    let ribbon = Ribbon(distance: 0.25, width: 0.145, showsLabel: true)
-    let d = ribbon.distance * side
-    let band = ribbon.width * side
-    let cx = side - d / sqrt(2)
-    let cy = d / sqrt(2)
-    let edge = side * 0.0035
-    let length = side * 2
-    func hex(_ c: CGColor) -> String {
-        let p = c.components!
-        return String(format: "#%02X%02X%02X", Int((p[0] * 255).rounded()), Int((p[1] * 255).rounded()), Int((p[2] * 255).rounded()))
-    }
-    let half = band / 2
-    return """
-    <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-    <defs>
-    <linearGradient id="band" x1="0" y1="\(-half)" x2="0" y2="\(half)" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="\(hex(ribbonTop))"/>
-    <stop offset="1" stop-color="\(hex(ribbonBottom))"/>
-    </linearGradient>
-    </defs>
-    <g transform="translate(\(String(format: "%.2f %.2f", cx, cy))) rotate(45)">
-    <rect x="\(-length / 2)" y="\(-half)" width="\(length)" height="\(band)" fill="url(#band)"/>
-    <rect x="\(-length / 2)" y="\(-half + edge * 2)" width="\(length)" height="\(edge)" fill="#FFFFFF" fill-opacity="0.28"/>
-    <rect x="\(-length / 2)" y="\(-half)" width="\(length)" height="\(edge)" fill="\(hex(ribbonEdge))"/>
-    <rect x="\(-length / 2)" y="\(half - edge)" width="\(length)" height="\(edge)" fill="\(hex(ribbonEdge))"/>
-    <path d="\(svgPath(labelPath(box: side, ribbon: ribbon)))" fill="#FFFFFF"/>
-    </g>
-    </svg>
-
-    """
-}
-
 let reference = loadImage(sourceSet.appendingPathComponent("Logo_1024.png"))
 let referenceBox = squircleBox(in: reference)
 try FileManager.default.createDirectory(at: alphaSet, withIntermediateDirectories: true)
@@ -247,5 +173,4 @@ for entry in manifest["images"] as! [[String: Any]] {
     let image = loadImage(sourceSet.appendingPathComponent(name))
     writePNG(ribboned(image, referenceBox: referenceBox), to: alphaSet.appendingPathComponent(name))
 }
-try teleharnessSVG().write(to: teleharnessLayer, atomically: true, encoding: .utf8)
 print("box \(referenceBox)")

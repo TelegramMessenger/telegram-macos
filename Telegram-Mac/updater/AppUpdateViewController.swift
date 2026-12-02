@@ -1,6 +1,7 @@
 #if !APP_STORE
 
 import Cocoa
+import FoundationUtils
 import TGUIKit
 import TelegramCore
 
@@ -11,6 +12,9 @@ import CrashRecoveryUI
 import AppAnalytics
 import CommonCrypto
 import CryptoKit
+import InputDataUI
+import TelegramTheme
+import TelegramUtils
 
 
 
@@ -676,7 +680,6 @@ enum UpdateArchive {
     private static let deltaSizeLimit: off_t = 256 << 20
     private static let helperTimeout: TimeInterval = 600
     private static let helperTerminationGrace: TimeInterval = 2
-    private static let validationTimeout: TimeInterval = 120
     private static let helperOutputLimit = 64 << 10
     private static let helperRelativePath = "Contents/Helpers/TelegramUpdateDelta"
 
@@ -1284,7 +1287,7 @@ func updateApplication(sharedContext: SharedAccountContext) {
     switch state {
     case let .readyToInstall(item):
         cancelStagedUpdate()
-        var text: String = "Telegram was updated to \(item.versionTitle.lowercased())"
+        var text: String = L.appUpdate.updatedTo(item.versionTitle.lowercased())
         text += "\n\n"
         
         text += item.updateText
@@ -1322,119 +1325,16 @@ struct AppUpdateState : Equatable {
     }
 }
 
-private let _id_update_app: InputDataIdentifier = InputDataIdentifier("_id_update_app")
-private let _id_initializing: InputDataIdentifier = InputDataIdentifier("_id_initializing")
-private let _id_downloading: InputDataIdentifier = InputDataIdentifier("_id_downloading")
-private let _id_download_update: InputDataIdentifier = InputDataIdentifier("_id_download_update")
-private let _id_install_update: InputDataIdentifier = InputDataIdentifier("_id_install_update")
-private let _id_check_for_updates: InputDataIdentifier = InputDataIdentifier("_id_check_for_updates")
-private let _id_unarchiving: InputDataIdentifier = InputDataIdentifier("_id_unarchiving")
-
-private func appUpdateEntries(state: AppUpdateState) -> [InputDataEntry] {
-    var entries: [InputDataEntry] = []
-    
-    var sectionId: Int32 = 0
-    var index: Int32 = 0
-    
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-
-    var currentItem: SUAppcastItem?
-    
-    switch state.loadingState {
-    case let .failed(error):
-        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_check_for_updates, data: InputDataGeneralData(name: strings().appUpdateCheckForUpdates, color: theme.colors.accent, icon: nil, type: .none, viewType: .singleItem, action: nil)))
-        index += 1
-        
-        entries.append(.desc(sectionId: sectionId, index: index, text: .plain(error.localizedDescription), data: InputDataGeneralTextData(color: theme.colors.redUI, detectBold: false, viewType: .textBottomItem)))
-        index += 1
-        
-    case let .hasUpdate(item):
-        
-        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_download_update, data: InputDataGeneralData(name: strings().appUpdateDownloadUpdate, color: theme.colors.accent, icon: nil, type: .none, viewType: .singleItem, action: nil)))
-        index += 1
-        
-        currentItem = item
-    case .initializing, .nonInited:
-        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_initializing, data: InputDataGeneralData(name: strings().appUpdateRetrievingInfo, color: theme.colors.grayText, icon: nil, type: .none, viewType: .singleItem, action: nil)))
-        index += 1
-    case let .loading(item, current, total):
-        
-        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_downloading, data: InputDataGeneralData(name: "\(strings().appUpdateDownloading)  \(String.prettySized(with: current, forceDecimal: true) + " / " + String.prettySized(with: total))", color: theme.colors.grayText, icon: nil, type: .none, viewType: .singleItem, action: nil)))
-        index += 1
-        
-        currentItem = item
-    case .uptodate:
-        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_check_for_updates, data: InputDataGeneralData(name: strings().appUpdateCheckForUpdates, color: theme.colors.accent, icon: nil, type: .none, viewType: .singleItem, action: nil)))
-        index += 1
-        
-        entries.append(.desc(sectionId: sectionId, index: index, text: .plain(strings().appUpdateUptodate), data: InputDataGeneralTextData(detectBold: false, viewType: .textBottomItem)))
-        index += 1
-    case let .unarchiving(item):
-        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_unarchiving, data: InputDataGeneralData(name: strings().appUpdateUnarchiving, color: theme.colors.grayText, icon: nil, type: .none, viewType: .singleItem, action: nil)))
-        index += 1
-        
-        currentItem = item
-    case let .readyToInstall(item):
-        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_install_update, data: InputDataGeneralData(name: strings().updateUpdateTelegram, color: theme.colors.accent, icon: nil, type: .none, viewType: .singleItem, action: nil)))
-        index += 1
-        
-        currentItem = item
-    case .installing:
-        break
-    }
-    
-    
-    if let item = currentItem {
-        
-        entries.append(.desc(sectionId: sectionId, index: index, text: .plain(strings().appUpdateNewestAvailable), data: InputDataGeneralTextData(detectBold: false, viewType: .textTopItem)))
-        index += 1
-        
-        entries.append(.sectionId(sectionId, type: .normal))
-        sectionId += 1
-    
-        let text = "**" + item.versionTitle + "**" + "\n" + item.updateText
-        entries.append(InputDataEntry.custom(sectionId: sectionId, index: index, value: .none, identifier: InputDataIdentifier(item.fileURL?.path ?? item.versionString), equatable: nil, comparable: nil, item: { initialSize, stableId in
-            return GeneralTextRowItem(initialSize, stableId: stableId, text: text, textColor: theme.colors.listGrayText, fontSize: 13, isTextSelectable: true, viewType: .textTopItem)
-        }))
-        index += 1
-    }
-    
-    
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-
-    
-    return entries
+func appUpdateCheck() {
+    resetUpdater()
 }
 
+func appUpdateDownload() {
+    driver?.downloadUpdate()
+}
 
-
-func AppUpdateViewController() -> InputDataController {
-    
-    let signal: Signal<InputDataSignalValue, NoError> = statePromise.get() |> deliverOnResourceQueue |> map { value in
-        return appUpdateEntries(state: value)
-    } |> map { InputDataSignalValue(entries: $0) }
-    
-
-    return InputDataController(dataSignal: signal, title: strings().appUpdateTitle, validateData: { data in
-        
-        if let _ = data[_id_download_update] {
-            driver?.downloadUpdate()
-        }
-        if let _ = data[_id_check_for_updates] {
-            resetUpdater()
-        }
-        if let _ = data[_id_install_update] {
-            driver?.install(withToolAndRelaunch: true)
-        }
-        
-        return .none
-    }, afterDisappear: {
-
-    }, hasDone: false, identifier: "app_update").analytics(.settingsAppUpdate)
-    
-    
+func appUpdateInstall() {
+    driver?.install(withToolAndRelaunch: true)
 }
 
 #if HARNESS
@@ -1492,18 +1392,18 @@ private final class InternalUpdateDriver: ExternalUpdateDriver {
         feedDisposable.set(signal.start(next: { [weak self] data in
             self?.receiveFeed(data, generation: generation)
         }, error: { [weak self] _ in
-            self?.failFeed(UpdateArchive.failure(.downloadError, strings().appUpdateErrorFailedUpdating), generation: generation)
+            self?.failFeed(UpdateArchive.failure(.downloadError, L.appUpdate.errorFailedUpdating), generation: generation)
         }))
     }
 
     override func fetchArchive(_ item: SUAppcastItem, completion: @escaping (Result<URL, Error>) -> Void) {
         guard let internalUrl = item.internalUrl else {
-            completion(.failure(UpdateArchive.failure(.downloadError, strings().appUpdateErrorNoInternal)))
+            completion(.failure(UpdateArchive.failure(.downloadError, L.appUpdate.errorNoInternal)))
             return
         }
         let url = inApp(for: internalUrl as NSString, context: context, peerId: nil, openInfo: { _, _, _, _ in }, hashtag: nil, command: nil, applyProxy: nil, confirm: false)
         guard case let .followResolvedName(_, username, messageId, _, context, _, _) = url, let messageId = messageId else {
-            completion(.failure(UpdateArchive.failure(.downloadError, strings().appUpdateErrorWrongInternal)))
+            completion(.failure(UpdateArchive.failure(.downloadError, L.appUpdate.errorWrongInternal)))
             return
         }
         let generation = UUID()
@@ -1528,7 +1428,7 @@ private final class InternalUpdateDriver: ExternalUpdateDriver {
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, self.archiveGeneration == generation else { return }
                 self.archiveGeneration = UUID()
-                completion(.failure(UpdateArchive.failure(.downloadError, strings().appUpdateErrorFailedDownload)))
+                completion(.failure(UpdateArchive.failure(.downloadError, L.appUpdate.errorFailedDownload)))
             }
         }))
     }
@@ -1968,9 +1868,9 @@ func updateAppIfNeeded(completion: @escaping () -> Void = {}) -> Bool {
 }
 
 
-enum UpdaterSource : Equatable {
-    static func == (lhs: UpdaterSource, rhs: UpdaterSource) -> Bool {
-        switch lhs {
+enum UpdaterSource {
+    func isSame(as rhs: UpdaterSource) -> Bool {
+        switch self {
         case let .external(lhsContext):
             if case let .external(rhsContext) = rhs {
                 return lhsContext === rhsContext
@@ -2171,7 +2071,7 @@ func updater_resetWithUpdaterSource(_ source: UpdaterSource, force: Bool = true)
     default:
         break
     }
-    let sourceChanged = updaterSource != source
+    let sourceChanged = !(updaterSource?.isSame(as: source) ?? false)
     if sourceChanged {
         updaterSource = source
         driver = makeUpdateDriver(source)

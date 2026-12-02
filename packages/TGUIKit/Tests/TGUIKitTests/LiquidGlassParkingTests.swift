@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class LiquidGlassParkingTests: XCTestCase {
     private var savedDelay: TimeInterval = 0

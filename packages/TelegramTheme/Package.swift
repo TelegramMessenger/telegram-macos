@@ -20,11 +20,13 @@ let package = Package(
         .target(
             name: "TelegramTheme",
             dependencies: dependencies,
-            path: "Sources/TelegramTheme"),
+            path: "Sources/TelegramTheme",
+            exclude: ["ResourcesQueue.swift"]),
         .target(
             name: "TelegramThemeShare",
             dependencies: dependencies,
             path: "Sources/TelegramThemeShare",
+            exclude: ["ResourcesQueue.swift"],
             swiftSettings: [.define("SHARE")]),
         .testTarget(
             name: "TelegramThemeShareTests",

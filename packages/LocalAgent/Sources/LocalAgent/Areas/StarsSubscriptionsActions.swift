@@ -46,9 +46,9 @@ extension LocalAgentActionDispatcher {
             return nil
         }
         let limit = LocalAgentActionDispatcher.int(params["limit"], default: 50, range: 1 ... 100)
-        return confirmIfNeeded(rule, request(L10n.starsSubscriptionsActionsViewSubscriptions)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        return confirmIfNeeded(rule, request(L.starsSubscriptionsActions.viewSubscriptions)).flatMap { () -> Result<Any, LocalAgentActionError> in
             guard let loaded = self.environment.starsSubscriptions() else {
-                return .failure(.failed(L10n.starsSubscriptionsActionsLoadFailed))
+                return .failure(.failed(L.starsSubscriptionsActions.loadFailed))
             }
             let formatter = ISO8601DateFormatter()
             var hidden = 0
@@ -80,7 +80,7 @@ extension LocalAgentActionDispatcher {
                 }
                 return object
             }
-            var result: [String: Any] = ["count": items.count, "subscriptions": Array(items.prefix(limit)), "note": L10n.starsSubscriptionsActionsReadOnlyNote]
+            var result: [String: Any] = ["count": items.count, "subscriptions": Array(items.prefix(limit)), "note": L.starsSubscriptionsActions.readOnlyNote]
             if loaded.more {
                 result["more"] = true
             }
@@ -94,12 +94,12 @@ extension LocalAgentActionDispatcher {
     static func subscriptionPeriod(_ seconds: Int32) -> String {
         if seconds > 0, seconds % starsSubscriptionMonth == 0 {
             let months = seconds / starsSubscriptionMonth
-            return L10n.starsSubscriptionsActionsMonthsOther(Int(months))
+            return L.starsSubscriptionsActions.months(Int(months))
         }
         if seconds > 0, seconds % 86400 == 0 {
-            return L10n.starsSubscriptionsActionsDaysOther(Int(seconds / 86400))
+            return L.starsSubscriptionsActions.days(Int(seconds / 86400))
         }
-        return L10n.starsSubscriptionsActionsSecondsOther(Int(seconds))
+        return L.starsSubscriptionsActions.seconds(Int(seconds))
     }
 }
 

@@ -18,7 +18,6 @@ import FoundationUtils
 public class StickerPreviewModalView : View, ModalPreviewControllerView {
     fileprivate let imageView:TransformImageView = TransformImageView()
     fileprivate let textView:TextView = TextView()
-    private let fetchDisposable = MetaDisposable()
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         addSubview(imageView)
@@ -26,10 +25,6 @@ public class StickerPreviewModalView : View, ModalPreviewControllerView {
         textView.backgroundColor = .clear
         imageView.setFrameSize(100,100)
         self.background = .clear
-    }
-    
-    deinit {
-        fetchDisposable.dispose()
     }
     
     public override func layout() {
@@ -111,7 +106,7 @@ public class GifPreviewModalView : View, ModalPreviewControllerView {
             let size = reference.media.dimensions?.size.aspectFitted(NSMakeSize(frame.size.width, frame.size.height - 40)) ?? frame.size
             
 
-            player.update(with: reference, size: size, viewSize: size, context: context, table: nil, isPreview: true)
+            player.update(with: reference, size: size, viewSize: size, context: context, isPreview: true)
             player.frame = NSMakeRect(0, frame.height - size.height, size.width, size.height)
             if animated {
                 player.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)

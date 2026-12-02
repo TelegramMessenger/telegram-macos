@@ -110,6 +110,7 @@ public final class MediaDecodeClient {
         var recovering = false
         var closing = false
         var openingRemote = false
+        var boundedLocalInput = false
         var closingRemote = false
         var recovery = MediaDecodeRecoveryBudget()
         var resumeTime: CMTime {
@@ -403,7 +404,7 @@ public final class MediaDecodeClient {
                 }
             }
         }
-        if case .remote = entry.input { return }
+        if case .remote = entry.input, !entry.boundedLocalInput { return }
         queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
             guard let self, self.generation == expected, self.entries[token] === entry, entry.recovering else { return }
             self.disconnect(expected, error: .interrupted)
@@ -477,9 +478,10 @@ public final class MediaDecodeClient {
         }
     }
 
-    private func prepare(input: Input, key: String, audio: Bool, hardware: Bool, ignoreEditList: Bool, completion: @escaping (UUID?, MediaDecodeError?) -> Void) {
+    private func prepare(input: Input, key: String, audio: Bool, hardware: Bool, ignoreEditList: Bool, cancellation: MediaDecodeOpenCancellation? = nil, completion: @escaping (UUID?, MediaDecodeError?) -> Void) {
         guard !policy.contains(key) else { releaseAdmission(audio: audio); completion(nil, .poisoned); return }
         connect { accepted in
+            guard cancellation?.isCancelled != true else { self.releaseAdmission(audio: audio); completion(nil, .closed); return }
             guard accepted, let board = self.board else { self.releaseAdmission(audio: audio); completion(nil, .unavailable); return }
             let used = Set(self.entries.values.map(\.slot))
             guard let slot = (0 ..< Int32(MediaDecodeLimits.maximumStreams)).first(where: { !used.contains($0) }), let marker = MediaDecodeLimits.marker(board, slot: slot) else {
@@ -521,7 +523,7 @@ public final class MediaDecodeClient {
     }
 
     private func armTimeout(_ token: UUID, operation: UUID) {
-        if case .remote = entries[token]?.input, entries[token]?.firstFrame != true { return }
+        if let entry = entries[token], case .remote = entry.input, !entry.firstFrame, !entry.boundedLocalInput { return }
         let generation = self.generation
         queue.asyncAfter(deadline: .now() + (entries[token]?.operationTimeout ?? timeout)) { [weak self] in
             guard let self, self.generation == generation, self.entries[token]?.lifecycle.current == operation else { return }
@@ -572,12 +574,75 @@ public final class MediaDecodeClient {
         }
     }
 
+    public func openCancellableLocalInput(_ input: MediaDecodeInputXPC, size: Int64, identity: String, audio: Bool,
+                                          cancellation: MediaDecodeOpenCancellation, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
+        let request = CancellableOpen(completion)
+        cancellation.register { [weak self, request] in
+            self?.queue.async { [weak self, request] in
+                if let token = request.token { self?.close(token) }
+                request.finish(.failure(.closed))
+            }
+        }
+        queue.async {
+            guard !cancellation.isCancelled else { request.finish(.failure(.closed)); return }
+            guard MediaDecodeInput.accepts(size: size), !identity.isEmpty, identity.utf8.count <= 8192 else {
+                request.finish(.failure(.rejected)); return
+            }
+            guard self.admit(audio: audio) else { request.finish(.failure(.busy)); return }
+            let key = MediaDecodeInput.digest(Data(("resource:" + identity).utf8))
+            self.prepare(input: .remote(input, size: size), key: key, audio: audio, hardware: true, ignoreEditList: false, cancellation: cancellation) { token, error in
+                guard let token, let entry = self.entries[token] else {
+                    request.finish(.failure(error ?? .rejected)); return
+                }
+                request.token = token
+                guard !cancellation.isCancelled else {
+                    self.close(token)
+                    request.finish(.failure(.closed))
+                    return
+                }
+                entry.boundedLocalInput = true
+                self.openPrepared(token, replyQueue: nil) { result in
+                    if cancellation.isCancelled {
+                        if case let .success(stream) = result { stream.close() }
+                        request.finish(.failure(.closed))
+                    } else {
+                        request.finish(result)
+                    }
+                }
+            }
+        }
+    }
+
+    private final class CancellableOpen {
+        var token: UUID?
+        private var completion: ((Result<MediaDecodeStream, MediaDecodeError>) -> Void)?
+
+        init(_ completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
+            self.completion = completion
+        }
+
+        func finish(_ result: Result<MediaDecodeStream, MediaDecodeError>) {
+            let completion = self.completion
+            self.completion = nil
+            completion?(result)
+        }
+    }
+
     private func openPrepared(_ token: UUID, replyQueue: DispatchQueue?, prefetchVideo: Bool = false, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
         guard let (entry, operation) = begin(token, failure: { completion(.failure($0)) }), let board else { return }
         let expected = generation
+        if entry.boundedLocalInput { entry.openingRemote = true }
         sendOpen(entry, board: board) { id, surface, frameWire in
             self.queue.async {
                 guard self.generation == expected else { return }
+                if entry.boundedLocalInput, self.entries[token] === entry {
+                    entry.openingRemote = false
+                    if entry.closing {
+                        entry.id = max(id, 0)
+                        self.closeRemote(token, entry: entry)
+                        return
+                    }
+                }
                 guard let entry = self.finish(token, operation) else {
                     if id > 0 { self.proxy()?.close(id) {} }
                     return
@@ -865,8 +930,6 @@ public final class MediaDecodeClient {
             }
         }
     }
-
-    public func cachedMetadata(path: String) -> MediaDecodeMetadata? { metadataCache.value(path) }
 
     public func metadata(path: String, completion: @escaping (Result<MediaDecodeMetadata, MediaDecodeError>) -> Void) {
         if let value = metadataCache.value(path) { queue.async { completion(.success(value)) }; return }

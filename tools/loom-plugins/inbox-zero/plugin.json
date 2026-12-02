@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "id": "org.telegram.sample.inbox-zero",
+  "name": "Inbox Zero",
+  "version": "1.0.1",
+  "author": "Telegram Loom Samples",
+  "minimumEngineVersion": "1.0.0",
+  "documents": {
+    "main": "documents/main.loom"
+  },
+  "permissions": [
+    {
+      "id": "chats.read",
+      "required": true,
+      "reason": "List your work folders and unread chats so Inbox Zero can prioritize mentions and replies."
+    },
+    {
+      "id": "messages.read",
+      "required": true,
+      "reason": "Read unread mentions and unseen replies inside selected work chats."
+    },
+    {
+      "id": "messages.markRead",
+      "required": false,
+      "reason": "Propose confirmed mark-read updates for triaged mentions and replies."
+    },
+    {
+      "id": "store",
+      "required": true,
+      "reason": "Remember locally triaged items and your preferred work folder on this device."
+    },
+    {
+      "id": "notifications",
+      "required": false,
+      "reason": "Show an attributed notice when you clear an inbox batch."
+    }
+  ],
+  "extensions": [
+    {
+      "point": "floatingPanel",
+      "id": "panel",
+      "document": "main",
+      "title": "Inbox Zero"
+    },
+    {
+      "point": "chatHeader",
+      "id": "header",
+      "document": "main",
+      "title": "Inbox"
+    },
+    {
+      "point": "settings",
+      "id": "settings",
+      "document": "main",
+      "title": "Inbox Zero Preferences"
+    },
+    {
+      "point": "link",
+      "id": "link",
+      "document": "main",
+      "title": "Open Inbox Zero",
+      "trigger": "triage"
+    }
+  ]
+}

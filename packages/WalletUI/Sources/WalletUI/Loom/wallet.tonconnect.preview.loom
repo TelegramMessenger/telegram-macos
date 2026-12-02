@@ -1,0 +1,59 @@
+title "Wallet.Controller.ConfirmAction"
+meta analytics = "wallet.ton_connect.confirmation"
+meta returnKey = "primary"
+meta ready = "data"
+
+import walletTonConnect
+
+state data = ["ready": false, "preview": nil, "inputLocked": true, "processing": false] from walletTonConnect.state()
+
+on primary() {
+    if data.inputLocked == false && data.processing == false { walletTonConnect.approve() }
+}
+
+component PreviewRow(id, icon, title, subtitle, failed = false, amount = "", amountColor = "text", comment = "", last = false) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0, alignment: .center) {
+            Image(icon).frame(width: 40, height: 40).margin(trailing: 12)
+            VStack(spacing: 2, alignment: .leading) {
+                HStack(spacing: 0) {
+                    Text(title).font(size: 14, weight: "medium").color(.text).lineLimit(1)
+                    Spacer()
+                    if amount != "" {
+                        Text(amount).font(size: 13, weight: "semibold").color(amountColor).lineLimit(1).margin(leading: 8)
+                        Image("walletHome:asset:Wallet_TransactionGram").frame(width: 18, height: 18).margin(leading: 2).accessibility(role: "none").id(id + ".amountIcon")
+                    }
+                }.fillWidth()
+                if subtitle != "" { Text(subtitle).font(.body).color(failed ? "red" : "text").lineLimit(1) }
+            }.fillWidth()
+        }.frame(minHeight: 40).padding(leading: 14, top: 10, trailing: 14).fillWidth().id(id)
+        if comment != "" {
+            Text(comment).font(.body).color(.text).padding(h: 14, v: 8).background(.surface).cornerRadius(16).padding(leading: 66, top: 8, trailing: 14).id(id + ".comment")
+        }
+        Spacer().frame(height: 10)
+        if !last { RowSeparator(inset: 66) }
+    }.fillWidth()
+}
+
+Screen {
+    if data.ready && data.preview != nil {
+        SectionGap()
+        Header(text: data.preview.transfersTitle)
+        if count(data.preview.messages) > 0 { Card {
+            for m, i in data.preview.messages key m.id {
+                PreviewRow(id: m.id, icon: "walletTC:preview:transfer", title: m.title, subtitle: m.subtitle, last: i == count(data.preview.messages) - 1)
+            }
+        } }
+        SectionGap().frame(height: 12)
+        Header(text: l10n("Wallet.Controller.PreviewHeader"))
+        if count(data.preview.items) > 0 { Card {
+            for item, i in data.preview.items key item.id {
+                PreviewRow(id: item.id, icon: item.icon, title: item.title, subtitle: item.subtitle, failed: item.failed, amount: item.amount, amountColor: item.amountColor, comment: item.comment, last: i == count(data.preview.items) - 1)
+            }
+        } }
+        if data.preview.footer != "" {
+            Footer(text: data.preview.footer, bold: false)
+        }
+        SectionGap()
+    }
+}

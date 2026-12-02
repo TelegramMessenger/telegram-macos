@@ -1,0 +1,108 @@
+title "Business.Intro.Title"
+meta done = "Navigation.Done"
+meta doneEnabled = "canSave"
+meta analytics = "settings.business.intro"
+meta ready = "ready"
+meta priority = "medium"
+
+import ui
+import businessIntro
+
+state data = ["ready": false, "title": "", "message": "", "sticker": "", "random": "", "titleLimit": 32, "messageLimit": 70] from businessIntro.state()
+state ready = false
+state title = ""
+state message = ""
+state sticker = ""
+state saved = nil
+state canSave = false
+state thumbnail = nil from businessIntro.thumbnail(sticker)
+
+func draft() = ["title": title, "message": message, "sticker": sticker]
+func customized() = title != "" || message != "" || sticker != ""
+
+on change(name) {
+    if name == "data" && data.ready && !ready {
+        title = data.title
+        message = data.message
+        sticker = data.sticker
+        saved = draft()
+        ready = true
+    }
+}
+on input(id, text) { canSave = draft() != saved }
+on submit(id) { emit("done") }
+on picked(key) {
+    sticker = key
+    canSave = draft() != saved
+}
+on done() {
+    if canSave {
+        if utf16(title) > data.titleLimit {
+            ui.shake("title")
+        } else if utf16(message) > data.messageLimit {
+            ui.shake("message")
+        } else {
+            canSave = false
+            businessIntro.save(title, message, sticker)
+            ui.toast(l10n("Business.Updated"))
+            ui.done()
+        }
+    }
+}
+on reset() {
+    if customized() {
+        title = ""
+        message = ""
+        sticker = ""
+        saved = draft()
+        canSave = false
+        businessIntro.save("", "", "")
+        ui.toast(l10n("Business.Updated"))
+    }
+}
+
+SettingsScreen {
+    if ready {
+        SectionGap()
+        Header(text: l10n("Business.Intro.Info"))
+        Card {
+            let previewSticker = sticker != "" ? sticker : data.random
+            ZStack {
+                Wallpaper(canvas: "screen")
+                VStack(spacing: 5) {
+                    Text(title == "" ? l10n("Business.Intro.Empty.Title") : title).font(size: 13, weight: .medium).textAlign(.center).frame(maxWidth: 230)
+                    Text(message == "" ? l10n("Business.Intro.Empty.Text") : message).font(size: message == "" ? 13 : 11).textAlign(.center).frame(maxWidth: 230)
+                    if previewSticker != "" {
+                        Media(previewSticker).frame(width: 100, height: 100)
+                    } else {
+                        Spacer().frame(width: 100, height: 100)
+                    }
+                }.pixelCenter("round").padding(v: 10).frame(width: 250).background(.card).cornerRadius(10, curve: "continuous").margin(v: 12)
+            }.fillWidth().id("preview")
+            InputRow(text: $title, id: "title", placeholder: l10n("Business.Intro.Placeholder.Title"), limit: data.titleLimit, counter: data.titleLimit > 30)
+            RowSeparator()
+            InputRow(text: $message, id: "message", placeholder: l10n("Business.Intro.Placeholder.Text"), limit: data.messageLimit, counter: data.messageLimit > 30)
+            RowSeparator()
+            Row(id: "sticker") {
+                RowTitle(text: l10n("Business.Intro.Sticker.Text"))
+                Spacer()
+                if thumbnail != nil && thumbnail.sticker == sticker {
+                    Spacer().frame(width: 0, height: 1).id("stickerAnchor")
+                    Spacer().frame(width: 6)
+                    Image(thumbnail.name).frame(width: thumbnail.width, height: thumbnail.height).offset(y: round((40 - thumbnail.height) / 2) - 1 - (40 - thumbnail.height) / 2)
+                } else {
+                    Spacer().frame(width: 16)
+                    Text(l10n("Business.Intro.Sticker.Random")).font(.row).color(.secondary).lineLimit(1).offset(y: 1).id("stickerAnchor")
+                }
+            }.onTap { businessIntro.openStickers("stickerAnchor", "picked") }
+        }
+        Footer(text: l10n("Business.Intro.Sticker.Info"))
+        if customized() {
+            SectionGap()
+            Card {
+                ActionRow(title: l10n("Business.Intro.Reset"), id: "sticker_reset", color: "red").onTap { emit("reset") }
+            }
+        }
+        SectionGap()
+    }
+}

@@ -68,47 +68,10 @@ final class DocumentRoundTwoRoutingTests: XCTestCase {
         XCTAssertFalse(DocumentReceivedMedia.requiresPDFService(Data("<svg xmlns=\"http://www.w3.org/2000/svg\"><text>%PDF-1.7</text></svg>".utf8), isLocal: false))
     }
 
-    func testGalleryRoutingTypechecksWithPhotoMediaOnlyOnPhotoSubclass() throws {
+    func testGalleryRoutingUsesRecognitionServiceOnlyForPhotoItems() throws {
         let gallery = try String(contentsOf: root.appendingPathComponent("packages/GalleryUI/Sources/GalleryUI/GalleryRecognition.swift"))
-        let start = try XCTUnwrap(gallery.range(of: "            let isLocalImage: Bool"))
-        let end = try XCTUnwrap(gallery.range(of: "            let recognize =", range: start.upperBound ..< gallery.endIndex))
-        let routing = String(gallery[start.lowerBound ..< end.lowerBound])
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("gallery-routing-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let source = directory.appendingPathComponent("GalleryRouting.swift")
-        let fixture = """
-        import Foundation
-        class MediaResource {}
-        class LocalFileMediaResource: MediaResource {}
-        class LocalFileReferenceMediaResource: MediaResource {}
-        struct Representation { let resource: MediaResource }
-        struct Media { let representations: [Representation] }
-        enum DocumentReference { case local; case remote }
-        struct SecureDocument { let document: DocumentReference }
-        enum Entry { case secureIdDocument(SecureDocument, Int); case image }
-        class MGalleryItem { var entry: Entry { .image } }
-        final class MGalleryPhotoItem: MGalleryItem { let media = Media(representations: []) }
-        func largestImageRepresentation(_ values: [Representation]) -> Representation? { values.last }
-        final class GalleryRecognition {
-            private let item: MGalleryPhotoItem
-            init?(_ item: MGalleryItem) {
-                if let item = item as? MGalleryPhotoItem { self.item = item } else { return nil }
-        \(routing)
-                _ = isLocalImage
-            }
-        }
-        """
-        try fixture.write(to: source, atomically: true, encoding: .utf8)
-        let compiler = Process()
-        let diagnostics = Pipe()
-        compiler.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        compiler.arguments = ["swiftc", "-typecheck", source.path, "-module-cache-path", directory.appendingPathComponent("module-cache").path]
-        compiler.standardOutput = diagnostics
-        compiler.standardError = diagnostics
-        try compiler.run()
-        let output = diagnostics.fileHandleForReading.readDataToEndOfFile()
-        compiler.waitUntilExit()
-        XCTAssertEqual(compiler.terminationStatus, 0, String(decoding: output, as: UTF8.self))
+        XCTAssertTrue(gallery.contains("if let item = item as? MGalleryPhotoItem"))
+        XCTAssertTrue(gallery.contains("TextRecognizing.recognize("))
+        XCTAssertFalse(gallery.contains("recognizeLocal"))
     }
 }

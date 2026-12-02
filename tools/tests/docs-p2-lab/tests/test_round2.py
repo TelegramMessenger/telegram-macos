@@ -42,9 +42,8 @@ class RoundTwoTests(unittest.TestCase):
             self.assertNotIn('isolatedDrawSvgImageNano(', source)
             self.assertNotIn('isolatedSVGSlotsData(', source)
             self.assertIn('DocumentClient.fast.wallpaperSVG', source)
-        source = (ROOT / 'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/MediaUtils.swift').read_text()
-        self.assertNotIn('isolatedRenderPreparedImage(', source)
-        self.assertIn('DocumentClient.fast.preparedSVG', source)
+        for path in (ROOT / 'packages/TelegramMediaUtils/Sources/TelegramMediaUtils').glob('*.swift'):
+            self.assertNotIn('isolatedRenderPreparedImage(', path.read_text())
 
     def test_markdown_preparation_is_not_in_app(self):
         source = (ROOT / 'packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift').read_text()
@@ -65,7 +64,7 @@ class RoundTwoTests(unittest.TestCase):
         self.assertIn('deinit { thumbnailRequest?.cancel() }', source)
 
     def test_named_peer_markdown_routes_insert_literals_after_parsing(self):
-        for path in ['ChatUI/Sources/ChatUI/ChatEmptyPeerItem.swift', 'PremiumUI/Sources/PremiumUI/PremiumBoardingHeaderItem.swift', 'ChannelAdminUI/Sources/ChannelAdminUI/ChannelEventLogItem.swift']:
+        for path in ['ChatUI/Sources/ChatUI/ChatEmptyPeerItem.swift', 'PremiumUI/Sources/PremiumUI/PremiumBoardingLoomLibrary.swift', 'ChannelAdminUI/Sources/ChannelAdminUI/ChannelEventLogItem.swift']:
             source = (ROOT / 'packages' / path).read_text()
             self.assertIn('MarkdownTemplateValues()', source)
             self.assertIn('markdownValues.insert(', source)

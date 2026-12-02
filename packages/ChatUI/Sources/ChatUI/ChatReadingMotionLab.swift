@@ -1,6 +1,7 @@
 #if DEBUG
 import Cocoa
 import ImageIO
+import HostedRows
 import TGUIKit
 import SwiftSignalKit
 import TelegramCore
@@ -393,7 +394,6 @@ private final class ChatReadingMotionLabSession {
         var flightGradientTravelMax: CGFloat = 0
         var widgetHeights: [CGFloat] = []
         var gradientSpreadMax: CGFloat = 0
-        var slipEvents = 0
         var gradientRestSamples = 0
         var trackingMax: CGFloat = 0
         var anchorDriftMax: CGFloat = 0
@@ -434,6 +434,13 @@ private final class ChatReadingMotionLabSession {
     private let realAgent: Bool
     private let scenarios: [MotionScenario]
     private let passes: [ThemePass]
+    private let sides: [String]
+    private var sideIndex = 0
+    private var installedClock = false
+    private var drawnRows = 0
+    private var side: String {
+        return sides[min(sideIndex, sides.count - 1)]
+    }
     private var originalTheme: TelegramPresentationTheme?
     private var contents: ChatCustomContentsProtocol?
     private weak var controller: (any ChatControllerKind)?
@@ -448,8 +455,6 @@ private final class ChatReadingMotionLabSession {
     private var nextKey: CFTimeInterval = 0
     private var typed = ""
     private var widgetId: Int32?
-    private var knownWidgets = Set<AnyHashable>()
-    private var widgetRow: AnyHashable?
     private var lastShown: [AnyHashable: (shown: CGFloat, model: CGFloat)] = [:]
     private var voiceCount = 0
     private var lastActivity: CFTimeInterval = 0
@@ -457,9 +462,6 @@ private final class ChatReadingMotionLabSession {
     private var results: [(String, Result)] = []
     private var traces: [AnyHashable: [(CFTimeInterval, CGFloat, CFTimeInterval)]] = [:]
     private var anchorRest: (id: AnyHashable, top: CGFloat)?
-    private var loggedFontSides = Set<String>()
-    private var fontSeen: [AnyHashable: CFTimeInterval] = [:]
-    private var gradientRecent: [String: [String]] = [:]
     private var scrollMonitor: Any?
     private var userScrollUntil: CFTimeInterval = 0
     private var gestureQueue: [(phase: Int64, momentum: Int64, delta: CGFloat, point: NSPoint)] = []
@@ -475,7 +477,6 @@ private final class ChatReadingMotionLabSession {
     private var voiceSeen = Set<AnyHashable>()
     private var voiceNow = Set<AnyHashable>()
     private var voiceViews: [AnyHashable: (view: NSView, until: CFTimeInterval)] = [:]
-    private var gradientRange: [String: (min: CGFloat, max: CGFloat, minX: CGFloat, maxX: CGFloat)] = [:]
     private var restOrigins: [CGPoint] = []
     private var activity: NSObjectProtocol?
     private var names: [AnyHashable: String] = [:]
@@ -517,6 +518,8 @@ private final class ChatReadingMotionLabSession {
         self.scenarios = only.isEmpty ? all : all.filter { scenario in only.contains(where: { scenario.name.contains($0) }) }
         let names = configuration.string("-PerfLabThemes", realAgent ? "current" : "current,plain,gradient").split(separator: ",").map(String.init)
         self.passes = themePasses.filter { names.contains($0.name) }
+        let requested = configuration.string("-PerfLabReadingSide", "both")
+        self.sides = requested == "both" ? ["legacy", "loom"] : [requested]
     }
 
     private func makeController<C: AccountContextProtocol>(context: C, contents: ChatCustomContentsProtocol) -> any ChatControllerKind {
@@ -526,18 +529,29 @@ private final class ChatReadingMotionLabSession {
     func start() {
         ChatReadingMotionLab.progress(configuration, "session start")
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled], reason: "AI motion lab")
-        guard let make = ChatReadingMotionLab.makeContents else {
+        guard ChatReadingMotionLab.makeContents != nil else {
             results.append(("setup", Result(notes: ["makeContents hook is not installed"])))
             finish()
             return
         }
         originalTheme = theme
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        openSide()
+    }
+
+    private func openSide() {
+        guard let make = ChatReadingMotionLab.makeContents else {
+            finish()
+            return
+        }
+        ChatReadingMotionLab.progress(configuration, "side \(side)")
         let scripts = self.scripts
         let agent: ChatReadingMotionLab.Agent? = realAgent ? nil : { onProgress, onDelta in
             return scripts.run(onProgress, onDelta)
         }
-        let contents = make(context, directory, agent)
+        let sideDirectory = directory.appendingPathComponent(side)
+        try? FileManager.default.createDirectory(at: sideDirectory, withIntermediateDirectories: true)
+        let contents = make(context, sideDirectory, agent)
         self.contents = contents
         let controller = makeController(context: context, contents: contents)
         self.controller = controller
@@ -547,10 +561,41 @@ private final class ChatReadingMotionLabSession {
         })
     }
 
+    private func finishSide() {
+        phase = .idle
+        controller?.debugReadingSpace?.debugObserver = nil
+        controller?.debugTextSendFlight?.debugLog = nil
+        if let originalTheme, theme !== originalTheme {
+            telegramUpdateTheme(originalTheme, window: controller?.genericView.window as? Window, animated: false)
+        }
+        if let contents, realAgent {
+            ChatReadingMotionLab.resetAgent?(contents)
+        }
+        sideIndex += 1
+        guard sideIndex < sides.count else {
+            finish()
+            return
+        }
+        lastOffset = nil
+        lastDocumentPosition = nil
+        rowViews.removeAll()
+        visibleIds.removeAll()
+        names.removeAll()
+        context.bindings.rootNavigation().back()
+        Queue.mainQueue().after(1.0, { [weak self] in
+            self?.openSide()
+        })
+    }
+
     private func begin() {
         guard let controller, let readingSpace = controller.debugReadingSpace else {
-            results.append(("setup", Result(notes: ["the AI chat has no reading space"])))
-            finish()
+            results.append(("\(side)/setup", Result(notes: ["the AI chat has no reading space"])))
+            finishSide()
+            return
+        }
+        if side == "loom", controller.genericView.loomHistoryList == nil {
+            results.append(("\(side)/setup", Result(notes: ["the Loom history host did not open"])))
+            finishSide()
             return
         }
         guard let window = controller.genericView.window else {
@@ -574,6 +619,12 @@ private final class ChatReadingMotionLabSession {
                 self?.event("agent: " + text)
             }
         })
+        passIndex = 0
+        guard !installedClock else {
+            startPass()
+            return
+        }
+        installedClock = true
         let timer = Foundation.Timer(timeInterval: 1.0 / 120.0, repeats: true, block: { [weak self] _ in
             self?.tick()
         })
@@ -626,14 +677,14 @@ private final class ChatReadingMotionLabSession {
         }
     }
 
-    private func refreshHammer(_ table: TableView, now: CFTimeInterval) {
+    private func refreshHammer(_ table: ChatHistoryViewport, now: CFTimeInterval) {
         guard now - hammerRefreshed > 0.2 else {
             return
         }
         hammerRefreshed = now
         var messages: [Message] = []
         table.enumerateItems(with: { item in
-            if let message = (item as? ChatRowItem)?.message {
+            if let message = (item as? ChatHistoryMessageRow)?.message {
                 messages.append(message)
             }
             return true
@@ -643,7 +694,7 @@ private final class ChatReadingMotionLabSession {
 
     private func startPass() {
         guard passIndex < passes.count else {
-            finish()
+            finishSide()
             return
         }
         let pass = passes[passIndex]
@@ -677,12 +728,9 @@ private final class ChatReadingMotionLabSession {
         flyingSeen.removeAll()
         voiceSeen.removeAll()
         voiceViews.removeAll()
-        gradientRange.removeAll()
-        gradientRecent.removeAll()
         keyQueue.removeAll()
         typed = ""
         widgetId = nil
-        widgetRow = nil
         lastShown.removeAll()
         pending = scenario.actions
         scenarioStart = CACurrentMediaTime()
@@ -796,15 +844,6 @@ private final class ChatReadingMotionLabSession {
                 return
             }
             event("widget \(rows) rows")
-            if widgetId == nil, let table = self.controller?.genericView.tableView {
-                knownWidgets.removeAll()
-                table.enumerateItems(with: { item in
-                    if item is ChatHTMLRowItem {
-                        self.knownWidgets.insert(item.stableId)
-                    }
-                    return true
-                })
-            }
             widgetId = live(contents, widgetId, labWidgetHTML, "{\"rows\":\(rows)}")
         case let .swipe(distance, duration, momentum):
             event(String(format: "swipe %.0f over %.2f s%@", distance, duration, momentum ? " with momentum" : ""))
@@ -829,7 +868,7 @@ private final class ChatReadingMotionLabSession {
             return false
         }
         let neverImplementation = imp_implementationWithBlock(never)
-        for cls in [ScrollView.self, TableView.self, TableRowView.self] as [AnyClass] {
+        for cls in [ScrollView.self, HostedRowView.self] as [AnyClass] {
             if let method = class_getClassMethod(cls, responsive) {
                 method_setImplementation(method, neverImplementation)
             }
@@ -908,7 +947,7 @@ private final class ChatReadingMotionLabSession {
                 return nil
             })
         }
-        let table = controller.genericView.tableView
+        let table = controller.genericView.historyView
         let point = table.convert(NSMakePoint(table.bounds.midX, table.bounds.midY), to: nil)
         let steps = max(4, Int(duration * 120))
         let ramp = min(6, steps / 3)
@@ -1020,10 +1059,10 @@ private final class ChatReadingMotionLabSession {
         if pass.gradient, result.gradientSamples == 0 {
             violation("no gradient bubble was sampled")
         }
-        if realAgent, let table = controller?.genericView.tableView {
+        if realAgent, let table = controller?.genericView.history {
             var texts: [String] = []
             table.enumerateItems(with: { item in
-                if let message = (item as? ChatRowItem)?.message, message.flags.contains(.Incoming) {
+                if let message = (item as? ChatHistoryMessageRow)?.message, message.flags.contains(.Incoming) {
                     texts.append(message.text)
                 }
                 return texts.count < 1
@@ -1032,7 +1071,7 @@ private final class ChatReadingMotionLabSession {
             event("reply: " + String(reply.prefix(160)).replacingOccurrences(of: "\n", with: " "))
             var recent: [String] = []
             table.enumerateItems(with: { item in
-                if let message = (item as? ChatRowItem)?.message {
+                if let message = (item as? ChatHistoryMessageRow)?.message {
                     recent.append((message.flags.contains(.Incoming) ? "in " : "out ") + String(message.text.prefix(40)).replacingOccurrences(of: "\n", with: " "))
                 }
                 return recent.count < 5
@@ -1051,7 +1090,7 @@ private final class ChatReadingMotionLabSession {
                 violation(String(format: "the widget took heights %@ for rows %@ (spread %.0f, expected %.0f)", heights.map { String(format: "%.0f", $0) }.joined(separator: ","), rows.description, spread, expected))
             }
         }
-        results.append(("\(pass.name)/\(scenario.name)", result))
+        results.append(("\(side)/\(pass.name)/\(scenario.name)", result))
         index += 1
         phase = .settling(CACurrentMediaTime() + 0.2)
     }
@@ -1060,10 +1099,11 @@ private final class ChatReadingMotionLabSession {
         guard let controller, let readingSpace = controller.debugReadingSpace else {
             return
         }
-        let table = controller.genericView.tableView
-        guard table.window != nil else {
+        let table = controller.genericView.history
+        guard table.view.window != nil else {
             return
         }
+        let documentLayer = readingSpace.surfaceDocumentLayer
         if configuration.double("-PerfLabFlush", 1) != 0 {
             CATransaction.flush()
         }
@@ -1077,8 +1117,8 @@ private final class ChatReadingMotionLabSession {
         let frameTime = readingSpace.debugPresentationTime() ?? now
         refreshHammer(table, now: now)
         let offset = table.documentOffset.y
-        if let followed = controller.genericView.debugFollowedClipY, abs(followed - table.clipView.bounds.minY) > 0.25, result.events.count < 380 {
-            event(String(format: "gradients followed the clip at %.2f but it is at %.2f", followed, table.clipView.bounds.minY))
+        if let followed = controller.genericView.debugFollowedClipY, abs(followed - table.clipBounds.minY) > 0.25, result.events.count < 380 {
+            event(String(format: "gradients followed the clip at %.2f but it is at %.2f", followed, table.clipBounds.minY))
         }
         if configuration.double("-PerfLabScrollLog", 0) != 0, now < userScrollUntil || !gestureQueue.isEmpty {
             func dy(_ layer: CALayer?) -> String {
@@ -1087,7 +1127,7 @@ private final class ChatReadingMotionLabSession {
                 }
                 return String(format: "%.2f/%.2f", presented.position.y - layer.position.y, presented.bounds.minY - layer.bounds.minY)
             }
-            event(String(format: "scroll frame %.1f offset %.2f bounds %.2f | clip %@ | document %@ [%@] | glide %.2f | performs %d", ((readingSpace.debugPresentationTime() ?? now) - scenarioStart) * 1000, offset, table.clipView.bounds.minY, dy(table.clipView.layer), dy(table.documentView?.layer), animationTiming(table.documentView?.layer), readingSpace.glide?.state(at: readingSpace.debugPresentationTime() ?? now).offset ?? 0, performsSinceSample))
+            event(String(format: "scroll frame %.1f offset %.2f bounds %.2f | document %@ [%@] | glide %.2f | performs %d", ((readingSpace.debugPresentationTime() ?? now) - scenarioStart) * 1000, offset, table.clipBounds.minY, dy(documentLayer), animationTiming(documentLayer), readingSpace.glide?.state(at: readingSpace.debugPresentationTime() ?? now).offset ?? 0, performsSinceSample))
         }
         if let lastOffset, abs(lastOffset - offset) > 0.25 {
             event(String(format: "scroll offset %.1f -> %.1f (%d performs since last sample)", lastOffset, offset, performsSinceSample))
@@ -1101,7 +1141,7 @@ private final class ChatReadingMotionLabSession {
             }
         }
         lastOffset = offset
-        let documentPosition = table.documentView?.layer?.position.y ?? 0
+        let documentPosition = documentLayer?.position.y ?? 0
         let positionChanged = lastDocumentPosition.map { abs($0 - documentPosition) > 0.25 } ?? false
         if positionChanged {
             documentMoved = now
@@ -1115,13 +1155,14 @@ private final class ChatReadingMotionLabSession {
             glideIdentity = identity
             glideChanged = now
         }
-        if let documentLayer = table.documentView?.layer {
-            for key in documentLayer.animationKeys() ?? [] where key != ChatReadingSpace.glideKey && key != "tablePresentationRowsLease" && !key.lowercased().contains("opacity") {
+        if let documentLayer {
+            for key in documentLayer.animationKeys() ?? [] where key != ChatReadingSpace.glideKey && key != "tablePresentationRowsLease" && !key.hasPrefix("loom.") && !key.lowercased().contains("opacity") {
                 result.foreign.insert("document:\(key)")
             }
-            if now - documentMoved > 0.05, now - glideChanged > 0.1, freshPerforms == 0, let presentation = documentLayer.presentation() {
+            let loomResiduals = (documentLayer.animationKeys() ?? []).contains { $0.hasPrefix("loom.") }
+            if now - documentMoved > 0.05, now - glideChanged > 0.1, freshPerforms == 0, !loomResiduals, let presentation = documentLayer.presentation() {
                 let actual = presentation.position.y - documentLayer.position.y
-                let sign: CGFloat = table.clipView.isFlipped ? 1 : -1
+                let sign: CGFloat = readingSpace.surfaceDocumentSign(documentLayer)
                 let clock = readingSpace.debugPresentationTime()
                 let shownTime = clock ?? now
                 let drift = clock == nil ? 0 : abs(actual - sign * (readingSpace.glide?.state(at: shownTime).offset ?? 0))
@@ -1179,153 +1220,17 @@ private final class ChatReadingMotionLabSession {
             }
             if let shown = visualRect(tracked.view, in: root) {
                 traces[AnyHashable("voice:\(id)"), default: []].append((frameTime, shown.minY, now))
-                if let row = (table.item(stableId: id)?.view as? ChatRowView), let bubble = visualRect(row.bubbleView, in: root) {
-                    gaps[AnyHashable("voice:\(id)"), default: []].append((now, shown.minY - bubble.minY))
-                }
-                if configuration.double("-PerfLabVoiceLog", 0) != 0, let row = (table.item(stableId: id)?.view as? ChatRowView), let bubble = visualRect(row.bubbleView, in: root), result.events.count < 380 {
-                    let content = row.contentView.layer
-                    event(String(format: "voice %@ progress %.2f bubble %.2f gap %.2f row h %.1f content dy %.2f dh %.2f keys %@ / %@ | container [%@] | row [%@]", voiceNow.contains(id) ? "flying" : "landed", shown.minY, bubble.minY, shown.minY - bubble.minY, row.frame.height, (content?.presentation()?.position.y ?? 0) - (content?.position.y ?? 0), (content?.presentation()?.bounds.height ?? 0) - (content?.bounds.height ?? 0), (row.layer?.animationKeys() ?? []).joined(separator: ","), (content?.animationKeys() ?? []).joined(separator: ","), animationTiming(tracked.view.superview?.layer), animationTiming(row.layer)))
-                }
             }
         }
         var ids = Set<AnyHashable>()
         restOrigins.removeAll()
         var rows: [(id: AnyHashable, index: Int, model: NSRect, shown: NSRect, adjacent: Bool)] = []
-        var widgetHeight: CGFloat?
-        if widgetId != nil {
-            table.enumerateItems(with: { item in
-                if item is ChatHTMLRowItem, widgetRow == item.stableId || (widgetRow == nil && !knownWidgets.contains(item.stableId)) {
-                    widgetRow = item.stableId
-                    widgetHeight = item.height
-                    return false
-                }
-                return true
-            })
-        }
-        if let widgetHeight, result.widgetHeights.last != widgetHeight {
-            result.widgetHeights.append(widgetHeight)
-            event(String(format: "widget height %.0f", widgetHeight))
-        }
         let range = table.visibleRows(400)
         if range.location != NSNotFound {
             for index in range.location ..< range.location + range.length where index < table.count {
-                guard let row = table.viewNecessary(at: index) as? ChatRowView, let item = row.item as? ChatRowItem else {
-                    continue
-                }
-                let id = item.stableId
-                ids.insert(id)
-                if let messageItem = item as? ChatMessageItem, let message = messageItem.message, messageItem.messageText.length > 0, let font = messageItem.messageText.attribute(.font, at: 0, effectiveRange: nil) as? NSFont {
-                    let side = message.flags.contains(.Incoming) ? "incoming" : "outgoing"
-                    let seen = fontSeen[id] ?? now
-                    fontSeen[id] = seen
-                    if !loggedFontSides.contains(side), now - seen > 1.5 {
-                        loggedFontSides.insert(side)
-                        ChatReadingMotionLab.progress(configuration, String(format: "message font %.1f pt (%@)", font.pointSize, side))
-                        if configuration.double("-PerfLabSnapshotRows", 0) != 0, let layer = row.rowView.layer {
-                            let scale: CGFloat = 2
-                            let size = row.rowView.bounds.size
-                            if let context = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
-                                context.setFillColor(theme.colors.background.cgColor)
-                                context.fill(CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale))
-                                context.scaleBy(x: scale, y: scale)
-                                if row.rowView.isFlipped {
-                                    context.translateBy(x: 0, y: size.height)
-                                    context.scaleBy(x: 1, y: -1)
-                                }
-                                layer.render(in: context)
-                                if let image = context.makeImage() {
-                                    let url = configuration.outputDirectory.appendingPathComponent("row-\(side)-\(configuration.label).png")
-                                    if let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) {
-                                        CGImageDestinationAddImage(destination, image, nil)
-                                        CGImageDestinationFinalize(destination)
-                                        ChatReadingMotionLab.progress(configuration, "snapshot " + url.path + String(format: " bubble %@ text %@ row %@", NSStringFromRect(row.bubbleView.frame), NSStringFromRect(row.convert((row as? ChatMessageView)?.textContentView?.bounds ?? .zero, from: (row as? ChatMessageView)?.textContentView)), NSStringFromRect(row.bounds)))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                if names[id] == nil {
-                    let text = item.message?.text.prefix(14).replacingOccurrences(of: "\n", with: " ") ?? ""
-                    names[id] = "\(String(describing: type(of: item)).replacingOccurrences(of: "ChatUI.", with: ""))[\(text)]"
-                }
-                let identity = ObjectIdentifier(row)
-                if let previous = rowViews[id], previous != identity {
-                    replaced[id] = now
-                }
-                rowViews[id] = identity
-                for key in row.layer?.animationKeys() ?? [] where !key.hasPrefix("readingSpace") && !key.lowercased().contains("opacity") && !key.lowercased().contains("alpha") {
-                    result.foreign.insert("row:\(key)")
-                }
-                let usesBubble = item.hasBubble && !row.bubbleView.frame.isEmpty
-                let target: NSView = usesBubble ? row.bubbleView : row.rowView
-                let height = root.bounds.height
-                let model = target.convert(target.bounds, to: root)
-                guard let shown = visualRect(target, in: root), shown.maxY > 0, shown.minY < height else {
-                    continue
-                }
-                if unstarted(target, in: root, at: readingSpace.debugPresentationTime()) || (!flying.contains(id) && table.documentView.map { !row.isDescendant(of: $0) } == true) {
-                    result.unstartedSamples += 1
-                    continue
-                }
-                traces[id, default: []].append((frameTime, shown.minY, now))
-                if lastShown[id] == nil, result.events.count < 600 {
-                    let presentedDelta = (row.layer?.presentation()?.position.y ?? 0) - (row.layer?.position.y ?? 0)
-                    event(String(format: "appear %@ shown %.1f model %.1f offset %.1f row dy %.1f fresh %d keys %@ superview %@", name(id), shown.minY, model.minY, readingSpace.offset(for: id, at: now), presentedDelta, freshPerforms, (row.layer?.animationKeys() ?? []).joined(separator: ","), row.rowView.superview === row ? "row" : "other"))
-                }
-                if let last = lastShown[id], abs((shown.minY - last.shown) - (model.minY - last.model)) > 60 {
-                    let glide = readingSpace.glide?.state(at: now).offset ?? 0
-                    event(String(format: "jump %@ shown %.1f -> %.1f model %.1f -> %.1f fresh %d doc offset %.1f glide %.1f row offset %.1f flying %@", name(id), last.shown, shown.minY, last.model, model.minY, freshPerforms, table.documentOffset.y, glide, readingSpace.offset(for: id, at: now), flying.contains(id) ? "yes" : "no"))
-                }
-                lastShown[id] = (shown.minY, model.minY)
-                if let clock = readingSpace.debugPresentationTime(), flying.contains(id) || landings[id].map({ now - $0 < 0.3 }) == true {
-                    gaps[id, default: []].append((now, shown.minY - (model.minY + readingSpace.offset(for: id, at: clock))))
-                    if configuration.double("-PerfLabFlightLog", 0) != 0 {
-                        func dy(_ layer: CALayer?) -> String {
-                            guard let layer, let presented = layer.presentation() else {
-                                return "-"
-                            }
-                            return String(format: "%.2f", presented.position.y - layer.position.y)
-                        }
-                        let container = row.rowView.superview === row ? nil : row.rowView.superview?.layer
-                        event(String(format: "flight %@ %@ frame %.1f shown %.2f model %.2f offset %.2f gap %.2f | dy container %@ rowView %@ bubble %@ | container [%@] | rowView [%@] | bubble [%@] | row [%@]", name(id), flying.contains(id) ? "flying" : "landed", (clock - scenarioStart) * 1000, shown.minY, model.minY, readingSpace.offset(for: id, at: clock), shown.minY - (model.minY + readingSpace.offset(for: id, at: clock)), dy(container), dy(row.rowView.layer), dy(row.bubbleView.layer), animationTiming(container), animationTiming(row.rowView.layer), animationTiming(row.bubbleView.layer), animationTiming(row.layer)))
-                    }
-                }
-                if !flying.contains(id), row.rowView.superview === row, let clock = readingSpace.debugPresentationTime() {
-                    let error = abs(shown.minY - (model.minY + readingSpace.offset(for: id, at: clock)))
-                    result.trackingMax = max(result.trackingMax, error)
-                    if error > 0.75, result.trackingEvents < 25 {
-                        result.trackingEvents += 1
-                        var timing: [String] = []
-                        if let layer = row.layer {
-                            for key in layer.animationKeys() ?? [] {
-                                if let animation = layer.animation(forKey: key) {
-                                    timing.append(String(format: "%@ begin %.1f ms fill %@", key, animation.beginTime == 0 ? -999 : (layer.convertTime(animation.beginTime, to: nil) - clock) * 1000, animation.fillMode.rawValue))
-                                }
-                            }
-                        }
-                        event(String(format: "tracking %@ off by %.1f: shown %.1f model %.1f offset %.1f fresh %d clock %.1f ms behind | %@", name(id), error, shown.minY, model.minY, readingSpace.offset(for: id, at: clock), freshPerforms, (CACurrentMediaTime() - clock) * 1000, timing.joined(separator: "; ")))
-                    }
-                }
-                if id == readingSpace.anchor, !flying.contains(id), row.rowView.superview === row {
-                    if readingSpace.space < 0.5 || now < userScrollUntil {
-                        anchorRest = nil
-                    } else if let rest = anchorRest, rest.id == id {
-                        let drift = abs(shown.minY - rest.top)
-                        result.anchorSamples += 1
-                        result.anchorDriftMax = max(result.anchorDriftMax, drift)
-                        if drift > 1, result.anchorEvents < 4 {
-                            result.anchorEvents += 1
-                            violation(String(format: "the reading anchor %@ moved %.2f while the reading space held it (shown %.1f rest %.1f model %.1f)", name(id), drift, shown.minY, rest.top, model.minY))
-                        }
-                    } else if abs(shown.minY - model.minY) < 0.3, readingSpace.glide == nil, flyingNow.isEmpty {
-                        anchorRest = (id, shown.minY)
-                    }
-                }
-                let adjacent = !flying.contains(id) && row.rowView.superview === row
-                rows.append((id, index, model, shown, adjacent))
-                if usesBubble {
-                    sampleGradient(row, id: id, flying: flying.contains(id) || row.rowView.superview !== row)
+                if let drawn = sampleDrawn(index: index, table: table, readingSpace: readingSpace, flying: flying, fresh: freshPerforms, now: now, frameTime: frameTime) {
+                    ids.insert(drawn.id)
+                    rows.append(drawn)
                 }
             }
         }
@@ -1336,7 +1241,7 @@ private final class ChatReadingMotionLabSession {
             visibleIds = ids
         }
         result.bubbles = max(result.bubbles, rows.count)
-        let resting = readingSpace.glide == nil && flying.isEmpty && voiceIds.isEmpty && freshPerforms == 0 && (table.documentView?.layer?.animationKeys() ?? []).isEmpty
+        let resting = readingSpace.glide == nil && flying.isEmpty && voiceIds.isEmpty && freshPerforms == 0 && (documentLayer?.animationKeys() ?? []).isEmpty
         if resting, restOrigins.count > 1 {
             let ys = restOrigins.map { $0.y }
             let xs = restOrigins.map { $0.x }
@@ -1364,86 +1269,6 @@ private final class ChatReadingMotionLabSession {
                 result.holeMax = max(result.holeMax, difference)
                 violation(String(format: "hole of %.2f between %@ and %@", difference, name(upper.id), name(lower.id)))
             }
-        }
-    }
-
-    private func sampleGradient(_ row: ChatRowView, id: AnyHashable, flying: Bool) {
-        guard let gradient = row.bubbleView.debugGradientContent, gradient.bounds.width > 0, gradient.bounds.height > 0, let rootLayer = controller?.genericView.layer, let shown = presentedPoint(gradient, in: rootLayer) else {
-            return
-        }
-        for layer in [gradient, row.bubbleView.gradientLayer].compactMap({ $0 }) {
-            for key in layer.animationKeys() ?? [] where !key.hasPrefix("readingSpace") && !key.hasPrefix("textFlight") && !key.hasPrefix("voiceFlight") && key != "position" && key != "bounds" {
-                result.foreign.insert("gradient:\(key)")
-            }
-        }
-        let model = gradient.convert(CGPoint.zero, to: rootLayer)
-        if !flying, (row.layer?.animationKeys() ?? []).isEmpty, (row.bubbleView.gradientLayer?.animationKeys() ?? []).isEmpty, (gradient.animationKeys() ?? []).isEmpty {
-            restOrigins.append(shown)
-        }
-        result.gradientSamples += 1
-        let slip = max(abs(shown.y - model.y), abs(shown.x - model.x))
-        result.gradientSlipMax = max(result.gradientSlipMax, slip)
-        if slip > 3, result.slipEvents < 6, let host = row.bubbleView.gradientLayer {
-            result.slipEvents += 1
-            let hostDy = (host.presentation()?.position.y ?? 0) - host.position.y
-            let rowDy = (row.layer?.presentation()?.position.y ?? 0) - (row.layer?.position.y ?? 0)
-            let bubbleLayer = row.bubbleView.layer
-            event(String(format: "  bubble dy %.2f dh %.2f [%@] | row [%@] | host [%@] | rowView [%@] | document [%@]", (bubbleLayer?.presentation()?.position.y ?? 0) - (bubbleLayer?.position.y ?? 0), (bubbleLayer?.presentation()?.bounds.height ?? 0) - (bubbleLayer?.bounds.height ?? 0), animationTiming(bubbleLayer), animationTiming(row.layer), animationTiming(host), animationTiming(row.rowView.layer), animationTiming(controller?.genericView.tableView.documentView?.layer)))
-            var timings: [String] = []
-            var ancestor: CALayer? = host
-            while let layer = ancestor {
-                if layer.speed != 1 || layer.timeOffset != 0 || layer.beginTime != 0 {
-                    timings.append(String(format: "%@ speed %.2f offset %.4f begin %.4f", String(describing: type(of: layer)), layer.speed, layer.timeOffset, layer.beginTime))
-                }
-                ancestor = layer.superlayer
-            }
-            let documentLayer = controller?.genericView.tableView.documentView?.layer
-            event(String(format: "  document dy %.2f | host dy %.2f | timing %@", (documentLayer?.presentation()?.position.y ?? 0) - (documentLayer?.position.y ?? 0), hostDy, timings.isEmpty ? "default" : timings.joined(separator: "; ")))
-            event(String(format: "slip %@ (%d) %.1f flying %@ host dy %.1f host keys %@ content keys %@ row dy %.1f row keys %@ glide %.1f offset %.1f inDocument %@ host superlayer %@", name(id), id.hashValue % 100000, slip, flying ? "yes" : "no", hostDy, (host.animationKeys() ?? []).joined(separator: ","), (gradient.animationKeys() ?? []).joined(separator: ","), rowDy, (row.layer?.animationKeys() ?? []).joined(separator: ","), controller?.debugReadingSpace?.glide?.state(at: CACurrentMediaTime()).offset ?? 0, controller?.debugReadingSpace?.offset(for: id) ?? 0, controller.map { row.isDescendant(of: $0.genericView.tableView.documentView!) ? "yes" : "no" } ?? "-", host.superlayer === row.bubbleView.layer ? "bubble" : "other"))
-        }
-        let key = "\(id)-\(ObjectIdentifier(row).hashValue)"
-        var recent = gradientRecent[key] ?? []
-        recent.append(String(format: "%.1f@%.0f clip %.2f content %.2f row %.1f", shown.y, (CACurrentMediaTime() - scenarioStart) * 1000, controller?.genericView.tableView.clipView.bounds.minY ?? 0, gradient.frame.minY, row.frame.minY))
-        if recent.count > 4 {
-            recent.removeFirst()
-        }
-        gradientRecent[key] = recent
-        var range = gradientRange[key] ?? (shown.y, shown.y, shown.x, shown.x)
-        range.min = min(range.min, shown.y)
-        range.max = max(range.max, shown.y)
-        range.minX = min(range.minX, shown.x)
-        range.maxX = max(range.maxX, shown.x)
-        gradientRange[key] = range
-        let travel = max(range.max - range.min, range.maxX - range.minX)
-        if configuration.double("-PerfLabGradientLog", 0) != 0, result.events.count < 400 {
-            func delta(_ layer: CALayer?) -> String {
-                guard let layer, let presented = layer.presentation() else {
-                    return "-"
-                }
-                return String(format: "dy %.1f dh %.1f geo %@", presented.position.y - layer.position.y, presented.bounds.height - layer.bounds.height, layer.isGeometryFlipped ? "F" : "n")
-            }
-            let container = row.rowView.superview?.layer
-            event(String(format: "gradient %@ %@ shown %.1f model %.1f | grad %@ | bubble %@ | rowView %@ | container %@ | frame %.1f/%.1f keys %@", name(id), flying ? "flying" : "row", shown.y, model.y, delta(gradient), delta(row.bubbleView.layer), delta(row.rowView.layer), delta(container), gradient.frame.minY, gradient.frame.height, (gradient.animationKeys() ?? []).joined(separator: ",")))
-        }
-        if flying {
-            if travel > 1, result.flightGradientTravelMax <= 1 {
-                violation(String(format: "the gradient of flying %@ moved %.2f on screen (slip %.2f)", name(id), travel, slip))
-            }
-            result.flightGradientTravelMax = max(result.flightGradientTravelMax, travel)
-        } else if travel > result.gradientTravelMax {
-            if travel > 1, result.gradientTravelMax <= 1 {
-                violation(String(format: "the gradient of %@ moved %.2f on screen (slip %.2f)", name(id), travel, slip))
-                func dy(_ layer: CALayer?) -> String {
-                    guard let layer, let presented = layer.presentation() else {
-                        return "-"
-                    }
-                    return String(format: "%.2f", presented.position.y - layer.position.y)
-                }
-                let table = controller?.genericView.tableView
-                event("  gradient recent: " + (gradientRecent[key] ?? []).joined(separator: " | "))
-                event(String(format: "  gradient detail: shown %.2f model %.2f range %.2f…%.2f | content frame y %.2f presented y %.2f | bubble dy %@ rowView dy %@ row dy %@ | clip %.2f followed %.2f | row frame y %.2f", shown.y, model.y, range.min, range.max, gradient.frame.minY, gradient.presentation()?.frame.minY ?? -1, dy(row.bubbleView.layer), dy(row.rowView.layer), dy(row.layer), table?.clipView.bounds.minY ?? 0, controller?.genericView.debugFollowedClipY ?? -1, row.frame.minY))
-            }
-            result.gradientTravelMax = travel
         }
     }
 
@@ -1653,8 +1478,8 @@ private final class ChatReadingMotionLabSession {
         if let glide = readingSpace.glide, !glide.isSettled(at: now) {
             violation("glide still moving at rest")
         }
-        let table = controller.genericView.tableView
-        if let layer = table.documentView?.layer, let presentation = layer.presentation(), abs(presentation.position.y - layer.position.y) > 0.25 {
+        let table = controller.genericView.history
+        if let layer = readingSpace.surfaceDocumentLayer, let presentation = layer.presentation(), abs(presentation.position.y - layer.position.y) > 0.25 {
             violation("document not at rest")
         }
         table.enumerateVisibleViews(with: { view in
@@ -1662,6 +1487,74 @@ private final class ChatReadingMotionLabSession {
                 self.violation("row \(view.item?.stableId ?? AnyHashable(0)) not at rest")
             }
         })
+        table.enumerateVisibleItems(with: { item in
+            if table.viewNecessary(at: item.index) == nil, let layer = readingSpace.surfaceRowLayer(item.stableId), let presentation = layer.presentation(), abs(presentation.position.y - layer.position.y) > 0.25 {
+                self.violation("drawn row \(item.stableId) not at rest")
+            }
+            return true
+        })
+    }
+
+    private func sampleDrawn(index: Int, table: ChatHistoryViewport, readingSpace: ChatReadingSpace, flying: Set<AnyHashable>, fresh: Int, now: CFTimeInterval, frameTime: CFTimeInterval) -> (id: AnyHashable, index: Int, model: NSRect, shown: NSRect, adjacent: Bool)? {
+        guard table.viewNecessary(at: index) == nil, let controller, let item = (table.optionalItem(at: index) as? ChatHistoryMessageRow), item.stableId != AnyHashable(ChatHistoryEntryId.bottom),
+              let layer = readingSpace.surfaceRowLayer(item.stableId), let loomView = controller.genericView.loomHistoryList?.list.loomView, let loomLayer = loomView.layer,
+              let superlayer = layer.superlayer, let presented = presentedPoint(layer, in: loomLayer) else {
+            return nil
+        }
+        let root = controller.genericView
+        let id = item.stableId
+        let local = loomLayer.convert(layer.frame, from: superlayer)
+        let origin = layer.convert(CGPoint.zero, to: loomLayer)
+        let model = loomView.convert(local, to: root)
+        let shown = loomView.convert(local.offsetBy(dx: presented.x - origin.x, dy: presented.y - origin.y), to: root)
+        guard shown.maxY > 0, shown.minY < root.bounds.height else {
+            return nil
+        }
+        drawnRows += 1
+        if names[id] == nil {
+            let text = item.message?.text.prefix(14).replacingOccurrences(of: "\n", with: " ") ?? ""
+            names[id] = "drawn \(String(describing: type(of: item)).replacingOccurrences(of: "ChatUI.", with: ""))[\(text)]"
+        }
+        let identity = ObjectIdentifier(layer)
+        if let previous = rowViews[id], previous != identity {
+            replaced[id] = now
+        }
+        rowViews[id] = identity
+        for key in layer.animationKeys() ?? [] where !key.hasPrefix("readingSpace") && !key.lowercased().contains("opacity") && !key.lowercased().contains("alpha") {
+            result.foreign.insert("drawn:\(key)")
+        }
+        traces[id, default: []].append((frameTime, shown.minY, now))
+        if lastShown[id] == nil, result.events.count < 600 {
+            event(String(format: "appear %@ shown %.1f model %.1f offset %.1f fresh %d keys %@", name(id), shown.minY, model.minY, readingSpace.offset(for: id, at: now), fresh, (layer.animationKeys() ?? []).joined(separator: ",")))
+        }
+        if let last = lastShown[id], abs((shown.minY - last.shown) - (model.minY - last.model)) > 60 {
+            event(String(format: "jump %@ shown %.1f -> %.1f model %.1f -> %.1f fresh %d glide %.1f row offset %.1f", name(id), last.shown, shown.minY, last.model, model.minY, fresh, readingSpace.glide?.state(at: now).offset ?? 0, readingSpace.offset(for: id, at: now)))
+        }
+        lastShown[id] = (shown.minY, model.minY)
+        if !flying.contains(id), let clock = readingSpace.debugPresentationTime() {
+            let error = abs(shown.minY - (model.minY + readingSpace.offset(for: id, at: clock)))
+            result.trackingMax = max(result.trackingMax, error)
+            if error > 0.75, result.trackingEvents < 25 {
+                result.trackingEvents += 1
+                event(String(format: "tracking %@ off by %.1f: shown %.1f model %.1f offset %.1f fresh %d | %@", name(id), error, shown.minY, model.minY, readingSpace.offset(for: id, at: clock), fresh, animationTiming(layer)))
+            }
+        }
+        if id == readingSpace.anchor, !flying.contains(id) {
+            if readingSpace.space < 0.5 || now < userScrollUntil {
+                anchorRest = nil
+            } else if let rest = anchorRest, rest.id == id {
+                let drift = abs(shown.minY - rest.top)
+                result.anchorSamples += 1
+                result.anchorDriftMax = max(result.anchorDriftMax, drift)
+                if drift > 1, result.anchorEvents < 4 {
+                    result.anchorEvents += 1
+                    violation(String(format: "the reading anchor %@ moved %.2f while the reading space held it (shown %.1f rest %.1f model %.1f)", name(id), drift, shown.minY, rest.top, model.minY))
+                }
+            } else if abs(shown.minY - model.minY) < 0.3, readingSpace.glide == nil, flyingNow.isEmpty {
+                anchorRest = (id, shown.minY)
+            }
+        }
+        return (id, index, model, shown, !flying.contains(id))
     }
 
     private func finish() {
@@ -1688,9 +1581,6 @@ private final class ChatReadingMotionLabSession {
         if let originalTheme, theme !== originalTheme {
             telegramUpdateTheme(originalTheme, window: controller?.genericView.window as? Window, animated: false)
         }
-        if let contents, realAgent {
-            ChatReadingMotionLab.resetAgent?(contents)
-        }
         var lines: [String] = []
         var json: [[String: Any]] = []
         var failures = 0
@@ -1713,6 +1603,14 @@ private final class ChatReadingMotionLabSession {
                 }
             }
             json.append(["name": name, "ok": ok, "samples": result.samples, "keys": result.keys, "bubbles": result.bubbles, "flights": result.flights, "voiceFlights": result.voiceFlights, "handoffs": result.handoffs, "handoffMax": result.handoffMax, "performs": result.performs, "continuityMax": result.continuityMax, "overlaps": result.overlaps, "overlapMax": result.overlapMax, "holes": result.holes, "holeMax": result.holeMax, "pops": result.pops, "reversals": result.reversals, "driftMax": result.driftMax, "gradientSamples": result.gradientSamples, "gradientTravelMax": result.gradientTravelMax, "gradientSlipMax": result.gradientSlipMax, "widgetHeights": result.widgetHeights, "foreign": result.foreign.sorted(), "violations": result.violations, "notes": result.notes])
+        }
+        for side in sides {
+            let mine = results.filter { $0.0.hasPrefix(side + "/") }
+            let failed = mine.filter { !($0.1.violations.isEmpty && $0.1.foreign.isEmpty && $0.1.pops == 0 && $0.1.reversals == 0 && $0.1.driftMax < 0.75 && $0.1.samples > 0) }.count
+            lines.append("side \(side): \(mine.count - failed) of \(mine.count) pass")
+        }
+        if sides.contains("loom") {
+            lines.append("loom drawn row samples \(drawnRows)")
         }
         lines.append(failures == 0 ? "ALL PASS (\(results.count) scenarios)" : "FAILURES: \(failures) of \(results.count)")
         let output = configuration.outputDirectory

@@ -1,0 +1,20 @@
+import ui
+import "./chat.input.trimwave.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+state w = ["peaks": [], "width": 0, "height": 34, "lo": 0, "hi": 0, "outside": "clear", "unplayed": "clear", "played": "clear"]
+
+state progress = 0
+
+on update(value) {
+    w = value
+}
+
+on progress(value) {
+    progress = value
+}
+
+ChatInputTrimWavePart(key: "", st: ["w": w, "progress": progress])

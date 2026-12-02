@@ -1,7 +1,6 @@
 import AppKit
 import Metal
 import MetalEngine
-import GeneralRows
 import TGUIKit
 import XCTest
 @testable import PeerInfoUI
@@ -68,14 +67,14 @@ final class ProfileGiftGlassTests: XCTestCase {
     func testGiftForegroundSpansTheTableAndPassesEmptyHitsThrough() {
         UITestBootstrap.install()
         let viewport = View(frame: CGRect(x: 0, y: 0, width: 700, height: 700))
-        let table = TableView(frame: CGRect(x: 12, y: 28, width: 676, height: 640))
+        let table = PeerInfoLoomPage(frame: CGRect(x: 12, y: 28, width: 676, height: 640))
         let navigation = View(frame: CGRect(x: 12, y: 28, width: 676, height: 64))
         table.layer?.cornerRadius = 24
         viewport.addSubview(table)
         viewport.addSubview(navigation)
 
         let spawn = SpawnGiftsView(frame: CGRect(x: 38, y: 100, width: 600, height: 260))
-        table.contentView.addSubview(spawn)
+        table.addSubview(spawn)
         spawn.updateViewport(in: table)
 
         let foreground = spawn.displayHost(for: 0)
@@ -106,11 +105,11 @@ final class ProfileGiftGlassTests: XCTestCase {
         UITestBootstrap.install()
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
         let viewport = View(frame: CGRect(x: 0, y: 0, width: 680, height: 640))
-        let table = TableView(frame: CGRect(x: 12, y: 24, width: 656, height: 600))
-        let container = GeneralRowContainerView(frame: CGRect(x: 0, y: 36, width: 656, height: 240))
+        let table = PeerInfoLoomPage(frame: CGRect(x: 12, y: 24, width: 656, height: 600))
+        let container = PeerInfoRowContainerView(frame: CGRect(x: 0, y: 36, width: 656, height: 240))
         let spawn = SpawnGiftsView(frame: container.bounds)
         viewport.addSubview(table)
-        table.contentView.addSubview(container)
+        table.addSubview(container)
         container.addSubview(spawn)
         spawn.updateViewport(in: table)
         let area = spawn.motionBounds
@@ -170,17 +169,17 @@ final class ProfileGiftGlassTests: XCTestCase {
 
         let viewport = View(frame: size.bounds)
         window.contentView = viewport
-        let table = TableView(frame: size.bounds)
+        let table = PeerInfoLoomPage(frame: size.bounds)
         viewport.addSubview(table)
         let pattern = View(frame: size.bounds)
-        table.contentView.addSubview(pattern)
+        table.addSubview(pattern)
         for index in 0..<30 {
             let stripe = View(frame: CGRect(x: index * 14, y: 0, width: 14, height: 420))
             stripe.backgroundColor = index.isMultiple(of: 2) ? .systemBlue : .systemYellow
             pattern.addSubview(stripe)
         }
         let spawn = SpawnGiftsView(frame: CGRect(x: 0, y: 0, width: 420, height: 120))
-        table.contentView.addSubview(spawn)
+        table.addSubview(spawn)
         spawn.updateViewport(in: table)
         let foreground = try XCTUnwrap(spawn.displayHost(for: 500).layer)
         let bubble = SimpleLayer()

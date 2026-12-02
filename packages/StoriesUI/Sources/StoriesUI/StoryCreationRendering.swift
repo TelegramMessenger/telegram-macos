@@ -25,16 +25,16 @@ struct StoryCreationColorSettings: Codable {
 
         var title: String {
             switch self {
-            case .enhance: return strings().storyCreationRenderingEnhance
-            case .brightness: return strings().storyCreationRenderingBrightness
-            case .contrast: return strings().storyCreationRenderingContrast
-            case .saturation: return strings().storyCreationRenderingSaturation
-            case .warmth: return strings().storyCreationRenderingWarmth
-            case .fade: return strings().storyCreationRenderingFade
-            case .highlights: return strings().storyCreationRenderingHighlights
-            case .shadows: return strings().storyCreationRenderingShadows
-            case .grain: return strings().storyCreationRenderingGrain
-            case .vignette: return strings().storyCreationRenderingVignette
+            case .enhance: return L.story.creationRenderingEnhance
+            case .brightness: return L.story.creationRenderingBrightness
+            case .contrast: return L.story.creationRenderingContrast
+            case .saturation: return L.story.creationRenderingSaturation
+            case .warmth: return L.story.creationRenderingWarmth
+            case .fade: return L.story.creationRenderingFade
+            case .highlights: return L.story.creationRenderingHighlights
+            case .shadows: return L.story.creationRenderingShadows
+            case .grain: return L.story.creationRenderingGrain
+            case .vignette: return L.story.creationRenderingVignette
             }
         }
     }
@@ -44,10 +44,10 @@ struct StoryCreationColorSettings: Codable {
 
         var title: String {
             switch self {
-            case .all: return strings().storyCreationRenderingAll
-            case .red: return strings().storyCreationRenderingRed
-            case .green: return strings().storyCreationRenderingGreen
-            case .blue: return strings().storyCreationRenderingBlue
+            case .all: return L.story.creationRenderingAll
+            case .red: return L.story.creationRenderingRed
+            case .green: return L.story.creationRenderingGreen
+            case .blue: return L.story.creationRenderingBlue
             }
         }
 
@@ -59,6 +59,15 @@ struct StoryCreationColorSettings: Codable {
             case .blue: return .systemBlue
             }
         }
+
+        var hex: String {
+            switch self {
+            case .all: return "#ffffff"
+            case .red: return "#ff453a"
+            case .green: return "#32d74b"
+            case .blue: return "#0a84ff"
+            }
+        }
     }
 
     enum TintBand: Int, CaseIterable {
@@ -66,8 +75,8 @@ struct StoryCreationColorSettings: Codable {
 
         var title: String {
             switch self {
-            case .shadows: return strings().storyCreationRenderingShadows
-            case .highlights: return strings().storyCreationRenderingHighlights
+            case .shadows: return L.story.creationRenderingShadows
+            case .highlights: return L.story.creationRenderingHighlights
             }
         }
 
@@ -102,9 +111,9 @@ struct StoryCreationColorSettings: Codable {
 
             var title: String {
                 switch self {
-                case .off: return strings().storyCreationRenderingOff
-                case .radial: return strings().storyCreationRenderingRadial
-                case .linear: return strings().storyCreationRenderingLinear
+                case .off: return L.story.creationRenderingOff
+                case .radial: return L.story.creationRenderingRadial
+                case .linear: return L.story.creationRenderingLinear
                 }
             }
         }

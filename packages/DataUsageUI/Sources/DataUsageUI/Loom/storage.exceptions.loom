@@ -1,0 +1,75 @@
+meta done = "Navigation.Edit"
+meta doneState = "bar"
+meta ready = "data"
+meta analytics = "settings.storage_usage.exceptions"
+meta priority = "medium"
+
+import ui
+import storageExceptions
+
+state category = "privateChats"
+state data = ["ready": false, "items": []] from storageExceptions.list()
+state editing = false
+state bar = ["title": "Navigation.Edit", "enabled": true]
+state menuId = ""
+
+func inCategory(e) = category == "channels" ? e.kind == "channel" : category == "groups" ? e.kind == "group" : e.kind == "user"
+func addTitle() = category == "channels" ? l10n("StorageExceptions.Add.Channel") : category == "groups" ? l10n("StorageExceptions.Add.Group") : category == "stories" ? l10n("StorageExceptions.Title.Stories") : l10n("StorageExceptions.Add.Private")
+func keep(t) = t <= 86400 ? l10n("Timer.Days_other", 1) : t <= 604800 ? l10n("Timer.Weeks_other", 1) : t <= 2678400 ? l10n("Timer.Months_other", 1) : l10n("Timer.Never")
+func keepMenu() = [
+    ["title": l10n("Timer.Days_other", 1), "id": 86400, "icon": "menu_autodelete_1d"],
+    ["title": l10n("Timer.Weeks_other", 1), "id": 604800, "icon": "menu_autodelete_1w"],
+    ["title": l10n("Timer.Months_other", 1), "id": 2678400, "icon": "menu_autodelete_1m"],
+    ["title": l10n("Timer.Forever"), "id": 2147483647, "icon": "menu_forever"],
+    ["separator": true],
+    ["title": l10n("StorageExceptions.Remove"), "id": 0, "destructive": true, "icon": "menu_delete"]
+]
+
+on done() {
+    editing = !editing
+    bar = ["title": editing ? "Navigation.Done" : "Navigation.Edit", "enabled": true]
+}
+on menu(id) {
+    if id != "add" && id != "removeAll" {
+        menuId = id
+        ui.menu("keepPicked", keepMenu())
+    }
+}
+on keepPicked(seconds) {
+    if seconds == 0 { storageExceptions.remove([menuId]) } else { storageExceptions.setTimeout(menuId, seconds) }
+}
+on remove(id) { storageExceptions.remove([id]) }
+on removeAllConfirmed() { storageExceptions.remove(map(filter(data.items, e => inCategory(e)), "id")) }
+
+SettingsScreen {
+    if data.ready {
+        let items = filter(data.items, e => inCategory(e))
+        SectionGap()
+        Header(text: l10n("StorageUsage.KeepMedia.Header"))
+        Card {
+            Row(id: "add") {
+                Image("icon.proxyAddProxy").padding(top: 2)
+                RowTitle(text: addTitle(), color: "accent").padding(leading: 10)
+                Spacer()
+            }.onTap { storageExceptions.add() }
+            List(spacing: 0) {
+                for e, i in items key e.id {
+                    VStack(spacing: 0) {
+                        RowSeparator(inset: editing && i > 0 ? 78 : 40)
+                        PeerRow(id: e.id, avatar: e.avatar, title: e.title, value: keep(e.timeout), height: 42, photo: 30, deleting: editing).onTap { if !editing { emit("menu", e.id) } }
+                    }.fillWidth().hardEdges()
+                }
+            }.fillWidth()
+        }
+        SectionGap()
+        if count(items) > 0 {
+            Card {
+                Row(id: "removeAll") {
+                    Image("icon.generalDelete").padding(top: 2)
+                    RowTitle(text: l10n("StorageExceptions.RemoveAll"), color: "red").padding(leading: 10)
+                    Spacer()
+                }.onTap { ui.confirm("removeAllConfirmed", nil, l10n("StorageExceptions.RemoveAll.Confirm"), l10n("Alert.Yes")) }
+            }
+        }
+    }
+}

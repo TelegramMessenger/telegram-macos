@@ -1,0 +1,450 @@
+import inputContext
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+
+state rows = []
+state kind = ""
+state highlightOnly = false
+state selected = ""
+state highlighted = ""
+state pendingTop = false
+state pendingCenter = ""
+state width = 0
+state cell = -1
+
+func nextIndex(id, step) = (findIndex(rows, row => row.id == id) + step + count(rows)) % count(rows)
+func nextHighlight(step, start) = step > 0
+    ? findIndex(rows, (row, i) => i >= start && row.id != selected)
+    : reduce(rows, -1, (found, row, i) => i <= start && row.id != selected ? i : found)
+func rowIndex(id) = findIndex(rows, row => row.id == id)
+func canChange(row) = row.kind != "quickReplySettings"
+func canSelect(row) = row.kind != "quickReplySettings" && row.kind != "mediaRow"
+func forward(start) = findIndex(rows, (row, i) => i >= start && canChange(row))
+func backward(start) = reduce(rows, -1, (found, row, i) => i <= start && canChange(row) ? i : found)
+func target(start, step) = step > 0 ? (forward(start) >= 0 ? forward(start) : start) : (backward(start) >= 0 ? backward(start) : start)
+func selectionTarget(step) = selected == ""
+    ? (step > 0 ? forward(0) : backward(count(rows) - 1))
+    : target(nextIndex(selected, step), step)
+func autoSelects(k) = k == "mentions" || k == "searchMessages" || k == "commands" || k == "hashtags" || k == "shortcut" || k == "emoji"
+func lastCell(i) = count(rows[i].cells) - 1
+
+on update(newRows, newKind, selectIndex, resetToTop) {
+    var nextSelected = ""
+    var nextHighlighted = ""
+    var nextCenter = ""
+    var nextCell = -1
+    pendingTop = resetToTop
+    rows = newRows
+    kind = newKind
+    let size = count(newRows)
+    if size > 0 {
+        let text = inputContext.inputText()
+        if !inputContext.escapeMarked(text) {
+            inputContext.clearEscape()
+            let hasExplicitIndex = selectIndex >= 0 && selectIndex < size
+            let i = hasExplicitIndex ? selectIndex : (newKind == "shortcut" ? 1 : 0)
+            if i < size {
+                let row = newRows[i]
+                if autoSelects(newKind) {
+                    if newKind == "shortcut" {
+                        if row.kind == "shortcut" { nextSelected = row.id }
+                    } else if highlightOnly || newKind == "hashtags" {
+                        nextHighlighted = row.id
+                    } else {
+                        nextSelected = row.id
+                    }
+                }
+                if hasExplicitIndex {
+                    if canSelect(row) { nextSelected = row.id }
+                    nextHighlighted = ""
+                    nextCenter = row.id
+                }
+                if newKind == "emoji" && nextSelected != "" { nextCell = row.initialCell }
+            }
+        }
+    }
+    selected = nextSelected
+    highlighted = nextHighlighted
+    cell = nextCell
+    pendingCenter = nextCenter
+}
+
+on placed() {
+    if pendingTop { inputContext.scrollTop() }
+    if pendingCenter != "" { inputContext.center(pendingCenter) }
+    pendingTop = false
+    pendingCenter = ""
+}
+
+on widgetHeight(id, height, widgetWidth, widgetHeight, contentWidth) {
+    let i = rowIndex(id)
+    if i >= 0 {
+        rows[i].height = height
+        rows[i].widgetWidth = widgetWidth
+        rows[i].widgetHeight = widgetHeight
+        rows[i].widgetContentWidth = contentWidth
+    }
+}
+
+on clear() {
+    rows = []
+    kind = ""
+    selected = ""
+    highlighted = ""
+    pendingTop = false
+    pendingCenter = ""
+    cell = -1
+}
+
+on navKey(name) {
+    if name == "down" || name == "up" {
+        if count(rows) > 0 {
+            let step = name == "down" ? 1 : -1
+            let edge = name == "down" ? "top" : "bottom"
+            let first = step > 0 ? 0 : count(rows) - 1
+            if highlightOnly {
+                let previous = highlighted
+                let start = previous == "" ? first : nextIndex(previous, step)
+                let candidate = nextHighlight(step, start)
+                let i = candidate >= 0 ? candidate : (previous == "" ? -1 : start)
+                if i >= 0 {
+                    highlighted = rows[i].id
+                    if previous == "" {
+                        inputContext.keyboardReveal(highlighted, edge)
+                    } else {
+                        inputContext.keyboardReveal(highlighted, edge, previous)
+                    }
+                }
+            } else {
+                let previousCell = cell
+                let t = selectionTarget(step)
+                if t >= 0 && canSelect(rows[t]) {
+                    selected = rows[t].id
+                    highlighted = ""
+                }
+                let i = rowIndex(selected)
+                cell = -1
+                if i >= 0 && rows[i].kind == "emoji" {
+                    cell = previousCell < 0 ? (step > 0 ? min(0, lastCell(i)) : lastCell(i)) : min(max(previousCell + step, 0), lastCell(i))
+                } else if i >= 0 && rows[i].kind == "stickerRow" {
+                    cell = min(max(previousCell, 0), lastCell(i))
+                }
+                if selected != "" {
+                    inputContext.keyboardReveal(selected, edge)
+                }
+            }
+        }
+    } else if name == "left" || name == "right" {
+        let i = rowIndex(selected)
+        if kind == "emoji" && selected != "" && cell >= 0 {
+            if i >= 0 && name == "right" {
+                cell = min(cell + 1, lastCell(i))
+            } else if i >= 0 {
+                cell = cell - 1
+                if cell < 0 { ui.pass() }
+            }
+        } else if kind == "stickers" && i >= 0 {
+            if rows[i].kind == "stickerRow" {
+                if name == "right" {
+                    if cell < 0 {
+                        cell = 0
+                    } else if cell + 1 > lastCell(i) {
+                        let t = target((i + 1) % count(rows), 1)
+                        if canSelect(rows[t]) { selected = rows[t].id }
+                        cell = rows[rowIndex(selected)].kind == "stickerRow" ? 0 : -1
+                        inputContext.keyboardReveal(selected, "top")
+                    } else {
+                        cell = cell + 1
+                    }
+                } else {
+                    if cell < 0 {
+                        cell = lastCell(i)
+                    } else if cell - 1 < 0 {
+                        let t = target((i - 1 + count(rows)) % count(rows), -1)
+                        if canSelect(rows[t]) { selected = rows[t].id }
+                        let j = rowIndex(selected)
+                        cell = rows[j].kind == "stickerRow" ? lastCell(j) : -1
+                        inputContext.keyboardReveal(selected, "bottom")
+                    } else {
+                        cell = cell - 1
+                    }
+                }
+            }
+        } else {
+            ui.pass()
+        }
+    } else if selected == "" {
+        ui.pass()
+    } else if name == "return" {
+        if kind == "emoji" {
+            if cell >= 0 { inputContext.activate(selected + ":" + "\(cell)") } else { ui.pass() }
+        } else if kind == "stickers" && cell >= 0 {
+            inputContext.activate(selected + ":" + "\(cell)")
+        } else {
+            inputContext.activate(selected)
+        }
+    } else if name == "tab" {
+        let i = rowIndex(selected)
+        if kind == "emoji" {
+            inputContext.complete(selected + ":" + "\(cell)")
+        } else if i >= 0 && rows[i].kind != "message" && rows[i].kind != "quickHashtag" {
+            inputContext.complete(selected)
+        }
+    } else if name == "escape" {
+        selected = ""
+        cell = -1
+        inputContext.markEscape(inputContext.inputText())
+    }
+}
+
+on slowModeTooltipShown() {
+    selected = ""
+}
+
+func titleColor(on) = on ? "listSelectionText" : "text"
+func detailColor(on) = on ? "listSelectionGray" : "secondary"
+func selectionColor(on) = on ? "listSelection" : "clear"
+
+component Line(text, weight, color, limit, size = 13) {
+    Text(text).font(size: size, weight: weight).color(color).lineLimit(1).frame(maxWidth: max(0, limit))
+}
+
+component PeerSuggestion(row, on, hot) {
+    ZStack(alignment: .leading) {
+        Image(row.avatar).frame(width: 30, height: 30).margin(leading: 7)
+        VStack(alignment: .leading, spacing: 1) {
+            Line(row.title, "regular", titleColor(on), width - 57 - row.titleInset)
+            if row.detail != "" {
+                Line(row.detail, "regular", detailColor(on), width - 57 - row.titleInset)
+            }
+        }.frame(height: row.height).pixelCenter(row.detail == "" ? "round" : true).margin(leading: 47)
+    }.frame(height: row.height).fillWidth()
+        .background(on ? "listSelection" : (hot ? "track" : "clear"))
+}
+
+component CommandSuggestion(row, on) {
+    ZStack(alignment: .leading) {
+        Image(row.avatar).frame(width: 30, height: 30).margin(leading: 10)
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                Line(row.title, "medium", titleColor(on), width - 60)
+            }.frame(height: 20)
+            ZStack(alignment: .topLeading) {
+                Line(row.detail, "regular", detailColor(on), width - 60)
+            }.frame(height: 20)
+        }.margin(leading: 50)
+    }.frame(height: row.height).fillWidth().background(selectionColor(on))
+}
+
+component HashtagSuggestion(row, on) {
+    ZStack(alignment: .leading) {
+        Image("inputContext:hash").frame(width: 28, height: 28).margin(leading: 7)
+        Line(row.title, "regular", titleColor(on), width - 80).margin(leading: 47)
+    }.pixelCenter("round").frame(height: row.height).fillWidth().background(selectionColor(on))
+}
+
+component QuickHashtagSuggestion(row, on) {
+    ZStack(alignment: .leading) {
+        Image(row.avatar).frame(width: 28, height: 28).margin(leading: 20)
+        HStack(alignment: .top, spacing: 5) {
+            Line(row.title, "medium", titleColor(on), width - 100).priority(1)
+            if row.badge {
+                Image(on && row.invertBadge ? "inputContext:newSelected" : "inputContext:new")
+                    .frame(width: row.badgeWidth, height: row.badgeHeight)
+            }
+        }.alignSelf(.topLeading).margin(leading: 60, top: 5)
+        Line(row.detail, "regular", detailColor(on), width - 80)
+            .alignSelf(.bottomLeading).margin(leading: 60, bottom: 5)
+    }.frame(height: row.height).fillWidth()
+        .background(on ? "listSelection" : row.background)
+}
+
+component MessageSuggestion(row, on, hot, first, last) {
+    ZStack(alignment: .leading) {
+        Image(row.avatar).frame(width: 30, height: 30).margin(leading: 8)
+        Line(row.title, "medium", on ? "listSelectionText" : row.nameColor, width - 70 - row.dateWidth)
+            .alignSelf(.topLeading).margin(leading: 48, top: 4)
+        Line(on ? row.selectedDetail : row.detail, "regular", on ? "listSelectionGray" : "text", width - 90 - row.dateWidth)
+            .alignSelf(.bottomLeading).margin(leading: 48, bottom: 6)
+        Line(row.date, "regular", detailColor(on), width - 8, size: 12)
+            .alignSelf(.trailing).margin(trailing: 8)
+    }.pixelCenter().frame(height: row.height).fillWidth()
+        .background(on ? "listSelection" : (hot ? "highlight" : "clear"))
+        .cornerRadius(topLeading: first ? 20 : 0, topTrailing: first ? 20 : 0,
+                      bottomLeading: last ? 20 : 0, bottomTrailing: last ? 20 : 0, curve: "continuous")
+}
+
+component EmojiSuggestion(row, on) {
+    HStack(spacing: 0) {
+        ScrollView(.horizontal, reveal: on && cell >= 0 ? row.id + ":" + "\(cell)" : "") {
+            for clue, i in row.cells key clue.id {
+                ZStack {
+                    Rect().frame(width: 32, height: 32).background(on && cell == i ? "accent" : "clear").cornerRadius(5)
+                    if clue.media {
+                        Media(clue.media).frame(width: 30, height: 30)
+                    } else {
+                        Text(clue.text).font(size: 24).lineLimit(1).offset(x: 1, y: 1)
+                    }
+                }.frame(width: 40, height: 40).id(clue.id).accessibility(clue.label, role: "button").onTap {
+                    selected = row.id
+                    highlighted = ""
+                    cell = i
+                    inputContext.activate(clue.id)
+                }
+            }
+        }.frame(height: 40).grow()
+        if row.firstWord {
+            ZStack {
+                Image("inputContext:disablePrediction").frame(width: row.disableImageWidth, height: row.disableImageHeight)
+            }.frame(width: row.disableWidth, height: 40).accessibility(row.disableLabel, role: "button").onTap {
+                inputContext.activate(row.id + ":disable")
+            }
+        }
+    }.frame(height: 40).fillWidth()
+}
+
+component ShortcutSuggestion(row, on) {
+    ZStack(alignment: .leading) {
+        if row.avatar { Image(row.avatar).frame(width: 30, height: 30).margin(leading: 7) }
+        HStack(spacing: 5) {
+            Text(spans: on ? row.selectedSpans : row.spans).lineLimit(1).priority(1)
+                .frame(maxWidth: max(0, width - 47 - (row.shortcutBadgeWidth ?? 0) - (row.shortcutBadge == "" ? 0 : 5)))
+            if row.shortcutBadge != "" {
+                Text(row.shortcutBadge).font(size: 11, weight: "medium").color(on ? row.shortcutSelection : "secondary").lineLimit(1)
+                    .frame(width: row.shortcutBadgeWidth, height: row.shortcutBadgeHeight)
+                    .background(on ? row.selectedBadgeBackground : row.badgeBackground).cornerRadius(4)
+            }
+        }.margin(leading: 47)
+    }.pixelCenter().frame(height: row.height).fillWidth().background(on ? row.shortcutSelection : "clear")
+}
+
+component StickerSuggestion(row, on) {
+    ZStack(alignment: .leading) {
+        for item, i in row.cells key item.id {
+            ZStack {
+                Media(item.media).frame(width: item.width, height: item.height)
+            }.pixelCenter("round").frame(width: item.box, height: item.boxHeight)
+                .background(on && cell == i ? "accent" : "clear").cornerRadius(5)
+                .margin(leading: item.x)
+                .id(item.id)
+                .accessibility(item.label, role: "button")
+                .pressOpacity(1)
+                .onTap { inputContext.clickMedia(item.id) }
+                .onLongPress { inputContext.peek() }
+                .onMenu { inputContext.mediaMenu(item.id) }
+        }
+    }.frame(height: row.height).fillWidth()
+}
+
+component MediaSuggestion(row) {
+    ZStack(alignment: .topLeading) {
+        for item in row.cells key item.id {
+            Media(item.media).frame(width: item.width, height: item.height)
+                .margin(leading: item.x, top: item.y)
+                .id(item.id)
+                .accessibility(item.label, role: "button")
+                .pressOpacity(1)
+                .onTap { inputContext.clickMedia(item.id) }
+                .onLongPress { inputContext.peek() }
+        }
+    }.frame(height: row.height).fillWidth()
+}
+
+component InlineResultSuggestion(row, on) {
+    ZStack(alignment: .leading) {
+        Media(row.media).frame(width: row.mediaSize, height: row.mediaSize).margin(leading: 10)
+        Text {
+            Span(row.title).font(size: 13, weight: "medium").color(on ? "listSelectionText" : "text")
+            Span(row.detail == "" ? "" : "\n" + row.detail).font(size: 13).color(on ? "listSelectionGray" : "secondary")
+        }.lineLimit(3).frame(maxWidth: max(0, width - row.textInset - 10)).margin(leading: row.textInset)
+    }.frame(height: row.height).fillWidth()
+        .background(row.audio ? "clear" : (on ? "listSelection" : row.background))
+}
+
+component WidgetSuggestion(row, on) {
+    ZStack(alignment: .topLeading) {
+        if row.title != "" {
+            Text(row.title).font(size: 13, weight: "medium").color(on ? "listSelectionText" : "text").lineLimit(2)
+                .frame(maxWidth: max(1, width - 24)).margin(leading: 12, top: 9)
+        }
+        Media(row.media).frame(width: row.widgetWidth, height: row.widgetHeight).margin(leading: 12, top: row.widgetTop)
+    }.frame(height: row.height).fillWidth().background(on ? "listSelection" : row.background)
+}
+
+component CenteredSuggestion(row, color, size, inset) {
+    ZStack {
+        Text(row.title).font(size: size).color(color).textAlign(.center).lineLimit(row.kind == "restricted" ? 2 : 1)
+            .frame(maxWidth: max(0, width - inset))
+    }.pixelCenter("round").frame(height: row.height).fillWidth()
+}
+
+func separatorInset(row) = row.kind == "peer" || row.kind == "shortcut" ? 47
+    : (row.kind == "quickReplySettings" || row.kind == "switchPeer" || row.kind == "webView" ? 0
+    : (row.kind == "message" ? 48 : (row.kind == "inlineResult" ? row.textInset : 60)))
+func drawsSeparator(row, on, hot, last) = !last && (row.kind == "switchPeer" || row.kind == "webView"
+    || (!on && row.kind != "emoji" && row.kind != "command" && row.kind != "stickerRow" && row.kind != "mediaRow"
+        && row.kind != "widget" && row.kind != "restricted" && !(row.kind == "message" && hot)))
+func rowRole(row) = row.kind == "peer" || row.kind == "shortcut" || row.kind == "quickReplySettings" || row.kind == "switchPeer" || row.kind == "webView" ? "button" : "group"
+
+ScrollView {
+    List(spacing: 0) {
+        for row, index in rows key row.id {
+            let on = selected == row.id
+            let hot = highlighted == row.id
+            let last = index == count(rows) - 1
+            ZStack(alignment: .bottomLeading) {
+                if row.kind == "peer" {
+                    PeerSuggestion(row, on, hot)
+                } else if row.kind == "command" {
+                    CommandSuggestion(row, on)
+                } else if row.kind == "hashtag" {
+                    HashtagSuggestion(row, on)
+                } else if row.kind == "quickHashtag" {
+                    QuickHashtagSuggestion(row, on)
+                } else if row.kind == "message" {
+                    MessageSuggestion(row, on, hot, index == 0, last)
+                } else if row.kind == "emoji" {
+                    EmojiSuggestion(row, on)
+                } else if row.kind == "shortcut" {
+                    ShortcutSuggestion(row, on)
+                } else if row.kind == "quickReplySettings" {
+                    ZStack { Line(row.title, "regular", "text", width - 40) }.pixelCenter().fillWidth().frame(height: row.height)
+                } else if row.kind == "stickerRow" {
+                    StickerSuggestion(row, on)
+                } else if row.kind == "mediaRow" {
+                    MediaSuggestion(row)
+                } else if row.kind == "inlineResult" {
+                    InlineResultSuggestion(row, on)
+                } else if row.kind == "widget" {
+                    WidgetSuggestion(row, on)
+                } else if row.kind == "restricted" {
+                    CenteredSuggestion(row, row.textColor, 11.5, 40).background(row.background)
+                } else if row.kind == "webView" {
+                    CenteredSuggestion(row, row.textColor, 13, 40).background(row.background)
+                } else if row.kind == "switchPeer" {
+                    CenteredSuggestion(row, row.textColor, 13, 40)
+                }
+                if drawsSeparator(row, on, hot, last) {
+                    Divider().margin(leading: separatorInset(row)).id("separator-" + row.id)
+                }
+            }.frame(height: row.height).fillWidth()
+                .id(row.id)
+                .tooltip(on ? (row.selectedTooltip ?? "") : (row.tooltip ?? ""))
+                .accessibility(row.label, role: rowRole(row), value: row.accessibilityValue)
+                .onTap {
+                    if row.kind == "quickReplySettings" || row.kind == "switchPeer" || row.kind == "webView" {
+                        inputContext.activate(row.id + ":open")
+                    } else if row.kind != "emoji" && row.kind != "stickerRow" && row.kind != "mediaRow" {
+                        selected = row.id
+                        highlighted = ""
+                        cell = -1
+                        inputContext.activate(row.id)
+                    }
+                }
+        }
+    }
+}

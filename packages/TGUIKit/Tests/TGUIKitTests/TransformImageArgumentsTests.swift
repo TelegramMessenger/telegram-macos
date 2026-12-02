@@ -1,6 +1,7 @@
 import Cocoa
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 final class TransformImageArgumentsTests: XCTestCase {
     func value(corners: ImageCorners = .init(), insets: NSEdgeInsets = .init(), mode: TransformImageResizeMode = .none, size: NSSize = NSSize(width: 30, height: 40), bounds: NSSize = NSSize(width: 50, height: 60), color: TransformImageEmptyColor? = nil, scale: CGFloat = 2, mirror: Bool = false, object: Int = 0) -> TransformImageArguments {

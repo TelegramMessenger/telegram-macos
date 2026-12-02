@@ -20,18 +20,26 @@ public enum WidgetValidatorXPCInterface {
         return NSXPCInterface(with: WidgetValidatorServiceXPC.self)
     }
 
-    public static func encode<T: Encodable>(_ value: T) -> Data {
+    public static func encode(_ value: WidgetValidatorRequest) -> Data {
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
         return (try? encoder.encode(value)) ?? Data()
     }
 
-    public static func decode<T: Decodable>(_ type: T.Type, from data: Data, max: Int) -> T? {
+    public static func decode(_ type: WidgetValidatorRequest.Type, from data: Data, max: Int) -> WidgetValidatorRequest? {
         guard !data.isEmpty, data.count <= max else {
             return nil
         }
         return try? PropertyListDecoder().decode(type, from: data)
     }
+    public static func encode(_ reply: WidgetValidatorReply) -> Data {
+        WidgetValidatorReplyWire.encode(reply)
+    }
+
+    public static func decode(_ type: WidgetValidatorReply.Type, from data: Data, max: Int) -> WidgetValidatorReply? {
+        WidgetValidatorReplyWire.decode(data, maximum: max)
+    }
+
 }
 
 public struct WidgetValidatorRequest: Codable, Equatable {
@@ -41,6 +49,7 @@ public struct WidgetValidatorRequest: Codable, Equatable {
         case ops
         case binary
         case query
+        case queryForRenderer
         case rewriteMediaQuery
         case listen
         case preventDefault

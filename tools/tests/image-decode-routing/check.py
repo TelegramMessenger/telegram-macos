@@ -5,8 +5,18 @@ import subprocess
 
 root = Path(__file__).resolve().parents[3]
 remote_files = [
-    'packages/TGUIKit/Sources/Image.swift',
-    'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/MediaUtils.swift',
+    'packages/LoomNative/Sources/LoomNative/Graphics/Image.swift',
+    'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/MediaFetchStatus.swift',
+    'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/PhotoImages.swift',
+    'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/VideoImages.swift',
+    'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FileImages.swift',
+    'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/StickerImages.swift',
+    'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperImages.swift',
+    'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/MapSnapshotImages.swift',
+    'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/ImageDrawing.swift',
+    'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/TopicIcons.swift',
+    'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/MediaImageDecoding.swift',
+    'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/ImageCorners.swift',
     'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift',
     'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperCache.swift',
     'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchVideoMediaResource.swift',
@@ -15,7 +25,7 @@ remote_files = [
     'packages/TelegramMedia/Sources/LottiePlayer.swift',
     'packages/ChatHistoryModel/Sources/ChatHistoryModel/SenderController.swift',
     'packages/TelegramTheme/Sources/TelegramTheme/ThumbUtils.swift',
-    'packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderController.swift',
+    'packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderLoomLibrary.swift',
     'TelegramShare/SELottiePlayer.swift',
     'TelegramShare/SESelectController.swift',
     'Telegram-Mac/utils/TransformOutgoingMessageMedia.swift',
@@ -84,7 +94,8 @@ for name in ['ImageDecodeService', 'LottieRenderService']:
         settings = objects[config]['buildSettings']
         assert settings['ENABLE_HARDENED_RUNTIME'] == 'YES', name
         entitlement = json.loads(subprocess.check_output(['plutil', '-convert', 'json', '-o', '-', str(root / settings['CODE_SIGN_ENTITLEMENTS'])]))
-        assert entitlement == {'com.apple.security.app-sandbox': True}, name
+        assert entitlement.get('com.apple.security.app-sandbox') is True, name
+        assert all(key == 'com.apple.security.app-sandbox' or key.startswith('com.apple.security.hardened-process') for key in entitlement), (name, sorted(entitlement))
         info = json.loads(subprocess.check_output(['plutil', '-convert', 'json', '-o', '-', str(root / settings['INFOPLIST_FILE'])]))
         assert info['CFBundlePackageType'] == 'XPC!', name
         assert info['XPCService'] == {'ProcessType': 'Interactive', 'ServiceType': 'Application'}, name

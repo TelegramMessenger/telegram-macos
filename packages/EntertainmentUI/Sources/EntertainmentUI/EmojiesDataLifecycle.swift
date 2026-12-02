@@ -1,10 +1,6 @@
 import Foundation
 import SwiftSignalKit
 
-protocol EmojiesPurgeableRowView: AnyObject {
-    func purgeContent()
-}
-
 final class EmojiesDataLifecycle {
     static let releaseTimeout: Double = 5 * 60
     static let trimTimeout: Double = 60
@@ -68,6 +64,21 @@ final class EmojiesDataLifecycle {
                 return full
             }
             return .single([]) |> then(.complete() |> delay(fullDelay, queue: queue)) |> then(full)
+        }
+    }
+
+    static func installedBeforeFeatured<Installed, Featured>(_ installed: Signal<Installed, NoError>, featured: Signal<Featured, NoError>, emptyFeatured: Featured, onStage: Signal<Bool, NoError>) -> Signal<(Installed, Featured), NoError> {
+        return Signal { subscriber in
+            let installedReady = ValuePromise(false, ignoreRepeated: true)
+            let featuredAfterInstalled = onStage |> mapToSignal { active -> Signal<Featured, NoError> in
+                guard active else { return .never() }
+                return installedReady.get() |> filter { $0 } |> take(1) |> mapToSignal { _ in featured }
+            }
+            let ordered = combineLatest(
+                installed |> afterNext { _ in installedReady.set(true) },
+                .single(emptyFeatured) |> then(featuredAfterInstalled)
+            )
+            return ordered.start(next: subscriber.putNext, completed: subscriber.putCompletion)
         }
     }
 

@@ -6,6 +6,7 @@ import sys
 MARKER = re.compile(r"^\s*changelog\s*:\s*$", re.IGNORECASE)
 BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
 TRAILER = re.compile(r"^(?:[A-Za-z][A-Za-z]*(?:-[A-Za-z]+)+|(?i:deploy)):\s")
+REPLACE = re.compile(r"^Changelog-Mode:[ \t]*replace[ \t]*$", re.IGNORECASE | re.MULTILINE)
 BUMP = "^Bump the build number to "
 MAX_ITEMS = 40
 MAX_LINE = 300
@@ -53,6 +54,11 @@ def render(groups):
 
 
 def collect(messages):
+    if messages and REPLACE.search(messages[-1]):
+        messages = messages[-1:]
+        replacement = entries(messages[0])
+        if len(replacement) == 1 and not replacement[0][0]:
+            return replacement[0][1]
     groups = []
     index = {}
     seen = set()

@@ -51,7 +51,24 @@ public func confirmLockdownAction(for window: Window, title: String, information
     window.confirmations.append(completion)
 }
 func alert(for window: Window, info: String) { window.blocks.append(info) }
-struct TestStrings { var quickLookPreview: String { "File" }; var alertOK: String { "OK" } }
+enum L {
+    enum alert {
+        static let ok = "OK"
+    }
+    enum quickLook {
+        static let preview = "File"
+        static let previewRiskyFileBlocked = "Risky File"
+        static let previewShowInFinder = "Show in Finder"
+        static func previewRiskyFileBlockedInfo(_ name: String) -> String { name }
+    }
+}
+struct TestStrings {
+    let alertOK = L.alert.ok
+    let quickLookPreview = L.quickLook.preview
+    let quickLookPreviewRiskyFileBlocked = L.quickLook.previewRiskyFileBlocked
+    let quickLookPreviewShowInFinder = L.quickLook.previewShowInFinder
+    func quickLookPreviewRiskyFileBlockedInfo(_ name: String) -> String { L.quickLook.previewRiskyFileBlockedInfo(name) }
+}
 func strings() -> TestStrings { TestStrings() }
 extension String { var nsstring: NSString { self as NSString } }
 func fileExt(_ mimeType: String) -> String? {

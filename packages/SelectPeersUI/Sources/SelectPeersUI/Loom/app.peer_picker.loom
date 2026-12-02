@@ -1,0 +1,266 @@
+title "SelectPeers.Title.SelectChat"
+meta presentation = "modal"
+meta button = "Modal.OK"
+meta buttonState = "button"
+meta buttonHeight = 50
+meta subtitleState = "subtitle"
+meta closeButton = true
+meta headerActive = true
+meta width = 360
+meta height = 380
+meta modalBackground = "card"
+meta background = "card"
+meta analytics = "app.peer_picker"
+meta ready = "list"
+meta structuralAnimation = 0
+
+import ui
+import selectPeers
+
+state initData = ["ready": false, "selected": [], "limit": 1, "okTitle": "", "preventsConcurrent": false, "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0] from selectPeers.initial()
+state list = ["ready": false, "revision": 0, "items": []] from selectPeers.entries()
+state subtitle = ""
+state query = ""
+state selected = []
+state initialized = false
+state interacted = false
+state confirming = false
+state button = ["title": "", "enabled": false]
+
+func isSingle() = initData.limit == 1
+func isSelected(peerId) = any(selected, s => s.peerId == peerId)
+func selectedIds() = map(selected, s => s.peerId)
+func tokenItems() = map(selected, s => ["id": s.tokenId, "title": s.title])
+func buttonFor() = [
+    "title": confirming ? l10n("SelectPeersController.Inviting") : initData.okTitle,
+    "enabled": !confirming && interacted && (!initData.preventsConcurrent || count(selected) > 0)
+]
+
+on change(name) {
+    if name == "initData" && initData.ready && !initialized {
+        initialized = true
+        selected = initData.selected
+        if count(selected) > 0 {
+            interacted = true
+        }
+        button = buttonFor()
+    }
+}
+
+on searchChanged(text) {
+    query = text
+    selectPeers.search(text)
+}
+
+on togglePeer(peerId) {
+    let item = find(list.items, x => x.kind == "peer" && x.peerId == peerId)
+    if !initData.ready {
+    } else if isSingle() {
+        if item != nil && item.enabled {
+            emit("submit", [peerId])
+        }
+    } else if isSelected(peerId) {
+        selected = filter(selected, s => s.peerId != peerId)
+        interacted = true
+        button = buttonFor()
+    } else if item != nil && item.enabled {
+        let lim = initData.limit
+        if lim > 0 && count(selected) >= lim {
+            selectPeers.limitReached()
+        } else {
+            selected.append(["peerId": item.peerId, "tokenId": item.tokenId, "title": item.shortTitle])
+            interacted = true
+            if query != "" {
+                query = ""
+                selectPeers.search("")
+            }
+            button = buttonFor()
+        }
+    }
+}
+
+on removeToken(tokenId) {
+    selected = filter(selected, s => s.tokenId != tokenId)
+    interacted = true
+    button = buttonFor()
+}
+
+on open(id) { emit("togglePeer", id) }
+on pick(id) { emit("togglePeer", id) }
+
+on menu(id) {
+    selectPeers.menu(id)
+}
+
+on action(id, actionId) {
+    selectPeers.peerAction(id, actionId)
+}
+
+on tapActionButton(entryId, closes) {
+    selectPeers.action(entryId)
+    if closes {
+        ui.done()
+    }
+}
+
+on submit(ids) {
+    if initData.preventsConcurrent {
+        if !confirming && count(ids) > 0 {
+            confirming = true
+            button = buttonFor()
+            selectPeers.confirm("confirmDone", ids)
+        }
+    } else {
+        selectPeers.confirm("confirmDone", ids)
+    }
+}
+
+on primary() {
+    if !isSingle() {
+        emit("submit", selectedIds())
+    }
+}
+
+on key(name) {
+    if name == "return" {
+        if !isSingle() && count(selected) > 0 {
+            emit("submit", selectedIds())
+        }
+    } else {
+        ui.pass()
+    }
+}
+
+on confirmDone(accepted, ids) {
+    if accepted {
+        ui.done(ids)
+    } else if initData.preventsConcurrent {
+        confirming = false
+        button = buttonFor()
+    }
+}
+
+component PeerEntryRow(item) {
+    let selectSide = isSingle() ? "" : (item.selectLeft ? "left" : "right")
+    let picked = isSelected(item.peerId)
+    VStack(spacing: 0) {
+        if count(item.actions) == 0 {
+            PeerRow(
+                id: item.peerId,
+                avatar: item.avatar,
+                title: item.title,
+                status: item.status,
+                statusColor: item.statusColor,
+                badge: item.badge,
+                mark: item.mark,
+                markWidth: item.markWidth,
+                leftMark: item.leftMark,
+                trust: item.trust,
+                height: 42,
+                photo: 32,
+                enabled: item.enabled,
+                select: selectSide,
+                picked: picked,
+                passLeft: item.passLeft,
+                inset: 10
+            )
+        } else {
+            HStack(spacing: 0) {
+                PeerRow(
+                    id: item.peerId,
+                    avatar: item.avatar,
+                    title: item.title,
+                    status: item.status,
+                    statusColor: item.statusColor,
+                    badge: item.badge,
+                    mark: item.mark,
+                    markWidth: item.markWidth,
+                    leftMark: item.leftMark,
+                    trust: item.trust,
+                    height: 42,
+                    photo: 32,
+                    enabled: item.enabled,
+                    select: selectSide,
+                    picked: picked,
+                    passLeft: item.passLeft,
+                    inset: 10
+                ).grow()
+                for a in item.actions key a.id {
+                    HStack(spacing: 0) {
+                        Button {
+                            Image(a.icon).frame(width: a.width, height: a.height)
+                        }.spacing(0).justify(.center).pressScale(1.03).pressOpacity(1).onTap { emit("action", item.peerId, a.id) }.accessibility(a.label)
+                    }.padding(trailing: 10)
+                }
+            }.fillWidth()
+        }
+        Divider()
+    }.fillWidth()
+}
+
+component BotRequestEmpty(item) {
+    VStack(spacing: 0, alignment: .center) {
+        Media("lottie:duck_empty").frame(width: 120, height: 120).accessibility(role: "none").id("botRequestEmptyAnimation")
+        let title = l10n("ChoosePeer.Requirements.Title")
+        VStack(spacing: 0, alignment: .center) {
+            Text(title).font(size: 14, weight: .medium).textAlign(.center)
+                .padding(h: 30, top: 20).id("botRequestEmptyTitle")
+            Text(spans: item.spans).padding(h: 30, top: 5).id("botRequestEmptyRequirements")
+        }.pixelCenter("round").accessibility(title, role: "group", value: item.requirements).id("botRequestEmptySummary")
+        if item.button != "" {
+            Spacer().frame(height: 20)
+            Button {
+                ZStack {
+                    Glare(radius: 10)
+                    Text(item.button).font(size: 13, weight: .medium).color(.accentText).lineLimit(1)
+                        .textAlign(.center).padding(h: 50)
+                }.frame(height: 40)
+            }.background(.accent).cornerRadius(10).clip().pressScale(1.03).pressOpacity(1)
+                .onTap { emit("tapActionButton", item.id, false) }.id("botRequestCreate")
+        }
+    }.padding(top: 20).fillWidth().id(item.id)
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            TokenField(l10n("SearchField.Search"), text: $query, tokens: tokenItems())
+                .id("search")
+                .fillWidth()
+                .onChange { emit("searchChanged", newValue) }
+                .onRemove { emit("removeToken", id) }
+        }.padding(h: 10, top: 14, bottom: 10).fillWidth()
+        if list.ready {
+            List(spacing: 0) {
+                for item in list.items key item.id {
+                    if item.kind == "requirements" {
+                        VStack(spacing: 0, alignment: .leading) {
+                            Divider()
+                            Text(spans: item.spans).padding(leading: 10, trailing: 10, top: 4, bottom: 4)
+                        }.fillWidth().id(item.id)
+                    } else if item.kind == "actionButton" {
+                        ZStack(alignment: .leading) {
+                            Image(item.icon).frame(width: item.iconWidth, height: item.iconHeight).margin(leading: 6)
+                            Text(item.title).font(.row).color(item.color).lineLimit(1).padding(leading: 47, trailing: 10)
+                        }.frame(height: 42).fillWidth().pressColor(.highlight).onTap { emit("tapActionButton", item.id, item.closes) }.id(item.id)
+                    } else if item.kind == "separator" {
+                        HStack(spacing: 0) {
+                            Text(item.title).font(size: 11.5).color(.secondary).lineLimit(1).padding(leading: 10, trailing: 10)
+                            Spacer()
+                        }.pixelCenter("round").frame(height: 20).fillWidth().background(.surface).id(item.id)
+                    } else if item.kind == "peer" {
+                        PeerEntryRow(item: item)
+                    } else if item.kind == "searchEmpty" {
+                        VStack(spacing: 0) {
+                            Spacer()
+                            Image(item.icon).frame(width: item.iconWidth, height: item.iconHeight)
+                            Spacer()
+                        }.frame(minHeight: 330).fillWidth().id(item.id)
+                    } else if item.kind == "botRequestEmpty" {
+                        BotRequestEmpty(item: item)
+                    }
+                }
+            }.fillWidth()
+        }
+    }.justify(.start).frame(minHeight: 400).fillWidth()
+}.background(.card).fillHeight()

@@ -57,7 +57,7 @@ The final boundary suite passed 30 tests, including queued-request admission, re
 
 ## Performance follow-up
 
-The 80-sample follow-up uses the screenful and display-size harness described above. A 60-image screen takes 11.014 ms median / 11.328 ms p95 through the service versus 12.453 / 12.699 ms under the native production pool-cap model (11.6% faster). The all-images four-worker native control takes 7.606 / 7.730 ms, so the service remains 44.8% slower against that stronger control. It is not equal-worker parity. Full-size service medians of 10.957/42.208 ms for 1280/2560 JPEG become 6.270/22.757 ms when returning 320-pixel thumbnails. These remain anonymous-XPC BGRA-buffer measurements with host caching disabled. [Raw output](../../docs/security/parser-isolation-performance-2026-11-15.txt) is retained. The final image boundary suite passes 35 Release tests.
+The 80-sample follow-up uses the screenful and display-size harness described above. A 60-image screen takes 11.014 ms median / 11.328 ms p95 through the service versus 12.453 / 12.699 ms under the native production pool-cap model (11.6% faster). The all-images four-worker native control takes 7.606 / 7.730 ms, so the service remains 44.8% slower against that stronger control. It is not equal-worker parity. Full-size service medians of 10.957/42.208 ms for 1280/2560 JPEG become 6.270/22.757 ms when returning 320-pixel thumbnails. These remain anonymous-XPC BGRA-buffer measurements with host caching disabled. is retained. The final image boundary suite passes 35 Release tests.
 
 The reviewed boundary suite passes 52 tests; same-pass cached layer publication is verified for all 3,000 measured rows.
 

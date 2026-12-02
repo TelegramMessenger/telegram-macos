@@ -10,12 +10,12 @@ extension LocalAgentActionDispatcher {
             let archived = params["archived"] as? Bool ?? false
             let scope: Result<LocalAgentFolder?, LocalAgentActionError> = params["folder"] == nil ? .success(nil) : folder(params).map { Optional($0) }
             return scope.flatMap { folder in
-                let what = folder.map { L10n.chatsActionsSeeChatsFolder($0.title) } ?? (archived ? L10n.chatsActionsSeeArchivedChats : L10n.chatsActionsSeeChatList)
+                let what = folder.map { L.chatsActions.seeChatsFolder($0.title) } ?? (archived ? L.chatsActions.seeArchivedChats : L.chatsActions.seeChatList)
                 return self.confirmIfNeeded(rule, self.request(what)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     let chats: [LocalAgentChat]
                     if let folder {
                         guard let found = self.environment.chats(inFolder: folder.id, limit: 300) else {
-                            return .failure(.failed(L10n.chatsActionsFolderChatsLoadFailed))
+                            return .failure(.failed(L.chats.actionsFolderChatsLoadFailed))
                         }
                         chats = found
                     } else if archived {
@@ -29,9 +29,9 @@ extension LocalAgentActionDispatcher {
                 }
             }
         case "list_folders":
-            return confirmIfNeeded(rule, request(L10n.chatsActionsSeeChatFolders)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.chatsActions.seeChatFolders)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let folders = self.environment.folders() else {
-                    return .failure(.failed(L10n.chatsActionsFoldersLoadFailed))
+                    return .failure(.failed(L.chats.actionsFoldersLoadFailed))
                 }
                 return .success(["folders": folders.map { $0.json }, "note": "Pass a folder's id or title as folder to list_chats to see its chats."])
             }
@@ -43,7 +43,7 @@ extension LocalAgentActionDispatcher {
                 guard !chats.isEmpty else {
                     return .failure(.invalid("chats must list at least one chat"))
                 }
-                return self.confirmIfNeeded(rule, self.request(L10n.chatsActionsCreateFolderOther(title, chats.count))).flatMap {
+                return self.confirmIfNeeded(rule, self.request(L.chatsActions.createFolder(title, chats.count))).flatMap {
                     self.environment.createFolder(title: title, emoji: LocalAgentActionDispatcher.string(params["emoji"]), chats: chats).map { $0.json }
                 }
             }
@@ -75,7 +75,7 @@ extension LocalAgentActionDispatcher {
                         guard title != nil || !add.isEmpty || !remove.isEmpty || !rules.isEmpty else {
                             return .failure(.invalid("pass title, emoji, color, add_chats, remove_chats, include_types or an exclude_ rule"))
                         }
-                        return self.confirmIfNeeded(rule, self.request(L10n.chatsActionsChangeFolder(folder.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                        return self.confirmIfNeeded(rule, self.request(L.chatsActions.changeFolder(folder.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                             var result: Result<LocalAgentFolder, LocalAgentActionError> = .success(folder)
                             if title != nil || !add.isEmpty || !remove.isEmpty {
                                 result = self.environment.editFolder(folder.id, title: title, add: add, remove: remove)
@@ -90,7 +90,7 @@ extension LocalAgentActionDispatcher {
             }
         case "delete_folder":
             return folder(params).flatMap { folder in
-                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.chatsActionsDeleteFolderTitle, text: L10n.chatsActionsDeleteFolderChatsStayChatList(folder.title), actionTitle: L10n.chatsActionsDeleteAction)).flatMap {
+                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.chatsActions.deleteFolderTitle, text: L.chatsActions.deleteFolderChatsStayChatList(folder.title), actionTitle: L.chatsActions.deleteAction)).flatMap {
                     self.environment.deleteFolder(folder.id) ? .success(["deleted": folder.json]) : .failure(.failed("could not delete the folder"))
                 }
             }
@@ -98,19 +98,19 @@ extension LocalAgentActionDispatcher {
             guard let query = LocalAgentActionDispatcher.string(params["query"]) else {
                 return .failure(.invalid("query is required"))
             }
-            return confirmIfNeeded(rule, request(L10n.chatsActionsSearchChats(query))).map {
+            return confirmIfNeeded(rule, request(L.chatsActions.searchChats(query))).map {
                 let needle = query.hasPrefix("@") ? String(query.dropFirst()) : query
                 return self.visibleChats(limit: 500, permissions: permissions).filter {
                     $0.title.localizedCaseInsensitiveContains(needle) || ($0.username?.localizedCaseInsensitiveContains(needle) ?? false)
                 }.prefix(20).map { $0.json }
             }
         case "unread_count":
-            return confirmIfNeeded(rule, request(L10n.chatsActionsReadUnreadCount)).map {
+            return confirmIfNeeded(rule, request(L.chatsActions.readUnreadCount)).map {
                 let counts = self.environment.unreadCount()
                 return ["messages": Int(counts.messages), "chats": Int(counts.chats)]
             }
         case "unread_chats":
-            return confirmIfNeeded(rule, request(L10n.chatsActionsReadUnreadChats)).map {
+            return confirmIfNeeded(rule, request(L.chatsActions.readUnreadChats)).map {
                 let limit = LocalAgentActionDispatcher.int(params["limit"], default: 10, range: 1 ... 30)
                 let perChat = LocalAgentActionDispatcher.int(params["messages"], default: 5, range: 0 ... permissions.maxMessages)
                 let chats = Array(self.visibleChats(limit: 300, permissions: permissions).filter { ($0.unread ?? 0) > 0 }.prefix(limit))
@@ -149,9 +149,9 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("query is required"))
             }
             let limit = LocalAgentActionDispatcher.int(params["limit"], default: 10, range: 1 ... 30)
-            return confirmIfNeeded(rule, request(L10n.chatsActionsSearchTelegramPublicChatsMatching(query))).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.chatsActions.searchTelegramPublicChatsMatching(query))).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let found = self.environment.searchPublic(query, limit: limit) else {
-                    return .failure(.failed(L10n.chatsActionsSearchFailed))
+                    return .failure(.failed(L.chats.actionsSearchFailed))
                 }
                 let items: [[String: Any]] = found.filter { !$0.chat.isNeverAvailable && !permissions.isBlocked($0.chat) }.prefix(limit).map { item in
                     var object = item.chat.json
@@ -169,9 +169,9 @@ extension LocalAgentActionDispatcher {
         case "list_contacts":
             let limit = LocalAgentActionDispatcher.int(params["limit"], default: 50, range: 1 ... 500)
             let query = LocalAgentActionDispatcher.string(params["query"])
-            return confirmIfNeeded(rule, request(L10n.chatsActionsSeeContacts)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.chatsActions.seeContacts)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let contacts = self.environment.contacts(limit: 2000) else {
-                    return .failure(.failed(L10n.chatsActionsContactsLoadFailed))
+                    return .failure(.failed(L.chats.actionsContactsLoadFailed))
                 }
                 let matching = contacts.filter { person in
                     !permissions.isBlocked(person.chat) && (query.map { person.chat.title.localizedCaseInsensitiveContains($0) || (person.chat.username?.localizedCaseInsensitiveContains($0) ?? false) } ?? true)
@@ -184,10 +184,10 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("chat_members works for groups and channels"))
                 }
                 let limit = LocalAgentActionDispatcher.int(params["limit"], default: 30, range: 1 ... 200)
-                return self.confirmIfNeeded(rule, self.request(L10n.chatsActionsSeeMembers(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, self.request(L.chatsActions.seeMembers(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     let slack = min(permissions.blockedChats.count, LocalAgentActionDispatcher.memberListCap)
                     guard let members = self.environment.members(of: chat, query: LocalAgentActionDispatcher.string(params["query"]), adminsOnly: params["admins"] as? Bool ?? false, limit: min(limit + slack, LocalAgentActionDispatcher.memberListCap)) else {
-                        return .failure(.failed(L10n.chatsActionsMembersUnavailable))
+                        return .failure(.failed(L.chats.actionsMembersUnavailable))
                     }
                     let shown = members.filter { !LocalAgentActionDispatcher.referenceHidden($0.chat, permissions: permissions) }
                     return .success(["chat": chat.json, "members": shown.prefix(limit).map { $0.json }])
@@ -195,14 +195,14 @@ extension LocalAgentActionDispatcher {
             }
         case "chat_info":
             return chat(params, permissions: permissions).flatMap { chat in
-                self.confirmIfNeeded(rule, self.request(L10n.chatsActionsSeeDetails(chat.title))).map {
+                self.confirmIfNeeded(rule, self.request(L.chatsActions.seeDetails(chat.title))).map {
                     self.environment.chatInfo(chat)
                 }
             }
         case "open_chat":
             return chat(params, permissions: permissions).flatMap { chat in
                 self.openChatTarget(params, chat: chat).flatMap { target in
-                    self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.chatsActionsAgentRequest, text: L10n.chatsActionsOpen(chat.title), actionTitle: L10n.chatsActionsOpenAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.chatsActions.agentRequest, text: L.chatsActions.`open`(chat.title), actionTitle: L.chatsActions.openAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
                         if let target {
                             return self.environment.openChat(chat, atMessage: target) ? .success(["opened": chat.json, "message_id": Int(target)]) : .failure(.failed("could not open the chat"))
                         }
@@ -213,7 +213,7 @@ extension LocalAgentActionDispatcher {
         case "open_invoice_checkout":
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageId(params).flatMap { id in
-                    self.confirmIfNeeded(rule, self.request(L10n.chatsActionsOpenInvoiceCheckoutOnScreen(chat.title))).flatMap {
+                    self.confirmIfNeeded(rule, self.request(L.chatsActions.openInvoiceCheckoutOnScreen(chat.title))).flatMap {
                         if let problem = self.environment.openInvoiceCheckout(id, in: chat) {
                             return .failure(.failed(problem))
                         }
@@ -223,7 +223,7 @@ extension LocalAgentActionDispatcher {
             }
         case "mark_read":
             return chat(params, permissions: permissions).flatMap { chat in
-                self.confirmIfNeeded(rule, self.request(L10n.chatsActionsMarkRead(chat.title))).flatMap {
+                self.confirmIfNeeded(rule, self.request(L.chatsActions.markRead(chat.title))).flatMap {
                     self.environment.markRead(chat) ? .success(["read": true, "chat": chat.json]) : .failure(.failed("could not mark the chat as read"))
                 }
             }
@@ -231,21 +231,21 @@ extension LocalAgentActionDispatcher {
             return chat(params, permissions: permissions).flatMap { chat in
                 let unmute = params["unmute"] as? Bool ?? false
                 let minutes = unmute ? 0 : LocalAgentActionDispatcher.optionalInt(params["minutes"])
-                return self.confirmIfNeeded(rule, self.request(L10n.chatsActionsDetails(unmute ? L10n.chatsActionsUnmuteVerb : L10n.chatsActionsMuteVerb, chat.title))).flatMap {
+                return self.confirmIfNeeded(rule, self.request(L.chatsActions.details(unmute ? L.chatsActions.unmuteVerb : L.chatsActions.muteVerb, chat.title))).flatMap {
                     self.environment.mute(chat, minutes: minutes) ? .success(["muted": !unmute, "minutes": minutes ?? -1, "chat": chat.json]) : .failure(.failed("could not change notifications"))
                 }
             }
         case "archive_chat":
             return chat(params, permissions: permissions).flatMap { chat in
                 let archived = !(params["unarchive"] as? Bool ?? false)
-                return self.confirmIfNeeded(rule, self.request(L10n.chatsActionsDetails(archived ? L10n.chatsActionsArchiveVerb : L10n.chatsActionsUnarchiveVerb, chat.title))).flatMap {
+                return self.confirmIfNeeded(rule, self.request(L.chatsActions.details(archived ? L.chatsActions.archiveVerb : L.chatsActions.unarchiveVerb, chat.title))).flatMap {
                     self.environment.archive(chat, archived: archived) ? .success(["archived": archived, "chat": chat.json]) : .failure(.failed("could not move the chat"))
                 }
             }
         case "pin_chat":
             return chat(params, permissions: permissions).flatMap { chat in
                 let pinned = !(params["unpin"] as? Bool ?? false)
-                return self.confirmIfNeeded(rule, self.request(L10n.chatsActionsChatList(pinned ? L10n.chatsActionsPinVerb : L10n.chatsActionsUnpinVerb, chat.title))).flatMap {
+                return self.confirmIfNeeded(rule, self.request(L.chatsActions.chatList(pinned ? L.chatsActions.pinVerb : L.chatsActions.unpinVerb, chat.title))).flatMap {
                     if let failure = self.environment.pinChat(chat, pinned: pinned) {
                         return .failure(.failed(failure))
                     }
@@ -254,7 +254,7 @@ extension LocalAgentActionDispatcher {
             }
         case "join_chat":
             if let hash = LocalAgentActionDispatcher.inviteHash(params["chat"]) {
-                return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.chatsActionsJoinTitle, text: L10n.chatsActionsJoinChatInviteLink, actionTitle: L10n.chatsActionsJoinAction)).flatMap {
+                return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.chatsActions.joinTitle, text: L.chatsActions.joinChatInviteLink, actionTitle: L.chatsActions.joinAction)).flatMap {
                     self.environment.joinInvite(hash).map { $0 }
                 }
             }
@@ -262,7 +262,7 @@ extension LocalAgentActionDispatcher {
                 guard chat.kind == .group || chat.kind == .channel else {
                     return .failure(.invalid("join_chat works for public groups and channels"))
                 }
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.chatsActionsJoinTitle, text: L10n.chatsActionsJoin(chat.title), actionTitle: L10n.chatsActionsJoinAction)).flatMap {
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.chatsActions.joinTitle, text: L.chatsActions.join(chat.title), actionTitle: L.chatsActions.joinAction)).flatMap {
                     if let failure = self.environment.join(chat) {
                         return .failure(.failed(failure))
                     }
@@ -274,7 +274,7 @@ extension LocalAgentActionDispatcher {
                 guard chat.kind == .group || chat.kind == .channel else {
                     return .failure(.invalid("leave_chat works for groups and channels"))
                 }
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.chatsActionsLeaveTitle, text: L10n.chatsActionsYouLeave(chat.title), actionTitle: L10n.chatsActionsLeaveAction)).flatMap {
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.chatsActions.leaveTitle, text: L.chatsActions.youLeave(chat.title), actionTitle: L.chatsActions.leaveAction)).flatMap {
                     self.environment.leave(chat) ? .success(["left": chat.json]) : .failure(.failed("could not leave the chat"))
                 }
             }

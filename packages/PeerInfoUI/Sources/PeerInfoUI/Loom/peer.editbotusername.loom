@@ -1,0 +1,96 @@
+title "BotUsername.Title"
+meta done = "Navigation.Done"
+meta analytics = "peer_info.bot_usernames"
+meta ready = "data"
+meta priority = "medium"
+
+import navigate
+import ui
+import usernames
+
+state data = ["ready": false, "username": "", "items": []] from usernames.list()
+state items = []
+state pending = nil
+
+func activeCount(list) = findIndex(list, u => !u.active) == -1 ? count(list) : findIndex(list, u => !u.active)
+func moved(list, from, to) = from < to ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list)) : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
+func status(u) = l10n(u.active ? "Username.Active" : "Username.NotActive")
+
+on change(slot) {
+    if slot == "data" { items = data.items }
+}
+on link(url) { navigate.link("https://fragment.com") }
+on done() { ui.done() }
+
+on toggle(name, active) {
+    pending = ["name": name, "active": !active]
+    let key = active ? "BotUsername.Deactivate" : "BotUsername.Activate"
+    ui.confirm("toggleConfirmed", l10n(key + ".Title"), l10n(key + ".Info"), l10n(key + ".Ok"))
+}
+on toggleConfirmed() {
+    let change = pending
+    pending = nil
+    let item = find(items, u => u.username == change.name)
+    if item != nil && item.active != change.active {
+        items = map(items, u => u.username == change.name ? ["id": u.id, "username": u.username, "active": change.active, "editable": u.editable] : u)
+        usernames.setActive(change.name, change.active)
+    }
+}
+on reordered(from, to) {
+    let lead = activeCount(items)
+    if from != to && from >= 0 && to >= 0 && from < lead && to < lead {
+        items = moved(items, from, to)
+        usernames.reorder(map(items, "username"))
+    }
+}
+on usernamesMutationFailed(attempted, previous) {
+    if items == attempted { items = previous }
+}
+
+component UsernameRow(u) {
+    HStack(spacing: 0) {
+        HStack(spacing: 0) {
+            Image(u.active ? "icon.invitePrivacyLink" : "icon.usernameExpired").crossfade(0.2)
+        }.pixelCenter().frame(width: 35, height: 35).background(u.active ? "accent" : "surfaceDarker").cornerRadius(17.5).animation(duration: 0.2, curve: "easeOut").margin(top: 1)
+        VStack(spacing: 0, alignment: .leading) {
+            Text("@" + u.username).font(size: 13).color(.text).lineLimit(1)
+            Spacer()
+            Text(status(u)).font(size: 13).color(u.active ? "accent" : "secondary").lineLimit(1)
+        }.padding(leading: 14, top: 7, bottom: 7).fillHeight()
+        Spacer()
+        Image("icon.resort").opacity(u.active ? 1 : 0).accessibility(role: "none")
+    }.padding(h: 14).frame(height: 50).fillWidth().pressColor("cardLighter").mask("row")
+        .onTap { emit("toggle", u.username, u.active) }.id("external_" + u.id)
+        .accessibility("@" + u.username, role: "button", value: status(u))
+}
+
+Screen {
+    if data.ready {
+        SectionGap()
+        Header(text: l10n("BotUsername.Header"))
+        Card {
+            Row(id: "username", enabled: false) {
+                RowTitle(text: data.items[0].username ?? data.username, enabled: false)
+                Spacer()
+            }
+        }
+        Footer(text: l10n("BotUsername.Info"))
+        SectionGap()
+        if count(items) > 0 {
+            let lead = activeCount(items)
+            Header(text: l10n("BotUsername.List.Title"))
+            Card(trailing: 0) {
+                //TODOLOOM(E-148) Use one keyed loop when Loom supports a restricted move range.
+                for u, i in slice(items, 0, lead) key u.id {
+                    UsernameRow(u: u)
+                    if i < count(items) - 1 { RowSeparator().margin(top: -1) }
+                }.onMove { emit("reordered", from, to) }
+                for u, i in slice(items, lead, count(items)) key u.id {
+                    UsernameRow(u: u)
+                    if lead + i < count(items) - 1 { RowSeparator().margin(top: -1) }
+                }
+            }
+            Footer(text: l10n("BotUsername.List.Info"))
+        }
+    }
+}

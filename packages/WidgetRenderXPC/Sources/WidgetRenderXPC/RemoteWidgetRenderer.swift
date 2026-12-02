@@ -1,3 +1,4 @@
+import LoomAssetWire
 import AppKit
 import QuartzCore
 import CoreVideo
@@ -416,7 +417,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
             return completion(WidgetRemoteAnswer(ok: false))
         }
         switch request.call {
-        case .agentClick, .debugClick:
+        case .agentClick:
             lastInput = CACurrentMediaTime()
             lastPress = lastInput
             press = Press(time: lastInput)
@@ -430,7 +431,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         }
         let once = OpenOnce()
         proxy.ask(WidgetRenderXPCInterface.encode(request)) { data in
-            let answer = WidgetRenderXPCInterface.decode(WidgetRemoteAnswer.self, from: data) ?? WidgetRemoteAnswer(ok: false)
+            let answer = WidgetRenderXPCInterface.decodeReply(WidgetRemoteAnswer.self, from: data) ?? WidgetRemoteAnswer(ok: false)
             DispatchQueue.main.async {
                 if once.claim() {
                     completion(answer)
@@ -446,7 +447,9 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
 
     public func agentState(completion: @escaping ([String: Any]?) -> Void) {
         ask(WidgetRemoteAsk(call: .agentState)) { answer in
-            guard answer.ok, let json = answer.json, let object = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else {
+            guard answer.ok, let payload = answer.agentStatePayload,
+                  let value = try? LoomAssetValuePayload.decode(payload, limits: .widgetRenderMessage),
+                  let object = value.foundationObject as? [String: Any] else {
                 return completion(nil)
             }
             completion(object)
@@ -468,12 +471,6 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         }
     }
 
-    public func debugClick(attributes: [String: String], completion: @escaping (Bool) -> Void) {
-        ask(WidgetRemoteAsk(call: .debugClick, attributes: attributes)) { answer in
-            completion(answer.ok)
-        }
-    }
-
     private var heldSizes: [(index: Int, message: RendererInbound)] = []
     private var heldHostAnswers: [RendererInbound] = []
     private var contentReady = false
@@ -484,7 +481,6 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
     private var lastPress: CFTimeInterval = -.infinity
     private var press: Press?
     private var menuGrant: CFTimeInterval = -.infinity
-    static let maxCheckedMessageBytes = 256 << 10
     static let maxPlainMessageBytes = 1 << 20
 
     struct Press {
@@ -1044,6 +1040,34 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
         return allowed
     }
 
+    func preparedMessage(_ payload: Data, sourceBytes: Int) {
+        let limits = LoomAssetValuePayload.Limits.widgetRenderMessage
+        guard !orphaned, !budget.isTripped, (1...limits.inputBytes).contains(sourceBytes),
+              payload.count <= limits.replyBytes, admitRate(max(sourceBytes, payload.count)),
+              max(sourceBytes, payload.count) * 4 <= MainBudget.maxBytes,
+              let value = try? LoomAssetValuePayload.decode(payload, limits: limits) else { return }
+        var nodes = 0
+        let minimumSourceBytes = Receiver.minimumSourceBytes(value, nodes: &nodes)
+        let cost = max(sourceBytes, payload.count) * 4 + nodes * 64
+        guard sourceBytes >= minimumSourceBytes, cost <= MainBudget.maxBytes,
+              let object = value.foundationObject as? [String: Any] else { return }
+        enqueue(RendererInbound(json: nil, object: object), size: sourceBytes, cost: cost)
+    }
+
+    static func minimumSourceBytes(_ value: LoomAssetValue, nodes: inout Int) -> Int {
+        nodes += 1
+        switch value {
+        case .null, .bool(true): return 4
+        case .bool(false): return 5
+        case .int, .double: return 1
+        case let .string(text): return text.utf8.count + 2
+        case let .list(items):
+            return items.reduce(max(2, items.count + 1)) { $0 + minimumSourceBytes($1, nodes: &nodes) }
+        case let .record(fields):
+            return fields.reduce(max(2, fields.count + 1)) { $0 + $1.key.utf8.count + 3 + minimumSourceBytes($1.value, nodes: &nodes) }
+        }
+    }
+
     func message(_ json: String) {
         guard !orphaned else {
             return
@@ -1056,6 +1080,10 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
         guard cost <= MainBudget.maxBytes, let message = RendererInbound(json: json) else {
             return
         }
+        enqueue(message, size: size, cost: cost)
+    }
+
+    private func enqueue(_ message: RendererInbound, size: Int, cost: Int) {
         switch message.type {
         case "event" where message.eventType == "input":
             guard size <= RemoteWidgetRenderer.maxPlainMessageBytes else {
@@ -1217,7 +1245,7 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
             let latest = self.pendingState
             self.pendingState = nil
             self.lock.unlock()
-            guard let latest = latest, let decoded = WidgetRenderXPCInterface.decode(WidgetRenderState.self, from: latest)?.bounded else {
+            guard let latest = latest, let decoded = WidgetRenderXPCInterface.decodeReply(WidgetRenderState.self, from: latest)?.bounded else {
                 return
             }
             self.onMain { $0.received(state: decoded) }
@@ -1250,7 +1278,7 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
             let latest = self.pendingSurfaces
             self.pendingSurfaces = nil
             self.lock.unlock()
-            guard let latest = latest, let decoded = WidgetRenderXPCInterface.decode([WidgetRemoteSurface].self, from: latest) else {
+            guard let latest = latest, let decoded = WidgetRenderXPCInterface.decodeReply([WidgetRemoteSurface].self, from: latest) else {
                 return
             }
             let bounded = Array(decoded.prefix(WidgetRenderXPCInterface.maxSurfaces))
@@ -1271,7 +1299,7 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
         guard !orphaned else {
             return reply(-1)
         }
-        guard data.count <= Receiver.maxMenuBytes, !budget.isTripped, admitRate(data.count), let menu = WidgetRenderXPCInterface.decode(WidgetRemoteMenu.self, from: data) else {
+        guard data.count <= Receiver.maxMenuBytes, !budget.isTripped, admitRate(data.count), let menu = WidgetRenderXPCInterface.decodeReply(WidgetRemoteMenu.self, from: data) else {
             return reply(-1)
         }
         let cost = Receiver.smallBlock + data.count

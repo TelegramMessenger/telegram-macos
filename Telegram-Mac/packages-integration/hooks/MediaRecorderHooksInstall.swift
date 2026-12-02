@@ -6,6 +6,7 @@ import TelegramCore
 import SwiftSignalKit
 import MediaRecorderUI
 import TelegramMediaUtils
+import ChatUI
 
 func installMediaRecorderUIHooks() {
     var hooks = MediaRecorderHooks(setPendingMedia: { chatInteraction, data in

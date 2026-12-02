@@ -1,0 +1,9 @@
+component ChatInputSlowModePart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let s = st.s
+    ZStack(alignment: .topLeading) {
+        Text(s.text).font(size: 13).monospaced().color(s.color).lineLimit(1).textAlign(.center).margin(leading: s.x, top: s.y).id(idp + "timer")
+    }
+        .frame(width: s.w, height: s.h)
+        .accessibility(role: "none")
+}

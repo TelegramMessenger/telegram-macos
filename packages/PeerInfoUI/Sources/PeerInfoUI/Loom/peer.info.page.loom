@@ -1,0 +1,170 @@
+import peerRows
+import peerActions
+import peerEdit
+import ui
+import motion
+import "./peer.info.header.loom"
+import "./peer.info.card.loom"
+import "./peer.info.edit.card.loom"
+
+meta background = "clear"
+meta structuralAnimation = 0
+meta accessibilityLinkFrames = true
+
+state rows = []
+state header = nil
+state headerOverlays = true
+state headerAvatar = nil
+state headerPills = []
+state headerTooltip = nil
+state profileBackdrop = nil
+state navigationBackdrop = nil
+state topicBackdrop = nil
+state inlineHeaderIdentity = nil
+state pinnedHeaderIdentity = nil
+state hasPinnedHeader = false
+state pinnedHeaderVisible = true
+state reduceMotion = false from motion.reduced()
+state edit = nil from peerEdit.state()
+state firstName = ""
+state lastName = ""
+state note = ""
+state noteEntities = []
+state title = ""
+state about = ""
+state namesSession = nil
+state noteSession = nil
+state titleSession = nil
+state aboutSession = nil
+
+on updatePage(nextRows, nextHeader) {
+    if header != nil && nextHeader != nil && header.editing != nextHeader.editing && !reduceMotion {
+        withAnimation(0.2) {
+            rows = nextRows
+            header = nextHeader
+        }
+    } else {
+        rows = nextRows
+        header = nextHeader
+    }
+}
+
+on change(name) {
+    if name == "edit" && edit != nil {
+        let first = findIndex(edit.fields, f => f.id == "firstName")
+        let last = findIndex(edit.fields, f => f.id == "lastName")
+        let notes = findIndex(edit.fields, f => f.id == "note")
+        let titleField = findIndex(edit.fields, f => f.id == "title")
+        let aboutField = findIndex(edit.fields, f => f.id == "about")
+        if (first >= 0 || last >= 0) && edit.session != namesSession {
+            firstName = first >= 0 ? edit.fields[first].text : ""
+            lastName = last >= 0 ? edit.fields[last].text : ""
+            note = ""
+            noteEntities = []
+            namesSession = edit.session
+        }
+        if notes >= 0 && edit.session != noteSession {
+            note = edit.fields[notes].text
+            noteEntities = edit.fields[notes].entities ?? []
+            noteSession = edit.session
+        }
+        if titleField >= 0 && edit.session != titleSession {
+            title = edit.fields[titleField].text
+            titleSession = edit.session
+        }
+        if aboutField >= 0 && edit.session != aboutSession {
+            about = edit.fields[aboutField].text
+            aboutSession = edit.session
+        }
+    }
+}
+
+on input(id, raw, list) {
+    if id == "note" {
+        noteEntities = list ?? []
+        peerEdit.input("note", raw, noteEntities)
+    } else {
+        peerEdit.input(id, raw, [])
+    }
+}
+
+on submit(id) {}
+
+on shake(id) { ui.shake(id) }
+
+on headerMore(index) {
+    let menu = header.actions.buttons[index].menu
+    peerActions.menuOpened(index)
+    ui.menu("headerPick", menu)
+}
+
+on open(id) {
+    if id == "peerHeader:photo" { emit("headerPhoto") }
+}
+
+on pillTap(key) { emit("headerPill", key) }
+
+on headerPick(item) { peerActions.pick(item) }
+
+on scrollEnd() {
+    emit("loadMore")
+}
+
+component InfoCard(row) {
+    ZStack(alignment: .topLeading) {
+        VStack(spacing: 0, justify: .start) {
+            InfoCardRows(data: row.card)
+        }.frame(width: row.card.width).margin(leading: row.x)
+    }.frame(height: row.height).fillWidth().id(row.media)
+}
+
+component PageEditCard(row) {
+    ZStack(alignment: .topLeading) {
+        EditCard(data: row.edit, firstName: $firstName, lastName: $lastName, note: $note, noteEntities: noteEntities, title: $title, about: $about)
+            .frame(width: row.edit.width).margin(leading: row.x)
+    }.frame(height: row.height).fillWidth().id(row.media)
+}
+
+ZStack(alignment: .topLeading) {
+    if profileBackdrop != nil {
+        ZStack(alignment: .topLeading) {
+            ProfileViewportBackdrop(d: profileBackdrop)
+        }.frame(width: profileBackdrop.viewportW, height: profileBackdrop.viewportH).clip()
+    }
+    ScrollView {
+        List(spacing: 0) {
+            for row in rows key row.id {
+                if header != nil && row.media == header.media {
+                    ProfileHeader(row: header, avatar: headerAvatar, pills: headerPills, topicBackdrop: topicBackdrop, tooltip: headerTooltip, overlays: headerOverlays)
+                } else if row.edit != nil {
+                    if row.ax == nil {
+                        PageEditCard(row: row)
+                    } else {
+                        PageEditCard(row: row)
+                            .accessibility(row.ax.label, role: row.ax.role, value: row.ax.value)
+                            .onAccessibilityPress { peerEdit.tap(-1, row.edit.key) }
+                    }
+                } else if row.card == nil {
+                    if row.gap {
+                        Spacer().frame(height: row.height).fillWidth().id(row.media)
+                    } else {
+                        Media(row.media).frame(height: row.height).fillWidth().id(row.media)
+                    }
+                } else if row.ax == nil {
+                    InfoCard(row: row)
+                } else {
+                    InfoCard(row: row)
+                        .accessibility(row.ax.label, role: row.ax.role, value: row.ax.value)
+                        .onAccessibilityPress { peerRows.button(-1, "accessibilityPress", row.card.key) }
+                }
+            }
+        }.fillWidth()
+    }.fillHeight()
+    if navigationBackdrop != nil {
+        ProfileNavigationBackdrop(d: navigationBackdrop)
+    }
+    if header != nil && (hasPinnedHeader ? pinnedHeaderIdentity != nil && pinnedHeaderVisible : inlineHeaderIdentity != nil) {
+        HeaderIdentity(d: hasPinnedHeader ? pinnedHeaderIdentity : inlineHeaderIdentity, width: header.width,
+                       height: header.viewportH ?? header.height, visible: hasPinnedHeader || headerOverlays).aboveNatives()
+    }
+}.fillWidth().fillHeight()

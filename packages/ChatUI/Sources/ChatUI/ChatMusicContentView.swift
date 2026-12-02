@@ -86,12 +86,12 @@ public class ChatMusicContentView: ChatAudioContentView {
         fatalError("init(coder:) has not been implemented")
     }
     
-    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message?, table: TableView?, parameters: ChatMediaLayoutParameters?, animated: Bool, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
+    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message?, parameters: ChatMediaLayoutParameters?, animated: Bool, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
         self.statusDisposable.set(nil)
-        super.update(with: media, size: size, context: context, parent: parent, table: table, parameters: parameters, animated: animated, positionFlags: positionFlags)
+        super.update(with: media, size: size, context: context, parent: parent, parameters: parameters, animated: animated, positionFlags: positionFlags)
 
-        if let file = media as? TelegramMediaFile, parent?.flags.contains(.Unsent) != true || parent?.flags.contains(.Failed) == true {
-            self.updateFetchStatus(chatMusicFetchStatus(fetchManager: context.fetchManager, message: parent, file: file))
+        if let file = media as? TelegramMediaFile, parent?.flags.contains(.Unsent) != true || parent?.flags.contains(.Failed) == true, let fetchManager = accountFetchManager(for: context) {
+            self.updateFetchStatus(chatMusicFetchStatus(fetchManager: fetchManager, message: parent, file: file))
         }
         updateFetchPresentation()
 

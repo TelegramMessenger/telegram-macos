@@ -15,7 +15,6 @@ final class AIDuckRigLayer: CALayer {
     private(set) var hasContent = false
     private(set) var dimmed = false
     private(set) var shownPosition: AIDuckPosition?
-    var idleMorphInterval: TimeInterval = 0
     var cursor: (() -> CGVector?)?
     var displayRate: Double = 60
 
@@ -26,7 +25,6 @@ final class AIDuckRigLayer: CALayer {
     private var sample: Double = 0
     private var link: Timer?
     private var lastTick: CFTimeInterval = 0
-    private var idleTimer: Timer?
     private var eyes = (x: CGFloat(0), y: CGFloat(0), vx: CGFloat(0), vy: CGFloat(0))
     private var following = false
     private var lastCursor: CGVector?
@@ -66,15 +64,12 @@ final class AIDuckRigLayer: CALayer {
                 return
             }
             if isPaused {
-                idleTimer?.invalidate()
-                idleTimer = nil
                 blinkTimer?.invalidate()
                 blinkTimer = nil
                 stopLink()
                 remoteClient?.cancelPending()
             } else {
                 if holding {
-                    scheduleIdle()
                     scheduleBlink()
                 }
                 wake()
@@ -98,7 +93,6 @@ final class AIDuckRigLayer: CALayer {
     }
 
     deinit {
-        idleTimer?.invalidate()
         blinkTimer?.invalidate()
         link?.invalidate()
         remoteClient?.close()
@@ -167,10 +161,6 @@ final class AIDuckRigLayer: CALayer {
         wake()
     }
 
-    var drawsNothing: Bool {
-        return hasContent && !drawn
-    }
-
     func ensureVisible() {
         guard hasContent, !isPaused, !drawn else {
             return
@@ -196,8 +186,6 @@ final class AIDuckRigLayer: CALayer {
         duckPose = pose
         hasContent = true
         holding = false
-        idleTimer?.invalidate()
-        idleTimer = nil
         blinkTimer?.invalidate()
         blinkTimer = nil
         following = false
@@ -400,7 +388,6 @@ final class AIDuckRigLayer: CALayer {
     private func hold() {
         holding = true
         dirty = true
-        scheduleIdle()
         scheduleBlink()
     }
 
@@ -452,30 +439,6 @@ final class AIDuckRigLayer: CALayer {
         }
         RunLoop.main.add(timer, forMode: .common)
         blinkTimer = timer
-    }
-
-    private func scheduleIdle() {
-        idleTimer?.invalidate()
-        idleTimer = nil
-        guard idleMorphInterval > 0, duckPose == .rest, !isPaused else {
-            return
-        }
-        let timer = Timer(timeInterval: idleMorphInterval, repeats: false) { [weak self] _ in
-            guard let self, self.duckPose == .rest, !self.isPaused else {
-                return
-            }
-            if !self.eyesCentered || CACurrentMediaTime() - self.lastMove < 2 || !self.words.isEmpty {
-                self.scheduleIdle()
-                return
-            }
-            self.holding = false
-            self.following = false
-            self.blinkTimer?.invalidate()
-            self.blinkTimer = nil
-            self.start(AIDuckPlanner.ping(style: self.duckStyle), at: self.shownPosition)
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        idleTimer = timer
     }
 
     static func mouth(at now: CFTimeInterval, words: [(start: CFTimeInterval, shape: Int)]) -> (open: Float, shape: Int) {

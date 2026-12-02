@@ -30,10 +30,6 @@ final class HTMLRenderStats {
 }
 
 enum HTMLProcessUsage {
-    static func threadCPUNanoseconds() -> UInt64 {
-        return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-    }
-
     static func appCPUSeconds() -> Double {
         var usage = rusage()
         getrusage(RUSAGE_SELF, &usage)

@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAgentAccessTests: XCTestCase {
+final class AIAgentAccessTests: LocalAgentTestCase {
     func testReadOnlyDeniesWritesAndKeepsReads() {
         let write = LocalAgentPermissions.defaultActions.first { $0.value == .confirm }!.key
         let read = "mini_app_read"

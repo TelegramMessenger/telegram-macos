@@ -34,7 +34,7 @@ final class FakeRemoteConfirmer: LocalAgentRemoteConfirming {
     }
 }
 
-final class LocalAgentPendingConfirmationTests: XCTestCase {
+final class LocalAgentPendingConfirmationTests: LocalAgentTestCase {
     let send = LocalAgentConfirmation(title: "Send as you?", text: "The agent wants to send this message to “Saved Messages”: hi", actionTitle: "Send", draft: LocalAgentConfirmation.Draft(chat: "Saved Messages", text: "hi", peer: 9, tool: "send_message", params: nil))
 
     func wait(_ check: () -> Bool) -> Bool {
@@ -136,15 +136,15 @@ final class LocalAgentPendingConfirmationTests: XCTestCase {
 
     final class Answers {
         let lock = NSLock()
-        var values: [Bool] = []
+        var values: [LocalAgentPendingConfirmation.Outcome] = []
 
-        func add(_ value: Bool) {
+        func add(_ value: LocalAgentPendingConfirmation.Outcome) {
             lock.lock()
             values.append(value)
             lock.unlock()
         }
 
-        var all: [Bool] {
+        var all: [LocalAgentPendingConfirmation.Outcome] {
             lock.lock()
             defer { lock.unlock() }
             return values
@@ -159,20 +159,20 @@ final class LocalAgentPendingConfirmationTests: XCTestCase {
         let answers = Answers()
         let pending = LocalAgentPendingConfirmation(send, timeout: 170)
         LocalAgentRemoteConfirmation.prompt(pending, client: { fake }, main: main, show: alerts.show("send"), completion: answers.add)
-        XCTAssertTrue(wait { answers.all == [true] })
+        XCTAssertTrue(wait { answers.all == [.approved] })
         main.sync {}
         XCTAssertTrue(alerts.read { $0.shown.isEmpty }, "the bot message's buttons are the only confirmation")
         XCTAssertEqual(pending.outcome?.source, .bot)
         XCTAssertTrue(fake.resolved.isEmpty)
     }
 
-    func testAnUnansweredBotQuestionExpiresAndDeclines() {
+    func testAnUnansweredBotQuestionExpiresUnanswered() {
         let fake = FakeRemoteConfirmer(answer: .success("expired"))
         let alerts = FakeAlerts()
         let answers = Answers()
         let pending = LocalAgentPendingConfirmation(send, timeout: 170)
         LocalAgentRemoteConfirmation.prompt(pending, client: { fake }, main: main, show: alerts.show("send"), completion: answers.add)
-        XCTAssertTrue(wait { answers.all == [false] })
+        XCTAssertTrue(wait { answers.all == [.expired] }, "nobody said no, so it isn't reported as declined")
         XCTAssertEqual(pending.outcome?.outcome, .expired)
         main.sync {}
         XCTAssertTrue(alerts.read { $0.shown.isEmpty })
@@ -188,10 +188,10 @@ final class LocalAgentPendingConfirmationTests: XCTestCase {
             XCTAssertTrue(wait { alerts.read { $0.shown == ["send"] } })
             let decide = alerts.read { $0.decide["send"] }
             main.sync { decide?(true) }
-            XCTAssertTrue(wait { answers.all == [true] })
+            XCTAssertTrue(wait { answers.all == [.approved] })
             main.sync { decide?(false) }
             main.sync {}
-            XCTAssertEqual(answers.all, [true], "the alert answers once")
+            XCTAssertEqual(answers.all, [.approved], "the alert answers once")
             XCTAssertEqual(pending.outcome?.source, .mac)
             XCTAssertTrue(alerts.read { $0.dismissed.isEmpty }, "a Mac answer closes the alert by itself")
         }
@@ -219,13 +219,13 @@ final class LocalAgentPendingConfirmationTests: XCTestCase {
         LocalAgentRemoteConfirmation.prompt(two, client: { fake }, main: main, show: alerts.show("two"), completion: second.add)
         XCTAssertTrue(wait { alerts.read { $0.shown.count == 2 } })
         one.settle(.approved, from: .bot)
-        XCTAssertTrue(wait { first.all == [true] })
+        XCTAssertTrue(wait { first.all == [.approved] })
         main.sync {}
         XCTAssertEqual(alerts.read { $0.dismissed }, ["one"], "exactly that alert closes")
         let decide = alerts.read { $0.decide["one"] }
         main.sync { decide?(false) }
         main.sync {}
-        XCTAssertEqual(first.all, [true], "a later click on it does nothing")
+        XCTAssertEqual(first.all, [.approved], "a later click on it does nothing")
         XCTAssertTrue(second.all.isEmpty)
     }
 
@@ -236,7 +236,7 @@ final class LocalAgentPendingConfirmationTests: XCTestCase {
         let pending = LocalAgentPendingConfirmation(send, timeout: 170)
         pending.settle(.declined, from: .bot)
         LocalAgentRemoteConfirmation.prompt(pending, client: { fake }, main: main, show: alerts.show("send"), completion: answers.add)
-        XCTAssertTrue(wait { answers.all == [false] })
+        XCTAssertTrue(wait { answers.all == [.declined] })
         main.sync {}
         XCTAssertTrue(alerts.read { $0.shown.isEmpty }, "nothing is shown for a settled confirmation")
         Thread.sleep(forTimeInterval: 0.1)

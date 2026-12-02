@@ -1,0 +1,83 @@
+meta analytics = "gifts.transfer.confirmation"
+meta returnKey = "done"
+meta priority = "medium"
+
+import giftTransferConfirm
+
+state gift = ["title": "", "peer": "", "stars": 0, "leftWidth": 80, "rows": [], "header": ["title": "", "label": "", "backdrop": "", "sticker": "", "avatar": ""]]
+
+func paid() = gift.stars > 0
+func starsText() = l10n("Star.List.Item.Count_other", gift.stars)
+func info() = paid() ? l10n("Gift.Transfer.Confirmation.Text", gift.title, gift.peer, starsText()) : l10n("Gift.Transfer.Confirmation.TextFree", gift.title, gift.peer)
+func buttonTitle() = paid() ? l10n("Gift.Transfer.Confirmation.Transfer") + " " + starsText() : l10n("Gift.Transfer.Confirmation.TransferFree")
+
+on done() { giftTransferConfirm.transfer() }
+
+component TransferArtwork(h) {
+    ZStack(alignment: .topLeading) {
+        if h.backdrop != "" { Image(h.backdrop).frame(width: 60, height: 60).accessibility(role: "none") }
+        if h.sticker != "" { Media(h.sticker).frame(width: 50, height: 50).offset(x: 5, y: 5).accessibility(role: "none") }
+    }.frame(width: 60, height: 60).cornerRadius(10, curve: "continuous").clip().id("header.gift")
+}
+
+component TransferAvatar(h) {
+    Image(h.avatar).frame(width: 60, height: 60).id("header.avatar")
+}
+
+component TransferHeader(h) {
+    VStack(spacing: 0, alignment: .center) {
+        HStack(spacing: 0, alignment: .center) {
+            TransferArtwork(h: h)
+            Spacer().frame(width: 6, height: 70)
+            ZStack(alignment: .center) { Image("icon.giftTransferChevron").accessibility(role: "none") }.frame(width: 39, height: 70)
+            TransferAvatar(h: h)
+        }.frame(width: 165, height: 70).accessibility(role: "none")
+        Spacer()
+        Text(h.title).font(size: 14, weight: .medium).color(.text).lineLimit(1).padding(bottom: 10).id("header.title")
+    }.pixelCenter("round").padding(top: 15).frame(height: 120).fillWidth().accessibility(h.title, value: h.label).id("header")
+}
+
+component AttributeRow(row, leftWidth, last) {
+    HStack(spacing: 0, alignment: .center) {
+        HStack(spacing: 0, alignment: .center) {
+            Text(row.left).font(.body).color(.text).lineLimit(1).padding(h: 10)
+            Spacer()
+        }.pixelCenter("round").frame(width: leftWidth).fillHeight().background("separator@0.3").border(.separator, trailing: 1)
+        HStack(spacing: 0, alignment: .center) {
+            Text(row.value).font(.body).color(.text).lineLimit(1).padding(v: 12)
+            if row.badge != "" {
+                Spacer().frame(width: 6)
+                HStack(spacing: 0, alignment: .center) {
+                    Text(row.badge).font(size: 11).color(row.badgeColor).lineLimit(1)
+                }.padding(h: 5, v: 2).background(row.badgeBg).cornerRadius(999, curve: "continuous")
+                    .accessibility(row.left + ", " + row.badge, role: "staticText")
+            }
+            Spacer()
+        }.pixelCenter("round").padding(h: 10).fillWidth()
+    }.frame(minHeight: 40).fillWidth().border(.separator, bottom: last ? 0 : 1).id("row." + row.id)
+}
+
+FillScreen(bottom: 20) {
+    VStack(spacing: 0, alignment: .leading) {
+        Spacer().frame(height: 10)
+        TransferHeader(h: gift.header)
+        Text(info()).font(size: 14).color(.text).markdown().textAlign(.center).padding(leading: 40, top: 20, bottom: 14, trailing: 40).fillWidth().id("info")
+        Spacer().frame(height: 16)
+        if count(gift.rows) > 0 {
+            VStack(spacing: 0, alignment: .leading) {
+                VStack(spacing: 0, alignment: .leading) {
+                    for row, i in gift.rows key row.id {
+                        AttributeRow(row: row, leftWidth: gift.leftWidth, last: i == count(gift.rows) - 1)
+                    }
+                }.background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip().fillWidth()
+            }.padding(h: 20).fillWidth().id("attributes")
+        }
+        Spacer().frame(height: 20)
+        VStack(spacing: 0, alignment: .center) {
+            ModalWideButton(title: buttonTitle(), color: "accentText", height: 40, action: "done")
+                .glass(radius: 999, tint: .accent, interactive: true)
+                .accessibility(buttonTitle(), role: "button")
+                .id("transfer")
+        }.padding(h: 30, v: 10).fillWidth()
+    }.fillWidth()
+}

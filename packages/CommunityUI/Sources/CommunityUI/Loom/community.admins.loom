@@ -1,0 +1,38 @@
+title "CommunityAdmins.Title"
+meta analytics = "community.admins"
+meta priority = "medium"
+
+import community
+import peers
+
+state communityId = ""
+state info = ["canAdd": false, "loaded": false, "ids": [], "roles": [:]] from community.admins(communityId)
+state admins = [] from peers.get(info.ids)
+
+on open(id) {
+    if id == "add" { community.addAdmin(communityId) } else { community.openAdmin(communityId, id) }
+}
+
+Screen {
+    SectionGap()
+    if info.canAdd {
+        Card { Row(id: "add") { RowTitle(text: l10n("CommunityAdmins.AddAdmin"), color: "accent"); Spacer(); RowNext() } }
+        SectionGap()
+    }
+    if !info.loaded {
+        Text(l10n("CommunityAdmins.Loading")).font(.caption).color(.listGray).padding(leading: 34, top: 16, bottom: 14, trailing: 34)
+    } else {
+        if count(admins) > 0 {
+            Header(text: l10n("CommunityAdmins.Header"))
+            Card {
+                List(spacing: 0) {
+                    for a, i in admins {
+                        let role = info.roles[a.id]
+                        if i > 0 { RowSeparator(inset: 46) }
+                        PeerRow(id: a.id, avatar: a.avatar, title: a.title, status: role.creator ? l10n("CommunityAdmins.StatusCreator") : role.promoter != "" ? l10n("CommunityAdmins.StatusPromotedBy", role.promoter) : l10n("CommunityAdmins.StatusAdmin"))
+                    }
+                }
+            }
+        }
+    }
+}

@@ -20,7 +20,7 @@ struct AgentIntentError: Error, CustomLocalizedStringResourceConvertible {
 @MainActor
 private func performAgentAction(_ action: String, params: [String: Any]) async throws -> Any {
     guard let context = activeAgentContext() else {
-        throw AgentIntentError(message: strings().agentScriptingLogInToTelegramFirst)
+        throw AgentIntentError(message: L.agent.scriptingLogInToTelegramFirst)
     }
     return try await withCheckedThrowingContinuation { continuation in
         LocalAgentScripting.perform(context: context, action: action, params: params) { result in
@@ -34,7 +34,6 @@ private func performAgentAction(_ action: String, params: [String: Any]) async t
     }
 }
 
-#if HARNESS
 @available(macOS 13.0, *)
 struct AskTelegramAgentIntent: AppIntent {
     static var title: LocalizedStringResource = "Ask Telegram Agent" //TODOLANG
@@ -60,7 +59,6 @@ struct AskTelegramAgentIntent: AppIntent {
         return .result(value: reply, dialog: "\(reply)")
     }
 }
-#endif
 
 @available(macOS 13.0, *)
 struct OpenTelegramChatIntent: AppIntent {
@@ -106,7 +104,7 @@ struct TelegramUnreadCountIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
         let object = try await performAgentAction("unread_count", params: [:])
         let count = (object as? [String: Any])?["messages"] as? Int ?? 0
-        return .result(value: count, dialog: IntentDialog(stringLiteral: Localization.strings().agentScriptingUnreadOther(count)))
+        return .result(value: count, dialog: IntentDialog(stringLiteral: L.agent.scriptingUnread(count)))
     }
 }
 
@@ -144,14 +142,8 @@ struct SendTelegramMessageIntent: AppIntent {
 
 @available(macOS 13.0, *)
 struct TelegramAgentShortcuts: AppShortcutsProvider {
-    #if HARNESS
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AskTelegramAgentIntent(), phrases: ["Ask \(.applicationName) agent"])
         AppShortcut(intent: TelegramUnreadCountIntent(), phrases: ["How many unread messages in \(.applicationName)"])
     }
-    #else
-    static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: TelegramUnreadCountIntent(), phrases: ["How many unread messages in \(.applicationName)"])
-    }
-    #endif
 }

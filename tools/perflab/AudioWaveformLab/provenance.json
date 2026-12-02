@@ -1,0 +1,8 @@
+{
+  "packages/TelegramMedia/Sources/AudioWaveform.swift": "98b52c324740da06f70a765a7c7ed4fa3753e26ced5a47d2d4b2235d5901a0b6",
+  "packages/TelegramMedia/Sources/AudioWaveformView.swift": "deae19f84a79aea95eb6487a8129ca1db9366b8f5e622c8779b15aa955c25bff",
+  "tools/perflab/AudioWaveformLab/Sources/WaveformCurrent/Generated.swift": "edb6acef6bb9a5287a37997113d2d0e48c1c93a62616f5a783795df969454ccf",
+  "tools/perflab/AudioWaveformLab/Reference/AudioWaveform.swift.txt": "98b52c324740da06f70a765a7c7ed4fa3753e26ced5a47d2d4b2235d5901a0b6",
+  "tools/perflab/AudioWaveformLab/Reference/AudioWaveformView.swift.txt": "b1cc6fa5401b05f7b0088389c4b6080f28ebdada8e5e894d21c7bf2864ed2f9f",
+  "tools/perflab/AudioWaveformLab/Sources/WaveformOriginal/Generated.swift": "1d5400778c532a0e0e4dc60db48e106c58e136398fb82e50f531fad4d55bb24c"
+}

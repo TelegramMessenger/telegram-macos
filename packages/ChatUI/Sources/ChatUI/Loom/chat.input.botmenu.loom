@@ -1,0 +1,15 @@
+import "./chat.input.botmenu.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+meta structuralAnimation = 0
+
+state s = ["w": 40, "h": 40, "fx": 3, "fy": 3, "fw": 34, "fh": 34, "fill": "accent", "title": "", "fg": "white", "tx": 38, "ty": 0, "motion": ["duration": 0], "lottie": false, "ax": 5, "ay": 5, "aw": 30, "ah": 30, "label": "", "off": false, "anim": false]
+
+on update(value) {
+    s = value
+}
+
+ChatInputBotMenuPart(key: "", st: ["s": s])

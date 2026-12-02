@@ -1,20 +1,15 @@
 import Cocoa
+import FoundationUtils
 import Postbox
 import TelegramCore
 import TelegramMedia
 import TGUIKit
 import SwiftSignalKit
-import TelegramMedia
 import TelegramMediaResources
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import TelegramMediaUtils
-import InAppSettings
-import Localization
-import ColorPalette
-import MessageUtils
-import FoundationUtils
 import DiceCache
 
 
@@ -185,7 +180,7 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
     }
     
     public override func previewMediaIfPossible() -> Bool {
-        if let table = table, let context = context, let window = window as? Window {
+        if let table = mediaHistorySource, let context = context, let window = window as? Window {
             startModalPreviewHandle(table, window: window, context: context)
         }
         return true
@@ -196,7 +191,9 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
     public override func executeInteraction(_ isControl: Bool) {
         if let window = window as? Window {
             if let context = context, let peerId = parent?.id.peerId, let media = media as? TelegramMediaFile, !media.isEmojiAnimatedSticker, let reference = media.stickerReference {
-                showModal(with:ChatMediaUIHooks.shared.makeStickerPackPreview(context, peerId, [.stickers(reference)]), for:window)
+                if let preview = ChatMediaUIHooks.shared.makeStickerPackPreview(context, peerId, [.stickers(reference)]) {
+                    showModal(with: preview, for: window)
+                }
             } else if let media = media as? TelegramMediaFile, let sticker = media.stickerText, !sticker.isEmpty {
                 self.playerView.playIfNeeded(true)
                 parameters?.runEmojiScreenEffect(sticker)
@@ -220,7 +217,8 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
     private let animatableContentObserver = AnimatableContentObserver()
 
     public func updateListeners() {
-        animatableContentObserver.update(for: self, target: self, selector: #selector(updatePlayerIfNeeded), options: [.contentBounds, .documentFrame])
+        let observables = mediaScrollObservables
+        animatableContentObserver.update(for: self, target: self, selector: #selector(updatePlayerIfNeeded), contentView: observables.content, documentView: observables.document, options: [.contentBounds, .documentFrame])
     }
     
     
@@ -240,7 +238,7 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
         updatePlayerIfNeeded()
     }
     
-    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message? = nil, table: TableView?, parameters: ChatMediaLayoutParameters? = nil, animated: Bool, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
+    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message? = nil, parameters: ChatMediaLayoutParameters? = nil, animated: Bool, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
         
         
         let prev = self.media as? TelegramMediaFile
@@ -261,7 +259,7 @@ public class MediaAnimatedStickerView: ChatMediaContentView {
 
         self.nextForceAccept = approximateSynchronousValue || parent?.id.namespace == Namespaces.Message.Local
 
-        super.update(with: media, size: size, context: context, parent: parent, table: table, parameters: parameters, animated: animated, positionFlags: positionFlags, approximateSynchronousValue: approximateSynchronousValue)
+        super.update(with: media, size: size, context: context, parent: parent, parameters: parameters, animated: animated, positionFlags: positionFlags, approximateSynchronousValue: approximateSynchronousValue)
         
         
         let mirror = parameters?.mirror ?? false

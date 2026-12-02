@@ -1,0 +1,65 @@
+title "AIStyleModal.NewStyleTitle"
+meta presentation = "modal"
+meta button = "AIStyleModal.Create"
+meta closeButton = true
+meta returnKey = "primary"
+meta buttonState = "button"
+meta width = 360
+meta analytics = "chat.ai_editor.style"
+
+import aiStyle
+import ui
+
+state name = ""
+state instructions = ""
+state displayAuthor = false
+state fileId = ""
+state titleMax = 12
+state promptMax = 1024
+state canDelete = false
+state saving = false
+state button = ["title": "AIStyleModal.Create"]
+
+on primary() {
+    if trim(name) == "" {
+        ui.shake("name")
+    } else if trim(instructions) == "" {
+        ui.shake("instructions")
+    } else if fileId == "" {
+        ui.shake("icon")
+    } else if !saving {
+        saving = true
+        aiStyle.save("saved", trim(name), trim(instructions), displayAuthor, fileId)
+    }
+}
+on submit(id) { emit("primary") }
+on saved(ok) { saving = false; if ok { ui.done() } }
+on pickIcon() { aiStyle.pickEmoji("picked", "icon") }
+on picked(id) { fileId = id }
+on toggle(id) { displayAuthor = !displayAuthor }
+on open(id) {
+    ui.confirmOption("deleteConfirmed", l10n("AIStyleModal.DeleteStyleConfirm"), l10n("Modal.Delete"), l10n("AIStyleModal.DeleteStyleForAll"), l10n("AIStyleModal.DeleteStyleHeader"), true)
+}
+on deleteConfirmed(forAll) { aiStyle.delete(forAll); ui.done() }
+
+Screen {
+    ZStack {
+        ZStack {
+            if fileId == "" {
+                Image("icon.newStyleAi")
+            } else {
+                Media("emoji:\(fileId)").frame(width: 56, height: 56)
+            }
+        }.frame(width: 80, height: 80).background(.card).cornerRadius(40).pressScale(1.03).id("icon").onTap { emit("pickIcon") }.accessibility(l10n("VoiceOver.Common.ChooseIcon"), role: "button")
+    }.frame(height: 100).fillWidth().accessibility(l10n("VoiceOver.Common.Emoji"), role: "group")
+    SectionGap()
+    Card { InputRow(text: $name, id: "name", placeholder: l10n("AIStyleModal.NamePlaceholder"), limit: titleMax) }
+    SectionGap()
+    Card(trailing: 0) { RichInputRow(text: $instructions, id: "instructions", placeholder: l10n("AIStyleModal.InstructionsPlaceholder"), limit: promptMax, transforms: false, placeholderLines: 0) }
+    SectionGap()
+    Card { SwitchRow(title: l10n("AIStyleModal.AddAuthorLink"), on: displayAuthor, id: "displayAuthor") }
+    if canDelete {
+        SectionGap()
+        Card { Row(id: "delete") { RowTitle(text: l10n("AIStyleModal.DeleteStyle"), color: "red"); Spacer() } }
+    }
+}

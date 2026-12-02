@@ -1,0 +1,111 @@
+title "Stats.MessageTitle"
+meta analytics = "chat.message_stats"
+
+import format
+import messageStats
+
+state isStory = false
+state data = ["ready": false, "charts": [], "forwards": []] from messageStats.data()
+
+component OverviewTile(id, title = "", value = "", loading = false) {
+    VStack(spacing: 3, alignment: .leading) {
+        if loading {
+            Rect().color(color(light: "#000000", dark: "#ffffff", opacity: 0.06)).frame(width: 84, height: 10).cornerRadius(5).margin(top: 3, bottom: 3)
+            Rect().color(color(light: "#000000", dark: "#ffffff", opacity: 0.06)).frame(width: 118, height: 18).cornerRadius(7).margin(top: 3, bottom: 3)
+        } else {
+            Text(title).font(size: 12).color(.secondary).lineLimit(1)
+            Text(value).font(size: 20, weight: .semibold).color(.text).lineLimit(1).counter()
+        }
+    }.padding(leading: 14, top: 11, bottom: 12, trailing: 14).fillWidth().background(.card).cornerRadius(20).clip().id(id)
+}
+
+component ChartSection(chart) {
+    SectionGap()
+    Header(text: l10n(chart.titleKey))
+    StatsChart(chart: chart.chart).id(chart.id)
+}
+
+component ForwardCounter(icon, count) {
+    HStack(spacing: 4) {
+        Image(icon)
+        Text(format.number(count)).font(size: 12).color(.secondary)
+    }
+}
+
+component ForwardRow(item, separator) {
+    ZStack(alignment: .bottom) {
+        Row(id: item.id, height: 46) {
+            ZStack {
+                Image(item.avatar).frame(width: 30, height: 30)
+                if item.kind == "story" {
+                    Media(item.live ? "statistics:liveStory" : "statistics:story").frame(width: 30, height: 30).offset(x: -3, y: -3)
+                }
+            }.frame(width: 30, height: 30).margin(trailing: 14)
+            VStack(spacing: 0, alignment: .leading) {
+                Text(item.title).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+                Spacer()
+                Text(item.date).font(.body).color(.secondary).lineLimit(1)
+            }.frame(height: 32).grow()
+            VStack(spacing: 0, alignment: .trailing) {
+                Text(item.views).font(size: 12).color(.text).lineLimit(1)
+                Spacer()
+                HStack(spacing: 4) {
+                    if item.reactions > 0 {
+                        ForwardCounter(icon: "icon.statisticsReactions", count: item.reactions)
+                    }
+                    if item.shares > 0 {
+                        ForwardCounter(icon: "icon.statisticsShares", count: item.shares)
+                    }
+                }
+            }.frame(height: 36).padding(leading: 15)
+        }.accessibility(item.title, value: item.date + ", " + item.views + (item.shares > 0 ? ", " + format.number(item.shares) : "") + (item.reactions > 0 ? ", " + format.number(item.reactions) : ""), role: "button")
+        if separator {
+            Divider().padding(leading: 14)
+        }
+    }
+}
+
+FillScreen(bottom: data.ready ? 20 : 0) {
+    VStack(spacing: 0) {
+        VStack(spacing: 0, alignment: .leading) {
+            SectionGap()
+            Header(text: l10n("ChannelStats.Overview"))
+            Grid(columns: 2) {
+                if data.ready {
+                    OverviewTile(id: "views", title: l10n("Channel.Stats.Overview.Views"), value: format.number(data.views))
+                    if data.publicShares > 0 {
+                        OverviewTile(id: "publicShares", title: l10n("Stats.MessagePublicForwardsTitle"), value: format.number(data.publicShares))
+                    }
+                    OverviewTile(id: "privateShares", title: l10n(isStory ? "Stats.MessagePrivateForwardsTitle" : "Channel.Stats.Overview.Story.PrivateShares"), value: "≈" + format.number(data.privateShares))
+                } else {
+                    for index in range(3) key index {
+                        OverviewTile(id: "overviewLoading-" + str(index), loading: true)
+                    }
+                }
+            }.padding(h: 20)
+
+            for chart in data.charts key chart.id {
+                ChartSection(chart: chart)
+            }
+            if data.ready {
+                if count(data.forwards) > 0 {
+                    SectionGap()
+                    Header(text: l10n("Stats.MessagePublicForwardsTitle.Header"))
+                    Card(trailing: 0) {
+                        List(spacing: 0) {
+                            for item, index in data.forwards key item.id {
+                                ForwardRow(item: item, separator: index < count(data.forwards) - 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }.frame(width: "infinity", maxWidth: 640)
+    }.fillWidth().pixelCenter()
+}
+
+on open(id) {
+    if any(data.forwards, item => item.id == id) {
+        messageStats.openForward(id)
+    }
+}

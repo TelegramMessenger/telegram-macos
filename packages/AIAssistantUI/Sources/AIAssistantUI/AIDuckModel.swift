@@ -27,9 +27,9 @@ enum AIDuckSkin: String, CaseIterable {
     var title: String {
         switch self {
         case .classic:
-            return strings().aiDuckModelClassic
+            return L.aiDuck.modelClassic
         case .ghost:
-            return strings().aiDuckModelGhost
+            return L.aiDuck.modelGhost
         }
     }
 
@@ -242,12 +242,6 @@ enum AIDuckPlanner {
             return AIDuckProgram(runs: away, loop: [])
         }
         return AIDuckProgram(runs: away + run(target, 0 ..< 1), loop: [])
-    }
-
-    static func ping(style: AIDuckStyle) -> AIDuckProgram {
-        let clip = AIDuckPose.chat.key(style)
-        let layout = AIDuckClipLayout.of(clip)
-        return AIDuckProgram(runs: run(clip, layout.introForward) + run(clip, layout.loopForward) + run(clip, layout.outro), loop: [])
     }
 }
 

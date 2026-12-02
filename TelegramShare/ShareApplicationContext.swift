@@ -19,21 +19,6 @@ let telegramAccountAuxiliaryMethods = AccountAuxiliaryMethods(fetchResource: { a
 
 
 
-final class UnauthorizedApplicationContext {
-    let account: UnauthorizedAccount
-    
-    let rootController: SEUnauthorizedViewController
-    init( account: UnauthorizedAccount, context: NSExtensionContext) {
-        self.account = account
-
-        self.rootController = SEUnauthorizedViewController(cancelImpl: {
-            let cancelError = NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError, userInfo: nil)
-            context.cancelRequest(withError: cancelError)
-        })
-    }
-    
-}
-
 class AuthorizedApplicationContext {
     let context: AccountContext
     let rootController: SESelectController

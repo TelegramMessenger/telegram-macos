@@ -46,7 +46,7 @@ final class GiftWearAction {
         if ownerId != peer.id {
             signal = .single(.failed)
         } else if let channel = peer._asPeer() as? TelegramChannel {
-            if (channel.approximateBoostLevel ?? 0) < StarsHooks.shared.wearGiftBoostLevel(context) {
+            if (channel.approximateBoostLevel ?? 0) < (AppActions.perform(.starsWearGiftBoostLevel, context, ()) ?? 0) {
                 signal = combineLatest(context.engine.peers.getChannelBoostStatus(peerId: channel.id), context.engine.peers.getMyBoostStatus())
                 |> take(1)
                 |> map { stats, myStatus -> Outcome in

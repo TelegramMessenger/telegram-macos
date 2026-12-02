@@ -1,0 +1,116 @@
+state glow = ["#2481cc33", "#2481cc00"]
+state appearance = "light"
+state icon = "recovery.icon"
+state title = ""
+state message = ""
+state continueTitle = ""
+state websiteTitle = ""
+state resetTitle = ""
+state card = ["key": "", "spinning": true, "symbol": "", "title": "", "detail": "", "progress": nil]
+state primaryTitle = ""
+state primaryEnabled = false
+state secondaryEnabled = true
+state showsWebsite = false
+state showsReset = false
+state confirming = false
+state confirmTitle = ""
+state confirmText = ""
+state confirmCancel = ""
+state confirmReset = ""
+
+component StatusCard(card) {
+    ZStack(alignment: .leading) {
+        ZStack(alignment: .center) {
+            if card.spinning {
+                Spinner().frame(width: 22, height: 22).color(.secondary).accessibility(role: "none")
+            } else if card.symbol != "" {
+                Image(card.symbol).accessibility(role: "none")
+            }
+        }.frame(width: 28, height: 28).margin(leading: 16)
+        VStack(spacing: 0, alignment: .leading) {
+            Text(card.title).font(size: 13, weight: "medium").color(.text).lineLimit(1)
+            Text(card.detail).font(size: 12).color(.secondary).lineLimit(2).margin(top: 3)
+            if card.progress != nil {
+                Progress(card.progress).frame(height: 4).tint("accent").background("secondary@0.2")
+                    .animation(duration: 0.2, curve: "linear").margin(top: 10)
+            }
+        }.frame(width: 300).margin(leading: 56)
+    }.frame(width: 372, height: 76).transition(.fade)
+}
+
+ZStack(alignment: .topLeading) {
+    if !confirming {
+        ZStack(alignment: .topLeading) {
+            Rect().frame(width: 340, height: 340)
+                .gradient(colors: glow, type: "radial", start: [0.5, 0.5], end: [1, 1])
+                .offset(x: 40, y: -88)
+                .accessibility(role: "none")
+            VStack(spacing: 0, alignment: .center) {
+                Image(icon).frame(width: 84, height: 84).margin(top: 40).accessibility(role: "none")
+                Text(title).font(size: 20, weight: "bold").color(.text).textAlign(.center)
+                    .frame(width: 348).margin(top: 16).id("title")
+                Text(message).font(size: 13).color(.secondary).textAlign(.center)
+                    .frame(width: 348).margin(top: 6).id("message")
+                ZStack(alignment: .leading) {
+                    for current in [card] key current.key {
+                        StatusCard(card: current)
+                    }
+                }
+                    .frame(width: 372, height: 76)
+                    .glass(radius: 18, tintAlpha: 0.12, appearance: appearance, shadow: false, border: true)
+                    .margin(top: 20)
+                    .id("card")
+                HStack(spacing: 12) {
+                    TextButton(title: continueTitle, size: 13, weight: "medium", color: "text", width: 180, height: 34, enabled: secondaryEnabled)
+                        .glass(radius: 999, appearance: appearance, interactive: true)
+                        .onTap { emit("secondary") }
+                        .accessibility(continueTitle, role: "button")
+                        .id("secondary")
+                    TextButton(title: primaryTitle, size: 13, weight: "medium", color: primaryEnabled ? "accentText" : "text", width: 180, height: 34, enabled: primaryEnabled)
+                        .glass(radius: 999, tint: primaryEnabled ? "accent" : nil, appearance: appearance, interactive: true)
+                        .onTap { emit("primary") }
+                        .accessibility(primaryTitle, role: "button")
+                        .id("primary")
+                }.margin(top: 20)
+                ZStack(alignment: .center) {
+                    Text(websiteTitle).font(size: 12).lineLimit(1).opacity(0).accessibility(role: "none").id("footerMeasure")
+                    HStack(spacing: 18) {
+                        if showsWebsite {
+                            TextButton(title: websiteTitle, size: 12, color: "accent", scale: 1.03)
+                                .onTap { emit("website") }
+                                .accessibility(websiteTitle, role: "button")
+                                .id("website")
+                        }
+                        if showsReset {
+                            TextButton(title: resetTitle, size: 12, color: "red", scale: 1.03)
+                                .onTap { emit("reset") }
+                                .accessibility(resetTitle, role: "button")
+                                .id("reset")
+                        }
+                    }
+                }.margin(top: 14, bottom: 20).id("footer")
+            }.fillWidth().id("content")
+        }.fillWidth().transition(.fade).animation(duration: 0.2)
+    }
+    if confirming {
+        VStack(spacing: 0, alignment: .center) {
+            Image(icon).frame(width: 84, height: 84).margin(top: 40).accessibility(role: "none")
+            Text(confirmTitle).font(size: 17, weight: "bold").color(.text).textAlign(.center)
+                .frame(width: 348).margin(top: 16).id("confirmTitle")
+            Text(confirmText).font(size: 13).color(.secondary).textAlign(.center)
+                .frame(width: 348).margin(top: 8).id("confirmText")
+            HStack(spacing: 12) {
+                TextButton(title: confirmReset, size: 13, weight: "medium", color: "red", width: 180, height: 34)
+                    .glass(radius: 999, appearance: appearance, interactive: true)
+                    .onTap { emit("confirmReset") }
+                    .accessibility(confirmReset, role: "button")
+                    .id("confirmReset")
+                TextButton(title: confirmCancel, size: 13, weight: "medium", color: "accentText", width: 180, height: 34)
+                    .glass(radius: 999, tint: "accent", appearance: appearance, interactive: true)
+                    .onTap { emit("confirmCancel") }
+                    .accessibility(confirmCancel, role: "button")
+                    .id("confirmCancel")
+            }.margin(top: 24)
+        }.fillWidth().transition(.fade).animation(duration: 0.2)
+    }
+}.fillWidth().fillHeight()

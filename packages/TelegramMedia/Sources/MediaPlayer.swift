@@ -65,7 +65,6 @@ public enum MediaPlayerActionAtEnd {
 
 private final class MediaPlayerAudioRendererContext {
     let renderer: MediaPlayerAudioRenderer
-    var requestedFrames = false
     
     init(renderer: MediaPlayerAudioRenderer) {
         self.renderer = renderer
@@ -382,7 +381,6 @@ private final class MediaPlayerContext {
             let renderer: MediaPlayerAudioRenderer
             if let currentRenderer = self.audioRenderer {
                 currentRenderer.renderer.endRequestingFrames()
-                currentRenderer.requestedFrames = false
                 renderer = currentRenderer.renderer
                 self.videoRenderer.flush()
             } else {
@@ -419,49 +417,34 @@ private final class MediaPlayerContext {
             controlTimebase = MediaPlayerControlTimebase(timebase: timebase, isAudio: false)
         }
         
-        var loadedState: MediaPlayerLoadedState? = MediaPlayerLoadedState(frameSource: frameSource, mediaBuffers: buffers, controlTimebase: controlTimebase)
-        loadedState!.extraVideoFrames = (seekResult.extraDecodedVideoFrames, seekResult.timestamp)
-        self.timebasePromise.set(.single(loadedState!.controlTimebase.timebase))
-        
-        
+        let loadedState = MediaPlayerLoadedState(frameSource: frameSource, mediaBuffers: buffers, controlTimebase: controlTimebase)
+        loadedState.extraVideoFrames = (seekResult.extraDecodedVideoFrames, seekResult.timestamp)
+        self.timebasePromise.set(.single(loadedState.controlTimebase.timebase))
+
         if let audioRenderer = self.audioRenderer?.renderer {
             let queue = self.queue
-            
-           
-            
             audioRenderer.flushBuffers(at: seekResult.timestamp, completion: { [weak self] in
                 queue.async { [weak self] in
-                    if let strongSelf = self {
-                        
-                        if let loadedState = loadedState {
-                            switch action {
-                            case .play:
-                                strongSelf.state = .playing(loadedState)
-                                strongSelf.audioRenderer?.renderer.start()
-                            case .pause:
-                                strongSelf.state = .paused(loadedState)
-                            }
-                        }
-                       
-
-                        strongSelf.lastStatusUpdateTimestamp = nil
-                        strongSelf.tick()
-                    } else {
-                        loadedState = nil
+                    guard let self, case let .seeking(currentSource, _, _, _, currentAction, _) = self.state,
+                          currentSource === frameSource else { return }
+                    switch currentAction {
+                    case .play:
+                        self.state = .playing(loadedState)
+                        self.audioRenderer?.renderer.start()
+                    case .pause:
+                        self.state = .paused(loadedState)
                     }
+                    self.lastStatusUpdateTimestamp = nil
+                    self.tick()
                 }
             })
         } else {
-            if let loadedState = loadedState {
-                switch action {
-                case .play:
-                    self.state = .playing(loadedState)
-                case .pause:
-                    self.state = .paused(loadedState)
-                }
+            switch action {
+            case .play:
+                self.state = .playing(loadedState)
+            case .pause:
+                self.state = .paused(loadedState)
             }
-            
-            
             self.lastStatusUpdateTimestamp = nil
             self.tick()
         }
@@ -690,16 +673,6 @@ private final class MediaPlayerContext {
         self.volume = volume
         audioRenderer?.renderer.setVolume(volume)
     }
-    fileprivate func toggleVolumeOnOff() {
-        assert(self.queue.isCurrent())
-        if self.volume > 0 {
-            self.volume = 0
-        } else {
-            self.volume = 1.0
-        }
-        audioRenderer?.renderer.setVolume(volume)
-    }
-    
     
     fileprivate func getVolume(_ completion: @escaping(Float) -> Void) {
         assert(self.queue.isCurrent())
@@ -879,7 +852,6 @@ private final class MediaPlayerContext {
         
         if let audioRenderer = self.audioRenderer, let audioTrackFrameBuffer = loadedState.mediaBuffers.audioBuffer, audioTrackFrameBuffer.hasFrames {
             let queue = self.queue
-            audioRenderer.requestedFrames = true
             audioRenderer.renderer.beginRequestingFrames(queue: queue.queue, takeFrame: { [weak audioTrackFrameBuffer] in
                 assert(queue.isCurrent())
                 if let audioTrackFrameBuffer = audioTrackFrameBuffer {
@@ -1137,12 +1109,6 @@ public final class MediaPlayer {
         }
     }
     
-    public func toggleVolumeOnOff() {
-        contextRef.with { context in
-            context.toggleVolumeOnOff()
-        }
-    }
-    
     public func getVolume(_ completion: @escaping(Float) -> Void) {
         contextRef.with { context in
             context.getVolume(completion)
@@ -1173,7 +1139,11 @@ public final class MediaPlayer {
     }
     
     public func attachPlayerView(_ node: MediaPlayerView) {
-        let nodeRef: Unmanaged<MediaPlayerView> = Unmanaged.passRetained(node)
+        self.attachPlayerSurface(node.surface)
+    }
+
+    public func attachPlayerSurface(_ surface: MediaPlayerSurface) {
+        let nodeRef: Unmanaged<MediaPlayerSurface> = Unmanaged.passRetained(surface)
         contextRef.with { context in
             context.videoRenderer.attachNodeAndRelease(nodeRef)
         }

@@ -1,0 +1,38 @@
+// Loom2D UI effect: confetti over an ordinary settings screen. Nothing here is a body; the Physics
+// container only hosts the particle layer. p2d.burst throws pieces up from a point, p2d.confetti rains
+// them from the top; one instanced Metal draw per frame, and nothing at all once they have landed and faded.
+title "Confetti"
+import p2d
+
+state premium = false
+state rows = [
+    ["title": "Notifications and Sounds", "detail": "On", "color": "#ff3b30"],
+    ["title": "Privacy and Security", "detail": "", "color": "#8e8e93"],
+    ["title": "Data and Storage", "detail": "1.2 GB", "color": "#34c759"],
+    ["title": "Appearance", "detail": "Night", "color": "#007aff"],
+    ["title": "Language", "detail": "English", "color": "#af52de"]
+]
+
+Physics(bounds: true) {
+    VStack(alignment: .leading, spacing: 0) {
+        Text("Settings").font(size: 22, weight: "bold").padding(h: 16).padding(top: 18, bottom: 10)
+        VStack(spacing: 0) {
+            for r in rows key r.title {
+                HStack(spacing: 12) {
+                    Text("").frame(width: 28, height: 28).background(r.color).cornerRadius(7)
+                    Text(r.title).font(size: 14)
+                    Spacer()
+                    Text(r.detail).color(.secondary)
+                }.padding(h: 14).frame(height: 44)
+            }
+        }.background(color(.secondary, opacity: 0.08)).cornerRadius(12).padding(h: 12)
+        VStack(spacing: 8) {
+            Text(premium ? "Premium is on. Enjoy!" : "Upgrade to Premium").font(size: 15, weight: "semibold")
+            Button(premium ? "Celebrate again" : "Subscribe") {
+                premium = true
+                p2d.burst(196, 330, 160)
+            }
+            Button("Rain") { p2d.confetti(220) }
+        }.padding(top: 24).fillWidth()
+    }.fillWidth()
+}.frame(height: 640).fillWidth()

@@ -322,7 +322,7 @@ final class DiamondRenderer: ComputeState {
             sparkle = DiamondSparkleAnimation.state(time: animationTime, appearance: style.appearance)
             let lookAhead: Float = 1 / 120
             var nextMotion = motion
-            nextMotion.step(dt: lookAhead, speed: style.isRotating ? style.rotationSpeed : 0,
+            nextMotion.step(dt: lookAhead, speed: style.rotationSpeed,
                             reduceMotion: reduceMotion, mode: style.animationMode, time: time + lookAhead, appearance: style.appearance)
             let yawDelta = atan2(sin(nextMotion.yaw - motion.yaw), cos(nextMotion.yaw - motion.yaw))
             let angularSpeed = simd_length(SIMD2(yawDelta, nextMotion.pitch - motion.pitch)) / lookAhead

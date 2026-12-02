@@ -1,11 +1,8 @@
 import Cocoa
 import Foundation
-import TGUIKit
+import LoomNative
 import SceneKit
 import SwiftSignalKit
-
-private let sceneVersion: Int = 0
-
 
 public final class PremiumCoinSceneView: View, SCNSceneRendererDelegate, PremiumSceneView {
    

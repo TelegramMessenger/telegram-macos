@@ -3,6 +3,7 @@ import TGUIKit
 import TelegramCore
 import TelegramTheme
 import Localization
+import LoomUI
 import TelegramUtils
 import Postbox
 
@@ -10,13 +11,13 @@ import Postbox
 
 public class ChatMessageAccessoryView: Control {
 
-    private let textView:TextView = TextView()
+    private let textView: NSView
     private let backgroundView = View()
     private var maxWidth: CGFloat = 0
     private var unread: View?
     private var stringValue: String = ""
-    private var textLayoutKey: (string: String, color: NSColor, maximumNumberOfLines: Int32, maxWidth: CGFloat)?
-    private var textLayout: TextViewLayout?
+    private var textLayoutKey: (string: String, color: NSColor, maximumNumberOfLines: Int, maxWidth: CGFloat)?
+    private var legacyTextLayout: TextViewLayout?
     
     private var progress: RadialProgressView?
     private var bufferingIndicator: ProgressIndicator?
@@ -29,14 +30,16 @@ public class ChatMessageAccessoryView: Control {
     
     private var imageView: ImageView?
 
+    private var measuredTextSize: CGSize { legacyTextLayout?.layoutSize ?? textView.frame.size }
+
     public override var accessibilityDefaultLabel: String? {
-        let text = textLayout.map { TGUIKitAccessibility.spokenText($0.attributedString).replacingOccurrences(of: "\n", with: ", ") } ?? ""
+        let text = textLayoutKey?.string.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: ", ") ?? ""
         let action: String?
         switch status {
         case .Remote?:
-            action = strings().voiceOverCommonDownload
+            action = L.voiceOver.commonDownload
         case .Fetching?, .Paused?:
-            action = strings().voiceOverCommonCancelDownload
+            action = L.voiceOver.commonCancelDownload
         default:
             action = nil
         }
@@ -79,8 +82,8 @@ public class ChatMessageAccessoryView: Control {
             imageView.centerY(x: frame.width - imageView.frame.width - 6)
         }
         
-        if let textLayout = textView.textLayout {
-            var rect = focus(textLayout.layoutSize)
+        if textLayoutKey != nil {
+            var rect = focus(measuredTextSize)
             rect.origin.x = 6
             if hasStremingControls  {
                 rect.origin.x += (download?.frame.width ?? 0) + 6
@@ -136,7 +139,7 @@ public class ChatMessageAccessoryView: Control {
         }
         let download = ImageButton(frame: NSMakeRect(0, 0, 24, 24))
         download.autohighlight = false
-        download.setAccessibilityLabel(strings().voiceOverCommonDownload)
+        download.setAccessibilityLabel(L.voiceOver.commonDownload)
         download.set(handler: { [weak self] _ in
             guard let `self` = self, let status = self.status else {return}
             switch status {
@@ -192,18 +195,22 @@ public class ChatMessageAccessoryView: Control {
         
         let string = isStreamable && !isCompact ? text.components(separatedBy: ", ").joined(separator: "\n") : text
         let color = isVideoMessage ? theme.chatServiceItemTextColor : .white
-        let maximumNumberOfLines: Int32 = isStreamable && !isCompact ? 2 : 1
-        let updatedText: TextViewLayout
-        if let key = self.textLayoutKey, let current = self.textLayout, key.string == string, key.color == color, key.maximumNumberOfLines == maximumNumberOfLines, key.maxWidth == maxWidth {
-            updatedText = current
-        } else {
-            updatedText = TextViewLayout(.initialize(string: string, color: color, font: .normal(10.0)), maximumNumberOfLines: maximumNumberOfLines, truncationType: .end, alwaysStaticItems: true)
-            updatedText.measure(width: maxWidth)
-            self.textLayoutKey = (string, color, maximumNumberOfLines, maxWidth)
-            self.textLayout = updatedText
+        let maximumNumberOfLines = isStreamable && !isCompact ? 2 : 1
+        let key = (string: string, color: color, maximumNumberOfLines: maximumNumberOfLines, maxWidth: maxWidth)
+        if textLayoutKey.map({ $0 != key }) ?? true {
+            let caption = NSAttributedString.initialize(string: string, color: color, font: .normal(10.0))
+            if let textView = textView as? LoomAttributedText {
+                textView.update(caption, width: maxWidth, lineLimit: maximumNumberOfLines)
+            } else {
+                let layout = TextViewLayout(caption, maximumNumberOfLines: Int32(maximumNumberOfLines), truncationType: .end, alwaysStaticItems: true)
+                layout.measure(width: maxWidth)
+                legacyTextLayout = layout
+            }
+            textLayoutKey = key
         }
-        textView.update(updatedText)
-        
+        (textView as? TextView)?.update(legacyTextLayout)
+        let textSize = measuredTextSize
+
         backgroundView.backgroundColor = isVideoMessage ? theme.chatServiceItemColor : .blackTransparent
 
         
@@ -244,7 +251,7 @@ public class ChatMessageAccessoryView: Control {
                 download?.isHidden = false
                 if downloadLabelIsCancel {
                     downloadLabelIsCancel = false
-                    download?.setAccessibilityLabel(strings().voiceOverCommonDownload)
+                    download?.setAccessibilityLabel(L.voiceOver.commonDownload)
                 }
             case .Local:
                 progress?.isHidden = true
@@ -259,7 +266,7 @@ public class ChatMessageAccessoryView: Control {
                 download?.set(image: isCompact ? theme.icons.compactStreamingFetchingCancel : theme.icons.streamingVideoDownload, for: .Normal)
                 if !downloadLabelIsCancel {
                     downloadLabelIsCancel = true
-                    download?.setAccessibilityLabel(strings().voiceOverCommonCancelDownload)
+                    download?.setAccessibilityLabel(L.voiceOver.commonCancelDownload)
                 }
             }
             if isCompact {
@@ -274,7 +281,7 @@ public class ChatMessageAccessoryView: Control {
             progress?.state = .None
         }
         
-        let newSize = NSMakeSize(min(max(soundOffOnImage != nil ? 30 : updatedText.layoutSize.width, updatedText.layoutSize.width) + 12 + (isUnread ? 8 : 0) + (hasStremingControls ? (download?.frame.width ?? 0) + 6 : 0) + (soundOffOnImage != nil ? soundOffOnImage!.backingSize.width + 2 : 0) + (isBuffering ? (bufferingIndicator?.frame.width ?? 0) + 4 : 0), maxWidth), hasStremingControls && !isCompact ? 36 : updatedText.layoutSize.height + 6)
+        let newSize = NSMakeSize(min(max(soundOffOnImage != nil ? 30 : textSize.width, textSize.width) + 12 + (isUnread ? 8 : 0) + (hasStremingControls ? (download?.frame.width ?? 0) + 6 : 0) + (soundOffOnImage != nil ? soundOffOnImage!.backingSize.width + 2 : 0) + (isBuffering ? (bufferingIndicator?.frame.width ?? 0) + 4 : 0), maxWidth), hasStremingControls && !isCompact ? 36 : textSize.height + 6)
         change(size: newSize, animated: animated)
         backgroundView.change(size: newSize, animated: animated)
         
@@ -282,7 +289,7 @@ public class ChatMessageAccessoryView: Control {
         backgroundView.layer?.cornerRadius = isStreamable ? 8 : newSize.height / 2
 
         
-        var rect = focus(updatedText.layoutSize)
+        var rect = focus(textSize)
         rect.origin.x = 6
         if hasStremingControls  {
             rect.origin.x += (download?.frame.width ?? 0) + 6
@@ -290,7 +297,7 @@ public class ChatMessageAccessoryView: Control {
         if backingScaleFactor == 2 {
             rect.origin.y += 0.5
         }
-        textView.change(pos: rect.origin, animated: animated)
+        textView._change(pos: rect.origin, animated: animated)
         
         if animated, let layer = backgroundView.layer {
             let cornerAnimation = CABasicAnimation(keyPath: "cornerRadius")
@@ -322,17 +329,26 @@ public class ChatMessageAccessoryView: Control {
     }
     
     public override func copy() -> Any {
-        let view = ChatMessageAccessoryView(frame: frame)
+        let view = ChatMessageAccessoryView(frame: frame, usesLoomCaption: textView is LoomAttributedText)
         view.updateText(self.stringValue, maxWidth: self.maxWidth, status: self.status, isStreamable: self.isStreamable, isCompact: self.isCompact)
         return view
     }
     
-    public required init(frame frameRect: NSRect) {
+    public required convenience init(frame frameRect: NSRect) {
+        self.init(frame: frameRect, usesLoomCaption: false)
+    }
+
+    init(frame frameRect: NSRect, usesLoomCaption: Bool) {
+        if usesLoomCaption {
+            textView = LoomAttributedText(frame: .zero, alignment: .natural, usesNativeFontSmoothing: true)
+        } else {
+            let textView = TextView()
+            textView.isSelectable = false
+            textView.userInteractionEnabled = false
+            textView.disableBackgroundDrawing = true
+            self.textView = textView
+        }
         super.init(frame: frameRect)
-        
-        textView.isSelectable = false
-        textView.userInteractionEnabled = false
-        textView.disableBackgroundDrawing = true
         
         addSubview(backgroundView)
         addSubview(textView)

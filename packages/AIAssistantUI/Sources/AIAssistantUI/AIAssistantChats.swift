@@ -8,6 +8,7 @@ import TelegramContext
 import LocalAnimations
 import TelegramTheme
 import LocalAgent
+import InputDataUI
 import AlertsUI
 import TelegramUtils
 import Localization
@@ -15,7 +16,7 @@ import Localization
 public final class AIAssistantChats {
     private static var instances: [AccountRecordId: AIAssistantChats] = [:]
 
-    public static var open: ((any AccountContextProtocol, AIAssistantChatContents) -> Void)?
+    public static var open: ((any AccountContextProtocol, AIAssistantChatContents, Bool) -> Void)?
     public static var openWithDraft: ((any AccountContextProtocol, AIAssistantChatContents, String) -> Void)?
     public static var editImage: ((any AccountContextProtocol, URL, @escaping (URL) -> Void) -> Void)?
     public static var updateSidebar: ((any AccountContextProtocol, Bool) -> Void)?
@@ -23,9 +24,10 @@ public final class AIAssistantChats {
     public static var openLockdownSettings: ((any AccountContextProtocol) -> Void)?
     public static var notify: ((any AccountContextProtocol, Int32, String, String) -> Void)?
     public static var markdownPage: ((any AccountContextProtocol, String, URL) -> Signal<InstantPage?, NoError>)?
-    static let storeFullText = strings().aiAssistantChatsChatLimitReached
-    static let storageUnavailableText = strings().aiAssistantChatsHistoryUnavailable
-    static let newTemporaryChatTitle = strings().aiAssistantChatsNewTemporaryChat
+    public static var installProject: ((any AccountContextProtocol, [String: String]) -> Void)?
+    static let storeFullText = L.aiAssistant.chatsChatLimitReached
+    static let storageUnavailableText = L.aiAssistant.chatsHistoryUnavailable
+    static let newTemporaryChatTitle = L.aiAssistant.chatsNewTemporaryChat
     static let groupsFeature = "groups"
 
     static var groupsSupported: Bool {
@@ -115,6 +117,7 @@ public final class AIAssistantChats {
     private var storageObserver: NSObjectProtocol?
     private let titleDisposable = DisposableSet()
     private let tasksPipe = ValuePipe<Void>()
+    private let usingToolsPipe = ValuePipe<Void>()
 
     private static let flushOnQuit: NSObjectProtocol = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
         AIAssistantHistory.flushAll()
@@ -184,7 +187,7 @@ public final class AIAssistantChats {
                 self.changed()
                 if incoming.notifies, let conversation = self.store.conversation(value.conversationId) {
                     let preview = incoming.text ?? AIAssistantPreview(records: value.historyRecords).text
-                    AIAssistantChats.notify?(self.context, conversation.id, conversation.isMain ? strings().aiAssistantChatsAIAssistant : conversation.title, preview.isEmpty ? strings().aiAssistantChatsNewMessage : preview)
+                    AIAssistantChats.notify?(self.context, conversation.id, conversation.isMain ? L.aiAssistant.chatsAIAssistant : conversation.title, preview.isEmpty ? L.aiAssistant.chatsNewMessage : preview)
                 }
             }
         }
@@ -362,17 +365,37 @@ public final class AIAssistantChats {
         store.delete(conversation.id)
     }
 
-    public func confirm(_ confirmation: LocalAgentConfirmation, completion: @escaping (Bool) -> Void) -> Bool {
+    public func confirm(_ confirmation: LocalAgentConfirmation, completion: @escaping (LocalAgentPendingConfirmation.Outcome) -> Void) -> Bool {
+        if LocalAgentLateApprovals.shared.take(confirmation) {
+            completion(.approved)
+            return true
+        }
+        var confirmation = confirmation
+        if confirmation.call == nil, confirmation.draft == nil, !confirmation.handsOff, !confirmation.dispatched, let ambient = LocalAgentAmbientCall.shared.current {
+            confirmation.call = ambient
+            confirmation.chatKey = confirmation.chatKey ?? ambient.chatKey
+        }
+        if let requester = requester(of: confirmation) {
+            requester.confirm(confirmation, completion: completion)
+            return true
+        }
         let candidates = loadedContents.all
         guard let target = candidates.first(where: { $0.isAnswering && $0.isViewed }) ?? candidates.first(where: { $0.isBusy && $0.isViewed }) ?? candidates.first(where: { $0.isAnswering }) ?? candidates.first(where: { $0.isBusy }) ?? candidates.first(where: { $0.isViewed }) else {
             if confirmation.handsOff {
-                completion(false)
+                completion(.declined)
                 return true
             }
             return false
         }
         target.confirm(confirmation, completion: completion)
         return true
+    }
+
+    private func requester(of confirmation: LocalAgentConfirmation) -> AIAssistantChatContents? {
+        guard let chatKey = confirmation.chatKey, store.isStorageAvailable, let conversation = store.conversation(chatKey: chatKey, account: context.peerId.toInt64()) else {
+            return nil
+        }
+        return contents(conversation.id)
     }
 
     public var totalUnread: Int {
@@ -420,6 +443,14 @@ public final class AIAssistantChats {
             scheduleRelease()
         }
         changesPipe.putNext(())
+    }
+
+    var usingToolsChanges: Signal<Void, NoError> {
+        return usingToolsPipe.signal()
+    }
+
+    func usingToolsChanged() {
+        usingToolsPipe.putNext(())
     }
 
     public var taskChanges: Signal<Void, NoError> {
@@ -520,15 +551,15 @@ public final class AIAssistantChats {
         LocalAgentActionService.shared.setConversationGroups(store.conversationGroups(account: account, groups: knownGroups), account: account)
     }
 
-    public func open(_ id: Int32) {
+    public func open(_ id: Int32, animated: Bool = true) {
         select(id)
         changed()
-        show(contents(id))
+        show(contents(id), animated: animated)
     }
 
-    private func show(_ contents: AIAssistantChatContents) {
+    private func show(_ contents: AIAssistantChatContents, animated: Bool = true) {
         pickForTab(contents.conversationId)
-        AIAssistantChats.open?(context, contents)
+        AIAssistantChats.open?(context, contents, animated)
     }
 
     private func pickForTab(_ id: Int32) {
@@ -640,10 +671,18 @@ public final class AIAssistantChats {
     }
 
     func headerMenuItems(for contents: AIAssistantChatContents) -> [ContextMenuItem] {
+        if let newChat = contents.embeddedNewChat {
+            var items: [ContextMenuItem] = [ContextMenuItem(L.aiAssistant.chatsNewChat, handler: newChat, itemImage: MenuAnimation.menu_edit.value)]
+            if !contents.isEmpty || contents.holdsCopyKeptAside {
+                items.append(ContextSeparatorItem())
+                items.append(clearChatItem(contents))
+            }
+            return items
+        }
         let conversation = store.conversation(contents.conversationId)
         var items: [ContextMenuItem] = []
         if !headerOffersNewChat(contents), conversation.map({ $0.isMain || $0.isDisposable || $0.isTemporary }) ?? true {
-            items.append(ContextMenuItem(strings().aiAssistantChatsNewChat, handler: { [weak self] in
+            items.append(ContextMenuItem(L.aiAssistant.chatsNewChat, handler: { [weak self] in
                 guard let self else {
                     return
                 }
@@ -679,23 +718,27 @@ public final class AIAssistantChats {
         }
         items.append(contentsOf: shortcuts.menuItems(contents))
         if contents.hasRecoverableRequest {
-            items.append(ContextMenuItem(strings().aiAssistantChatsRecoverSavedRequest, handler: { [weak contents] in
+            items.append(ContextMenuItem(L.aiAssistant.chatsRecoverSavedRequest, handler: { [weak contents] in
                 contents?.recoverSavedRequest()
             }, itemImage: MenuAnimation.menu_edit.value))
         }
         if !contents.isEmpty || contents.holdsCopyKeptAside {
             items.append(ContextSeparatorItem())
-            items.append(ContextMenuItem(strings().aiAssistantChatsClearChat, handler: { [weak contents] in
-                guard let contents, let window = contents.window() else {
-                    contents?.clearHistory()
-                    return
-                }
-                verifyAlert(for: window, header: strings().aiAssistantChatsClearChat, information: strings().aiAssistantChatsClearChatConfirmation, ok: strings().aiAssistantChatsClear, successHandler: { [weak contents] _ in
-                    contents?.clearHistory()
-                })
-            }, itemMode: .destruct, itemImage: MenuAnimation.menu_clear_history.value))
+            items.append(clearChatItem(contents))
         }
         return items
+    }
+
+    private func clearChatItem(_ contents: AIAssistantChatContents) -> ContextMenuItem {
+        return ContextMenuItem(L.aiAssistant.chatsClearChat, handler: { [weak contents] in
+            guard let contents, let window = contents.window() else {
+                contents?.clearHistory()
+                return
+            }
+            verifyAlert(for: window, header: L.aiAssistant.chatsClearChat, information: L.aiAssistant.chatsClearChatConfirmation, ok: L.aiAssistant.chatsClear, successHandler: { [weak contents] _ in
+                contents?.clearHistory()
+            })
+        }, itemMode: .destruct, itemImage: MenuAnimation.menu_clear_history.value)
     }
 
     private var agentPeers: [Int: Peer] = [:]
@@ -714,6 +757,9 @@ public final class AIAssistantChats {
             agentPeerChanged(id)
         }
         groupAgentsChanged(changedAgents)
+        if !changedAgents.isEmpty {
+            changesPipe.putNext(())
+        }
         if !changedAgents.isEmpty, hooks.contains(where: { $0.agent.map(changedAgents.contains) ?? false }) {
             for value in loadedContents.all {
                 value.chatAgentsChanged()
@@ -756,6 +802,7 @@ public final class AIAssistantChats {
             agentPeers[agent.id] = peer
             agentPeerChanged(agent.id)
             groupAgentsChanged([agent.id])
+            changesPipe.putNext(())
         }
     }
 
@@ -819,7 +866,9 @@ public final class AIAssistantChats {
     private let profileDisposable = MetaDisposable()
 
     public func openProfile(agent: LocalAgentCustomAgent, for window: Window? = nil) {
-        showModal(with: AIAgentProfileModal(context: context, agent: agent), for: window ?? bestWindow(context, nil))
+        if let modal = AIAgentProfileModal(context: context, agent: agent) {
+            showModal(with: modal, for: window ?? bestWindow(context, nil))
+        }
     }
 
     public func openProfile(agentId: Int, for window: Window? = nil) {
@@ -853,18 +902,38 @@ public final class AIAssistantChats {
                 guard let self, let agent = agents.first(where: { $0.id == agentId }) else {
                     return
                 }
-                navigation.push(AIAgentProfileController(context: self.context, chats: self, agent: agent, navigation: navigation, openGroup: { [weak self] group in
+                if let screen = AIAgentProfileController(context: self.context, chats: self, agent: agent, navigation: navigation, openGroup: { [weak self] group in
                     guard let self else {
                         return
                     }
-                    navigation.push(AIGroupProfileController(context: self.context, chats: self, group: group, navigation: navigation))
-                }))
+                    if let screen = LoomScreens.controller(
+                        "ai.group.profile",
+                        context: self.context,
+                        native: ["chats": self, "group": group, "navigation": navigation]
+                    ) as? LoomScreenController {
+                        navigation.push(screen)
+                    }
+                }) {
+                    navigation.push(screen)
+                }
             }))
         } else if conversation.group != nil, let group = group(for: conversation) {
-            navigation.push(AIGroupProfileController(context: context, chats: self, group: group, navigation: navigation))
+            if let screen = LoomScreens.controller(
+                "ai.group.profile",
+                context: context,
+                native: ["chats": self, "group": group, "navigation": navigation]
+            ) as? LoomScreenController {
+                navigation.push(screen)
+            }
         } else {
             loadHooks()
-            navigation.push(AIChatProfileController(context: context, chats: self, conversation: conversation, navigation: navigation))
+            if let screen = LoomScreens.controller(
+                "ai.chat.profile",
+                context: context,
+                native: ["chats": self, "conversation": conversation, "navigation": navigation]
+            ) as? LoomScreenController {
+                navigation.push(screen)
+            }
         }
     }
 
@@ -878,12 +947,16 @@ public final class AIAssistantChats {
             openGroupProfile(groupId: group, conversation: conversation.id, for: window)
         } else {
             loadHooks()
-            showModal(with: AIChatProfileModal(context: context, conversation: conversation), for: window ?? bestWindow(context, nil))
+            if let modal = AIChatProfileModal(context: context, conversation: conversation) {
+                showModal(with: modal, for: window ?? bestWindow(context, nil))
+            }
         }
     }
 
     public func openGroupProfile(_ group: LocalAgentGroup, for window: Window? = nil) {
-        showModal(with: AIGroupProfileModal(context: context, group: group), for: window ?? bestWindow(context, nil))
+        if let modal = AIGroupProfileModal(context: context, group: group) {
+            showModal(with: modal, for: window ?? bestWindow(context, nil))
+        }
     }
 
     public func openGroupProfile(groupId: Int, conversation: Int32? = nil, for window: Window? = nil) {
@@ -895,7 +968,9 @@ public final class AIAssistantChats {
             self.groupsLoaded(groups)
             guard let group = groups.first(where: { $0.id == groupId }) else {
                 if let id = conversation, let unbound = self.store.conversation(id), unbound.group == nil {
-                    showModal(with: AIChatProfileModal(context: self.context, conversation: unbound), for: target)
+                    if let modal = AIChatProfileModal(context: self.context, conversation: unbound) {
+                        showModal(with: modal, for: target)
+                    }
                 }
                 return
             }
@@ -988,7 +1063,7 @@ public final class AIAssistantChats {
         store.delete(id)
         changed()
         if wasCurrent {
-            AIAssistantChats.open?(context, current)
+            AIAssistantChats.open?(context, current, true)
         }
     }
 
@@ -1347,7 +1422,7 @@ public final class AIAssistantChats {
         if let existing = store.conversation(agent: message.agent) {
             return existing
         }
-        return store.createUnselected(title: message.agentName ?? strings().aiAssistantChatsAgent, agent: message.agent)
+        return store.createUnselected(title: message.agentName ?? L.aiAssistant.chatsAgent, agent: message.agent)
     }
 
     public func receive(_ message: AIAssistantAgentMessage) {
@@ -1380,9 +1455,12 @@ public final class AIAssistantChats {
     }
 
     func headerActions(for contents: AIAssistantChatContents) -> [ChatCustomHeaderAction] {
+        if contents.embeddedNewChat != nil {
+            return []
+        }
         if contents.floatingWindow != nil || floating?.isShowing(contents) == true, let menu = floating?.menu {
             let isAuto = floating?.isAuto
-            return [ChatCustomHeaderAction(icon: { AIAssistantChats.chatsIcon(auto: isAuto?() ?? false) }, accessibilityLabel: strings().aiAssistantChatsRecentChats, showsInPlainLayout: true, handler: { button, _ in
+            return [ChatCustomHeaderAction(icon: { AIAssistantChats.chatsIcon(auto: isAuto?() ?? false) }, accessibilityLabel: L.aiAssistant.chatsRecentChats, showsInPlainLayout: true, handler: { button, _ in
                 let items = menu()
                 guard !items.isEmpty, let event = NSApp.currentEvent else {
                     return
@@ -1403,12 +1481,12 @@ public final class AIAssistantChats {
             })]
         }
         if let alternate = contents.switchHint {
-            return [ChatCustomHeaderAction(icon: { AIAssistantChats.symbol(contents.companion == nil ? "bubble.left.and.text.bubble.right" : "sparkles") }, accessibilityLabel: strings().aiAssistantChatsSwitchTo(alternate), showsInPlainLayout: true, handler: { [weak self] _, _ in
+            return [ChatCustomHeaderAction(icon: { AIAssistantChats.symbol(contents.companion == nil ? "bubble.left.and.text.bubble.right" : "sparkles") }, accessibilityLabel: L.aiAssistant.chatsSwitchTo(alternate), showsInPlainLayout: true, handler: { [weak self] _, _ in
                 self?.floating?.toggle()
             })]
         }
         return [
-            ChatCustomHeaderAction(icon: { AIAssistantChats.symbol("square.and.pencil") }, accessibilityLabel: strings().voiceOverAIAssistantStartNewChat, handler: { [weak self] _, _ in
+            ChatCustomHeaderAction(icon: { AIAssistantChats.symbol("square.and.pencil") }, accessibilityLabel: L.voiceOver.aiAssistantStartNewChat, handler: { [weak self] _, _ in
                 self?.newChat(project: self?.store.conversation(contents.conversationId)?.project)
             }),
         ]

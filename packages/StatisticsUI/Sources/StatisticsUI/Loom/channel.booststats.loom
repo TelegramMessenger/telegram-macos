@@ -1,0 +1,290 @@
+title "Stats.Boosts"
+meta analytics = "peer_info.boosts"
+meta widthState = "screenWidth"
+
+import channelBoostStats
+import format
+import ui
+
+state isGroup = false
+state hostedBoostTrack = false
+state screenWidth = 640
+state data = ["status": nil, "prepaid": [], "boosters": [], "boosterCount": nil, "loadingMore": false, "canLoadMore": false, "giftsAvailable": false, "link": "", "premiumColors": []] from channelBoostStats.state()
+
+func progress(status) = status.next == nil ? 1 : min(1, max(0, (status.boosts - status.current) / max(1, status.next - status.current)))
+func boosterTail() = data.loadingMore || (data.canLoadMore && data.boosterCount > count(data.boosters))
+func linkLabel(link) = substring(link, 0, 8) == "https://" ? substring(link, 8) : link
+
+on linkCopy(url) {
+    if data.link != "" {
+        channelBoostStats.copyLink()
+        ui.toast(l10n("Share.Link.Copied"))
+    }
+}
+
+on linkShare(url) {
+    if data.link != "" { channelBoostStats.shareLink() }
+}
+
+on linkMenu(url) {
+    if data.link != "" {
+        ui.menu("linkAction", [["id": "copy", "title": l10n("Context.Copy"), "icon": "menu_copy"]])
+    }
+}
+
+on linkAction(id) {
+    if id == "copy" { emit("linkCopy", data.link) }
+}
+
+on groupMenu(hiddenActions) {
+    var actions = []
+    if hiddenActions >= 2 {
+        actions = [["id": "giveaway", "title": l10n("Stats.Boosts.Action.Giveaway"), "icon": "menu_gift"]]
+    }
+    actions = actions + [["id": "features", "title": l10n("Stats.Boosts.Action.Info"), "icon": "menu_show_info"]]
+    if hiddenActions == 3 {
+        actions = [["id": "boost", "title": l10n("Stats.Boosts.Action.Boost"), "icon": "menu_boost_plus"]] + actions
+    }
+    ui.menu("groupAction", actions)
+}
+
+on groupAction(id) {
+    if id == "boost" { channelBoostStats.boost(false) }
+    if id == "features" { channelBoostStats.boost(true) }
+    if id == "giveaway" { channelBoostStats.giveaway(nil) }
+}
+
+component GroupAction(id, title, art) {
+    Button {
+        VStack(spacing: -6) {
+            Image(art).padding(top: 5).accessibility(role: "none")
+            Text(title).font(.body).textAlign(.center).frame(maxWidth: 125)
+        }.padding(bottom: 11).pixelCenter()
+    }.frame(minWidth: 125, maxWidth: 150).grow().glass(radius: 20, tint: .card, appearance: "light").id(id)
+}
+
+component GroupActions() {
+    ViewThatFits {
+        HStack(spacing: 12) {
+            GroupAction(id: "boost", title: l10n("Stats.Boosts.Action.Boost"), art: "boostStats:boost").onTap { emit("groupAction", "boost") }
+            GroupAction(id: "giveaway", title: l10n("Stats.Boosts.Action.Giveaway"), art: "boostStats:giveaway").onTap { emit("groupAction", "giveaway") }
+            GroupAction(id: "features", title: l10n("Stats.Boosts.Action.Info"), art: "boostStats:info").onTap { emit("groupAction", "features") }
+        }.frame(minWidth: 400, maxWidth: 474).pixelCenter()
+        HStack(spacing: 12) {
+            GroupAction(id: "boost", title: l10n("Stats.Boosts.Action.Boost"), art: "boostStats:boost").onTap { emit("groupAction", "boost") }
+            GroupAction(id: "group-more", title: l10n("PeerInfo.Action.More"), art: "boostStats:more").tapOnPress().onTap { emit("groupMenu", 2) }
+        }.frame(minWidth: 263, maxWidth: 312).pixelCenter()
+        HStack(spacing: 0) {
+            GroupAction(id: "group-more", title: l10n("PeerInfo.Action.More"), art: "boostStats:more").tapOnPress().onTap { emit("groupMenu", 3) }
+        }.frame(maxWidth: 150).pixelCenter()
+    }
+}
+
+component BoostLevel(status, group) {
+    let width = max(0, min(640, screenWidth) - 40)
+    let fillWidth = width * progress(status)
+    let badgeWidth = status.counterWidth
+    let badgeX = max(0, min(fillWidth - badgeWidth / 2, width - badgeWidth))
+    let current = l10n("Boost.Badge.Level", status.level)
+    let next = l10n("Boost.Badge.Level", status.level + 1)
+    ZStack(alignment: .topLeading) {
+        Spacer().frame(width: width, height: group ? 90 : 100)
+            .accessibility(current, role: "levelIndicator", value: status.next == nil ? nil : l10n("VoiceOver.Boost.Progress", status.boosts, status.next, next))
+        VStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    Rect().frame(width: badgeWidth, height: 50).gradient(colors: data.premiumColors, angle: 0)
+                        .mask {
+                            VStack(spacing: 0) {
+                                Rect().frame(width: badgeWidth, height: 40).background(.white).cornerRadius(20, curve: "drawn")
+                                Path("M85.882251 0 C79.5170552 0 73.4125613 2.52817247 68.9116882 7.02834833 L51.4264069 24.5109211 C46.7401154 29.1964866 39.1421356 29.1964866 34.4558441 24.5109211 L16.9705627 7.02834833 C12.4696897 2.52817247 6.36519576 0 0 0 L85.882251 0 M90.09009 30.03003")
+                                    .fill(.white).frame(width: 30, height: 10)
+                            }.pixelCenter("round").frame(width: badgeWidth, height: 50)
+                        }
+                    HStack(spacing: 0) {
+                        Image("boostStats:lightning").frame(width: 30, height: 30).accessibility(role: "none")
+                        Text(str(status.boosts)).font(size: 20, weight: .bold, design: .rounded).color(.white).counter().accessibility(role: status.next == nil ? "staticText" : "none")
+                    }.justify(.start).pixelCenter("round").padding(leading: 7).frame(width: badgeWidth, height: 40)
+                }.frame(width: badgeWidth, height: 50).margin(leading: badgeX).id("boost-counter")
+            }.frame(width: width, height: 50)
+            Spacer().frame(height: 10)
+            if hostedBoostTrack {
+                ZStack(alignment: .topLeading) {
+                    Media("boostStats:track:" + str(status.level)).value(progress(status)).frame(width: width, height: 30)
+                    if status.next == nil {
+                        HStack(spacing: 0) {
+                            Spacer()
+                            Text(next).font(size: 13, weight: .medium).lineLimit(1).opacity(0).accessibility(role: "staticText")
+                        }.pixelCenter("round").padding(h: 10).frame(width: width, height: 30)
+                    }
+                }.frame(width: width, height: 30).id("boost-track")
+            } else {
+                ZStack(alignment: .topLeading) {
+                    Rect().background(.card)
+                    if fillWidth > 0 {
+                        Rect().frame(width: fillWidth, height: 30).gradient(colors: data.premiumColors, start: [0, 1], end: [1, 0]).id("boost-fill")
+                    }
+                    HStack(spacing: 0) {
+                        Text(current).font(size: 13, weight: .medium).color(fillWidth >= 10 + status.levelLabelWidth ? "white" : "text").lineLimit(1).accessibility(role: "none").id("boost-current-level")
+                        Spacer()
+                        Text(next).font(size: 13, weight: .medium).color(fillWidth >= width - 10 ? "white" : "text").lineLimit(1).accessibility(role: status.next == nil ? "staticText" : "none").id("boost-next-level")
+                    }.pixelCenter("round").padding(h: 10).frame(width: width, height: 30)
+                }.frame(width: width, height: 30).cornerRadius(10).clip().id("boost-track")
+            }
+            if !group { Spacer().frame(height: 10) }
+        }
+    }.padding(h: 20).fillWidth().id("level")
+    if group {
+        VStack(spacing: 0) {
+            Text(l10n("Stats.Boosts.GroupInfo")).font(.body).textAlign(.center).markdown("medium").padding(v: 10).fillWidth()
+            Spacer().frame(height: 10)
+        }.padding(h: 20).fillWidth()
+        GroupActions().alignSelf(.center)
+    }
+}
+
+component OverviewTile(title, value, detail = "") {
+    VStack(spacing: 3, alignment: .leading) {
+        Text(title).font(size: 12).color(.secondary).lineLimit(1)
+        HStack(spacing: 8) {
+            Text(value).font(size: 20, weight: .semibold).lineLimit(1)
+            if detail != "" {
+                Text(detail).font(size: 11, weight: .semibold).color(.secondary).lineLimit(1)
+            }
+        }.pixelCenter()
+    }.padding(h: 14, top: 11, bottom: 12).frame(height: 66).fillWidth().background(.card).cornerRadius(20).grow()
+}
+
+component Overview(status) {
+    //TODOLOOM(E-049)
+    VStack(spacing: 8) {
+        HStack(spacing: 8) {
+            OverviewTile(title: l10n("Stats.Boosts.Level"), value: str(status.level))
+            OverviewTile(title: l10n("Stats.Boosts.PremiumSubscribers"), value: "~" + str(status.premiumCount), detail: format.percent(status.premiumFraction, 2))
+        }
+        HStack(spacing: 8) {
+            OverviewTile(title: l10n("Stats.Boosts.ExistingBoosts"), value: format.number(status.boosts))
+            if status.next != nil {
+                OverviewTile(title: l10n("Stats.Boosts.BoostsToLevelUp"), value: str(status.next - status.current))
+            } else {
+                Spacer().grow()
+            }
+        }
+    }.padding(h: 20).fillWidth().id("overview")
+}
+
+component BoostLink(link) {
+    let url = link != "" ? link : nil
+    Card(trailing: 0) { InviteLinkBox(id: "link", text: linkLabel(link), url: url, copy: url) }
+}
+
+component Booster(booster) {
+    let actionable = booster.slug != nil || booster.peerId != nil
+    HStack(spacing: 10) {
+        Image(booster.avatar).frame(width: 36, height: 36).accessibility(role: "none")
+        VStack(spacing: 0, alignment: .leading) {
+            HStack(spacing: 5, alignment: .top) {
+                Text(booster.title).font(size: 13, weight: .medium).lineLimit(1)
+                HStack(spacing: 2) {
+                    Image("boostStats:multiplier").frame(width: 8, height: 12)
+                    Text(str(booster.multiplier)).font(size: 11, weight: .bold, design: .rounded).color(.white)
+                }.padding(leading: 3, trailing: 5).frame(height: 17).background(.premiumAccent).cornerRadius(8.5, curve: "drawn").pixelCenter().accessibility(role: "none")
+            }
+            Spacer()
+            Text(booster.subtitle).font(.body).color(.secondary).lineLimit(1)
+        }.frame(height: 36).grow()
+        if booster.reason != "" {
+            Text(booster.reason).font(size: 13, weight: .medium).color(.accent).lineLimit(1)
+                .padding(h: 8, v: 4).background(.accent, opacity: 0.1).cornerRadius(999, curve: "drawn")
+                .accessibility(role: "none")
+        }
+    }.padding(h: 10).frame(height: 50).fillWidth().pixelCenter().pressColor(actionable ? "highlight" : "")
+        .id("booster." + booster.id)
+        .accessibility(booster.title, value: "x" + str(booster.multiplier) + ", " + (booster.reason != "" ? booster.reason + ", " : "") + booster.subtitle, role: actionable ? "button" : "staticText")
+        .onTap {
+            if booster.slug != nil { channelBoostStats.openGift(booster.slug) }
+            else if booster.peerId != nil { channelBoostStats.openProfile(booster.peerId) }
+        }
+}
+
+FillScreen(bottom: 0) {
+    VStack(spacing: 0) {
+        if data.status != nil {
+            VStack(spacing: 0, alignment: .leading) {
+                SectionGap()
+                BoostLevel(status: data.status, group: isGroup)
+                SectionGap()
+                Header(text: l10n("ChannelStats.Overview"))
+                Overview(status: data.status)
+                if count(data.prepaid) > 0 {
+                    SectionGap()
+                    Header(text: l10n("Channel.BoostsStats.Prepaid.Title"))
+                    Card {
+                        for prize, i in data.prepaid key prize.id {
+                            if i > 0 { RowSeparator(inset: 46) }
+                            Row(id: "prepaid." + prize.id, height: 48) {
+                                RowIcon(name: prize.art)
+                                RowTitleDesc(title: prize.title, desc: prize.subtitle, descColor: "secondary").grow()
+                                Image(prize.countArt)
+                            }.onTap { channelBoostStats.giveaway(prize.id) }
+                        }
+                    }
+                    Header(text: l10n("Channel.BoostsStats.Prepaid.Info"))
+                }
+                if data.boosterCount != nil {
+                    SectionGap()
+                    Header(text: l10n("Stats.Boosts.Boosters_other", data.boosterCount))
+                    if count(data.boosters) > 0 {
+                        Card(trailing: boosterTail() ? 1 : 0) {
+                            List(spacing: 0) {
+                                for booster, i in data.boosters key booster.id {
+                                    ZStack(alignment: .bottom) {
+                                        Booster(booster: booster)
+                                        if i < count(data.boosters) - 1 || boosterTail() { RowSeparator(inset: 40) }
+                                    }.fillWidth()
+                                }
+                            }
+                            if data.loadingMore {
+                                LoadingRow().id("loading-more")
+                            } else if boosterTail() {
+                                ActionRow(title: l10n("Stats.Boosts.ShowMore"), id: "load-more", color: "accent").onTap { channelBoostStats.showMore() }
+                            }
+                        }
+                        Footer(text: isGroup ? l10n("Stats.Boosts.BoostersInfo.Group") : l10n("Stats.Boosts.BoostersInfo"))
+                    } else {
+                        Card(trailing: 0) {
+                            Text(l10n(isGroup ? "Stats.Boosts.NoBoostersYet.Group" : "Stats.Boosts.NoBoostersYet")).font(.body).color(.secondary)
+                                .markdown("medium").padding(h: 14, v: 12).fillWidth().id("empty-boosters")
+                        }
+                    }
+                }
+                SectionGap()
+                Header(text: l10n("Stats.Boosts.LinkHeader"))
+                BoostLink(link: data.link)
+                Footer(text: isGroup ? l10n("Stats.Boosts.LinkInfo.Group") : l10n("Stats.Boosts.LinkInfo"))
+                if data.giftsAvailable {
+                    SectionGap()
+                    Card {
+                        Row(id: "gifts") {
+                            RowIcon(name: "boostStats:gifts")
+                            RowTitle(text: l10n("Channel.BoostsStats.GetBoostsViaGifts"), color: "accent")
+                            Spacer()
+                        }.onTap { channelBoostStats.giveaway(nil) }
+                    }
+                    Footer(text: isGroup ? l10n("Channel.BoostsStats.GetBoostsViaGifts.Info.Group") : l10n("Channel.BoostsStats.GetBoostsViaGifts.Info"))
+                }
+                SectionGap()
+            }.frame(width: "infinity", maxWidth: 640)
+        } else {
+            VStack(spacing: 0, alignment: .leading) {
+                SectionGap()
+                Card { LoadingRow(height: isGroup ? 180 : 100) }.id("loading-level")
+                SectionGap()
+                Header(text: l10n("ChannelStats.Overview"))
+                Card { LoadingRow(height: 140) }.id("loading-overview")
+                SectionGap()
+                Card { LoadingRow(height: 150) }.id("loading-boosters")
+            }.frame(width: "infinity", maxWidth: 640)
+        }
+    }.fillWidth().fillHeight().justify(.start).pixelCenter()
+}

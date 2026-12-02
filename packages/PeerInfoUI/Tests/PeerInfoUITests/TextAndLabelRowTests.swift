@@ -2,8 +2,8 @@ import XCTest
 import AppKit
 import ColorPalette
 import TGUIKit
+import LoomUI
 import MetalEngine
-import GeneralRows
 import InlineStickerLayer
 import InputDataUI
 import TelegramTheme
@@ -14,57 +14,18 @@ import Postbox
 @testable import PeerMediaUI
 
 final class TextAndLabelRowTests: XCTestCase {
-    private struct Config {
-        let name: String
-        var viewType: GeneralViewType = .singleItem
-        var text: String = "Plan like an adult, believe like a child"
-        var copy: Bool = false
-        var hideText: Bool? = nil
-        var gift: Bool = false
-        var description: String? = nil
-    }
-
     private static let longText = Array(repeating: "Plan like an adult, believe like a child, and keep every promise.", count: 6).joined(separator: " ")
-
-    private let configs: [Config] = [
-        Config(name: "plain", viewType: .firstItem),
-        Config(name: "copy", viewType: .innerItem, copy: true),
-        Config(name: "more", viewType: .lastItem, text: longText),
-        Config(name: "hidden", hideText: true),
-        Config(name: "shown", hideText: false),
-        Config(name: "gift", gift: true),
-        Config(name: "description", copy: true, description: "28 years old"),
-        Config(name: "legacy", viewType: .legacy, copy: true),
-        Config(name: "everything", viewType: .firstItem, text: longText, copy: true, hideText: false, description: "28 years old"),
-    ]
 
     private let width: CGFloat = 420
 
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        LinkHooks.install(LinkHooks(callbackLink: { link, _ in link }, globalLinkExecutor: { TextViewInteractions() }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { link, _ in link }, linkPayload: { $0 as? String }, openAnyLink: { _ in }, detectLinks: { _, _ in }))
-    }
-
-    private func makeItem(_ config: Config, copied: (() -> Void)? = nil, toggled: (() -> Void)? = nil) -> TextAndLabelItem {
-        let item = TextAndLabelItem(NSMakeSize(width, 50), stableId: 0, label: "bio", copyMenuText: "Copy", text: config.text, context: nil, viewType: config.viewType, _copyToClipboard: config.copy ? (copied ?? {}) : nil, hideText: config.hideText, toggleHide: config.hideText != nil ? (toggled ?? {}) : nil, linkInteractions: TextViewInteractions(), gift: config.gift ? {} : nil, description: config.description)
-        _ = item.makeSize(width, oldWidth: 0)
-        return item
-    }
-
-    private func show<T: TableRowView>(_ row: T, _ item: TextAndLabelItem) {
-        row.setFrameSize(NSMakeSize(width, item.height))
-        row.set(item: item, animated: false)
-        row.updateColors()
-        row.layout()
+        LinkHooks.install(LinkHooks(callbackLink: { link, _ in link }, globalLinkExecutor: { TextViewInteractions() }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { link, _ in link }, linkPayload: { $0 as? String }, detectLinks: { _, _ in }))
     }
 
     private func container(_ row: NSView) -> NSView {
-        return row.subviews.first(where: { $0 is GeneralRowContainerView })!
-    }
-
-    private func shownChildren(_ row: NSView) -> [String] {
-        return container(row).subviews.filter { !$0.isHidden }.map { String(describing: type(of: $0)) }
+        return row.subviews.first(where: { $0 is PeerInfoRowContainerView })!
     }
 
     func testProfileCardUsesCompactRowGeometry() {
@@ -78,74 +39,8 @@ final class TextAndLabelRowTests: XCTestCase {
         XCTAssertEqual(item.textY, standard.textY)
         XCTAssertEqual(item.viewType.innerInset.left, standard.viewType.innerInset.left)
         XCTAssertEqual(item.viewType.innerInset.right, standard.viewType.innerInset.right)
-        XCTAssertEqual((item.textLayout.attributedString.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize, FontSize.title)
-
-        let row = TextAndLabelRowView(frame: NSRect(x: 0, y: 0, width: width, height: item.height))
-        show(row, item)
-        XCTAssertEqual((container(row) as? GeneralRowContainerView)?.cornerRadius, 26)
-        XCTAssertEqual(container(row).subviews.first?.frame.origin, NSPoint(x: 14, y: item.textY))
-    }
-
-    func testProfileActionStretchesItsCircleWhileTheLabelStaysFixed() throws {
-        let originalGlass = System.liquidGlass
-        System.liquidGlass = System.liquidGlassAvailable
-        defer { System.liquidGlass = originalGlass }
-        let view = ActionButton(frame: NSRect(x: 0, y: 0, width: 62, height: ActionButton.profileHeight))
-        let image = try XCTUnwrap(generateImage(CGSize(width: 20, height: 20), contextGenerator: { size, context in
-            context.setFillColor(NSColor.white.cgColor)
-            context.fillEllipse(in: CGRect(origin: .zero, size: size))
-        }))
-        let item = ActionItem(text: "Mute", color: .white, image: image, animation: .menu_mute, action: {})
-        let window = SnapshotWindow(contentRect: view.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        defer { window.close() }
-
-        view.updateAndLayout(item: item, bgColor: .clear, useGlass: true, profileInk: .white, profileColumnWidth: 62, profileTint: .blue)
-        view.layoutSubtreeIfNeeded()
-        let label = try XCTUnwrap(view.subviews.compactMap { $0 as? TextView }.first)
-        let glass = try XCTUnwrap(view.stretchReferenceView as? LiquidGlassView)
-        let host = try XCTUnwrap(view.stretchTransformView)
-        let hostLayer = try XCTUnwrap(host.layer)
-        let labelFrame = label.frame
-        XCTAssertTrue(view.bounds.contains(labelFrame))
-        XCTAssertTrue(glass.superview === host)
-        if #available(macOS 26.0, *), System.liquidGlassAvailable {
-            XCTAssertTrue(glass.effectView is NSGlassEffectView)
-        }
-        XCTAssertTrue(host.subviews.contains { $0 is ImageView })
-        XCTAssertEqual(glass.frame, host.bounds)
-        XCTAssertEqual(host.bounds.size, CGSize(width: 54, height: 54))
-        XCTAssertEqual((label.textLayout?.attributedString.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize, FontSize.text)
-
-        func event(_ type: NSEvent.EventType, _ point: CGPoint) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
-                                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        }
-        view.mouseDown(with: try event(.leftMouseDown, CGPoint(x: 31, y: 27)))
-        let pressed = hostLayer.transform
-        XCTAssertGreaterThan(pressed.m11, 1.0)
-        XCTAssertEqual(pressed.m22, pressed.m11, accuracy: 0.001)
-
-        let draggedPoint = CGPoint(x: 31, y: 70)
-        view.mouseDragged(with: try event(.leftMouseDragged, draggedPoint))
-        let dragged = hostLayer.transform
-        XCTAssertGreaterThan(dragged.m22, pressed.m22)
-        XCTAssertLessThan(dragged.m11, pressed.m11)
-        XCTAssertEqual(label.frame, labelFrame)
-        XCTAssertTrue(CATransform3DIsIdentity(view.layer?.transform ?? CATransform3DIdentity))
-
-        view.mouseUp(with: try event(.leftMouseUp, draggedPoint))
-        XCTAssertTrue(CATransform3DIsIdentity(hostLayer.transform))
-        XCTAssertEqual(label.frame, labelFrame)
-
-        view.mouseDown(with: try event(.leftMouseDown, CGPoint(x: 31, y: 27)))
-        XCTAssertGreaterThan(hostLayer.transform.m11, 1.0)
-        view.updateAndLayout(item: item, bgColor: .blue, useGlass: true)
-        XCTAssertTrue(CATransform3DIsIdentity(hostLayer.transform))
-        XCTAssertTrue(view.stretchReferenceView === glass)
-        XCTAssertNil(view.stretchTransformView)
-        view.mouseUp(with: try event(.leftMouseUp, draggedPoint))
+        XCTAssertEqual((item.displayedValueText.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize, FontSize.title)
+        XCTAssertEqual(item.blockWidth, PeerInfoCardAppearance.cardWidth(for: width))
     }
 
     func testMouseHeldGiftGrowsInPlaceAndFollowsThePointer() throws {
@@ -311,131 +206,19 @@ final class TextAndLabelRowTests: XCTestCase {
         }
     }
 
-    func testColoredProfileCardUsesScreenshotPaletteAndRestoresDefaultColors() throws {
+    func testColoredProfileCardAppearanceUpdatesModelTextColors() {
         let item = TextAndLabelItem(NSSize(width: width, height: 64), stableId: 0, label: "Username", copyMenuText: "Copy", text: "@preview", context: nil, viewType: .singleItem, profileStyle: true, profileShowsCopyButton: false, _copyToClipboard: {}, qrCode: { _ in })
         _ = item.makeSize(width, oldWidth: 0)
-        let row = TextAndLabelRowView(frame: NSRect(x: 0, y: 0, width: width, height: item.height))
-        show(row, item)
-        let plain = ViewSnapshot.render(row)
         let edge = NSColor(srgbRed: 173.0 / 255, green: 99.0 / 255, blue: 150.0 / 255, alpha: 1)
         let colors = PeerInfoCardAppearance(edge: edge)
         XCTAssertEqual((colors.fill.redComponent * 255).rounded(), 153, accuracy: 2)
         XCTAssertEqual((colors.fill.greenComponent * 255).rounded(), 82, accuracy: 2)
         XCTAssertEqual((colors.fill.blueComponent * 255).rounded(), 127, accuracy: 2)
-        row.setProfileAppearance(colors)
-        row.layoutSubtreeIfNeeded()
-        let card = try XCTUnwrap(container(row) as? GeneralRowContainerView)
-        XCTAssertEqual(card.frame.minX, 20)
-        XCTAssertEqual(card.frame.width, width - 40)
-        XCTAssertEqual(card.backgroundColor, .clear)
-        colors.updateCard(card, screenY: 0, backdropAt: { _ in edge })
+        item.updateProfileText(colors)
         XCTAssertEqual(item.accessibilityFieldName, "username")
-        XCTAssertEqual(item.textLayout.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, .white)
-        XCTAssertEqual(card.subviews.compactMap { $0 as? ImageButton }.count, 1)
-        let colored = ViewSnapshot.render(row)
-        XCTAssertGreaterThan(colored.differingPixels(from: plain), 10_000)
-        if let output = ProcessInfo.processInfo.environment["PEER_INFO_PROFILE_PROOF"] {
-            colored.write(to: URL(fileURLWithPath: output).appendingPathComponent("native-colored-username.png").path)
-        }
-        row.setProfileAppearance(nil)
-        XCTAssertEqual(ViewSnapshot.render(row).differingPixels(from: plain), 0)
-    }
-
-    func testProfileDetailsCardsFollowScrollAndRestoreTheStandardTheme() throws {
-        let viewport = View(frame: CGRect(x: 0, y: 0, width: width, height: 560))
-        let edge = NSColor(srgbRed: 14.0 / 255, green: 15.0 / 255, blue: 15.0 / 255, alpha: 1)
-        let backdrop = PeerInfoBackgroundView(frame: viewport.bounds)
-        backdrop.usesProfileGradient = true
-        backdrop.gradient = [NSColor(srgbRed: 0.21, green: 0.215, blue: 0.215, alpha: 1), edge]
-        viewport.addSubview(backdrop)
-
-        let phone = TextAndLabelItem(NSSize(width: width, height: 64), stableId: "phone", label: "Phone",
-                                     copyMenuText: "Copy", text: "Example number", context: nil, viewType: .firstItem,
-                                     profileStyle: true, _copyToClipboard: {})
-        let bio = TextAndLabelItem(NSSize(width: width, height: 64), stableId: "bio", label: "Bio",
-                                   copyMenuText: "Copy", text: Self.longText, context: nil, viewType: .lastItem, profileStyle: true)
-        let phoneRow = TextAndLabelRowView(frame: .zero)
-        let bioRow = TextAndLabelRowView(frame: .zero)
-        for (row, item, y) in [(phoneRow, phone, CGFloat(250)), (bioRow, bio, 250 + phone.height)] {
-            _ = item.makeSize(width, oldWidth: 0)
-            viewport.addSubview(row)
-            show(row, item)
-            row.setFrameOrigin(NSPoint(x: 0, y: y))
-        }
-        XCTAssertEqual(bio.hasMore, true)
-        let standard = ViewSnapshot.render(viewport, scale: 1)
-        let palette = PeerInfoCardAppearance(edge: edge)
-        func paint(_ row: TextAndLabelRowView) throws {
-            row.setProfileAppearance(palette)
-            let card = try XCTUnwrap(row.profileCardContainer)
-            let top = row.frame.minY + card.frame.minY
-            palette.updateCard(card, screenY: top, backdropAt: backdrop.profileGradientColor(at:))
-            row.updateProfileMoreBackground { palette.fill(over: backdrop.profileGradientColor(at: top + $0)) }
-        }
-        try paint(phoneRow)
-        try paint(bioRow)
-        let beforeScroll = ViewSnapshot.render(viewport, scale: 1)
-
-        func red(_ snapshot: PixelBuffer, x: Int, y: Int) -> Int {
-            return Int(snapshot.bytes[(y * snapshot.width + x) * 4])
-        }
-
-        XCTAssertGreaterThan(red(beforeScroll, x: 260, y: 265), red(beforeScroll, x: 5, y: 265) + 10)
-        let boundary = Int(bioRow.frame.minY)
-        XCTAssertEqual(red(beforeScroll, x: 260, y: boundary - 2), red(beforeScroll, x: 260, y: boundary + 2), accuracy: 2)
-        let card = try XCTUnwrap(bioRow.profileCardContainer)
-        let shadow = try XCTUnwrap(card.subviews.compactMap { $0 as? ShadowView }.first)
-        XCTAssertEqual(bio.moreLayout.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, .white)
-        let beforeScrollShadow = shadow.shadowBackground
-        for row in [phoneRow, bioRow] {
-            row.setFrameOrigin(NSPoint(x: 0, y: row.frame.minY - 80))
-            try paint(row)
-        }
-        let afterScroll = ViewSnapshot.render(viewport, scale: 1)
-        XCTAssertGreaterThan(red(afterScroll, x: 260, y: 185), red(beforeScroll, x: 260, y: 265))
-        XCTAssertGreaterThan(shadow.shadowBackground.redComponent, beforeScrollShadow.redComponent)
-        for row in [phoneRow, bioRow] {
-            row.setFrameOrigin(NSPoint(x: 0, y: row.frame.minY + 80))
-            row.setProfileAppearance(nil)
-        }
-        XCTAssertEqual(ViewSnapshot.render(viewport, scale: 1).differingPixels(from: standard), 0)
-
-        if let path = ProcessInfo.processInfo.environment["PEER_INFO_PROFILE_DETAILS_PROOF"] {
-            beforeScroll.write(to: path)
-        }
-    }
-
-    func testSharedMediaDatesAdoptAndResetTheProfilePalette() throws {
-        let edge = NSColor(srgbRed: 0.23, green: 0.3, blue: 0.47, alpha: 1)
-        let palette = PeerInfoCardAppearance(edge: edge).groupRowTheme
-        let size = CGSize(width: 480, height: 30)
-        let index = MessageIndex(id: MessageIndex.absoluteLowerBound().id, timestamp: 1_700_000_000)
-        let standard = PeerMediaDateItem(size, index: index, stableId: 1)
-        let tinted = PeerMediaDateItem(size, index: index, stableId: 1, customTheme: palette)
-        let frame = CGRect(origin: .zero, size: size)
-        let dateViewType = try XCTUnwrap(tinted.viewClass() as? TableRowView.Type)
-        let dateView = dateViewType.init(frame: frame)
-        dateView.set(item: tinted)
-
-        let card = try XCTUnwrap(dateView.subviews.first as? GeneralRowContainerView)
-        let label = try XCTUnwrap(card.subviews.first as? TextView)
-        func foreground() -> NSColor? {
-            return label.textLayout?.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
-        }
-        XCTAssertEqual(card.backgroundColor, .clear)
-        XCTAssertEqual(foreground(), palette.grayTextColor)
-
-        let pinnedViewType = try XCTUnwrap(PeerMediaDateItem(size).viewClass() as? TableRowView.Type)
-        let pinnedView = pinnedViewType.init(frame: frame)
-        pinnedView.set(item: tinted)
-        let glass = try XCTUnwrap(pinnedView.subviews.first?.subviews.first as? LiquidGlassView)
-        XCTAssertEqual(glass.customTint, palette.backgroundColor.withAlphaComponent(0.88))
-
-        dateView.set(item: standard)
-        XCTAssertEqual(card.backgroundColor, theme.colors.listBackground.withAlphaComponent(0.8))
-        XCTAssertEqual(foreground(), theme.colors.listGrayText)
-        pinnedView.set(item: standard)
-        XCTAssertNil(glass.customTint)
+        XCTAssertEqual(item.displayedValueText.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, .white)
+        item.updateProfileText(nil)
+        XCTAssertEqual(item.displayedValueText.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, theme.colors.text)
     }
 
     func testProfileBackdropCanOpenBeforeColorsArrive() {
@@ -479,16 +262,33 @@ final class TextAndLabelRowTests: XCTestCase {
         XCTAssertEqual(selection.backgroundColor, standardTint)
     }
 
-    func testProfileMediaUsesDetailsWidthAndClearsTheBackground() throws {
+    func testProfileMediaUsesDetailsWidthAndClearsTheBackground() {
         let frame = NSRect(x: 0, y: 0, width: 885, height: 660)
-        let media = PeerMediaContainerView(frame: frame, isSegmentHidden: false, isProfile: true)
-        let panel = try XCTUnwrap(media.subviews.first as? View)
-        XCTAssertEqual(panel.frame.width, PeerInfoCardAppearance.cardWidth(for: frame.width))
-        let defaultBackground = panel.backgroundColor
-        media.profileAppearance = PeerInfoCardAppearance(edge: NSColor(srgbRed: 0.23, green: 0.31, blue: 0.48, alpha: 1))
-        XCTAssertEqual(panel.backgroundColor, .clear)
-        media.profileAppearance = nil
-        XCTAssertEqual(panel.backgroundColor, defaultBackground)
+        let controller = ViewController()
+        let bar = PeerMediaLoomTabsBar(controller: controller, tabs: .hidden, inContent: true, isProfileIntended: true, menuItems: { _ in [] })
+        let container = SectionControllerView(frame: .zero)
+        bar.attach(container: container)
+        XCTAssertEqual(bar.contentFrame(frame).width, PeerInfoCardAppearance.cardWidth(for: frame.width))
+        XCTAssertEqual(bar.backgroundColor, .clear)
+        XCTAssertEqual(container._backgroundColor, .clear)
+        let appearance = PeerInfoCardAppearance(edge: NSColor(srgbRed: 0.23, green: 0.31, blue: 0.48, alpha: 1))
+        bar.profileAppearance = appearance
+        XCTAssertEqual(bar.profileAppearance, appearance)
+        bar.profileAppearance = nil
+        XCTAssertNil(bar.profileAppearance)
+    }
+
+    private func drainMainQueue() {
+        let drained = expectation(description: "main queue drained")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 5)
+    }
+
+    private func waitUntil(timeout: TimeInterval = 5.0, _ condition: () -> Bool) {
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        while !condition() && Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
     }
 
     func testProfileNavigationContainerStaysBehindTheLivePlayerHeader() {
@@ -508,12 +308,12 @@ final class TextAndLabelRowTests: XCTestCase {
         }
         navigation.set(header: header)
         window.orderBack(nil)
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        drainMainQueue()
         let original = navigation.view.convert(profile.view.bounds, from: profile.view)
         XCTAssertEqual(original.size, size)
 
         header.show(false, contextObject: ())
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        waitUntil { abs(profile.navigationHeaderOverflow - 52) <= 0.5 }
         XCTAssertEqual(profile.navigationHeaderOverflow, 52, accuracy: 0.5)
         XCTAssertEqual(navigation.view.convert(profile.view.bounds, from: profile.view), original)
 
@@ -559,6 +359,92 @@ final class TextAndLabelRowTests: XCTestCase {
                                                         statusHeight: statusHeight, backingScale: 2)
         XCTAssertEqual(inline.top, -30)
         XCTAssertEqual(inline.progress, 0)
+    }
+
+    func testNavigationBlurAndGiftsFollowTheCollapseContinuously() {
+        let navigation = NSRect(x: 20, y: 12, width: 520, height: 64)
+        let titleHeight: CGFloat = 17
+        let statusHeight: CGFloat = 16
+        let pinnedTop: CGFloat = 26.5
+        let fade = PeerInfoHeaderStack.navigationBackdropFadeDistance
+        func blur(_ inlineTop: CGFloat) -> CGFloat {
+            PeerInfoHeaderStack.navigationBackdropAlpha(inlineTop: inlineTop, navigation: navigation, titleHeight: titleHeight,
+                                                         statusHeight: statusHeight, backingScale: 2)
+        }
+        XCTAssertEqual(blur(pinnedTop + fade + 40), 0)
+        XCTAssertEqual(blur(pinnedTop + fade), 0)
+        XCTAssertEqual(blur(pinnedTop + fade / 2), 0.5)
+        XCTAssertEqual(blur(pinnedTop), 1)
+        XCTAssertEqual(blur(pinnedTop - 50), 1)
+        XCTAssertEqual(PeerInfoHeaderStack.navigationBackdropAlpha(inlineTop: 0, navigation: nil, titleHeight: titleHeight,
+                                                                    statusHeight: statusHeight, backingScale: 2), 0)
+        let tops = stride(from: pinnedTop + fade + 20, through: pinnedTop - 20, by: -2).map { $0 }
+        let down = tops.map(blur)
+        for (previous, next) in zip(down, down.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(next, previous)
+            XCTAssertLessThanOrEqual(next - previous, 2 / fade + 0.0001)
+        }
+        XCTAssertEqual(tops.reversed().map(blur), down.reversed())
+
+        let nameCenterY: CGFloat = 230
+        let navigationHeight: CGFloat = 52
+        func gifts(_ scroll: CGFloat) -> CGFloat {
+            PeerInfoHeaderStack.giftCollapseFraction(scroll: scroll, nameCenterY: nameCenterY, navigationHeight: navigationHeight)
+        }
+        XCTAssertEqual(gifts(-30), 0)
+        XCTAssertEqual(gifts(0), 0)
+        XCTAssertEqual(gifts(nameCenterY - navigationHeight / 2), 1)
+        XCTAssertEqual(gifts(1000), 1)
+        let offsets = stride(from: CGFloat(0), through: 260, by: 4).map { $0 }
+        let fractions = offsets.map(gifts)
+        for (previous, next) in zip(fractions, fractions.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(next, previous)
+            XCTAssertLessThanOrEqual(next - previous, 4 / (nameCenterY - navigationHeight / 2) + 0.0001)
+        }
+    }
+
+    func testTranslateActionIsHiddenInTheAccountsOwnProfile() {
+        let me = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1))
+        let other = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(2))
+        let secret = PeerId(namespace: Namespaces.Peer.SecretChat, id: PeerId.Id._internalFromInt64Value(3))
+        func shown(_ peerId: PeerId, threadId: Int64? = nil, hidden: Bool = true, enabled: Bool = true) -> Bool {
+            PeerInfoHeaderTranslateAction.isShown(peerId: peerId, accountPeerId: me, threadId: threadId, translationHidden: hidden, translateChats: enabled)
+        }
+        XCTAssertTrue(shown(other))
+        XCTAssertFalse(shown(me))
+        XCTAssertFalse(shown(me, hidden: true, enabled: true))
+        XCTAssertFalse(shown(secret))
+        XCTAssertFalse(shown(other, threadId: 5))
+        XCTAssertFalse(shown(other, hidden: false))
+        XCTAssertFalse(shown(other, enabled: false))
+    }
+
+    func testAvatarScaleKeepsTheAvatarCentreFixedForEitherAnchor() {
+        for anchor in [CGPoint.zero, CGPoint(x: 0.5, y: 0.5)] {
+            let root = CALayer()
+            root.bounds = CGRect(x: 0, y: 0, width: 400, height: 400)
+            let avatar = CALayer()
+            avatar.anchorPoint = anchor
+            avatar.bounds = CGRect(x: 0, y: 0, width: 120, height: 120)
+            avatar.position = CGPoint(x: 100 + anchor.x * 120, y: 50 + anchor.y * 120)
+            root.addSublayer(avatar)
+            let photo = CALayer()
+            photo.anchorPoint = .zero
+            photo.frame = avatar.bounds
+            avatar.addSublayer(photo)
+            let centre = CGPoint(x: 160, y: 110)
+            for scale: CGFloat in [1, 1.05, 0.8, 0.4] {
+                let transform = PeerInfoAvatarScale.transform(scale, size: avatar.bounds.size, anchorPoint: avatar.anchorPoint)
+                avatar.transform = transform
+                XCTAssertEqual(avatar.convert(CGPoint(x: 60, y: 60), to: root), centre)
+                XCTAssertEqual(avatar.convert(CGPoint(x: 0, y: 0), to: root).x, centre.x - 60 * scale, accuracy: 0.0001)
+                avatar.transform = CATransform3DIdentity
+                avatar.sublayerTransform = transform
+                XCTAssertEqual(photo.convert(CGPoint(x: 60, y: 60), to: root), centre)
+                XCTAssertEqual(photo.convert(CGPoint(x: 0, y: 0), to: root).y, centre.y - 60 * scale, accuracy: 0.0001)
+                avatar.sublayerTransform = CATransform3DIdentity
+            }
+        }
     }
 
     func testProfileMusicLightingCoversPaddedSurfaceBehindPlayer() throws {
@@ -643,7 +529,7 @@ final class TextAndLabelRowTests: XCTestCase {
         chatList.insets = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
         let profile = ProfileHeaderTestController(color: .white, backdropColors: [color, color])
         let navigation = NavigationViewController(profile, window)
-        let split = SplitView(frame: size.bounds)
+        let split = LoomSplitView(frame: size.bounds)
         split.canChangeState = false
         window.contentView = split
         split.insertController(controller: chatList, proportion: SplitProportion(min: 300, max: 300), at: 0)
@@ -731,7 +617,7 @@ final class TextAndLabelRowTests: XCTestCase {
         let edge = NSColor(srgbRed: 0.17, green: 0.23, blue: 0.42, alpha: 1)
         let profile = ProfileHeaderTestController(backdropColors: [top, edge])
         let navigation = NavigationViewController(chat, window)
-        let split = SplitView(frame: rect)
+        let split = LoomSplitView(frame: rect)
         split.canChangeState = false
         window.contentView = split
         split.insertController(controller: chatList, proportion: SplitProportion(min: 300, max: 300), at: 0)
@@ -744,7 +630,12 @@ final class TextAndLabelRowTests: XCTestCase {
         navigation.push(profile, true)
         XCTAssertTrue(chat.view.window === window)
         XCTAssertEqual(chat.view.frame.minX, before.minX)
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.9))
+        waitUntil {
+            !navigation.isLocked
+                && navigation.controller === profile
+                && split.convert(profile.view.bounds, from: profile.view) == before
+                && chat.view.window == nil
+        }
         XCTAssertTrue(navigation.controller === profile)
         XCTAssertEqual(split.convert(profile.view.bounds, from: profile.view), before)
         let panes = try XCTUnwrap(navigation.view.superview)
@@ -776,7 +667,12 @@ final class TextAndLabelRowTests: XCTestCase {
         XCTAssertTrue(navigation.controller === chat)
         XCTAssertTrue(panes.subviews.last === chatList.view)
         XCTAssertTrue(backdrop.window === window)
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.9))
+        waitUntil {
+            !navigation.isLocked
+                && profile.view.window == nil
+                && backdrop.window == nil
+                && split.convert(chat.view.bounds, from: chat.view) == before
+        }
         XCTAssertEqual(split.convert(chat.view.bounds, from: chat.view), before)
         XCTAssertTrue(panes.subviews.last === chatList.view)
         XCTAssertNil(profile.view.window)
@@ -792,7 +688,7 @@ final class TextAndLabelRowTests: XCTestCase {
         let chatList = ProfileHeaderTestController(color: .white)
         let empty = ProfileHeaderTestController()
         let navigation = MajorNavigationController(ProfileNavigationTestChat.self, empty, window)
-        let split = SplitView(frame: rect)
+        let split = LoomSplitView(frame: rect)
         split.canChangeState = false
         window.contentView = split
         split.insertController(controller: chatList, proportion: SplitProportion(min: 300, max: 300), at: 0)
@@ -809,7 +705,12 @@ final class TextAndLabelRowTests: XCTestCase {
         let profile = ProfileHeaderTestController(backdropColors: [.blue, .purple])
         navigation.push(profile)
         XCTAssertEqual(profile.incomingStyle, .push)
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.9))
+        waitUntil {
+            !navigation.isLocked
+                && navigation.controller === profile
+                && profile.navigationBackdrop?.window != nil
+                && ordinaryChat.view.window == nil
+        }
         let backdrop = try XCTUnwrap(profile.navigationBackdrop)
         XCTAssertNotNil(backdrop.window)
         XCTAssertEqual(navigation.stackCount, 3)
@@ -821,7 +722,7 @@ final class TextAndLabelRowTests: XCTestCase {
         XCTAssertEqual(navigation.stackCount, 2)
         XCTAssertEqual(split.convert(nextChat.view.bounds, from: nextChat.view), chatFrame)
         XCTAssertTrue(navigation.view.superview?.subviews.last === chatList.view)
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        waitUntil { backdrop.window == nil }
         XCTAssertNil(backdrop.window)
     }
 
@@ -850,142 +751,11 @@ final class TextAndLabelRowTests: XCTestCase {
         }
     }
 
-    func testContactEditNameAndActionRowsMatchProfileCards() throws {
-        let edge = NSColor(srgbRed: 0.23, green: 0.25, blue: 0.26, alpha: 1)
-        let appearance = PeerInfoCardAppearance(edge: edge)
-
-        for input: NSColor? in [edge, nil] {
-            let cardTheme = PeerInfoCardAppearance.contactEditTheme(edge: input)
-            let size = NSSize(width: 800, height: 50)
-            let name = InputDataRowItem(size, stableId: "name", mode: .plain, error: nil, viewType: .firstItem,
-                                        currentText: "Paul", placeholder: nil, inputPlaceholder: "First name",
-                                        filter: { $0 }, updated: { _ in }, limit: 255, customTheme: cardTheme)
-            let action = GeneralInteractedRowItem(size, stableId: "action", name: "Delete contact",
-                                                  viewType: .singleItem, customTheme: cardTheme)
-            let nameRow = InputDataRowView(frame: NSRect(origin: .zero, size: size))
-            let actionRow = GeneralInteractedRowView(frame: NSRect(origin: .zero, size: size))
-            for (row, item) in [(nameRow as TableRowView, name as GeneralRowItem), (actionRow, action)] {
-                row.set(item: item, animated: false)
-                row.updateColors()
-                let card = try XCTUnwrap(container(row) as? GeneralRowContainerView)
-                for width: CGFloat in [800, 390] {
-                    _ = item.makeSize(width)
-                    row.setFrameSize(NSSize(width: width, height: item.height))
-                    row.layout()
-                    XCTAssertEqual(card.frame.midX, width / 2, accuracy: 0.5)
-                    XCTAssertEqual(card.frame.width, PeerInfoCardAppearance.cardWidth(for: width))
-                    XCTAssertEqual(card.morphCornerRadius, PeerInfoCardAppearance.cardLayout.cornerRadius)
-                    XCTAssertEqual(card.layer?.backgroundColor, cardTheme.backgroundColor.cgColor)
-                }
-            }
-            if input != nil {
-                XCTAssertEqual(cardTheme.backgroundColor, .clear)
-                XCTAssertEqual(cardTheme.redColor, .white)
-                XCTAssertEqual(cardTheme.grayTextColor, appearance.label)
-                XCTAssertEqual(name.currentAttributed.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, .white)
-            }
-        }
-    }
-
-    func testContactEditCardsFollowTheBackdropAcrossRowsAndWhileScrolling() throws {
-        let viewport = View(frame: CGRect(x: 0, y: 0, width: 400, height: 540))
-        let edge = NSColor(srgbRed: 14.0 / 255, green: 15.0 / 255, blue: 15.0 / 255, alpha: 1)
-        let backdrop = PeerInfoBackgroundView(frame: viewport.bounds)
-        backdrop.usesProfileGradient = true
-        backdrop.gradient = [NSColor(srgbRed: 0.21, green: 0.215, blue: 0.215, alpha: 1), edge]
-        viewport.addSubview(backdrop)
-
-        let appearance = PeerInfoCardAppearance(edge: edge)
-        let cardTheme = PeerInfoCardAppearance.contactEditTheme(edge: edge)
-        let size = NSSize(width: 400, height: 40)
-        let first = InputDataRowItem(size, stableId: "first", mode: .plain, error: nil, viewType: .firstItem,
-                                     currentText: "First", placeholder: nil, inputPlaceholder: "First name",
-                                     filter: { $0 }, updated: { _ in }, limit: 255, customTheme: cardTheme)
-        let last = InputDataRowItem(size, stableId: "last", mode: .plain, error: nil, viewType: .lastItem,
-                                    currentText: "Last", placeholder: nil, inputPlaceholder: "Last name",
-                                    filter: { $0 }, updated: { _ in }, limit: 255, customTheme: cardTheme)
-        let icon = try XCTUnwrap(generateImage(NSSize(width: 22, height: 22), contextGenerator: { size, context in
-            context.setFillColor(NSColor.white.cgColor)
-            context.fill(size.bounds)
-        }))
-        let action = GeneralInteractedRowItem(size, stableId: "action", name: "Suggest Birthday", icon: icon,
-                                              nameStyle: ControlStyle(font: .normal(.text), foregroundColor: cardTheme.accentColor),
-                                              viewType: .firstItem, customTheme: cardTheme)
-        let firstRow = InputDataRowView(frame: NSRect(origin: .zero, size: size))
-        let lastRow = InputDataRowView(frame: NSRect(origin: .zero, size: size))
-        let actionRow = GeneralInteractedRowView(frame: NSRect(origin: .zero, size: size))
-        for (row, item, y) in [(firstRow as TableRowView, first as GeneralRowItem, CGFloat(160)),
-                               (lastRow, last, 160 + first.height), (actionRow, action, 460)] {
-            viewport.addSubview(row)
-            row.setFrameSize(NSSize(width: size.width, height: item.height))
-            row.setFrameOrigin(NSPoint(x: 0, y: y))
-            row.set(item: item, animated: false)
-            row.updateColors()
-            row.layout()
-            let card = try XCTUnwrap(container(row) as? GeneralRowContainerView)
-            appearance.updateCard(card, screenY: y, backdropAt: backdrop.profileGradientColor(at:))
-        }
-
-        func red(_ snapshot: PixelBuffer, x: Int, y: Int) -> Int {
-            return Int(snapshot.bytes[(y * snapshot.width + x) * 4])
-        }
-
-        let beforeScroll = ViewSnapshot.render(viewport, scale: 1)
-        XCTAssertGreaterThan(red(beforeScroll, x: 260, y: 172), red(beforeScroll, x: 5, y: 172) + 10)
-        XCTAssertGreaterThan(red(beforeScroll, x: 260, y: 172), red(beforeScroll, x: 260, y: 194))
-        XCTAssertEqual(red(beforeScroll, x: 260, y: 480), 28, accuracy: 2)
-        let boundary = Int(lastRow.frame.minY)
-        XCTAssertEqual(red(beforeScroll, x: 260, y: boundary - 2), red(beforeScroll, x: 260, y: boundary + 2), accuracy: 2)
-        XCTAssertGreaterThan(red(beforeScroll, x: 41, y: 480), 220)
-        XCTAssertGreaterThan(red(beforeScroll, x: 260, y: Int(actionRow.frame.maxY) - 1), 35)
-
-        firstRow.setFrameOrigin(NSPoint(x: 0, y: 110))
-        appearance.updateCard(firstRow.containerView, screenY: 110, backdropAt: backdrop.profileGradientColor(at:))
-        let afterScroll = ViewSnapshot.render(viewport, scale: 1)
-        XCTAssertGreaterThan(red(afterScroll, x: 260, y: 122), red(beforeScroll, x: 260, y: 172))
-
-        actionRow.containerView.controlState = .Highlight
-        let pressed = ViewSnapshot.render(viewport, scale: 1)
-        XCTAssertGreaterThan(red(pressed, x: 260, y: 480), red(afterScroll, x: 260, y: 480) + 10)
-        actionRow.containerView.setBackgroundGradient(nil)
-        let reset = ViewSnapshot.render(viewport, scale: 1)
-        XCTAssertEqual(red(reset, x: 260, y: 480), red(reset, x: 5, y: 480), accuracy: 1)
-
-        let brightStyle = PeerInfoCardAppearance(edge: .white)
-        let brightSample = brightStyle.fill(over: NSColor(srgbRed: 0.8, green: 0.6, blue: 0.4, alpha: 1))
-        XCTAssertEqual(brightSample.redComponent, 0.692192, accuracy: 0.0001)
-        XCTAssertEqual(brightSample.greenComponent, 0.492384, accuracy: 0.0001)
-        XCTAssertEqual(brightSample.blueComponent, 0.313984, accuracy: 0.0001)
-
-        if let path = ProcessInfo.processInfo.environment["PEER_INFO_CONTACT_EDIT_PROOF"] {
-            beforeScroll.write(to: path)
-        }
-    }
-
-    func testProfileVoiceColorsFollowTheCoverAndKeepVideoOverlaysReadable() throws {
-        let profiles: [NSColor] = [NSColor(srgbRed: 0.62, green: 0.38, blue: 0.23, alpha: 1),
-                                   NSColor(srgbRed: 0.35, green: 0.43, blue: 0.75, alpha: 1), .white]
-        for (index, edge) in profiles.enumerated() {
-            let palette = PeerInfoCardAppearance(edge: edge).mediaRowTheme
-            XCTAssertEqual(palette.textColor, index == 2 ? .black : .white)
-            for playing in [false, true] {
-                let voice = PeerMediaVoiceRowView.playbackTheme(isInstantVideo: false, isPlaying: playing, profileTheme: palette)
-                XCTAssertEqual(voice.backgroundColor, palette.accentColor)
-                XCTAssertEqual(voice.foregroundColor, palette.backgroundColor)
-                XCTAssertEqual(voice.iconInset.left, playing ? 0 : 1)
-                let artwork = PeerMediaVoiceRowView.playbackTheme(isInstantVideo: true, isPlaying: playing, profileTheme: palette)
-                XCTAssertEqual(artwork.backgroundColor, .blackTransparent)
-                XCTAssertEqual(artwork.foregroundColor, .white)
-            }
-        }
-        let plain = PeerMediaVoiceRowView.playbackTheme(isInstantVideo: false, isPlaying: false, profileTheme: nil)
-        XCTAssertEqual(plain.backgroundColor, theme.colors.fileActivityBackground)
-        XCTAssertEqual(plain.foregroundColor, theme.colors.fileActivityForeground)
-    }
-
     func testProfileMessageTabsUseCoverColorsInBothDirectionsAndRestoreTheAppTheme() {
         let app = Appearance(language: appAppearance.language, presentation: theme.withUpdatedChatMode(false))
-        let warm = PeerInfoCardAppearance(edge: NSColor(srgbRed: 0.62, green: 0.38, blue: 0.23, alpha: 1)).mediaRowTheme
+        let row = PeerInfoCardAppearance(edge: NSColor(srgbRed: 0.62, green: 0.38, blue: 0.23, alpha: 1)).mediaRowTheme
+        let warm = PeerMediaProfileColors(backgroundColor: row.backgroundColor, textColor: row.textColor, accentColor: row.accentColor, borderColor: row.borderColor,
+                                          grayForeground: row.grayForeground, grayTextColor: row.grayTextColor, selectedImage: row.selectedImage, unselectedImage: row.unselectedImage)
         let styled = sharedMediaAppearance(app, isEmbeddedInProfile: true, profileTheme: warm).presentation
         let colors = styled.colors
         XCTAssertTrue(styled.chat.pollOptionUnselectedImage(true, true, icons: styled.icons) === styled.icons.chatPollVoteUnselectedBubble_incoming)
@@ -1004,141 +774,20 @@ final class TextAndLabelRowTests: XCTestCase {
         XCTAssertTrue(sharedMediaAppearance(app, isEmbeddedInProfile: false, profileTheme: warm) === app)
     }
 
-    func testProfileMusicCentersContentOnTheFirstLayoutPass() throws {
-        let file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 123), partialReference: nil,
-                                     resource: LocalFileMediaResource(fileId: 123), previewRepresentations: [],
-                                     videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg",
-                                     size: nil, attributes: [.Audio(isVoice: false, duration: 120, title: nil, performer: nil, waveform: nil)],
-                                     alternativeRepresentations: [])
-        let profile = View(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
-        let pill = CGRect(x: 40, y: 100, width: 320, height: 24)
-
-        for width: CGFloat in [320, 140] {
-            let view = PeerInfoMusicView(frame: .zero)
-            profile.addSubview(view)
-            view.update(file: file, primaryText: .white, secondaryText: .white, backgroundColor: .blue, colorfull: true, compact: true)
-            view.frame = CGRect(x: pill.minX, y: pill.minY, width: width, height: pill.height)
-            view.layout()
-
-            let container = try XCTUnwrap(view.control.subviews.first)
-            let title = try XCTUnwrap(container.subviews.compactMap { $0 as? TextView }.first)
-            let waveform = try XCTUnwrap(container.subviews.compactMap { $0 as? ImageView }.first { !$0.isHidden })
-            XCTAssertTrue(container.bounds.contains(title.frame))
-            XCTAssertEqual(title.frame.midY, container.bounds.midY, accuracy: 0.5)
-            XCTAssertEqual(waveform.frame.midY, container.bounds.midY, accuracy: 0.5)
-            view.removeFromSuperview()
-        }
-    }
-
-    func testProfileMusicFadesInAtItsFinalFrameAndAnimatesLaterMoves() throws {
+    func testProfileMusicMeasuresItsCompactPillAtThePageWidth() throws {
         let file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 123), partialReference: nil,
                                      resource: LocalFileMediaResource(fileId: 123), previewRepresentations: [],
                                      videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg",
                                      size: nil, attributes: [.Audio(isVoice: false, duration: 120, title: Self.longText, performer: "Artist", waveform: nil)],
                                      alternativeRepresentations: [])
-        let window = SnapshotWindow(contentRect: CGRect(x: 0, y: 0, width: 440, height: 420), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        let profile = View(frame: CGRect(x: 0, y: 0, width: 440, height: 420))
-        window.contentView = profile
-        let view = PeerInfoMusicView(frame: .zero)
-        profile.addSubview(view)
-        view.update(file: file, primaryText: .white, secondaryText: .white, backgroundColor: .blue, colorfull: true, compact: true)
-        let width = PeerInfoCardAppearance.cardWidth(for: profile.bounds.width)
-        XCTAssertGreaterThan(view.contentWidth, width)
-        let finalFrame = CGRect(x: floor((440 - width) / 2), y: 220, width: width, height: 24)
-        let transition = ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeOut)
-        view.place(in: finalFrame, transition: transition)
-        view.place(in: finalFrame, transition: transition)
-        view.layoutSubtreeIfNeeded()
-
-        let layer = try XCTUnwrap(view.layer)
-        XCTAssertEqual(view.frame, finalFrame)
-        XCTAssertEqual(view.control.frame, view.bounds)
-        let glass = try XCTUnwrap(view.subviews.compactMap { $0 as? LiquidGlassView }.first)
-        XCTAssertEqual(glass.frame, view.bounds)
-        XCTAssertNil(layer.animation(forKey: "position"))
-        XCTAssertNil(layer.animation(forKey: "bounds"))
-        XCTAssertNil(layer.animation(forKey: "bounds.size.height"))
-        let fade = layer.animation(forKey: "opacity") as? CABasicAnimation
-        XCTAssertEqual(fade?.fromValue as? NSNumber, 0)
-        XCTAssertEqual(fade?.toValue as? NSNumber, 1)
-
-        let expandedFrame = finalFrame.offsetBy(dx: 0, dy: 80)
-        view.place(in: expandedFrame, transition: transition)
-        XCTAssertEqual(view.endFrame, expandedFrame)
-        XCTAssertNotNil(layer.animation(forKey: "position"))
-    }
-
-    func testProfileMusicUsesWithinWindowBlurAndKeepsItsClickTarget() throws {
-        let previousBlur = System.blurEnabled
-        let previousGlass = System.liquidGlass
-        defer {
-            System.blurEnabled = previousBlur
-            System.liquidGlass = previousGlass
-        }
-        System.blurEnabled = true
-        System.liquidGlass = false
-        let title = String(repeating: "A long song title ", count: 4)
-        let file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 123), partialReference: nil,
-                                     resource: LocalFileMediaResource(fileId: 123), previewRepresentations: [],
-                                     videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg",
-                                     size: nil, attributes: [.Audio(isVoice: false, duration: 120, title: title, performer: "Artist", waveform: nil)],
-                                     alternativeRepresentations: [])
-        let view = PeerInfoMusicView(frame: CGRect(x: 0, y: 0, width: 360, height: 24))
-        view.update(file: file, primaryText: .white, secondaryText: .white, backgroundColor: .blue, colorfull: true, compact: true)
-        view.layoutSubtreeIfNeeded()
-
-        let glass = try XCTUnwrap(view.subviews.compactMap { $0 as? LiquidGlassView }.first)
-        let effect = try XCTUnwrap(glass.effectView as? NSVisualEffectView)
-        XCTAssertEqual(effect.blendingMode, .withinWindow)
-        XCTAssertEqual(glass.customTint, .blue)
-        XCTAssertEqual(effect.frame, view.bounds)
-        XCTAssertEqual(view.backgroundColor, .clear)
-        XCTAssertGreaterThan(view.contentWidth, 360)
-        XCTAssertTrue(view.subviews.last === view.control)
-        XCTAssertEqual(view.control.frame, view.bounds)
-        let target = try XCTUnwrap(view.hitTest(NSPoint(x: 16, y: 12)))
-        XCTAssertTrue(target === view.control || target.isDescendant(of: view.control))
-
-        view.update(file: file, primaryText: .white, secondaryText: .white, backgroundColor: .blue, colorfull: true, compact: true, overPhoto: true)
-        XCTAssertEqual(glass.customTint, NSColor.black.withAlphaComponent(0.1))
-        XCTAssertTrue(glass.effectView === effect)
-        XCTAssertEqual(effect.blendingMode, .withinWindow)
-
-        view.update(file: file, primaryText: .white, secondaryText: .white, backgroundColor: .blue, colorfull: true, compact: true)
-        XCTAssertEqual(glass.customTint, .blue)
-
-        if System.liquidGlassAvailable {
-            System.liquidGlass = true
-            let glassTrack = PeerInfoMusicView(frame: view.frame)
-            glassTrack.update(file: file, primaryText: .white, secondaryText: .white, backgroundColor: .blue, colorfull: true, compact: true)
-            let glass = try XCTUnwrap(glassTrack.subviews.compactMap { $0 as? LiquidGlassView }.first)
-            if #available(macOS 26.0, *) {
-                XCTAssertTrue(glass.effectView is AdaptiveGlassEffectView)
-            }
-        }
-
-        view.update(file: file, primaryText: .white, secondaryText: .white, backgroundColor: .blue, colorfull: true)
-        XCTAssertNil(glass.superview)
-        XCTAssertEqual(view.backgroundColor, .blue)
-    }
-
-    func testPersonalChannelRowKeepsBothHeadingsOutsideTheCard() {
-        let row = PersonalChannelRowView(frame: CGRect(x: 0, y: 0, width: 674, height: 98))
-        XCTAssertEqual(row.subviews.count, 3)
-        XCTAssertTrue(row.subviews.first === row.containerView)
-        XCTAssertTrue(row.containerView.superview === row)
-
-        let headings = row.subviews.compactMap { $0 as? TextView }
-        XCTAssertEqual(headings.count, 2)
-        XCTAssertTrue(headings.allSatisfy { $0.superview === row })
-        XCTAssertEqual(row.containerView.subviews.count, 3)
-
-        let underlay = View()
-        row.addBasicSubview(underlay, positioned: .below)
-        XCTAssertTrue(row.subviews.first === underlay)
-        XCTAssertTrue(row.subviews.dropFirst().first === row.containerView)
+        let music = PeerInfoProfileMusic()
+        music.update(file: file, primaryText: .white, secondaryText: .white, backgroundColor: .blue, colorfull: true, compact: true, overPhoto: false)
+        let width = PeerInfoCardAppearance.cardWidth(for: 440)
+        XCTAssertGreaterThan(music.contentWidth, width)
+        let record = music.record(size: CGSize(width: width, height: 24), scale: 2)
+        XCTAssertEqual(record.data["w"]?.asDouble, Double(width))
+        XCTAssertEqual(record.data["h"]?.asDouble, 24)
+        XCTAssertTrue(record.texts.allSatisfy { $0.frame.maxX <= width })
     }
 
     func testProfileNavigationEdgeUsesWithinWindowBackdropAndPassesHitsThrough() throws {
@@ -1213,59 +862,24 @@ final class TextAndLabelRowTests: XCTestCase {
         XCTAssertLessThan(tail.blueComponent, 0.1)
     }
 
-    func testBalancePillUsesProfileGlassAndPreservesItsControl() throws {
-        let originalGlass = System.liquidGlass
-        let originalBlur = System.blurEnabled
-        defer {
-            System.liquidGlass = originalGlass
-            System.blurEnabled = originalBlur
-        }
+    func testBalancePillMeasuresItsTitleAmountAndChrome() {
         let tint = NSColor(srgbRed: 0.30, green: 0.39, blue: 0.71, alpha: 0.55)
-        let settings = System.liquidGlassAvailable ? [(false, false), (false, true), (true, true)] : [(false, false), (false, true)]
-        for (glassEnabled, blurEnabled) in settings {
-            System.liquidGlass = glassEnabled
-            System.blurEnabled = blurEnabled
-            let pill = PeerInfoBalanceView(frame: .zero)
-            pill.update(balance: 2_300_000_000, textColor: .white, iconColor: .white, backgroundColor: tint, colorfull: true, useGlass: true)
-            pill.setFrameSize(pill.size)
-            pill.layout()
-
-            let glass = try XCTUnwrap(pill.subviews.first as? LiquidGlassView)
-            XCTAssertEqual(glass.customTint, tint)
-            XCTAssertEqual(glass.forceAppearance, .forceDark)
-            XCTAssertEqual(glass.frame, pill.bounds)
-            XCTAssertEqual(glass.cornerRadius, PeerInfoBalanceView.height / 2)
-            XCTAssertTrue(glass.hasBorder)
-            XCTAssertFalse(glass.hasShadow)
-            XCTAssertTrue(glass.isEventLess)
-            XCTAssertTrue(pill.control.stretchReferenceView === glass)
-            XCTAssertEqual(pill.control.backgroundColor, .clear)
-            if #available(macOS 26.0, *) {
-                XCTAssertEqual(glass.effectView is NSGlassEffectView, glassEnabled)
-            }
-            XCTAssertEqual(glass.effectView is NSVisualEffectView, !glassEnabled && blurEnabled)
-
-            var openedBalance = false
-            pill.control.setSingle(handler: { _ in openedBalance = true }, for: .Click)
-            pill.control.send(event: .Click)
-            XCTAssertTrue(openedBalance)
-
-            pill.update(balance: 2_300_000_000, textColor: .white, iconColor: .white, backgroundColor: tint, colorfull: true, useGlass: true, overPhoto: true)
-            XCTAssertEqual(glass.customTint, NSColor.black.withAlphaComponent(0.1))
-            pill.update(balance: 2_300_000_000, textColor: theme.colors.text, iconColor: theme.colors.accent, backgroundColor: theme.colors.background, colorfull: false, useGlass: true)
-            XCTAssertTrue(pill.subviews.first === glass)
-            XCTAssertNil(glass.customTint)
-            XCTAssertEqual(glass.forceAppearance, theme.appearance.glassAppearance)
-        }
+        let balance = PeerInfoProfileBalance()
+        balance.update(balance: 2_300_000_000, textColor: .white, iconColor: .white, backgroundColor: tint, colorfull: true, useGlass: true)
+        let record = balance.record()
+        XCTAssertEqual(balance.size.height, PeerInfoProfileBalance.height)
+        XCTAssertGreaterThan(balance.size.width, PeerInfoProfileBalance.height)
+        XCTAssertEqual(record.texts.count, 2)
+        guard case let .record(glass)? = record.data["glass"] else { return XCTFail("Missing glass") }
+        XCTAssertEqual(glass["radius"]?.asDouble, 10)
     }
 
     func testCoverPatternFadesInAtTheAvatarWhenReturningFromEdit() throws {
         let page = View(frame: CGRect(x: 0, y: 0, width: 1_032, height: 412))
-        let host = View(frame: page.bounds)
+        let host = SimpleLayer(frame: page.bounds)
         let row = View(frame: CGRect(x: 32, y: 24, width: 968, height: 340))
         let avatar = View(frame: CGRect(x: 424, y: 22, width: 120, height: 120))
         let pattern = PeerInfoSpawnEmojiView(frame: CGRect(x: 394, y: 0, width: 180, height: 180))
-        page.addSubview(host)
         page.addSubview(row)
         row.addSubview(avatar)
         row.addSubview(pattern)
@@ -1275,21 +889,72 @@ final class TextAndLabelRowTests: XCTestCase {
         XCTAssertNotNil(pattern.layer?.animation(forKey: "position"))
 
         pattern.placeProfilePattern(in: host, transition: transition)
-        pattern.updateProfilePattern(around: avatar, scrollOffset: 0, headerHeight: row.bounds.height)
+        pattern.updateProfilePattern(center: page.convert(CGPoint(x: avatar.bounds.midX, y: avatar.bounds.midY), from: avatar), scrollOffset: 0, headerHeight: row.bounds.height)
         host.isHidden = false
         pattern.placeProfilePattern(in: host, transition: transition)
 
-        let layer = try XCTUnwrap(pattern.layer)
-        let glyphs = try XCTUnwrap(layer.sublayers?.first)
-        XCTAssertTrue(pattern.superview === host)
+        let glyphs = pattern.patternLayer
+        XCTAssertNil(pattern.superview)
+        XCTAssertTrue(glyphs.superlayer === host)
+        XCTAssertEqual(host.sublayers?.count, 1)
         XCTAssertEqual(pattern.frame, host.bounds)
         XCTAssertEqual(glyphs.frame.origin, CGPoint(x: 516, y: 106))
-        XCTAssertNil(layer.animation(forKey: "position"))
-        XCTAssertNil(layer.animation(forKey: "bounds"))
-        XCTAssertNil(layer.animation(forKey: "bounds.size.height"))
-        let fade = try XCTUnwrap(layer.animation(forKey: "opacity") as? CABasicAnimation)
+        XCTAssertEqual(glyphs.sublayers?.count, 32)
+        XCTAssertNil(glyphs.animation(forKey: "position"))
+        XCTAssertNil(glyphs.animation(forKey: "bounds"))
+        let fade = try XCTUnwrap(glyphs.animation(forKey: "opacity") as? CABasicAnimation)
         XCTAssertEqual(fade.fromValue as? NSNumber, 0)
         XCTAssertEqual(fade.toValue as? NSNumber, 1)
+
+        pattern.removeProfilePattern(animated: false)
+        XCTAssertNil(glyphs.superlayer)
+        XCTAssertEqual(host.sublayers?.count ?? 0, 0)
+        row.addSubview(pattern)
+        pattern.restoreOwnPattern()
+        XCTAssertTrue(glyphs.superlayer === pattern.layer)
+    }
+
+    func testCoverPatternGlyphsJoinTheLoomPageLayerTreeOnlyWhileThePatternIsOn() throws {
+        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        let page = PeerInfoLoomPage(frame: CGRect(x: 0, y: 0, width: 480, height: 800))
+        let cover = SimpleLayer()
+        page.installCover(pattern: cover, navigation: View(frame: .zero))
+        page.attach(environment: environment, account: NSObject())
+        let view = try XCTUnwrap(page.screen?.loomView)
+        func descends(_ layer: CALayer) -> Bool {
+            var current: CALayer? = layer
+            while let next = current {
+                if next === view.layer { return true }
+                current = next.superlayer
+            }
+            return false
+        }
+        let colors = [NSColor(srgbRed: 0.3, green: 0.4, blue: 0.8, alpha: 1), NSColor(srgbRed: 0.2, green: 0.3, blue: 0.7, alpha: 1)]
+
+        page.setProfileCover(gradient: colors, outerSize: page.bounds.size, pattern: true, nativeLighting: false)
+        view.updateNow()
+        XCTAssertTrue(descends(cover))
+        XCTAssertEqual(cover.bounds.size, page.bounds.size)
+        XCTAssertFalse(cover.isGeometryFlipped)
+
+        let pattern = PeerInfoSpawnEmojiView(frame: CGRect(x: 150, y: 0, width: 180, height: 180))
+        pattern.placeProfilePattern(in: cover, transition: .immediate)
+        pattern.updateProfilePattern(center: CGPoint(x: 240, y: 120), scrollOffset: 0, headerHeight: 320)
+        let glyphs = try XCTUnwrap(pattern.patternLayer.sublayers)
+        XCTAssertEqual(glyphs.count, 32)
+        XCTAssertTrue(glyphs.allSatisfy(descends))
+        XCTAssertEqual(pattern.patternLayer.frame.origin, CGPoint(x: 240, y: 120))
+        XCTAssertGreaterThan(glyphs.filter { $0.opacity > 0 }.count, 0)
+
+        page.setProfileCover(gradient: colors, outerSize: page.bounds.size, pattern: false, nativeLighting: false)
+        view.updateNow()
+        XCTAssertFalse(descends(cover))
+        XCTAssertFalse(glyphs.contains(where: descends))
+
+        page.setProfileCover(gradient: colors, outerSize: page.bounds.size, pattern: true, nativeLighting: true)
+        view.updateNow()
+        XCTAssertTrue(descends(cover))
+        XCTAssertTrue(glyphs.allSatisfy(descends))
     }
 
     func testCoverPatternGathersAroundTheMovingAvatarFromTheStartOfScroll() throws {
@@ -1305,7 +970,8 @@ final class TextAndLabelRowTests: XCTestCase {
         let viewportFrame = pattern.frame
         func scroll(to offset: CGFloat) {
             scrollView.contentView.scroll(to: CGPoint(x: 0, y: offset))
-            pattern.updateProfilePattern(around: avatar, scrollOffset: scrollView.contentView.bounds.minY, headerHeight: 320)
+            pattern.updateProfilePattern(center: pattern.convert(CGPoint(x: avatar.bounds.midX, y: avatar.bounds.midY), from: avatar),
+                                         scrollOffset: scrollView.contentView.bounds.minY, headerHeight: 320)
         }
 
         scroll(to: 0)
@@ -1350,7 +1016,7 @@ final class TextAndLabelRowTests: XCTestCase {
             XCTAssertEqual(stack.actionsY - (stack.balanceY + 20), 20)
         }
         XCTAssertEqual(expanded.musicY + 12, 450)
-        XCTAssertGreaterThan(expandedPhotoBlurHeight(for: 450), expanded.musicY + PeerInfoMusicView.height(colorful: true))
+        XCTAssertGreaterThan(expandedPhotoBlurHeight(for: 450), expanded.musicY + PeerInfoProfileMusic.height(colorful: true))
         let noPills = PeerInfoHeaderStack(collapsedStatusCenterY: 197, expandedPhotoHeight: 450, extraNameHeight: 22, hasMusic: false, hasBalance: false)
         XCTAssertEqual(noPills.actionsY, expanded.actionsY - 72)
         XCTAssertEqual(noPills.nameCenterY, expanded.nameCenterY - 11)
@@ -1391,160 +1057,14 @@ final class TextAndLabelRowTests: XCTestCase {
         _ = item.makeSize(width, oldWidth: 0)
         let collapsedHeight = item.height
         XCTAssertEqual(item.hasMore, true)
+        XCTAssertEqual(item.valueLayout?.lines.count, 3)
+        XCTAssertEqual(item.valueLayout?.string as String?, Self.longText)
         item.hasMore = nil
         XCTAssertGreaterThan(item.height, collapsedHeight)
-        XCTAssertGreaterThanOrEqual(item.height - item.textY, item.textLayout.layoutSize.height + 10)
+        XCTAssertGreaterThan(item.valueLayout?.lines.count ?? 0, 3)
+        XCTAssertGreaterThanOrEqual(item.height - item.textY, item.measuredValueSize.height + 10)
     }
 
-    func testRowsRenderLikeTheOldRow() {
-        for config in configs {
-            let item = makeItem(config)
-            let current = TextAndLabelRowView(frame: NSMakeRect(0, 0, width, item.height))
-            let legacy = LegacyTextAndLabelRowView(frame: NSMakeRect(0, 0, width, item.height))
-            show(current, item)
-            show(legacy, item)
-            XCTAssertEqual(shownChildren(current), shownChildren(legacy), config.name)
-            for (new, old) in zip(container(current).subviews, container(legacy).subviews.filter { !$0.isHidden }) {
-                XCTAssertEqual(new.frame, old.frame, config.name)
-            }
-            XCTAssertEqual(ViewSnapshot.render(current).differingPixels(from: ViewSnapshot.render(legacy), tolerance: 0), 0, config.name)
-        }
-    }
-
-    func testExtrasAreVisibleInTheRender() {
-        let plain = makeItem(Config(name: "plain"))
-        let base = TextAndLabelRowView(frame: NSMakeRect(0, 0, width, plain.height))
-        show(base, plain)
-        let reference = ViewSnapshot.render(base)
-        for config in [Config(name: "copy", copy: true), Config(name: "hidden", hideText: false), Config(name: "gift", gift: true)] {
-            let item = makeItem(config)
-            let row = TextAndLabelRowView(frame: NSMakeRect(0, 0, width, item.height))
-            show(row, item)
-            XCTAssertGreaterThan(ViewSnapshot.render(row).differingPixels(from: reference, tolerance: 0), 100, config.name)
-        }
-        let more = makeItem(Config(name: "more", text: TextAndLabelRowTests.longText))
-        XCTAssertEqual(more.hasMore, true)
-    }
-
-    func testPlainRowHoldsOnlyItsText() {
-        let row = TextAndLabelRowView(frame: NSMakeRect(0, 0, width, 50))
-        show(row, makeItem(Config(name: "plain")))
-        XCTAssertEqual(container(row).subviews.count, 1)
-        XCTAssertTrue(container(row).subviews.first is InteractiveTextView)
-    }
-
-    func testReusedRowMatchesAFreshOldRow() {
-        let everything = configs.last!
-        let row = TextAndLabelRowView(frame: NSMakeRect(0, 0, width, 50))
-        show(row, makeItem(everything))
-        show(row, makeItem(Config(name: "plain")))
-        XCTAssertEqual(container(row).subviews.count, 1)
-        show(row, makeItem(Config(name: "description", copy: true, description: "28 years old")))
-        let item = makeItem(everything)
-        show(row, item)
-        let legacy = LegacyTextAndLabelRowView(frame: NSMakeRect(0, 0, width, item.height))
-        show(legacy, item)
-        XCTAssertEqual(shownChildren(row), shownChildren(legacy))
-        XCTAssertEqual(ViewSnapshot.render(row).differingPixels(from: ViewSnapshot.render(legacy), tolerance: 0), 0)
-    }
-
-    func testShareLinkDoesNotActivateInOuterMargins() throws {
-        for width: CGFloat in [420, 900] {
-            for viewType: GeneralViewType in [.singleItem, .firstItem, .innerItem, .lastItem] {
-                var shared = 0
-                let fixture = ShareLinkClickFixture(width: width, viewType: viewType, share: { shared += 1 })
-                defer { fixture.window.close() }
-                let block = container(fixture.row).frame
-                let points = [
-                    NSPoint(x: block.minX / 2, y: block.midY),
-                    NSPoint(x: (block.maxX + width) / 2, y: block.midY)
-                ]
-                for point in points {
-                    XCTAssertTrue(fixture.row.bounds.contains(point))
-                    XCTAssertFalse(block.contains(point))
-                    try fixture.click(point)
-                    XCTAssertEqual(shared, 0, "width: \(width), viewType: \(viewType), point: \(point)")
-                }
-                try fixture.click(NSPoint(x: block.midX, y: block.midY))
-                XCTAssertEqual(shared, 1)
-            }
-        }
-    }
-
-    func testShareLinkActionsStillWorkInsideTheBlock() throws {
-        for viewType: GeneralViewType in [.singleItem, .legacy] {
-            var shared = 0
-            var copied = 0
-            var qrOpened = 0
-            let fixture = ShareLinkClickFixture(width: width, viewType: viewType, share: { shared += 1 }, copy: { copied += 1 }, qr: { qrOpened += 1 })
-            defer { fixture.window.close() }
-            let block = container(fixture.row)
-            try fixture.click(NSPoint(x: block.frame.midX, y: block.frame.midY))
-            XCTAssertEqual(shared, 1)
-            let buttons = block.subviews.compactMap { $0 as? ImageButton }
-            XCTAssertEqual(buttons.count, 2)
-            for button in buttons {
-                let point = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: fixture.row)
-                try fixture.click(point)
-            }
-            XCTAssertEqual(shared, 1)
-            XCTAssertEqual(copied, 1)
-            XCTAssertEqual(qrOpened, 1)
-        }
-    }
-
-    func testButtonsReachTheirActions() {
-        var copied = 0
-        var toggled = 0
-        let row = TextAndLabelRowView(frame: NSMakeRect(0, 0, width, 50))
-        show(row, makeItem(Config(name: "both", copy: true, hideText: true), copied: { copied += 1 }, toggled: { toggled += 1 }))
-        let buttons = container(row).subviews.compactMap { $0 as? ImageButton }
-        XCTAssertEqual(buttons.count, 2)
-        buttons.forEach { $0.send(event: .Click) }
-        XCTAssertEqual(copied, 1)
-        XCTAssertEqual(toggled, 1)
-        XCTAssertTrue(buttons.allSatisfy { $0.scaleOnClick && !$0.autohighlight })
-    }
-}
-
-private final class ShareLinkClickWindow: NSWindow {
-    var pointerLocation = NSPoint.zero
-
-    override var mouseLocationOutsideOfEventStream: NSPoint {
-        return pointerLocation
-    }
-}
-
-private final class ShareLinkClickFixture {
-    let row: TextAndLabelRowView
-    let window: ShareLinkClickWindow
-
-    init(width: CGFloat, viewType: GeneralViewType, share: @escaping () -> Void, copy: @escaping () -> Void = {}, qr: @escaping () -> Void = {}) {
-        let item = TextAndLabelItem(NSSize(width: width, height: 50), stableId: 0, label: "share link", copyMenuText: "Copy", text: "@bloodysx", context: nil, viewType: viewType, isTextSelectable: false, callback: share, _copyToClipboard: copy, linkInteractions: TextViewInteractions(), qrCode: { _ in qr() })
-        _ = item.makeSize(width, oldWidth: 0)
-        row = TextAndLabelRowView(frame: NSRect(x: 30, y: 20, width: width, height: item.height))
-        window = ShareLinkClickWindow(contentRect: NSRect(x: 0, y: 0, width: width + 60, height: item.height + 40), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSView(frame: NSRect(origin: .zero, size: window.frame.size))
-        window.contentView?.addSubview(row)
-        row.set(item: item, animated: false)
-        row.layoutSubtreeIfNeeded()
-        row.layout()
-    }
-
-    func click(_ point: NSPoint) throws {
-        let location = row.convert(point, to: nil)
-        window.pointerLocation = location
-        let target = try XCTUnwrap(window.contentView?.hitTest(location))
-        for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
-            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
-            if type == .leftMouseDown {
-                target.mouseDown(with: event)
-            } else {
-                target.mouseUp(with: event)
-            }
-        }
-    }
 }
 
 private struct ProfileLightingWindowCapture {

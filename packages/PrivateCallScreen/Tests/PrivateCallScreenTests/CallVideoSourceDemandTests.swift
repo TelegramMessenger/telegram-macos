@@ -8,7 +8,7 @@ import TelegramVoip
 final class CallVideoSourceDemandTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        _ = TestTheme.prepared
+        _ = NSApplication.shared
     }
 
     private func footprintMB() -> Double {

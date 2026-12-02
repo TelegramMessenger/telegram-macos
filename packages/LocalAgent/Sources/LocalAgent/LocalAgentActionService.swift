@@ -1,86 +1,235 @@
 import Foundation
 import Localization
+import LockdownMode
 import Postbox
 import SwiftSignalKit
+import TGUIKit
 import TelegramCore
 import TelegramContext
 
+public extension AppAction where Input == (PeerId, String?), Output == Void {
+    static var localAgentOpenChat: Self { .init("localAgent.openChat") }
+    static var localAgentOpenProfile: Self { .init("localAgent.openProfile") }
+}
+
+public extension AppAction where Input == (LocalAgentConfirmation, (LocalAgentPendingConfirmation.Outcome) -> Void), Output == Void {
+    static var localAgentConfirm: Self { .init("localAgent.confirm") }
+}
+
+public extension AppAction where Input == (PeerId, String, LocalAgentFile.Kind, String, [MessageTextEntity], Int64?), Output == Signal<Bool, NoError> {
+    static var localAgentSendFile: Self { .init("localAgent.sendFile") }
+}
+
+public extension AppAction where Input == (PeerId, String, LocalAgentFile.Kind, String, [MessageTextEntity], Int64?, MessageId?), Output == Signal<[MessageId?], NoError> {
+    static var localAgentEnqueueFile: Self { .init("localAgent.enqueueFile") }
+}
+
+public extension AppAction where Input == (PeerId, Bool), Output == Void {
+    static var localAgentCall: Self { .init("localAgent.call") }
+}
+
+public extension AppAction where Input == PeerId, Output == Signal<[EngineChatList.Item], NoError> {
+    static var localAgentForumTopics: Self { .init("localAgent.forumTopics") }
+}
+
+public extension AppAction where Input == String, Output == Void {
+    static var localAgentOpenLink: Self { .init("localAgent.openLink") }
+    static var localAgentGlobalSearch: Self { .init("localAgent.globalSearch") }
+}
+
+public extension AppAction where Input == (MessageId, TelegramMediaInvoice), Output == Void {
+    static var localAgentOpenInvoiceCheckout: Self { .init("localAgent.openInvoiceCheckout") }
+}
+
+public extension AppAction where Input == (PeerId?, String), Output == Signal<Bool, NoError> {
+    static var localAgentSetPhoto: Self { .init("localAgent.setPhoto") }
+}
+
+public extension AppAction where Input == (PeerId, CachedChannelData.ActiveCall), Output == Void {
+    static var localAgentJoinVoiceChat: Self { .init("localAgent.joinVoiceChat") }
+}
+
+public extension AppAction where Input == Void, Output == Signal<[String: Any], NoError> {
+    static var localAgentAppAppearance: Self { .init("localAgent.appAppearance") }
+    static var localAgentAutoDownload: Self { .init("localAgent.autoDownload") }
+}
+
+public extension AppAction where Input == (String?, Int?, Bool?), Output == Signal<Void, NoError> {
+    static var localAgentSetAppAppearance: Self { .init("localAgent.setAppAppearance") }
+}
+
+public extension AppAction where Input == Void, Output == LocalAgentScreenState? {
+    static var localAgentCurrentScreen: Self { .init("localAgent.currentScreen") }
+}
+
+public extension AppAction where Input == Void, Output == LocalAgentUIRoots? {
+    static var localAgentUIRoots: Self { .init("localAgent.uiRoots") }
+}
+
+public extension AppAction where Input == PeerId, Output == Signal<LocalAgentChatTranslation?, NoError> {
+    static var localAgentChatTranslation: Self { .init("localAgent.chatTranslation") }
+}
+
+public extension AppAction where Input == (PeerId, Bool?, String?, String?, Bool?), Output == Signal<Bool, NoError> {
+    static var localAgentSetChatTranslation: Self { .init("localAgent.setChatTranslation") }
+}
+
+public extension AppAction where Input == (Bool?, [LocalAgentAutoDownloadRule]), Output == Signal<Void, NoError> {
+    static var localAgentSetAutoDownload: Self { .init("localAgent.setAutoDownload") }
+}
+
+public extension AppAction where Input == (PeerId, String?, Bool), Output == Signal<Bool, NoError> {
+    static var localAgentSetContactPhoto: Self { .init("localAgent.setContactPhoto") }
+}
+
+public extension AppAction where Input == (String, [String: Any], ([String: Any]) -> Void), Output == Void {
+    static var localAgentAddonTool: Self { .init("localAgent.addonTool") }
+}
+
+public extension AppAction where Input == Bool, Output == Signal<Data?, NoError> {
+    static var localAgentScreenshot: Self { .init("localAgent.screenshot") }
+}
+
+public extension AppAction where Input == Void, Output == Void {
+    static var localAgentSwitchAccount: Self { .init("localAgent.switchAccount") }
+    static var localAgentShowArchive: Self { .init("localAgent.showArchive") }
+}
+
+public extension AppAction where Input == Void, Output == (store: AIShortcutStore, changed: () -> Void)? {
+    static var localAgentShortcuts: Self { .init("localAgent.shortcuts") }
+}
+
+public extension AppAction where Input == String, Output == Int {
+    static var localAgentShortcutScreen: Self { .init("localAgent.shortcutScreen") }
+}
+
+public extension AppAction where Input == (String, Int64, (Result<AIShortcutOutcome, LocalAgentActionError>) -> Void), Output == Void {
+    static var localAgentRunShortcut: Self { .init("localAgent.runShortcut") }
+}
+
+public extension AppAction where Input == Void, Output == [[String: Any]] {
+    static var localAgentLiveWidgets: Self { .init("localAgent.liveWidgets") }
+}
+
+public extension AppAction where Input == (LocalAgentWidgetTarget, LocalAgentWidgetCommand, (Result<Any, LocalAgentActionError>) -> Void), Output == Void {
+    static var localAgentWidgetCommand: Self { .init("localAgent.widgetCommand") }
+}
+
+public extension AppAction where Input == LocalAgentCallCommand?, Output == LocalAgentCallState? {
+    static var localAgentCallControl: Self { .init("localAgent.callControl") }
+}
+
+public extension AppAction where Input == LocalAgentVoiceChatCommand?, Output == LocalAgentVoiceChatState? {
+    static var localAgentVoiceChatControl: Self { .init("localAgent.voiceChatControl") }
+}
+
+public extension AppAction where Input == String, Output == Signal<[LocalAgentSettingItem], NoError> {
+    static var localAgentSearchSettings: Self { .init("localAgent.searchSettings") }
+}
+
+public extension AppAction where Input == Int64, Output == Signal<Bool, NoError> {
+    static var localAgentOpenSetting: Self { .init("localAgent.openSetting") }
+}
+
+public extension AppAction where Input == Void, Output == Signal<[LocalAgentActiveDownloadEntry], NoError> {
+    static var localAgentActiveDownloads: Self { .init("localAgent.activeDownloads") }
+}
+
+public extension AppAction where Input == (String, LocalAgentDownloadCommand), Output == Void {
+    static var localAgentDownloadControl: Self { .init("localAgent.downloadControl") }
+}
+
+public extension AppAction where Input == PeerId, Output == Signal<LocalAgentDraft?, NoError> {
+    static var localAgentReadDraft: Self { .init("localAgent.readDraft") }
+}
+
+public extension AppAction where Input == MessageId, Output == Void {
+    static var localAgentOpenChatAtMessage: Self { .init("localAgent.openChatAtMessage") }
+}
+
+public extension AppAction where Input == Int32?, Output == Void {
+    static var localAgentShowFolder: Self { .init("localAgent.showFolder") }
+}
+
+public extension AppAction where Input == (PeerId, [MessageId]), Output == Void {
+    static var localAgentSelectMessages: Self { .init("localAgent.selectMessages") }
+}
+
+public extension AppAction where Input == (PeerId, String, LocalAgentHtmlExport), Output == Void {
+    static var localAgentExportChatHtml: Self { .init("localAgent.exportChatHtml") }
+}
+
+public extension AppAction where Input == Int, Output == Signal<Bool, NoError> {
+    static var localAgentSetAppAccent: Self { .init("localAgent.setAppAccent") }
+}
+
+public extension AppAction where Input == (Int32, Int32), Output == Signal<Void, NoError> {
+    static var localAgentSetNightSchedule: Self { .init("localAgent.setNightSchedule") }
+}
+
+public extension AppAction where Input == LocalAgentAppearanceCommand, Output == Signal<LocalAgentAppearanceOutcome, NoError> {
+    static var localAgentAppearanceCommand: Self { .init("localAgent.appearanceCommand") }
+}
+
+public extension AppAction where Input == Void, Output == Signal<(icons: [LocalAgentAppIcon], premium: Bool), NoError> {
+    static var localAgentAppIconsRead: Self { .init("localAgent.appIconsRead") }
+}
+
+public extension AppAction where Input == String, Output == Signal<Void, NoError> {
+    static var localAgentAppIconsWrite: Self { .init("localAgent.appIconsWrite") }
+}
+
+public extension AppAction where Input == (PeerId, String), Output == Void {
+    static var localAgentChatSearch: Self { .init("localAgent.chatSearch") }
+}
+
+public extension AppAction where Input == MessageId, Output == Signal<LocalAgentDownloadStart, NoError> {
+    static var localAgentStartDownload: Self { .init("localAgent.startDownload") }
+}
+
+public extension AppAction where Input == MessageId, Output == Signal<Bool, NoError> {
+    static var localAgentRevealDownload: Self { .init("localAgent.revealDownload") }
+    static var localAgentOpenMedia: Self { .init("localAgent.openMedia") }
+}
+
+public extension AppAction where Input == PeerId, Output == Void {
+    static var localAgentOpenQrStudio: Self { .init("localAgent.openQrStudio") }
+}
+
+public extension AppAction where Input == MessageId, Output == Signal<LocalAgentRecognition?, NoError> {
+    static var localAgentRecognizeText: Self { .init("localAgent.recognizeText") }
+}
+
+public extension AppAction where Input == Void, Output == Signal<Set<String>, NoError> {
+    static var localAgentDoNotTranslateRead: Self { .init("localAgent.doNotTranslateRead") }
+}
+
+public extension AppAction where Input == Set<String>, Output == Signal<Void, NoError> {
+    static var localAgentDoNotTranslateWrite: Self { .init("localAgent.doNotTranslateWrite") }
+}
+
 public struct LocalAgentHooks {
-    public let openChat: (any AccountContextProtocol, PeerId, String?) -> Void
-    public let confirm: (any AccountContextProtocol, LocalAgentConfirmation, @escaping (Bool) -> Void) -> Void
     public let folderPredicate: (ChatListFilter) -> ChatListFilterPredicate?
-    public let sendFile: (any AccountContextProtocol, PeerId, String, LocalAgentFile.Kind, String, [MessageTextEntity], Int64?) -> Signal<Bool, NoError>
-    public let call: (any AccountContextProtocol, PeerId, Bool) -> Void
-    public var enqueueFile: ((any AccountContextProtocol, PeerId, String, LocalAgentFile.Kind, String, [MessageTextEntity], Int64?, MessageId?) -> Signal<[MessageId?], NoError>)?
-    public let forumTopics: (any AccountContextProtocol, PeerId) -> Signal<[EngineChatList.Item], NoError>
-    public let openLink: (any AccountContextProtocol, String) -> Void
-    public var openInvoiceCheckout: ((any AccountContextProtocol, MessageId, TelegramMediaInvoice) -> Void)?
-    public let setPhoto: (any AccountContextProtocol, PeerId?, String) -> Signal<Bool, NoError>
-    public let joinVoiceChat: (any AccountContextProtocol, PeerId, CachedChannelData.ActiveCall) -> Void
-    public var appAppearance: ((any AccountContextProtocol) -> Signal<[String: Any], NoError>)?
-    public var setAppAppearance: ((any AccountContextProtocol, String?, Int?, Bool?) -> Signal<Void, NoError>)?
-    public var currentScreen: ((any AccountContextProtocol) -> LocalAgentScreenState?)?
-    public var uiRoots: ((any AccountContextProtocol) -> LocalAgentUIRoots?)?
     public var miniApps: (() -> [LocalAgentMiniApp])?
     public var runInMiniApp: ((Int, String, [String: Any], Bool, @escaping (Any?, String?) -> Void) -> Void)?
     public var pressInMiniApp: ((Int, String) -> Bool)?
     public var readMiniAppText: ((Int, Int) -> String?)?
-    public var autoDownload: ((any AccountContextProtocol) -> Signal<[String: Any], NoError>)?
     public var appSettings: [LocalAgentAppSetting] = []
-    public var chatTranslation: ((any AccountContextProtocol, PeerId) -> Signal<LocalAgentChatTranslation?, NoError>)?
-    public var setChatTranslation: ((any AccountContextProtocol, PeerId, Bool?, String?, String?, Bool?) -> Signal<Bool, NoError>)?
-    public var setAutoDownload: ((any AccountContextProtocol, Bool?, [LocalAgentAutoDownloadRule]) -> Signal<Void, NoError>)?
-    public var setContactPhoto: ((any AccountContextProtocol, PeerId, String?, Bool) -> Signal<Bool, NoError>)?
     public var macLocation: (() -> Signal<LocalAgentMacLocationResult, NoError>)?
     public var qrCode: ((String) -> Signal<Data?, NoError>)?
-    public var screenshot: ((any AccountContextProtocol, Bool) -> Signal<Data?, NoError>)?
-    public var switchAccount: ((any AccountContextProtocol) -> Void)?
-    public var shortcuts: ((any AccountContextProtocol) -> (store: AIShortcutStore, changed: () -> Void)?)?
-    public var shortcutScreen: ((any AccountContextProtocol, String) -> Int)?
-    public var runShortcut: ((any AccountContextProtocol, String, Int64, @escaping (Result<AIShortcutOutcome, LocalAgentActionError>) -> Void) -> Void)?
-    public var liveWidgets: ((any AccountContextProtocol) -> [[String: Any]])?
-    public var widgetCommand: ((any AccountContextProtocol, LocalAgentWidgetTarget, LocalAgentWidgetCommand, @escaping (Result<Any, LocalAgentActionError>) -> Void) -> Void)?
+    public var loomTool: ((String, [String: Any]) -> [String: Any])?
+    public var loomPrepare: ((@escaping (String?) -> Void) -> Void)?
     public var audioPlayer: ((any AccountContextProtocol, LocalAgentPlayerCommand?) -> LocalAgentPlayerState?)?
-    public var callControl: ((any AccountContextProtocol, LocalAgentCallCommand?) -> LocalAgentCallState?)?
-    public var voiceChatControl: ((any AccountContextProtocol, LocalAgentVoiceChatCommand?) -> LocalAgentVoiceChatState?)?
-    public var searchSettings: ((any AccountContextProtocol, String) -> Signal<[LocalAgentSettingItem], NoError>)?
-    public var openSetting: ((any AccountContextProtocol, Int64) -> Signal<Bool, NoError>)?
-    public var activeDownloads: ((any AccountContextProtocol) -> Signal<[LocalAgentActiveDownloadEntry], NoError>)?
-    public var downloadControl: ((any AccountContextProtocol, String, LocalAgentDownloadCommand) -> Void)?
-    public var readDraft: ((any AccountContextProtocol, PeerId) -> Signal<LocalAgentDraft?, NoError>)?
-    public var openChatAtMessage: ((any AccountContextProtocol, MessageId) -> Void)?
-    public var openProfile: ((any AccountContextProtocol, PeerId, String?) -> Void)?
-    public var globalSearch: ((any AccountContextProtocol, String) -> Void)?
-    public var showFolder: ((any AccountContextProtocol, Int32?) -> Void)?
-    public var showArchive: ((any AccountContextProtocol) -> Void)?
     public var updateStatus: (() -> Signal<[String: Any], NoError>)?
-    public var selectMessages: ((any AccountContextProtocol, PeerId, [MessageId]) -> Void)?
-    public var exportChatHtml: ((any AccountContextProtocol, PeerId, String, LocalAgentHtmlExport) -> Void)?
-    public var setAppAccent: ((any AccountContextProtocol, Int) -> Signal<Bool, NoError>)?
-    public var setNightSchedule: ((any AccountContextProtocol, Int32, Int32) -> Signal<Void, NoError>)?
-    public var appearanceCommand: ((any AccountContextProtocol, LocalAgentAppearanceCommand) -> Signal<LocalAgentAppearanceOutcome, NoError>)?
-    public var appIcon: (read: (any AccountContextProtocol) -> Signal<(icons: [LocalAgentAppIcon], premium: Bool), NoError>, write: (any AccountContextProtocol, String) -> Signal<Void, NoError>)?
-    public var chatSearch: ((any AccountContextProtocol, PeerId, String) -> Void)?
-    public var startDownload: ((any AccountContextProtocol, MessageId) -> Signal<LocalAgentDownloadStart, NoError>)?
-    public var revealDownload: ((any AccountContextProtocol, MessageId) -> Signal<Bool, NoError>)?
-    public var openMedia: ((any AccountContextProtocol, MessageId) -> Signal<Bool, NoError>)?
-    public var openQrStudio: ((any AccountContextProtocol, PeerId) -> Void)?
-    public var recognizeText: ((any AccountContextProtocol, MessageId) -> Signal<LocalAgentRecognition?, NoError>)?
-    public var doNotTranslate: (read: (any AccountContextProtocol) -> Signal<Set<String>, NoError>, write: (any AccountContextProtocol, Set<String>) -> Signal<Void, NoError>)?
+    public var newsAccess: ((any AccountContextProtocol) -> LocalAgentNewsAccess)?
+    public var lockdownFileRule: ((TelegramMediaFile, LockdownMode.Scope) -> LockdownMode.Rule)?
+    public var confirmLockdownFileAction: ((TelegramMediaFile, Window, LockdownMode.Scope, String, String, String, @escaping (Bool) -> Void) -> Void)?
 
-    public init(openChat: @escaping (any AccountContextProtocol, PeerId, String?) -> Void, confirm: @escaping (any AccountContextProtocol, LocalAgentConfirmation, @escaping (Bool) -> Void) -> Void, folderPredicate: @escaping (ChatListFilter) -> ChatListFilterPredicate?, sendFile: @escaping (any AccountContextProtocol, PeerId, String, LocalAgentFile.Kind, String, [MessageTextEntity], Int64?) -> Signal<Bool, NoError>, call: @escaping (any AccountContextProtocol, PeerId, Bool) -> Void, forumTopics: @escaping (any AccountContextProtocol, PeerId) -> Signal<[EngineChatList.Item], NoError>, openLink: @escaping (any AccountContextProtocol, String) -> Void, setPhoto: @escaping (any AccountContextProtocol, PeerId?, String) -> Signal<Bool, NoError>, joinVoiceChat: @escaping (any AccountContextProtocol, PeerId, CachedChannelData.ActiveCall) -> Void = { _, _, _ in }) {
-        self.openChat = openChat
-        self.confirm = confirm
+    public init(folderPredicate: @escaping (ChatListFilter) -> ChatListFilterPredicate?) {
         self.folderPredicate = folderPredicate
-        self.sendFile = sendFile
-        self.call = call
-        self.forumTopics = forumTopics
-        self.openLink = openLink
-        self.setPhoto = setPhoto
-        self.joinVoiceChat = joinVoiceChat
     }
 
-    public private(set) static var shared: LocalAgentHooks?
+    public internal(set) static var shared: LocalAgentHooks?
 
     public static func install(_ hooks: LocalAgentHooks) {
         shared = hooks
@@ -103,8 +252,11 @@ public final class LocalAgentActionService {
 
     private var dispatcher: LocalAgentActionDispatcher?
     private var account: String?
+    private var reportedTools: String?
+    private var toolsReportedAt: Double = 0
     private var background: [String: LocalAgentActionDispatcher] = [:]
     private var assistantMessageHandler: ((String, AIAssistantRecord.Widget?, AIAssistantRecord.IncomingFile?, String?, Int64?) -> Void)?
+    private var projectBubbleHandler: AIAssistantProjectBubble.Resolve?
     private var taskProgressHandler: (([String: Any]) -> Void)?
     private var agentMessageHandler: ((AIAssistantAgentMessage) -> Void)?
     private var goalProgressHandler: (([String: Any]) -> Void)?
@@ -225,12 +377,12 @@ public final class LocalAgentActionService {
             return .failure(.passcodeLocked)
         }
         guard let chatKey, let owner = AIAssistantConversation.parse(chatKey: chatKey)?.account, String(owner) != account else {
-            return dispatcher.map { .success($0) } ?? .failure(.failed(L10n.localAgentActionServiceTelegramIsSwitchingAccountsTryAgain))
+            return dispatcher.map { .success($0) } ?? .failure(.failed(L.localAgent.actionServiceTelegramIsSwitchingAccountsTryAgain))
         }
         if let found = background[String(owner)] {
             return .success(found)
         }
-        return .failure(.failed(L10n.localAgentActionServiceThisConversationSTelegramAccountIsLoggedOutItMust))
+        return .failure(.failed(L.localAgent.actionServiceThisConversationSTelegramAccountIsLoggedOutItMust))
     }
 
     public func setConversationAgents(_ agents: [String: Int], account: Int64) {
@@ -374,7 +526,7 @@ public final class LocalAgentActionService {
             completion(.failure(error))
             return
         }
-        let operation = dispatcher.authorizedDispatcher()
+        let operation = dispatcher.authorizedDispatcher(chatKey: chatKey)
         workers(for: action).async { [weak self] in
             guard operation.isAuthorized else {
                 DispatchQueue.main.async { completion(.failure(.passcodeLocked)) }
@@ -415,7 +567,7 @@ public final class LocalAgentActionService {
             let data = file.flatMap { try? Data(contentsOf: $0, options: .mappedIfSafe) }
             guard let peer = draft.peer, let stored = LocalAgentActionDispatcher.storedDraft(draft, file: data) else {
                 DispatchQueue.main.async {
-                    completion(.failure(.failed(strings().localAgentActionServiceDraftCannotBeSentFromHereOpen)))
+                    completion(.failure(.failed(L.localAgent.actionServiceDraftCannotBeSentFromHereOpen)))
                 }
                 return
             }
@@ -426,6 +578,54 @@ public final class LocalAgentActionService {
             let agent = resolved?.agent
             let policy = resolved?.policy
             let result = access.isValid ? dispatcher.perform(action: stored.action, params: stored.params, permissions: policy, audit: LocalAgentActionService.auditor(chatKey: chatKey, agent: agent, source: "draft")) : .failure(.passcodeLocked)
+            DispatchQueue.main.async {
+                completion(access.isValid ? dispatcher.authorizedResult(result) : .failure(.passcodeLocked))
+            }
+        }
+    }
+
+    public func performApproved(_ call: LocalAgentDeferredCall, approved fingerprint: LocalAgentApprovalFingerprint, context: any AccountContextProtocol, completion: @escaping (Result<Any, LocalAgentActionError>) -> Void) {
+        let owner: LocalAgentActionDispatcher
+        switch dispatcher(forChat: call.chatKey ?? String(context.peerId.toInt64())) {
+        case let .success(found):
+            owner = found
+        case let .failure(error):
+            completion(.failure(error))
+            return
+        }
+        guard let params = call.parameters else {
+            completion(.failure(.failed("the approved request couldn't be read back")))
+            return
+        }
+        let operation = owner.authorizedDispatcher()
+        guard let access = operation.operationAccess else {
+            completion(.failure(.passcodeLocked))
+            return
+        }
+        let environment = owner.environment
+        LocalAgentLateApprovals.shared.grant(fingerprint)
+        workers(for: call.action).async { [weak self] in
+            guard access.isValid else {
+                LocalAgentLateApprovals.shared.revoke(fingerprint)
+                DispatchQueue.main.async { completion(.failure(.passcodeLocked)) }
+                return
+            }
+            let dispatcher = access.perform {
+                LocalAgentActionDispatcher(environment: environment, approval: LocalAgentDraftApproval(approved: fingerprint)).authorizedDispatcher(chatKey: call.chatKey)
+            }
+            dispatcher.callerAgent = call.agent
+            dispatcher.fromHook = call.fromHook == true
+            let resolved = access.perform { self?.resolve(nil, chatKey: call.chatKey, caller: call.agent, dispatcher: dispatcher) }
+            var policy = resolved?.policy
+            if call.fromHook == true {
+                var capped = policy ?? dispatcher.currentPermissions()
+                if capped.writeCap != .deny {
+                    capped.writeCap = .confirm
+                }
+                policy = capped
+            }
+            let result = access.isValid ? dispatcher.perform(action: call.action, params: params, permissions: policy, audit: LocalAgentActionService.auditor(chatKey: call.chatKey, agent: resolved?.agent, source: "approval")) : .failure(.passcodeLocked)
+            LocalAgentLateApprovals.shared.revoke(fingerprint)
             DispatchQueue.main.async {
                 completion(access.isValid ? dispatcher.authorizedResult(result) : .failure(.passcodeLocked))
             }
@@ -448,17 +648,16 @@ public final class LocalAgentActionService {
 
     public func stop() {
         lock.lock()
-        dispatcher?.revoke()
-        for dispatcher in background.values {
-            dispatcher.revoke()
-        }
+        let revoked = [dispatcher].compactMap { $0 } + Array(background.values)
         background.removeAll()
         scopes = LocalAgentScopeCache()
         dispatcher = nil
         account = nil
-        socketWatcher?.cancel()
+        let watcher = socketWatcher
         socketWatcher = nil
         lock.unlock()
+        watcher?.cancel()
+        revoked.forEach { $0.revoke() }
         LocalAgentMessageHooks.shared.stop()
     }
 
@@ -471,6 +670,19 @@ public final class LocalAgentActionService {
         set {
             lock.lock()
             assistantMessageHandler = newValue
+            lock.unlock()
+        }
+    }
+
+    public var onProjectBubble: AIAssistantProjectBubble.Resolve? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return projectBubbleHandler
+        }
+        set {
+            lock.lock()
+            projectBubbleHandler = newValue
             lock.unlock()
         }
     }
@@ -558,19 +770,43 @@ public final class LocalAgentActionService {
     func receiveAssistantMessage(_ params: [String: Any]) -> Result<Any, LocalAgentActionError> {
         if params["agent"] != nil {
             guard let message = AIAssistantAgentMessage(params), let handler = onAgentMessage else {
-                return .failure(.failed(L10n.localAgentActionServiceTheAIAssistantChatIsnTReady))
+                return .failure(.failed(L.localAgent.actionServiceTheAIAssistantChatIsnTReady))
             }
             return LocalAgentActionService.answer(inbox.whenUnlocked(bytes: message.text.utf8.count, account: messageAccount(message.chat)) { handler(message) })
         }
         let text = (params["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let widget = AIAssistantRecord.Widget(params["widget"])
+        var widget = AIAssistantRecord.Widget(params["widget"])
+        if let project = widget?.project {
+            switch AIAssistantProjectBubble.resolve(project, with: onProjectBubble) {
+            case let .success(bubble):
+                guard widget?.attach(project: project, name: bubble.name, entry: bubble.entry, files: bubble.files) == true else {
+                    return .failure(.invalid("the project is too large to show in a message"))
+                }
+            case let .failure(failure):
+                return .failure(.invalid(failure.message))
+            }
+        }
         let file = AIAssistantRecord.IncomingFile(params["file"])
         guard let handler = onAssistantMessage, !text.isEmpty || widget != nil || file != nil else {
-            return .failure(.failed(L10n.localAgentActionServiceTheAIAssistantChatIsnTReady))
+            return .failure(.failed(L.localAgent.actionServiceTheAIAssistantChatIsnTReady))
         }
         let about = (params["about"] as? String).flatMap { Int64($0) } ?? (params["about"] as? NSNumber)?.int64Value
         let chat = params["chat"] as? String
-        let bytes = text.utf8.count + (widget.map { $0.html.utf8.count + ($0.pendingWeb?.utf8.count ?? 0) } ?? 0) + (file?.data.count ?? 0)
+        var bytes: Int = text.utf8.count
+        if let file {
+            bytes += file.data.count
+        }
+        if let widget {
+            bytes += widget.html.utf8.count
+            if let pendingWeb = widget.pendingWeb {
+                bytes += pendingWeb.utf8.count
+            }
+            if let plugin = widget.plugin {
+                for value in plugin.values {
+                    bytes += value.utf8.count
+                }
+            }
+        }
         return LocalAgentActionService.answer(inbox.whenUnlocked(bytes: bytes, account: messageAccount(chat)) { handler(text, widget, file, chat, about) })
     }
 
@@ -611,6 +847,7 @@ public final class LocalAgentActionService {
         guard client.isAvailable else {
             return !stopLoopIfUnavailable(client)
         }
+        reportToolsIfNeeded(client: client)
         let polled = client.nextAction(wait: 20)
         if case .success = polled {
             backoff.succeeded()
@@ -622,7 +859,7 @@ public final class LocalAgentActionService {
                     handler(request.params)
                     _ = client.completeAction(id: request.id, result: .success(["shown": true]))
                 } else {
-                    _ = client.completeAction(id: request.id, result: .failure(.failed(L10n.localAgentActionServiceTheAIAssistantChatIsnTReady)))
+                    _ = client.completeAction(id: request.id, result: .failure(.failed(L.localAgent.actionServiceTheAIAssistantChatIsnTReady)))
                 }
                 return true
             }
@@ -631,7 +868,7 @@ public final class LocalAgentActionService {
                     handler()
                     _ = client.completeAction(id: request.id, result: .success(["checking": true]))
                 } else {
-                    _ = client.completeAction(id: request.id, result: .failure(.failed(L10n.localAgentActionServiceTelegramCanTCheckForDictatorUpdatesRightNow)))
+                    _ = client.completeAction(id: request.id, result: .failure(.failed(L.localAgent.actionServiceTelegramCanTCheckForDictatorUpdatesRightNow)))
                 }
                 return true
             }
@@ -640,7 +877,7 @@ public final class LocalAgentActionService {
                     handler(request.params)
                     _ = client.completeAction(id: request.id, result: .success(["shown": true]))
                 } else {
-                    _ = client.completeAction(id: request.id, result: .failure(.failed(L10n.localAgentActionServiceTheAIAssistantChatIsnTReady)))
+                    _ = client.completeAction(id: request.id, result: .failure(.failed(L.localAgent.actionServiceTheAIAssistantChatIsnTReady)))
                 }
                 return true
             }
@@ -667,7 +904,9 @@ public final class LocalAgentActionService {
                 _ = client.completeAction(id: request.id, result: .failure(error))
                 return true
             }
-            let operation = dispatcher.authorizedDispatcher()
+            let operation = dispatcher.authorizedDispatcher(chatKey: owner)
+            operation.callerAgent = caller
+            operation.fromHook = fromHook
             workers(for: request.action).async { [weak self] in
                 autoreleasepool {
                 guard operation.isAuthorized else {
@@ -711,9 +950,26 @@ public final class LocalAgentActionService {
         case .success(nil):
             return true
         case .failure:
+            reportedTools = nil
             Thread.sleep(forTimeInterval: backoff.failed())
         }
         return true
+    }
+
+    private func reportToolsIfNeeded(client: LocalAgentClient) {
+        let names = LocalAgentCatalog.tools.map { $0.name }.sorted()
+        guard !names.isEmpty else {
+            return
+        }
+        let key = names.joined(separator: ",")
+        let now = CFAbsoluteTimeGetCurrent()
+        guard key != reportedTools || now - toolsReportedAt > 300 else {
+            return
+        }
+        toolsReportedAt = now
+        if case .success = client.reportTools(names) {
+            reportedTools = key
+        }
     }
 }
 

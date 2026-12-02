@@ -1,0 +1,180 @@
+import ui
+import chatThemeSelector
+
+title "Telegram.ChatThemeSelectorController"
+meta assistantTitle = "ChatTheme.Theme"
+meta analytics = "chat.theme"
+meta background = "clear"
+meta ready = "ready"
+
+state session = [:] from chatThemeSelector.session()
+state catalog = [:] from chatThemeSelector.catalog(bubbled)
+state ready = false
+state selection = "none"
+state bubbled = true
+state hovered = ""
+state pending = ""
+state saving = false
+
+func tile() = catalog.tiles[selection]
+func canApply() = ready && selection != session.installed
+func canRemoveWallpaper() = ready && session.wallpaper != (tile().wallpaper ?? session.defaultWallpaper)
+
+on change(name) {
+    if name == "session" && !ready {
+        selection = session.selected
+        bubbled = session.bubbled
+    }
+    if !ready && session.selected != nil && catalog.order != nil {
+        ready = true
+    }
+}
+
+on cancel() { ui.done(true) }
+
+on select(id) {
+    if ready && !saving && catalog.tiles[id] != nil {
+        pending = ""
+        selection = id
+        chatThemeSelector.preview(id, bubbled)
+    }
+}
+
+on colorful() {
+    if ready && !saving {
+        bubbled = !bubbled
+        chatThemeSelector.preview(selection, bubbled)
+    }
+}
+
+on apply() {
+    if canApply() && !saving {
+        pending = selection
+        chatThemeSelector.checkOwner(pending, "ownerChecked")
+    }
+}
+
+on ownerChecked(id, status, owner) {
+    if !saving && pending == id && selection == id {
+        if status == "available" {
+            emit("commit")
+        } else {
+            if status == "transfer" {
+                ui.confirm("transferConfirmed", l10n("ChatTheme.UniqueGift.Replace.Title"), l10n("ChatTheme.UniqueGift.Replace.Confirm", owner), l10n("Modal.Yes"))
+            } else {
+                pending = ""
+            }
+        }
+    }
+}
+
+on transferConfirmed() {
+    if !saving && pending != "" && pending == selection { emit("commit") }
+}
+
+on commit() {
+    saving = true
+    chatThemeSelector.apply(selection, bubbled)
+    ui.done(false)
+}
+
+on wallpaper() {
+    if ready && !saving {
+        chatThemeSelector.chooseWallpaper("wallpaperApplied")
+    }
+}
+
+on wallpaperApplied() { ui.done(true) }
+
+on removeWallpaper() {
+    if canRemoveWallpaper() && !saving {
+        chatThemeSelector.removeWallpaper()
+        ui.done(true)
+    }
+}
+
+on scrollEnd() {
+    if catalog.canLoadMore { chatThemeSelector.loadMore() }
+}
+
+component PreviewTile(id, tile, selected, playing) {
+    ZStack {
+        if id == "none" {
+            Text(l10n("Chat.ChatTheme.NoTheme")).font(size: 13, weight: "medium").color(.text).textAlign(.center)
+                .frame(width: 80).alignSelf(.top).offset(y: 15)
+            Text("❌").font(size: 15).color(.text).alignSelf(.top).offset(y: 60)
+        } else {
+            if tile.loading {
+                Spinner().frame(width: 30, height: 30).color(.text).pixelCenter()
+            } else {
+                Image(tile.image).frame(width: 70, height: 80).alignSelf(.top).offset(y: 5)
+                if tile.sticker != "" {
+                    Media(tile.sticker + (playing ? ":play" : ":still")).frame(width: 25, height: 25)
+                        .alignSelf(.top).offset(x: tile.avatar != "" ? -16 : 0, y: 55)
+                } else {
+                    Text(tile.emoji).font(size: 18, weight: "medium").alignSelf(.top).offset(y: 55)
+                }
+                if tile.avatar != "" {
+                    Image(tile.avatar).frame(width: 23, height: 23).cornerRadius(999).clip()
+                        .alignSelf(.top).offset(x: 16, y: 57)
+                }
+            }
+        }
+        Rect().frame(width: selected ? 76 : 70, height: selected ? 86 : 80).cornerRadius(12)
+            .border(selected ? .accentSelect : .separator, selected ? 2 : (id != "none" && catalog.hasWallpaper && bubbled ? 0 : 1))
+    }.frame(width: 80, height: 90).pixelCenter("round")
+        .accessibility(tile.label, role: "radioButton", value: selected)
+        .pressOpacity(1).onTap { emit("select", id) }
+        .onHover { if hovering { hovered = id } else { if hovered == id { hovered = "" } } }
+        .id(id)
+}
+
+ZStack {
+    Rect().fillWidth().fillHeight().background(.card).cornerRadius(20)
+    Rect().fillWidth().fillHeight().glass(radius: 20, shadow: true, border: true, forceBlur: true)
+    VStack(spacing: 0) {
+        if ready {
+            ZStack {
+                HStack(spacing: 0) {
+                    GlassButton(image: "icon.glassClose", size: 36).margin(leading: 6)
+                        .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                        .onTap { emit("cancel") }.id("cancel")
+                    Spacer()
+                    HStack(spacing: 8) {
+                        Text(l10n("ChatTheme.Colorful")).font(size: 13).color(.text).lineLimit(1)
+                        ZStack {
+                            RowSwitch(on: bubbled).accessibility(l10n("ChatTheme.Colorful"), role: "switch", value: bubbled)
+                        }.onTap { emit("colorful") }.id("colorful")
+                    }.margin(trailing: 12)
+                }.fillWidth().frame(height: 50).pixelCenter("round")
+                VStack(spacing: 0, alignment: .leading) {
+                    VStack(spacing: 0, alignment: .leading) {
+                        Text(l10n("ChatTheme.Theme")).font(size: 15, weight: "medium").color(.text).lineLimit(1)
+                    }.justify(.end).frame(height: 29)
+                    Text(l10n("ChatTheme.Theme.Info", session.peer)).font(size: 12).color(.secondary)
+                }.alignSelf(.topLeading).margin(leading: 54, trailing: 22)
+            }.fillWidth().frame(height: 50)
+            ScrollView(.horizontal, reveal: selection) {
+                for id in catalog.order key id {
+                    PreviewTile(id: id, tile: catalog.tiles[id], selected: id == selection, playing: id == hovered)
+                }
+                if catalog.canLoadMore {
+                    TextButton(title: l10n("Appearance.Settings.ShowMore"), color: "accent", width: 90, height: 90)
+                        .onTap { emit("scrollEnd") }.id("loadMore")
+                }
+            }.fillWidth().frame(height: 90)
+            HStack(spacing: 10) {
+                if canApply() {
+                    TextButton(title: l10n("Chat.ChatTheme.ApplyTheme"), weight: "medium", color: "accentText", height: 36, padH: 20, scale: 1.03)
+                        .glass(radius: 999, tint: .accent, interactive: true).onTap { emit("apply") }.id("apply")
+                }
+                if canRemoveWallpaper() {
+                    TextButton(title: l10n("Chat.ChatTheme.ResetToDefault"), weight: "medium", color: "red", height: 36, padH: 20, scale: 1.03)
+                        .glass(radius: 999, interactive: true).onTap { emit("removeWallpaper") }.id("removeWallpaper")
+                }
+                TextButton(title: l10n("Chat.ChatTheme.SelectBackground"), weight: "medium", color: "accent", height: 36, padH: 20, scale: 1.03)
+                    .glass(radius: 999, interactive: true).onTap { emit("wallpaper") }.id("wallpaper")
+            }.justify(.center).pixelCenter().fillWidth().frame(height: 66)
+        }
+    }
+}.fillWidth().frame(height: 206).margin(12)

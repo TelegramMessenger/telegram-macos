@@ -1,0 +1,67 @@
+component KitTitle(text) {
+    Text(text).font(size: 18, weight: .semibold).color(.text).textAlign(.center).padding(h: 20, top: 10).fillWidth()
+}
+component KitSubtitle(text) {
+    Text(text).font(size: 13).color(.secondary).textAlign(.center).padding(h: 20, top: 6, bottom: 16).fillWidth()
+}
+component KitHero(emoji, size = 96) {
+    HStack { Spacer(); Text(emoji).font(size: size); Spacer() }.frame(height: size + 24).padding(top: 10).fillWidth()
+}
+component KitIcon(glyph, color, size = 32) {
+    ZStack(alignment: .center) {
+        Rect().frame(width: size, height: size).background(color).cornerRadius(size / 4)
+        Text(glyph).font(size: size / 2, weight: .semibold).color("#FFFFFF")
+    }
+}
+component KitAvatar(letter, size = 24) {
+    ZStack(alignment: .center) {
+        Rect().frame(width: size, height: size).background(.accent).cornerRadius(size / 2)
+        Text(letter).font(size: size / 2, weight: .semibold).color("#FFFFFF")
+    }
+}
+component KitChip(text) {
+    Text(text).font(size: 11, weight: .medium).color(.accent).padding(h: 8, v: 3).background("accent", opacity: 0.12).cornerRadius(10)
+}
+component KitDivider(inset = 0) {
+    HStack(spacing: 0) { Spacer().frame(width: inset); Rect().frame(height: 1).background(.separator).fillWidth() }.fillWidth()
+}
+component KitIconRow(id, title, subtitle = "", glyph = "", color = "accent", arrow = true, last = false) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 12) {
+            if glyph != "" { KitIcon(glyph: glyph, color: color) }
+            VStack(spacing: 1, alignment: .leading) {
+                Text(title).font(size: 13).color(.text)
+                if subtitle != "" { Text(subtitle).font(size: 12).color(.secondary) }
+            }
+            Spacer()
+            if arrow { Image("next") }
+        }.padding(h: 14).frame(height: subtitle != "" ? 50 : 40).fillWidth()
+        if !last { KitDivider(inset: glyph != "" ? 58 : 14) }
+    }.fillWidth().pressColor(.highlight).tapOnPress().onTap { emit("row", id) }.id(id)
+}
+component KitList(header = "", footer = "") {
+    VStack(spacing: 0, alignment: .leading) {
+        if header != "" { Header(text: header) }
+        Card { content }
+        if footer != "" { Footer(text: footer) }
+    }.fillWidth()
+}
+component KitTableRow(key, last = false) {
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            HStack { Text(key).font(size: 13).color(.text); Spacer() }.padding(h: 14).frame(width: 110, height: 44).background(.surface)
+            Rect().frame(width: 1, height: 44).background(.separator)
+            HStack(spacing: 6) { content; Spacer() }.padding(h: 12).fillWidth()
+        }.fillWidth()
+        if !last { KitDivider() }
+    }.fillWidth()
+}
+component KitTable() {
+    VStack(spacing: 0) {
+        VStack(spacing: 0) { content }.background(.card).cornerRadius(12).border(.separator, width: 1).clip().fillWidth()
+    }.padding(h: 20).fillWidth()
+}
+component KitValue(text, color = "text") { Text(text).font(size: 13).color(color) }
+component KitLinkLine(text, link) {
+    HStack(spacing: 4) { Spacer(); Text(text).font(size: 13).color(.secondary); Text(link + " ›").font(size: 13).color(.accent).onTap { emit("link", link) }; Spacer() }.padding(top: 14, bottom: 20).fillWidth()
+}

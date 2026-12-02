@@ -1,0 +1,43 @@
+export type TriageItem { id: string, peerId: string, author: string, text: string, timestamp: int, kind: string }
+export enum InboxFilter { all, mention, reply }
+
+func workFolders(folders) = filter(folders ?? [], f => (f.id ?? 0) > 0 && (f.title ?? "") != "")
+
+func defaultFolderId(folders) = count(workFolders(folders)) > 0 ? workFolders(folders)[0].id : 2
+
+func mentionItems(page, triaged) = map(
+    filter(page.items ?? [], m => !contains(triaged ?? [], m.id ?? "")),
+    m => [
+        "id": m.id ?? "",
+        "peerId": m.peerId ?? "",
+        "author": m.author.title ?? l10n("UnknownSender"),
+        "text": m.text ?? "",
+        "timestamp": m.timestamp ?? 0,
+        "kind": "mention"
+    ]
+)
+
+func replyItems(repliesPage, mentionIds, triaged) = map(
+    filter(
+        repliesPage.items ?? [],
+        m => !contains(mentionIds, m.id ?? "") && !contains(triaged ?? [], m.id ?? "")
+    ),
+    m => [
+        "id": m.id ?? "",
+        "peerId": m.peerId ?? "",
+        "author": m.author.title ?? l10n("UnknownSender"),
+        "text": m.text ?? "",
+        "timestamp": m.timestamp ?? 0,
+        "kind": "reply"
+    ]
+)
+
+func combinedItems(mentionsPage, repliesPage, triaged) {
+    let seenMentions = map(mentionsPage.items ?? [], "id")
+    return mentionItems(mentionsPage, triaged) + replyItems(repliesPage, seenMentions, triaged)
+}
+
+func filteredItems(items, mode) =
+    mode == "all" ? items : filter(items, item => item.kind == mode)
+
+func unreadChatsCount(chatsPage) = count(filter(chatsPage.items ?? [], c => (c.unreadCount ?? 0) > 0))

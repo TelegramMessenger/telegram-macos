@@ -1,0 +1,24 @@
+test "task field sits inside the row padding like the title field" {
+    expect(element("task.1").frame.x == element("title").frame.x)
+    expect(element("task.1").frame.x == 34)
+    expect(element("task.1").frame.width == 275)
+}
+
+test "task field ends before the clear button" {
+    expect(element("task.1").frame.x + element("task.1").frame.width < element("remove.task.1").frame.x)
+    expect(element("remove.task.1").frame.x + element("remove.task.1").frame.width <= 366)
+}
+
+test "every task row keeps the same padding" {
+    scenario("multi")
+    expect(element("task.1").frame.x == 34)
+    expect(element("task.2").frame.x == 34)
+    expect(element("task.2").frame.width == 275)
+    expect(element("task.2").frame.x + element("task.2").frame.width < element("remove.task.2").frame.x)
+}
+
+test "read-only title and new task align in append mode" {
+    scenario("append")
+    expect(element("title").frame.x == 34)
+    expect(element("task.2").frame.x == 34)
+}

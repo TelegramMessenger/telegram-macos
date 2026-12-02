@@ -54,30 +54,6 @@ public final class InAppPurchaseProduct: Equatable {
         return self.numberFormatter.string(from: self.skProduct.price) ?? ""
     }
     
-    public func pricePerMonth(_ monthsCount: Int) -> String {
-        let price = self.skProduct.price.dividing(by: NSDecimalNumber(value: monthsCount)).round(2)
-        return self.numberFormatter.string(from: price) ?? ""
-    }
-    
-    public func defaultPrice(_ value: NSDecimalNumber, monthsCount: Int) -> String {
-        let price = value.multiplying(by: NSDecimalNumber(value: monthsCount)).round(2)
-        let prettierPrice = price
-            .multiplying(by: NSDecimalNumber(value: 2))
-            .rounding(accordingToBehavior:
-                NSDecimalNumberHandler(
-                    roundingMode: .up,
-                    scale: Int16(0),
-                    raiseOnExactness: false,
-                    raiseOnOverflow: false,
-                    raiseOnUnderflow: false,
-                    raiseOnDivideByZero: false
-                )
-            )
-            .dividing(by: NSDecimalNumber(value: 2))
-            .subtracting(NSDecimalNumber(value: 0.01))
-        return self.numberFormatter.string(from: prettierPrice) ?? ""
-    }
-    
     public func multipliedPrice(count: Int) -> String {
         let price = self.skProduct.price.multiplying(by: NSDecimalNumber(value: count)).round(2)
         let prettierPrice = price
@@ -181,13 +157,6 @@ public struct PremiumGiftProduct: Equatable {
         return formatCurrencyAmount(giftOption.amount, currency: giftOption.currency)
     }
     
-    public var pricePerMonth: String {
-        if let storeProduct = storeProduct {
-            return storeProduct.pricePerMonth(Int(self.months))
-        } else {
-            return formatCurrencyAmount(giftOption.amount / Int64(giftOption.months), currency: giftOption.currency)
-        }
-    }
     public var priceCurrencyAndAmount:(currency: String, amount: Int64) {
         if let storeProduct = storeProduct {
             return storeProduct.priceCurrencyAndAmount

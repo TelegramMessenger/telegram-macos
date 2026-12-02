@@ -1,0 +1,115 @@
+meta presentation = "modal"
+meta width = 340
+meta height = 300
+meta background = "card"
+meta modalBackground = "card"
+meta ready = "preview"
+meta analytics = "affiliate.program"
+
+import affiliateProgram
+import format
+import navigate
+import ui
+
+state preview = nil from affiliateProgram.programPreview()
+state joining = false
+
+func isTrimChar(c) = c == ":" || c == "#" || c == "*" || trim(c) == ""
+func trimTitle(s) = count(s) == 0 ? "" : isTrimChar(substring(s, 0, 1)) ? trimTitle(substring(s, 1)) : isTrimChar(substring(s, count(s) - 1)) ? trimTitle(substring(s, 0, count(s) - 1)) : s
+func cutAt(s, i) = i >= 0 ? substring(s, 0, i) : s
+func revenueTitle(raw) = trimTitle(trim(cutAt(raw, findIndex(range(count(raw)), i => substring(raw, i, i + 1) == "\n"))))
+func durationText(months) = months == nil ? l10n("AffiliateProgram.DurationLifetime") : months < 12 ? l10n("Timer.Months_other", months) : l10n("Timer.Years_other", floor(months / 12))
+func subtitleText(p) = l10n("AffiliateProgram.JoinSubtitle", p.botName, "\(fixed(p.commission / 10, 1))%", durationText(p.duration))
+
+on join() {
+    if preview != nil && !joining {
+        joining = true
+        affiliateProgram.join("joinFinished")
+    }
+}
+
+on joinFinished(status) {
+    joining = false
+    if status == "connected" {
+        ui.toast(l10n("AffiliateProgram.Alert.Connected"))
+        ui.done(true)
+    } else if status == "failed" {
+        ui.info(l10n("UnknownError"))
+    }
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        if preview != nil && preview.hasPeer {
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0, alignment: .center) {
+                    Spacer().frame(height: 20)
+                    HStack(spacing: 0) {
+                        Image(preview.botAvatar).frame(width: 80, height: 80).contentMode("fill").accessibility(role: "none")
+                        HStack(spacing: 0) {
+                            Image("icon.affiliateChevron").frame(width: 20, height: 20).accessibility(role: "none")
+                        }.frame(width: 40, height: 80).justify(.center)
+                        ZStack(alignment: .bottomTrailing) {
+                            Image(preview.peerAvatar).frame(width: 80, height: 80).contentMode("fill").accessibility(role: "none")
+                            Image("icon.affiliateBadge").frame(width: 35, height: 35).accessibility(role: "none")
+                        }.frame(width: 80, height: 80)
+                    }.frame(width: 200, height: 80)
+                    Text(l10n("AffiliateProgram.JoinTitle")).font(size: 15, weight: .medium).color(.text).lineLimit(1).textAlign(.center).padding(h: 40, top: 20, bottom: 2).fillWidth()
+                    Text(subtitleText(preview)).font(.body).color(.text).markdown("medium").textAlign(.center).padding(h: 40, top: 10, bottom: 1).fillWidth()
+                }.fillWidth()
+                VStack(spacing: 0) {
+                    ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
+                        .glass(radius: 999)
+                        .onTap { ui.done() }
+                        .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                        .id("close")
+                }.padding(leading: 10, top: 10)
+            }.fillWidth().id("header")
+        }
+        SectionGap()
+        if preview != nil {
+            let revLabel = revenueTitle(l10n("AffiliateProgram.DailyRevenueText", "\n"))
+            VStack(spacing: 0) {
+                HStack(spacing: 0, alignment: .top) {
+                    VStack(spacing: 0, alignment: .stretch) {
+                        if preview.monthlyUsers != nil {
+                            HStack(spacing: 0) {
+                                Text(l10n("AffiliateProgram.MonthlyText")).font(.body).color(.text).padding(bottom: 1)
+                            }.justify(.start).padding(h: 10).frame(height: 40).border(.separator, bottom: 1)
+                        }
+                        HStack(spacing: 0) {
+                            Text(revLabel).font(.body).color(.text).lineLimit(1).padding(bottom: 1)
+                        }.justify(.start).padding(h: 10).frame(height: 40)
+                    }.frame(maxWidth: 206).background(.separator, opacity: 0.3).border(.separator, trailing: 1)
+                    VStack(spacing: 0, alignment: .leading) {
+                        if preview.monthlyUsers != nil {
+                            HStack(spacing: 0) {
+                                Text(format.number(preview.monthlyUsers)).font(.body).color(.text).lineLimit(1).padding(bottom: 1)
+                            }.justify(.start).padding(h: 10).frame(height: 40).fillWidth().border(.separator, bottom: 1)
+                        }
+                        HStack(spacing: 4) {
+                            Text(preview.revenue).font(.body).color(.text).lineLimit(1).padding(bottom: 1)
+                            Media("lottie:star_currency_new").frame(width: 20, height: 20).accessibility(role: "none")
+                        }.justify(.start).padding(h: 10).frame(height: 40).fillWidth()
+                            .accessibility("\(preview.revenue) \(l10n("VoiceOver.Common.Stars"))", role: "staticText")
+                    }.grow()
+                }.fillWidth().background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip()
+            }.padding(h: 20).fillWidth().id("stats")
+        }
+        SectionGap().frame(height: 10)
+        VStack(spacing: 0) {
+            TextButton(title: l10n("AffiliateProgram.ActionJoin"), size: 13, weight: "medium", color: "accentText", height: 40, scale: 1.03, enabled: !joining)
+                .fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1)
+                .onTap { emit("join") }
+                .id("join")
+        }.padding(h: 20, v: 10).fillWidth()
+        Text(l10n("AffiliateProgram.JoinTerms"))
+            .font(.caption).color(.listGray).markdown()
+            .textAlign(.center)
+            .onLink { navigate.link(url) }
+            .padding(h: 20, top: 3, bottom: 4)
+            .fillWidth()
+            .id("terms")
+        Spacer().frame(height: 20)
+    }.fillWidth()
+}.background(.card).fillHeight()

@@ -1,0 +1,654 @@
+meta presentation = "modal"
+meta size = "fixed"
+meta header = false
+meta modalBackground = "clear"
+meta background = "clear"
+meta analytics = "media_editor.drawing"
+meta returnKey = "returnKey"
+meta structuralAnimation = 0
+meta widthState = "width"
+
+import ui
+import imageCanvas
+
+state width = 720
+state toolDragStartSize = -1
+state data = [
+    "tool": "pen",
+    "tools": [],
+    "mode": "drawing",
+    "canUndo": false,
+    "canRedo": false,
+    "canClear": false,
+    "hasChanges": false,
+    "isEditingText": false,
+    "hasSelectedEntity": false,
+    "isExporting": false,
+    "stickersAvailable": false,
+    "centerKind": "none",
+    "drawType": "stroke",
+    "vectorType": "oneSidedArrow",
+    "currentColor": "#FF453A",
+    "currentColorAlpha": 1,
+    "currentColorIsPreset": true,
+    "currentColorName": "",
+    "hasSizeSlider": true,
+    "sizeSliderValue": 0.23,
+    "sizePreviewDiameter": 0,
+    "selectedText": nil,
+    "colorPickerOpen": false,
+    "eyedropperOpen": false,
+    "weatherLoading": false,
+    "embeddedInStory": false,
+    "viewportWidth": 720,
+    "viewportHeight": 600,
+    "storyCanvasX": 0,
+    "storyCanvasY": 0,
+    "storyCanvasWidth": 0,
+    "storyCanvasHeight": 0
+] from imageCanvas.state()
+
+let presetColors = ["#FF453A", "#FF8A00", "#FFD60A", "#34C759", "#63E6E2", "#0A84FF", "#BF5AF2", "#FFFFFF"]
+
+func viewportW() = data.viewportWidth > 0 ? data.viewportWidth : width
+func viewportH() = data.viewportHeight > 0 ? data.viewportHeight : 600
+func expansion() = min(1, max(0, (viewportH() - 560) / 160))
+func bottomInset() = 8 + 8 * expansion()
+func topInset() = 24 - 8 * expansion()
+func rowSpacing() = 8 + 4 * expansion()
+func toolsHeight() = 64 + 32 * expansion()
+func controlsWidth() = min(viewportW() - 32, 440)
+func controlsX() = floor((viewportW() - controlsWidth()) / 2)
+func modeRowY() = viewportH() - bottomInset() - 40
+func colorRowY() = modeRowY() - rowSpacing() - 44
+func toolsRowY() = colorRowY() - rowSpacing() - toolsHeight()
+func textSettingsY() = colorRowY() - rowSpacing() - 44
+func canvasLeft() = data.embeddedInStory ? data.storyCanvasX : 56
+func canvasTop() = data.embeddedInStory ? data.storyCanvasY : (topInset() + 40 + 8 + 20 * expansion())
+func canvasW() = data.embeddedInStory ? max(1, data.storyCanvasWidth) : max(1, viewportW() - 112)
+func canvasH() = data.embeddedInStory ? max(1, data.storyCanvasHeight) : max(1, toolsRowY() - 4 - canvasTop())
+func sliderHeight() = min(240, canvasH())
+func sliderY() = floor(canvasTop() + canvasH() / 2 - sliderHeight() / 2)
+func swatchAvailable() = max(0, controlsWidth() - 88)
+func swatchSide() = min(30, floor(swatchAvailable() / 9))
+func swatchSpacing() = (swatchAvailable() - 8 * swatchSide()) / 9
+func modePillWidth() = min(254, max(1, controlsWidth() - 96))
+func vectorNextLabel() = data.vectorType == "oneSidedArrow" ? l10n("EditImage.CanvasControls.SwitchToTwoSidedArrow") : (data.vectorType == "twoSidedArrow" ? l10n("EditImage.CanvasControls.SwitchToLine") : l10n("EditImage.CanvasControls.SwitchToOneSidedArrow"))
+func pickerW() = min(320, viewportW() - 32)
+func pickerH() = min(520, viewportH() - 32)
+func pickerX() = floor((viewportW() - pickerW()) / 2)
+func pickerY() = max(16, floor((viewportH() - pickerH()) / 2))
+
+on appear() {
+    imageCanvas.didAppear()
+}
+
+on undo() {
+    if !data.isEditingText && data.canUndo {
+        imageCanvas.undo()
+    } else {
+        ui.beep()
+    }
+}
+
+on redo() {
+    if !data.isEditingText && data.canRedo {
+        imageCanvas.redo()
+    } else {
+        ui.beep()
+    }
+}
+
+on clearAll() {
+    if !data.isEditingText && data.canClear {
+        ui.confirm("clearAllConfirmed", nil, l10n("EditImage.CanvasController.ClearAllConfirm"), l10n("EditImage.CanvasController.ClearAll"))
+    }
+}
+
+on clearAllConfirmed() {
+    imageCanvas.clearAll()
+}
+
+on toggleDrawType() {
+    imageCanvas.toggleDrawType()
+}
+
+on cycleVectorType() {
+    imageCanvas.cycleVectorType()
+}
+
+on flip() {
+    imageCanvas.flip()
+}
+
+on zoomOut() {
+    imageCanvas.zoomOut()
+}
+
+on endTextEditing(commit) {
+    imageCanvas.endTextEditing(commit)
+}
+
+on cycleTextStyle() {
+    imageCanvas.cycleTextStyle()
+}
+
+on cycleTextAlignment() {
+    imageCanvas.cycleTextAlignment()
+}
+
+on openFontsMenu() {
+    imageCanvas.showFontsMenu("fontPicked", "text-font")
+}
+
+on fontPicked(fontId) {
+    imageCanvas.setTextFont(fontId)
+}
+
+on selectTool(tool) {
+    if !data.isEditingText {
+        imageCanvas.selectTool(tool)
+    }
+}
+
+on dragToolSize(tool, currentSize, dy, ended) {
+    if toolDragStartSize < 0 {
+        toolDragStartSize = currentSize
+    }
+    let next = max(0, min(1, toolDragStartSize - dy / 200))
+    imageCanvas.updateSize(next, ended)
+    imageCanvas.previewSize(ended ? nil : next)
+    if ended {
+        toolDragStartSize = -1
+    }
+}
+
+on sizeChanged(payload) {
+    if payload != nil {
+        imageCanvas.updateSize(payload.value, payload.final == true)
+        imageCanvas.previewSize(payload.preview)
+    }
+}
+
+on selectPresetColor(hex) {
+    imageCanvas.selectColor(hex, true)
+}
+
+on showColorPicker() {
+    imageCanvas.showColorPicker()
+}
+
+on hideColorPicker() {
+    imageCanvas.hideColorPicker()
+}
+
+on hideEyedropper() {
+    imageCanvas.hideEyedropper()
+}
+
+on plus() {
+    if data.mode == "drawing" {
+        imageCanvas.showShapesMenu("shapePicked", "plus")
+    } else if data.mode == "sticker" {
+        imageCanvas.showStickers("plus")
+    } else {
+        imageCanvas.addText()
+    }
+}
+
+on shapePicked(kind) {
+    imageCanvas.addShape(kind)
+}
+
+on selectMode(mode) {
+    if mode == "drawing" {
+        imageCanvas.modeDraw()
+    } else if mode == "sticker" {
+        if data.stickersAvailable {
+            imageCanvas.showStickers("mode-sticker")
+        }
+    } else if mode == "text" {
+        imageCanvas.addText()
+    }
+}
+
+on done() {
+    if !data.isExporting {
+        imageCanvas.commitDone("doneFinished")
+    }
+}
+
+on doneFinished(ok) {
+    if ok {
+        ui.done(true)
+    } else {
+        ui.toast(l10n("EditImage.CanvasController.SaveFailed"))
+    }
+}
+
+on returnKey() {
+    if !data.isEditingText {
+        emit("done")
+    }
+}
+
+on cancel() {
+    imageCanvas.prepareCancel("cancelReady")
+}
+
+on cancelReady(hasChanges) {
+    if hasChanges {
+        ui.confirm("discardConfirmed", nil, l10n("EditImageControl.Confirm.Discard"), l10n("Alert.Discard"))
+    } else {
+        emit("discardConfirmed")
+    }
+}
+
+on discardConfirmed() {
+    imageCanvas.finishCancel()
+    ui.done(false)
+}
+
+on close() {
+    if data.eyedropperOpen {
+        imageCanvas.hideEyedropper()
+    } else if data.colorPickerOpen {
+        imageCanvas.hideColorPicker()
+    } else if data.isEditingText {
+        imageCanvas.endTextEditing(true)
+    } else if data.hasSelectedEntity {
+        imageCanvas.deselectEntity()
+    } else {
+        emit("cancel")
+    }
+}
+
+on deleteSelected() {
+    if !data.isEditingText && data.hasSelectedEntity {
+        imageCanvas.deleteSelected()
+    }
+}
+
+on pasteImage() {
+    imageCanvas.pasteImage()
+}
+
+on notice(key) {
+    ui.toast(l10n(key))
+}
+
+component CanvasGlassIcon(id, image, label, size = 40, tint = nil, enabled = true, dimmed = false) {
+    ImageButton(image: image, width: size, height: size, scale: 1.03, enabled: enabled, hardImage: true)
+        .glass(radius: 999, tint: tint, appearance: "dark", interactive: true)
+        .opacity(dimmed ? 0.4 : 1)
+        .id(id)
+        .accessibility(label, role: "button")
+}
+
+component CanvasGlassPill(id, title, color = "#ffffff", image = "", padH = 32, enabled = true, dimmed = false) {
+    TextButton(title: title, size: 14, weight: "medium", color: color, height: 40, padH: padH, scale: 1.03, enabled: enabled, image: image)
+        .glass(radius: 999, appearance: "dark", interactive: true)
+        .opacity(dimmed ? 0.4 : 1)
+        .id(id)
+        .accessibility(title, role: "button")
+}
+
+component ModeOption(id, title, selected, mode) {
+    Button {
+        ZStack {
+            if selected {
+                Rect()
+                    .background("#ffffff", opacity: 0.1)
+                    .cornerRadius(17, curve: "continuous")
+                    .fillWidth()
+                    .frame(height: 34)
+                    .margin(h: 3)
+                    .matchedGeometry("canvas-mode-pill")
+                    .animation(duration: 0.25, curve: "easeOut")
+            }
+            Text(title)
+                .font(size: 14, weight: "medium")
+                .color("#ffffff")
+                .lineLimit(1)
+                .textAlign(.center)
+                .padding(h: 8)
+        }
+            .pixelCenter("round")
+            .fillWidth()
+            .frame(height: 40)
+    }
+        .spacing(0)
+        .frame(height: 40)
+        .grow()
+        .pressOpacity(1)
+        .id(id)
+        .accessibility(title, role: "radioButton", value: selected)
+        .onTap { emit("selectMode", mode) }
+}
+
+ZStack(alignment: .topLeading) {
+    if data.embeddedInStory {
+        Media("canvas:area")
+            .frame(width: canvasW(), height: canvasH())
+            .cornerRadius(19, curve: "continuous")
+            .clip()
+            .margin(leading: canvasLeft(), top: canvasTop())
+            .id("canvas-area")
+    } else {
+        Media("canvas:area")
+            .frame(width: canvasW(), height: canvasH())
+            .margin(leading: canvasLeft(), top: canvasTop())
+            .id("canvas-area")
+    }
+
+    if data.sizePreviewDiameter > 0 {
+        let d = data.sizePreviewDiameter
+        Circle()
+            .fill("#ffffff")
+            .border("#919191", 1)
+            .shadow(color: "#000000", radius: 20, x: 0, y: 0, opacity: 0.5)
+            .frame(width: d, height: d)
+            .margin(leading: floor(canvasLeft() + canvasW() / 2 - d / 2), top: floor(canvasTop() + canvasH() / 2 - d / 2))
+            .id("size-preview")
+            .accessibility(role: "none")
+    }
+
+    if data.weatherLoading {
+        ZStack {
+            Spinner()
+                .color("#ffffff")
+                .frame(width: 14, height: 14)
+        }
+            .pixelCenter()
+            .frame(width: 40, height: 40)
+            .background("#00000099")
+            .cornerRadius(20)
+            .margin(leading: floor(canvasLeft() + canvasW() / 2 - 20), top: floor(canvasTop() + canvasH() / 2 - 20))
+            .id("weather-loading")
+            .accessibility(l10n("EditImage.CanvasController.LookingUpWeather"), role: "progressIndicator")
+    }
+
+    if data.hasSizeSlider {
+        Media("canvas:sizeSlider:\(data.sizeSliderValue)")
+            .frame(width: 30, height: sliderHeight())
+            .margin(leading: 14, top: sliderY())
+            .id("size-slider")
+            .onChange { emit("sizeChanged", newValue) }
+    }
+
+    ZStack {
+        if data.isEditingText {
+            HStack(spacing: 0) {
+                CanvasGlassPill(id: "text-cancel", title: l10n("Modal.Cancel"))
+                    .onTap { emit("endTextEditing", false) }
+                Spacer()
+                CanvasGlassPill(id: "text-done", title: l10n("Navigation.Done"), color: "#3e88f7")
+                    .onTap { emit("endTextEditing", true) }
+            }
+                .fillWidth()
+                .frame(height: 40)
+        } else {
+            HStack(spacing: 8) {
+                CanvasGlassIcon(id: "undo", image: "canvas:undo", label: l10n("VoiceOver.Common.Undo"), enabled: data.canUndo, dimmed: !data.canUndo)
+                    .onTap { emit("undo") }
+                if data.canRedo {
+                    CanvasGlassIcon(id: "redo", image: "canvas:redo", label: l10n("VoiceOver.Common.Redo"))
+                        .onTap { emit("redo") }
+                }
+                Spacer()
+                CanvasGlassPill(id: "clear-all", title: l10n("EditImage.CanvasControls.ClearAll"), enabled: data.canClear, dimmed: !data.canClear)
+                    .onTap { emit("clearAll") }
+            }
+                .fillWidth()
+                .frame(height: 40)
+
+            if data.centerKind == "shape" {
+                HStack(spacing: 8) {
+                    CanvasGlassIcon(
+                        id: "toggle-draw-type",
+                        image: data.drawType == "fill" ? "canvas:shapeFill" : "canvas:shapeStroke",
+                        label: data.drawType == "fill" ? l10n("EditImage.CanvasControls.SwitchToOutline") : l10n("EditImage.CanvasControls.SwitchToFill")
+                    ).onTap { emit("toggleDrawType") }
+                }
+            } else if data.centerKind == "bubble" {
+                HStack(spacing: 8) {
+                    CanvasGlassIcon(
+                        id: "toggle-draw-type",
+                        image: data.drawType == "fill" ? "canvas:shapeFill" : "canvas:shapeStroke",
+                        label: data.drawType == "fill" ? l10n("EditImage.CanvasControls.SwitchToOutline") : l10n("EditImage.CanvasControls.SwitchToFill")
+                    ).onTap { emit("toggleDrawType") }
+                    CanvasGlassIcon(id: "flip", image: "canvas:entityFlip", label: l10n("EditImage.CanvasController.Flip"))
+                        .onTap { emit("flip") }
+                }
+            } else if data.centerKind == "vector" {
+                HStack(spacing: 8) {
+                    CanvasGlassIcon(id: "cycle-vector-type", image: "canvas:vector:" + data.vectorType, label: vectorNextLabel())
+                        .onTap { emit("cycleVectorType") }
+                }
+            } else if data.centerKind == "sticker" {
+                HStack(spacing: 8) {
+                    CanvasGlassIcon(id: "flip", image: "canvas:entityFlip", label: l10n("EditImage.CanvasController.Flip"))
+                        .onTap { emit("flip") }
+                }
+            } else if data.centerKind == "zoom" {
+                HStack(spacing: 8) {
+                    CanvasGlassPill(id: "zoom-out", title: l10n("EditImage.CanvasControls.ZoomOut"), image: "canvas:zoomOut", padH: 28)
+                        .onTap { emit("zoomOut") }
+                }
+            }
+        }
+    }
+        .frame(width: max(1, viewportW() - 32), height: 40)
+        .margin(leading: 16, top: topInset())
+        .id("top-bar")
+
+    if data.selectedText != nil {
+        HStack(spacing: 8) {
+            ImageButton(image: "canvas:textStyle:" + data.selectedText.style, width: 40, height: 40, scale: 1.03, hardImage: true)
+                .id("text-style")
+                .accessibility(l10n("EditImage.CanvasControls.TextStyle"), role: "button")
+                .onTap { emit("cycleTextStyle") }
+            ImageButton(image: "canvas:textAlign:" + data.selectedText.alignment, width: 40, height: 40, scale: 1.03, hardImage: true)
+                .id("text-alignment")
+                .accessibility(l10n("EditImage.CanvasControls.TextAlignment"), role: "button")
+                .onTap { emit("cycleTextAlignment") }
+            Button {
+                HStack(spacing: 6) {
+                    Image("canvas:fontLabel:" + str(data.selectedText.fontId))
+                    Image("canvas:fontArrow")
+                }.pixelCenter()
+            }
+                .spacing(0)
+                .justify(.center)
+                .padding(h: 10)
+                .frame(height: 32)
+                .glass(radius: 999, appearance: "dark", interactive: true)
+                .pressScale(1.03)
+                .pressOpacity(1)
+                .tapOnPress()
+                .id("text-font")
+                .accessibility(data.selectedText.fontTitle, role: "button")
+                .onTap { emit("openFontsMenu") }
+        }
+            .justify(.center)
+            .pixelCenter()
+            .frame(width: controlsWidth(), height: 44)
+            .margin(leading: controlsX(), top: textSettingsY())
+            .id("text-settings-row")
+    } else {
+        HStack(spacing: 24, alignment: .top) {
+            for t in data.tools key t.id {
+                ZStack(alignment: .topLeading) {
+                    Image("canvas:toolShadow:" + t.id)
+                        .frame(width: 24, height: 88)
+                        .contentMode("stretch")
+                        .offsetX(-2)
+                    if t.tipAbove {
+                        Image("canvas:toolBg:" + t.id)
+                            .frame(width: 20, height: 88)
+                            .contentMode("stretch")
+                        if t.hasTip {
+                            Image("canvas:toolTip:" + t.id + ":" + t.color)
+                                .frame(width: 20, height: 88)
+                                .contentMode("stretch")
+                        }
+                    } else {
+                        if t.hasTip {
+                            Image("canvas:toolTip:" + t.id + ":" + t.color)
+                                .frame(width: 20, height: 88)
+                                .contentMode("stretch")
+                        }
+                        Image("canvas:toolBg:" + t.id)
+                            .frame(width: 20, height: 88)
+                            .contentMode("stretch")
+                    }
+                    if t.hasBand {
+                        Rect()
+                            .frame(width: 17, height: 12 * (0.08 + 0.92 * t.size))
+                            .cornerRadius(1)
+                            .gradient(colors: [t.darkColor, t.color, t.color, t.darkColor], angle: 0, stops: [0, 0.15, 0.85, 1])
+                            .offset(x: 1.5, y: 32)
+                    }
+                }
+                    .frame(width: 20, height: 88)
+                    .offsetY(t.id == data.tool ? 10 : 24)
+                    .animation(duration: 0.25, curve: "easeOut")
+                    .id("tool-" + t.id)
+                    .accessibility(l10n(t.labelKey), role: "radioButton", value: t.id == data.tool)
+                    .onTap { emit("selectTool", t.id) }
+                    .onDrag {
+                        if t.id == data.tool {
+                            emit("dragToolSize", t.id, t.size, dy, ended)
+                        }
+                    }
+            }
+        }
+            .justify(.center)
+            .frame(width: controlsWidth(), height: toolsHeight())
+            .clip()
+            .mask {
+                Rect()
+                    .fillWidth()
+                    .fillHeight()
+                    .gradient(colors: ["#ffffff", "#ffffff", "#ffffff00"], angle: 90, stops: [0, 0.8, 1])
+            }
+            .margin(leading: controlsX(), top: toolsRowY())
+            .id("tools-row")
+    }
+
+    HStack(spacing: 0) {
+        ZStack {
+            if data.currentColorIsPreset {
+                Image("canvas:spectrum")
+                    .frame(width: 30, height: 30)
+            } else {
+                ZStack {
+                    Circle()
+                        .fill(.clear)
+                        .border("#ffffff", 2)
+                        .frame(width: 28, height: 28)
+                    Circle()
+                        .fill(data.currentColor, opacity: data.currentColorAlpha)
+                        .frame(width: 22, height: 22)
+                }
+                    .pixelCenter()
+                    .frame(width: 30, height: 30)
+            }
+        }
+            .pixelCenter()
+            .frame(width: 44, height: 44)
+            .id("color-picker-btn")
+            .accessibility(l10n("VoiceOver.Common.Color"), role: "button", value: data.currentColorName)
+            .onTap { emit("showColorPicker") }
+            .onLongPress { emit("showColorPicker") }
+
+        HStack(spacing: max(0, swatchSpacing())) {
+            for hex, idx in presetColors key idx {
+                let selected = data.currentColorAlpha >= 1 && hex == data.currentColor
+                let side = swatchSide()
+                ZStack {
+                    if selected {
+                        Circle()
+                            .fill(.clear)
+                            .border("#ffffff", 2)
+                            .frame(width: max(2, side - 2), height: max(2, side - 2))
+                        Circle()
+                            .fill(hex)
+                            .frame(width: max(2, side - 10), height: max(2, side - 10))
+                    } else {
+                        Circle()
+                            .fill(hex)
+                            .frame(width: max(2, side - 6), height: max(2, side - 6))
+                    }
+                }
+                    .pixelCenter()
+                    .frame(width: side, height: side)
+                    .pressScale(1.03)
+                    .id("swatch-" + str(idx))
+                    .accessibility(l10n("VoiceOver.Common.Color") + " " + hex, role: "radioButton", value: selected)
+                    .onTap { emit("selectPresetColor", hex) }
+            }
+        }
+            .justify(.center)
+            .pixelCenter()
+            .grow()
+            .frame(height: 44)
+
+        CanvasGlassIcon(id: "plus", image: "canvas:add", label: l10n("VoiceOver.Common.Add"), size: 44)
+            .onTap { emit("plus") }
+    }
+        .pixelCenter()
+        .frame(width: controlsWidth(), height: 44)
+        .margin(leading: controlsX(), top: colorRowY())
+        .id("color-row")
+
+    ZStack {
+        HStack(spacing: 0) {
+            CanvasGlassIcon(id: "cancel", image: "canvas:close", label: l10n("VoiceOver.Common.Cancel"))
+                .onTap { emit("cancel") }
+            Spacer()
+            CanvasGlassIcon(id: "done", image: "canvas:check", label: l10n("VoiceOver.Common.Done"), tint: "#3e88f7")
+                .onTap { emit("done") }
+        }
+            .fillWidth()
+            .frame(height: 40)
+
+        HStack(spacing: 0) {
+            ModeOption(id: "mode-drawing", title: l10n("EditImage.CanvasControls.Draw"), selected: data.mode == "drawing", mode: "drawing")
+            if data.stickersAvailable {
+                ModeOption(id: "mode-sticker", title: l10n("EditImage.CanvasControls.Sticker"), selected: data.mode == "sticker", mode: "sticker")
+            }
+            ModeOption(id: "mode-text", title: l10n("EditImage.CanvasControls.Text"), selected: data.mode == "text", mode: "text")
+        }
+            .frame(width: modePillWidth(), height: 40)
+            .glass(radius: 20, appearance: "dark")
+            .id("mode-segments")
+            .accessibility(role: "radioGroup")
+    }
+        .frame(width: controlsWidth(), height: 40)
+        .margin(leading: controlsX(), top: modeRowY())
+        .id("mode-row")
+
+    if data.colorPickerOpen {
+        Rect()
+            .background("#000000", opacity: 0.25)
+            .fillWidth()
+            .fillHeight()
+            .id("color-picker-backdrop")
+            .accessibility(role: "none")
+            .onTap { emit("hideColorPicker") }
+        Media("canvas:colorPicker")
+            .frame(width: pickerW(), height: pickerH())
+            .margin(leading: pickerX(), top: pickerY())
+            .id("color-picker")
+    }
+
+    if data.eyedropperOpen {
+        Media("canvas:eyedropper")
+            .frame(width: canvasW(), height: canvasH())
+            .margin(leading: canvasLeft(), top: canvasTop())
+            .id("eyedropper")
+    }
+}
+    .fillWidth()
+    .fillHeight()

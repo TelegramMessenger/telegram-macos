@@ -1,0 +1,106 @@
+import "./chat.history.drawn.chrome.loom"
+import "./chat.history.drawn.interaction.loom"
+
+component DrawnStickerBox(x) {
+    ZStack(alignment: .topLeading) {
+        if x.o {
+            Rect().background(x.o).frame(width: x.w, height: x.h)
+        }
+        if x.bi {
+            Image(x.bi).contentMode("stretch").frame(width: x.bw, height: x.bh).offset(x: x.bx, y: x.by)
+        }
+        for m in x.under key m.s {
+            Media(m.s).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+        }
+        for t in x.thumbs key t.n {
+            Image(t.n).frame(width: t.w, height: t.h).cornerRadius(t.r).clip().offset(x: t.x, y: t.y)
+        }
+        for p, pos in x.parts key pos {
+            Text(spans: p.s).offset(x: p.x, y: p.y)
+        }
+        for m in x.marks key m.n {
+            Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+        }
+        for m in x.media key m.s {
+            Media(m.s).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+        }
+        for g in x.sh key g.n {
+            Rect().frame(width: g.w, height: g.h).gradient(type: "shimmer", colors: [g.a, g.b], within: [g.w, g.h], at: [0, 0])
+                .mask(image: g.n).offset(x: g.x, y: g.y)
+        }
+        if x.ic {
+            Rect().background(x.ic).frame(width: x.iw, height: x.ih).cornerRadius(x.ir, curve: "continuous").offset(x: x.ix, y: x.iy)
+        }
+        for p, pos in x.vt key pos {
+            Text(spans: p.s).offset(x: p.x, y: p.y)
+        }
+    }.frame(width: x.w, height: x.h).background(x.c).cornerRadius(x.r, curve: "continuous").clip().offset(x: x.x, y: x.y)
+}
+
+component DrawnStickerPill(p) {
+    ZStack(alignment: .topLeading) {
+        if p.blur {
+            Rect().backdrop(material: "window", tint: p.c).frame(width: p.w, height: p.h)
+                .cornerRadius(p.r, curve: "continuous").clip().offset(x: p.x, y: p.y)
+        } else {
+            Rect().background(p.c).frame(width: p.w, height: p.h).cornerRadius(p.r, curve: "continuous").offset(x: p.x, y: p.y)
+        }
+        for t, pos in p.parts key pos {
+            Text(spans: t.s).offset(x: t.x, y: t.y)
+        }
+        for m in p.marks key m.n {
+            Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+        }
+    }.frame(width: p.ww, height: p.wh).zIndex(1).id(p.id).offset(x: p.ox, y: p.oy).aboveNatives(p.nat)
+}
+
+component DrawnSticker(b, x, ins, hovered = false) {
+    ZStack(alignment: .topLeading) {
+        if b.sticker {
+            ZStack(alignment: .topLeading) {
+            if b.bg {
+                Rect().background(b.bg).fillWidth().fillHeight()
+            }
+            if b.still {
+                Image(b.still.s).contentMode("stretch").frame(width: b.still.w, height: b.still.h).offset(x: b.still.x, y: b.still.y)
+            }
+            for m in b.media key m.s {
+                Media(m.s).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+            }
+            if (x && (x.qh || x.sp)) || b.body || b.emoji || b.boxes || b.under || b.parts || b.marks {
+                if x && (x.qh || x.sp) {
+                    DrawnSelection(x: x)
+                }
+                if b.body {
+                    Text(spans: b.body).offset(x: b.bx, y: b.by)
+                }
+                for m in b.emoji key m.s {
+                    Media(m.s).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+                }
+                for box, pos in b.boxes key pos {
+                    DrawnStickerBox(x: box)
+                }
+                for m in b.under key m.n {
+                    Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+                }
+                for p, pos in b.parts key pos {
+                    Text(spans: p.s).offset(x: p.x, y: p.y)
+                }
+                for m in b.marks key m.n {
+                    Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+                }
+            }
+            if b.pill {
+                DrawnStickerPill(p: b.pill)
+            }
+            }.fillWidth().fillHeight().offset(x: b.sx).anchor(x: b.ax, y: 0.5)
+            .transition(ins && b.ia ? "softGrow@0.1/0.35|" : "|")
+        }
+        if b.chrome {
+            for m in b.chrome.um key m.n {
+                Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+            }
+            DrawnRowChrome(c: b.chrome, hovered: hovered, ins: ins)
+        }
+    }
+}

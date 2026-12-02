@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -7,23 +7,18 @@ let deps: [(String, String)] = [
     ("HiddenChats", "../HiddenChats"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
+    ("DiceCache", "../DiceCache"),
+    ("Reactions", "../Reactions"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("LocalAnimations", "../LocalAnimations"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("InputTextView", "../InputTextView"),
-    ("AvatarUI", "../AvatarUI"),
     ("ShortPeerRow", "../ShortPeerRow"),
-    ("GeneralRows", "../GeneralRows"),
     ("InputDataUI", "../InputDataUI"),
     ("AlertsUI", "../AlertsUI"),
-    ("PremiumUI", "../PremiumUI"),
-    ("SelectPeersUI", "../SelectPeersUI"),
-    ("StickerSettingsUI", "../StickerSettingsUI"),
     ("ChatUI", "../ChatUI"),
     ("EntertainmentUI", "../EntertainmentUI"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
-    ("InviteLinksUI", "../InviteLinksUI"),
     ("AppAnalytics", "../AppAnalytics"),
 ]
 
@@ -34,12 +29,18 @@ let package = Package(
         .library(name: "ChannelSettingsUI", targets: ["ChannelSettingsUI"]),
     ],
     dependencies: [
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "ChannelSettingsUI",
             dependencies: [
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/ChannelSettingsUI"),
+            path: "Sources/ChannelSettingsUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
     ]
 )

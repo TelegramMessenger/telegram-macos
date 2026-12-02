@@ -141,7 +141,7 @@ private func actualChangePasscode(current: String, to code: String, store: Passc
 }
 
 @available(macOS 10.15, *)
-final class WalletPasscodeSetupSubmoduleCompatibilityTests: XCTestCase {
+final class WalletPasscodeSetupSubmoduleCompatibilityTests: WalletUITestCase {
     private let hooksPath = "Telegram-Mac/packages-integration/hooks/PasscodeUIHooksInstall.swift"
     private let storePath = "submodules/telegram-ios/submodules/PasscodeCore/Sources/Passcode.swift"
     private let setupPath = "submodules/telegram-ios/submodules/PasscodeUI/Sources/PasscodeSetupController.swift"

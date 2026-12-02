@@ -2,7 +2,7 @@ import XCTest
 import SwiftSignalKit
 @testable import LocalAgent
 
-final class LocalAgentPasscodeServiceTests: XCTestCase {
+final class LocalAgentPasscodeServiceTests: LocalAgentTestCase {
     func testLockedServiceDoesNotRevealWhetherAnotherAccountIsAttached() {
         let environment = FakeEnvironment()
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("unused-agent-access-\(UUID().uuidString)")

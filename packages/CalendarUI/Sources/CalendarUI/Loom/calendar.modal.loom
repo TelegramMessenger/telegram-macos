@@ -1,0 +1,214 @@
+import calendarModal
+import ui
+
+title "MessageCalendar.Title"
+meta presentation = "modal"
+meta width = 380
+meta closeButton = true
+meta titleState = "heading"
+meta rightButton = "selectButton"
+
+state month = nil
+state selectedDay = nil
+state backingScale = 2
+state canSelectInitially = false
+state canSelect = false from calendarModal.canSelect()
+state previews = [:] from calendarModal.previews(month)
+state selecting = false
+state start = nil
+state end = nil
+state heading = "MessageCalendar.Title"
+state selectButton = ["image": "icon.generalCheck", "label": "MessageCalendar.Select", "hidden": true]
+state transitionDirection = "pushFromRight"
+state busy = ""
+
+func daysSelected() = calendarModal.dayCount(start, end)
+func clearTitle(days) = l10n(days == 1 ? "MessageCalendar.ClearHistoryForThisDay" : "MessageCalendar.ClearHistoryForTheseDays")
+func inRange(day) = selecting && start != nil && day != nil && day.date >= start && day.date <= end
+func cellWidth() = floor(356 * backingScale / 7) / backingScale
+func canClear() = selecting && start != nil && busy == ""
+
+component CalendarCell(day) {
+    let selected = !selecting && day.date == selectedDay
+    let image = previews[str(day.date)] ?? ""
+    let emphasized = day.enabled && (selected || inRange(day) || image != "" || day.today)
+    let color = !day.enabled ? "secondary" : selected ? "accentText" : image != "" ? "white" : inRange(day) ? "accentText" : day.today ? "accent" : "text"
+    let a11yValue = join(filter([day.today ? l10n("Date.Today") : "", selected || inRange(day) ? l10n("VoiceOver.Common.Selected") : ""], value => value != ""), ", ")
+    Button {
+        ZStack {
+            if image != "" && !(selected && day.enabled) {
+                ZStack {
+                    Rect().background(.surface)
+                    Image(image).contentMode(.fill).crossfade().frame(width: 36, height: 36)
+                    Rect().background("black@0.25")
+                }.frame(width: 36, height: 36).cornerRadius(18).clip()
+            }
+            Text(str(day.number)).font(size: 15, weight: emphasized ? "medium" : "regular").color(color).offset(y: 2)
+        }.pixelCenter().frame(width: 38, height: 38)
+    }.justify(.center).pixelCenter().frame(width: 38, height: 38)
+        .background(selected && day.enabled ? "accent" : "").cornerRadius(19)
+        .pressColor(!selected && !inRange(day) && image == "" && day.enabled ? "surface" : "").pressScale(1.03).pressOpacity(1)
+        .disabled(!day.enabled || busy == "clearing")
+        .accessibility(day.title, role: "button", value: a11yValue)
+        .id("day." + str(day.number))
+        .onTap { if day.enabled && busy != "clearing" { emit("pickDay", day.date) } }
+}
+
+component CalendarWeek(week, width) {
+    let firstDay = findIndex(week, day => inRange(day))
+    let selectedDays = count(week, day => inRange(day))
+    ZStack(alignment: .leading) {
+        if firstDay >= 0 {
+            Rect().background(.accent).cornerRadius(19)
+                .frame(width: (selectedDays - 1) * width + 38, height: 38)
+                .offset(x: firstDay * width + floor((width - 38) * backingScale / 2) / backingScale)
+        }
+        HStack(spacing: 0) {
+            for day, index in week key index {
+                ZStack {
+                    if day != nil { CalendarCell(day: day) }
+                }.pixelCenter().frame(width: width, height: 42)
+            }
+        }
+    }.frame(height: 42)
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        let grid = calendarModal.month(month)
+        let width = cellWidth()
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0, alignment: .leading) {
+                HStack(spacing: 8) {
+                    TextButton(title: grid.title, size: 15, weight: "medium", color: "text", scale: 1.03, image: "icon.calendarYearChevron", imageRight: true)
+                        .id("year").onTap { ui.menu("yearPicked", grid.years) }.onMenu { ui.menu("yearPicked", grid.years) }
+                    Spacer()
+                    ImageButton(image: grid.previous != nil ? "icon.calendarBack" : "icon.calendarBackDisabled", width: 32, height: 32, scale: 1.03, enabled: grid.previous != nil)
+                        .id("previous").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
+                        .onTap { emit("step", false) }
+                    ImageButton(image: grid.next != nil ? "icon.calendarNext" : "icon.calendarNextDisabled", width: 32, height: 32, scale: 1.03, enabled: grid.next != nil)
+                        .id("next").accessibility(l10n("VoiceOver.Common.Next"), role: "button")
+                        .onTap { emit("step", true) }
+                }.pixelCenter().padding(leading: 18, trailing: 12).frame(height: 56).fillWidth()
+                HStack(spacing: 0) {
+                    for weekday, index in grid.weekdays key index {
+                        ZStack { Text(weekday).font(.footnote).color(.secondary) }.pixelCenter().frame(width: width, height: 24)
+                    }
+                }.padding(leading: 12)
+                VStack(spacing: 0, alignment: .leading) {
+                    for week, index in grid.weeks key index {
+                        CalendarWeek(week: week, width: width).id("week." + str(index))
+                    }
+                }.padding(leading: 12, top: 2, bottom: 10)
+            }.id("month." + str(month))
+        }.contentTransition(transitionDirection).clip().fillWidth()
+        if selecting {
+            TextButton(title: clearTitle(daysSelected()), weight: "medium", color: "badgeOnAccent", height: 40, scale: 1.03, enabled: canClear())
+                .fillWidth().glass(radius: 20, tint: "accent")
+                .id("clear").onTap {
+                    if canClear() {
+                        busy = "preparing"
+                        calendarModal.prepareClear("clearPrepared", start, end)
+                    }
+                }.margin(leading: 20, top: 4, bottom: 20, trailing: 20)
+        }
+    }.fillWidth()
+}.background(.background).fillHeight()
+
+on appear() {
+    selectButton["hidden"] = !(canSelectInitially || canSelect)
+    selectButton["image"] = selecting ? "icon.glassClose" : "icon.generalCheck"
+    selectButton["label"] = selecting ? "Modal.Cancel" : "MessageCalendar.Select"
+    heading = selecting && start != nil ? l10n("MessageCalendar.DaysSelectedTitle_other", daysSelected()) : "MessageCalendar.Title"
+}
+
+on change(name) {
+    if name == "canSelect" { selectButton["hidden"] = !(canSelectInitially || canSelect) }
+}
+
+on rightButton() {
+    if (canSelectInitially || canSelect) && busy == "" {
+        selecting.toggle()
+        start = nil
+        end = nil
+        heading = "MessageCalendar.Title"
+        selectButton["image"] = selecting ? "icon.glassClose" : "icon.generalCheck"
+        selectButton["label"] = selecting ? "Modal.Cancel" : "MessageCalendar.Select"
+    }
+}
+
+on step(forward) {
+    let grid = calendarModal.month(month)
+    let target = forward ? grid.next : grid.previous
+    if target != nil {
+        transitionDirection = forward ? "pushFromRight" : "pushFromLeft"
+        month = target
+    }
+}
+
+on key(name) {
+    if name == "left" { emit("step", false) }
+    else if name == "right" { emit("step", true) }
+    else { ui.pass() }
+}
+
+on yearPicked(year) {
+    let target = calendarModal.changeYear(month, selectedDay, year)
+    if target != nil {
+        transitionDirection = "pushFromRight"
+        month = target.month
+        selectedDay = target.day
+    }
+}
+
+on pickDay(date) {
+    if selecting {
+        if date == start || date == end {
+            start = nil
+            end = nil
+        } else if start != nil && start == end {
+            end = max(start, date)
+            start = min(start, date)
+        } else {
+            start = date
+            end = date
+        }
+        heading = start == nil ? "MessageCalendar.Title" : l10n("MessageCalendar.DaysSelectedTitle_other", daysSelected())
+    } else {
+        ui.done(date)
+    }
+}
+
+on clearPrepared(plan) {
+    busy = ""
+    if selecting && plan != nil {
+        let label = clearTitle(plan.days)
+        let textKey = plan.scope == "all" ? "MessageCalendar.DeleteForAllAlertText_other" : plan.scope == "own" ? "MessageCalendar.DeleteOwnAlertText_other" : "MessageCalendar.DeleteAlertText_other"
+        let text = l10n(textKey, plan.days)
+        if plan.option != "" {
+            ui.confirmOption("clearConfirmed", text, l10n("Modal.Delete"), plan.option, label, false)
+        } else {
+            ui.confirm("clearConfirmed", label, text, l10n("Modal.Delete"))
+        }
+    }
+}
+
+on clearConfirmed(everyone) {
+    if canClear() {
+        busy = "clearing"
+        calendarModal.clear("clearFinished", everyone ?? false)
+    }
+}
+
+on clearFinished(outcome, count) {
+    busy = ""
+    if outcome == "empty" {
+        ui.toast(l10n("MessageCalendar.NothingToDelete"))
+    } else if outcome != "cancelled" {
+        let key = outcome == "both" ? "Chat.MessageRangeDeleted.ForBothSides_other" : outcome == "local" ? "Chat.MessageRangeDeleted.ForMe_other" : "Chat.MessageRangeDeleted.Messages_other"
+        ui.done()
+        ui.toast(l10n(key, count))
+    }
+}
+
+on closeButton() { ui.done() }

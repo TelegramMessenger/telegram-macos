@@ -20,6 +20,9 @@ framework_source_roots() {
         OpenSSL)
             echo "$1/submodules/telegram-ios/submodules/openssl"
             ;;
+        libopus)
+            echo "$1/submodules/telegram-ios/third-party/opus/opus-1.6.1.tar.gz"
+            ;;
         mozjpeg)
             echo "$1/submodules/telegram-ios/third-party/mozjpeg/mozjpeg"
             ;;
@@ -126,7 +129,7 @@ framework_required_outputs() {
             printf '%s\n' "$BUILD_DIR/openssl/lib/libcrypto.a" "$BUILD_DIR/openssl/lib/libssl.a" "$BUILD_DIR/openssl/include/openssl/ssl.h"
             ;;
         libopus)
-            printf '%s\n' "$BUILD_DIR/libopus/lib/libopus.a" "$BUILD_DIR/libopus/include/opus/opus.h"
+            printf '%s\n' "$BUILD_DIR/libopus/lib/libopus.a" "$BUILD_DIR/libopus/include/opus/opus.h" "$BUILD_DIR/libopus/webrtc/third_party/opus/src/include/opus.h"
             ;;
         libvpx)
             printf '%s\n' "$BUILD_DIR/libvpx/lib/libvpx.a" "$BUILD_DIR/libvpx/include/vpx/vpx_codec.h"

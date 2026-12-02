@@ -47,6 +47,6 @@ public struct LocalAgentLoop: Equatable {
     public static func pinnedTitle(_ data: [String: Any]) -> String {
         let pace = data["pace"] as? String ?? ""
         let title = data["title"] as? String ?? ""
-        return ["🔁 " + (pace.isEmpty ? strings().localAgentLoopLoop : pace), title].filter { !$0.isEmpty }.joined(separator: " · ")
+        return ["🔁 " + (pace.isEmpty ? L.localAgent.loopLoop : pace), title].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }

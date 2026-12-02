@@ -12,14 +12,7 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
     private var longDisposable: MetaDisposable?
     private let animatableContentObserver = AnimatableContentObserver()
     
-    public internal(set) var isResorting: Bool = false {
-        didSet {
-            updateIsResorting()
-        }
-    }
-    
-    var dynamicContentStateForRestore:Bool? = nil
-    var interactionStateForRestore:Bool? = nil
+    public var dynamicContentStateForRestore:Bool? = nil
     
     public var isDynamicContentLocked:Bool = false {
         didSet {
@@ -48,7 +41,6 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
     private var menuDisposable: MetaDisposable?
     private var menuVersion: UInt64 = 0
     private var menuRequestActive = false
-    // var selected:Bool?
     
     open var border:BorderType?
     public var animates:Bool = true
@@ -58,27 +50,17 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
     
     required public override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        // self.layer = (self.layerClass() as! CALayer.Type).init()
         self.wantsLayer = true
         backgroundColor = .clear
         self.layerContentsRedrawPolicy = .never
         layer?.masksToBounds = true
         autoresizingMask = []
-      //  self.layer?.delegate = self
         autoresizesSubviews = false
         pressureConfiguration = tableRowPressureConfiguration
         appearance = presentation.appearance
     }
     
 
-//    open override var translatesAutoresizingMaskIntoConstraints: Bool {
-//        get {
-//            return false
-//        }
-//        set {
-//
-//        }
-//    }
     
     open func updateColors() {
         self.layer?.backgroundColor = backdorColor.cgColor
@@ -103,23 +85,11 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
         return presentation.colors.border
     }
     
-    open var isSelect: Bool {
-        return item?.isSelected ?? false
-    }
-    
-    open var isHighlighted: Bool {
-         return item?.isHighlighted ?? false
-    }
-    
     open override func draw(_ dirtyRect: NSRect) {
         var bp:Int = 0
         bp += 1
     }
     
-    open func updateIsResorting() {
-        
-    }
-
     open override func isAccessibilityElement() -> Bool {
         return TGUIKitAccessibility.isEnabled && item?.accessibilityHasContent == true && item?.accessibilityIsSpacer != true
     }
@@ -223,7 +193,7 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
         guard let item = item else {
             return nil
         }
-        let own = (item.accessibilityCustomActions ?? []) + (TGUIKitAccessibility.isEnabled ? (item.table?.accessibilityMoveActions(for: item) ?? []) : [])
+        let own = item.accessibilityCustomActions ?? []
         guard TGUIKitAccessibility.isEnabled, !item.accessibilityIncludesChildren, isAccessibilityElement() else {
             return own.isEmpty ? nil : own
         }
@@ -312,9 +282,6 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
     }
     
     open func draw(_ layer: CALayer, in ctx: CGContext) {
-//        ctx.setFillColor(backdorColor.cgColor)
-//        ctx.fill(layer.bounds)
-       // layer.draw(in: ctx)
         
         if let border = border {
             
@@ -351,10 +318,6 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
     }
     open func applyTimebase(for innerId: AnyHashable, timebase: CMTimebase?) {
         
-    }
-    
-    open func hasFirstResponder() -> Bool {
-        return false
     }
     
     open func nextResponder() -> NSResponder? {
@@ -481,7 +444,7 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
         guard menuVersion == version else { return }
         let disposable = combineLatest(queue: .mainQueue(), items, addition, side).start(next: { [weak self, weak item] items, topWindow, sideWindow in
             guard let self = self, let item = item, self.menuVersion == version else { return }
-            let menu = ContextMenu(presentation: item.menuPresentation, isLegacy: item.isLegacyMenu)
+            let menu = ContextMenu(presentation: item.menuPresentation)
             guard self.menuVersion == version else { return }
             menu.topWindow = topWindow
             menu.sideWindow = sideWindow
@@ -603,18 +566,10 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
         removeNotificationListeners()
     }
     
-    open var mouseInsideField: Bool {
-        return false
-    }
-    
     open override func copy() -> Any {
         let view:View = View(frame:bounds)
         view.backgroundColor = self.backdorColor
         return view
-    }
-    
-    open func onRemove(_ animation: NSTableView.AnimationOptions) {
-        
     }
     
     open func onInsert(_ animation: NSTableView.AnimationOptions, appearAnimated: Bool) {
@@ -675,17 +630,9 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
     open func shakeView() {
         
     }
-    
-    open func shakeViewWithData(_ data: Any) {
-        
-    }
         
     open func mouseInside() -> Bool {
         return super._mouseInside()
-    }
-    
-    open var rowAppearance: NSAppearance? {
-        return self.appearance
     }
     
     open func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
@@ -699,10 +646,6 @@ open class TableRowView: NSTableRowView, CALayerDelegate {
     
     open func updateAnimatableContent() {
         
-    }
-    
-    open var isEmojiLite: Bool {
-        return false
     }
     
     open override func viewDidMoveToWindow() {

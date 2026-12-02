@@ -1,0 +1,273 @@
+import "./chat.history.drawn.interaction.loom"
+import "./chat.history.drawn.chrome.loom"
+import "./chat.history.drawn.dots.loom"
+component AudioBackdrop(b) {
+    if b.direct {
+        Image(b.fill).contentMode(b.fm).frame(width: b.w, height: b.h)
+            .mask(image: b.mask, slice: b.slice, assetScale: b.assetScale, flipOwner: true).offset(x: b.x, y: b.y)
+    } else {
+        ZStack(alignment: .topLeading) {
+            Image(b.fill).contentMode(b.fm).frame(width: b.w, height: b.h)
+        }.frame(width: b.w, height: b.h).mask {
+            Image(b.mask).contentMode(b.slice).frame(width: b.w, height: b.h)
+        }.offset(x: b.x, y: b.y)
+    }
+}
+
+component AudioBox(x) {
+    if x.bl {
+        Rect().frame(width: x.w, height: x.h).backdrop(material: "window", tint: x.c).cornerRadius(x.r).offset(x: x.x, y: x.y)
+    } else if x.bi {
+        ZStack(alignment: .topLeading) {
+            Image(x.bi).contentMode("stretch").frame(width: x.bw, height: x.bh).offset(x: x.bx, y: x.by)
+        }.frame(width: x.w, height: x.h).background(x.c).cornerRadius(x.r, curve: "continuous").clip().offset(x: x.x, y: x.y)
+    } else {
+        Rect().background(x.c).frame(width: x.w, height: x.h).cornerRadius(x.r, curve: "continuous").offset(x: x.x, y: x.y)
+    }
+}
+
+component AudioTranscribeGlyph(t) {
+    if t.s != "" {
+        Media(t.s).frame(width: t.w, height: t.h)
+    } else {
+        Image(t.img).tint(t.pc).frame(width: t.w, height: t.h)
+    }
+}
+
+component AudioTranscribe(a) {
+    if a.tc && a.tc.bl {
+        ZStack(alignment: .topLeading) {
+            AudioTranscribeGlyph(t: a.tc)
+        }.frame(width: a.tc.w, height: a.tc.h).backdrop(material: "window", tint: a.tc.c).cornerRadius(8).clip().margin(leading: a.tc.x, top: a.tc.y)
+            .pressScale(1.03).onTap { emit("chatAudio", a.id, "transcribe") }
+    } else if a.tc {
+        ZStack(alignment: .topLeading) {
+            AudioTranscribeGlyph(t: a.tc)
+        }.frame(width: a.tc.w, height: a.tc.h).background(a.tc.c).cornerRadius(8).clip().margin(leading: a.tc.x, top: a.tc.y)
+            .pressScale(1.03).onTap { emit("chatAudio", a.id, "transcribe") }
+    }
+    if a.tc && a.tc.pending {
+        Path("M8 0 H17 C21.418 0 25 3.582 25 8 V17 C25 21.418 21.418 25 17 25 H8 C3.582 25 0 21.418 0 17 V8 C0 3.582 3.582 0 8 0 Z")
+            .border(a.tc.pc, 1.5).lineCap("round").frame(width: a.tc.w, height: a.tc.h).offset(x: a.tc.x, y: a.tc.y)
+            .keyframes(strokeStart: [0, 1], strokeStartCurve: "easeIn", strokeEnd: [0, 1], strokeEndCurve: "easeOut", duration: 1.25, repeat: true)
+    }
+    if a.dots {
+        DrawnTypingDots(d: a.dots)
+    }
+}
+
+component AudioWave(a, v) {
+    ZStack(alignment: .topLeading) {
+        Image(a.wb).frame(width: a.ww, height: a.wh)
+        ZStack(alignment: .topLeading) {
+            Image(v.cur ? a.wf : a.wb).frame(width: a.ww, height: a.wh)
+        }.frame(width: v.w != nil ? v.w : a.ww, height: a.wh).clip().animation(duration: v.sc ? 0 : 0.2, curve: "easeOut")
+    }.frame(width: a.ww, height: a.wh)
+}
+
+component AudioVoice(a, v) {
+    ZStack(alignment: .topLeading) {
+        RadialProgress(v.st ? v.st : "none", progress: v.p ? v.p : 0, image: v.ic, cutout: a.cut, iconOffset: [v.io ? v.io : 0, 0], badge: v.badge ? [24, 19, 22, 22] : nil)
+            .background(a.bg).color(a.fg).frame(width: 40, height: 40)
+            .onTap { emit("chatAudio", a.id, "button") }.opacity(v.hb ? 0 : 1)
+        if v.rv {
+            AudioWave(a: a, v: v).clip().keyframes(width: [0, 0, a.ww], times: [0, 0.09, 1], duration: 0.88, curve: "linear", since: v.rv)
+                .margin(leading: a.wx, top: a.wy).onDrag { emit("chatAudioScrub", a.id, (x + dx) / a.ww, ended) }
+        } else {
+            AudioWave(a: a, v: v).margin(leading: a.wx, top: a.wy).onDrag { emit("chatAudioScrub", a.id, (x + dx) / a.ww, ended) }
+        }
+        HStack(spacing: 3, alignment: .top) {
+            if v.d {
+                Text(v.d).contentTransition("textMorph").font(size: 13).color(a.gc)
+            } else {
+                Text(spans: a.du)
+            }
+            if a.ux {
+                Circle().fill(a.uc).frame(width: 5, height: 5).offset(y: a.uy - a.dy).transition(.bounce)
+            }
+        }.offset(x: a.dx, y: a.dy)
+        if v.badge {
+            Image(v.bi).contentMode("fit").frame(width: 20, height: 20).offset(x: 25, y: a.wy + a.wh + 2).transition(.bounce)
+        }
+        if v.hi {
+            Image(v.hi).frame(width: v.hw, height: v.hh).offset(x: v.hx, y: v.hy)
+        }
+        AudioTranscribe(a: a)
+    }.frame(width: a.cw, height: a.ch).margin(leading: a.cx, top: a.cy)
+}
+
+component AudioBar(i, d, playing, since, from) {
+    if playing {
+        Rect().fill("#ffffffff").frame(width: 3, height: 3).anchor(x: 0.5, y: 1).offset(x: 11 + i * 5, y: 19)
+            .keyframes(scaleY: [1, 4], times: [0, 1], duration: d, repeat: true, autoreverse: true, curve: "easeIn", since: since)
+    } else if from {
+        Rect().fill("#ffffffff").frame(width: 3, height: 3).anchor(x: 0.5, y: 1).offset(x: 11 + i * 5, y: 19)
+            .keyframes(scaleY: [from, 1], times: [0, 1], duration: 0.25, curve: "linear", since: since)
+    } else {
+        Rect().fill("#ffffffff").frame(width: 3, height: 3).anchor(x: 0.5, y: 1).offset(x: 11 + i * 5, y: 19)
+    }
+}
+
+component AudioBars(a, v) {
+    ZStack(alignment: .topLeading) {
+        for d, i in a.bd key i {
+            AudioBar(i: i, d: d, playing: v.bars == "playing", since: v.bs, from: v.bf ? v.bf[i] : nil)
+        }
+    }.frame(width: 40, height: 40).background(a.bc).cornerRadius(20).clip()
+}
+
+component AudioMusic(a, v) {
+    ZStack(alignment: .topLeading) {
+        if v.prog {
+            RadialProgress(v.st, progress: v.p, cutout: a.cut).background(a.bg).color(a.fg).frame(width: 40, height: 40)
+                .onTap { emit("chatAudio", a.id, "button") }
+        } else {
+            ZStack(alignment: .topLeading) {
+                Image(a.ph).contentMode("stretch").frame(width: 40, height: 40)
+                if a.cover {
+                    Image(a.cover).contentMode("fill").cornerRadius(20).frame(width: 40, height: 40)
+                }
+                if v.bars {
+                    AudioBars(a: a, v: v)
+                }
+            }.frame(width: 40, height: 40)
+        }
+        Text(spans: a.mn).offset(x: a.nx, y: a.ny)
+        Text(spans: a.du).offset(x: a.dx, y: a.dy)
+    }.frame(width: a.cw, height: a.ch).margin(leading: a.cx, top: a.cy)
+        .onTap { emit("chatAudio", a.id, "open") }
+}
+
+component AudioFile(a, v) {
+    ZStack(alignment: .topLeading) {
+        if a.model {
+            Media(a.model.s).frame(width: a.cw, height: a.model.h)
+        }
+        if a.thumb {
+            Image(a.ts).contentMode("fill").cornerRadius(8).frame(width: 70, height: 70).margin(top: a.top)
+                .onTap { emit("chatAudio", a.id, "thumb") }
+            if v.tst {
+                RadialProgress(v.tst, progress: v.tp ? v.tp : 0, image: a.thumbIcon).background(a.tbg).color(a.tfg)
+                    .frame(width: 40, height: 40).margin(leading: 15, top: a.top + 15)
+                    .onTap { emit("chatAudio", a.id, "button") }
+            }
+        } else if v.st {
+            RadialProgress(v.st, progress: v.p ? v.p : 0, image: v.ic, cutout: a.cut).background(a.bg).color(a.fg)
+                .frame(width: 40, height: 40).margin(top: a.top)
+                .onTap { emit("chatAudio", a.id, "button") }
+        }
+        Image(a.nm).frame(width: a.nw, height: a.nh).offset(x: a.nx, y: a.ny)
+        if v.a == "finder" {
+            Text(spans: a.ff).margin(leading: a.ax, top: a.ay).onLink { emit("chatAudio", a.id, "finder") }
+        } else if v.a == "download" {
+            Text(spans: a.fd).margin(leading: a.ax, top: a.ay).onLink { emit("chatAudio", a.id, "download") }
+        } else if v.a == "text" {
+            Text(v.at).contentTransition("textMorph").font(size: 13).monospaced("digits").color(a.gc).offset(x: a.ax, y: a.ay)
+        }
+    }.frame(width: a.cw, height: a.ch).margin(leading: a.cx, top: a.cy)
+}
+
+component AudioPillText(a, v) {
+    HStack(spacing: 2, alignment: .center) {
+        Text(v.d).contentTransition("textMorph").font(size: 10).color(a.pt).offset(y: a.pty)
+        if v.unread {
+            Circle().fill(a.pt).frame(width: 6, height: 6)
+        }
+    }.padding(h: 6, v: 3)
+}
+
+component AudioRound(a, v, ins = 0) {
+    ZStack(alignment: .topLeading) {
+        Media(a.player).frame(width: a.cw, height: a.ch)
+            .onTap { emit("chatAudio", a.id, "player") }
+        if a.spoiler {
+            ZStack(alignment: .topLeading) {
+                Image(a.spoiler).contentMode("fill").frame(width: a.cw - 4, height: a.ch - 4)
+            }.frame(width: a.cw - 4, height: a.ch - 4).particles(style: "spoiler", revealed: false)
+                .cornerRadius((a.cw - 4) / 2).clip().offset(x: 2, y: 2).transition(ins ? "|fade" : "fade|fade").animation(duration: 0.2, curve: "easeOut")
+        }
+        Circle().border(a.ring, 1.5).frame(width: a.cw, height: a.ch)
+        if v.mute {
+            Image(a.mute).frame(width: 30, height: 30).offset(x: a.mx, y: a.my).aboveNatives()
+        }
+        if v.ring != nil {
+            RadialProgress("impossible", progress: v.ring, lineWidth: 3, twist: false, animated: false, force: v.ringForce == true).background("clear").color(a.rc)
+                .frame(width: a.cw - 3, height: a.ch - 3).offset(x: 1.5, y: 1.5).aboveNatives()
+        }
+        if v.st {
+            RadialProgress(v.st, progress: v.p ? v.p : 0, badge: v.badge ? [24, 19, 22, 22] : nil, animated: v.completeAt == nil).background(a.tbg).color(a.tfg)
+                .frame(width: 40, height: 40).margin(leading: (a.cw - 40) / 2, top: (a.ch - 40) / 2)
+                .opacity(v.completeAt != nil ? 0 : 1)
+                .keyframes(opacity: v.completeAt != nil ? [1, 0] : [], duration: 0.25, curve: "linear", since: v.completeAt)
+                .onTap { emit("chatAudio", a.id, "button") }
+            if v.badge {
+                Image(v.bi).contentMode("fit").frame(width: 20, height: 20).offset(x: (a.cw - 40) / 2 + 25, y: a.ch / 2)
+            }
+        }
+        if a.pbl {
+            AudioPillText(a: a, v: v).frame(height: a.pph).backdrop(material: "window", tint: a.pbc).cornerRadius(a.pph / 2).offset(x: a.px, y: a.ch - a.pph)
+        } else {
+            AudioPillText(a: a, v: v).frame(height: a.pph).background(a.pc).cornerRadius(a.pph / 2).offset(x: a.px, y: a.ch - a.pph)
+        }
+        AudioTranscribe(a: a)
+    }.frame(width: a.cw, height: a.ch).margin(leading: a.cx, top: a.cy)
+}
+
+component AudioSlot(a, v) {
+    if a.kind == "voice" {
+        AudioVoice(a: a, v: v)
+    } else if a.kind == "music" {
+        AudioMusic(a: a, v: v)
+    } else if a.kind == "file" {
+        AudioFile(a: a, v: v)
+    }
+}
+
+component AudioRow(b, s, all = nil, x = nil, hovered = false, ins = 0) {
+    ZStack(alignment: .topLeading) {
+        if b.bubble {
+            AudioBackdrop(b: b.bubble)
+        }
+        if b.audio.kind == "voice" {
+            AudioVoice(a: b.audio, v: s && s.g == b.audio.g ? s : b.audio.l)
+        } else if b.audio.kind == "music" {
+            AudioMusic(a: b.audio, v: s && s.g == b.audio.g ? s : b.audio.l)
+        } else if b.audio.kind == "file" {
+            AudioFile(a: b.audio, v: s && s.g == b.audio.g ? s : b.audio.l)
+        } else if b.audio.kind == "round" {
+            AudioRound(a: b.audio, v: s && s.g == b.audio.g ? s : b.audio.l, ins: ins)
+        } else if b.audio.kind == "group" {
+            for slot in b.audio.slots key slot.id {
+                AudioSlot(a: slot, v: all && all[slot.id] && all[slot.id].g == b.audio.g ? all[slot.id] : slot.l)
+            }
+        }
+        for x, pos in b.boxes key pos {
+            AudioBox(x: x)
+        }
+        if x && (x.qh || x.sp) {
+            DrawnSelection(x: x)
+        }
+        if b.chrome {
+            for m in b.chrome.um key m.n {
+                Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+            }
+        }
+        for p in b.texts key p.k {
+            if p.sh {
+                Text(spans: p.s).mask("shimmer").offset(x: p.x, y: p.y)
+            } else {
+                Text(spans: p.s).contentTransition("textMorph").offset(x: p.x, y: p.y)
+            }
+        }
+        content
+        for m in b.marks key m.n {
+            Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+        }
+        for m in b.media key m.s {
+            Media(m.s).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+        }
+        if b.chrome {
+            DrawnRowChrome(c: b.chrome, hovered: hovered, ins: ins)
+        }
+    }
+}

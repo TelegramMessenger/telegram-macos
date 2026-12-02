@@ -1,0 +1,232 @@
+import telegram
+import store
+
+title "Filtered Search"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state selectedPeer = nil
+state inSelectedChat = false
+state query = "design"
+state filterKind = "all"
+state scope = "everywhere"
+state hashtag = "#loom"
+state searchCursor = nil
+state hashtagCursor = nil
+state tab = 0
+
+state filteredResults = "__loading__" from telegram.search.messages(query: query == "" ? nil : query, filter: filterKind, peerId: inSelectedChat ? selectedPeer : nil, count: 20, cursor: searchCursor, fromPeerId: nil, minDate: nil, maxDate: nil, scope: scope, folderId: nil)
+state filteredCount = "__loading__" from telegram.search.count(query: query == "" ? nil : query, filter: filterKind, peerId: inSelectedChat ? selectedPeer : nil)
+state hashtagResults = "__loading__" from telegram.search.hashtag(hashtag: hashtag, peerId: inSelectedChat ? selectedPeer : nil, count: 20, cursor: hashtagCursor)
+state chatHits = "__loading__" from telegram.search.chats(query: query, scope: scope)
+state legacySearch = "__loading__" from telegram.messages.search(peerId: inSelectedChat ? selectedPeer : nil, query: query == "" ? nil : query, limit: 15)
+state legacyCount = "__loading__" from telegram.messages.searchCount(peerId: inSelectedChat ? selectedPeer : nil, query: query == "" ? nil : query)
+state hashtagPosts = "__loading__" from telegram.messages.searchHashtag(hashtag: hashtag, limit: 15)
+state recentHashtags = "__loading__" from telegram.messages.recentHashtags()
+state localPeers = "__loading__" from telegram.chats.searchLocalPeers(query: query)
+state recentSearches = "__loading__" from telegram.chats.recentSearches()
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        selectedPeer = savedPeer
+        if inSelectedChat {
+            searchCursor = nil
+            hashtagCursor = nil
+        }
+    }
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Search with Filters").font(.title)
+            Text("Media, links, files, voice, scope, hashtags, local peer search, and cursor pagination").font(.caption).color(.secondary)
+        }
+
+        PanelBox(heading: "Query & Filters", note: filteredCount != "__loading__" && filteredCount != nil ? "\(filteredCount) matches" : "") {
+            SearchField("Search messages and chats", text: $query).onChange {
+                searchCursor = nil
+            }.id("search-input")
+            HStack(spacing: 8) {
+                Text("Only saved chat").font(.caption)
+                Toggle(isOn: $inSelectedChat).disabled(selectedPeer == nil).onChange {
+                    searchCursor = nil
+                    hashtagCursor = nil
+                }.id("scope-chat-toggle")
+                Spacer()
+                Text("Legacy count: \(legacyCount != "__loading__" && legacyCount != nil ? str(legacyCount) : "—")").font(.caption).color(.secondary)
+            }
+            Wrap(spacing: 6) {
+                for f in ["all", "media", "photos", "videos", "links", "files", "voice", "music"] key f {
+                    let active = filterKind == f
+                    Text(f).font(.caption).padding(h: 10, v: 4).background(active ? .accent : .surface).color(active ? .accentText : .text).cornerRadius(10).onTap {
+                        filterKind = f
+                        searchCursor = nil
+                        filteredResults = "__loading__"
+                    }.id("filter-" + f)
+                }
+            }
+            Wrap(spacing: 6) {
+                for s in ["everywhere", "channels", "groups", "private", "bots", "posts"] key s {
+                    let active = scope == s
+                    Text(s).font(.caption).padding(h: 9, v: 4).background(active ? color(.accent, opacity: 0.2) : .surface).color(active ? .accent : .secondary).cornerRadius(10).onTap {
+                        scope = s
+                        searchCursor = nil
+                        filteredResults = "__loading__"
+                    }.id("scope-" + s)
+                }
+            }
+        }
+
+        Segments(titles: ["Messages", "Hashtags", "Chats & Recent"], selected: tab, compact: true)
+            .frame(width: 340, height: 30)
+            .onChange { tab = newValue }
+            .id("search-tabs")
+
+        if tab == 0 {
+            PanelBox(heading: "Filtered Message Results", note: "Filter: \(filterKind) · Scope: \(scope)") {
+                if query == "" {
+                    StateBanner(kind: "empty", message: "Enter a search query.").id("search-prompt")
+                } else if filteredResults == "__loading__" {
+                    StateBanner(kind: "loading", message: "Searching messages…").id("search-loading")
+                } else if filteredResults == nil {
+                    StateBanner(kind: "error", message: "Search unavailable (messages.read denied or invalid query).").id("search-error")
+                } else if count(filteredResults.messages ?? []) == 0 {
+                    StateBanner(kind: "empty", message: "No results for \"\(query)\" in \(filterKind).").id("search-empty")
+                } else {
+                    Text("Showing \(count(filteredResults.messages ?? [])) of \(filteredResults.totalCount ?? 0) · Engine search: \(legacySearch != "__loading__" && legacySearch != nil ? count(legacySearch.messages ?? []) : 0)")
+                        .font(.caption).color(.secondary)
+                    ScrollView {
+                        List(spacing: 6) {
+                            for hit in filteredResults.messages ?? [] key hit.id {
+                                VStack(spacing: 2, alignment: .leading) {
+                                    Text(hit.text ?? "").font(.body).lineLimit(2)
+                                    Text("\(hit.peerId ?? "") · \(hit.id)").font(size: 10).monospaced().color(.secondary)
+                                }.padding(8).background(.surface).cornerRadius(8).fillWidth().id("hit-" + hit.id)
+                            }
+                        }
+                    }.frame(height: 200)
+                    if filteredResults.isComplete != true && filteredResults.nextCursor != nil {
+                        Button("Load more results") {
+                            searchCursor = filteredResults.nextCursor
+                            filteredResults = "__loading__"
+                        }.id("search-load-more")
+                    }
+                }
+            }
+        }
+
+        if tab == 1 {
+            PanelBox(heading: "Hashtag Explorer", note: hashtag) {
+                if recentHashtags != "__loading__" && recentHashtags != nil && count(recentHashtags) > 0 {
+                    Wrap(spacing: 6) {
+                        for tag in slice(recentHashtags, 0, 50) key tag {
+                            let active = hashtag == tag
+                            Text(tag).font(.caption).padding(h: 9, v: 4).background(active ? .accent : .surface).color(active ? .accentText : .accent).cornerRadius(10).onTap {
+                                hashtag = tag
+                                hashtagCursor = nil
+                                hashtagResults = "__loading__"
+                            }
+                        }
+                    }
+                }
+                if hashtagResults == "__loading__" {
+                    StateBanner(kind: "loading", message: "Searching hashtag…")
+                } else if hashtagResults == nil {
+                    StateBanner(kind: "error", message: "Hashtag search unavailable.")
+                } else if count(hashtagResults.messages ?? []) == 0 {
+                    StateBanner(kind: "empty", message: "No posts matching \(hashtag).")
+                } else {
+                    Text("Paginated: \(count(hashtagResults.messages ?? [])) · Global posts: \(hashtagPosts != "__loading__" && hashtagPosts != nil ? count(hashtagPosts.messages ?? []) : 0)").font(.caption).color(.secondary)
+                    ScrollView {
+                        List(spacing: 6) {
+                            for msg in hashtagResults.messages ?? [] key msg.id {
+                                Text(msg.text ?? "").font(.body).padding(8).background(.surface).cornerRadius(8).fillWidth()
+                            }
+                        }
+                    }.frame(height: 160)
+                    if hashtagResults.isComplete != true && hashtagResults.nextCursor != nil {
+                        Button("Load more hashtag posts") {
+                            hashtagCursor = hashtagResults.nextCursor
+                            hashtagResults = "__loading__"
+                        }.id("hashtag-load-more")
+                    }
+                }
+            }
+        }
+
+        if tab == 2 {
+            PanelBox(heading: "Matching Chats & Recent Searches", note: "Scope: \(scope)") {
+                if chatHits == "__loading__" {
+                    StateBanner(kind: "loading", message: "Searching local chats…")
+                } else if chatHits == nil {
+                    StateBanner(kind: "error", message: "Chat search unavailable.")
+                } else if count(chatHits) == 0 {
+                    StateBanner(kind: "empty", message: "No matching chats.")
+                } else {
+                    Text("Scoped hits: \(count(chatHits)) · Local peers: \(localPeers != "__loading__" && localPeers != nil ? count(localPeers) : 0)").font(.caption).color(.secondary)
+                    for peer in slice(chatHits, 0, 50) key peer.id {
+                        HStack {
+                            Text(peer.title ?? peer.id).font(.body)
+                            Spacer()
+                            Text(peer.kind ?? "").font(.caption).color(.secondary)
+                        }.padding(8).background(.surface).cornerRadius(8).fillWidth().onTap {
+                            selectedPeer = peer.id
+                            store.set("telegram.demo.peerId", peer.id)
+                        }
+                    }
+                }
+                if recentSearches != "__loading__" && recentSearches != nil && count(recentSearches) > 0 {
+                    Text("Recently searched (\(count(recentSearches)))").font(.caption).bold().color(.secondary)
+                    Wrap(spacing: 6) {
+                        for r in slice(recentSearches, 0, 50) key r.peer.id {
+                            Text(r.peer.title ?? r.peer.id).font(.caption).padding(h: 8, v: 4).background(.surface).cornerRadius(8)
+                        }
+                    }
+                }
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.search.messages (once)",
+            "telegram.search.count (once)",
+            "telegram.search.hashtag (once)",
+            "telegram.search.chats (once)",
+            "telegram.messages.search (once)",
+            "telegram.messages.searchCount (once)",
+            "telegram.messages.searchHashtag (once)",
+            "telegram.messages.recentHashtags (live)",
+            "telegram.chats.searchLocalPeers (once)",
+            "telegram.chats.recentSearches (live)"
+        ])
+    }.padding(16)
+}.background(.surface)

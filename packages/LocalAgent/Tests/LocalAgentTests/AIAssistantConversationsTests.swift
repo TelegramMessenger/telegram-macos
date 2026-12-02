@@ -3,7 +3,7 @@ import ImageDecodeXPC
 import ImageDecodeServer
 @testable import LocalAgent
 
-final class AIAssistantConversationsTests: XCTestCase {
+final class AIAssistantConversationsTests: LocalAgentTestCase {
     func testWidgetAskSendsOnlyPlainFollowUps() {
         XCTAssertNil(AIAssistantHistory.widgetAsk("refresh"), "other requests go to the widget's handler")
         XCTAssertEqual(AIAssistantHistory.widgetAsk("ask: Book the 7 pm one "), .some("Book the 7 pm one"))
@@ -398,7 +398,7 @@ final class AIAssistantConversationsTests: XCTestCase {
     }
 }
 
-final class AIAssistantHistoryTurnsTests: XCTestCase {
+final class AIAssistantHistoryTurnsTests: LocalAgentTestCase {
     func testTurnsDescribeWhatTheUserSees() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("turns-\(UUID().uuidString)")
         AIAssistantTestStorage.configure(directory)

@@ -1,0 +1,124 @@
+meta analytics = "peer_info.members"
+meta ready = "data"
+meta titleState = "heading"
+meta barButtons = "bar"
+
+import members
+import ui
+
+state data = ["ready": false, "isChannel": true, "canAdd": false, "hideMembers": nil, "contacts": [], "others": []] from members.state()
+state heading = ""
+state editing = false
+state menuPeer = ""
+state bar = [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search"], ["id": "edit", "title": "Navigation.Edit"]]
+
+func barState() = [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search"], ["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit"]]
+func row(id) = find(data.contacts, r => r.id == id) ?? find(data.others, r => r.id == id)
+func menuItems(r) = (r.editTag ? [["title": l10n("Channel.Member.EditTag"), "id": "editTag", "icon": "menu_tag_rename"]] : [])
+    + [["title": l10n("Chat.Context.Peer.OpenInfo"), "id": "openInfo", "icon": "menu_open_profile"]]
+    + (r.removable ? [["separator": true], ["title": l10n("Confirm.Delete"), "id": "remove", "destructive": true, "icon": "menu_delete"]] : [])
+
+on change(name) {
+    if name == "data" { heading = l10n(data.isChannel ? "PeerInfo.Subscribers" : "PeerInfo.Members") }
+}
+
+on barButton(id) {
+    if id == "search" {
+        members.search()
+    } else if id == "edit" {
+        editing = !editing
+        bar = barState()
+    }
+}
+
+on key(name) {
+    if name == "search" { members.search() } else { ui.pass() }
+}
+
+on loadMore(id) { members.loadMore() }
+
+on toggle(id) {
+    if id == "hideMembers" && data.hideMembers != nil { members.toggleHideMembers(!data.hideMembers) }
+}
+
+on open(id) {
+    if id == "add" {
+        members.add()
+    } else if !editing {
+        let r = row(id)
+        if r != nil && !r.removing {
+            menuPeer = id
+            ui.menu("picked", menuItems(r))
+        }
+    }
+}
+
+on menu(id) {
+    let r = row(id)
+    if r != nil && !r.removing {
+        menuPeer = id
+        ui.menu("picked", menuItems(r))
+    }
+}
+
+on remove(id) {
+    let r = row(id)
+    if r != nil && r.removable && !r.removing { members.remove(id) }
+}
+
+on picked(action) {
+    if action == "editTag" {
+        members.editTag(menuPeer)
+    } else if action == "openInfo" {
+        members.openInfo(menuPeer)
+    } else if action == "remove" {
+        members.remove(menuPeer)
+    }
+}
+
+component Members(rows) {
+    Card {
+        List(spacing: 0) {
+            for r, i in rows key r.id {
+                if i > 0 { RowSeparator(inset: editing ? 100 : 62) }
+                PeerRow(id: r.id, avatar: r.avatar, title: r.title, status: r.status, tag: r.label != "" && r.labelColor != "" ? r.label : "", tagColor: r.labelColor, value: r.labelColor == "" ? r.label : "", height: 46, photo: 32, enabled: !r.removing, deleting: editing, deletable: r.removable)
+            }
+        }.loadMore(token: count(data.contacts) + count(data.others))
+    }
+}
+
+Screen {
+    if !data.ready {
+        EmptyState(loading: true).id("loading")
+    } else {
+        SectionGap()
+        if data.hideMembers != nil {
+            Card { SwitchRow(title: l10n("ChannelMembers.Group.HideMembers"), on: data.hideMembers, id: "hideMembers") }
+            Footer(text: l10n("ChannelMembers.Group.HideMembers.Info"))
+            SectionGap()
+        }
+        if data.canAdd {
+            Card {
+                Row(id: "add") {
+                    RowIcon(name: "icon.peerInfoAddMember")
+                    RowTitle(text: l10n(data.isChannel ? "ChannelMembers.AddSubscribers" : "ChannelMembers.AddMembers"), color: "accent")
+                    Spacer()
+                }
+            }
+            if data.isChannel { Footer(text: l10n("ChannelMembers.MembersListDesc")) }
+            SectionGap()
+        }
+        if count(data.contacts) > 0 {
+            Header(text: l10n(data.isChannel ? "ChannelMembers.Contacts" : "ChannelMembers.Group.Contacts"))
+            Members(rows: data.contacts)
+            if count(data.others) > 0 {
+                SectionGap()
+                Header(text: l10n(data.isChannel ? "ChannelMembers.OtherMembers" : "ChannelMembers.Group.OtherMembers"))
+            }
+        }
+        if count(data.others) > 0 {
+            Members(rows: data.others)
+        }
+        SectionGap()
+    }
+}

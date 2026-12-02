@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantEncryptedStorageTests: XCTestCase {
+final class AIAssistantEncryptedStorageTests: LocalAgentTestCase {
     private var directory: URL!
     private let key = Data(repeating: 0x31, count: 32)
 
@@ -411,7 +411,9 @@ final class AIAssistantEncryptedStorageTests: XCTestCase {
             AIAssistantEncryptedStorage.setLocked(false)
             store.flush()
             XCTAssertEqual(LocalWebWidgetStateStore(directory: directory).state(forPage: page), [:])
-            XCTAssertEqual(try AIAssistantEncryptedStorage.read(from: file), Data("{}".utf8))
+            let stored = try XCTUnwrap(LocalWebWidgetState.decode(try AIAssistantEncryptedStorage.read(from: file)))
+            XCTAssertTrue(stored.values.isEmpty)
+            XCTAssertFalse(stored.legacy)
         }
     }
 

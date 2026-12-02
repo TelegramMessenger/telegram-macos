@@ -97,10 +97,22 @@ private func wallpaperImage(_ image: CGImage, draw: (CGSize, CGContext) -> Void)
 }
 
 public func imageChannelDepth(atPath path: String) -> Int? {
+    if let header = MediaBoxContent.read(path: path, offset: 0, count: 33), let depth = pngHeaderChannelDepth(header) {
+        return depth
+    }
     guard let data = MediaBoxContent.read(path: path), let source = remoteImageSourceCreateWithData(data as CFData, nil), let properties = remoteImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
         return nil
     }
     return properties[kCGImagePropertyDepth] as? Int
+}
+
+func pngHeaderChannelDepth(_ header: Data) -> Int? {
+    let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52]
+    guard header.count >= 25, header.prefix(signature.count).elementsEqual(signature) else {
+        return nil
+    }
+    let depth = Int(header[header.startIndex + 24])
+    return [1, 2, 4, 8, 16].contains(depth) ? depth : nil
 }
 
 @discardableResult

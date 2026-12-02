@@ -1,38 +1,6 @@
 import Cocoa
 import TGUIKit
-#if SHARE
-import TelegramThemeShare
-#else
 import TelegramTheme
-#endif
-
-final class SendPaidMessageBadgeCache {
-    private struct Key: Equatable {
-        let text: String
-        let background: CGColor
-        let outer: CGColor
-        let foreground: CGColor
-        let font: NSFont
-        let scale: CGFloat
-        let icon: NSImage
-
-        static func == (lhs: Key, rhs: Key) -> Bool {
-            lhs.text == rhs.text && lhs.background == rhs.background && lhs.outer == rhs.outer && lhs.foreground == rhs.foreground && lhs.font == rhs.font && lhs.scale == rhs.scale && lhs.icon === rhs.icon
-        }
-    }
-
-    private var entry: (key: Key, image: CGImage)?
-
-    func image(text: String, bgColor: NSColor, outerColor: NSColor, imageColor: NSColor, font: NSFont) -> CGImage {
-        let key = Key(text: text, background: bgColor.cgColor, outer: outerColor.cgColor, foreground: imageColor.cgColor, font: font, scale: System.backingScale, icon: TelegramThemeHooks.shared.image(.starSmall))
-        if let entry, entry.key == key {
-            return entry.image
-        }
-        let image = generalSendPaidMessage(bgColor: bgColor, outerColor: outerColor, imageColor: imageColor, count: .initialize(string: text, color: imageColor, font: font))
-        entry = (key, image)
-        return image
-    }
-}
 
 public func generalSendPaidMessage(bgColor: NSColor, outerColor: NSColor, imageColor: NSColor, count: NSAttributedString) -> CGImage {
     let layout = TextNode.layoutText(count, nil, 1, .end, NSMakeSize(.greatestFiniteMagnitude, .greatestFiniteMagnitude), nil, false, .center)

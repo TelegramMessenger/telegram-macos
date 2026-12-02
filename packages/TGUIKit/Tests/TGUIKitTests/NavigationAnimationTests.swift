@@ -35,6 +35,17 @@ final class NavigationAnimationTests: XCTestCase {
         TGUIKitTestBootstrap.install()
     }
 
+    private func waitForSlide(_ navigation: NavigationViewController, outgoing: ViewController) {
+        let deadline = Date(timeIntervalSinceNow: 1.5)
+        func unsettled() -> Bool {
+            navigation.isLocked || navigation.existingContainerOf(outgoing)?.superview != nil
+        }
+        while unsettled() && Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+        XCTAssertFalse(unsettled())
+    }
+
     func testPushWithPendingWindowLayout() throws {
         for width: CGFloat in [360, 820] {
             try verifyPendingLayoutTransition(width: width, pop: false, fullSlide: false)
@@ -48,7 +59,7 @@ final class NavigationAnimationTests: XCTestCase {
     }
 
     private func verifyPendingLayoutTransition(width: CGFloat, pop: Bool, fullSlide: Bool) throws {
-        let window = Window(contentRect: NSMakeRect(0, 0, width, 600), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = HeadlessNavigationWindow(contentRect: NSMakeRect(0, 0, width, 600), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let root = LayoutView(frame: NSMakeRect(0, 0, width, 600))
@@ -58,7 +69,9 @@ final class NavigationAnimationTests: XCTestCase {
         navigation.loadViewIfNeeded(root.bounds)
         root.addSubview(navigation.view)
         window.contentView = root
-        window.orderBack(nil)
+        window.orderFrontRegardless()
+        navigation.viewWillAppear(false)
+        navigation.viewDidAppear(false)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
         let profile = ContentController()
         profile.fullSlide = fullSlide
@@ -73,24 +86,30 @@ final class NavigationAnimationTests: XCTestCase {
         navigation.controllerDidChange = { [weak root] in
             root?.needsLayout = true
         }
-        if pop {
-            navigation.back()
-        } else {
-            navigation.push(profile)
-        }
         let incoming = pop ? chat : profile
         let outgoing = pop ? profile : chat
         let expectedStart = pop ? (fullSlide ? -width : -round(width / 3)) : width
-        let incomingContainer = navigation.containerOf(incoming)
-        let animation = try XCTUnwrap(incomingContainer.layer?.animation(forKey: "position") as? CABasicAnimation)
-        XCTAssertEqual((animation.fromValue as? NSValue)?.pointValue.x, expectedStart)
-        XCTAssertEqual((animation.toValue as? NSValue)?.pointValue.x, incoming.insets.left)
-        XCTAssertTrue(navigation.isLocked)
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
-        let presentedX = try XCTUnwrap(incomingContainer.layer?.presentation()).frame.minX
-        XCTAssertGreaterThan(presentedX, min(expectedStart, incoming.insets.left))
-        XCTAssertLessThan(presentedX, max(expectedStart, incoming.insets.left))
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        let incomingContainer = try withUncommittedLayerUpdates {
+            if pop {
+                navigation.back()
+            } else {
+                navigation.push(profile)
+            }
+            root.layoutSubtreeIfNeeded()
+            let container = navigation.containerOf(incoming)
+            let layer = try XCTUnwrap(container.layer)
+            let animation = try XCTUnwrap(layer.animation(forKey: "position") as? CABasicAnimation)
+            let baseX = animation.isAdditive ? container.frame.minX : 0
+            XCTAssertEqual(try XCTUnwrap(animation.fromValue as? NSValue).pointValue.x + baseX, expectedStart)
+            XCTAssertEqual(try XCTUnwrap(animation.toValue as? NSValue).pointValue.x + baseX, incoming.insets.left)
+            XCTAssertTrue(navigation.isLocked)
+            var frame = SoftwareAnimationFrame(elapsed: 6 / NavigationTestClock.frequency)
+            let presentedX = frame.layer(layer).frame.minX
+            XCTAssertGreaterThan(presentedX, min(expectedStart, incoming.insets.left))
+            XCTAssertLessThan(presentedX, max(expectedStart, incoming.insets.left))
+            return container
+        }
+        waitForSlide(navigation, outgoing: outgoing)
         XCTAssertEqual(incoming.appearances, pop ? 2 : 1)
         XCTAssertFalse(navigation.isLocked)
         XCTAssertEqual(incomingContainer.frame.minX, incoming.insets.left)
@@ -99,38 +118,41 @@ final class NavigationAnimationTests: XCTestCase {
     }
 
     func testIncomingSlideSurvivesBackgroundCommit() throws {
-        let window = Window(contentRect: NSMakeRect(0, 0, 800, 600), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = HeadlessNavigationWindow(contentRect: NSMakeRect(0, 0, 800, 600), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let chat = ContentController()
         let navigation = NavigationViewController(chat, window)
         navigation.loadViewIfNeeded(NSMakeRect(0, 0, 800, 600))
         window.contentView = navigation.view
-        window.orderBack(nil)
+        window.orderFrontRegardless()
+        navigation.viewWillAppear(false)
+        navigation.viewDidAppear(false)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
         let profile = ContentController()
-        navigation.push(profile)
-        let incoming = navigation.containerOf(profile)
-        let outgoing = navigation.containerOf(chat)
-        XCTAssertNotNil(incoming.layer?.animation(forKey: "position"))
-        DispatchQueue.global().sync {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            let layer = CALayer()
-            layer.opacity = 0.5
-            CATransaction.commit()
+        withUncommittedLayerUpdates {
+            navigation.push(profile)
+            let incoming = navigation.containerOf(profile)
+            let outgoing = navigation.containerOf(chat)
+            XCTAssertNotNil(incoming.layer?.animation(forKey: "position"))
+            DispatchQueue.global().sync {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                let layer = CALayer()
+                layer.opacity = 0.5
+                CATransaction.commit()
+            }
+            XCTAssertNotNil(incoming.layer?.animation(forKey: "position"))
+            XCTAssertNotNil(outgoing.layer?.animation(forKey: "position"))
+            XCTAssertTrue(navigation.isLocked)
         }
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
-        XCTAssertNotNil(incoming.layer?.animation(forKey: "position"))
-        XCTAssertNotNil(outgoing.layer?.animation(forKey: "position"))
-        XCTAssertTrue(navigation.isLocked)
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        waitForSlide(navigation, outgoing: chat)
         XCTAssertEqual(profile.appearances, 1)
         XCTAssertFalse(navigation.isLocked)
     }
 
     func testRepeatedSlidesDuringBackgroundLayerUpdates() throws {
-        let window = Window(contentRect: NSMakeRect(0, 0, 800, 600), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = HeadlessNavigationWindow(contentRect: NSMakeRect(0, 0, 800, 600), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let chat = ContentController()
@@ -138,44 +160,42 @@ final class NavigationAnimationTests: XCTestCase {
         let navigation = NavigationViewController(chat, window)
         navigation.loadViewIfNeeded(NSMakeRect(0, 0, 800, 600))
         window.contentView = navigation.view
-        window.orderBack(nil)
+        window.orderFrontRegardless()
+        navigation.viewWillAppear(false)
+        navigation.viewDidAppear(false)
         let background = CALayer()
         chat.view.layer?.addSublayer(background)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
-        let worker = DispatchGroup()
-        worker.enter()
-        let stop = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async {
-            var index = 0
-            while stop.wait(timeout: .now()) == .timedOut {
-                index += 1
+
+        func updateBackground() {
+            DispatchQueue.global().sync {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
-                background.opacity = index % 2 == 0 ? 0.5 : 1
+                background.opacity = background.opacity == 1 ? 0.5 : 1
                 let layer = CALayer()
                 background.addSublayer(layer)
                 layer.removeFromSuperlayer()
                 CATransaction.commit()
-                usleep(500)
             }
-            worker.leave()
         }
         for _ in 0..<20 {
             let profile = ContentController()
             profile.animationStyle = chat.animationStyle
-            navigation.push(profile)
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-            XCTAssertNotNil(navigation.containerOf(profile).layer?.animation(forKey: "position"))
-            XCTAssertTrue(navigation.isLocked)
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.12))
+            withUncommittedLayerUpdates {
+                navigation.push(profile)
+                updateBackground()
+                XCTAssertNotNil(navigation.containerOf(profile).layer?.animation(forKey: "position"))
+                XCTAssertTrue(navigation.isLocked)
+            }
+            waitForSlide(navigation, outgoing: chat)
             XCTAssertEqual(profile.appearances, 1)
-            navigation.back()
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-            XCTAssertNotNil(navigation.containerOf(chat).layer?.animation(forKey: "position"))
-            XCTAssertTrue(navigation.isLocked)
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.12))
+            withUncommittedLayerUpdates {
+                navigation.back()
+                updateBackground()
+                XCTAssertNotNil(navigation.containerOf(chat).layer?.animation(forKey: "position"))
+                XCTAssertTrue(navigation.isLocked)
+            }
+            waitForSlide(navigation, outgoing: profile)
         }
-        stop.signal()
-        worker.wait()
     }
 }

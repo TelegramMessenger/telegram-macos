@@ -91,7 +91,7 @@ private func submoduleDiamondTilt(pitch: CGFloat, roll: CGFloat, scrollTransform
     return (followsCardTilt ? pitch : 0.0, followsCardTilt ? roll : 0.0)
 }
 
-final class WalletCardDiamondSubmoduleCompatibilityTests: XCTestCase {
+final class WalletCardDiamondSubmoduleCompatibilityTests: WalletUITestCase {
     private func repositoryRoot() -> URL {
         return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }

@@ -6,26 +6,28 @@ import TelegramContext
 import AudioPlayerCore
 import SwiftSignalKit
 
+public extension AppAction where Input == (NavigationViewController, PeerId), Output == Void {
+    static var channelAdminPushPeerInfo: Self { .init("channelAdmin.pushPeerInfo") }
+}
+
+public extension AppAction where Input == (TelegramChannel, Peer, ChannelParticipant?), Output == [ContextMenuItem] {
+    static var channelAdminParticipantModerationMenuItems: Self { .init("channelAdmin.participantModerationMenuItems") }
+}
+
 public struct ChannelAdminUIHooks {
     public let messageWithUpdatedTimestamp: (Message, Int32) -> Message
     public let getAudioPlayer: (any AccountContextProtocol) -> APController?
-    public let makeInlineAudioPlayerContextObject: (APController, any AccountContextProtocol, TableView?, TableView?) -> Any
-    public let showInlineAudioPlayer: (APController, any AccountContextProtocol, TableView?, TableView?) -> Void
-    public let pushPeerInfo: (NavigationViewController, any AccountContextProtocol, PeerId) -> Void
-    public let participantModerationMenuItems: (any AccountContextProtocol, TelegramChannel, Peer, ChannelParticipant?) -> [ContextMenuItem]
+    public let makeInlineAudioPlayerContextObject: (APController, any AccountContextProtocol) -> Any
+    public let showInlineAudioPlayer: (APController, any AccountContextProtocol) -> Void
 
     public init(messageWithUpdatedTimestamp: @escaping (Message, Int32) -> Message,
                 getAudioPlayer: @escaping (any AccountContextProtocol) -> APController?,
-                makeInlineAudioPlayerContextObject: @escaping (APController, any AccountContextProtocol, TableView?, TableView?) -> Any,
-                showInlineAudioPlayer: @escaping (APController, any AccountContextProtocol, TableView?, TableView?) -> Void,
-                pushPeerInfo: @escaping (NavigationViewController, any AccountContextProtocol, PeerId) -> Void,
-                participantModerationMenuItems: @escaping (any AccountContextProtocol, TelegramChannel, Peer, ChannelParticipant?) -> [ContextMenuItem]) {
+                makeInlineAudioPlayerContextObject: @escaping (APController, any AccountContextProtocol) -> Any,
+                showInlineAudioPlayer: @escaping (APController, any AccountContextProtocol) -> Void) {
         self.messageWithUpdatedTimestamp = messageWithUpdatedTimestamp
         self.getAudioPlayer = getAudioPlayer
         self.makeInlineAudioPlayerContextObject = makeInlineAudioPlayerContextObject
         self.showInlineAudioPlayer = showInlineAudioPlayer
-        self.pushPeerInfo = pushPeerInfo
-        self.participantModerationMenuItems = participantModerationMenuItems
     }
 
     private static var _shared: ChannelAdminUIHooks?
@@ -51,11 +53,8 @@ public struct ChannelAdminUIHooks {
         message
     }, getAudioPlayer: { _ in
         nil
-    }, makeInlineAudioPlayerContextObject: { controller, _, _, _ in
+    }, makeInlineAudioPlayerContextObject: { controller, _ in
         controller
-    }, showInlineAudioPlayer: { _, _, _, _ in
-    }, pushPeerInfo: { _, _, _ in
-    }, participantModerationMenuItems: { _, _, _, _ in
-        []
+    }, showInlineAudioPlayer: { _, _ in
     })
 }

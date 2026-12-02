@@ -3,6 +3,7 @@ import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public protocol LocalAgentChatSettingsEnvironment: AnyObject {
     func chatSettings(_ chat: LocalAgentChat) -> [String: Any]?
@@ -130,7 +131,7 @@ extension LocalAgentActionDispatcher {
         case "chat_settings":
             return chat(params, permissions: permissions).flatMap { chat -> Result<Any, LocalAgentActionError> in
                 guard let current = self.environment.chatSettings(chat) else {
-                    return .failure(.failed(L10n.chatSettingsActionsSettingsLoadFailed(chat.title)))
+                    return .failure(.failed(L.chatSettings.actionsSettingsLoadFailed(chat.title)))
                 }
                 let wanted = (params["settings"] as? [String: Any] ?? [:]).merging(params.filter { LocalAgentChatSetting.titles[$0.key] != nil }) { $1 }
                 guard !wanted.isEmpty else {
@@ -159,7 +160,7 @@ extension LocalAgentActionDispatcher {
                 guard !values.isEmpty else {
                     return .success(["chat": chat.json, "settings": current, "changed": false])
                 }
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.chatSettingsActionsChangeChatSettingsTitle, text: L10n.chatSettingsActionsChangeSettings(chat.title) + lines.joined(separator: "\n"), actionTitle: L10n.chatSettingsActionsChangeAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.chatSettingsActions.changeChatSettingsTitle, text: L.chatSettingsActions.changeSettings(chat.title) + lines.joined(separator: "\n"), actionTitle: L.chatSettingsActions.changeAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     for key in values.keys.sorted() {
                         if let error = self.environment.setChatSetting(chat, key: key, value: values[key]!) {
                             return .failure(.failed(error))
@@ -170,7 +171,7 @@ extension LocalAgentActionDispatcher {
             }
         case "convert_to_supergroup":
             return administeredChat(params, permissions: permissions).flatMap { chat in
-                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.chatSettingsActionsConvertSupergroupTitle, text: L10n.chatSettingsActionsConvertToSupergroup(chat.title), actionTitle: L10n.chatSettingsActionsConvertAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.chatSettingsActions.convertSupergroupTitle, text: L.chatSettingsActions.convertToSupergroup(chat.title), actionTitle: L.chatSettingsActions.convertAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.environment.convertToSupergroup(chat).map { converted -> Any in ["chat": converted.json, "converted": true] }
                 }
             }
@@ -182,9 +183,16 @@ extension LocalAgentActionDispatcher {
                 if params["schedule_at"] != nil && schedule == nil {
                     return .failure(.invalid("schedule_at must be an ISO 8601 date or unix time in the future"))
                 }
-                let kind = live ? "a live stream" : (chat.kind == .channel ? "a live stream" : "a voice chat")
-                let when = schedule.map { " for " + ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: TimeInterval($0))) } ?? " now and join it"
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.chatSettingsActionsStartTitle(kind), text: L10n.chatSettingsActionsStartMembersNotified(kind, chat.title, when), actionTitle: schedule == nil ? L10n.chatSettingsActionsStartAction : L10n.chatSettingsActionsScheduleAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                let liveStream = live || chat.kind == .channel
+                let startTitle = liveStream ? L.chatSettingsActions.startLiveStreamTitle : L.chatSettingsActions.startVoiceChatTitle
+                let startText: String
+                if let schedule {
+                    let date = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: TimeInterval(schedule)))
+                    startText = liveStream ? L.chatSettingsActions.scheduleLiveStream(chat.title, date) : L.chatSettingsActions.scheduleVoiceChat(chat.title, date)
+                } else {
+                    startText = liveStream ? L.chatSettingsActions.startLiveStreamNow(chat.title) : L.chatSettingsActions.startVoiceChatNow(chat.title)
+                }
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: startTitle, text: startText, actionTitle: schedule == nil ? L.chatSettingsActions.startAction : L.chatSettingsActions.scheduleAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.startVoiceChat(chat, title: title, liveStream: live, scheduleAt: schedule) {
                         return .failure(.failed(error))
                     }
@@ -197,7 +205,7 @@ extension LocalAgentActionDispatcher {
                 guard note.count <= 1024 else {
                     return .failure(.invalid("note is at most 1024 characters"))
                 }
-                return self.confirmIfNeeded(rule, self.request(note.isEmpty ? L10n.chatSettingsActionsClearNoteAbout(user.title) : L10n.chatSettingsActionsSavePrivateNoteAbout(user.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, self.request(note.isEmpty ? L.chatSettingsActions.clearNoteAbout(user.title) : L.chatSettingsActions.savePrivateNoteAbout(user.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.setContactNote(user, note: note) {
                         return .failure(.failed(error))
                     }
@@ -209,7 +217,7 @@ extension LocalAgentActionDispatcher {
             guard view == "chats" || view == "messages" else {
                 return .failure(.invalid("view is chats (grouped by who they came from) or messages (one list)"))
             }
-            return confirmIfNeeded(rule, request(L10n.chatSettingsActionsShowSavedMessages(view!))).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.chatSettingsActions.showSavedMessages(view!))).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.setSavedMessagesView(asChats: view == "chats") {
                     return .failure(.failed(error))
                 }
@@ -219,7 +227,7 @@ extension LocalAgentActionDispatcher {
             guard let hide = params["hide"] as? Bool else {
                 return .failure(.invalid("hide is true or false"))
             }
-            return confirmIfNeeded(rule, request(hide ? L10n.chatSettingsActionsHideSponsoredMessagesChannels : L10n.chatSettingsActionsShowSponsoredMessagesChannels)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(hide ? L.chatSettingsActions.hideSponsoredMessagesChannels : L.chatSettingsActions.showSponsoredMessagesChannels)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.setAdsEnabled(!hide) {
                     return .failure(.failed(error))
                 }
@@ -230,9 +238,9 @@ extension LocalAgentActionDispatcher {
                 guard bot.kind == .bot else {
                     return .failure(.invalid("\(bot.title) is not a bot; similar_channels works for channels"))
                 }
-                return self.confirmIfNeeded(rule, self.request(L10n.chatSettingsActionsLookUpBotsSimilar(bot.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, self.request(L.chatSettingsActions.lookUpBotsSimilar(bot.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let bots = self.environment.similarBots(bot) else {
-                        return .failure(.failed(L10n.chatSettingsActionsSimilarBotsLoadFailed))
+                        return .failure(.failed(L.chatSettings.actionsSimilarBotsLoadFailed))
                     }
                     return .success(["bot": bot.json, "similar": bots.map(\.json)])
                 }
@@ -327,41 +335,41 @@ extension TelegramAgentEnvironment {
         case .some(.some):
             return failed
         case .none:
-            return L10n.chatSettingsActionsAnswerTimedOut
+            return L.chatSettings.actionsAnswerTimedOut
         }
     }
 
     func setChatSetting(_ chat: LocalAgentChat, key: String, value: Any) -> String? {
         guard let peerId = peerId(chat) else {
-            return L10n.chatSettingsActionsChatUnavailable
+            return L.chatSettings.actionsChatUnavailable
         }
         let peers = context.engine.peers
         let flag = value as? Bool ?? false
         switch key {
         case "notify_previews":
             let previews: PeerNotificationDisplayPreviews = value as? String == "show" ? .show : (value as? String == "hide" ? .hide : .default)
-            return wait(peers.updatePeerDisplayPreviewsSetting(peerId: peerId, threadId: nil, displayPreviews: previews) |> take(1), timeout: 15) == nil ? L10n.chatSettingsActionsTimedOut : nil
+            return wait(peers.updatePeerDisplayPreviewsSetting(peerId: peerId, threadId: nil, displayPreviews: previews) |> take(1), timeout: 15) == nil ? L.chatSettings.actionsTimedOut : nil
         case "notify_sound":
-            return wait(peers.updatePeerNotificationSoundInteractive(peerId: peerId, threadId: nil, sound: value as? String == "none" ? .none : .default) |> take(1), timeout: 15) == nil ? L10n.chatSettingsActionsTimedOut : nil
+            return wait(peers.updatePeerNotificationSoundInteractive(peerId: peerId, threadId: nil, sound: value as? String == "none" ? .none : .default) |> take(1), timeout: 15) == nil ? L.chatSettings.actionsTimedOut : nil
         case "story_alerts":
             let mute: PeerStoryNotificationSettings.Mute = value as? String == "off" ? .muted : (value as? String == "on" ? .unmuted : .default)
-            return wait(peers.updatePeerStoriesMutedSetting(peerId: peerId, mute: mute) |> take(1), timeout: 15) == nil ? L10n.chatSettingsActionsTimedOut : nil
+            return wait(peers.updatePeerStoriesMutedSetting(peerId: peerId, mute: mute) |> take(1), timeout: 15) == nil ? L.chatSettings.actionsTimedOut : nil
         case "protect_content":
             guard let result = wait(peers.toggleMessageCopyProtection(peerId: peerId, enabled: flag) |> take(1), timeout: 20) else {
-                return L10n.chatSettingsActionsTimedOut
+                return L.chatSettings.actionsTimedOut
             }
             if case .requested = result {
-                return flag ? nil : L10n.chatSettingsActionsForwardingConsentRequired(chat.title)
+                return flag ? nil : L.chatSettings.actionsForwardingConsentRequired(chat.title)
             }
             return nil
         case "auto_translate":
-            return outcomeOf(peers.toggleAutoTranslation(peerId: peerId, enabled: flag), failed: L10n.chatSettingsActionsBoostsRequired)
+            return outcomeOf(peers.toggleAutoTranslation(peerId: peerId, enabled: flag), failed: L.chatSettings.actionsBoostsRequired)
         case "join_to_send":
-            return outcomeOf(peers.toggleChannelJoinToSend(peerId: peerId, enabled: flag), failed: L10n.chatSettingsActionsChangeFailed)
+            return outcomeOf(peers.toggleChannelJoinToSend(peerId: peerId, enabled: flag), failed: L.chatSettings.actionsChangeFailed)
         case "join_requests":
-            return outcomeOf(peers.toggleChannelJoinRequest(peerId: peerId, enabled: flag), failed: L10n.chatSettingsActionsPublicGroupUsernameRequired)
+            return outcomeOf(peers.toggleChannelJoinRequest(peerId: peerId, enabled: flag), failed: L.chatSettings.actionsPublicGroupUsernameRequired)
         case "anti_spam":
-            return wait(peers.toggleAntiSpamProtection(peerId: peerId, enabled: flag) |> take(1), timeout: 15) == nil ? L10n.chatSettingsActionsTimedOut : nil
+            return wait(peers.toggleAntiSpamProtection(peerId: peerId, enabled: flag) |> take(1), timeout: 15) == nil ? L.chatSettings.actionsTimedOut : nil
         case "reactions":
             let allowed: PeerAllowedReactions
             if let list = value as? [String] {
@@ -369,7 +377,7 @@ extension TelegramAgentEnvironment {
             } else {
                 allowed = value as? String == "all" ? .all : .empty
             }
-            return outcomeOf(peers.updatePeerReactionSettings(peerId: peerId, reactionSettings: PeerReactionSettings(allowedReactions: allowed, maxReactionCount: nil, starsAllowed: nil)), failed: L10n.chatSettingsActionsReactionsChangeFailed)
+            return outcomeOf(peers.updatePeerReactionSettings(peerId: peerId, reactionSettings: PeerReactionSettings(allowedReactions: allowed, maxReactionCount: nil, starsAllowed: nil)), failed: L.chatSettings.actionsReactionsChangeFailed)
         case "discussion_group":
             let group = (value as? String).flatMap { $0 == "none" ? nil : Int64($0).flatMap(TelegramAgentEnvironment.peerId) }
             switch finish(peers.updateGroupDiscussionForChannel(channelId: peerId, groupId: group), timeout: 20) {
@@ -378,25 +386,25 @@ extension TelegramAgentEnvironment {
             case let .some(.some(error)):
                 switch error {
                 case .groupHistoryIsCurrentlyPrivate:
-                    return L10n.chatSettingsActionsHistoryHidden
+                    return L.chatSettings.actionsHistoryHidden
                 case .hasNotPermissions:
-                    return L10n.chatSettingsActionsAdminRequired
+                    return L.chatSettings.actionsAdminRequired
                 case .tooManyChannels:
-                    return L10n.chatSettingsActionsTooManyLinkedChannels
+                    return L.chatSettings.actionsTooManyLinkedChannels
                 default:
-                    return L10n.chatSettingsActionsLinkFailed
+                    return L.chatSettings.actionsLinkFailed
                 }
             case .none:
-                return L10n.chatSettingsActionsTimedOut
+                return L.chatSettings.actionsTimedOut
             }
         default:
-            return L10n.chatSettingsActionsUnknownSetting(key)
+            return L.chatSettings.actionsUnknownSetting(key)
         }
     }
 
     func convertToSupergroup(_ chat: LocalAgentChat) -> Result<LocalAgentChat, LocalAgentActionError> {
         guard let peerId = peerId(chat) else {
-            return .failure(.failed(L10n.chatSettingsActionsChatUnavailable))
+            return .failure(.failed(L.chatSettings.actionsChatUnavailable))
         }
         guard peerId.namespace == Namespaces.Peer.CloudGroup else {
             return .success(chat)
@@ -407,40 +415,40 @@ extension TelegramAgentEnvironment {
             return .single(nil)
         }
         guard let result = wait(signal |> take(1), timeout: 30) else {
-            return .failure(.failed(L10n.chatSettingsActionsAnswerTimedOut))
+            return .failure(.failed(L.chatSettings.actionsAnswerTimedOut))
         }
         guard let converted = result, let peer = wait(context.account.postbox.transaction { $0.getPeer(converted) }).flatMap({ $0 }) else {
             if case .tooManyChannels = failure {
-                return .failure(.failed(L10n.chatSettingsActionsTooManyMemberships))
+                return .failure(.failed(L.chatSettings.actionsTooManyMemberships))
             }
-            return .failure(.failed(L10n.chatSettingsActionsCreatorRequired))
+            return .failure(.failed(L.chatSettings.actionsCreatorRequired))
         }
         return .success(self.chat(from: peer, unread: nil))
     }
 
     func startVoiceChat(_ chat: LocalAgentChat, title: String?, liveStream: Bool, scheduleAt: Int32?) -> String? {
         guard let peerId = peerId(chat) else {
-            return L10n.chatSettingsActionsChatUnavailable
+            return L.chatSettings.actionsChatUnavailable
         }
         let signal = context.engine.calls.createGroupCall(peerId: peerId, title: title, scheduleDate: scheduleAt, isExternalStream: liveStream) |> map(Optional.init) |> `catch` { _ -> Signal<GroupCallInfo?, NoError> in .single(nil) }
         guard let created = wait(signal |> take(1), timeout: 20) else {
-            return L10n.chatSettingsActionsAnswerTimedOut
+            return L.chatSettings.actionsAnswerTimedOut
         }
         guard created != nil else {
-            return L10n.chatSettingsActionsVoiceChatStartFailed
+            return L.chatSettings.actionsVoiceChatStartFailed
         }
-        if scheduleAt == nil, let active = wait(context.account.postbox.transaction { ($0.getPeerCachedData(peerId: peerId) as? CachedChannelData)?.activeCall }, timeout: 5).flatMap({ $0 }), let join = LocalAgentHooks.shared?.joinVoiceChat {
+        if scheduleAt == nil, let active = wait(context.account.postbox.transaction { ($0.getPeerCachedData(peerId: peerId) as? CachedChannelData)?.activeCall }, timeout: 5).flatMap({ $0 }), AppActions.isRegistered(.localAgentJoinVoiceChat) {
             let context = self.context
-            onMain { join(context, peerId, active) }
+            onMain { AppActions.perform(.localAgentJoinVoiceChat, context, (peerId, active)) }
         }
         return nil
     }
 
     func setContactNote(_ user: LocalAgentChat, note: String) -> String? {
         guard let peerId = peerId(user) else {
-            return L10n.chatSettingsActionsPersonUnavailable
+            return L.chatSettings.actionsPersonUnavailable
         }
-        return outcomeOf(context.engine.contacts.updateContactNote(peerId: peerId, text: note, entities: []), failed: L10n.chatSettingsActionsNoteSaveFailed)
+        return outcomeOf(context.engine.contacts.updateContactNote(peerId: peerId, text: note, entities: []), failed: L.chatSettings.actionsNoteSaveFailed)
     }
 
     func setSavedMessagesView(asChats: Bool) -> String? {
@@ -449,7 +457,7 @@ extension TelegramAgentEnvironment {
     }
 
     func setAdsEnabled(_ enabled: Bool) -> String? {
-        return outcomeOf(context.engine.accountData.updateAdMessagesEnabled(enabled: enabled), failed: L10n.chatSettingsActionsPremiumRequiredToHideAds)
+        return outcomeOf(context.engine.accountData.updateAdMessagesEnabled(enabled: enabled), failed: L.chatSettings.actionsPremiumRequiredToHideAds)
     }
 
     func similarBots(_ bot: LocalAgentChat) -> [LocalAgentChat]? {

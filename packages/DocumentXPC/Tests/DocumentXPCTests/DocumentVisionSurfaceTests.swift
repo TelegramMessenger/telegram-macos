@@ -117,6 +117,8 @@ final class DocumentVisionSurfaceTests: XCTestCase {
         catch { throw XCTSkip("Unchanged Vision path is unavailable: \(error)") }
         let expected = (request.results ?? []).compactMap { $0.topCandidates(1).first }.filter { $0.confidence > 0.25 }.map(\.string)
         XCTAssertFalse(expected.isEmpty)
+        XCTAssertEqual(CVPixelBufferLockBaseAddress(buffer, .readOnly), kCVReturnSuccess)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         let actual = try XCTUnwrap(DocumentParser.recognize(image: XCTUnwrap(DocumentSurfaceImage.make(owner: buffer, bytes: XCTUnwrap(CVPixelBufferGetBaseAddress(buffer)), width: width, height: height, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), allocationSize: CVPixelBufferGetBytesPerRow(buffer) * height, bgra: true)), mode: .text))
         XCTAssertEqual(actual.map(\.text), expected)
         XCTAssertEqual(actual.map(\.boundingBox), request.results?.filter { ($0.topCandidates(1).first?.confidence ?? 0) > 0.25 }.map(\.boundingBox))

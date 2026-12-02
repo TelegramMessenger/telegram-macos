@@ -1,0 +1,338 @@
+import json
+from pathlib import Path
+import statistics
+import subprocess
+import sys
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+TGDOCS = ROOT / "tools/tgdocs/tgdocs"
+sys.path.insert(0, str(ROOT / "tools/tgdocs"))
+import tgdocs_core
+
+EVALS = [
+    ("search", "where is the chat list row drawn", ["module/ChatListUI", "library/chatList", "FINDING_CODE/common-destinations"]),
+    ("search", "how do I add a toggle to Settings General", ["how/add-a-setting-or-a-toggle-to-a-settings-page"]),
+    ("search", "which package owns stickers search", ["module/EntertainmentUI", "library/stickerPanel"]),
+    ("search", "fix a crash in ChatLoomHistoryRowMotion", ["how/fix-a-crash-or-bug-in-swift-code", "module/ChatUI", "START_HERE/proving-a-history-fix"]),
+    ("search", "how do plugins get permissions", ["loom/plugins/permissions", "how/add-a-plugin-permission-or-capability"]),
+    ("search", "how to add a Telegram API read for Loom", ["how/add-a-telegram-api-read-for-loom-import-telegram", "loom/engine/telegram-api"]),
+    ("search", "where is the wallet engine", ["packages/WalletEngine/README", "module/WalletEngine"]),
+    ("search", "how do I run ChatUI tests", ["how/run-a-packages-tests", "module/ChatUI", "START_HERE/proving-a-history-fix"]),
+    ("search", "add a new string to Localizable.strings", ["how/add-or-change-a-string", "swift/LocalizationArchitecture"]),
+    ("search", "symbolicate a crash report with dSYMs", ["CRASH_REPORTS", "how/fix-a-crash-from-a-crash-report"]),
+    ("search", "add an XPC service to parse untrusted files", ["how/parse-untrusted-bytes-or-add-an-xpc-service", "START_HERE/10-untrusted-data-and-xpc-services"]),
+    ("search", "create a new Swift package for a feature", ["how/add-a-package", "AGENTS/adding-a-feature"]),
+    ("search", "profile chat scroll performance", ["how/profile-scrolling-or-a-slow-screen", "START_HERE/measuring", "START_HERE/8-performance-rules"]),
+    ("search", "find a memory leak", ["how/find-a-memory-leak-or-growth", "swift/MemoryAndLifetimes"]),
+    ("search", "land a change and push it", ["how/land-a-change", "START_HERE/11-landing"]),
+    ("search", "ship a beta build", ["how/ship-a-beta", "SHIPPING_BETA"]),
+    ("search", "call AccountContext from a package", ["how/reach-app-only-code-from-a-package-hooks-and-app-actions", "ARCHITECTURE/where-code-goes"]),
+    ("search", "open another feature's screen without importing it", ["how/open-another-features-screen", "loom/screens/registry"]),
+    ("search", "keys for rows in a lazy list", ["START_HERE/6-lists", "lang/lists"]),
+    ("search", "modal content top inset", ["START_HERE/layout-traps", "loom/screens"]),
+    ("search", "check macOS 10.13 availability locally", ["how/check-macos-1013-availability", "START_HERE/app-builds"]),
+    ("search", "generalSettings library functions", ["library/generalSettings"]),
+    ("search", "what is SharedCore", ["module/SharedCore", "ARCHITECTURE/layers"]),
+    ("search", "live reload a loom screen with an override", ["loom/tools/live-reload", "how/fix-a-ui-bug-in-a-loom-screen", "START_HERE/the-loop-edit-the-loom-see-it-live"]),
+    ("search", "Dictator add a tool the agent can call", ["dictator/CONTRIBUTING", "how/change-dictator-the-agent-harness"]),
+    ("search", "analytics event naming rules", ["analytics/RULES", "how/add-an-analytics-event-or-screen"]),
+    ("search", "HLS adaptive video playback", ["packages/HLSPlayback/README", "module/HLSPlayback"]),
+    ("search", "add a new message kind to the chat history", ["how/add-a-message-kind-to-the-chat-history", "START_HERE/adding-a-message-kind"]),
+    ("search", "where do icons in Loom screens come from", ["how/add-an-icon-or-image-for-a-loom-screen"]),
+    ("search", "click and take a screenshot in the running app", ["loom/tools/dev-inspector", "how/drive-the-running-debug-app"]),
+    ("search", "key value storage for a loom document", ["loom/engine/storage"]),
+    ("search", "write a flow test for a screen", ["how/write-a-flow-test-for-a-screen", "START_HERE/7-testing"]),
+    ("search", "decode images off the main thread", ["START_HERE/core-animation", "module/ImageDecodeXPC", "packages/ImageDecodeXPC/README"]),
+    ("search", "crash recovery window after launch crash", ["CRASH_REPORTS", "module/CrashRecoveryUI"]),
+    ("search", "hosted view sublayers missing", ["START_HERE/9-common-bugs-and-how-to-avoid-them"]),
+    ("search", "InputDataUI screen hosts", ["module/InputDataUI"]),
+    ("where", "ChatLoomHistoryRowMotion", ["packages/ChatUI/Sources/ChatUI/ChatLoomHistoryRowMotion.swift"]),
+    ("where", "Your Account is Frozen", ["FreezeAccount.Title", "passkeys.frozenaccount.loom"]),
+    ("where", "settings.general", ["packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.loom"]),
+    ("where", "generalSettings.toggle", ["TelegramLibraries.swift", "GeneralSettingsLoomLibrary.swift"]),
+    ("where", "BoostHooks", ["packages/BoostUI/Sources/BoostUI/BoostHooks.swift"]),
+    ("where", "chathistory:", ["ChatHistoryListLoomLibrary.swift"]),
+    ("module", "ChatUI", ["packages/ChatUI/Tests/run-tests.sh"]),
+    ("module", "WalletEngine", ["packages/WalletEngine"]),
+    ("how", "add a screen", ["how/add-a-screen-modal-or-panel"]),
+    ("how", "fix a crash from a crash report", ["how/fix-a-crash-from-a-crash-report"]),
+    ("how", "add a Loom library function", ["how/add-a-loom-library-function"]),
+    ("how", "port a feature from telegram-ios", ["how/port-a-feature-from-telegram-ios"]),
+    ("search", "port a feature from iOS", ["how/port-a-feature-from-telegram-ios", "PORTING_FROM_IOS"]),
+    ("search", "translate an iOS spring animation to Loom", ["PORTING_FROM_IOS/translation-table", "PORTING_FROM_IOS/what-spring-really-is", "PORTING_FROM_IOS/how-ios-expresses-motion"]),
+    ("search", "iOS plural string keys", ["PORTING_FROM_IOS/strings"]),
+    ("search", "known iOS bugs not to copy", ["PORTING_FROM_IOS/known-ios-quirks", "PORTING_FROM_IOS/dont-port-bugs"]),
+    ("search", "ios killswitch app configuration", ["PORTING_FROM_IOS/server-flags-and-limits"]),
+]
+
+IOS_EVALS = [
+    ("Conversation.Pin", ["ChatInterfaceStateContextMenus.swift"], ["Message.Context.Pin"]),
+    ("presentationData.strings.Conversation_StatusMembers", ["ChatListSearchListPaneNode.swift", "ContactListNode.swift"], ["Peer.Status.Member_other", "Members_other"]),
+    ("FreezeAccount.Title", ["AccountFreezeInfoScreen.swift", "ChatListNoticeItem.swift"], ["passkeys.frozenaccount.loom"]),
+    ("ChatMessageGiftBubbleContentNode", ["Chat/ChatMessageGiftBubbleContentNode/Sources/ChatMessageGiftBubbleContentNode.swift"], ["chat.history.drawn.service.gifts.loom", "ChatCompactGiftCodeCard"]),
+    ("PeerInfoScreen", ["PeerInfo/PeerInfoScreen/Sources/PeerInfoScreen.swift"], ["packages/PeerInfoUI", "peer.info.page.loom"]),
+    ("DataAndStorageSettingsController", ["Data and Storage/DataAndStorageSettingsController.swift"], ["settings.data_storage.loom"]),
+    ("PremiumBoostLevelsScreen", ["PremiumUI/Sources/PremiumBoostLevelsScreen.swift"], ["packages/BoostUI", "packages/PremiumUI"]),
+    ("star gift upgrade", ["Gifts/GiftViewScreen/Sources/"], ["packages/StarsUI"]),
+    ("pinned message", ["ChatPinnedMessageTitlePanelNode.swift"], ["chat.header.pinned.loom", "ChatPinnedLoomLibrary.swift"]),
+    ("translate messages", ["TranslateUI/Sources/"], ["packages/TranslateUI", "chat.header.translate.loom"]),
+    ("boost channel", ["PremiumBoostLevelsScreen.swift"], ["packages/BoostUI"]),
+    ("story privacy", ["ShareWithPeersScreen.swift"], ["stories.privacy.loom"]),
+    ("chat folders", ["ChatListFilterPresetController.swift"], ["settings.folders", "chatlist.folders.loom"]),
+    ("passcode lock", ["PasscodeOptionsController.swift", "PasscodeUI/"], ["packages/PasscodeUI"]),
+]
+
+
+def ios_lines(query):
+    import tgdocs_ios
+    result = tgdocs_ios.ios(str(ROOT), query, tgdocs_core.modules_data())
+    lines = []
+    for section in result["sections"]:
+        lines.extend(section["lines"])
+    return lines
+
+
+def ios_available():
+    import tgdocs_ios
+    return tgdocs_ios.locate(str(ROOT))[0] is not None
+
+
+def evaluate_ios():
+    rows = []
+    for query, ios_expected, mac_expected in IOS_EVALS:
+        started = time.perf_counter()
+        result = subprocess.run([str(TGDOCS), "ios", query], cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        latency = time.perf_counter() - started
+        lines = result.stdout.decode("utf-8", "replace").split("\n")
+        ios_rank = next((n for n, line in enumerate((l for l in lines if "telegram-ios/" in l), 1) if any(e in line for e in ios_expected)), None)
+        mac_rank = next((n for n, line in enumerate((l for l in lines if "telegram-ios/" not in l), 1) if any(e in line for e in mac_expected)), None)
+        rows.append({"query": query, "ios": ios_rank, "mac": mac_rank, "latency": latency, "bytes": len(result.stdout), "exit": result.returncode})
+    return rows
+
+
+def ios_summary(rows):
+    count = len(rows)
+    latencies = sorted(row["latency"] for row in rows)
+    return {
+        "questions": count,
+        "ios_found": sum(1 for row in rows if row["ios"] is not None) / count,
+        "mac_found": sum(1 for row in rows if row["mac"] is not None) / count,
+        "both_found": sum(1 for row in rows if row["ios"] is not None and row["mac"] is not None) / count,
+        "latency_median_ms": round(statistics.median(latencies) * 1000, 1),
+        "latency_max_ms": round(latencies[-1] * 1000, 1),
+        "bytes_max": max(row["bytes"] for row in rows),
+    }
+
+
+def ranked_targets(command, query):
+    if command == "search":
+        index = tgdocs_core.load_index()
+        hits, _ = tgdocs_core.score_sections(index, query, limit=8)
+        return [index.sections[doc][0] for _, doc in hits]
+    if command == "how":
+        index = tgdocs_core.load_index()
+        hits, _ = tgdocs_core.score_sections(index, query, kinds=("recipe",), limit=4)
+        return [index.sections[doc][0] for _, doc in hits]
+    if command == "where":
+        import tgdocs_where
+        result = tgdocs_where.where(str(ROOT), query, tgdocs_core.modules_data())
+        lines = []
+        for section in result["sections"]:
+            lines.extend(section["lines"])
+        return lines
+    if command == "module":
+        import tgdocs_modules
+        data = tgdocs_core.modules_data()
+        resolved = tgdocs_modules.resolve_module(data, query)
+        if resolved is None:
+            return []
+        return [tgdocs_modules.render_card(tgdocs_modules.module_card(str(ROOT), data, resolved))]
+    raise ValueError(command)
+
+
+def matches(target, expected):
+    return any(target == e or target.startswith(e + "/") or target.startswith(e + "~") or (e in target and ("/" in e or "." in e)) for e in expected)
+
+
+def run_cli(command, query):
+    started = time.perf_counter()
+    result = subprocess.run([str(TGDOCS), command, query], cwd=str(ROOT / "packages"), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return time.perf_counter() - started, len(result.stdout), result.returncode
+
+
+def evaluate(cli=True):
+    tgdocs_core.load_index()
+    rows = []
+    for command, query, expected in EVALS:
+        targets = ranked_targets(command, query)
+        rank = next((position for position, target in enumerate(targets, 1) if matches(target, expected)), None)
+        latency, size, code = run_cli(command, query) if cli else (0.0, 0, 0)
+        rows.append({"command": command, "query": query, "rank": rank, "latency": latency, "bytes": size, "exit": code,
+                     "top": targets[0][:90] if targets else ""})
+    return rows
+
+
+def summary(rows):
+    count = len(rows)
+    latencies = sorted(row["latency"] for row in rows)
+    return {
+        "questions": count,
+        "hit@1": sum(1 for row in rows if row["rank"] == 1) / count,
+        "hit@3": sum(1 for row in rows if row["rank"] is not None and row["rank"] <= 3) / count,
+        "latency_median_ms": round(statistics.median(latencies) * 1000, 1),
+        "latency_p95_ms": round(latencies[int(0.95 * (count - 1))] * 1000, 1),
+        "bytes_median": int(statistics.median(row["bytes"] for row in rows)),
+        "bytes_max": max(row["bytes"] for row in rows),
+    }
+
+
+class TgdocsEvalTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.run([str(TGDOCS), "search", "warm"], cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.rows = evaluate()
+        cls.summary = summary(cls.rows)
+
+    def test_hit_rates(self):
+        misses = [(row["command"], row["query"], row["top"]) for row in self.rows if row["rank"] is None or row["rank"] > 3]
+        self.assertGreaterEqual(self.summary["hit@3"], 0.9, misses)
+        self.assertGreaterEqual(self.summary["hit@1"], 0.7, misses)
+
+    def test_latency_and_size(self):
+        self.assertLess(self.summary["latency_median_ms"], 400, self.summary)
+        self.assertLessEqual(self.summary["bytes_max"], 16000, self.summary)
+
+    def test_exit_codes(self):
+        self.assertEqual([row for row in self.rows if row["exit"] != 0], [])
+
+
+@unittest.skipUnless(ios_available(), "telegram-ios is not checked out")
+class TgdocsIosEvalTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.run([str(TGDOCS), "ios", "warm"], cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.rows = evaluate_ios()
+        cls.summary = ios_summary(cls.rows)
+
+    def test_porting_questions_find_both_sides(self):
+        misses = [row for row in self.rows if row["ios"] is None or row["mac"] is None]
+        self.assertGreaterEqual(self.summary["both_found"], 0.85, misses)
+        self.assertEqual(self.summary["ios_found"], 1.0, misses)
+
+    def test_bounded_and_fast(self):
+        self.assertLess(self.summary["latency_median_ms"], 1500, self.summary)
+        self.assertLessEqual(self.summary["bytes_max"], 9000, self.summary)
+
+    def test_string_key_maps_plural_forms(self):
+        lines = ios_lines("Conversation_StatusMembers")
+        self.assertTrue(any("Conversation.StatusMembers_3_10" in line and "_one and _other" in line for line in lines), lines)
+
+    def test_json_shape(self):
+        result = subprocess.run([str(TGDOCS), "ios", "Conversation.Pin", "--json"], cwd=str(ROOT), stdout=subprocess.PIPE, check=True)
+        value = json.loads(result.stdout)
+        self.assertEqual(value["kinds"], ["ios string"])
+        self.assertTrue(value["ios_root"])
+
+
+class TgdocsIosWithoutCheckoutTests(unittest.TestCase):
+    def run_without_ios(self, query):
+        import os
+        environment = dict(os.environ, TGDOCS_IOS="none")
+        return subprocess.run([str(TGDOCS), "ios", query], cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment)
+
+    def test_degrades_to_the_macos_half(self):
+        result = self.run_without_ios("FreezeAccount.Title")
+        text = result.stdout.decode()
+        self.assertIn("telegram-ios is not checked out", text)
+        self.assertIn("passkeys.frozenaccount.loom", text)
+        self.assertEqual(result.returncode, 0)
+
+    def test_feature_words_still_find_macos_screens(self):
+        text = self.run_without_ios("story privacy").stdout.decode()
+        self.assertIn("stories.privacy.loom", text)
+
+
+class TgdocsMcpServerTests(unittest.TestCase):
+    def session(self, *messages):
+        config = json.loads((ROOT / ".mcp.json").read_text())["mcpServers"]["tgdocs"]
+        data = "".join(json.dumps(message) + "\n" for message in messages).encode()
+        result = subprocess.run([config["command"]] + config["args"], input=data, stdout=subprocess.PIPE, cwd=str(ROOT / "packages"), timeout=120)
+        return {reply.get("id"): reply for reply in map(json.loads, result.stdout.decode().splitlines())}
+
+    def test_initialize_list_and_call(self):
+        replies = self.session(
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "where", "arguments": {"query": "settings.general"}}},
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "how", "arguments": {"task": "add a screen"}}},
+            {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "search", "arguments": {}}},
+            {"jsonrpc": "2.0", "id": 6, "method": "unknown/method"},
+        )
+        self.assertEqual(replies[1]["result"]["protocolVersion"], "2025-06-18")
+        self.assertEqual({tool["name"] for tool in replies[2]["result"]["tools"]}, {"search", "show", "how", "module", "modules", "where", "ios"})
+        self.assertIn("settings.general.loom", replies[3]["result"]["content"][0]["text"])
+        self.assertFalse(replies[3]["result"]["isError"])
+        self.assertIn("loom new screen", replies[4]["result"]["content"][0]["text"])
+        self.assertTrue(replies[5]["result"]["isError"])
+        self.assertEqual(replies[6]["error"]["code"], -32601)
+        self.assertNotIn(None, replies)
+
+    def test_invalid_params_and_flag_like_queries(self):
+        replies = self.session(
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "nope", "arguments": {}}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": [1, 2]},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "search", "arguments": {"query": "--json"}}},
+        )
+        self.assertEqual(replies[1]["error"]["code"], -32602)
+        self.assertEqual(replies[2]["error"]["code"], -32602)
+        self.assertNotIn('"hits"', replies[3]["result"]["content"][0]["text"])
+
+
+class TgdocsCommandTests(unittest.TestCase):
+    def run_json(self, *args):
+        result = subprocess.run([str(TGDOCS)] + list(args) + ["--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
+        return json.loads(result.stdout)
+
+    def test_search_json_shape(self):
+        value = self.run_json("search", "flow test")
+        self.assertTrue(value["hits"])
+        for key in ("id", "title", "path", "line", "excerpt"):
+            self.assertIn(key, value["hits"][0])
+        self.assertLessEqual(len(value["top"]["text"].encode()), tgdocs_core.DEFAULT_BUDGET + 200)
+
+    def test_show_pages(self):
+        value = self.run_json("show", "STATE_MACHINES")
+        self.assertLessEqual(len(value["text"].encode()), tgdocs_core.PAGE_BYTES + 200)
+        value = self.run_json("show", "docs/START_HERE.md:330")
+        self.assertEqual(value["id"], "START_HERE/9-common-bugs-and-how-to-avoid-them")
+
+    def test_module_card_fields(self):
+        card = self.run_json("module", "GroupsInCommonUI")
+        self.assertIn("profile.groupsincommon", [screen["id"] for screen in card["screens"]])
+        self.assertIn("groupsInCommon", [library["name"] for library in card["libraries"]])
+        self.assertTrue(card["tests"])
+        card = self.run_json("module", "BoostUI")
+        self.assertTrue(any(hook["name"] == "BoostHooks" and hook["installed_at"] for hook in card["hooks"]))
+
+    def test_every_recipe_path_exists(self):
+        import tgdocs_lint
+        problems = tgdocs_lint.lint(str(ROOT), ["docs/HOW_TO.md", "docs/ARCHITECTURE.md", "docs/FINDING_CODE.md", "docs/CRASH_REPORTS.md", "AGENTS.md", "docs/START_HERE.md", "docs/PORTING_FROM_IOS.md"])
+        self.assertEqual(problems, [])
+
+
+if __name__ == "__main__":
+    if "--report" in sys.argv:
+        rows = evaluate()
+        for row in rows:
+            print("%-6s %-55s rank=%-4s %6.0f ms %6d B  %s" % (row["command"], row["query"][:55], row["rank"], row["latency"] * 1000, row["bytes"], row["top"][:70]))
+        print(json.dumps(summary(rows), indent=1))
+        if ios_available():
+            ios_rows = evaluate_ios()
+            for row in ios_rows:
+                print("ios    %-55s ios=%-4s mac=%-4s %6.0f ms %6d B" % (row["query"][:55], row["ios"], row["mac"], row["latency"] * 1000, row["bytes"]))
+            print(json.dumps(ios_summary(ios_rows), indent=1))
+    else:
+        unittest.main()

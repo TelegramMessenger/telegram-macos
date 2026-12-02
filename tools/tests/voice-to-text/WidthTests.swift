@@ -32,12 +32,21 @@ final class ChatInputSendButton {
     }
 }
 
+typealias ChatInputSendModel = ChatInputSendButton
+
+final class ListeningRootGlass {
+    func stopAnimations() {}
+}
+
 final class ListeningWidthHarness {
     let sendButton = ChatInputSendButton()
+    var sendControl: ChatInputSendButton { sendButton }
     var isTranscribing = false
     var hasChips = false
     var hasStagedFiles = false
     var springsFieldMerge = false
+    let textGhost: ListeningGhost? = nil
+    let rootGlass: ListeningRootGlass? = nil
     var layoutCount = 0
     var lastLayoutAnimated = false
     var lastLayoutSpringsField = false

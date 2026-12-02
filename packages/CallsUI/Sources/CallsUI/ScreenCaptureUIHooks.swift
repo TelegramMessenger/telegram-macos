@@ -7,19 +7,13 @@ public protocol ScreenCaptureInAppLink {
 
 public struct ScreenCaptureUIHooks {
     public let groupCallWindowBackground: () -> NSColor
-    public let groupCallGrayStatusColor: () -> NSColor
-    public let groupCallTitleColor: () -> NSColor
     public let groupCallAccent: () -> NSColor
     public let groupCallSecondary: () -> NSColor
 
     public init(groupCallWindowBackground: @escaping () -> NSColor,
-                groupCallGrayStatusColor: @escaping () -> NSColor,
-                groupCallTitleColor: @escaping () -> NSColor,
                 groupCallAccent: @escaping () -> NSColor,
                 groupCallSecondary: @escaping () -> NSColor) {
         self.groupCallWindowBackground = groupCallWindowBackground
-        self.groupCallGrayStatusColor = groupCallGrayStatusColor
-        self.groupCallTitleColor = groupCallTitleColor
         self.groupCallAccent = groupCallAccent
         self.groupCallSecondary = groupCallSecondary
     }
@@ -45,10 +39,6 @@ public struct ScreenCaptureUIHooks {
 
     public static let placeholder = ScreenCaptureUIHooks(groupCallWindowBackground: {
         NSColor.black
-    }, groupCallGrayStatusColor: {
-        NSColor.gray
-    }, groupCallTitleColor: {
-        NSColor.white
     }, groupCallAccent: {
         NSColor.blue
     }, groupCallSecondary: {

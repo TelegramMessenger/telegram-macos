@@ -1,0 +1,30 @@
+title "Contacts (records)"
+state items = []
+state selected = -1
+
+VStack(spacing: 0) {
+    HStack {
+        Text("Contacts").font(.title)
+        Spacer()
+        Text("\(count(items)) people").color(.secondary)
+    }.padding(h: 16, v: 12)
+    Divider()
+    ScrollView {
+        List {
+            for item in items key item.id {
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle().frame(width: 36, height: 36).fill(item.tint == 0 ? .accent : (item.tint == 1 ? .orange : .green))
+                        Text(item.letter).font(size: 14, weight: .semibold).color(.white)
+                    }
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text(item.name).font(.headline)
+                        Text(item.status).color(item.online ? .accent : .secondary)
+                    }
+                    Spacer()
+                    if selected == item.id { Image("checkmark.circle.fill").frame(width: 20, height: 20).color(.accent) }
+                }.padding(h: 14, v: 7).onTap { selected = item.id }.background(selected == item.id ? .surface : .clear)
+            }
+        }
+    }.fillHeight()
+}

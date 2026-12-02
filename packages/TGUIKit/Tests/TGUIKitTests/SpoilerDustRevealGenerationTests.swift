@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 private protocol RevealGenerationDust: AnyObject {
     var isEmitterPlaying: Bool { get }

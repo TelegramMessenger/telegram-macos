@@ -2,7 +2,7 @@ import Foundation
 import TelegramCore
 import Postbox
 import UniqueGiftRenderer
-import TGUIKit
+import LoomNative
 
 public struct UniqueGiftBackgroundContent: Equatable {
     public enum Pattern: Equatable {

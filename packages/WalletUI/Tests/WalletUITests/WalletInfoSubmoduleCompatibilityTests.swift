@@ -20,7 +20,7 @@ private struct SubmoduleInfoDiamond {
     }
 }
 
-final class WalletInfoSubmoduleCompatibilityTests: XCTestCase {
+final class WalletInfoSubmoduleCompatibilityTests: WalletUITestCase {
     private func repositoryRoot() -> URL {
         return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
@@ -57,29 +57,29 @@ final class WalletInfoSubmoduleCompatibilityTests: XCTestCase {
         )
     }
 
-    private func actualContent(_ mode: WalletInfoMode) -> WalletInfoContent {
-        return walletInfoContent(mode: mode, fiatRateText: nil, gaslessDailyTransfers: 0)
+    private func infoScreen() throws -> String {
+        return try String(contentsOf: repositoryRoot().appendingPathComponent("packages/WalletUI/Sources/WalletUI/Loom/wallet.info.loom"), encoding: .utf8)
     }
 
     func testLargeDiamondShowsInTheSubmoduleModes() throws {
         let submodule = try submoduleInfoDiamond()
         XCTAssertEqual(submodule.modes, ["wallet", "gram", "firstGrams"])
-        let allModes: [WalletInfoMode] = [.wallet, .gram, .firstGrams, .recovery]
-        let actualModes = Set(allModes.filter { actualContent($0).logo == .diamond }.map { String(describing: $0) })
-        XCTAssertEqual(actualModes, submodule.modes)
+        let screen = try infoScreen()
+        XCTAssertTrue(screen.contains("Media(\"walletDiamond:\\(logo)\")"))
+        XCTAssertTrue(screen.contains("let logo = firstGrams || gram ? 120 : 100"))
     }
 
     #if arch(arm64)
     func testLargeDiamondSitsOnTheLogoCenterLikeTheSubmodule() throws {
         let submodule = try submoduleInfoDiamond()
         XCTAssertEqual(walletInfoDiamondHeight, submodule.height)
-        for mode in [WalletInfoMode.wallet, .gram, .firstGrams] {
-            let logoSize = actualContent(mode).logoSize
+        for side in [CGFloat(100), 120] {
+            let logoSize = NSMakeSize(side, side)
             for width in [CGFloat(320), 380, 452] {
                 let actual = walletInfoDiamondFrame(rowWidth: width, logoSize: logoSize).offsetBy(dx: 0, dy: -10)
                 let expected = submodule.layerFrame(availableWidth: width, logoSide: logoSize.height)
-                XCTAssertEqual(actual, expected, "\(mode) at \(width)")
-                XCTAssertEqual(actual.midY, logoSize.height / 2, accuracy: 0.001, "\(mode)")
+                XCTAssertEqual(actual, expected, "\(side) at \(width)")
+                XCTAssertEqual(actual.midY, logoSize.height / 2, accuracy: 0.001, "\(side)")
             }
         }
     }

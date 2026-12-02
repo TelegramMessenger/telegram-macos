@@ -1,0 +1,21 @@
+import "./chat.input.state.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+meta structuralAnimation = 0
+
+state s = ["kind": "", "w": 0, "h": 0]
+
+state pressed = false
+
+on update(value) {
+    s = value
+}
+
+on press(value) {
+    pressed = value
+}
+
+ChatInputStatePart(key: "", st: ["s": s, "pressed": pressed])

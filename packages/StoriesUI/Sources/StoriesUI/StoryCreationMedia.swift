@@ -22,46 +22,6 @@ final class StoryDraftFile {
 }
 
 public struct StoryCreationSubmission {
-    struct VideoCover {
-        let file: StoryDraftFile
-        let range: ClosedRange<Double>
-        let adjustments: StoryCreationDrafts.Adjustments
-        var note: StoryCreationVideoNote? = nil
-        var canvas: (any StoryCanvasEdits)? = nil
-        var collage: StoryVideoCollage? = nil
-
-        var position: Double {
-            return (adjustments.coverTime ?? range.lowerBound) - range.lowerBound
-        }
-
-        func makePreview() -> (AVComposition, AVVideoComposition)? {
-            if let collage {
-                return collage.compose(range: range, zoom: adjustments.zoom, offset: adjustments.offset, framing: adjustments.framing, enhance: adjustments.enhance,
-                    link: adjustments.link, colors: adjustments.colors, canvas: canvas, note: note).map { ($0.asset, $0.video) }
-            }
-            let asset = AVURLAsset(url: file.url)
-            if let note {
-                return note.compose(base: asset, range: range, zoom: adjustments.zoom, offset: adjustments.offset, framing: adjustments.framing,
-                    enhance: adjustments.enhance, link: adjustments.link, colors: adjustments.colors, canvas: canvas).map { ($0.asset, $0.video) }
-            }
-            guard let source = asset.tracks(withMediaType: .video).first else { return nil }
-            let composition = AVMutableComposition()
-            guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
-            let start = CMTime(seconds: range.lowerBound, preferredTimescale: 600)
-            let end = CMTime(seconds: range.upperBound, preferredTimescale: 600)
-            let timeRange = CMTimeRange(start: start, end: end)
-            do {
-                try track.insertTimeRange(timeRange, of: source, at: .zero)
-                track.preferredTransform = source.preferredTransform
-            } catch {
-                return nil
-            }
-            guard let videoComposition = StoryCreationRendering.videoComposition(asset: composition, zoom: adjustments.zoom,
-                offset: adjustments.offset, framing: adjustments.framing, enhance: adjustments.enhance, link: adjustments.link, colors: adjustments.colors, canvas: canvas, timeOffset: range.lowerBound) else { return nil }
-            return (composition, videoComposition)
-        }
-    }
-
     let captions: [String?]
     let render: () -> Signal<[StoryCreationMedia]?, NoError>
 }

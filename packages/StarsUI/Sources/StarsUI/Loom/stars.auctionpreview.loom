@@ -1,0 +1,165 @@
+meta presentation = "modal"
+meta width = 340
+meta button = "Star.Auction.Preview.Join"
+meta buttonState = "button"
+meta returnKey = "primary"
+meta analytics = "gifts.auction"
+meta ready = "data"
+
+import StarAuctionPreview
+import format
+import time
+import ui
+
+state now = 0 from time.now(1000)
+state data = ["ready": false, "hasGift": false] from StarAuctionPreview.state()
+state button = ["title": "Star.Auction.Preview.Join"]
+
+func timestamp() = floor(now + (data.timeDifference ?? 0))
+func upcoming() = data.hasDetails == true && data.startDate > timestamp()
+func ended() = data.finished == true || (data.hasDetails == true && data.endDate <= timestamp())
+func earlyBid() = data.hasDetails == true && !ended() && data.auctionStart > timestamp()
+func remaining() = data.hasDetails == true && !ended() ? (earlyBid() ? data.auctionStart : data.endDate) - timestamp() : 0
+func countdown() = remaining() > 0 ? StarAuctionPreview.countdown(remaining()) : ""
+
+on change(name) {
+    if name == "data" || name == "now" {
+        let title = ended() ? "Modal.OK" : earlyBid() ? "Star.Auction.Preview.PlaceEarlyBid" : "Star.Auction.Preview.Join"
+        let left = countdown()
+        let subtitle = left != "" ? l10n(earlyBid() ? "Star.Auction.Preview.AuctionStartsIn" : "Star.Auction.Preview.Left", left) : ""
+        if button.title != title || button.subtitle != subtitle { button = ["title": title, "subtitle": subtitle] }
+    }
+}
+
+on primary() {
+    ui.done(data.hasGift && !ended() ? "join" : nil)
+}
+
+on more() {
+    ui.menu("picked", [
+        ["id": "about", "title": l10n("Star.Auction.ContextMenu.About"), "icon": "menu_show_info"],
+        ["id": "share", "title": l10n("Modal.Share"), "icon": "menu_share"],
+        ["id": "copy", "title": l10n("Modal.CopyLink"), "icon": "menu_copy_link"]
+    ])
+}
+
+on picked(action) {
+    if action == "about" {
+        StarAuctionPreview.openAbout()
+    } else if action == "share" {
+        StarAuctionPreview.share()
+    } else if action == "copy" {
+        StarAuctionPreview.copyLink()
+        ui.toast(l10n("Share.Link.Copied"))
+    }
+}
+
+on link(target) {
+    if target == "learn" {
+        StarAuctionPreview.openLearn()
+    } else if target == "about" {
+        StarAuctionPreview.openAbout()
+    } else if target == "acquired" {
+        StarAuctionPreview.openAcquired()
+    } else if target == "variants" {
+        StarAuctionPreview.openVariants()
+    }
+}
+
+func detail(id, label, value) = ["id": id, "label": l10n(label), "value": value, "star": id == "price"]
+
+func roundDetail(round) = [
+    "id": "round-" + str(round.id),
+    "label": round.from == round.to ? l10n("Star.Auction.Preview.RoundSingle", str(round.from)) : l10n("Star.Auction.Preview.RoundsRange", str(round.from), str(round.to)),
+    "value": round.duration
+]
+
+func details(data) = [
+    detail("start", upcoming() ? "Star.Auction.Preview.Starts" : "Star.Auction.Preview.Started", data.start),
+    detail("end", "Star.Auction.Preview.Ends", data.end)
+] + (upcoming() ? [
+    detail("quantity", "Star.Auction.Preview.Quantity", format.number(data.totalRounds * data.dropSize)),
+    detail("rounds", "Star.Auction.Preview.Rounds", format.number(data.totalRounds))
+] + map(data.rounds, round => roundDetail(round)) : !data.finished ? [
+    detail("current", "Star.Auction.Preview.CurrentRound", l10n("Star.Auction.Preview.Of", str(data.currentRound), str(data.totalRounds))),
+    detail("availability", "Star.Auction.Preview.Availability", l10n("Star.Auction.Preview.Of", str(data.dropSize * (data.totalRounds - data.currentRound)), str(data.dropSize * data.totalRounds)))
+] : data.availability != nil ? [
+    detail("price", "Star.Auction.Preview.AveragePrice", format.number(data.averagePrice)),
+    detail("availability", "Star.Auction.Preview.Availability", l10n("Star.Auction.Preview.Of", str(data.availability.remains), str(data.availability.total)))
+] : [])
+
+component AuctionHeader(title, intro, badge, backdrop) {
+    ZStack(alignment: .topLeading) {
+        if backdrop != nil {
+            Rect().gradient(colors: backdrop, type: "radial").fillWidth().fillHeight().accessibility(role: "none").id("backdrop")
+        }
+        VStack(spacing: 0, alignment: .center) {
+            Media("stars:auctionGift").frame(width: 100, height: 100).margin(top: 25, bottom: 10).accessibility(role: "none")
+            if badge != "" {
+                Text(badge).font(.headline).color(.white).padding(h: 7, v: 4)
+                    .background("black@0.4").cornerRadius(999).margin(bottom: 10).id("status")
+            }
+            Text(title).font(size: 15, weight: .medium).color(.text).textAlign(.center).id("title")
+            Text(spans: intro).font(.body).color("white@0.8").textAlign(.center).margin(top: 5).id("intro")
+                .onLink { emit("link", url) }
+        }.pixelCenter("round").padding(h: 20, bottom: 20).fillWidth()
+        HStack(spacing: 0) {
+            ImageButton(image: "icon.pipCloseWhite", width: 36, height: 36, scale: 1.03, hardImage: true)
+                .glass(radius: 999).pressOpacity(1).accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .id("dismiss").onTap { ui.done() }
+            Spacer()
+            Button {
+                Image("auctionPreview:more").frame(width: 30, height: 30).hardEdges()
+            }.spacing(0).justify(.center).pixelCenter().frame(width: 36, height: 36)
+                .glass(radius: 999).pressScale(1.03).pressOpacity(1).accessibility(l10n("VoiceOver.Common.More"), role: "button")
+                .id("more").tapOnPress().onTap { emit("more") }.onMenu { emit("more") }
+        }.padding(top: 10, leading: 10, trailing: 10).fillWidth()
+    }.fillWidth().id("header")
+}
+
+component AuctionTable(rows, layout) {
+    VStack(spacing: 0) {
+        for row, i in rows key row.id {
+            ZStack(alignment: .bottomLeading) {
+                HStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        Text(row.label).font(.body).color(.text)
+                        Spacer()
+                        Rectangle().frame(width: layout.hairline).fillHeight().background(.separator)
+                    }.pixelCenter("round").padding(leading: 10).frame(width: layout.left, height: layout.heights[i])
+                        .background("separator@0.3")
+                    HStack(spacing: 0) {
+                        if row.star {
+                            Image("auctionPreview:star").frame(width: 18, height: 18).margin(trailing: 5).accessibility(l10n("VoiceOver.Common.Stars"))
+                        }
+                        Text(row.value).font(.body).color(.text).selectable()
+                        Spacer()
+                    }.pixelCenter("round").padding(leading: 10, trailing: row.star ? 12 : 10).grow()
+                }.fillWidth()
+                if i < count(rows) - 1 {
+                    Rectangle().frame(height: layout.hairline).fillWidth().background(.separator)
+                }
+            }.fillWidth().id(row.id)
+        }
+    }.fillWidth().background(.card).cornerRadius(20, curve: "continuous").border(.separator, layout.hairline).clip()
+        .margin(h: 20).id("details")
+}
+
+FillScreen(bottom: 0) {
+    VStack(spacing: 0) {
+        if data.hasGift {
+            AuctionHeader(title: data.title, intro: upcoming() || data.finished ? data.introMore : data.intro, backdrop: data.backdrop, badge: upcoming() ? l10n("ChatList.UpcomingAuction") : data.finished ? l10n("Star.Auction.Preview.Ended") : "")
+            SectionGap()
+            if data.hasDetails {
+                let rows = details(data)
+                AuctionTable(rows: rows, layout: StarAuctionPreview.tableLayout(340, rows))
+                if data.acquired != nil || data.variants != nil {
+                    Text(spans: data.acquired ?? data.variants).font(.headline).color(.accent).textAlign(.center)
+                        .padding(h: 34, v: 14).fillWidth().id("gift-link").onLink { emit("link", url) }
+                } else {
+                    SectionGap()
+                }
+            }
+        }
+    }.fillWidth()
+}

@@ -3,25 +3,21 @@ import HiddenChats
 import Cocoa
 import Postbox
 import TelegramCore
-import CurrencyFormat
+import HostedRows
 import TGUIKit
 import SwiftSignalKit
 import InAppSettings
 import AlertsUI
 import AvatarEditorUI
 import BoostUI
-import ChannelAdminUI
 import ChatUI
 import FilePanels
-import GeneralRows
 import InputDataUI
-import InviteLinksUI
 import LocalAnimations
 import Localization
 import ReportUI
 import ShareUI
 import StarsUI
-import StatisticsUI
 import TelegramContext
 import TelegramMediaUtils
 import TelegramTheme
@@ -136,14 +132,15 @@ private func valuesRequiringUpdate(state: ChannelInfoState, view: PeerView) -> (
 class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Context> {
     
     
-    private var _linksManager:InviteLinkPeerManager?
-    var linksManager: InviteLinkPeerManager {
+    private var _linksManager: PeerInfoInviteLinksManagerHandle?
+    var linksManager: PeerInfoInviteLinksManagerHandle {
         if let _linksManager = _linksManager {
             return _linksManager
         } else {
-            _linksManager = InviteLinkPeerManager(context: context, peerId: peerId)
-            _linksManager!.loadNext()
-            return _linksManager!
+            let created = AppActions.perform(.peerInfoMakeInviteLinksManager, context, peerId) ?? nil
+            let handle = PeerInfoInviteLinksManagerHandle(raw: created?.raw, effectiveCount: created?.effectiveCount ?? .single(0))
+            _linksManager = handle
+            return handle
         }
     }
     
@@ -161,13 +158,11 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
     
     
     
-    private let reportPeerDisposable = MetaDisposable()
     private let updatePeerNameDisposable = MetaDisposable()
-    private let toggleSignaturesDisposable = MetaDisposable()
     private let updatePhotoDisposable = MetaDisposable()
     private let visibilitySetupDisposable = MetaDisposable()
-    func updateState(_ f: (ChannelInfoState) -> ChannelInfoState) -> Void {
-        updateInfoState { state -> PeerInfoState in
+    func updateState(refreshRows: Bool = true, _ f: (ChannelInfoState) -> ChannelInfoState) -> Void {
+        updateInfoState(refreshRows: refreshRows) { state -> PeerInfoState in
             return f(state as! ChannelInfoState)
         }
     }
@@ -187,8 +182,10 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
         }
         
         if editable {
+            let ownsDraft = ownedLoomEditSession != nil
             if let peer = peerViewMainPeer(peerView), let cachedData = peerView.cachedData as? CachedChannelData {
                 updateState { state -> ChannelInfoState in
+                    let state = ownsDraft ? state.withUpdatedSavingData(false) : state
                     return state.withUpdatedEditingState(ChannelInfoEditingState(editingName: peer.displayTitle, editingDescriptionText: cachedData.about ?? ""))
                 }
             }
@@ -200,12 +197,15 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
             }
             
             if let titleValue = updateValues.title, titleValue.isEmpty {
-                controller.genericView.tableView.item(stableId: IntPeerInfoEntryStableId(value: 1).hashValue)?.view?.shakeView()
                 return false
             }
             
+            let hasChanges = updateValues.title != nil || updateValues.description != nil
+            let saveSession = hasChanges ? ownedLoomEditSession : nil
+            let submittedSession = saveSession?.id
+            saveSession?.hasPendingLoomSubmission = true
             updateState { state in
-                if updateValues.0 != nil || updateValues.1 != nil {
+                if hasChanges {
                     return state.withUpdatedSavingData(true)
                 } else {
                     return state.withUpdatedEditingState(nil)
@@ -227,24 +227,32 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
                 updateDescription = .complete()
             }
             
-            let signal = combineLatest(updateTitle, updateDescription)
-            
-            updatePeerNameDisposable.set(showModalProgress(signal: (signal |> deliverOnMainQueue), for: context.window).start(completed: {
-                updateState { state in
-                    return state.withUpdatedSavingData(false).withUpdatedEditingState(nil)
+            if let saveSession {
+                controller.releaseLoomEditFocus(for: saveSession)
+            }
+            let done: () -> Void = { [weak self] in
+                if let submittedSession {
+                    self?.clearSubmittedLoomDraft(session: submittedSession)
+                } else {
+                    updateState { $0.withUpdatedSavingData(false).withUpdatedEditingState(nil) }
                 }
-            }))
+            }
+            let signal = combineLatest(updateTitle, updateDescription)
+            let operation = saveSession?.observeCancellation(signal, cancelled: done) ?? (signal |> deliverOnMainQueue)
+            updatePeerNameDisposable.set(showModalProgress(signal: operation, for: context.window).start(completed: done))
         }
         return true
     }
     
     func giftPremium() {
-        showModal(with: GiftingController(context: context, peerId: self.peerId, isBirthday: false, starGiftsContext: getStarGiftsContext?()), for: context.window)
+        if let gifting = GiftingController(context: context, peerId: self.peerId, isBirthday: false, starGiftsContext: getStarGiftsContext?()) {
+            showModal(with: gifting, for: context.window)
+        }
     }
     
     func visibilitySetup() {
         manageStep?(.changeType)
-        let setup = PeerInfoNavigationHooks.shared.makeChannelVisibilityController(context, peerId, true, nil)
+        guard let setup = AppActions.perform(.peerInfoMakeChannelVisibilityController, context, (peerId, true, nil)) ?? nil else { return }
         visibilitySetupDisposable.set((setup.onComplete |> deliverOnMainQueue).start(next: { [weak self] _ in
             self?.pullNavigation()?.back()
         }))
@@ -252,21 +260,28 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
     }
     func openInviteLinks() {
         manageStep?(.openInviteLinks)
-        pushViewController(InviteLinksController(context: context, peerId: peerId, isChannel: true, manager: linksManager))
+        var native: [String: Any] = ["peerId": peerId, "isChannel": true]
+        if let raw = linksManager.raw {
+            native["manager"] = raw
+        }
+        if let controller = LoomScreens.controller("invite.links", context: context, native: native) {
+            pushViewController(controller)
+        }
     }
     func openPostSuggestions() {
-        pushViewController(PeerInfoNavigationHooks.shared.makeSuggestPostController(context, peerId))
+        if let controller = LoomScreens.controller("channel.suggestpost", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) {
+            pushViewController(controller)
+        }
     }
     
     func toggleAutoTranslate(value: Bool) {
         _ = context.engine.peers.toggleAutoTranslation(peerId: peerId, enabled: value).start()
-        //pushViewController(SuggestPostController(context: context, peerId: peerId))
     }
     
     func openBoostInfo() {
         
         let context = self.context
-        let targetLevel = PeerInfoUIHooks.shared.premiumConfiguration(context).minChannelAutotranslationLevel
+        let targetLevel = (AppActions.perform(.peerInfoPremiumConfiguration, context) ?? PeerInfoPlaceholderPremiumConfiguration()).minChannelAutotranslationLevel
 
         
         let signal: Signal<(Peer, ChannelBoostStatus?, MyBoostStatus?)?, NoError> = context.account.postbox.loadedPeerWithId(peerId) |> mapToSignal { value in
@@ -276,33 +291,44 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
         }
         _ = showModalProgress(signal: signal, for: context.window).start(next: { value in
             if let value = value, let boosts = value.1 {
-                showModal(with: BoostChannelModalController(context: context, peer: value.0, boosts: boosts, myStatus: value.2, infoOnly: true, source: .autotranslation(targetLevel)), for: context.window)
+                if let controller = BoostChannelModalController(context: context, peer: value.0, boosts: boosts, myStatus: value.2, infoOnly: true, source: .autotranslation(targetLevel)) {
+                    showModal(with: controller, for: context.window)
+                }
             } else {
-                alert(for: context.window, info: strings().unknownError)
+                alert(for: context.window, info: L.unscoped.unknownError)
             }
         })
     }
     
     func openRequests() {
-        pushViewController(RequestJoinMemberListController(context: context, peerId: peerId, manager: requestManager, openInviteLinks: { [weak self] in
+        let openInviteLinks: () -> Void = { [weak self] in
             self?.openInviteLinks()
-        }))
+        }
+        if let controller = LoomScreens.controller("invitelinks.joinrequests", context: context, native: [
+            "peerId": peerId,
+            "manager": requestManager,
+            "openInviteLinks": openInviteLinks,
+        ]) {
+            pushViewController(controller)
+        }
     }
     func openReactions(allowedReactions: PeerAllowedReactions?, availableReactions: AvailableReactions?, reactionsCount: Int32?, starsAllowed: Bool?) {
         manageStep?(.openReactions)
         if let availableReactions = availableReactions {
-            PeerInfoNavigationHooks.shared.showChannelReactions(context, peerId, allowedReactions, availableReactions, reactionsCount, starsAllowed)
+            AppActions.perform(.peerInfoShowChannelReactions, context, (peerId, allowedReactions, availableReactions, reactionsCount, starsAllowed))
         }
     }
 
     func members() -> Void {
         manageStep?(.openMembers)
-        pushViewController(PeerInfoNavigationHooks.shared.makeChannelMembersController(context, peerId))
+        if let controller = LoomScreens.controller("peer.members", context: context, native: ["peerId": peerId]) { pushViewController(controller) }
     }
     
     func admins() -> Void {
         manageStep?(.openAdmins)
-        pushViewController(ChannelAdminsViewController(context, peerId: peerId))
+        if let controller = LoomScreens.controller("channel.admins", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) {
+            pushViewController(controller)
+        }
     }
     func updateChannelPhoto(_ custom: NSImage?, control: Control?) {
         
@@ -313,15 +339,13 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
                 return putToTemp(image: image, compress: true)
             } |> deliverOnMainQueue
             _ = signal.start(next: { [weak self] path in
-                EditImageModalController.load(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true)) { [weak self] controller in
-                    guard let self, let controller else { return }
+                loadEditImageModalController(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true), onResult: { [weak self] url, _ in
+                    self?.updatePhoto(url.path)
+                }, onClose: {
+                    removeFile(at: path)
+                }) { [weak self] controller in
+                    guard self != nil, let controller else { return }
                     showModal(with: controller, for: context.window, animationType: .scaleCenter)
-                    _ = (controller.result |> take(1)).start(next: { [weak self] url, _ in
-                        self?.updatePhoto(url.path)
-                    })
-                    controller.onClose = {
-                        removeFile(at: path)
-                    }
                 }
             })
         }
@@ -338,14 +362,14 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
             
             var items:[ContextMenuItem] = []
             
-            items.append(.init(strings().editAvatarPhotoOrVideo, handler: {
+            items.append(.init(L.editAvatar.photoOrVideo, handler: {
                 filePanel(with: photoExts + videoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { paths in
                     if let path = paths?.first {
                         isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
                             if let image {
                                 updatePhoto(.single(image))
                             } else {
-                                selectVideoAvatar(context: context, path: path, localize: strings().videoAvatarChooseDescChannel, signal: { signal in
+                                selectVideoAvatar(context: context, path: path, localize: L.videoAvatar.chooseDescChannel, signal: { signal in
                                     updateVideo(signal)
                                 })
                             }
@@ -354,8 +378,10 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
                 })
             }, itemImage: MenuAnimation.menu_shared_media.value))
             
-            items.append(.init(strings().editAvatarCustomize, handler: {
-                showModal(with: AvatarConstructorController(context, target: .avatar, videoSignal: makeVideo), for: context.window)
+            items.append(.init(L.editAvatar.customize, handler: {
+                if let controller = AvatarConstructorController(context, target: .avatar, videoSignal: makeVideo) {
+                    showModal(with: controller, for: context.window)
+                }
             }, itemImage: MenuAnimation.menu_view_sticker_set.value))
             
             
@@ -373,7 +399,7 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
                             if let image {
                                 updatePhoto(.single(image))
                             } else {
-                                selectVideoAvatar(context: context, path: path, localize: strings().videoAvatarChooseDescChannel, signal: { signal in
+                                selectVideoAvatar(context: context, path: path, localize: L.videoAvatar.chooseDescChannel, signal: { signal in
                                     updateVideo(signal)
                                 })
                             }
@@ -521,7 +547,7 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
         let lifetime = origin.beginPresentation()
         defer { lifetime.end() }
         if datacenterId == 0 {
-            let controller = ChannelBoostStatsController(context: context, peerId: peerId)
+            guard let controller = LoomScreens.controller("channel.booststats", context: context, native: ["peerId": peerId]) else { return }
             if let current = controller.analyticsContext, current.isExcluded || current.scope?.isValid != true {
                 controller.analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: current)
             } else {
@@ -529,7 +555,19 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
             }
             self.pushViewController(controller)
         } else {
-            self.pushViewController(ChannelStatsSegmentController(context, peerId: peerId, isChannel: true, monetization: monetization, stars: stars && !monetization, analyticsContext: origin))
+            if let controller = LoomScreens.controller(
+                "stats.sections",
+                context: context,
+                native: [
+                    "peerId": peerId,
+                    "isChannel": true,
+                    "monetization": monetization,
+                    "stars": stars && !monetization,
+                    "analyticsContext": origin,
+                ]
+            ) {
+                self.pushViewController(controller)
+            }
         }
     }
     
@@ -542,10 +580,12 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
                 var link: String = context.meUrlPrefix + "c/\(peer.id.id)"
                 if let address = peer.addressName, !address.isEmpty {
                     link = context.meUrlPrefix + "\(address)"
-                } else if let cachedData = peerView.cachedData as? CachedChannelData, let invitation = cachedData.exportedInvitation?._invitation {
-                    link = invitation.link
+                } else if let cachedData = peerView.cachedData as? CachedChannelData, case let .link(exportedLink, _, _, _, _, _, _, _, _, _, _, _, _)? = cachedData.exportedInvitation {
+                    link = exportedLink
                 }
-                showModal(with: ShareModalController(ShareLinkObject(context, link: link)), for: context.window)
+                if let modal = ShareModalController(ShareLinkObject(context, link: link)) {
+                    showModal(with: modal, for: context.window)
+                }
             }
            
         })
@@ -560,7 +600,7 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
             return
         }
         
-        reportComplicated(context: context, subject: .peer(peerId), title: strings().reportComplicatedPeerTitle(peer.displayTitle))
+        reportComplicated(context: context, subject: .peer(peerId), title: L.report.complicatedPeerTitle(peer.displayTitle))
 
 //        let report = reportReasonSelector(context: context) |> map { value -> (ChatController?, ReportReasonValue) in
 //            switch value.reason {
@@ -609,9 +649,10 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
         pushViewController(ChatController(context: context, chatLocation: .peer(peerId)))
     }
     
-    func updateEditingDescriptionText(_ text:String) -> Void {
+    func updateEditingDescriptionText(_ text: String, refreshRows: Bool = true) -> Void {
+        guard !isLoomEditSaving else { return }
         manageStep?(.changeDescription)
-        updateState { state in
+        updateState(refreshRows: refreshRows) { state in
             if let editingState = state.editingState {
                 return state.withUpdatedEditingState(editingState.withUpdatedEditingDescriptionText(text))
             }
@@ -619,9 +660,10 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
         }
     }
     
-    func updateEditingName(_ name:String) -> Void {
+    func updateEditingName(_ name: String, refreshRows: Bool = true) -> Void {
+        guard !isLoomEditSaving else { return }
         manageStep?(.changeTitle)
-        updateState { state in
+        updateState(refreshRows: refreshRows) { state in
             if let editingState = state.editingState {
                 return state.withUpdatedEditingState(ChannelInfoEditingState(editingName: name, editingDescriptionText: editingState.editingDescriptionText))
             } else {
@@ -632,48 +674,45 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
 
     
     deinit {
-        reportPeerDisposable.dispose()
         updatePeerNameDisposable.dispose()
-        toggleSignaturesDisposable.dispose()
         updatePhotoDisposable.dispose()
         visibilitySetupDisposable.dispose()
     }
 }
 
 enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
-    case info(sectionId: ChannelInfoSection, peerView: PeerView, editable:Bool, updatingPhotoState:PeerInfoUpdatingPhotoState?, stories: PeerExpiringStoryListContext.State?, mutedByDefault: Bool, viewType: GeneralViewType)
-    case scam(sectionId: ChannelInfoSection, title: String, text: String, viewType: GeneralViewType)
-    case about(sectionId: ChannelInfoSection, text: String, viewType: GeneralViewType)
-    case userName(sectionId: ChannelInfoSection, value: [UserInfoAddress], viewType: GeneralViewType)
-    case peerId(sectionId: ChannelInfoSection, value: String, viewType: GeneralViewType)
-    case setTitle(sectionId: ChannelInfoSection, text: String, viewType: GeneralViewType)
-    case admins(sectionId: ChannelInfoSection, count:Int32?, viewType: GeneralViewType)
-    case recent(sectionId: ChannelInfoSection, viewType: GeneralViewType)
-    case blocked(sectionId: ChannelInfoSection, count:Int32?, viewType: GeneralViewType)
-    case members(sectionId: ChannelInfoSection, count:Int32?, viewType: GeneralViewType)
-    case link(sectionId: ChannelInfoSection, addressName:String, viewType: GeneralViewType)
-    case inviteLinks(section: ChannelInfoSection, count: Int32, viewType: GeneralViewType)
-    case requests(section: ChannelInfoSection, count: Int32, viewType: GeneralViewType)
-    case reactions(section: ChannelInfoSection, text: String, allowedReactions: PeerAllowedReactions?, availableReactions: AvailableReactions?, reactionsCount: Int32?, starsAllowed: Bool?, viewType: GeneralViewType)
-    case welcomeMessages(section: ChannelInfoSection, enabled: Bool, viewType: GeneralViewType)
-    case color(section: ChannelInfoSection, peer: PeerEquatable, viewType: GeneralViewType)
-    case postSuggestion(section: ChannelInfoSection, enabled: Bool, amount: StarsAmount?, viewType: GeneralViewType)
-    case autotranslate(section: ChannelInfoSection, peer: PeerEquatable, enabled: Bool, viewType: GeneralViewType)
-    case stats(section: ChannelInfoSection, datacenterId: Int32, monetization: Bool, stars: Bool, viewType: GeneralViewType)
-    case balance(section: ChannelInfoSection, ton: String?, stars: String?, canSeeTon: Bool, canSeeStars: Bool, viewType: GeneralViewType)
-    case discussion(sectionId: ChannelInfoSection, group: Peer?, participantsCount: Int32?, viewType: GeneralViewType)
-    case discussionDesc(sectionId: ChannelInfoSection, viewType: GeneralViewType)
-    case aboutInput(sectionId: ChannelInfoSection, description:String, viewType: GeneralViewType)
-    case aboutDesc(sectionId: ChannelInfoSection, viewType: GeneralViewType)
-    case verifiedInfo(sectionId: ChannelInfoSection, value: PeerVerification?, viewType: GeneralViewType)
+    case info(sectionId: ChannelInfoSection, peerView: PeerView, editable:Bool, updatingPhotoState:PeerInfoUpdatingPhotoState?, stories: PeerExpiringStoryListContext.State?, mutedByDefault: Bool, viewType: PeerInfoViewType)
+    case scam(sectionId: ChannelInfoSection, title: String, text: String, viewType: PeerInfoViewType)
+    case about(sectionId: ChannelInfoSection, text: String, viewType: PeerInfoViewType)
+    case userName(sectionId: ChannelInfoSection, value: [UserInfoAddress], viewType: PeerInfoViewType)
+    case peerId(sectionId: ChannelInfoSection, value: String, viewType: PeerInfoViewType)
+    case setTitle(sectionId: ChannelInfoSection, text: String, viewType: PeerInfoViewType)
+    case admins(sectionId: ChannelInfoSection, count:Int32?, viewType: PeerInfoViewType)
+    case recent(sectionId: ChannelInfoSection, viewType: PeerInfoViewType)
+    case blocked(sectionId: ChannelInfoSection, count:Int32?, viewType: PeerInfoViewType)
+    case members(sectionId: ChannelInfoSection, count:Int32?, viewType: PeerInfoViewType)
+    case link(sectionId: ChannelInfoSection, addressName:String, viewType: PeerInfoViewType)
+    case inviteLinks(section: ChannelInfoSection, count: Int32, viewType: PeerInfoViewType)
+    case requests(section: ChannelInfoSection, count: Int32, viewType: PeerInfoViewType)
+    case reactions(section: ChannelInfoSection, text: String, allowedReactions: PeerAllowedReactions?, availableReactions: AvailableReactions?, reactionsCount: Int32?, starsAllowed: Bool?, viewType: PeerInfoViewType)
+    case welcomeMessages(section: ChannelInfoSection, enabled: Bool, viewType: PeerInfoViewType)
+    case color(section: ChannelInfoSection, peer: PeerEquatable, viewType: PeerInfoViewType)
+    case postSuggestion(section: ChannelInfoSection, enabled: Bool, amount: StarsAmount?, viewType: PeerInfoViewType)
+    case autotranslate(section: ChannelInfoSection, peer: PeerEquatable, enabled: Bool, viewType: PeerInfoViewType)
+    case stats(section: ChannelInfoSection, datacenterId: Int32, monetization: Bool, stars: Bool, viewType: PeerInfoViewType)
+    case balance(section: ChannelInfoSection, ton: String?, stars: String?, canSeeTon: Bool, canSeeStars: Bool, viewType: PeerInfoViewType)
+    case discussion(sectionId: ChannelInfoSection, group: Peer?, participantsCount: Int32?, viewType: PeerInfoViewType)
+    case discussionDesc(sectionId: ChannelInfoSection, viewType: PeerInfoViewType)
+    case aboutInput(sectionId: ChannelInfoSection, description:String, viewType: PeerInfoViewType)
+    case aboutDesc(sectionId: ChannelInfoSection, viewType: PeerInfoViewType)
+    case verifiedInfo(sectionId: ChannelInfoSection, value: PeerVerification?, viewType: PeerInfoViewType)
 
-    case report(sectionId: ChannelInfoSection, viewType: GeneralViewType)
-    case leave(sectionId: ChannelInfoSection, isCreator: Bool, viewType: GeneralViewType)
+    case leave(sectionId: ChannelInfoSection, isCreator: Bool, viewType: PeerInfoViewType)
     
-    case media(sectionId: ChannelInfoSection, controller: PeerMediaControllerHandle<Context>, isVisible: Bool, viewType: GeneralViewType)
+    case media(sectionId: ChannelInfoSection, controller: PeerMediaControllerHandle, isVisible: Bool, viewType: PeerInfoViewType)
     case section(Int)
     
-    func withUpdatedViewType(_ viewType: GeneralViewType) -> ChannelInfoEntry {
+    func withUpdatedViewType(_ viewType: PeerInfoViewType) -> ChannelInfoEntry {
         switch self {
         case let .info(sectionId, peerView, editable, updatingPhotoState, stories, mutedByDefault, _): return .info(sectionId: sectionId, peerView: peerView, editable: editable, updatingPhotoState: updatingPhotoState, stories: stories, mutedByDefault: mutedByDefault, viewType: viewType)
         case let .scam(sectionId, title, text, _): return .scam(sectionId: sectionId, title: title, text: text, viewType: viewType)
@@ -700,7 +739,6 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         case let .aboutInput(sectionId, description, _): return .aboutInput(sectionId: sectionId, description: description, viewType: viewType)
         case let .verifiedInfo(sectionId, verification, _): return .verifiedInfo(sectionId: sectionId, value: verification, viewType: viewType)
         case let .aboutDesc(sectionId, _): return .aboutDesc(sectionId: sectionId, viewType: viewType)
-        case let .report(sectionId, _): return .report(sectionId: sectionId, viewType: viewType)
         case let .leave(sectionId, isCreator, _): return .leave(sectionId: sectionId, isCreator: isCreator, viewType: viewType)
         case let .media(sectionId, controller, isVisible, _): return .media(sectionId: sectionId, controller: controller, isVisible: isVisible, viewType: viewType)
         case .section: return self
@@ -784,13 +822,6 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         case let .setTitle(sectionId, text, viewType):
             switch entry {
             case .setTitle(sectionId, text, viewType):
-                return true
-            default:
-                return false
-            }
-        case let .report(sectionId, viewType):
-            switch entry {
-            case .report(sectionId, viewType):
                 return true
             default:
                 return false
@@ -989,8 +1020,6 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             return 25
         case .verifiedInfo:
             return 26
-        case .report:
-            return 27
         case .leave:
             return 28
         case .media:
@@ -1054,8 +1083,6 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             return sectionId.rawValue
         case let .aboutDesc(sectionId, _):
             return sectionId.rawValue
-        case let .report(sectionId, _):
-            return sectionId.rawValue
         case let .leave(sectionId, _, _):
             return sectionId.rawValue
         case let .media(sectionId, _, _, _):
@@ -1117,8 +1144,6 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             return (sectionId.rawValue * 1000) + stableIndex
         case let .aboutDesc(sectionId, _):
             return (sectionId.rawValue * 1000) + stableIndex
-        case let .report(sectionId, _):
-            return (sectionId.rawValue * 1000) + stableIndex
         case let .leave(sectionId, _, _):
             return (sectionId.rawValue * 1000) + stableIndex
         case let .media(sectionId, _, _, _):
@@ -1129,22 +1154,25 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
     }
     
     func isOrderedBefore(_ entry: PeerInfoEntry) -> Bool {
+        if let block = entry as? PeerInfoLoomRowsEntry, let first = block.rows.first {
+            return isOrderedBefore(first)
+        }
         guard let entry = entry as? ChannelInfoEntry else {
             return false
         }
         return self.sortIndex < entry.sortIndex
     }
     
-    func item<C: AccountContextProtocol>(initialSize:NSSize, arguments:PeerInfoArguments<C>) -> TableRowItem {
+    func item<C: AccountContextProtocol>(initialSize: NSSize, arguments: PeerInfoArguments<C>) -> HostedRowItem {
         let arguments = arguments as! ChannelInfoArguments<Context>
-        let actionCardTheme: GeneralRowItem.Theme? = (arguments.state as! ChannelInfoState).editingState == nil ? .init(cardLayout: PeerInfoCardAppearance.cardLayout) : nil
+        let actionCardTheme: PeerInfoRowTheme? = (arguments.state as! ChannelInfoState).editingState == nil ? .init(cardLayout: PeerInfoCardAppearance.cardLayout) : nil
         switch self {
         case let .info(_, peerView, editable, updatingPhotoState, stories, mutedByDefault, viewType):
-            return PeerInfoHeadItem(initialSize, stableId: stableId.hashValue, context: arguments.context, arguments: arguments, peerView: peerView, threadData: nil, threadId: nil, stories: stories, viewType: viewType, editing: editable, updatingPhotoState: updatingPhotoState, updatePhoto: arguments.updateChannelPhoto, giftsContext: arguments.getStarGiftsContext?(), mutedByDefault: mutedByDefault)
+            return PeerInfoProfileHeader(initialSize, stableId: stableId.hashValue, context: arguments.context, arguments: arguments, peerView: peerView, threadData: nil, threadId: nil, stories: stories, viewType: viewType, editing: editable, updatingPhotoState: updatingPhotoState, updatePhoto: arguments.updateChannelPhoto, giftsContext: arguments.getStarGiftsContext?(), mutedByDefault: mutedByDefault)
         case let .scam(_, title, text, viewType):
-            return TextAndLabelItem(initialSize, stableId:stableId.hashValue, label: title, copyMenuText: strings().textCopy, labelColor: theme.colors.redUI, text: text, context: arguments.context, viewType: viewType, profileStyle: true, detectLinks:false)
+            return TextAndLabelItem(initialSize, stableId:stableId.hashValue, label: title, copyMenuText: L.text.copy, labelColor: theme.colors.redUI, text: text, context: arguments.context, viewType: viewType, profileStyle: true, detectLinks:false)
         case let .about(_, text, viewType):
-            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: strings().peerInfoInfo, copyMenuText: strings().textCopyLabelAbout, text:text, context: arguments.context, viewType: viewType, profileStyle: true, detectLinks:true, openInfo: { peerId, toChat, postId, _ in
+            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: L.peerInfo.info, copyMenuText: L.text.copyLabelAbout, text:text, context: arguments.context, viewType: viewType, profileStyle: true, detectLinks:true, openInfo: { peerId, toChat, postId, _ in
                 if toChat {
                     arguments.peerChat(peerId, postId: postId)
                 } else {
@@ -1160,7 +1188,7 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             if let value {
                 text = "\(clown) \(value.description)"
             } else {
-                text = clown + " " + strings().peerInfoVerificationInfoChannel
+                text = clown + " " + L.peerInfo.verificationInfoChannel
             }
             
             attr.append(string: text, color: theme.colors.listGrayText, font: .normal(.text))
@@ -1171,13 +1199,13 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             }
             ChatHistoryLink.detectLinks(attr, type: [.Links], color: theme.colors.listGrayText)
 
-            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: .attributed(attr), viewType: viewType, context: arguments.context, customTheme: actionCardTheme)
+            return PeerInfoSectionTextItem.make(initialSize, stableId: stableId.hashValue, text: .attributed(attr), viewType: viewType)
         case let .userName(_, value, viewType):
             let link = "@\(value[0].username)"
             
             let text: String
             if value.count > 1 {
-                text = strings().peerInfoUsernamesList("@\(value[0].username)", value.suffix(value.count - 1).map { "@\($0.username)" }.joined(separator: ", "))
+                text = L.peerInfo.usernamesList("@\(value[0].username)", value.suffix(value.count - 1).map { "@\($0.username)" }.joined(separator: ", "))
             } else {
                 text = "@\(value[0].username)"
             }
@@ -1195,33 +1223,29 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             interactions.localizeLinkCopy = LinkHooks.shared.globalLinkExecutor().localizeLinkCopy
 
             
-            return  TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: strings().peerInfoSharelink, copyMenuText: strings().textCopyLabelShareLink, labelColor: theme.colors.text, text: text, context: arguments.context, viewType: viewType, profileStyle: true, detectLinks: true, isTextSelectable: value.count > 1, callback: arguments.share, selectFullWord: true, _copyToClipboard: {
+            return  TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: L.peerInfo.sharelink, copyMenuText: L.text.copyLabelShareLink, labelColor: theme.colors.text, text: text, context: arguments.context, viewType: viewType, profileStyle: true, detectLinks: true, isTextSelectable: value.count > 1, callback: arguments.share, selectFullWord: true, _copyToClipboard: {
                 arguments.copy(link)
             }, linkInteractions: interactions, qrCode: { control in
                 arguments.openQrStudio(from: control)
             })
         case let .peerId(_, value, viewType):
-            return  TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: "PEER ID", copyMenuText: strings().textCopyText, text: value, context: arguments.context, viewType: viewType, profileStyle: true, canCopy: true, _copyToClipboard: {
+            return  TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: "PEER ID", copyMenuText: L.text.copyText, text: value, context: arguments.context, viewType: viewType, profileStyle: true, canCopy: true, _copyToClipboard: {
                 arguments.copy(value)
             })
-        case let .report(_, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoReport, type: .none, viewType: viewType, action: { () in
-                arguments.report()
-            })
         case let .members(_, count, viewType):
-            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoSubscribers, icon: theme.icons.peerInfoMembers, type: .nextContext(count != nil && count! > 0 ? "\(count!)" : ""), viewType: viewType, action: arguments.members, customTheme: actionCardTheme)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.subscribers, icon: theme.icons.peerInfoMembers, type: .nextContext(count != nil && count! > 0 ? "\(count!)" : ""), viewType: viewType, action: arguments.members, customTheme: actionCardTheme)
         case let .admins(_, count, viewType):
-            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoAdministrators, icon: theme.icons.peerInfoAdmins, type: .nextContext(count != nil && count! > 0 ? "\(count!)" : ""), viewType: viewType, action: arguments.admins, customTheme: actionCardTheme)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.administrators, icon: theme.icons.peerInfoAdmins, type: .nextContext(count != nil && count! > 0 ? "\(count!)" : ""), viewType: viewType, action: arguments.admins, customTheme: actionCardTheme)
         case let .recent(_, viewType):
-            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoRecentActions, icon: theme.icons.peerInfoRecentActions, type: .next, viewType: viewType, action: arguments.eventLog, customTheme: actionCardTheme)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.recentActions, icon: theme.icons.peerInfoRecentActions, type: .next, viewType: viewType, action: arguments.eventLog, customTheme: actionCardTheme)
         case let .blocked(_, count, viewType):
-            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoRemovedUsers, icon: theme.icons.profile_removed, type: .nextContext(count != nil && count! > 0 ? "\(count!)" : ""), viewType: viewType, action: arguments.blocked, customTheme: actionCardTheme)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.removedUsers, icon: theme.icons.profile_removed, type: .nextContext(count != nil && count! > 0 ? "\(count!)" : ""), viewType: viewType, action: arguments.blocked, customTheme: actionCardTheme)
         case let .link(_, addressName: addressName, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoChannelType, icon: theme.icons.profile_channel_type, type: .context(addressName.isEmpty ? strings().channelPrivate : strings().channelPublic), viewType: viewType, action: arguments.visibilitySetup)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.channelType, icon: theme.icons.profile_channel_type, type: .context(addressName.isEmpty ? L.channel.`private` : L.channel.`public`), viewType: viewType, action: arguments.visibilitySetup)
         case let .inviteLinks(_, count, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoInviteLinks, icon: theme.icons.profile_links, type: .nextContext(count > 0 ? "\(count)" : ""), viewType: viewType, action: arguments.openInviteLinks)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.inviteLinks, icon: theme.icons.profile_links, type: .nextContext(count > 0 ? "\(count)" : ""), viewType: viewType, action: arguments.openInviteLinks)
         case let .requests(_, count, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoMembersRequest, icon: theme.icons.profile_requests, type: .badge(count > 0 ? "\(count)" : "", theme.colors.redUI), viewType: viewType, action: arguments.openRequests)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.membersRequest, icon: theme.icons.profile_requests, type: .badge(count > 0 ? "\(count)" : "", theme.colors.redUI), viewType: viewType, action: arguments.openRequests)
         case let .discussion(_, group, _, viewType):
             let title: String
             if let group = group {
@@ -1231,52 +1255,52 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
                     title = group.displayTitle
                 }
             } else {
-                title = strings().peerInfoDiscussionAdd
+                title = L.peerInfo.discussionAdd
             }
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoDiscussion, icon: theme.icons.profile_group_discussion, type: .nextContext(title), viewType: viewType, action: arguments.setupDiscussion)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.discussion, icon: theme.icons.profile_group_discussion, type: .nextContext(title), viewType: viewType, action: arguments.setupDiscussion)
         case let .discussionDesc(_, viewType):
-            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: strings().peerInfoDiscussionDesc, viewType: viewType)
+            return PeerInfoSectionTextItem.make(initialSize, stableId: stableId.hashValue, text: L.peerInfo.discussionDesc, viewType: viewType)
         case let .reactions(_, _, allowedReactions, availableReactions, reactionsCount, starsAllowed, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoReactions, icon: theme.icons.profile_reactions, type: .nextContext(""), viewType: viewType, action: {
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.reactions, icon: theme.icons.profile_reactions, type: .nextContext(""), viewType: viewType, action: {
                 arguments.openReactions(allowedReactions: allowedReactions, availableReactions: availableReactions, reactionsCount: reactionsCount, starsAllowed: starsAllowed)
             })
         case let .welcomeMessages(_, enabled, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().welcomeMessageTitle, icon: theme.icons.profile_group_welcome, type: .nextContext(enabled ? strings().peerInfoDirectMessagesOn : strings().peerInfoDirectMessagesOff), viewType: viewType, action: arguments.openWelcomeMessages)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.welcomeMessage.title, icon: theme.icons.profile_group_welcome, type: .nextContext(enabled ? L.peerInfo.directMessagesOn : L.peerInfo.directMessagesOff), viewType: viewType, action: arguments.openWelcomeMessages)
         case let .color(_, peer, viewType):
             let level = (peer.peer as? TelegramChannel)?.approximateBoostLevel ?? 0
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoChannelAppearance, icon: theme.icons.profile_channel_color, type: .imageContext(PeerInfoNavigationHooks.shared.peerColorsLabelIcon(peer.peer, arguments.context), ""), viewType: viewType, action: {
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.channelAppearance, icon: theme.icons.profile_channel_color, type: .imageContext(PeerInfoAppActions.peerColorsLabelIcon(peer.peer, context: arguments.context), ""), viewType: viewType, action: {
                 arguments.openNameColor(peer: peer.peer)
-            }, afterNameImage: level == 0 ? generateDisclosureActionBoostLevelBadgeImage(text: strings().boostBadgeLevelPLus(1)) : nil)
+            }, afterNameImage: level == 0 ? generateDisclosureActionBoostLevelBadgeImage(text: L.boost.badgeLevelPLus(1)) : nil)
         case let .postSuggestion(_, enabled, _, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoDirectMessagesText, icon: TelegramThemeHooks.shared.image(.iconPeerInfoPostSuggestion).precomposed(flipVertical: true), type: .nextContext(enabled ? strings().peerInfoDirectMessagesOn : strings().peerInfoDirectMessagesOff), viewType: viewType, action: arguments.openPostSuggestions)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.directMessagesText, icon: TelegramThemeHooks.shared.image(.iconPeerInfoPostSuggestion).precomposed(flipVertical: true), type: .nextContext(enabled ? L.peerInfo.directMessagesOn : L.peerInfo.directMessagesOff), viewType: viewType, action: arguments.openPostSuggestions)
         case let .autotranslate(_, peer, enabled, viewType):
             
             let level = (peer.peer as? TelegramChannel)?.approximateBoostLevel ?? 0
-            let targetLevel = PeerInfoUIHooks.shared.premiumConfiguration(arguments.context).minChannelAutotranslationLevel
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoAutoTranslateMessages, icon: TelegramThemeHooks.shared.image(.iconAutoTranslate).precomposed(flipVertical: true), type: .switchable(enabled), viewType: viewType, action: {
+            let targetLevel = (AppActions.perform(.peerInfoPremiumConfiguration, arguments.context) ?? PeerInfoPlaceholderPremiumConfiguration()).minChannelAutotranslationLevel
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.autoTranslateMessages, icon: TelegramThemeHooks.shared.image(.iconAutoTranslate).precomposed(flipVertical: true), type: .switchable(enabled), viewType: viewType, action: {
                 arguments.toggleAutoTranslate(value: !enabled)
-            }, enabled: level >= targetLevel, disabledAction: arguments.openBoostInfo, afterNameImage: level >= targetLevel ? nil : generateDisclosureActionBoostLevelBadgeImage(text: strings().boostBadgeLevelPLus(Int(targetLevel))))
+            }, enabled: level >= targetLevel, disabledAction: arguments.openBoostInfo, afterNameImage: level >= targetLevel ? nil : generateDisclosureActionBoostLevelBadgeImage(text: L.boost.badgeLevelPLus(Int(targetLevel))))
         case let .stats(_, datacenterId, monetization, stars, viewType):
-            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoStatAndBoosts, icon: theme.icons.profile_channel_stats, type: .next, viewType: viewType, action: {
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.statAndBoosts, icon: theme.icons.profile_channel_stats, type: .next, viewType: viewType, action: {
                 arguments.stats(datacenterId, monetization: monetization, stars: stars)
             }, customTheme: actionCardTheme)
         case let .balance(_, ton, stars, canSeeTon, canSeeStars, viewType):
             let icon = generateTonAndStarBalanceIcon(ton: ton, stars: stars)
-            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: strings().peerInfoBotEditBalance, icon: theme.icons.peerInfoBalance, type: .nextImage(icon), viewType: viewType, action: {
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.peerInfo.botEditBalance, icon: theme.icons.peerInfoBalance, type: .nextImage(icon), viewType: viewType, action: {
                 arguments.openStats(canSeeTon: canSeeTon, canSeeStars: canSeeStars)
             }, customTheme: actionCardTheme)
-        case let .setTitle(_, text, viewType):
-            return InputDataRowItem(initialSize, stableId: stableId.hashValue, mode: .plain, error: nil, viewType: viewType, currentText: text, placeholder: nil, inputPlaceholder: strings().peerInfoChannelTitlePleceholder, filter: { $0 }, updated: arguments.updateEditingName, limit: 255)
-        case let .aboutInput(_, text, viewType):
-            return InputDataRowItem(initialSize, stableId: stableId.hashValue, mode: .plain, error: nil, viewType: viewType, currentText: text, placeholder: nil, inputPlaceholder: strings().peerInfoAboutPlaceholder, filter: { $0 }, updated: arguments.updateEditingDescriptionText, limit: 255)
+        case .setTitle:
+            return PeerInfoLoomEditEntry.fieldItem(initialSize, stableId: stableId.hashValue, field: editField, arguments: arguments)
+        case .aboutInput:
+            return PeerInfoLoomEditEntry.fieldItem(initialSize, stableId: stableId.hashValue, field: editField, arguments: arguments)
         case let .aboutDesc(_, viewType):
-            return GeneralTextRowItem(initialSize, stableId: stableId.hashValue, text: strings().channelDescriptionHolderDescrpiton, viewType: viewType)
+            return PeerInfoSectionTextItem.make(initialSize, stableId: stableId.hashValue, text: L.channel.descriptionHolderDescrpiton, viewType: viewType)
         case let .leave(_, isCreator, viewType):
-            return GeneralInteractedRowItem(initialSize, stableId: stableId.hashValue, name: isCreator ? strings().peerInfoDeleteChannel : strings().peerInfoLeaveChannel, nameStyle:redActionButton, type: .none, viewType: viewType, action: arguments.delete)
+            return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: isCreator ? L.peerInfo.deleteChannel : L.peerInfo.leaveChannel, nameStyle:redActionButton, type: .none, viewType: viewType, action: arguments.delete)
         case let .media(_, controller, isVisible, viewType):
-            return PeerMediaBlockRowItem(initialSize, stableId: stableId.hashValue, controller: controller.controller, isVisible: isVisible, viewType: viewType)
+            return PeerMediaBlockRowItem<Context>(initialSize, stableId: stableId.hashValue, controller: controller.controller, isVisible: isVisible, viewType: viewType)
         case .section(_):
-            return GeneralRowItem(initialSize, height: PeerInfoView<Context>.profileSectionSpacing, stableId: stableId.hashValue, viewType: .separator)
+            return PeerInfoRowItem(initialSize, height: PeerInfoView<Context>.profileSectionSpacing, stableId: stableId.hashValue, viewType: .separator)
         }
     }
 }
@@ -1286,7 +1310,6 @@ enum ChannelInfoSection : Int {
     case desc = 2
     case info = 3
     case type = 4
-    case sign = 5
     case manage = 6
     case addition = 7
     case destruct = 8
@@ -1307,14 +1330,17 @@ func channelInfoEntries<Context: AccountContextProtocol>(view: PeerView, argumen
     var infoBlock:[ChannelInfoEntry<Context>] = []
     
     
-    func applyBlock(_ block:[ChannelInfoEntry<Context>]) {
+    var loomBlock: [ChannelInfoEntry<Context>] = []
+
+    @discardableResult func applyBlock(_ block:[ChannelInfoEntry<Context>]) -> [ChannelInfoEntry<Context>] {
         var block = block.sorted { (p1, p2) -> Bool in
             return p1.isOrderedBefore(p2)
         }
         for (i, item) in block.enumerated() {
-            block[i] = item.withUpdatedViewType(bestGeneralViewType(block, for: i))
+            block[i] = item.withUpdatedViewType(bestPeerInfoViewType(block, for: i))
         }
         entries.append(contentsOf: block)
+        return block
     }
 
     
@@ -1356,18 +1382,18 @@ func channelInfoEntries<Context: AccountContextProtocol>(view: PeerView, argumen
                     if let allowed = cachedData?.reactionSettings.knownValue?.allowedReactions, let availableReactions = availableReactions {
                         switch allowed {
                         case .all:
-                            text = strings().peerInfoReactionsAll
+                            text = L.peerInfo.reactionsAll
                         case let .limited(count):
                             if count.count != availableReactions.enabled.count {
-                                text = strings().peerInfoReactionsPart("\(count.count)", "\(availableReactions.enabled.count)")
+                                text = L.peerInfo.reactionsPart("\(count.count)", "\(availableReactions.enabled.count)")
                             } else {
-                                text = strings().peerInfoReactionsAll
+                                text = L.peerInfo.reactionsAll
                             }
                         case .empty:
-                            text = strings().peerInfoReactionsDisabled
+                            text = L.peerInfo.reactionsDisabled
                         }
                     } else {
-                        text = strings().peerInfoReactionsAll
+                        text = L.peerInfo.reactionsAll
                     }
                     
                     block.append(.color(section: .type, peer: PeerEquatable(peer: channel), viewType: .singleItem))
@@ -1401,9 +1427,9 @@ func channelInfoEntries<Context: AccountContextProtocol>(view: PeerView, argumen
             
             var aboutBlock:[ChannelInfoEntry<Context>] = []
             if channel.isScam {
-                aboutBlock.append(.scam(sectionId: .desc, title: strings().peerInfoScam, text: strings().channelInfoScamWarning, viewType: .singleItem))
+                aboutBlock.append(.scam(sectionId: .desc, title: L.peerInfo.scam, text: L.channelInfo.scamWarning, viewType: .singleItem))
             } else if channel.isFake {
-                aboutBlock.append(.scam(sectionId: .desc, title: strings().peerInfoFake, text: strings().channelInfoFakeWarning, viewType: .singleItem))
+                aboutBlock.append(.scam(sectionId: .desc, title: L.peerInfo.fake, text: L.channelInfo.fakeWarning, viewType: .singleItem))
             }
             if let cachedData = view.cachedData as? CachedChannelData {
                 if let about = cachedData.about, !about.isEmpty, !channel.isScam && !channel.isFake {
@@ -1412,10 +1438,10 @@ func channelInfoEntries<Context: AccountContextProtocol>(view: PeerView, argumen
             }
             
             var usernames:[UserInfoAddress] = channel.usernames.filter { $0.isActive }.map {
-                .init(username: $0.username, collectable: $0.flags.contains(.isEditable))
+                .init(username: $0.username)
             }
             if usernames.isEmpty, let address = channel.addressName {
-                usernames.append(.init(username: address, collectable: false))
+                usernames.append(.init(username: address))
             }
             if !usernames.isEmpty {
                 aboutBlock.append(.userName(sectionId: .desc, value: usernames, viewType: .singleItem))
@@ -1423,7 +1449,7 @@ func channelInfoEntries<Context: AccountContextProtocol>(view: PeerView, argumen
             if FastSettings.canViewPeerId {
                 aboutBlock.append(.peerId(sectionId: .desc, value: "\(channel.id.id._internalGetInt64Value())", viewType: .singleItem))
             }
-            applyBlock(aboutBlock)
+            loomBlock = applyBlock(aboutBlock)
             
             if channel.isVerified || (view.cachedData as? CachedChannelData)?.verification != nil {
                 entries.append(.verifiedInfo(sectionId: .desc, value: (view.cachedData as? CachedChannelData)?.verification, viewType: .textBottomItem))
@@ -1484,5 +1510,8 @@ func channelInfoEntries<Context: AccountContextProtocol>(view: PeerView, argumen
         }
         items.append(entry)
     }
-    return items
+    return PeerInfoLoomRowsEntry.replaceProfileSections(in: items, infoBlock: loomBlock, infoBlockId: -1, descriptionSectionId: ChannelInfoSection.desc.rawValue, arguments: arguments, sectionId: {
+        if case .section = $0 { return nil }
+        return $0.sectionId
+    }, supports: { PeerInfoLoomRowsEntry.supports($0, kinds: .all) })
 }

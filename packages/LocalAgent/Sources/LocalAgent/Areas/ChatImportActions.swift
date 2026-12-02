@@ -43,8 +43,8 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("that export is a group chat; import it into a group you manage"))
                 }
                 let lines = text.split(separator: "\n").count
-                let text = L10n.chatImportActionsImportHistoryOther(info.title.map { "“\($0)”" } ?? L10n.chatImportActionsExportedChat, lines, chat.title) + (info.warning.map { "\n\n" + $0 } ?? "")
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.chatImportActionsImportChatTitle, text: text, actionTitle: L10n.chatImportActionsImportAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                let text = L.chatImportActions.importHistory(info.title.map { "“\($0)”" } ?? L.chatImportActions.exportedChat, lines, chat.title) + (info.warning.map { "\n\n" + $0 } ?? "")
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.chatImportActions.importChatTitle, text: text, actionTitle: L.chatImportActions.importAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let error = self.environment.importChat(LocalAgentFile(name: LocalAgentActionDispatcher.fileName(params["name"] ?? params["path"]), data: data, kind: .document), into: chat) {
                         return .failure(.failed(error))
                     }
@@ -58,12 +58,12 @@ extension LocalAgentActionDispatcher {
 extension TelegramAgentEnvironment {
     func checkChatImport(_ header: String, into chat: LocalAgentChat) -> Result<(kind: String, title: String?, warning: String?), LocalAgentActionError> {
         guard let peerId = peerId(chat) else {
-            return .failure(.failed(L10n.chatImportActionsChatUnavailable))
+            return .failure(.failed(L.chatImport.actionsChatUnavailable))
         }
         let importer = context.engine.historyImport
         let parsed: Signal<TelegramEngine.HistoryImport.ParsedInfo?, NoError> = importer.getInfo(header: header) |> map { Optional($0) } |> `catch` { _ in .single(nil) }
         guard let info = wait(parsed, timeout: 20) else {
-            return .failure(.failed(L10n.chatImportActionsAnswerTimedOut))
+            return .failure(.failed(L.chatImport.actionsAnswerTimedOut))
         }
         let kind: String
         let title: String?
@@ -75,7 +75,7 @@ extension TelegramAgentEnvironment {
         case let .unknown(value):
             (kind, title) = ("unknown", value)
         case .none:
-            return .failure(.invalid(L10n.chatImportActionsUnrecognizedExport))
+            return .failure(.invalid(L.chatImport.actionsUnrecognizedExport))
         }
         let check = importer.checkPeerImport(peerId: peerId) |> map { result -> Result<String?, LocalAgentActionError> in
             switch result {
@@ -87,35 +87,35 @@ extension TelegramAgentEnvironment {
         } |> `catch` { error -> Signal<Result<String?, LocalAgentActionError>, NoError> in
             switch error {
             case .chatAdminRequired:
-                return .single(.failure(.failed(L10n.chatImportActionsAdminRequired(chat.title))))
+                return .single(.failure(.failed(L.chatImport.actionsAdminRequired(chat.title))))
             case .invalidChatType:
-                return .single(.failure(.failed(L10n.chatImportActionsImportUnavailable(chat.title))))
+                return .single(.failure(.failed(L.chatImport.actionsImportUnavailable(chat.title))))
             case .userBlocked:
-                return .single(.failure(.failed(L10n.chatImportActionsBlocked(chat.title))))
+                return .single(.failure(.failed(L.chatImport.actionsBlocked(chat.title))))
             case .limitExceeded:
-                return .single(.failure(.failed(L10n.chatImportActionsImportRateLimit)))
+                return .single(.failure(.failed(L.chatImport.actionsImportRateLimit)))
             case .notMutualContact:
-                return .single(.failure(.failed(L10n.chatImportActionsMutualContactsRequired)))
+                return .single(.failure(.failed(L.chatImport.actionsMutualContactsRequired)))
             case .generic:
-                return .single(.failure(.failed(L10n.chatImportActionsImportDenied)))
+                return .single(.failure(.failed(L.chatImport.actionsImportDenied)))
             }
         }
         guard let allowed = wait(check, timeout: 20) else {
-            return .failure(.failed(L10n.chatImportActionsAnswerTimedOut))
+            return .failure(.failed(L.chatImport.actionsAnswerTimedOut))
         }
         return allowed.map { (kind, title, $0) }
     }
 
     func importChat(_ file: LocalAgentFile, into chat: LocalAgentChat) -> String? {
         guard let peerId = peerId(chat) else {
-            return L10n.chatImportActionsChatUnavailable
+            return L.chatImport.actionsChatUnavailable
         }
         let importer = context.engine.historyImport
         let temp = TempBox.shared.tempFile(fileName: file.name.isEmpty ? "_chat.txt" : file.name)
         do {
             try file.data.write(to: URL(fileURLWithPath: temp.path))
         } catch {
-            return L10n.chatImportActionsStageExportFailed
+            return L.chatImport.actionsStageExportFailed
         }
         let run = importer.initSession(peerId: peerId, file: temp, mediaCount: 0)
             |> mapError { _ in TelegramEngine.HistoryImport.StartImportError.generic }
@@ -126,9 +126,9 @@ extension TelegramAgentEnvironment {
         case .some(.none):
             return nil
         case .some(.some):
-            return L10n.chatImportActionsImportFailed
+            return L.chatImport.actionsImportFailed
         case .none:
-            return L10n.chatImportActionsImportTimedOut
+            return L.chatImport.actionsImportTimedOut
         }
     }
 }

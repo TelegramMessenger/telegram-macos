@@ -2,6 +2,7 @@ import XCTest
 import AppKit
 import ColorPalette
 @testable import TGUIKit
+@testable import LoomNative
 
 final class ThemeFontsTests: XCTestCase {
     func testEveryFamilyResolvesItsTextFaces() {

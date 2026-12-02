@@ -1,0 +1,13 @@
+// Loom2D bench: 50 ordinary views (text chips with backgrounds) as bodies dropping into a box.
+// LoomLab --shot demos/games/bench50.loom out.png --app --cpu 3 reports the per-frame physics cost.
+title "50 bodies"
+state chips = range(50)
+
+Physics(gravity: [0, 1400]) {
+    for i in chips key i {
+        Text("chip \(i)").font(size: 12, weight: "medium").color("#ffffff")
+            .padding(h: 10, v: 6).background(hsl((i * 37) % 360, 65, 50)).cornerRadius(12)
+            .offset(x: 10 + (i % 6) * 62, y: 10 + (i / 6) * 34).rotation((i % 7) * 9 - 27)
+            .body(.dynamic, restitution: 0.2, friction: 0.4, drag: true).id("c\(i)")
+    }
+}.frame(width: 392, height: 700)

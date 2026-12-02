@@ -1,0 +1,13 @@
+meta background = "clear"
+meta structuralAnimation = 0.2
+meta acceptsFocus = false
+
+state rows = []
+
+ScrollView(anchor: .bottom) {
+    List(spacing: 0) {
+        for row in rows key row.k {
+            Media("chathistory:\(row.k)").frame(height: row.h).fillWidth().id("m\(row.k)")
+        }
+    }
+}.fillWidth().fillHeight()

@@ -1,0 +1,39 @@
+title "Example Mockup"
+meta presentation = "push"
+
+import mock
+
+state profile = ["name": "Jane Doe", "phone": "+1 555 0100"]
+state notifications = true
+state sessions = []
+
+on toggle(id) {
+    if id == "notifications" {
+        notifications = !notifications
+        mock.log("notifications: " + (notifications ? "on" : "off"))
+    }
+}
+
+Screen {
+    SectionGap()
+    Header(text: "Account")
+    Card {
+        LinkRow(title: profile.name, id: "name", value: profile.phone).onTap { mock.toast("Edit name") }
+        RowSeparator()
+        SwitchRow(title: "Notifications", on: notifications, id: "notifications")
+    }
+    Footer(text: "Everything on this page comes from mockups/example.json.")
+    SectionGap()
+    Header(text: "Active Sessions")
+    Card {
+        for session, i in sessions key session.id {
+            if i > 0 { RowSeparator() }
+            LinkRow(title: session.device, id: "session." + session.id, value: session.place).onTap { mock.toast(session.device) }
+        }
+    }
+    SectionGap()
+    Card {
+        ActionRow(title: "Terminate All Other Sessions", id: "terminate", color: "red").onTap { mock.toast("Would terminate all other sessions") }
+    }
+    SectionGap()
+}

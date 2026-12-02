@@ -1,0 +1,104 @@
+import chatInputDictation
+component ChatInputDictationEnhanceBand(e, colors, xs, times, duration, name) {
+    Rect()
+        .frame(width: e.band, height: e.h)
+        .gradient(colors: colors, angle: 0)
+        .keyframes(x: xs, times: times, duration: duration, repeat: true, curve: "easeInOut", restart: e.sr)
+        .accessibility(role: "none")
+        .id(name)
+}
+
+component ChatInputDictationEnhancePart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let e = st.e
+    ZStack(alignment: .topLeading) {
+        if e.flow.on {
+            ZStack(alignment: .topLeading) {
+                Rect()
+                    .frame(width: e.flow.w, height: e.flow.h)
+                    .background(e.accent)
+                    .cornerRadius(e.flow.r)
+                    .keyframes(x: e.flow.fx, y: e.flow.fy, width: e.flow.fw, height: e.flow.fh, times: e.flow.ft, duration: e.flow.d, curve: "easeInOut", restart: e.flow.run)
+                    .id(idp + "enhance.flow.body")
+            }
+                .frame(width: e.flow.w, height: e.flow.h)
+                .keyframes(opacity: e.flow.fo, times: e.flow.fot, duration: e.flow.d, curve: "linear", restart: e.flow.run)
+                .offset(x: e.flow.x, y: e.flow.y)
+                .accessibility(role: "none")
+                .id(idp + "enhance.flow")
+        }
+        if e.pill {
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    ZStack {}
+                        .frame(width: e.w, height: e.h)
+                        .glass(radius: e.h / 2, tint: e.tint, shadow: true, border: true, interactive: true)
+                        .id(idp + "enhance.glass")
+                    ZStack(alignment: .topLeading) {
+                        ChatInputDictationEnhanceBand(e: e, colors: e.sheen, xs: e.sx, times: e.st, duration: e.sd, name: idp + "enhance.sheen")
+                    }
+                        .frame(width: e.w, height: e.h)
+                        .cornerRadius(e.h / 2)
+                        .clip()
+                        .id(idp + "enhance.sheen.clip")
+                    ZStack(alignment: .topLeading) {
+                        ChatInputDictationEnhanceBand(e: e, colors: e.rim, xs: e.ox, times: e.ot, duration: e.od, name: idp + "enhance.rim")
+                    }
+                        .frame(width: e.w, height: e.h)
+                        .mask {
+                            ZStack {}
+                                .frame(width: e.w, height: e.h)
+                                .cornerRadius(e.h / 2)
+                                .border("white", 1.5)
+                        }
+                        .id(idp + "enhance.rim.mask")
+                    Image(e.icon)
+                        .frame(width: 16, height: 16)
+                        .margin(leading: 12, top: e.iy)
+                        .keyframes(opacity: e.working ? [1, 0.45] : [1, 1], duration: 0.55, repeat: true, autoreverse: true, curve: "easeInOut")
+                        .accessibility(role: "none")
+                        .id(idp + "enhance.icon")
+                    Text(e.label)
+                        .font(size: 12.5, weight: .medium)
+                        .color(e.fg)
+                        .lineLimit(1)
+                        .margin(leading: e.lx, top: e.ly)
+                        .accessibility(role: "none")
+                        .id(idp + "enhance.label")
+                    Rect()
+                        .frame(width: e.dw, height: 14)
+                        .background(e.dc)
+                        .margin(leading: e.dx, top: e.dy)
+                        .id(idp + "enhance.divider")
+                    Image(e.chevron)
+                        .frame(width: e.cw, height: e.ch)
+                        .margin(leading: e.cx, top: e.cy)
+                        .accessibility(role: "none")
+                        .id(idp + "enhance.chevron")
+                    ZStack {}
+                        .frame(width: max(0, e.split), height: e.h)
+                        .onTap { chatInputDictation.enhance() }
+                        .id(idp + "enhance.tap")
+                    ZStack {}
+                        .frame(width: max(0, e.w - e.split), height: e.h)
+                        .margin(leading: e.split)
+                        .onTap { chatInputDictation.styles() }
+                        .id(idp + "enhance.styles")
+                }
+                    .frame(width: e.w, height: e.h)
+                    .keyframes(scale: e.as, y: e.ay, times: e.at, duration: 0.45, curve: "linear", restart: e.ar)
+                    .id(idp + "enhance.spring")
+            }
+                .frame(width: e.w, height: e.h)
+                .keyframes(opacity: e.ar > 0 ? [0, 1] : [1, 1], duration: 0.2, curve: "easeOut", restart: e.ar)
+                .opacity(e.o)
+                .scale(e.shrink ? 0.01 : 1)
+                .animation(duration: e.fd, curve: "easeOut")
+                .pressScale(1.03)
+                .accessibility(e.a11y, role: "button")
+                .id(idp + "enhance.root")
+        }
+    }
+        .frame(width: e.w, height: e.h)
+        .accessibility(role: "none")
+}

@@ -1,0 +1,231 @@
+import telegram
+import store
+import plugin
+import time
+import ui from "./chrome.loom"
+import model from "./model.loom"
+
+state context = [:]
+state grants = [] from plugin.grants()
+state stored = nil from store.watch("reminders", nil)
+state now = 1795350000 from time.now(1000)
+
+state targetMsgId = nil
+state highlightedId = ""
+state noteDraft = ""
+state viewFilter: model.ReminderFilter = .upcoming
+state feedback = ""
+state errorText = ""
+state toastJob = nil
+
+state sourceMessage = "__loading__" from telegram.messages.get(id: targetMsgId)
+
+async func flash(msg: string) {
+    feedback = msg
+    toastJob.cancel()
+    toastJob = after(2.5) { feedback = "" }
+}
+
+async func requestAccess(perm: string) {
+    errorText = ""
+    try {
+        let ok = await plugin.request(perm)
+        if !ok { errorText = l10n("GrantDeclined", perm) }
+    } catch err {
+        errorText = l10n("GrantError", err)
+    }
+}
+
+async func schedulePreset(presetId: string, sec: int, allItems) {
+    let label = trim(noteDraft) != "" ? trim(noteDraft) : l10n("DefaultReminderTitle")
+    let id = uuid(label + ":" + str(round(now)) + ":" + presetId)
+    let dueAt = round(now) + sec
+    let item = [
+        "id": id,
+        "messageId": targetMsgId ?? "",
+        "peerId": context.peerId ?? "",
+        "title": label,
+        "dueAt": dueAt,
+        "done": false,
+        "notified": false
+    ]
+    store.set("reminders", [item] + allItems)
+    if contains(grants, "notifications") {
+        let scheduled = await plugin.scheduleNotification(id, dueAt, label, l10n("Title"))
+        if !scheduled { return }
+    }
+    noteDraft = ""
+    await flash(l10n("ScheduledNotice", l10n("Preset_" + presetId)))
+}
+
+async func snoozeItem(id: string, title: string, dueAt: int, allItems) {
+    let nextAt = max(round(now), dueAt) + 900
+    store.set("reminders", model.snooze(allItems, id, 900, now))
+    if contains(grants, "notifications") {
+        let scheduled = await plugin.scheduleNotification(id, nextAt, title, l10n("Title"))
+        if !scheduled { return }
+    }
+    await flash(l10n("SnoozedNotice"))
+}
+
+async func openLinked(peerId: string, msgId: string) {
+    if peerId == "" { return }
+    let ok = await plugin.openChat(peerId, msgId == "" ? nil : msgId)
+}
+
+async func clearCompletedConfirmed() {
+    errorText = ""
+    try {
+        let ok = await plugin.confirm(l10n("ClearDoneTitle"), l10n("ClearDoneBody"), l10n("ClearDoneAction"), true)
+        if ok {
+            let current = model.resolved(store.get("reminders"), now)
+            store.set("reminders", model.upcoming(current))
+            await flash(l10n("ClearedNotice"))
+        }
+    } catch err {
+        errorText = l10n("ConfirmError", err)
+    }
+}
+
+on invoke(input) {
+    if input.messageId != nil { targetMsgId = input.messageId }
+    if input.payload != nil && input.payload.reminderId != nil {
+        highlightedId = input.payload.reminderId
+        viewFilter = .upcoming
+    }
+}
+
+on change(name) {
+    if name == "sourceMessage" && sourceMessage != "__loading__" && sourceMessage != nil && noteDraft == "" {
+        noteDraft = substring(trim(sourceMessage.text ?? ""), 0, 90)
+    }
+}
+
+on storeError(reason, key) { errorText = l10n("StoreError", reason) }
+exclusive on grantStore() { await requestAccess("store") }
+exclusive on grantMessages() { await requestAccess("messages.read") }
+exclusive on clearCompleted() { await clearCompletedConfirmed() }
+exclusive on addPreset(presetId, sec, allItems) { await schedulePreset(presetId, sec, allItems) }
+exclusive on snoozeReminder(id, title, dueAt, allItems) { await snoozeItem(id, title, dueAt, allItems) }
+exclusive on jumpMessage(peerId, msgId) { await openLinked(peerId, msgId) }
+
+ScrollView {
+    let hasStore = contains(grants, "store")
+    let hasMessages = contains(grants, "messages.read")
+    let all = model.resolved(stored, now)
+    let pending = model.upcoming(all)
+    let finished = model.completed(all)
+    let visible = viewFilter == .upcoming ? pending : finished
+
+    VStack(spacing: 12, alignment: .leading) {
+        ui.Header(title: l10n("Title"), subtitle: l10n("Subtitle")) {
+            slot trailing {
+                Text(l10nPlural("PendingCount", count(pending)))
+                    .font(size: 11, weight: .semibold)
+                    .padding(h: 8, v: 4)
+                    .background(color(.red, opacity: 0.14))
+                    .color(.red)
+                    .cornerRadius(10)
+                    .id("pending-pill")
+            }
+        }
+
+        if !hasStore {
+            ui.StateCard(kind: "denied", title: l10n("StoreDeniedTitle"), detail: l10n("StoreDeniedBody")) {
+                HStack(spacing: 8) {
+                    Button(l10n("GrantStore")) { emit("grantStore") }.id("grant-store")
+                    if !hasMessages { Button(l10n("GrantMessages")) { emit("grantMessages") }.id("grant-messages") }
+                }
+            }.id("permission-denied")
+        } else {
+            VStack(spacing: 8, alignment: .leading) {
+                HStack {
+                    Text(l10n("CreateHeading")).font(size: 13, weight: .semibold)
+                    Spacer()
+                    if targetMsgId != nil {
+                        Text(l10n("LinkedMessage")).font(size: 10).color(.accent)
+                    }
+                }.fillWidth()
+
+                if targetMsgId != nil && !hasMessages {
+                    ui.StateCard(kind: "denied", title: l10n("MessagesHintTitle"), detail: l10n("MessagesHintBody")) {
+                        Button(l10n("GrantMessages")) { emit("grantMessages") }
+                    }
+                } else if targetMsgId != nil && sourceMessage == "__loading__" {
+                    ui.StateCard(kind: "loading", title: l10n("LoadingMessage"), detail: l10n("LoadingDetail")) {}
+                } else if targetMsgId != nil && sourceMessage == nil {
+                    ui.StateCard(kind: "error", title: l10n("ErrorTitle"), detail: l10n("ErrorMessageBody")) {}
+                }
+
+                TextField(l10n("NotePlaceholder"), text: $noteDraft).limit(140).frame(height: 32).fillWidth().id("note-field")
+
+                HStack(spacing: 6) {
+                    for preset in [["id": "15m", "sec": 900], ["id": "1h", "sec": 3600], ["id": "3h", "sec": 10800], ["id": "tomorrow", "sec": 86400]] key preset.id {
+                        Button(l10n("Preset_" + preset.id)) {
+                            emit("addPreset", preset.id, preset.sec, all)
+                        }.id("preset-" + preset.id)
+                    }
+                }
+            }.padding(12).fillWidth().background(.card).cornerRadius(12)
+
+            HStack {
+                Segments(titles: [l10n("TabUpcoming", count(pending)), l10n("TabDone", count(finished))], selected: viewFilter == .upcoming ? 0 : 1, compact: true)
+                    .frame(width: 230, height: 28)
+                    .onChange { viewFilter = newValue == 0 ? .upcoming : .done }
+                    .id("reminder-tabs")
+                Spacer()
+                if viewFilter == .done && count(finished) > 0 {
+                    Button(l10n("ClearDoneAction")) { emit("clearCompleted") }.id("clear-done")
+                }
+            }.fillWidth()
+
+            if count(visible) == 0 {
+                ui.StateCard(kind: "empty", title: l10n("EmptyTitle"), detail: l10n("EmptyBody")).id("reminders-empty")
+            } else {
+                VStack(spacing: 8, alignment: .leading) {
+                    for item in visible key item.id {
+                        let overdue = !(item.done ?? false) && (item.dueAt ?? 0) <= round(now)
+                        let focused = highlightedId == item.id
+                        VStack(spacing: 6, alignment: .leading) {
+                            HStack(spacing: 6) {
+                                Text(item.title).font(size: 13, weight: .semibold).lineLimit(2).grow(1)
+                                Text(model.dueLabel(item.dueAt, now, l10n("Overdue"), l10n("DueNow")))
+                                    .font(size: 11, weight: .medium)
+                                    .color(overdue ? .red : .secondary)
+                            }.fillWidth()
+                            if !(item.done ?? false) {
+                                HStack(spacing: 8) {
+                                    if (item.peerId ?? "") != "" {
+                                        Button(l10n("JumpToMessage")) {
+                                            emit("jumpMessage", item.peerId ?? "", item.messageId ?? "")
+                                        }.id("open-" + item.id)
+                                    } else {
+                                        Text(formatDate(item.dueAt ?? 0, "dateTime") ?? "").font(size: 10).color(.secondary)
+                                    }
+                                    Spacer()
+                                    Button(l10n("Snooze15m")) {
+                                        emit("snoozeReminder", item.id, item.title, item.dueAt ?? round(now), all)
+                                    }.id("snooze-" + item.id)
+                                    Button(l10n("DoneShort")) {
+                                        store.set("reminders", model.markDone(all, item.id))
+                                        if contains(grants, "notifications") {
+                                            plugin.cancelNotification(item.id)
+                                        }
+                                        feedback = l10n("DoneNotice")
+                                    }.id("done-" + item.id)
+                                }.fillWidth()
+                            }
+                        }.padding(10).fillWidth().background(focused ? color(.accent, opacity: 0.12) : .card).cornerRadius(10).id("rem-" + item.id)
+                    }
+                }
+            }
+        }
+
+        if errorText != "" {
+            Text(errorText).font(size: 11).color(.red).padding(8).fillWidth().background(color(.red, opacity: 0.1)).cornerRadius(8)
+        }
+        if feedback != "" {
+            Text(feedback).font(size: 11).color(.accent).padding(8).fillWidth().background(color(.accent, opacity: 0.12)).cornerRadius(8).id("rem-feedback")
+        }
+    }.padding(14).fillWidth()
+}.fillWidth().fillHeight().background(.groupedBackground)

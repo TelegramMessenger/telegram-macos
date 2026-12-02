@@ -1,0 +1,52 @@
+// Loom2D UI demo: ordinary views (VStack, Text, buttons) become bodies with .body(...).
+// Drag a card to throw it; when everything comes to rest the world sleeps and costs nothing per frame.
+title "Throw the cards"
+import p2d
+
+state cards = [
+    ["id": "inbox", "title": "Inbox", "detail": "12 unread", "x": 30, "r": -6, "color": "#4c8bf5"],
+    ["id": "photos", "title": "Photos", "detail": "3 albums", "x": 150, "r": 4, "color": "#f5a623"],
+    ["id": "music", "title": "Music", "detail": "Now playing", "x": 70, "r": 10, "color": "#bd5cf5"],
+    ["id": "notes", "title": "Notes", "detail": "2 drafts", "x": 190, "r": -12, "color": "#34c759"],
+    ["id": "maps", "title": "Maps", "detail": "Home 12 min", "x": 110, "r": 2, "color": "#ff5e57"]
+]
+state hits = 0
+state rests = 0
+
+on collide(a, b, speed) { if speed > 400 { hits += 1 } }
+on settle() { rests += 1 }
+
+VStack(spacing: 10) {
+    HStack {
+        Text("Throw the cards").font(size: 20, weight: "bold")
+        Spacer()
+        Text("hits \(hits) · rests \(rests)").color(.secondary)
+    }.padding(h: 16).padding(top: 14)
+    Physics(gravity: [0, 1600]) {
+        for c, i in cards key c.id {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(c.title).font(size: 17, weight: "semibold").color("#ffffff")
+                Text(c.detail).color("#ffffffcc")
+            }
+            .padding(14)
+            .frame(width: 150, height: 86)
+            .background(c.color)
+            .cornerRadius(16)
+            .offset(x: c.x, y: 20 + i * 70)
+            .rotation(c.r)
+            .body(.dynamic, shape: .rounded, restitution: 0.25, friction: 0.5, drag: true)
+            .id(c.id)
+        }
+        Circle().frame(width: 44, height: 44).fill("#1c1c1e").offset(x: 300, y: 300).body(.static).id("peg")
+    }
+    .frame(height: 560).fillWidth()
+    .background(color(.secondary, opacity: 0.08))
+    .cornerRadius(18)
+    .clip()
+    .padding(h: 12)
+    HStack(spacing: 12) {
+        Button("Shake") { p2d.shake(900) }
+        Button("Toss inbox") { p2d.toss("inbox") }
+        Button("Reset") { p2d.reset() }
+    }.padding(bottom: 12)
+}

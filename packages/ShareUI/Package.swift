@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -7,11 +7,11 @@ let deps: [(String, String)] = [
     ("HiddenChats", "../HiddenChats"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
+    ("InlineStickers", "../InlineStickers"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("MessageUtils", "../MessageUtils"),
     ("LocalAnimations", "../LocalAnimations"),
-    ("GeneralRows", "../GeneralRows"),
     ("ShortPeerRow", "../ShortPeerRow"),
     ("AlertsUI", "../AlertsUI"),
     ("InputTextView", "../InputTextView"),
@@ -33,16 +33,29 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "ShareUI",
             dependencies: [
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/ShareUI"),
+            path: "Sources/ShareUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "ShareUITests",
-            dependencies: ["ShareUI", .product(name: "SharedCore", package: "SharedCore"), .product(name: "rnoise", package: "rnoise")],
+            dependencies: [
+                "ShareUI",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "ChatUI", package: "ChatUI"),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
+                .product(name: "rnoise", package: "rnoise"),
+            ],
             path: "Tests/ShareUITests"),
     ]
 )

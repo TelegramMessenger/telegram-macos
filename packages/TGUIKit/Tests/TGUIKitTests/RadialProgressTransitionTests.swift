@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class RadialProgressTransitionTests: XCTestCase {
     private var now: CFTimeInterval = 1000

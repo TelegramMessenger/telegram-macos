@@ -78,7 +78,7 @@ final class RecheckProbeTests: XCTestCase {
         defer { renderer.destroy() }
         let receiver = renderer.receiver
         let menu = WidgetRemoteMenu(items: [WidgetRemoteMenu.Item(kind: .option, title: "A", enabled: true, selected: false)], x: 1, top: 1, width: 10, height: 10)
-        let data = WidgetRenderXPCInterface.encode(menu)
+        let data = WidgetRenderReplyEncoder.encode(menu)
         var replies = 0
         let lock = NSLock()
         let sent = DispatchSemaphore(value: 0)

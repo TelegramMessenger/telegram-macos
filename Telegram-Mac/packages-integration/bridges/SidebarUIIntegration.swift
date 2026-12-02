@@ -4,8 +4,19 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import TGUIKit
-import InputView
 import InAppSettings
+import InputDataUI
+import AlertsUI
+import ChatListUI
+import ChatModeTypes
+import InactiveChannelsUI
+import InlineStickerLayer
+import LocalAnimations
+import PremiumUI
+import SelectColorUI
+import ShareUI
+import TelegramContext
+import TelegramUtils
 
 func navigateToChatListFilter(_ filter: Int32, context: AccountContext) {
 
@@ -25,11 +36,11 @@ func navigateToChatListFilter(_ filter: Int32, context: AccountContext) {
     }
 }
 
-func ChatListFiltersListController(context: AccountContext) -> InputDataController {
+func ChatListFiltersListController(context: AccountContext) -> ViewController {
     return SidebarUI.ChatListFiltersListController(context: context, environment: AppSidebarUIEnvironment(context))
 }
 
-func ChatListFilterController(context: AccountContext, filter: ChatListFilter, isNew: Bool = false) -> InputDataController {
+func ChatListFilterController(context: AccountContext, filter: ChatListFilter, isNew: Bool = false) -> ViewController? {
     return SidebarUI.ChatListFilterController(context: context, environment: AppSidebarUIEnvironment(context), filter: filter, isNew: isNew)
 }
 
@@ -61,7 +72,8 @@ private func sidebarPeerCanBeShared(_ peer: Peer) -> Bool {
 
 private func sidebarPremiumLimit(_ context: AccountContext, limit: SidebarPremiumLimit) {
     switch limit {
-    case .folders: showModal(with: PremiumLimitController(context: context, type: .folders), for: context.window)
+    case .folders:
+        LoomScreens.open("premium.limit", context: context, native: ["type": PremiumLimitController.LimitType.folders], presentation: .modal)
     case .sharedFolders: showPremiumLimit(context: context, type: .sharedFolders)
     case .sharedInvites: showPremiumLimit(context: context, type: .sharedInvites)
     case .channels: showPremiumLimit(context: context, type: .channels)
@@ -108,7 +120,9 @@ final class AppSidebarUIEnvironment: SidebarUIEnvironment {
     }
 
     func openSharedFolderLink(filter: ChatListFilter, link: ExportedChatFolderLink?, updated: @escaping (ExportedChatFolderLink, ExportedChatFolderLink?) -> Void) {
-        showModal(with: ShareCloudFolderController(context: accountContext, filter: filter, link: link, updated: updated), for: accountContext.window)
+        if let controller = ShareCloudFolderController(context: accountContext, filter: filter, link: link, updated: updated) {
+            showModal(with: controller, for: accountContext.window)
+        }
     }
 
     func peerCanBeSharedInFolder(_ peer: Peer) -> Bool {
@@ -136,7 +150,7 @@ final class AppSidebarUIEnvironment: SidebarUIEnvironment {
     }
 
     func confirm(header: String?, information: String?, ok: String, cancel: String?, successHandler: @escaping () -> Void) {
-        verifyAlert_button(for: accountContext.window, header: header ?? appName, information: information, ok: ok, cancel: cancel ?? strings().alertCancel, successHandler: { _ in successHandler() })
+        verifyAlert_button(for: accountContext.window, header: header ?? appName, information: information, ok: ok, cancel: cancel ?? L.alert.cancel, successHandler: { _ in successHandler() })
     }
 
     func category(for peerId: PeerId) -> ChatListFilterPeerCategories? {
@@ -150,36 +164,10 @@ final class AppSidebarUIEnvironment: SidebarUIEnvironment {
 
     func selectPeers(defaultSelectedIds: Set<PeerId>, categories: [Peer], limit: Int, limitReachedText: String, callback: @escaping ([PeerId]) -> Signal<Never, NoError>) {
         let items = categories.map { ShareAdditionItem(peer: $0, status: "") }
-        let additional = items.isEmpty ? nil : ShareAdditionItems(items: items, topSeparator: strings().chatListAddTopSeparator, bottomSeparator: strings().chatListAddBottomSeparator)
-        showModal(with: ShareModalController(SelectCallbackObject(accountContext, defaultSelectedIds: defaultSelectedIds, additionTopItems: additional, limit: limit, limitReachedText: limitReachedText, callback: callback)), for: accountContext.window)
-    }
-
-    func titleInputState(_ filter: ChatListFilter) -> Updated_ChatTextInputState {
-        return ChatTextInputState(inputText: filter.title, selectionRange: filter.title.length..<filter.title.length, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: filter.entities), associatedMedia: [:])).textInputState()
-    }
-
-    func titleEntities(_ state: Updated_ChatTextInputState) -> [MessageTextEntity] {
-        return state.textInputState().messageTextEntities()
-    }
-
-    func inputStatesEqual(_ lhs: Updated_ChatTextInputState, _ rhs: Updated_ChatTextInputState) -> Bool {
-        return lhs == rhs
-    }
-
-    func makeNameRow(_ size: NSSize, stableId: AnyHashable, state: Updated_ChatTextInputState, rightItem: InputDataRightItem, updateState: @escaping (Updated_ChatTextInputState) -> Void, playAnimation: Bool) -> TableRowItem {
-        let item = InputTextDataRowItem(size, stableId: stableId, context: accountContext, state: state, viewType: .singleItem, placeholder: nil, inputPlaceholder: strings().chatListFilterNamePlaceholder, rightItem: rightItem, filter: { $0 }, updateState: updateState, limit: 12, hasEmoji: true, playAnimation: playAnimation)
-        item.rightActionAccessibilityLabel = strings().voiceOverCommonChooseIcon
-        return item
-    }
-
-    func makePeerRow(_ size: NSSize, peer: Peer, stableId: AnyHashable, viewType: GeneralViewType, action: @escaping () -> Void, remove: @escaping () -> Void, contextMenuItems: @escaping () -> Signal<[ContextMenuItem], NoError>) -> TableRowItem {
-        let item = ShortPeerRowItem(size, peer: peer, account: accountContext.account, context: accountContext, stableId: stableId, height: 44, photoSize: NSMakeSize(30, 30), inset: NSEdgeInsets(left: 20, right: 20), viewType: viewType, action: action, contextMenuItems: contextMenuItems)
-        item.avatarRemoveAction = remove
-        return item
-    }
-
-    func makeAnimatedHeader() -> SidebarAnimatedHeaderView {
-        return AppSidebarAnimatedHeader(accountContext)
+        let additional = items.isEmpty ? nil : ShareAdditionItems(items: items, topSeparator: L.chatList.addTopSeparator, bottomSeparator: L.chatList.addBottomSeparator)
+        if let modal = ShareModalController(SelectCallbackObject(accountContext, defaultSelectedIds: defaultSelectedIds, additionTopItems: additional, limit: limit, limitReachedText: limitReachedText, callback: callback)) {
+            showModal(with: modal, for: accountContext.window)
+        }
     }
 
     func applyInlineStickers(to text: NSMutableAttributedString, entities: [MessageTextEntity], isPremium: Bool, animated: Bool) {
@@ -209,30 +197,6 @@ final class AppSidebarUIEnvironment: SidebarUIEnvironment {
 
     func colorImage(_ color: NSColor, ring: Bool) -> CGImage {
         return ring ? generateRingImage(nameColor: .init(main: color)) : generateFillImage(nameColor: .init(main: color))
-    }
-}
-
-private final class AppSidebarAnimatedHeader: View, SidebarAnimatedHeaderView {
-    private let context: AccountContext
-    private let stickerView = MediaAnimatedStickerView(frame: .zero)
-
-    init(_ context: AccountContext) {
-        self.context = context
-        super.init(frame: NSMakeRect(0, 0, 112, 112))
-        addSubview(stickerView)
-    }
-
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func update(animation: SidebarHeaderAnimation, table: TableView?, animated: Bool) {
-        let sticker: LocalAnimatedSticker = animation == .folder ? .folder : .new_folder
-        stickerView.update(with: sticker.file, size: NSMakeSize(112, 112), context: context, parent: nil, table: table, parameters: sticker.parameters, animated: animated, positionFlags: nil, approximateSynchronousValue: false)
     }
 }
 

@@ -43,7 +43,7 @@ inline void putColor(xpc_object_t object, const webrtc::ColorSpace *color) {
     }
 }
 
-inline bool getColor(xpc_object_t object, absl::optional<webrtc::ColorSpace> &color) {
+inline bool getColor(xpc_object_t object, std::optional<webrtc::ColorSpace> &color) {
     if (!xpc_dictionary_get_value(object, "color")) return true;
     size_t size = 0;
     auto fields = static_cast<const uint8_t *>(xpc_dictionary_get_data(object, "color", &size));

@@ -10,7 +10,12 @@ import TelegramUtils
 import Localization
 import LocalAnimations
 import ChatModeTypes
+import InputDataUI
+import LoomCore
+import LoomUI
+import AvatarUI
 
+#if DEBUG || LOOM_BENCH
 func floatDebug(_ text: String) {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("floatdbg.log")
     let line = "\(Date().timeIntervalSince1970) \(text)\n"
@@ -22,6 +27,7 @@ func floatDebug(_ text: String) {
         try? line.write(to: url, atomically: true, encoding: .utf8)
     }
 }
+#endif
 
 public struct AIFloatingBusyIndicator {
     public let view: NSView
@@ -30,797 +36,6 @@ public struct AIFloatingBusyIndicator {
     public init(view: NSView, finish: @escaping (_ mark: CGImage?, _ markSize: NSSize, _ completion: @escaping () -> Void) -> Void) {
         self.view = view
         self.finish = finish
-    }
-}
-
-final class AIFloatingBubbleView: View, FloatingAboveModals {
-    static let size = NSSize(width: 56, height: 56)
-
-    let content = View(frame: NSRect(origin: .zero, size: AIFloatingBubbleView.size))
-    let body = View(frame: NSRect(origin: .zero, size: AIFloatingBubbleView.size))
-    private let disc = View(frame: NSRect(origin: .zero, size: AIFloatingBubbleView.size))
-    private var deforming = false
-    private let glass = LiquidGlassView(frame: NSRect(origin: .zero, size: AIFloatingBubbleView.size), cornerRadius: AIFloatingBubbleView.size.height / 2, tintAlpha: 0, customTint: theme.colors.background.withAlphaComponent(0.82))
-    private let icon = ImageView()
-    private let iconHolder = View(frame: NSRect(origin: .zero, size: AIFloatingBubbleView.size))
-    private let reply = ImageView()
-    private let replyHolder = View(frame: NSRect(origin: .zero, size: AIFloatingBubbleView.size))
-    private let avatar = ImageView()
-    private var face = 0
-    static let avatarSize: CGFloat = 40
-    private let badge = View()
-    private let badgeText = TextView()
-    private let selectionBadge = View()
-    private let selectionGlass = LiquidGlassView(frame: NSRect(x: 0, y: 0, width: 22, height: 22), cornerRadius: 11, hasShadow: true, hasBorder: true, tintAlpha: 0, customTint: theme.colors.accent.withAlphaComponent(0.78))
-    private let selectionFill = View()
-    private let selectionCounter = DynamicCounterTextView()
-    private(set) var selectedCount = 0
-    private let ringView = View()
-    private let ring = CAShapeLayer()
-    private var ringTimer: Foundation.Timer?
-    private(set) var isBusy = false
-    private var busy: AIFloatingBusyIndicator?
-    private var finishing = false
-    private static let busySize: CGFloat = 48
-    static let duckSize: CGFloat = 121
-    static let duckBodyRadius: CGFloat = 26
-    static var usesDuck: Bool {
-        return AIDuckRigStore.shared.isDrawing
-    }
-    private let duckHolder = View(frame: NSRect(origin: .zero, size: AIFloatingBubbleView.size))
-    private let duck = AIDuckRigLayer()
-    private let frost = AIDuckFrostView(frame: NSRect(x: 0, y: 0, width: AIFloatingBubbleView.duckSize, height: AIFloatingBubbleView.duckSize))
-    private var duckUsesTools = false
-    private var duckOnline = true
-    private(set) var duckSkin = AIDuckSkin.current
-
-    var onPress: ((NSEvent) -> Void)?
-    var onRightClick: ((NSEvent) -> Void)?
-    var passesThrough: (() -> Bool)?
-    var onDrag: ((NSEvent) -> Void)?
-    var onRelease: ((NSEvent) -> Void)?
-    var onAccessibilityPress: (() -> Void)?
-    var onAccessibilityMenu: (() -> Void)?
-    private var unreadCount = 0
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        layer?.masksToBounds = false
-        content.layer?.masksToBounds = false
-        if #available(macOS 14.0, *) {
-            clipsToBounds = false
-            content.clipsToBounds = false
-        }
-        addSubview(content)
-        glass.parksWhenHidden = true
-        content.addSubview(glass)
-        body.layer?.masksToBounds = false
-        content.addSubview(body)
-        disc.layer?.cornerRadius = AIFloatingBubbleView.size.height / 2
-        disc.layer?.borderWidth = 0.5
-        disc.layer?.opacity = 0
-        body.addSubview(disc)
-        icon.isAccessibilityDecorative = true
-        reply.isAccessibilityDecorative = true
-        avatar.isAccessibilityDecorative = true
-        iconHolder.isEventLess = true
-        iconHolder.addSubview(icon)
-        body.addSubview(iconHolder)
-        duckHolder.isEventLess = true
-        duckHolder.layerUsesCoreImageFilters = true
-        duckHolder.layer?.masksToBounds = false
-        duckHolder.layer?.addSublayer(duck)
-        body.addSubview(duckHolder)
-        body.addSubview(frost, positioned: .below, relativeTo: duckHolder)
-        replyHolder.isEventLess = true
-        replyHolder.addSubview(reply)
-        replyHolder.layer?.opacity = 0
-        body.addSubview(replyHolder)
-        avatar.frame = NSRect(x: 0, y: 0, width: AIFloatingBubbleView.avatarSize, height: AIFloatingBubbleView.avatarSize)
-        avatar.layer?.cornerRadius = AIFloatingBubbleView.avatarSize / 2
-        avatar.layer?.masksToBounds = true
-        avatar.layer?.opacity = 0
-        body.addSubview(avatar)
-        ring.fillColor = nil
-        ring.lineWidth = 2.5
-        ring.lineCap = .round
-        ring.strokeEnd = 0
-        ring.opacity = 0
-        ringView.isEventLess = true
-        ringView.layer?.masksToBounds = false
-        ringView.layer?.addSublayer(ring)
-        body.addSubview(ringView)
-        body.addSubview(badge)
-        badge.addSubview(badgeText)
-        badgeText.userInteractionEnabled = false
-        badgeText.isSelectable = false
-        badge.isHidden = true
-        selectionBadge.isEventLess = true
-        selectionBadge.layer?.masksToBounds = false
-        selectionBadge.addSubview(selectionGlass)
-        selectionFill.isEventLess = true
-        selectionFill.layer?.cornerRadius = 11
-        selectionBadge.addSubview(selectionFill)
-        selectionBadge.addSubview(selectionCounter)
-        selectionBadge.isHidden = true
-        body.addSubview(selectionBadge)
-        applyDuckMode()
-        updateLocalizationAndTheme(theme: theme)
-        NotificationCenter.default.addObserver(self, selector: #selector(duckDrawingChanged), name: AIDuckRigStore.drawingChanged, object: nil)
-    }
-
-    @objc private func duckDrawingChanged() {
-        applyDuckMode()
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func applyDuckMode() {
-        let duckMode = AIFloatingBubbleView.usesDuck
-        if !duckMode {
-            AIDuckRigStore.shared.probe(duckSkin.style(online: duckOnline).style)
-        }
-        glass.isHidden = duckMode
-        duckHolder.isHidden = !duckMode
-        frost.isHidden = !duckMode || frost.isHidden
-        updateFace(animated: false)
-        needsLayout = true
-    }
-
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        let color = (theme as? TelegramPresentationTheme)?.colors.text ?? .labelColor
-        if #available(macOS 11.0, *), let symbol = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 22, weight: .semibold)) {
-            icon.image = symbol.precomposed(color, flipVertical: false)
-        }
-        icon.sizeToFit()
-        if #available(macOS 11.0, *), let symbol = NSImage(systemSymbolName: "arrowshape.turn.up.left.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 22, weight: .semibold)) {
-            reply.image = symbol.precomposed(color, flipVertical: false)
-        }
-        reply.sizeToFit()
-        glass.customTint = theme.colors.background.withAlphaComponent(0.82)
-        selectionGlass.customTint = theme.colors.accent.withAlphaComponent(0.78)
-        selectionFill.backgroundColor = theme.colors.accent.withAlphaComponent(0.88)
-        disc.layer?.backgroundColor = theme.colors.background.withAlphaComponent(0.96).cgColor
-        disc.layer?.borderColor = theme.colors.border.withAlphaComponent(0.5).cgColor
-        updateRingColor()
-        needsLayout = true
-    }
-
-    deinit {
-        ringTimer?.invalidate()
-    }
-
-    func setDeforming(_ value: Bool) {
-        guard value != deforming, !AIFloatingBubbleView.usesDuck else {
-            return
-        }
-        deforming = value
-        for (layer, target) in [(disc.layer, Float(value ? 1 : 0)), (glass.layer, Float(value ? 0 : 1))] {
-            guard let layer else {
-                continue
-            }
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
-            fade.toValue = target
-            fade.duration = value ? 0.08 : 0.2
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            layer.opacity = target
-            CATransaction.commit()
-            layer.add(fade, forKey: "deform")
-        }
-    }
-
-    func setAvatar(_ image: CGImage?) {
-        let changed = avatar.image !== image
-        avatar.image = image
-        if changed, isBusy, let current = busy {
-            busy = nil
-            current.view.removeFromSuperview()
-            makeBusyView()
-        }
-        updateFace(animated: false)
-    }
-
-    private func makeBusyView() {
-        guard busy == nil, !AIFloatingBubbleView.usesDuck, let make = AIFloatingAssistant.makeBusyIndicator else {
-            return
-        }
-        let size = AIFloatingBubbleView.busySize
-        let color = (theme as? TelegramPresentationTheme)?.colors.text ?? .labelColor
-        guard let indicator = make(NSRect(x: (AIFloatingBubbleView.size.width - size) / 2, y: (AIFloatingBubbleView.size.height - size) / 2, width: size, height: size), avatar.image, color) else {
-            return
-        }
-        indicator.view.wantsLayer = true
-        indicator.view.layer?.opacity = 0
-        body.addSubview(indicator.view, positioned: .below, relativeTo: ringView)
-        busy = indicator
-    }
-
-    private func finishBusy() {
-        guard let indicator = busy else {
-            return
-        }
-        let mark: CGImage? = avatar.image == nil ? icon.image : nil
-        finishing = true
-        indicator.finish(mark, icon.frame.size) { [weak self, weak view = indicator.view] in
-            guard let self, self.busy?.view === view else {
-                return
-            }
-            self.busy = nil
-            self.finishing = false
-            self.updateFace(animated: mark == nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + (mark == nil ? 0.3 : 0)) { [weak view] in
-                view?.removeFromSuperview()
-            }
-        }
-    }
-
-    override func rightMouseDown(with event: NSEvent) {
-        onRightClick?(event)
-    }
-
-    override func isAccessibilityElement() -> Bool {
-        return TGUIKitAccessibility.isEnabled && onAccessibilityPress != nil && !TGUIKitAccessibility.isVisuallyHidden(self)
-    }
-
-    override func accessibilityRole() -> NSAccessibility.Role? {
-        return isAccessibilityElement() ? .button : super.accessibilityRole()
-    }
-
-    override func accessibilityLabel() -> String? {
-        return AIAssistantChatContents.title
-    }
-
-    override func accessibilityValue() -> Any? {
-        return unreadCount > 0 ? strings().voiceOverChatUnreadMessagesOther(unreadCount) : nil
-    }
-
-    override func accessibilityChildren() -> [Any]? {
-        return isAccessibilityElement() ? [] : super.accessibilityChildren()
-    }
-
-    override func accessibilityPerformPress() -> Bool {
-        guard let onAccessibilityPress else {
-            return false
-        }
-        onAccessibilityPress()
-        return true
-    }
-
-    override func accessibilityPerformShowMenu() -> Bool {
-        guard let onAccessibilityMenu else {
-            return false
-        }
-        onAccessibilityMenu()
-        return true
-    }
-
-    func setDuck(usingTools: Bool, online: Bool) {
-        guard usingTools != duckUsesTools || online != duckOnline else {
-            if AIFloatingBubbleView.usesDuck {
-                duck.ensureVisible()
-            }
-            return
-        }
-        duckUsesTools = usingTools
-        duckOnline = online
-        updateDuck()
-    }
-
-    func setDuckSkin(_ skin: AIDuckSkin) {
-        guard skin != duckSkin else {
-            return
-        }
-        duckSkin = skin
-        updateDuck()
-    }
-
-    var duckMirrored: Bool {
-        return duck.mirrored
-    }
-
-    var duckTint: [Double] {
-        switch duck.duckStyle {
-        case .blue:
-            return [0.36, 0.85, 0.92]
-        case .clear:
-            return [0.86, 0.75, 0.58]
-        case .yellow:
-            return [1, 0.8, 0.18]
-        }
-    }
-
-    func duckSpeak(_ count: Int, every: Double, after delay: Double) {
-        guard AIFloatingBubbleView.usesDuck else {
-            return
-        }
-        duck.speak(words: count, every: every, after: max(0, delay))
-    }
-
-    func duckSmile(after delay: Double) {
-        guard AIFloatingBubbleView.usesDuck else {
-            return
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, delay)) { [weak self] in
-            self?.duck.smile()
-        }
-    }
-
-    var duckBeak: CGVector {
-        guard AIFloatingBubbleView.usesDuck else {
-            return .zero
-        }
-        return duck.beakOffset() ?? .zero
-    }
-
-    func setDuckMirrored(_ value: Bool, animated: Bool) {
-        guard AIFloatingBubbleView.usesDuck, value != duck.mirrored else {
-            return
-        }
-        let turns = animated && !AIDuckRigLayer.reducesMotion()
-        duck.setMirrored(value, animated: turns)
-        guard turns, !frost.isHidden, let layer = frost.layer else {
-            frost.update(style: duck.duckStyle, pose: duck.duckPose, mirrored: value)
-            return
-        }
-        let fade = CAKeyframeAnimation(keyPath: "opacity")
-        fade.values = [1, 0, 1]
-        fade.keyTimes = [0, 0.45, 1]
-        fade.duration = AIDuckFacing.turnDuration
-        layer.add(fade, forKey: "duck.turn.frost")
-        DispatchQueue.main.asyncAfter(deadline: .now() + AIDuckFacing.turnDuration * 0.45) { [weak self] in
-            guard let self, self.duck.mirrored == value else {
-                return
-            }
-            self.frost.update(style: self.duck.duckStyle, pose: self.duck.duckPose, mirrored: value)
-        }
-    }
-
-    func duckLook(toward vector: CGVector?, moved: Bool) {
-        guard AIFloatingBubbleView.usesDuck else {
-            return
-        }
-        duck.look(toward: vector, moved: moved)
-    }
-
-    func setDuckCursor(_ cursor: @escaping () -> CGVector?) {
-        duck.cursor = cursor
-    }
-
-    func setDuckDisplayRate(_ rate: Double) {
-        duck.displayRate = rate
-    }
-
-    func setDuckPaused(_ paused: Bool) {
-        guard AIFloatingBubbleView.usesDuck, duck.isPaused != paused else {
-            return
-        }
-        duck.isPaused = paused
-    }
-
-    var duckLayer: CALayer {
-        return duck
-    }
-
-    private func updateDuck() {
-        guard AIFloatingBubbleView.usesDuck else {
-            return
-        }
-        let pose: AIDuckPose
-        if eagerness == 2 {
-            pose = .chat
-        } else if isBusy {
-            pose = duckUsesTools ? .detective : .laptop
-        } else {
-            pose = .rest
-        }
-        let (style, dimmed) = duckSkin.style(online: duckOnline)
-        frost.update(style: style, pose: pose, mirrored: duck.mirrored)
-        guard pose != duck.duckPose || style != duck.duckStyle || dimmed != duck.dimmed || !duck.hasContent else {
-            duck.ensureVisible()
-            return
-        }
-        duck.set(style: style, pose: pose, dimmed: dimmed)
-    }
-
-    private func updateFace(animated: Bool) {
-        if AIFloatingBubbleView.usesDuck {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            for layer in [iconHolder.layer, avatar.layer, replyHolder.layer, busy?.view.layer] {
-                layer?.opacity = 0
-            }
-            CATransaction.commit()
-            updateDuck()
-            return
-        }
-        let target = eagerness == 2 ? 2 : ((isBusy || finishing) && busy != nil ? 3 : (avatar.image != nil ? 1 : 0))
-        guard target != face || !animated else {
-            return
-        }
-        face = target
-        func center(_ layer: CALayer?) -> CGPoint {
-            guard let layer else { return .zero }
-            return CGPoint(x: (0.5 - layer.anchorPoint.x) * layer.bounds.width, y: (0.5 - layer.anchorPoint.y) * layer.bounds.height)
-        }
-        func scaled(_ value: CGFloat, _ layer: CALayer?) -> CATransform3D {
-            let c = center(layer)
-            var result = CATransform3DMakeTranslation(-c.x, -c.y, 0)
-            result = CATransform3DConcat(result, CATransform3DMakeScale(value, value, 1))
-            return CATransform3DConcat(result, CATransform3DMakeTranslation(c.x, c.y, 0))
-        }
-        func set(_ layer: CALayer?, visible: Bool, hiddenScale: CGFloat) {
-            guard let layer else { return }
-            let opacity: Float = visible ? 1 : 0
-            let transform = visible ? CATransform3DIdentity : scaled(hiddenScale, layer)
-            if animated {
-                let spring = CASpringAnimation(keyPath: "transform")
-                spring.fromValue = NSValue(caTransform3D: layer.presentation()?.transform ?? layer.transform)
-                spring.toValue = NSValue(caTransform3D: transform)
-                spring.mass = 1
-                spring.stiffness = 320
-                spring.damping = 22
-                spring.duration = spring.settlingDuration
-                let fade = CABasicAnimation(keyPath: "opacity")
-                fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
-                fade.toValue = opacity
-                fade.duration = 0.22
-                fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                layer.add(spring, forKey: "face.transform")
-                layer.add(fade, forKey: "face.opacity")
-            }
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            layer.transform = transform
-            layer.opacity = opacity
-            CATransaction.commit()
-        }
-        set(iconHolder.layer, visible: target == 0, hiddenScale: 0.4)
-        set(avatar.layer, visible: target == 1, hiddenScale: 0.4)
-        set(replyHolder.layer, visible: target == 2, hiddenScale: 0.4)
-        set(busy?.view.layer, visible: target == 3, hiddenScale: 0.6)
-    }
-
-    private var isLive = false
-
-    func setLive(_ live: Bool) {
-        guard live != isLive else {
-            return
-        }
-        isLive = live
-        updateRingColor()
-        updateRing()
-    }
-
-    private func updateRingColor() {
-        let palette = theme as? TelegramPresentationTheme
-        ring.strokeColor = (isLive ? (palette?.colors.redUI ?? .systemRed) : (palette?.colors.text ?? .labelColor)).cgColor
-    }
-
-    func setBusy(_ busy: Bool) {
-        guard busy != isBusy else {
-            return
-        }
-        isBusy = busy
-        if busy {
-            if finishing, let current = self.busy {
-                finishing = false
-                self.busy = nil
-                current.view.removeFromSuperview()
-            }
-            makeBusyView()
-        } else {
-            finishBusy()
-        }
-        updateFace(animated: true)
-        updateRing()
-    }
-
-    private func updateRing() {
-        let visible = AIFloatingBubbleView.usesDuck ? isBusy && isLive : isBusy && (busy == nil || isLive)
-        if visible {
-            guard ringTimer == nil else {
-                return
-            }
-            ring.removeAnimation(forKey: "fade")
-            ring.opacity = 1
-            stepRing()
-            let timer = Foundation.Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-                self?.stepRing()
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            ringTimer = timer
-        } else if ringTimer != nil {
-            ringTimer?.invalidate()
-            ringTimer = nil
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = ring.presentation()?.opacity ?? ring.opacity
-            fade.toValue = 0
-            fade.duration = 0.25
-            ring.opacity = 0
-            ring.add(fade, forKey: "fade")
-        }
-    }
-
-    private func stepRing() {
-        let now = CACurrentMediaTime()
-        let period = 1.5, minimum = 0.05, span = 0.88
-        let cycle = floor(now / period)
-        let phase = now.truncatingRemainder(dividingBy: period) / period
-        let ease: (Double) -> Double = { x in x < 0.5 ? 4 * x * x * x : 1 - pow(-2 * x + 2, 3) / 2 }
-        let arc: Double
-        let start: Double
-        if phase < 0.5 {
-            arc = minimum + span * ease(phase * 2)
-            start = 0
-        } else {
-            let q = ease((phase - 0.5) * 2)
-            arc = minimum + span - span * q
-            start = span * q
-        }
-        let turn = ((now / 2.4) + cycle * span + start).truncatingRemainder(dividingBy: 1)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        ring.strokeEnd = CGFloat(arc)
-        ring.transform = CATransform3DMakeRotation(-CGFloat(turn * 2 * .pi), 0, 0, 1)
-        CATransaction.commit()
-    }
-
-    func setUnread(_ count: Int) {
-        unreadCount = count
-        badge.isHidden = count == 0
-        guard count > 0 else {
-            return
-        }
-        let layout = TextViewLayout(.initialize(string: count > 99 ? "99+" : "\(count)", color: .white, font: .medium(.small)))
-        layout.measure(width: .greatestFiniteMagnitude)
-        badgeText.update(layout)
-        badge.setFrameSize(NSSize(width: max(18, layout.layoutSize.width + 10), height: 18))
-        badgeText.center()
-        badge.backgroundColor = (theme as? TelegramPresentationTheme)?.colors.redUI ?? .systemRed
-        badge.layer?.cornerRadius = 9
-        needsLayout = true
-    }
-
-    func setSelected(_ count: Int, animated: Bool) {
-        let previous = selectedCount
-        guard count != previous else {
-            return
-        }
-        selectedCount = count
-        if count > 0 {
-            let text = count > 99 ? "99+" : "\(count)"
-            let value = DynamicCounterTextView.make(for: text, count: text, font: .medium(.small), textColor: theme.colors.underSelectedColor, width: .greatestFiniteMagnitude)
-            selectionCounter.update(value, animated: animated && previous > 0, reversed: count < previous)
-            selectionCounter.change(size: value.size, animated: animated && previous > 0)
-            let size = NSSize(width: max(22, value.size.width + 12), height: 22)
-            if animated && previous > 0 {
-                selectionBadge.change(size: size, animated: true)
-                selectionGlass.change(size: size, animated: true)
-                selectionFill.change(size: size, animated: true)
-            } else {
-                selectionBadge.setFrameSize(size)
-                selectionGlass.frame = NSRect(origin: .zero, size: size)
-                selectionFill.frame = NSRect(origin: .zero, size: size)
-            }
-            selectionGlass.updateLayout(size: size, transition: .immediate)
-        }
-        layoutSelectionBadge(animated: animated && previous > 0 && count > 0)
-        let appearing = previous == 0 && count > 0
-        let disappearing = previous > 0 && count == 0
-        guard appearing || disappearing else {
-            if animated, count != previous, let layer = selectionBadge.layer {
-                layer.animateScaleSpring(from: 1.18, to: 1, duration: 0.35, bounce: true)
-            }
-            return
-        }
-        if appearing {
-            selectionBadge.isHidden = false
-        }
-        guard animated, let layer = selectionBadge.layer else {
-            selectionBadge.isHidden = count == 0
-            return
-        }
-        if appearing {
-            layer.animateScaleSpring(from: 0.2, to: 1, duration: 0.4, bounce: true)
-            layer.animateAlpha(from: 0, to: 1, duration: 0.2)
-        } else {
-            layer.animateScaleSpring(from: 1, to: 0.2, duration: 0.25, removeOnCompletion: false, bounce: false)
-            layer.animateAlpha(from: 1, to: 0, duration: 0.2, removeOnCompletion: false, completion: { [weak self] _ in
-                guard let self, self.selectedCount == 0 else {
-                    return
-                }
-                self.selectionBadge.isHidden = true
-                self.selectionBadge.layer?.removeAllAnimations()
-            })
-        }
-    }
-
-    private func layoutSelectionBadge(animated: Bool) {
-        let size = selectionBadge.frame.size
-        let origin = NSPoint(x: -4, y: isFlipped ? -4 : bounds.height - size.height + 4)
-        selectionBadge.setFrameOrigin(origin)
-        selectionCounter.change(pos: NSPoint(x: round((size.width - selectionCounter.frame.width) / 2), y: round((size.height - selectionCounter.frame.height) / 2)), animated: animated)
-    }
-
-    override func layout() {
-        super.layout()
-        content.frame = bounds
-        glass.frame = bounds
-        glass.updateLayout(size: bounds.size, transition: .immediate)
-        body.frame = bounds
-        disc.frame = bounds
-        iconHolder.frame = bounds
-        replyHolder.frame = bounds
-        duckHolder.frame = bounds
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        duck.contentsScale = window?.backingScaleFactor ?? 2
-        duck.displayColorSpace = window?.colorSpace?.cgColorSpace
-        duck.bounds = CGRect(x: 0, y: 0, width: AIFloatingBubbleView.duckSize, height: AIFloatingBubbleView.duckSize)
-        duck.position = CGPoint(x: bounds.midX, y: bounds.midY)
-        CATransaction.commit()
-        let side = AIFloatingBubbleView.duckSize
-        frost.frame = NSRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
-        if AIFloatingBubbleView.usesDuck {
-            frost.update(style: duck.duckStyle, pose: duck.duckPose, mirrored: duck.mirrored)
-        }
-        reply.center()
-        icon.center()
-        avatar.center()
-        ringView.frame = bounds
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        ring.bounds = CGRect(origin: .zero, size: bounds.size)
-        ring.position = CGPoint(x: bounds.midX, y: bounds.midY)
-        let path = CGMutablePath()
-        path.addArc(center: CGPoint(x: bounds.midX, y: bounds.midY), radius: bounds.width / 2 - 2, startAngle: .pi / 2, endAngle: .pi / 2 - 2 * .pi, clockwise: true)
-        ring.path = path
-        CATransaction.commit()
-        let edge = bounds.width / 2 * 0.7071
-        let badgeCenter = NSPoint(x: bounds.midX + edge, y: isFlipped ? bounds.midY - edge : bounds.midY + edge)
-        badge.setFrameOrigin(NSPoint(x: round(badgeCenter.x - badge.frame.width / 2), y: round(badgeCenter.y - badge.frame.height / 2)))
-        layoutSelectionBadge(animated: false)
-    }
-
-    private(set) var eagerness = 0
-    func setEagerness(_ level: Int) {
-        guard level != eagerness, let layer = reply.layer else {
-            return
-        }
-        eagerness = level
-        updateFace(animated: true)
-        layer.removeAnimation(forKey: "eager")
-        guard level == 2 else {
-            return
-        }
-        let size = layer.bounds.size
-        let center = CGPoint(x: (0.5 - layer.anchorPoint.x) * size.width, y: (0.5 - layer.anchorPoint.y) * size.height)
-        let around: (CGFloat) -> NSValue = { scale in
-            let moved = CGAffineTransform(translationX: -center.x, y: -center.y).concatenating(CGAffineTransform(scaleX: scale, y: scale)).concatenating(CGAffineTransform(translationX: center.x, y: center.y))
-            return NSValue(caTransform3D: CATransform3DMakeAffineTransform(moved))
-        }
-        let pulse = CAKeyframeAnimation(keyPath: "transform")
-        pulse.values = [1.0, 1.12, 1.0].map(around)
-        pulse.keyTimes = [0, 0.5, 1]
-        pulse.duration = 1.2
-        pulse.beginTime = CACurrentMediaTime() + 0.35
-        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        pulse.repeatCount = .infinity
-        layer.add(pulse, forKey: "eager")
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        if passesThrough?() == true {
-            return nil
-        }
-        if AIFloatingBubbleView.usesDuck, !isHidden, let superview {
-            let local = convert(point, from: superview)
-            let dx = local.x - bounds.midX
-            let dy = local.y - bounds.midY
-            let reach = AIFloatingBubbleView.duckSize * 0.42
-            if dx * dx + dy * dy <= reach * reach {
-                return super.hitTest(point) ?? self
-            }
-        }
-        return super.hitTest(point)
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        onPress?(event)
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        onDrag?(event)
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        onRelease?(event)
-    }
-}
-
-final class AIFloatingPanelView: View {
-    static let size = NSSize(width: 380, height: 660)
-
-    static let cornerRadius: CGFloat = 22
-
-    let container = View()
-    let glass = LiquidGlassView(frame: NSRect(origin: .zero, size: AIFloatingPanelView.size), cornerRadius: AIFloatingPanelView.cornerRadius, tintAlpha: 0, customTint: theme.colors.background.withAlphaComponent(0.82))
-    let host = View()
-    let sheets = AIFloatingSheetHost(frame: .zero)
-    let icon = CALayer()
-    private var symbol: CGImage?
-
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        layer?.masksToBounds = false
-        container.layer?.masksToBounds = false
-        if #available(macOS 14.0, *) {
-            container.clipsToBounds = false
-        }
-        addSubview(container)
-        container.addSubview(glass)
-        container.addSubview(host)
-        container.addSubview(sheets)
-        sheets.layer?.cornerRadius = AIFloatingPanelView.cornerRadius
-        host.layer?.cornerRadius = AIFloatingPanelView.cornerRadius
-        host.layer?.masksToBounds = true
-        host.backgroundColor = .clear
-        icon.zPosition = 10
-        icon.opacity = 0
-        icon.contentsGravity = .center
-        icon.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
-        layer?.addSublayer(icon)
-        if #available(macOS 11.0, *), let symbol = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 22, weight: .semibold)) {
-            self.symbol = symbol.precomposed(theme.colors.text, flipVertical: false)
-        }
-        setAvatar(nil)
-    }
-
-    func setAvatar(_ image: CGImage?) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if let image {
-            let side = AIFloatingBubbleView.avatarSize
-            icon.contents = image
-            icon.contentsGravity = .resizeAspectFill
-            icon.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-            icon.cornerRadius = side / 2
-            icon.masksToBounds = true
-        } else if let symbol {
-            icon.contents = symbol
-            icon.contentsGravity = .center
-            icon.bounds = CGRect(origin: .zero, size: CGSize(width: CGFloat(symbol.width) / icon.contentsScale, height: CGFloat(symbol.height) / icon.contentsScale))
-            icon.cornerRadius = 0
-            icon.masksToBounds = false
-        }
-        CATransaction.commit()
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func layout() {
-        super.layout()
-        container.frame = bounds
-        glass.frame = bounds
-        glass.updateLayout(size: bounds.size, transition: .immediate)
-        host.frame = bounds
-        host.subviews.first?.frame = host.bounds
-        sheets.frame = bounds
-        window?.invalidateCursorRects(for: self)
-    }
-
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        for zone in AIFloatingPanelResize.cursorRects(in: bounds, flipped: isFlipped) {
-            addCursorRect(zone.rect, cursor: AIFloatingPanelResize.cursor(for: zone.edges))
-        }
     }
 }
 
@@ -869,6 +84,15 @@ private enum HoverTarget {
         }
     }
 
+    var isRow: Bool {
+        switch self {
+        case .message, .peer:
+            return true
+        case .window, .external:
+            return false
+        }
+    }
+
     func makeHighlight() -> AIFloatingMessageHighlight? {
         switch self {
         case let .message(target):
@@ -883,48 +107,14 @@ private enum HoverTarget {
     }
 }
 
-final class AIFloatingOverlayWindow: Window {
-    var closeRequest: (() -> Void)?
-    var passesAccessibility: ((NSPoint) -> Bool)?
-    var scrollRoute: ((NSEvent) -> Bool)?
-
-    override func sendEvent(_ event: NSEvent) {
-        if event.type == .scrollWheel, scrollRoute?(event) == true {
-            return
-        }
-        super.sendEvent(event)
-    }
-
-    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
-        guard passesAccessibility?(point) == true else {
-            return super.accessibilityHitTest(point)
-        }
-        let number = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: windowNumber)
-        guard let below = NSApp.window(withWindowNumber: number), below !== self else {
-            return nil
-        }
-        return below.accessibilityHitTest(point)
-    }
-
-    override func close() {
-        guard let closeRequest else {
-            super.close()
-            return
-        }
-        closeRequest()
-    }
-
-    override func performClose(_ sender: Any?) {
-        close()
-    }
-}
-
 public final class AIFloatingAssistant {
     public static var makeChat: ((any AccountContextProtocol, AIAssistantChatContents) -> ViewController?)?
     public static var currentChat: ((any AccountContextProtocol) -> (peer: Peer, title: String, place: String)?)?
     public static var messageTarget: ((any AccountContextProtocol, NSPoint) -> AIFloatingMessageTarget?)?
+    public static var navigationChanges: ((any AccountContextProtocol) -> Signal<Void, NoError>)?
     public static var selectedMessages: ((any AccountContextProtocol) -> (peer: Peer, ids: [MessageId], clear: () -> Void)?)?
     public static var windowTargets: [(any AccountContextProtocol, NSWindow, NSPoint) -> AIFloatingWindowTarget?] = []
+    public static var contextTargetAdapter: ((any AccountContextProtocol, AssistantDropTarget) -> AIFloatingWindowTarget?)?
     public static var makeBusyIndicator: ((NSRect, CGImage?, NSColor) -> AIFloatingBusyIndicator?)?
     private static let focusDelay: CFTimeInterval = 0.15
     private static let armDelay: CFTimeInterval = 0.5
@@ -994,6 +184,16 @@ public final class AIFloatingAssistant {
         instances.allObjects.forEach { $0.close(animated: true, reason: "close all") }
     }
 
+    @discardableResult
+    public static func open(for context: any AccountContextProtocol, with target: AssistantDropTarget, attachment: AIAssistantAttachment? = nil) -> Bool {
+        guard !isLocked else { return false }
+        guard let assistant = instances.allObjects.first(where: { $0.context.account.peerId == context.account.peerId }) ?? instances.allObjects.first else {
+            return false
+        }
+        assistant.open(with: target, attachment: attachment)
+        return true
+    }
+
     public static func messageShortcuts(context: any AccountContextProtocol, peer: Peer, quote: AIAssistantRecord.Quote) -> [ChatCustomActionChip] {
         let shortcuts = AIAssistantChats.shared(context: context).shortcuts
         let scope = AIShortcutStore.scope(peer: peer.id.toInt64(), conversation: 0)
@@ -1013,7 +213,7 @@ public final class AIFloatingAssistant {
         } else {
             contents = chats.contents(chats.store.chatConversation(peer: peer.id.toInt64(), title: peer.displayTitle).id)
             contents.companion = peer
-            AIAssistantChats.open?(context, contents)
+            AIAssistantChats.open?(context, contents, true)
         }
         chats.shortcuts.run(shortcut, contents: contents, focus: quote)
     }
@@ -1048,9 +248,14 @@ public final class AIFloatingAssistant {
         didSet { viewportStateChanged() }
     }
     private var highlight: AIFloatingMessageHighlight?
-    private var panel: AIFloatingPanelView?
+    private var panel: AIFloatingPanelView? {
+        didSet { scheduleRefresh() }
+    }
     private var closingPanel: AIFloatingPanelView? {
-        didSet { viewportStateChanged() }
+        didSet {
+            viewportStateChanged()
+            scheduleRefresh()
+        }
     }
     private var parkedPanel: AIFloatingPanelView?
     private var headerPress: (point: NSPoint, frame: NSRect, right: Bool, top: Bool)? {
@@ -1070,23 +275,36 @@ public final class AIFloatingAssistant {
     }
     private var planStart: CFTimeInterval = 0
     private var generation = 0
-    private var contents: AIAssistantChatContents?
+    private var contents: AIAssistantChatContents? {
+        didSet { scheduleRefresh() }
+    }
     private var monitor: Any?
     private var outsideMonitor: Any?
-    private var chosenConversation: Int32?
-    private var pinnedConversation: Int32?
+    private var chosenConversation: Int32? {
+        didSet { scheduleRefresh() }
+    }
+    private var pinnedConversation: Int32? {
+        didSet { scheduleRefresh() }
+    }
     private var taskLock: Int32?
     private var transientTarget: AIAssistantChatContents?
     private var shownBubblePeer: Int64?
     private let bubbleAvatarDisposable = MetaDisposable()
-    private var prefersGeneral = false
+    private var prefersGeneral = false {
+        didSet { scheduleRefresh() }
+    }
     private var previousApp: NSRunningApplication?
     private var armedApp: NSRunningApplication?
-    private var spare: (contents: AIAssistantChatContents, chat: ViewController)?
+    private var spare: (contents: AIAssistantChatContents, chat: ViewController)? {
+        didSet { scheduleRefresh() }
+    }
     private var finishSwap: (() -> Void)?
     private var resizeObserver: NSObjectProtocol?
     private var unreadDisposable: Disposable?
-    private var stateTimer: Foundation.Timer?
+    private var refreshScheduled = false
+    private var connectionDisposable: Disposable?
+    private var navigationDisposable: Disposable?
+    private var usingToolsDisposable: Disposable?
     private var peerDisposable: Disposable?
     private var avatarCache: [Int64: CGImage] = [:]
     private var bubbleAvatar: CGImage?
@@ -1116,6 +334,7 @@ public final class AIFloatingAssistant {
     private var scrollMonitor: Any?
     private var globalScrollMonitor: Any?
     private static let shortcutKeyCode: UInt16 = 38
+    public let contextDropController = AIFloatingContextDropController()
 
     public init(context: any AccountContextProtocol, window: Window) {
         self.context = context
@@ -1123,8 +342,16 @@ public final class AIFloatingAssistant {
         AIFloatingAssistant.instances.add(self)
         AIDuckDictationReporter.shared.onCue = { AIFloatingAssistant.deliverDuckCue($0) }
         _ = AIFloatingAssistant.availability
+        contextDropController.onDockedWindowMoved = { [weak self] docked in
+            self?.syncPositionToDockedWindow(docked)
+        }
+        contextDropController.onDetach = { [weak self] in
+            guard let self, let contents = self.contents, let key = contents.attachment?.key else { return }
+            contents.detach(key: key, note: nil)
+        }
         _ = AIFloatingAssistant.duckModel
         registerFloating()
+        bubble.install(context: context)
         bubble.onPress = { [weak self] event in self?.press(event) }
         bubble.passesThrough = { [weak self] in self?.panel != nil }
         bubble.onDrag = { [weak self] event in self?.drag(event) }
@@ -1168,7 +395,7 @@ public final class AIFloatingAssistant {
         }
         themeDisposable = (themeSignal |> deliverOnMainQueue).start(next: { [weak self] theme in
             self?.overlay?.appearance = theme.appearance
-            self?.bubble.updateLocalizationAndTheme(theme: theme)
+            self?.bubble.apply(theme: theme)
         })
         updateVisibility()
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -1187,11 +414,23 @@ public final class AIFloatingAssistant {
                 self?.refreshState()
             }
         })
-        let stateTimer = Foundation.Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+        connectionDisposable = (AIAssistantService.shared.connection |> map { $0.isOnline } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] _ in
             self?.refreshState()
+        })
+        usingToolsDisposable = (AIAssistantChats.shared(context: context).usingToolsChanges |> deliverOnMainQueue).start(next: { [weak self] in
+            self?.refreshState()
+        })
+        if let navigationChanges = AIFloatingAssistant.navigationChanges?(context) {
+            navigationDisposable = (navigationChanges |> deliverOnMainQueue).start(next: { [weak self] in
+                self?.refreshState()
+            })
         }
-        RunLoop.main.add(stateTimer, forMode: .common)
-        self.stateTimer = stateTimer
+        activationObservers.append(NotificationCenter.default.addObserver(forName: AIDuckRigStore.drawingChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.scheduleRefresh()
+        })
+        bubble.onAttach = { [weak self] in
+            self?.scheduleRefresh()
+        }
         let selectionTimer = Foundation.Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
             self?.refreshSelection()
         }
@@ -1199,6 +438,20 @@ public final class AIFloatingAssistant {
         self.selectionTimer = selectionTimer
         refreshState()
         refreshSelection()
+    }
+
+    private func scheduleRefresh() {
+        guard !refreshScheduled else {
+            return
+        }
+        refreshScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else {
+                return
+            }
+            self.refreshScheduled = false
+            self.refreshState()
+        }
     }
 
     private func refreshSelection() {
@@ -1234,7 +487,9 @@ public final class AIFloatingAssistant {
         if let globalScrollMonitor {
             NSEvent.removeMonitor(globalScrollMonitor)
         }
-        stateTimer?.invalidate()
+        connectionDisposable?.dispose()
+        navigationDisposable?.dispose()
+        usingToolsDisposable?.dispose()
         selectionTimer?.invalidate()
         timer?.invalidate()
         hoverTimer?.invalidate()
@@ -1495,10 +750,15 @@ public final class AIFloatingAssistant {
     }
 
     private func endStuckPress() {
+        #if DEBUG || LOOM_BENCH
         floatDebug("BUBBLEDBG stuck press cleared press=\(pressPoint != nil) header=\(headerPress != nil) dragging=\(draggingPanel)")
-        if pressPoint != nil, host != nil {
-            physics.release(in: fullSpace, size: AIFloatingBubbleView.size, margin: AIFloatingAssistant.margin)
-            startTicking()
+        #endif
+        if pressPoint != nil {
+            _ = stopHovering()
+            if host != nil {
+                physics.release(in: fullSpace, size: AIFloatingBubbleView.size, margin: AIFloatingAssistant.margin)
+                startTicking()
+            }
         }
         if draggingPanel {
             physics.target = nil
@@ -1950,6 +1210,10 @@ public final class AIFloatingAssistant {
         return host.map { $0.convert(event.locationInWindow, from: nil) }
     }
 
+    private func screenPoint(_ event: NSEvent) -> NSPoint {
+        event.window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation
+    }
+
     private func armForClick(hovering: Bool) {
         guard let overlay, panel == nil, closingPanel == nil else {
             return
@@ -1991,7 +1255,7 @@ public final class AIFloatingAssistant {
     private func showBubbleMenu(_ event: NSEvent) {
         let menu = ContextMenu()
         if AIFloatingBubbleView.usesDuck {
-            let skins = ContextMenuItem(strings().aiFloatingAssistantSkin, itemImage: MenuAnimation.menu_change_colors.value)
+            let skins = ContextMenuItem(L.aiFloating.assistantSkin, itemImage: MenuAnimation.menu_change_colors.value)
             let submenu = ContextMenu()
             for skin in AIDuckSkin.allCases {
                 submenu.addItem(ContextMenuItem(skin.title, handler: { [weak self] in
@@ -2002,14 +1266,16 @@ public final class AIFloatingAssistant {
             skins.submenu = submenu
             menu.addItem(skins)
         }
-        menu.addItem(ContextMenuItem(strings().aiFloatingAssistantHideFloatingAssistant, handler: {
+        menu.addItem(ContextMenuItem(L.aiFloating.assistantHideFloatingAssistant, handler: {
             AIFloatingAssistant.isShown = false
         }, itemImage: MenuAnimation.menu_eye_slash.value))
         AppMenu.show(menu: menu, event: event, for: bubble)
     }
 
     private func press(_ event: NSEvent) {
+        #if DEBUG || LOOM_BENCH
         floatDebug("BUBBLEDBG press active=\(NSApp.isActive) key=\(overlay?.isKeyWindow ?? false) panel=\(panel != nil) closing=\(closingPanel != nil) armed=\(armedApp != nil)")
+        #endif
         guard let point = point(event) else {
             return
         }
@@ -2032,11 +1298,11 @@ public final class AIFloatingAssistant {
             close(animated: true, reason: "duck dragged")
         }
         moved = true
-        let mouse = NSEvent.mouseLocation
+        let mouse = screenPoint(event)
         if panel == nil, closingPanel == nil, let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }), AIFloatingAssistant.overlayFrame(screen) != overlaySpace {
             moveOverlay(to: screen)
         }
-        let current = self.point(event) ?? point
+        let current = fromScreen(mouse) ?? point
         let now = CACurrentMediaTime()
         let center = CGPoint(x: current.x + grabOffset.dx, y: current.y + grabOffset.dy)
         physics.drag(to: center, dt: CGFloat(now - lastDrag))
@@ -2070,7 +1336,13 @@ public final class AIFloatingAssistant {
         guard case let .window(value) = target, let overlay, let host, let hovered = value.view.window, hovered !== window else {
             return target.makeHighlight()
         }
-        let rect = overlay.convertFromScreen(hovered.frame.insetBy(dx: -outset, dy: -outset))
+        let screenRect: NSRect
+        if value.contextTarget != nil, !value.rect.isEmpty {
+            screenRect = hovered.convertToScreen(value.rect).insetBy(dx: -outset, dy: -outset)
+        } else {
+            screenRect = hovered.frame.insetBy(dx: -outset, dy: -outset)
+        }
+        let rect = overlay.convertFromScreen(screenRect)
         return AIFloatingMessageHighlight(rect: rect, view: host, cornerRadius: value.cornerRadius + outset, behind: nil, makeShape: nil, overlay: host, bottom: true)
     }
 
@@ -2081,16 +1353,93 @@ public final class AIFloatingAssistant {
         return AIFloatingExternalWindow.resolve(number: number).map(HoverTarget.external)
     }
 
+    private func makeFloatingWindowTarget(from dropTarget: AssistantDropTarget, attachment explicit: AIAssistantAttachment? = nil) -> AIFloatingWindowTarget {
+        if explicit == nil, let adapted = AIFloatingAssistant.contextTargetAdapter?(context, dropTarget) {
+            return adapted
+        }
+        let key = dropTarget.id
+        let hostView = dropTarget.view ?? dropTarget.window?.contentView ?? host ?? NSView()
+        let rect = dropTarget.highlightRectInWindow.isEmpty ? hostView.convert(hostView.bounds, to: nil) : dropTarget.highlightRectInWindow
+        return AIFloatingWindowTarget(
+            key: key,
+            peer: nil,
+            title: dropTarget.title,
+            place: dropTarget.zone.placeTitle,
+            rect: rect,
+            view: hostView,
+            cornerRadius: dropTarget.cornerRadius,
+            conversationKey: dropTarget.conversationKey ?? key,
+            contextTarget: dropTarget,
+            attach: { [weak self] contents in
+                if let explicit {
+                    contents.attachment = explicit
+                } else {
+                    contents.attachment = AIAssistantAttachment(
+                        key: key,
+                        title: dropTarget.title,
+                        chipLabel: dropTarget.chipLabel,
+                        symbol: dropTarget.symbol,
+                        zone: dropTarget.zone,
+                        context: dropTarget.contextSummary,
+                        commands: [
+                            AIAssistantAttachment.Command(text: "detach", description: L.aiFloating.assistantDetachFrom(dropTarget.chipLabel), run: { [weak self, weak contents] in
+                                contents?.detach(key: key, note: nil)
+                                self?.contextDropController.detach()
+                            })
+                        ],
+                        onDetach: { [weak self] in
+                            self?.contextDropController.undockKeepingContext()
+                        }
+                    )
+                }
+            }
+        )
+    }
+
+    private func dropTarget(in window: NSWindow, at point: NSPoint) -> HoverTarget? {
+        guard let target = PeerDropTarget.resolve(in: window, atWindowPoint: point), let content = window.contentView else {
+            return nil
+        }
+        switch target.item {
+        case let .peer(peer):
+            return .peer(AIFloatingPeerTarget(peer: peer, rect: target.rect, view: content, cornerRadius: target.cornerRadius))
+        case let .message(message, chat):
+            return .message(AIFloatingMessageTarget(message: message, chat: chat, rect: target.rect, view: content, overlay: content, cornerRadius: target.cornerRadius, behind: nil, makeShape: nil, quote: AIFloatingMessageTarget.quote(message, chat: chat)))
+        }
+    }
+
     private func windowTarget(in window: NSWindow, at point: NSPoint) -> HoverTarget? {
+        if let screenTarget = topModalScreenTarget(in: window, at: point) {
+            return .window(makeFloatingWindowTarget(from: screenTarget))
+        }
         for provider in AIFloatingAssistant.windowTargets {
             if let target = provider(context, window, point) {
                 return .window(target)
             }
         }
+        if let dropTarget = AssistantContextResolver.resolve(in: window, atWindowPoint: point) {
+            return .window(makeFloatingWindowTarget(from: dropTarget))
+        }
         return nil
     }
 
-    private func updateHover() {
+    private func topModalScreenTarget(in window: NSWindow, at point: NSPoint) -> AssistantDropTarget? {
+        guard !AIFloatingAssistant.isLocked, let window = window as? Window,
+              let provider = activeModalControllers(for: window).last as? AssistantContextProviding else {
+            return nil
+        }
+        return provider.assistantContextTarget(atWindowPoint: point)
+    }
+
+    private func keepsCurrentHover(_ current: HoverTarget, over target: HoverTarget?, in hovered: NSWindow, at point: NSPoint) -> Bool {
+        guard current.window === hovered else { return false }
+        let slack = AIFloatingAssistant.hoverSlack
+        guard current.rect.insetBy(dx: -slack, dy: -slack).contains(point) else { return false }
+        guard let target else { return true }
+        return target.key == current.key || target.rect.contains(current.rect)
+    }
+
+    private func updateHover(allowsSlack: Bool = true) {
         guard let overlay, let dragPoint, let window, let screenPoint = toScreen(dragPoint) else {
             endHover()
             return
@@ -2112,9 +1461,9 @@ public final class AIFloatingAssistant {
         } else if hasModals(window) {
             target = windowTarget(in: window, at: windowPoint)
         } else {
-            target = AIFloatingAssistant.messageTarget?(context, windowPoint).map(HoverTarget.message) ?? AIFloatingPeerTarget.resolve(in: window, at: windowPoint).map(HoverTarget.peer) ?? windowTarget(in: window, at: windowPoint)
+            target = AIFloatingAssistant.messageTarget?(context, windowPoint).map(HoverTarget.message) ?? dropTarget(in: window, at: windowPoint) ?? windowTarget(in: window, at: windowPoint)
         }
-        if let current = hover?.target, current.window === hovered, current.key != target?.key, current.rect.insetBy(dx: -AIFloatingAssistant.hoverSlack, dy: -AIFloatingAssistant.hoverSlack).contains(windowPoint) {
+        if allowsSlack, target?.isRow != true, let current = hover?.target, keepsCurrentHover(current, over: target, in: hovered, at: windowPoint) {
             target = current
         }
         advanceHover(target)
@@ -2126,7 +1475,7 @@ public final class AIFloatingAssistant {
             endHover()
             return
         }
-        if hover?.target.key != target.key {
+        if hover?.target.key != target.key || hover?.target.window !== target.window {
             endHover()
             hover = (target, now)
             return
@@ -2134,6 +1483,7 @@ public final class AIFloatingAssistant {
         guard let since = hover?.since else {
             return
         }
+        hover = (target, since)
         let elapsed = now - since
         if elapsed >= AIFloatingAssistant.focusDelay, highlight == nil, let highlight = makeHighlight(target) {
             highlight.show()
@@ -2158,12 +1508,44 @@ public final class AIFloatingAssistant {
     }
 
     private func stopHovering() -> HoverTarget? {
-        let armed = bubble.eagerness == 2 ? hover?.target : nil
+        let armed = (hover?.target).flatMap { target in
+            bubble.eagerness == 2 || (target.isRow && highlight != nil) ? target : nil
+        }
         hoverTimer?.invalidate()
         hoverTimer = nil
         dragPoint = nil
         endHover()
         return armed
+    }
+
+    public func open(with target: AssistantDropTarget, attachment: AIAssistantAttachment? = nil) {
+        if overlay == nil {
+            updateVisibility()
+        }
+        if let targetWindow = target.window, let screen = targetWindow.screen, AIFloatingAssistant.overlayFrame(screen) != overlaySpace {
+            moveOverlay(to: screen)
+        }
+        let windowTarget = makeFloatingWindowTarget(from: target, attachment: attachment)
+        attach(to: windowTarget)
+    }
+
+    private func syncPositionToDockedWindow(_ docked: NSWindow) {
+        guard let overlay, host != nil else { return }
+        if let screen = docked.screen, AIFloatingAssistant.overlayFrame(screen) != overlaySpace {
+            moveOverlay(to: screen)
+        }
+        let localFrame = overlay.convertFromScreen(docked.frame)
+        let center = AIFloatingContextDropController.dockedBubbleCenter(
+            for: localFrame,
+            in: fullSpace,
+            bubbleSize: AIFloatingBubbleView.size,
+            margin: AIFloatingAssistant.margin
+        )
+        physics.target = center
+        startTicking()
+        if panel != nil {
+            layoutPanel()
+        }
     }
 
     @discardableResult
@@ -2173,7 +1555,7 @@ public final class AIFloatingAssistant {
         let contents = chats.contents(conversation.id)
         contents.companion = peer
         if contents.place == nil {
-            contents.place = strings().aiFloatingAssistantChat
+            contents.place = L.aiFloating.assistantChat
         }
         present(contents)
         return contents
@@ -2198,6 +1580,12 @@ public final class AIFloatingAssistant {
         if target.peer == nil, chats.store.conversation(contents.conversationId)?.title == AIAssistantConversations.defaultTitle {
             chats.rename(contents.conversationId, title: target.title)
         }
+        if let ctxTarget = target.contextTarget {
+            contextDropController.attachDirectly(ctxTarget)
+            if let docked = ctxTarget.window {
+                syncPositionToDockedWindow(docked)
+            }
+        }
         present(contents)
         target.attach(contents)
         focusInput()
@@ -2205,15 +1593,15 @@ public final class AIFloatingAssistant {
 
     private func attach(toApp target: AIFloatingExternalWindow) {
         let key = target.key
-        attach(to: AIFloatingWindowTarget(key: key, peer: nil, title: target.appName, place: strings().aiFloatingAssistantMacApp, rect: target.frame, view: host ?? NSView(), cornerRadius: target.cornerRadius, conversationKey: key, attach: { contents in
+        attach(to: AIFloatingWindowTarget(key: key, peer: nil, title: target.appName, place: L.aiFloating.assistantMacApp, rect: target.frame, view: host ?? NSView(), cornerRadius: target.cornerRadius, conversationKey: key, attach: { contents in
             contents.attachment = AIAssistantAttachment(key: key, title: target.appName, context: {
                 return target.isRunning ? target.context : nil
             }, commands: [
-                AIAssistantAttachment.Command(text: "detach", description: strings().aiFloatingAssistantStopWorkingWithApp, run: { [weak contents] in
-                    contents?.detach(key: key, note: strings().aiFloatingAssistantDetachedFrom(target.appName))
+                AIAssistantAttachment.Command(text: "detach", description: L.aiFloating.assistantStopWorkingWithApp, run: { [weak contents] in
+                    contents?.detach(key: key, note: L.aiFloating.assistantDetachedFrom(target.appName))
                 })
             ])
-            contents.quoteAttachment(kind: strings().aiFloatingAssistantMacApp, title: target.displayTitle)
+            contents.quoteAttachment(kind: L.aiFloating.assistantMacApp, title: target.displayTitle)
         }))
     }
 
@@ -2239,7 +1627,7 @@ public final class AIFloatingAssistant {
     }
 
     private func ask(about target: AIFloatingMessageTarget) {
-        guard let peer = target.message.peers[target.message.id.peerId] else {
+        guard let peer = target.chat ?? target.message.peers[target.message.id.peerId] else {
             if panel == nil {
                 open()
             }
@@ -2259,19 +1647,29 @@ public final class AIFloatingAssistant {
     }
 
     private func release(_ event: NSEvent) {
-        guard host != nil else {
+        guard host != nil, pressPoint != nil else {
             return
+        }
+        if moved, let point = fromScreen(screenPoint(event)) {
+            dragPoint = CGPoint(x: point.x + grabOffset.dx, y: point.y + grabOffset.dy)
+            updateHover(allowsSlack: false)
         }
         physics.release(in: fullSpace, size: AIFloatingBubbleView.size, margin: AIFloatingAssistant.margin)
         startTicking()
+        #if DEBUG || LOOM_BENCH
         floatDebug("BUBBLEDBG release moved=\(moved) panel=\(panel != nil) closing=\(closingPanel != nil) active=\(NSApp.isActive)")
+        #endif
         pressPoint = nil
         if let armed = stopHovering() {
             switch armed {
             case let .message(target):
                 ask(about: target)
             case let .peer(target):
-                openChat(with: target.peer)
+                let contents = openChat(with: target.peer)
+                if panel != nil {
+                    contents.quoteAttachment(kind: L.aiFloating.assistantChat, title: target.peer.displayTitle)
+                    focusInput()
+                }
             case let .window(target):
                 attach(to: target)
             case let .external(target):
@@ -2286,6 +1684,7 @@ public final class AIFloatingAssistant {
                 close(animated: true, reason: "duck clicked")
             }
         } else {
+            contextDropController.undockKeepingContext()
             handBack()
         }
     }
@@ -2349,11 +1748,14 @@ public final class AIFloatingAssistant {
     private final class HeaderAvatars {
         weak var panel: AIFloatingPanelView?
         var views: [NSView] = []
+        private var loomViews: [LoomView] = []
+        private let members: [Int64]
         private var concealing = false
         private var concealed: [NSView] = []
 
-        init(panel: AIFloatingPanelView) {
+        init(panel: AIFloatingPanelView, members: [Int64]) {
             self.panel = panel
+            self.members = members
             refresh(layout: true)
         }
 
@@ -2378,6 +1780,7 @@ public final class AIFloatingAssistant {
             }
             guard let header = find(panel.host) else {
                 views = []
+                loomViews = []
                 return
             }
             if layout {
@@ -2395,6 +1798,17 @@ public final class AIFloatingAssistant {
             }
             collect(header)
             views = Array(avatars.dropFirst())
+            var looms: [LoomView] = []
+            func collectLoom(_ view: NSView) {
+                if let loom = view as? LoomView {
+                    looms.append(loom)
+                }
+                for subview in view.subviews where !subview.isHidden {
+                    collectLoom(subview)
+                }
+            }
+            collectLoom(header)
+            loomViews = looms
             if concealing {
                 hide(views)
             }
@@ -2420,12 +1834,82 @@ public final class AIFloatingAssistant {
             concealed = []
         }
 
+        private func loomFrame(_ index: Int, in target: NSView) -> CGRect? {
+            guard index < members.count else {
+                return nil
+            }
+            let name = "companion:\(members[index])"
+            for loom in loomViews where loom.window != nil {
+                for id in [name, "title|" + name] {
+                    if let element = loom.element(id: id) {
+                        let rect = loom.rect(of: element)
+                        guard rect.width > 0, rect.height > 0 else {
+                            continue
+                        }
+                        return loom.convert(rect, to: target)
+                    }
+                }
+            }
+            guard index > 0, let first = loomFrame(0, in: target) else {
+                return primaryFrame(in: target)
+            }
+            return first.insetBy(dx: first.width * 0.3, dy: first.height * 0.3)
+        }
+
+        func landing(_ index: Int, in target: NSView) -> CGRect? {
+            if index < members.count, let companion = headerElement(["companion:\(members[index])", "title|companion:\(members[index])"], leftmost: false, in: target) {
+                return companion
+            }
+            if index > 0, let first = landing(0, in: target) {
+                return first.insetBy(dx: first.width * 0.3, dy: first.height * 0.3)
+            }
+            return primaryFrame(in: target) ?? frame(index, in: target)
+        }
+
+        func primaryFrame(in target: NSView) -> CGRect? {
+            return headerElement(["avatar.image"], leftmost: true, in: target)
+        }
+
+        private func headerElement(_ ids: [String], leftmost: Bool, in target: NSView) -> CGRect? {
+            guard let host = panel?.host, host.window != nil else {
+                return nil
+            }
+            var best: CGRect?
+            func search(_ view: NSView) {
+                if let loom = view as? LoomView {
+                    for id in ids {
+                        guard let element = loom.element(id: id) else {
+                            continue
+                        }
+                        let rect = loom.rect(of: element)
+                        guard rect.width > 0, rect.height > 0 else {
+                            continue
+                        }
+                        let inHost = loom.convert(rect, to: host)
+                        let top = host.isFlipped ? inHost.minY : host.bounds.maxY - inHost.maxY
+                        guard top < 96 else {
+                            continue
+                        }
+                        if let current = best, leftmost ? inHost.minX >= current.minX : inHost.minX <= current.minX {
+                            continue
+                        }
+                        best = inHost
+                    }
+                }
+                for subview in view.subviews where !subview.isHidden && subview.alphaValue > 0 {
+                    search(subview)
+                }
+            }
+            search(host)
+            return best.map { host.convert($0, to: target) }
+        }
+
         func frame(_ index: Int, in target: NSView) -> CGRect? {
-            if views.count <= index || views.contains(where: { $0.window == nil }) {
+            if (views.isEmpty && loomViews.isEmpty) || (!views.isEmpty && views.count <= index) || views.contains(where: { $0.window == nil }) || loomViews.contains(where: { $0.window == nil }) {
                 refresh(layout: false)
             }
-            guard !views.isEmpty else {
-                return nil
+            if views.isEmpty {
+                return loomFrame(index, in: target)
             }
             let view = index < views.count ? views[index] : views[0]
             guard view.window != nil else {
@@ -2456,11 +1940,22 @@ public final class AIFloatingAssistant {
     }
 
     private func headerCapsule(_ header: HeaderAvatars, count: Int, in view: NSView) -> CGRect? {
-        let frames = (0 ..< max(1, count)).compactMap { header.frame($0, in: view) }
+        let frames = (0 ..< max(1, count)).compactMap { header.landing($0, in: view) }
         guard let first = frames.first else {
             return nil
         }
         return frames.dropFirst().reduce(first) { $0.union($1) }
+    }
+
+    private func headerCorner(of panel: AIFloatingPanelView, in view: NSView) -> CGRect? {
+        let surface = panel.host
+        guard surface.window != nil, surface.window === view.window, surface.bounds.width > 80, surface.bounds.height > 80 else {
+            return nil
+        }
+        let side: CGFloat = 20
+        let center = CGPoint(x: surface.bounds.maxX - 48, y: surface.isFlipped ? 32 : surface.bounds.maxY - 32)
+        let rect = CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
+        return surface.convert(rect, to: view)
     }
 
     private func flyDuckBubble(into panel: AIFloatingPanelView) {
@@ -2475,9 +1970,9 @@ public final class AIFloatingAssistant {
         let members = view.renderer.members
         let frames = view.renderer.avatarFrames()
         duckHeader?.reveal()
-        let header = HeaderAvatars(panel: panel)
+        let header = HeaderAvatars(panel: panel, members: members)
         header.conceal()
-        let fallback = view.convert(duckMorphRect.insetBy(dx: duckMorphRect.width * 0.3, dy: duckMorphRect.height * 0.3), from: host)
+        let fallback = header.primaryFrame(in: view) ?? headerCorner(of: panel, in: view) ?? view.convert(duckMorphRect.insetBy(dx: duckMorphRect.width * 0.3, dy: duckMorphRect.height * 0.3), from: host)
         duckBubbleKey = nil
         let token = duckFlights.begin()
         duckFlightLive = false
@@ -2534,7 +2029,7 @@ public final class AIFloatingAssistant {
                 guard let header, let view else {
                     return nil
                 }
-                return header.frame(index, in: view)
+                return header.landing(index, in: view)
             }, fallback: fallback, duration: flightDuration, delay: Double(index) * 0.03, holds: true, now: now, completion: finish)
         }
         if pending == 0 {
@@ -2584,7 +2079,7 @@ public final class AIFloatingAssistant {
         let token = duckFlights.begin()
         duckFlightLive = true
         duckHeader?.reveal()
-        let header = HeaderAvatars(panel: panel)
+        let header = HeaderAvatars(panel: panel, members: members)
         header.conceal()
         duckHeader = header
         let landing = view.renderer.avatarFrames()
@@ -2616,7 +2111,7 @@ public final class AIFloatingAssistant {
             guard let to = landing[id] else {
                 continue
             }
-            let from = header.frame(index, in: view) ?? fallback
+            let from = header.landing(index, in: view) ?? fallback
             view.renderer.fly(id, from: from, to: { to }, fallback: to, duration: duration, delay: Double(index) * AIDuckChatBubbleRenderer.closeStagger, holds: false, now: now, completion: finish)
         }
         if pending == 0 {
@@ -2885,7 +2380,7 @@ public final class AIFloatingAssistant {
         self.contents = contents
         self.chat = chat
         let final = panelFrame(in: fullSpace)
-        let panel = AIFloatingPanelView(frame: final)
+        let panel = AIFloatingPanelView(frame: final, context: context)
         panel.setAvatar(bubbleAvatar)
         self.panel = panel
         chat.loadViewIfNeeded(NSRect(origin: .zero, size: final.size))
@@ -2991,10 +2486,10 @@ public final class AIFloatingAssistant {
     private func chatMenuItems() -> [ContextMenuItem] {
         let chats = AIAssistantChats.shared(context: context)
         var items: [ContextMenuItem] = [
-            AIFloatingChatMenuItem(strings().aiFloatingAssistantAuto, context: context, peerId: nil, symbol: "wand.and.stars", busy: false, unread: 0, selected: pinnedConversation == nil, handler: { [weak self] in
+            AIFloatingChatMenuItem(L.aiFloating.assistantAuto, context: context, peerId: nil, symbol: "wand.and.stars", busy: false, unread: 0, selected: pinnedConversation == nil, handler: { [weak self] in
                 self?.pin(nil)
             }),
-            AIFloatingChatMenuItem(strings().aiFloatingAssistantNewChat, context: context, peerId: nil, symbol: "square.and.pencil", busy: false, unread: 0, selected: false, handler: { [weak self] in
+            AIFloatingChatMenuItem(L.aiFloating.assistantNewChat, context: context, peerId: nil, symbol: "square.and.pencil", busy: false, unread: 0, selected: false, handler: { [weak self] in
                 guard let self else { return }
                 self.pin(AIAssistantChats.shared(context: self.context).freshChat(project: nil))
             }),
@@ -3440,10 +2935,7 @@ public final class AIFloatingAssistant {
     }
 
     private static func isMenuWindow(_ window: NSWindow) -> Bool {
-        guard let content = window.contentView?.subviews.first else {
-            return false
-        }
-        return NSStringFromClass(type(of: content)) == "TGUIKit.MenuView"
+        return window.contentView?.subviews.first is LoomMenuSurface
     }
 
     private func popupRects() -> [NSRect] {

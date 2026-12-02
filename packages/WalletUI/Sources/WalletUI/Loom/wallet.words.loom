@@ -1,0 +1,67 @@
+title "Wallet.WordsController.Title"
+meta presentation = "modal"
+meta button = "Wallet.WordsController.Done"
+meta buttonState = "button"
+meta closeButton = true
+meta width = 360
+meta analytics = "wallet.recovery_phrase"
+meta sensitive = true
+meta returnKey = "primary"
+meta modalBackground = "card"
+
+import ui
+import wallet
+
+state button = ["title": "Wallet.WordsController.Done", "enabled": true]
+state wordCount = 0 from wallet.revealWords()
+state replacement = false
+state backup = false
+state closeOnLock = false
+state awake = false from wallet.keepDisplayAwake()
+state locked = false from wallet.lockedOrHidden(closeOnLock ? "locked" : "")
+state readLongEnough = false from ui.after(backup ? 10 : 0)
+
+on locked() { ui.done() }
+on primary() {
+    if !backup { ui.done() } else if readLongEnough { wallet.verifyPhrase() } else {
+        wallet.alert(l10n("Wallet.WordsController.AllDoneTitle"), l10n("Wallet.WordsController.AllDoneInfo"), l10n("Wallet.WordsController.OkSorry"))
+    }
+}
+on close() {
+    if backup {
+        wallet.confirm("cancelConfirmed", l10n("Wallet.WordsController.CancelDisablingTitle"), l10n("Wallet.WordsController.CancelDisablingInfo"), l10n("Wallet.WordsController.CancelDisabling"), l10n("Wallet.WordsController.Continue"))
+    } else { ui.done() }
+}
+on cancelConfirmed() { ui.done() }
+
+func half() = min(12, floor((wordCount + 1) / 2))
+
+component WordColumn(first, rows) {
+    VStack(spacing: 12, alignment: .leading) {
+        for i in slice(range(rows), 0, 12) key i {
+            HStack(spacing: 8) {
+                HStack(spacing: 0) { Spacer(); Text("\(first + i + 1).").font(size: 17).monospaced("digits").color(.secondary) }.frame(width: 30)
+                Text("").secretText("wallet.word." + str(first + i)).font(size: 17, weight: "medium").color(.text).lineLimit(1).accessibility(role: "sensitive").frame(width: 90)
+            }
+        }
+    }.frame(width: 128)
+}
+
+ScrollView { VStack(spacing: 0, alignment: .leading) {
+    Spacer().frame(height: 10)
+    VStack(spacing: 0, alignment: .center) {
+        Media("lottie:wallet_word_list").frame(width: 108, height: 108)
+        Text(replacement ? l10n("Wallet.WordsController.NewPhraseTitle") : l10n("Wallet.WordsController.PhraseTitle")).font(size: 18, weight: "medium").color(.text).textAlign(.center).padding(top: 10).fillWidth()
+        Text(replacement ? l10n("Wallet.WordsController.NewPhraseInfo") : l10n("Wallet.WordsController.PhraseInfo")).font(.body).color(.text).textAlign(.center).padding(top: 10).fillWidth()
+    }.padding(leading: 20, top: 10, trailing: 20).fillWidth()
+    Spacer().frame(height: 30)
+    HStack(spacing: 0) {
+        Spacer()
+        HStack(spacing: 40, alignment: .top) {
+            WordColumn(first: 0, rows: half())
+            WordColumn(first: half(), rows: wordCount - half())
+        }.accessibility(l10n("Wallet.WordsController.PhraseTitle"), role: "group")
+        Spacer()
+    }.fillWidth()
+    Spacer().frame(height: 20)
+} }.background(.card).fillHeight()

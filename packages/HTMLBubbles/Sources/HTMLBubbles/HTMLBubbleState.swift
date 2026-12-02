@@ -1,10 +1,14 @@
 import Cocoa
+import HostedRows
 import TGUIKit
 import WidgetSandbox
 import SwiftSignalKit
 import WidgetRenderXPC
 import Localization
 import LockdownMode
+import LoomAssetClient
+import LoomAssetWire
+import LoomCore
 
 public protocol HTMLBubbleVisibility: AnyObject {
     var isHTMLBubbleVisible: Bool { get }
@@ -171,7 +175,7 @@ public final class HTMLBubbleState: NSObject {
     private var engineRestarts: [CFTimeInterval] = []
     private weak var restartingHost: WidgetHost?
     static var stoppedLabel: String {
-        return strings().htmlBubbleStateWidgetStopped
+        return L.htmlBubble.stateWidgetStopped
     }
     private var bubbleStorageGeneration = 0
     public var showsStats: Bool = true
@@ -181,10 +185,6 @@ public final class HTMLBubbleState: NSObject {
     private var keys: [String]
     private var body: String
     private var version: Int = 0
-    private var transitionVersion: Int = -1
-    private var transitionKind: String?
-    var mayHavePins: Bool { lock.lock(); defer { lock.unlock() }; return sourceMayHavePins }
-    private var sourceMayHavePins: Bool
     private var payloadGeneration = 0
     private var loadingPayload = false
     private var payloadReady: Bool { lock.lock(); defer { lock.unlock() }; return !loadingPayload }
@@ -274,7 +274,6 @@ public final class HTMLBubbleState: NSObject {
         self.keys = activeKeys
         self.body = html
         self.conversationId = conversationId
-        self.sourceMayHavePins = HTMLBubbleState.containsASCII(html, "data-pin")
         super.init()
         lockdownObserver = NotificationCenter.default.addObserver(forName: LockdownMode.changed, object: nil, queue: .main) { [weak self] _ in
             self?.lockdownPolicyChanged()
@@ -307,9 +306,8 @@ public final class HTMLBubbleState: NSObject {
         loadingPayload = true
         lock.unlock()
         HTMLWidgetPayload.decode(payload) { [weak self] html in
-            let html = html ?? "<p>\(strings().htmlWidgetStoreWidgetUnavailable)</p>"
+            let html = html ?? "<p>\(L.htmlWidget.storeWidgetUnavailable)</p>"
             let summary = HTMLBubbleSummary(html)
-            let pins = Self.containsASCII(html, "data-pin")
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.lock.lock()
@@ -318,7 +316,6 @@ public final class HTMLBubbleState: NSObject {
                 self.currentSource = html
                 self.body = html
                 self.summary = summary
-                self.sourceMayHavePins = pins
                 self.version += 1
                 self.twidgetLayouts.removeAll()
                 let prepared = self.twidgetPrepared
@@ -462,7 +459,7 @@ public final class HTMLBubbleState: NSObject {
         return "<style>\(appearance.css)</style>" + wrap(currentSource, appearance: appearance)
     }
 
-    private static let sandboxFeatures: Set<String> = ["binaryOps", "canvasWords", "webAnimations", "morphUpdates"]
+    static let sandboxFeatures: Set<String> = ["binaryOps", "canvasWords", "webAnimations", "morphUpdates"]
 
     private static let sandboxLibraries: Void = {
         if Thread.isMainThread {
@@ -521,6 +518,7 @@ public final class HTMLBubbleState: NSObject {
     }
 
     public enum AgentFailure: Error {
+        case invalidJSON
         case notRunning
         case notFound
         case unsupportedKey
@@ -546,13 +544,25 @@ public final class HTMLBubbleState: NSObject {
         }
     }
 
-    public func agentEvaluate(_ code: String, completion: @escaping (Result<String, AgentFailure>) -> Void) {
+    private static let agentReplyQueue = DispatchQueue(label: "HTMLBubbleState.agentReply", qos: .utility)
+
+    public func agentEvaluate(_ code: String, completion: @escaping (Result<[String: Any], AgentFailure>) -> Void) {
         guard let host = twidgetHost else {
             completion(.failure(.notRunning))
             return
         }
         host.evaluateInWidget(code) { value in
-            completion(value.map { .success($0) } ?? .failure(.notRunning))
+            guard let value else { return completion(.failure(.notRunning)) }
+            guard value.utf8.count <= LoomAssetServiceInterface.Operation.widgetCallback.maxInputBytes else {
+                return completion(.failure(.invalidJSON))
+            }
+            HTMLBubbleState.agentReplyQueue.async {
+                let parsed = try? LoomAssetClient.shared.value(Data(value.utf8), operation: .widgetCallback)
+                let object = parsed?.foundationObject as? [String: Any]
+                DispatchQueue.main.async {
+                    completion(object.map { .success($0) } ?? .failure(.invalidJSON))
+                }
+            }
         }
     }
 
@@ -804,36 +814,6 @@ public final class HTMLBubbleState: NSObject {
     }
 
     #if DEBUG
-    public func debugTwidgetFrameState(completion: @escaping (String) -> Void) {
-        guard twidgetRenderer != nil else {
-            completion("no renderer")
-            return
-        }
-        onTwidgetRenderer { renderer in
-            if let remote = renderer as? RemoteWidgetRenderer {
-                remote.ask(WidgetRemoteAsk(call: .stats)) { answer in
-                    completion(answer.json ?? "no stats")
-                }
-                return
-            }
-            DispatchQueue.main.async { completion("no remote renderer") }
-        }
-    }
-
-    public func debugTwidgetClick(attributes: [String: String], completion: @escaping (Bool) -> Void) {
-        guard twidgetRenderer != nil else {
-            completion(false)
-            return
-        }
-        onTwidgetRenderer { renderer in
-            if let remote = renderer as? RemoteWidgetRenderer {
-                remote.debugClick(attributes: attributes, completion: completion)
-                return
-            }
-            DispatchQueue.main.async { completion(false) }
-        }
-    }
-
     static func debugPointerClickMessage(_ message: String) -> String {
         guard var object = try? JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any], object["type"] as? String == "event", object["trusted"] as? Bool == true, var event = object["ev"] as? [String: Any], event["type"] as? String == "click" else {
             return message
@@ -845,15 +825,6 @@ public final class HTMLBubbleState: NSObject {
         }
         return String(decoding: data, as: UTF8.self)
     }
-
-    public var debugTwidgetSummary: String {
-        guard let diagnostics = twidgetBubble?.host?.diagnostics else {
-            return twidgetBubble == nil ? "nobubble" : "nohost"
-        }
-        let errors = diagnostics.logs.filter { $0.level == "error" }.map { $0.text }
-        return "loaded=\(diagnostics.loaded) rendered=\(diagnostics.rendered) dead=\(diagnostics.dead ?? "-") lastError=\(diagnostics.lastError ?? "-") height=\(Int(diagnostics.height)) nodes=\(diagnostics.nodes) diags=\(diagnostics.diags.map { "\($0.key):\($0.value.count)" }.sorted().joined(separator: ",")) errors=\(errors.prefix(2).joined(separator: " | "))"
-    }
-
     #endif
 
     func twidgetBubble(appearance: HTMLBubbleAppearance, width: CGFloat) -> WidgetBubble {
@@ -1072,6 +1043,9 @@ public final class HTMLBubbleState: NSObject {
     }
 
     var widgetStopped: Bool {
+        if (isWidgetMessage || isWidget || widgetPreview), !LoomPlatform.supportsUntrustedContent {
+            return true
+        }
         if (isWidgetMessage || isWidget || widgetPreview), LockdownMode.effectiveRule(for: .miniApps, scope: .extended) == .never {
             return true
         }
@@ -1284,7 +1258,7 @@ public final class HTMLBubbleState: NSObject {
         return view.convert(view.bounds, to: document)
     }
 
-    func twidgetShown(outside scrollView: NSScrollView) -> Bool {
+    func twidgetShown(outside scrollView: HTMLTwidgetHistory) -> Bool {
         guard let view = twidgetHostChangedOwner as? HTMLBubbleView, view.state === self else {
             return false
         }
@@ -1394,22 +1368,6 @@ public final class HTMLBubbleState: NSObject {
         return twidgetBubble?.host?.diagnostics.stats
     }
 
-    public func twidgetResize(oldHeight: CGFloat, newHeight: CGFloat) -> HTMLTwidgetResize? {
-        assert(Thread.isMainThread)
-        guard let hint = twidgetRenderer?.resizeHint, abs(hint.oldHeight - oldHeight) <= 1, abs(hint.newHeight - newHeight) <= 1 else {
-            return nil
-        }
-        return hint.resize
-    }
-
-    public func twidgetPrefersBottom(_ value: Bool) {
-        assert(Thread.isMainThread)
-        guard !followsWidgetResizeAnchor else {
-            return
-        }
-        twidgetRenderer?.prefersBottomResize = value
-    }
-
     private var usesRemoteRenderer: Bool {
         return engine == .twidget && TwidgetRemoteRendering.inProcess == nil
     }
@@ -1418,7 +1376,7 @@ public final class HTMLBubbleState: NSObject {
         return isWidgetMessage && !HTMLWidgetTestMode.usesPreviousBehavior
     }
 
-    public func twidgetMessageResizeAnchor(width: CGFloat, oldHeight: CGFloat, newHeight: CGFloat) -> TableRowResizeAnchor? {
+    public func twidgetMessageResizeAnchor(width: CGFloat, oldHeight: CGFloat, newHeight: CGFloat) -> HostedRowResizeAnchor? {
         guard followsWidgetResizeAnchor else {
             return nil
         }
@@ -1427,8 +1385,6 @@ public final class HTMLBubbleState: NSObject {
         lock.unlock()
         return layout.resizeAnchor == .bottom ? .bottom(oldHeight: oldHeight, newHeight: newHeight) : .top
     }
-
-    public var resizePacing = TableRowResizePacing()
 
     var twidgetRendererStats: (frames: Int, update: Double, draw: Double, composited: Int)? {
         return twidgetRenderer?.stats
@@ -1479,15 +1435,6 @@ public final class HTMLBubbleState: NSObject {
         return "\(version)|\(appearance.key)|\(Int(width))|\(scale)"
     }
 
-    public func transition(after applied: Int, upTo rendered: Int) -> String? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let kind = transitionKind, transitionVersion > applied, transitionVersion <= rendered else {
-            return nil
-        }
-        return kind
-    }
-
     public func addObserver(_ observer: @escaping () -> Void) -> Int {
         assert(Thread.isMainThread)
         nextObserver += 1
@@ -1514,34 +1461,6 @@ public final class HTMLBubbleState: NSObject {
             return nil
         }
         return trimmed
-    }
-
-    static func containsASCII(_ text: String, _ needle: String) -> Bool {
-        let pattern = Array(needle.utf8)
-        let scan: (UnsafeBufferPointer<UInt8>) -> Bool = { bytes in
-            let count = bytes.count, length = pattern.count
-            if length == 0 || count < length {
-                return length == 0
-            }
-            var i = 0
-            while i <= count - length {
-                if bytes[i] == pattern[0] {
-                    var j = 1
-                    while j < length && bytes[i + j] == pattern[j] {
-                        j += 1
-                    }
-                    if j == length {
-                        return true
-                    }
-                }
-                i += 1
-            }
-            return false
-        }
-        if let result = text.utf8.withContiguousStorageIfAvailable(scan) {
-            return result
-        }
-        return Array(text.utf8).withUnsafeBufferPointer(scan)
     }
 
     static func containsBodyTag(_ text: String) -> Bool {
@@ -1598,39 +1517,18 @@ public final class HTMLBubbleState: NSObject {
             .replacingOccurrences(of: "\n", with: "<br>")
     }
 
-    private static let styleRegex = try? NSRegularExpression(pattern: "<(style|script)[^>]*>[\\s\\S]*?</\\1>", options: [.caseInsensitive])
-    private static let tagRegex = try? NSRegularExpression(pattern: "<[^>]*>", options: [])
-    private static let spaceRegex = try? NSRegularExpression(pattern: "\\s+", options: [])
-
     public static func plainText(from html: String) -> String {
-        var text = html
-        for regex in [styleRegex, tagRegex] {
-            if let regex = regex {
-                text = regex.stringByReplacingMatches(in: text, options: [], range: NSRange(text.startIndex..., in: text), withTemplate: " ")
-            }
-        }
-        let entities: [(String, String)] = [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")]
-        for (entity, value) in entities {
-            text = text.replacingOccurrences(of: entity, with: value)
-        }
-        if let regex = spaceRegex {
-            text = regex.stringByReplacingMatches(in: text, options: [], range: NSRange(text.startIndex..., in: text), withTemplate: " ")
-        }
-        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        HTMLPreview(html).plainText
     }
 
-    private static let widgetRegex = try? NSRegularExpression(pattern: "^\\s*(?:<!--[\\s\\S]*?-->\\s*|<(style|script)\\b[^>]*>[\\s\\S]*?</\\1\\s*>\\s*)*<[a-zA-Z][^>]*\\bclass\\s*=\\s*[\"'](?:[^\"']*\\s)?widget(?:\\s[^\"']*)?[\"']", options: [.caseInsensitive])
-
     public static func isWidget(_ html: String) -> Bool {
-        guard let regex = widgetRegex else {
-            return false
-        }
-        return regex.firstMatch(in: html, options: [], range: NSRange(html.startIndex..., in: html)) != nil
+        HTMLPreview(html).isWidget
     }
 
     public static func looksLikeHTML(_ text: String) -> Bool {
-        return text.range(of: "<[a-zA-Z!/][^>]*>", options: .regularExpression) != nil
+        HTMLPreview(text).hasMarkup
     }
+
 }
 
 enum HTMLBubbleUserAction {
@@ -1656,12 +1554,4 @@ enum HTMLBubbleUserAction {
     static func reset() {
         lastAllowed = -.infinity
     }
-}
-
-public struct HTMLTwidgetResize: Equatable {
-    public let unchangedTop: CGFloat
-    public let unchangedBottom: CGFloat
-    public let pointerFrom: CGFloat?
-    public let pointerTo: CGFloat?
-    public let keepsBottom: Bool
 }

@@ -62,12 +62,12 @@ final class RecordingEnvironment: LocalAgentEnvironment {
         return record("send:\(chat.id)") { base.send(text, to: chat) }
     }
 
-    func confirm(_ confirmation: LocalAgentConfirmation) -> Bool {
-        return record("confirm:\(confirmation.actionTitle)") { approve }
+    func confirm(_ confirmation: LocalAgentConfirmation) -> LocalAgentPendingConfirmation.Outcome {
+        return record("confirm:\(confirmation.actionTitle)") { approve ? .approved : .declined }
     }
 }
 
-final class LocalAgentEndToEndTests: XCTestCase {
+final class LocalAgentEndToEndTests: LocalAgentTestCase {
     private static let service = LocalAgentActionService()
     private static var nextChat = Int64(Date().timeIntervalSince1970) * 100
     private var environment: RecordingEnvironment!

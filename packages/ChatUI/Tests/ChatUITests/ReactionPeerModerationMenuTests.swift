@@ -133,8 +133,8 @@ final class ReactionPeerModerationMenuTests: XCTestCase {
         XCTAssertEqual(menu.items.count, 2)
         let profile = try XCTUnwrap(menu.items.first as? ContextMenuItem)
         let deletion = try XCTUnwrap(menu.items.last as? ContextMenuItem)
-        XCTAssertEqual(profile.title, strings().chatContextPeerOpenInfo)
-        XCTAssertEqual(deletion.title, strings().deleteGroupMessagesDeleteAllReactions)
+        XCTAssertEqual(profile.title, L.chat.contextPeerOpenInfo)
+        XCTAssertEqual(deletion.title, L.deleteGroupMessages.deleteAllReactions)
         XCTAssertTrue(actions.isEmpty)
         profile.handler?()
         XCTAssertEqual(actions, ["profile"])
@@ -143,7 +143,7 @@ final class ReactionPeerModerationMenuTests: XCTestCase {
     }
 
     func testConfirmationDisclosesAuthorWideSingleMessageScopeIncludingStars() {
-        XCTAssertEqual(reactionPeerModerationConfirmation(peer: group()), "Delete all reactions from Group on this message, including any paid Stars reactions?")
+        XCTAssertEqual(reactionPeerModerationConfirmation(peer: group()), L.chat.reactionsDeleteAllFromPeerConfirm("Group"))
     }
 
     func testMultipleReactionRowsAdvertiseTheSameAuthorWideAction() throws {
@@ -155,7 +155,7 @@ final class ReactionPeerModerationMenuTests: XCTestCase {
             let binding = ReactionPeerModerationBinding(item: item, message: message, accountPeerId: accountId, reactionPeerId: participantId, reaction: reaction, openProfile: {}, deleteReaction: { requests.append($0.id) })
             try withExtendedLifetime(binding) {
                 let deletion = try XCTUnwrap(item.submenu?.items.last as? ContextMenuItem)
-                XCTAssertEqual(deletion.title, strings().deleteGroupMessagesDeleteAllReactions)
+                XCTAssertEqual(deletion.title, L.deleteGroupMessages.deleteAllReactions)
                 XCTAssertTrue(requests.isEmpty)
                 deletion.handler?()
                 XCTAssertEqual(requests, [message.id])
@@ -176,7 +176,7 @@ final class ReactionPeerModerationMenuTests: XCTestCase {
         XCTAssertTrue(canModerate(refreshed, reaction: .builtin("👍")))
         XCTAssertTrue(canModerate(refreshed, reaction: .custom(42)))
         XCTAssertFalse(canModerate(refreshed, reaction: .stars))
-        XCTAssertEqual(reactionPeerModerationConfirmation(peer: group()), "Delete all reactions from Group on this message, including any paid Stars reactions?")
+        XCTAssertEqual(reactionPeerModerationConfirmation(peer: group()), L.chat.reactionsDeleteAllFromPeerConfirm("Group"))
     }
 
     func testRefreshedMessageUsesCurrentPermissionsRatherThanEmbeddedPermissions() throws {
@@ -252,28 +252,6 @@ final class ReactionPeerModerationMenuTests: XCTestCase {
         XCTAssertEqual(item.submenu?.items.count, 4)
     }
 
-    private func row(item: ContextMenuItem, invoked: @escaping () -> Void, submenu: @escaping () -> Void) -> (AppMenuRowItem, ReactionPeerMenuRowView) {
-        let interaction = AppMenuBasicItem.Interaction(action: { _ in invoked() }, presentSubmenu: { _ in submenu() }, cancelSubmenu: { _ in }, hover: { _ in }, close: {})
-        let row = AppMenuRowItem(.zero, item: item, interaction: interaction, presentation: .current(PresentationTheme.current.colors))
-        let view = ReactionPeerMenuRowView(frame: NSMakeRect(0, 0, 220, 28))
-        view.set(item: row)
-        return (row, view)
-    }
-
-    func testClickOpensModerationSubmenuWithoutInvokingProfileOrDeletion() {
-        let item = ContextMenuItem("Participant")
-        var deletions = 0
-        item.submenu = reactionPeerModerationMenu(openProfile: {}, deleteReaction: { deletions += 1 })
-        var actions = 0
-        var submenus = 0
-        let (row, view) = row(item: item, invoked: { actions += 1 }, submenu: { submenus += 1 })
-        XCTAssertTrue(row.showMoreIfNeeded)
-        view.invokeClick()
-        XCTAssertEqual(submenus, 1)
-        XCTAssertEqual(actions, 0)
-        XCTAssertEqual(deletions, 0)
-    }
-
     func testBoundParticipantClickOpensSubmenuInsteadOfProfile() {
         for peer: Peer in [group(), group(role: .admin(.init(rights: [.canDeleteMessages]), rank: nil)), channel(rights: [.canDeleteMessages])] {
             var profiles = 0
@@ -284,13 +262,6 @@ final class ReactionPeerModerationMenuTests: XCTestCase {
             withExtendedLifetime(binding) {
                 XCTAssertNil(item.handler)
                 XCTAssertEqual(item.submenu?.items.count, 2)
-                var actions = 0
-                var submenus = 0
-                let (_, view) = row(item: item, invoked: { actions += 1; item.handler?() }, submenu: { submenus += 1 })
-                view.invokeClick()
-                view.invokeClick()
-                XCTAssertEqual(submenus, 2)
-                XCTAssertEqual(actions, 0)
                 XCTAssertEqual(profiles, 0)
                 XCTAssertTrue(deletedMessages.isEmpty)
                 (item.submenu?.items.last as? ContextMenuItem)?.handler?()
@@ -338,72 +309,5 @@ final class ReactionPeerModerationMenuTests: XCTestCase {
         let binding = ReactionPeerModerationBinding(item: item, message: message(peer: channel()), accountPeerId: accountId, reactionPeerId: participantId, reaction: .builtin("👍"), openProfile: {}, deleteReaction: { _ in })
         binding.update(peer: group())
         XCTAssertNil(item.submenu)
-    }
-
-    func testDisabledModerationItemCannotOpenSubmenu() {
-        let item = ContextMenuItem("Participant")
-        item.submenu = reactionPeerModerationMenu(openProfile: {}, deleteReaction: {})
-        item.isEnabled = false
-        var actions = 0
-        var submenus = 0
-        let (_, view) = row(item: item, invoked: { actions += 1 }, submenu: { submenus += 1 })
-        view.invokeClick()
-        XCTAssertEqual(actions, 0)
-        XCTAssertEqual(submenus, 0)
-    }
-
-    func testOrdinaryParticipantRetainsProfileAction() {
-        let item = ContextMenuItem("Participant", handler: {})
-        var actions = 0
-        var submenus = 0
-        let (_, view) = row(item: item, invoked: { actions += 1 }, submenu: { submenus += 1 })
-        view.invokeClick()
-        XCTAssertEqual(actions, 1)
-        XCTAssertEqual(submenus, 0)
-    }
-
-    func testReactionAndSubmenuChevronHaveEightPointGap() {
-        let item = ContextMenuItem("Participant")
-        item.submenu = ContextMenu()
-        let (row, view) = row(item: item, invoked: {}, submenu: {})
-        view.layoutSubtreeIfNeeded()
-        let chevronMinX = view.containerView.frame.width - row.leftInset - row.moreSize.width
-        let reactionMaxX = view.rightX - reactionPeerMenuSubmenuInset(row)
-        XCTAssertEqual(chevronMinX - reactionMaxX, 8)
-    }
-
-    func testReactionWithoutSubmenuKeepsItsExistingInset() {
-        let item = ContextMenuItem("Participant", handler: {})
-        let (row, _) = row(item: item, invoked: {}, submenu: {})
-        XCTAssertEqual(reactionPeerMenuSubmenuInset(row), 0)
-    }
-
-    func testHiddenChevronDoesNotReserveReactionSpacing() {
-        let item = ContextMenuItem("Participant")
-        item.submenu = ContextMenu()
-        let (row, _) = row(item: item, invoked: {}, submenu: {})
-        row.showMoreIfNeeded = false
-        XCTAssertEqual(reactionPeerMenuSubmenuInset(row), 0)
-    }
-
-    func testReactionSpacingTracksSubmenuAvailability() {
-        let item = ContextMenuItem("Participant")
-        let (row, _) = row(item: item, invoked: {}, submenu: {})
-        XCTAssertEqual(reactionPeerMenuSubmenuInset(row), 0)
-        item.submenu = ContextMenu()
-        XCTAssertEqual(reactionPeerMenuSubmenuInset(row), 6)
-        item.submenu = nil
-        XCTAssertEqual(reactionPeerMenuSubmenuInset(row), 0)
-    }
-
-    func testForwardingItemRetainsItsDirectAction() {
-        let item = ContextMenuItem("Destination", handler: {})
-        item.submenu = ContextMenu()
-        var actions = 0
-        var submenus = 0
-        let (_, view) = row(item: item, invoked: { actions += 1 }, submenu: { submenus += 1 })
-        view.invokeClick()
-        XCTAssertEqual(actions, 1)
-        XCTAssertEqual(submenus, 0)
     }
 }

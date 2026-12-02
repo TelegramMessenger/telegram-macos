@@ -1,0 +1,479 @@
+title "Wallet.Controller.Money"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 400
+meta widthState = "width"
+meta height = 600
+meta analytics = "wallet"
+meta ready = "home"
+meta titleState = "headerTitle"
+meta subtitleState = "headerSubtitle"
+meta rightButton = "bar"
+meta scrollState = "offset"
+
+import ui
+import wallet
+import walletHome
+
+state home = ["ready": false, "banners": [], "actionsEnabled": false, "sendEnabled": false, "actionsInk": "#ffffff", "protect": false, "settingUp": false, "hasTabs": false, "tab": "transactions", "collectiblesGrid": false, "collectibles": [], "transferStars": [], "transferSheen": ["times": [0, 1], "x": [0, 0], "o": [0, 0]], "collectiblesLoading": false, "giftFooter": false, "transactions": [], "hasPendingEffects": false, "canLoadMore": false, "loadingMore": false, "smallFooter": "", "zeroFees": "", "terms": ""] from walletHome.state()
+state glare = false
+state glareJob = nil
+state glareArmed = false from walletHome.shimmer("shimmerPlay")
+state headerTitle = "" from walletHome.headerTitle()
+state headerSubtitle = "" from walletHome.headerSubtitle()
+state bar = ["image": "icon.chatActionsActive"]
+state offset = 0
+state width = 400
+
+on rightButton() { ui.menu("menuPicked", walletHome.menu()) }
+
+on menuPicked(id) {
+    if substring(id, 0, 9) == "currency:" {
+        walletHome.setCurrency(substring(id, 9))
+    } else if id == "passcode" {
+        walletHome.openPasscode()
+    } else if id == "keys" {
+        walletHome.openSettings()
+    } else if id == "apps" {
+        walletHome.openConnectedApps()
+    } else if id == "info" {
+        walletHome.openInfo()
+    }
+}
+
+on loadMore(id) { walletHome.loadMoreIfNeeded() }
+
+on shimmerPlay(wait, length) {
+    glareJob.cancel()
+    glareJob = after(wait) {
+        glare = true
+        glareJob = after(length) { glare = false }
+    }
+}
+
+on link(url) { wallet.openUrl(url) }
+
+func collectiblesTab() = home.hasTabs && home.tab == "collectibles"
+
+component Chevron() {
+    Image("next").padding(leading: 6)
+}
+
+component BannerRow(banner, last) {
+    ZStack(alignment: .bottom) {
+        HStack(spacing: 0) {
+            Text(banner.prefix).font(size: 14, weight: "medium").color(.text).lineLimit(1).offset(y: 1)
+            if banner.amount != "" {
+                Image("walletHome:asset:Wallet_TransactionGram").frame(width: 18, height: 18).margin(trailing: 3)
+                Text(banner.amount).font(size: 14, weight: "medium").color(.accent).lineLimit(1).offset(y: 1)
+            }
+            Text(banner.suffix).font(size: 14, weight: "medium").color(.text).lineLimit(1).offset(y: 1)
+            Spacer()
+            Chevron()
+        }.padding(h: 14).frame(height: 46).fillWidth()
+        if !last { RowSeparator() }
+    }.fillWidth().pressColor(.highlight).id("banner_" + banner.id).onTap { walletHome.openBanner(banner.id) }
+}
+
+func ex(x) = pow(2.718281828459045, x)
+func spring(t, d, w) = t <= 0 ? 0 : 1 - ex(0 - d * t) * (cos(w * t) + d / w * sin(w * t))
+func clamp01(x) = max(0, min(1, x))
+func steps(n, dur) = map(range(n), i => i * dur / (n - 1))
+func unit(n) = map(range(n), i => i / (n - 1))
+func dip(i) = i > 0 && i < 1.2 ? 5 * sin(2 * 3.141592653589793 * 2.2 * i) * ex(0 - i / 0.2) : 0
+func liftIn(t, fl) = spring(fl ? t - 0.1 : t, 7, 14)
+func dipAt(t, fl) = fl ? dip(t - 0.5) : 0
+func liftOut(f) = 1 - spring(f, 8, 13)
+func expansion(f) = pow(1 - min(1, f / 0.3), 3)
+func pop(f) = spring(f - 0.32, 8, 17)
+func clockOut(f, r) = 0.5 + 0.5 * cos(3.141592653589793 * min(1, f / (r ? 0.15 : 0.35)))
+func starU(i) = pow(i / 23, 1.5)
+func starAge(s, i) = starU(i) * s.l
+func starDist(s, a) = s.v * (1 - ex(0 - 2.6 * a)) / 2.6
+func starBox(s) = round(s.s * 4.8)
+func starLeft(s, px) = floor(px - starBox(s) / 2)
+func starTop(s, py) = floor(py - starBox(s) / 2)
+func starScale(s, a) = (0.55 + 0.45 * (1 - a / s.l)) * (0.72 + 0.28 * sin(a * 19 + s.p)) * s.s * 4.8 / starBox(s)
+func starPX(s, a, px) = cos(s.a) * starDist(s, a) + px - starLeft(s, px) - starBox(s) / 2
+func starPY(s, a, py) = sin(s.a) * starDist(s, a) * 0.45 + py - starTop(s, py) - starBox(s) / 2
+func starOpacity(s, a) = min(1, a / s.l / 0.12) * (1 - (a / s.l) * (a / s.l))
+func bandLeft(w) = 0 - ceil(1.25 * w) - 2
+func bandWidth(w) = 0 - 2 * bandLeft(w)
+func bandDx(w, bw) = 2 * bw / w
+func bandDy(h, bw) = bw * 0.55 / h
+func bandDDx(w, bw) = bandWidth(w) / w * bandDx(w, bw)
+func bandMu(w, h, bw) = (bandDx(w, bw) * bandDx(w, bw) + bandDy(h, bw) * bandDy(h, bw)) / (bandDDx(w, bw) * bandDDx(w, bw) + bandDy(h, bw) * bandDy(h, bw))
+func bandSX(w, bw) = (0 - bw - bandLeft(w)) / bandWidth(w)
+
+let liftTimes = unit(64)
+let liftInS = map(steps(64, 1), t => 1 + 0.035 * liftIn(t, false))
+let liftInY = map(steps(64, 1), t => -2 * liftIn(t, false))
+let liftInO = map(steps(64, 1), t => clamp01(liftIn(t, false)))
+let flightS = map(steps(64, 1.4), t => 1 + 0.035 * liftIn(t, true) - 0.004 * dipAt(t, true))
+let flightY = map(steps(64, 1.4), t => -2 * liftIn(t, true) + dipAt(t, true))
+let flightO = map(steps(64, 1.4), t => clamp01(liftIn(t, true)))
+let outS = map(steps(64, 1), f => 1 + 0.035 * liftOut(f))
+let outY = map(steps(64, 1), f => -2 * liftOut(f))
+let outO = map(steps(64, 1), f => clamp01(liftOut(f)))
+let expTimes = unit(32)
+let amountS = map(steps(32, 0.3), f => 1 + 0.33 * expansion(f))
+let popTimes = unit(64)
+let iconO = map(steps(64, 1.3), f => clamp01(pop(f)))
+let iconS = map(steps(64, 1.3), f => max(0.001, 0.2 + 0.8 * pop(f)))
+let clockTimes = unit(24)
+let clockIn = map(steps(24, 0.35), f => clockOut(f, false))
+let clockInR = map(steps(24, 0.15), f => clockOut(f, true))
+let dateIn = map(steps(24, 0.35), f => 1 - clockOut(f, false))
+let dateInR = map(steps(24, 0.15), f => 1 - clockOut(f, true))
+let starTimes = map(range(24), i => starU(i))
+
+component Lift(w, h, lifted, moving, pending, flight, since, doneAt) {
+    ZStack(alignment: .topLeading) { content }.frame(width: w, height: h).scale(lifted ? 1.035 : 1).offset(y: lifted ? -2 : 0)
+        .keyframes(scaleX: moving ? (pending ? (flight ? flightS : liftInS) : outS) : nil, scaleY: moving ? (pending ? (flight ? flightS : liftInS) : outS) : nil, y: moving ? (pending ? (flight ? flightY : liftInY) : outY) : nil, times: liftTimes, duration: pending ? (flight ? 1.4 : 1) : 1, since: pending ? since : doneAt)
+}
+
+component SheenRect(w, h, bw, peak, hex, x, since, flight) {
+    let sx = bandSX(w, bw)
+    let mu = bandMu(w, h, bw)
+    Rect().frame(width: bandWidth(w), height: h)
+        .gradient(colors: [color(hex, opacity: 0), color(hex, opacity: peak * 0.35), color(hex, opacity: peak), color(hex, opacity: peak * 0.35), color(hex, opacity: 0)], stops: [0, 0.3, 0.5, 0.7, 1], start: [sx, 0], end: [sx + mu * bandDDx(w, bw), mu * bandDy(h, bw)])
+        .margin(leading: bandLeft(w)).keyframes(x: x, times: home.transferSheen.times, duration: 2.5, repeat: true, since: since, delay: flight ? 0.1 : 0)
+}
+
+component SheenBand(w, h, bw, peak, line, hex, x, since, flight) {
+    if line == 0 {
+        ZStack(alignment: .topLeading) { SheenRect(w: w, h: h, bw: bw, peak: peak, hex: hex, x: x, since: since, flight: flight) }.frame(width: w, height: h).cornerRadius(22).clip()
+    } else {
+        ZStack(alignment: .topLeading) { SheenRect(w: w, h: h, bw: bw, peak: peak, hex: hex, x: x, since: since, flight: flight) }.frame(width: w, height: h).clip().mask { Rect().frame(width: w, height: h).cornerRadius(22).border("black", width: line / 2) }
+    }
+}
+
+component TransferEffects(fx, last) {
+    let pending = fx.phase == "pending"
+    let finishing = fx.phase == "finishing"
+    let moving = (pending || finishing) && !fx.reduced
+    let lifted = pending && !fx.reduced
+    let sheenX = map(home.transferSheen.x, v => v * fx.w)
+    Lift(w: fx.w, h: fx.h, lifted: lifted, moving: moving, pending: pending, flight: fx.flight, since: fx.since, doneAt: fx.doneAt) {
+        Rect().background(.card).cornerRadius(22).shadow(color: "black", radius: 14, x: 0, y: 6, opacity: 0.13).frame(width: fx.w, height: fx.h).opacity(lifted ? 1 : 0)
+            .keyframes(opacity: moving ? (pending ? (fx.flight ? flightO : liftInO) : outO) : nil, times: liftTimes, duration: pending ? (fx.flight ? 1.4 : 1) : 1, since: pending ? fx.since : fx.doneAt)
+        if !last {
+            VStack(spacing: 0) { Spacer() RowSeparator(inset: 50) }.frame(width: fx.w, height: fx.h).opacity(pending ? 0 : 1)
+                .keyframes(opacity: finishing ? (fx.reduced ? dateInR : dateIn) : nil, times: clockTimes, duration: fx.reduced ? 0.15 : 0.35, since: fx.doneAt)
+        }
+        ZStack(alignment: .topLeading) {
+            SheenBand(w: fx.w, h: fx.h, bw: 150, peak: 0.07, line: 0, hex: "#5cccff", x: lifted ? sheenX : nil, since: fx.since, flight: fx.flight)
+            SheenBand(w: fx.w, h: fx.h, bw: 60, peak: 0.07, line: 0, hex: "#30a1f5", x: lifted ? sheenX : nil, since: fx.since, flight: fx.flight)
+            SheenBand(w: fx.w, h: fx.h, bw: 120, peak: 0.22, line: 5, hex: "#5cccff", x: lifted ? sheenX : nil, since: fx.since, flight: fx.flight)
+            SheenBand(w: fx.w, h: fx.h, bw: 90, peak: 0.85, line: 1.2, hex: "#30a1f5", x: lifted ? sheenX : nil, since: fx.since, flight: fx.flight)
+        }.frame(width: fx.w, height: fx.h).opacity(0).keyframes(opacity: lifted ? map(home.transferSheen.o, v => v) : nil, times: home.transferSheen.times, duration: 2.5, repeat: true, since: fx.since, delay: fx.flight ? 0.1 : 0)
+        if finishing && !fx.reduced {
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                for s, i in home.transferStars key i {
+                    Image("wallet.star.\(s.t)").frame(width: starBox(s), height: starBox(s)).margin(leading: starLeft(s, fx.pendingX), top: starTop(s, fx.pendingY)).opacity(0)
+                        .keyframes(x: map(range(24), k => starPX(s, starAge(s, k), fx.pendingX)), y: map(range(24), k => starPY(s, starAge(s, k), fx.pendingY)), opacity: map(range(24), k => starOpacity(s, starAge(s, k))), rotation: map(range(24), k => (s.p + starAge(s, k) * 2.4) * 57.29577951308232), scale: map(range(24), k => starScale(s, starAge(s, k))), times: starTimes, duration: s.l, delay: s.d, since: fx.doneAt)
+                }
+                }.frame(width: fx.w, height: fx.h).offset(x: fx.collectible ? 19 : 0, y: fx.collectible ? 0 - fx.vOff : 0)
+                    .keyframes(x: fx.collectible ? map(steps(32, 0.3), f => 19 * (1 - expansion(f))) : nil, y: fx.collectible ? map(steps(32, 0.3), f => fx.vOff * (expansion(f) - 1)) : nil, times: expTimes, duration: 0.3, since: fx.doneAt)
+            }.frame(width: fx.w, height: fx.h).cornerRadius(22).clip()
+        }
+    }
+}
+
+component TransferClock(fx) {
+    let pending = fx.phase == "pending"
+    let finishing = fx.phase == "finishing"
+    let moving = (pending || finishing) && !fx.reduced
+    ZStack(alignment: .topLeading) {
+        Rect().background(.card).cornerRadius(8.5).frame(width: 17, height: 17)
+        Svg("<svg viewBox='0 0 17 17' width='17' height='17'><circle cx='8.5' cy='8.5' r='5.6' fill='none' stroke='#30a1f5' stroke-width='1.3'/></svg>").frame(width: 17, height: 17)
+        Svg("<svg viewBox='0 0 17 17' width='17' height='17'><rect x='7.85' y='7.85' width='4.772' height='1.3' rx='0.65' fill='#30a1f5'/></svg>").frame(width: 17, height: 17)
+            .keyframes(rotation: moving ? [0, 360] : nil, duration: 1.4959965017094252, repeat: true, since: fx.since, delay: fx.flight ? 0.1 : 0)
+        Svg("<svg viewBox='0 0 17 17' width='17' height='17'><rect x='7.85' y='7.85' width='3.652' height='1.3' rx='0.65' fill='#30a1f5'/></svg>").frame(width: 17, height: 17).rotation(-90)
+            .keyframes(rotation: moving ? [-90, 270] : nil, duration: 17.951958020513104, repeat: true, since: fx.since, delay: fx.flight ? 0.1 : 0)
+    }.margin(leading: fx.clockX, top: fx.clockY).opacity(pending ? 1 : 0)
+        .keyframes(opacity: finishing ? (fx.reduced ? clockInR : clockIn) : nil, times: clockTimes, duration: fx.reduced ? 0.15 : 0.35, since: fx.doneAt)
+}
+
+component AmountText(integral, fraction, color) {
+    Text {
+        Span(integral).font(size: 15, weight: .semibold)
+        Span(fraction).font(size: 12, weight: .semibold)
+    }.color(color).lineLimit(1).offset(y: -1)
+}
+
+component AmountIcon(icon) {
+    if icon != "" { Image(icon).frame(width: 18, height: 18).offset(y: -2.5) }
+}
+
+component AmountLine(integral, fraction, color, icon, spacing) {
+    if integral != "" || icon != "" {
+        HStack(spacing: spacing) {
+            AmountText(integral: integral, fraction: fraction, color: color)
+            AmountIcon(icon: icon)
+        }.frame(height: 17)
+    }
+}
+
+component MovingAmountLine(tx, fx) {
+    let pending = fx.phase == "pending"
+    let finishing = fx.phase == "finishing"
+    let lifted = pending && !fx.reduced && fx.moves
+    let playing = finishing && !fx.reduced && fx.moves
+    HStack(spacing: tx.iconSpacing) {
+        AmountText(integral: tx.integral, fraction: tx.fraction, color: tx.amountColor).anchor(.trailing).scale(lifted ? 1.33 : 1).offset(x: lifted ? fx.shift : 0, y: lifted ? fx.vOff : 0)
+            .keyframes(scale: playing ? amountS : nil, x: playing ? map(steps(32, 0.3), f => fx.shift * expansion(f)) : nil, y: playing ? map(steps(32, 0.3), f => fx.vOff * expansion(f)) : nil, times: expTimes, duration: 0.3, since: fx.doneAt)
+        Image(tx.amountIcon).frame(width: 18, height: 18).offset(y: -2.5).opacity(lifted ? 0 : 1).scale(lifted ? 0.2 : 1)
+            .keyframes(opacity: playing ? iconO : nil, scale: playing ? iconS : nil, times: popTimes, duration: 1.3, since: fx.doneAt)
+    }.frame(height: 17)
+}
+
+component TxAmountColumn(tx) {
+    VStack(spacing: 2, alignment: .trailing) {
+        if tx.hasGiftCount && tx.leadsWithGrams {
+            AmountLine(integral: tx.integral, fraction: tx.fraction, color: tx.amountColor, icon: tx.amountIcon, spacing: tx.iconSpacing)
+            AmountLine(integral: tx.giftCount, fraction: "", color: tx.giftCountColor, icon: tx.giftCountIcon, spacing: tx.iconSpacing)
+        } else if tx.hasGiftCount {
+            AmountLine(integral: tx.giftCount, fraction: "", color: tx.giftCountColor, icon: tx.giftCountIcon, spacing: tx.iconSpacing)
+            AmountLine(integral: tx.integral, fraction: tx.fraction, color: tx.amountColor, icon: tx.amountIcon, spacing: tx.iconSpacing)
+        } else if tx.fx == nil {
+            AmountLine(integral: tx.integral, fraction: tx.fraction, color: tx.amountColor, icon: tx.amountIcon, spacing: tx.iconSpacing)
+        } else {
+            MovingAmountLine(tx: tx, fx: tx.fx)
+        }
+    }
+}
+
+component TxAvatar(tx) {
+    ZStack(alignment: .topLeading) {
+        if tx.avatar != "" {
+            if tx.pending {
+                Image(tx.avatar).frame(width: 40, height: 40).mask(image: "walletHome:pendingMask")
+            } else {
+                Image(tx.avatar).frame(width: 40, height: 40)
+            }
+        }
+        if tx.pending && tx.avatar != "" {
+            ZStack { InfiniteProgress(nil, lineWidth: 1.5).color("#ffffff").frame(width: 9, height: 9) }.frame(width: 14, height: 14).background(.secondary).cornerRadius(7).offset(x: 28.14, y: -2.14)
+        }
+    }.frame(width: 40, height: 40)
+}
+
+component TxTitle(tx) {
+    if count(tx.chip) > 0 {
+        HStack(spacing: 4 * tx.chipScale) {
+            for g, i in tx.chip key i {
+                ZStack {
+                    Text(g).font(size: 16 * tx.chipScale, weight: .semibold).monospaced().color(tx.chipMuted && i == 1 ? "secondary" : "text").lineLimit(1)
+                }.frame(width: 48 * tx.chipScale, height: 22 * tx.chipScale).background(color(.secondary, opacity: 0.08)).cornerRadius(6 * tx.chipScale)
+            }
+        }
+    } else {
+        Text(tx.title).font(size: 14, weight: "medium").color(.text).lineLimit(1).frame(maxWidth: tx.titleWidth)
+    }
+}
+
+component TxDate(tx) {
+    ZStack(alignment: .topLeading) {
+        if tx.fx == nil {
+            Text(tx.date).font(size: 13).color(.secondary).lineLimit(1)
+        } else {
+            Text(tx.date).font(size: 13).color(.secondary).lineLimit(1).opacity(tx.fx.phase == "pending" ? 0 : 1)
+                .keyframes(opacity: tx.fx.phase == "finishing" ? (tx.fx.reduced ? dateInR : dateIn) : nil, times: clockTimes, duration: tx.fx.reduced ? 0.15 : 0.35, since: tx.fx.doneAt)
+            Text(tx.sending).font(size: 13).color(.secondary).lineLimit(1).opacity(tx.fx.phase == "pending" ? 1 : 0)
+                .keyframes(opacity: tx.fx.phase == "finishing" ? (tx.fx.reduced ? clockInR : clockIn) : nil, times: clockTimes, duration: tx.fx.reduced ? 0.15 : 0.35, since: tx.fx.doneAt)
+        }
+    }
+}
+
+component TxChip(tx) {
+    HStack(spacing: 8, alignment: .top) {
+        Image(tx.collectibleImage).frame(width: 40, height: 40).background(.surface).cornerRadius(8).clip()
+        VStack(spacing: 0.5, alignment: .leading) {
+            Text(tx.collectibleTitle).font(size: tx.gift ? 13 : 14, weight: tx.gift ? "regular" : "semibold").color(.text).lineLimit(1)
+            Text(tx.collectibleSubtitle).font(size: 13, weight: tx.gift ? "semibold" : "regular").color(tx.gift ? "text" : "secondary").lineLimit(tx.collectibleSubtitleLines)
+        }.padding(top: 3)
+    }.padding(leading: 2, top: 2, bottom: 2, trailing: 10).frame(minHeight: tx.chipHeight, maxWidth: tx.chipWidth).background(color(.secondary, opacity: 0.08)).cornerRadius(10)
+}
+
+component TxFlow(tx) {
+    ZStack(alignment: .topTrailing) {
+        HStack(spacing: 0, alignment: .top) {
+            if tx.hasCollectible {
+                TxAvatar(tx: tx).margin(trailing: 10)
+            } else {
+                TxAvatar(tx: tx).alignSelf(.center).margin(trailing: 10)
+            }
+            VStack(spacing: 0, alignment: .leading) {
+                TxTitle(tx: tx)
+                if tx.gift {
+                    TxChip(tx: tx).margin(top: 7)
+                    TxDate(tx: tx).padding(top: 5)
+                } else {
+                    if tx.subtitle != "" {
+                        Text(tx.subtitle).font(size: 13).color(tx.failed ? "red" : "text").lineLimit(tx.subtitleLines).padding(top: 2)
+                    }
+                    TxDate(tx: tx).padding(top: 3)
+                    if tx.hasCollectible { TxChip(tx: tx).margin(top: 8) }
+                }
+            }.fillWidth()
+        }.padding(leading: 14, top: 7, bottom: tx.gift ? 9 : 7, trailing: 14).frame(minHeight: tx.hasCollectible && !tx.gift ? 132 : 58).fillWidth()
+        TxAmountColumn(tx: tx).padding(top: 7, trailing: 14)
+    }.fillWidth()
+}
+
+component TransactionRow(tx, first, last) {
+    let topRadius = home.hasPendingEffects && first ? 20 : 0
+    let bottomRadius = home.hasPendingEffects && last ? 20 : 0
+    if tx.fx == nil {
+        ZStack(alignment: .bottom) {
+            TxFlow(tx: tx)
+            if !last { RowSeparator(inset: 50) }
+        }.fillWidth().pressColor(.highlight)
+            .cornerRadius(topLeading: topRadius, topTrailing: topRadius, bottomLeading: bottomRadius, bottomTrailing: bottomRadius)
+            .id(tx.id).accessibility(tx.accessibilityLabel, role: "button", value: tx.accessibilityValue).onTap { walletHome.openTransaction(tx.tx, tx.id) }
+    } else {
+        let fx = tx.fx
+        let pending = fx.phase == "pending"
+        let finishing = fx.phase == "finishing"
+        let moving = (pending || finishing) && !fx.reduced
+        let lifted = pending && !fx.reduced
+        ZStack(alignment: .topLeading) {
+            TransferEffects(fx: fx, last: last)
+            Lift(w: fx.w, h: fx.h, lifted: lifted, moving: moving, pending: pending, flight: fx.flight, since: fx.since, doneAt: fx.doneAt) {
+                TxFlow(tx: tx).frame(width: fx.w, height: fx.h)
+                TransferClock(fx: fx)
+            }
+            Media("wallet.transfer:" + tx.tx).fillWidth().fillHeight()
+        }.frame(height: fx.h).fillWidth().zIndex(1).pressColor(.highlight)
+            .cornerRadius(topLeading: topRadius, topTrailing: topRadius, bottomLeading: bottomRadius, bottomTrailing: bottomRadius)
+            .id(tx.id).accessibility(tx.accessibilityLabel, role: "button", value: tx.accessibilityValue).onTap { walletHome.openTransaction(tx.tx, tx.id) }
+    }
+}
+
+component ActionButton(id, event, title, enabled) {
+    TextButton(title: title, size: 14, weight: "medium", color: home.actionsInk, height: 44)
+        .fillWidth().grow().glass(radius: 999, tint: .accent, interactive: true).opacity(enabled ? 1 : 0.6)
+        .disabled(!enabled).accessibility(title, role: "button").id(id).onTap { if event == "receive" { walletHome.receive() } else { walletHome.send() } }
+}
+
+component ActionsGlare() {
+    Glare().fillWidth().frame(height: 44).accessibility(role: "none").mask {
+        HStack(spacing: 10) {
+            Rect().background("black").cornerRadius(22).frame(height: 44).fillWidth().grow()
+            Rect().background("black").cornerRadius(22).frame(height: 44).fillWidth().grow()
+        }.fillWidth()
+    }
+}
+
+component LoadMoreRow(loading, id) {
+    HStack(spacing: 0) {
+        Spacer()
+        if loading {
+            RowLoading()
+        } else {
+            Text(l10n("Wallet.LoadMoreRowItem.ShowMore")).font(size: 14).color(.accent)
+        }
+        Spacer()
+    }.frame(height: 40).fillWidth().pressColor(.highlight).disabled(loading).id(id)
+}
+
+component InfoParagraph(icon, title, text) {
+    HStack(spacing: 0, alignment: .top) {
+        Image(icon).frame(width: 28, height: 28).margin(leading: 1, trailing: 15)
+        VStack(spacing: 3, alignment: .leading) {
+            Text(title).font(size: 15, weight: "medium").color(.text).lineLimit(1)
+            Text(text).font(size: 13).color(.secondary)
+        }.fillWidth()
+    }.padding(leading: 36, top: 10, bottom: 10, trailing: 36).fillWidth()
+}
+
+FillScreen(bottom: 24) {
+    if home.ready {
+        SectionGap().frame(height: 10)
+        if count(home.banners) > 0 {
+            Card(trailing: 0) {
+                for banner, i in home.banners key banner.id {
+                    BannerRow(banner: banner, last: i == count(home.banners) - 1)
+                }
+            }
+            SectionGap().frame(height: 10)
+        }
+        VStack(spacing: 0) { Media("wallet.card").value(offset).fillWidth().id("card") }.padding(h: 20)
+        SectionGap().frame(height: 12)
+        VStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: 10) {
+                    ActionButton(id: "actionReceive", event: "receive", title: l10n("Wallet.Controller.AddFunds"), enabled: home.actionsEnabled)
+                    ActionButton(id: "actionSend", event: "send", title: l10n("Wallet.Controller.Send"), enabled: home.sendEnabled)
+                }.frame(height: 44).fillWidth()
+                if glare { ActionsGlare().id("glare") }
+            }.fillWidth().id("actions")
+        }.padding(h: 20).zIndex(1)
+        if home.protect {
+            SectionGap().frame(height: 12)
+            Card {
+                Row(id: "protect") {
+                    Image("walletHome:asset:Wallet_AccountProtection").frame(width: 24, height: 24).mask("thumb").margin(top: 2, trailing: 10)
+                    RowTitle(text: l10n("Wallet.Controller.ProtectAccount"), color: "red")
+                    Spacer()
+                    RowNext()
+                }.onTap { walletHome.openAccountProtection() }
+            }
+        }
+        if home.settingUp {
+            SectionGap().frame(height: 12)
+            Footer(text: l10n("Wallet.Controller.SettingUp"))
+        }
+        if home.hasTabs {
+            SectionGap().frame(height: 12)
+            VStack(spacing: 0) {
+                Segments(titles: [l10n("Wallet.Controller.Transactions"), l10n("Wallet.Controller.Collectibles")], selected: home.tab == "collectibles" ? 1 : 0)
+                    .fillWidth().id("tabs").onChange { walletHome.selectTab(newValue == 1 ? "collectibles" : "transactions") }
+            }.padding(h: 20)
+        }
+        if collectiblesTab() {
+            SectionGap().frame(height: 12)
+            if home.collectiblesGrid {
+                let tile = max(0, floor((width - 40 - 20) / 3))
+                VStack(spacing: 0, alignment: .leading) {
+                    LazyGrid(columns: 3, spacing: 10, rowSpacing: 10, cellHeight: tile) {
+                        for c in home.collectibles key c.id {
+                            Media(c.media).frame(width: tile, height: tile).id("collectible_" + c.id)
+                        }
+                    }.frame(width: tile * 3 + 20).id("collectibles")
+                }.padding(h: 20).fillWidth()
+            } else {
+                Card(trailing: 0) {
+                    LoadMoreRow(loading: home.collectiblesLoading, id: "loadMoreCollectibles").onTap { walletHome.loadMore() }
+                }
+            }
+            if home.giftFooter {
+                Text(l10n("Wallet.Controller.StickerGridFooter")).font(size: 13).color(.secondary).textAlign(.center).padding(leading: 32, top: 6, bottom: 5, trailing: 32).fillWidth()
+            }
+        } else if count(home.transactions) > 0 {
+            SectionGap().frame(height: 12)
+            VStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    List(spacing: 0) {
+                        for tx, i in home.transactions key tx.id {
+                            TransactionRow(tx: tx, first: i == 0, last: i == count(home.transactions) - 1 && !home.canLoadMore)
+                        }
+                        if home.canLoadMore {
+                            LoadMoreRow(loading: home.loadingMore, id: "loadMore").onTap { walletHome.showMoreTransactions() }
+                        }
+                    }
+                }.background(.card).cornerRadius(20).clip(!home.hasPendingEffects).fillWidth()
+            }.padding(h: 20)
+            Text(home.smallFooter).font(size: 11.5).color(.listGray).padding(leading: 34, top: 7, trailing: 34).fillWidth()
+        } else {
+            SectionGap().frame(height: home.settingUp ? 8 : 26)
+            InfoParagraph(icon: "walletHome:asset:Wallet_InfoFast:accent", title: l10n("Wallet.Controller.InstantTransfers"), text: l10n("Wallet.Controller.InstantTransfersInfo"))
+            InfoParagraph(icon: "walletHome:asset:Wallet_InfoCheap:accent", title: l10n("Wallet.Controller.ZeroFees"), text: home.zeroFees)
+            InfoParagraph(icon: "walletHome:asset:Wallet_InfoVerified:accent", title: l10n("Wallet.Controller.BlockchainVerified"), text: l10n("Wallet.Controller.BlockchainVerifiedInfo"))
+            SectionGap().frame(height: 9)
+            Text(home.terms).font(size: 13).color(.listGray).markdown("links").onLink { emit("link", url) }.textAlign(.center).padding(leading: 20, top: 3, trailing: 20, bottom: 2).fillWidth()
+        }
+    }
+}.loadMore(threshold: 240, loading: home.loadingMore || home.collectiblesLoading, token: [home.tab, count(home.transactions)])

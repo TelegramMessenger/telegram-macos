@@ -1,0 +1,241 @@
+component ChatTitleActivityTyping(a) {
+    for dot in a.dots key dot.k {
+        Circle()
+            .fill(a.shape)
+            .frame(width: 5, height: 5)
+            .margin(leading: dot.x, top: dot.y)
+            .keyframes(scale: dot.s, opacity: dot.o, duration: a.d, repeat: true, curve: "linear")
+            .id("activity.dot." + dot.k)
+    }
+}
+
+component ChatTitleActivityRecording(a) {
+    for arc in a.arcs key arc.k {
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                Circle()
+                    .border(a.shape, 3)
+                    .frame(width: arc.size, height: arc.size)
+                    .margin(leading: arc.x, top: arc.y)
+                    .anchor(.center)
+                    .keyframes(width: arc.w, height: arc.w, duration: a.d, repeat: true, curve: "linear")
+                    .id("activity.ring." + arc.k)
+            }
+                .frame(width: a.iw, height: a.ih)
+                .mask {
+                    Path("M4 13 L32.532 3.7294 L32.532 22.2706 Z")
+                        .fill("#FFFFFFFF")
+                        .frame(width: 28.532, height: 18.5412)
+                        .margin(leading: 4, top: 3.7294)
+                }
+            Circle()
+                .fill(a.shape)
+                .frame(width: 3, height: 3)
+                .margin(leading: arc.capX, top: arc.capY)
+                .keyframes(x: arc.cx, y: arc.cu, duration: a.d, repeat: true, curve: "linear")
+                .id("activity.cap.up." + arc.k)
+            Circle()
+                .fill(a.shape)
+                .frame(width: 3, height: 3)
+                .margin(leading: arc.capX, top: arc.capY)
+                .keyframes(x: arc.cx, y: arc.cd, duration: a.d, repeat: true, curve: "linear")
+                .id("activity.cap.down." + arc.k)
+        }
+            .frame(width: a.iw, height: a.ih)
+            .keyframes(opacity: arc.o, duration: a.d, repeat: true, curve: "linear")
+            .id("activity.arc." + arc.k)
+    }
+}
+
+component ChatTitleActivityUploading(a) {
+    ZStack(alignment: .topLeading) {
+        Rect()
+            .fill(a.base)
+            .frame(width: a.iw, height: a.ih)
+        Rect()
+            .fill(a.overlay)
+            .frame(width: a.iw, height: a.ih)
+        Rect()
+            .fill(a.shape)
+            .cornerRadius(2)
+            .frame(width: a.bar.w, height: a.bar.h)
+            .margin(leading: a.bar.x, top: a.bar.y)
+            .keyframes(x: a.bar.xs, duration: a.d, repeat: true, curve: "linear")
+            .id("activity.bar")
+    }
+        .frame(width: a.iw, height: a.ih)
+        .mask {
+            Rect()
+                .fill("#FFFFFFFF")
+                .cornerRadius(2)
+                .frame(width: a.track.w, height: a.track.h)
+                .margin(leading: a.track.x, top: a.track.y)
+        }
+}
+
+component ChatTitleActivityEye(a, x) {
+    ZStack(alignment: .topLeading) {
+        Circle()
+            .fill(a.color)
+            .frame(width: 7, height: 7)
+            .margin(top: 2.5)
+            .keyframes(scaleY: a.eo, times: a.t, curves: [cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear", cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear"], duration: a.d, repeat: true)
+    }
+        .frame(width: 7, height: 12)
+        .mask {
+            Path("M0 0 H7 V40 H0 Z M6 20 C6 22.7614 4.8807 25 3.5 25 C2.1193 25 1 22.7614 1 20 C1 17.2386 2.1193 15 3.5 15 C4.8807 15 6 17.2386 6 20 Z")
+                .fillRule("evenOdd")
+                .fill("#FFFFFFFF")
+                .frame(width: 7, height: 40)
+                .margin(top: -14)
+                .keyframes(scaleY: a.ei, times: a.t, curves: [cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear", cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear"], duration: a.d, repeat: true)
+        }
+        .margin(leading: x - 3.5, top: 4)
+}
+
+component ChatTitleActivityPupil(a, x) {
+    Circle()
+        .fill(a.color)
+        .frame(width: 4, height: 4)
+        .margin(leading: x - 2, top: 8)
+        .keyframes(x: a.px, times: a.t, curves: [cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear", cubicBezier(0.333333, 0.666667, 0.666667, 1), "linear"], duration: a.d, repeat: true)
+}
+
+component ChatTitleActivitySticker(a) {
+    ZStack(alignment: .topLeading) {
+        ChatTitleActivityEye(a: a, x: a.left)
+        ChatTitleActivityPupil(a: a, x: a.left)
+        ChatTitleActivityEye(a: a, x: a.right)
+        ChatTitleActivityPupil(a: a, x: a.right)
+    }
+        .frame(width: a.iw, height: a.ih)
+        .keyframes(x: a.ox, times: a.t, curve: "linear", duration: a.d, repeat: true)
+        .id("activity.eyes")
+}
+
+component ChatTitleActivity(a) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            if a.kind == "typing" {
+                ChatTitleActivityTyping(a: a)
+            } else if a.kind == "recording" {
+                ChatTitleActivityRecording(a: a)
+            } else if a.kind == "uploading" {
+                ChatTitleActivityUploading(a: a)
+            } else if a.kind == "sticker" {
+                ChatTitleActivitySticker(a: a)
+            }
+        }
+            .frame(width: a.iw, height: a.ih)
+            .margin(top: a.iy)
+            .id("activity.indicator." + a.kind)
+        Text(a.text)
+            .font(size: 13)
+            .color(a.color)
+            .lineLimit(1)
+            .margin(leading: a.iw)
+            .id("activity.text")
+    }
+        .frame(height: a.h)
+        .accessibility(role: "none")
+}
+
+component ChatTitleStoryStroke(r, p) {
+    Rect()
+        .gradient(colors: p.colors, angle: 90)
+        .frame(width: r.size, height: r.size)
+        .mask {
+            Path(p.path)
+                .border("#FFFFFFFF", p.lw)
+                .lineCap("round")
+                .frame(width: p.w, height: p.h)
+                .margin(leading: p.x, top: p.y)
+        }
+}
+
+component ChatTitleStoryRing(r) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            for p in r.passes key p.k {
+                ChatTitleStoryStroke(r: r, p: p).id("avatar.ring." + p.k)
+            }
+        }
+            .frame(width: r.size, height: r.size)
+            .opacity(r.loading ? 0 : 1)
+            .animation(duration: 0.2, curve: "easeOut")
+            .id("avatar.ring.passes")
+        if r.loading {
+            Rect()
+                .gradient(colors: r.dash.colors, angle: 90)
+                .frame(width: r.size, height: r.size)
+                .mask {
+                    ZStack(alignment: .topLeading) {
+                        Path(r.dash.path)
+                            .border("#FFFFFFFF", r.dash.lw)
+                            .lineCap("round")
+                            .lineJoin("round")
+                            .stroke(start: 0, end: r.dashEnd)
+                            .frame(width: r.dash.w, height: r.dash.h)
+                            .margin(leading: r.dash.x, top: r.dash.y)
+                            .keyframes(strokeStart: [0, r.dashEnd, r.dashEnd, 0], times: [0, 0.45, 0.55, 1], duration: 2.5, repeat: true, curve: "linear")
+                    }
+                        .frame(width: r.size, height: r.size)
+                        .replicate(count: r.count, rotation: r.step, delay: 0.025)
+                        .keyframes(rotation: [-90, 270], duration: 4, repeat: true, curve: "linear")
+                }
+                .transition(.fade)
+                .animation(duration: 0.2, curve: "easeOut")
+                .id("avatar.ring.loading")
+        }
+    }
+        .frame(width: r.size, height: r.size)
+}
+
+component ChatTitleAvatarContent(v) {
+    Image(v.image)
+        .frame(width: v.side, height: v.side)
+        .margin(leading: v.inset, top: v.inset)
+        .animation(duration: v.ia ?? 0, curve: "easeOut")
+        .id("avatar.image")
+    if v.ring.on == true {
+        ChatTitleStoryRing(r: v.ring)
+            .transition(v.ring.appear == true ? "softGrow/0.2|fade/0.2" : "|fade/0.2")
+            .id("avatar.ring")
+    }
+}
+
+component ChatTitleAvatar(v) {
+    ZStack(alignment: .topLeading) {
+        ChatTitleAvatarContent(v: v)
+    }
+        .frame(width: v.size, height: v.size)
+        .mask {
+            Path(v.holePath)
+                .fillRule("evenOdd")
+                .fill("#FFFFFFFF")
+                .frame(width: v.holeW, height: v.holeH)
+                .margin(top: v.holeY)
+        }
+}
+
+component ChatTitleLiveBadge(v, x, y) {
+    if v.liveOn == true {
+        Image(v.live)
+            .frame(width: v.liveW, height: v.liveH)
+            .margin(leading: x + v.liveX, top: y + v.liveY)
+            .id("avatar.live")
+    }
+}
+
+component ChatTitleStatusMark(s) {
+    Image(s.image)
+        .frame(width: s.w, height: s.h)
+        .margin(leading: s.x, top: s.y)
+        .id("status.image")
+}
+
+component ChatTitleTopicIcon(t) {
+    Image(t.image)
+        .frame(width: 30, height: 30)
+        .id("topic.image")
+}

@@ -39,9 +39,12 @@ private let sensitiveImage = TelegramThemeHooks.shared.image(.iconMediaSensitive
 public final class MediaInkView : Control {
     
     private final class SensitiveView: NSVisualEffectView {
-        private let textView = TextView()
+        private let textView: NSView
         private let imageView = ImageView()
-        required override init(frame frameRect: NSRect) {
+        init(frame frameRect: NSRect, makeCaption: ((NSAttributedString) -> NSView?)?) {
+            let caption = NSAttributedString.initialize(string: L.chat.sensitiveContent, color: NSColor.white, font: .medium(.text))
+            let hosted = makeCaption?(caption)
+            textView = hosted ?? TextView()
             super.init(frame: frameRect)
             self.wantsLayer = true
             self.material = .ultraDark
@@ -56,13 +59,14 @@ public final class MediaInkView : Control {
             imageView.sizeToFit()
             imageView.isAccessibilityDecorative = true
             
-            let textLayout = TextViewLayout(.initialize(string: strings().chatSensitiveContent, color: NSColor.white, font: .medium(.text)))
-            textLayout.measure(width: .greatestFiniteMagnitude)
-            
-            textView.update(textLayout)
-            textView.userInteractionEnabled = false
-            textView.isSelectable = false
-            
+            if hosted == nil, let native = textView as? TextView {
+                let layout = TextViewLayout(caption)
+                layout.measure(width: .greatestFiniteMagnitude)
+                native.update(layout)
+                native.userInteractionEnabled = false
+                native.isSelectable = false
+            }
+
             setFrameSize(NSMakeSize(textView.frame.width + 25 + imageView.frame.width, 30))
         }
         
@@ -84,6 +88,7 @@ public final class MediaInkView : Control {
     private let preview: TransformImageView = TransformImageView()
     
     private var sensitiveView: SensitiveView?
+    var makeSensitiveCaption: ((NSAttributedString) -> NSView?)?
     private var paidView: PaidContentView?
 
     private var isSensitive: Bool = false
@@ -114,7 +119,7 @@ public final class MediaInkView : Control {
             if let view = self.sensitiveView {
                 current = view
             } else {
-                current = SensitiveView(frame: NSMakeRect(0, 0, 100, 30))
+                current = SensitiveView(frame: NSMakeRect(0, 0, 100, 30), makeCaption: makeSensitiveCaption)
                 current.layer?.cornerRadius = current.frame.height / 2
                 self.sensitiveView = current
                 addSubview(current)

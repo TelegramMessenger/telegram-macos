@@ -1,0 +1,83 @@
+import ui
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state stories = []
+state stripWidth = 0
+state stripHeight = 0
+state progress = 0
+state smoothText = false
+state animated = false
+state composeDistance = 0
+
+on storyMenuItems(items) { ui.menu("storyMenuPick", items) }
+on storyMenuPick(id) { emit("storyMenuSelection", id) }
+
+component StoryRingGraphic(story) {
+    Media(story.ringState).value(progress).frame(width: story.width, height: story.width)
+        .id("story-ring-" + story.id).accessibility(role: "none")
+}
+
+component StoryRing(story) {
+    ZStack(alignment: .topLeading) {
+        StoryRingGraphic(story: story)
+    }.frame(width: story.width, height: story.height).margin(leading: story.x, top: story.y)
+        .opacity(story.opacity).zIndex(story.ringZ).id("story-ring-frame-" + story.id)
+        .transition(animated ? "none|shrink@0.01" : "none").animation(duration: animated ? 0.2 : 0, curve: "easeOut")
+}
+
+component StoryAvatar(story) {
+    ZStack(alignment: .topLeading) {
+        Image(story.avatar).frame(width: story.avatarSize, height: story.avatarSize)
+            .cornerRadius(story.avatarSize / 2).clip(progress > 0).mask(story.avatarMask)
+        if story.badge != "" {
+            Image(story.badge).frame(width: story.badgeSize, height: story.badgeSize).offset(x: story.badgeX, y: story.badgeY).opacity(progress)
+        }
+    }.frame(width: story.avatarSize, height: story.avatarSize).id("story-avatar-" + story.id)
+}
+
+component StoryCard(story) {
+    ZStack(alignment: .topLeading) {
+        if progress == 1 && story.ring {
+            StoryRingGraphic(story: story)
+        }
+        if story.border > 0 {
+            Circle().fill(.card).frame(width: story.avatarSize + story.border * 2, height: story.avatarSize + story.border * 2)
+                .offset(x: story.avatarX - story.border, y: story.avatarY - story.border)
+        }
+        StoryAvatar(story: story).offset(x: story.avatarX, y: story.avatarY)
+        if progress > 0 {
+            Text(story.title).color(story.nameColor).font(size: 10).smoothFonts(smoothText).lineLimit(1)
+                .frame(width: 55).scale(progress).anchor(x: 0, y: 0)
+                .offset(x: story.titleX, y: story.titleY).opacity(progress).id("story-title-" + story.id)
+            if story.live != "" {
+                Image(story.live).frame(width: story.liveWidth, height: story.liveHeight)
+                    .offset(x: (story.width - story.liveWidth) / 2, y: story.liveY).opacity(progress)
+            }
+        }
+    }.frame(width: story.width, height: story.height).margin(leading: story.x, top: story.y)
+        .opacity(story.opacity).zIndex(story.z).id("story-card-" + story.id)
+        .disabled(progress < 1).pressScale(1.03).pressOpacity(1)
+        .transition(animated ? "none|shrink@0.01" : "none").animation(duration: animated ? 0.2 : 0, curve: "easeOut")
+        .onTap { emit("open", story.id) }.onMenu { if progress == 1 { emit("menu", story.id) } }
+        .accessibility(story.label, role: progress == 1 ? "button" : "none", value: story.accessibilityValue)
+}
+
+ZStack(alignment: .topLeading) {
+    for story in slice(stories, 0, 256) key story.id {
+        if story.ring && progress < 1 { StoryRing(story: story) }
+    }
+    for story in slice(stories, 0, 256) key story.id {
+        StoryCard(story: story)
+    }
+    if progress < 1 {
+        Rect().background(.clear).frame(width: stripWidth, height: stripHeight)
+            .zIndex(900).id("stories-expand").onTap { emit("reveal") }.accessibility(l10n("VoiceOver.Common.Stories"), role: "button")
+    }
+    if composeDistance > 0 {
+        Media("story-strip-compose").value(composeDistance).frame(width: stripWidth, height: stripHeight)
+            .zIndex(901).id("stories-compose-pull").disabled(true).accessibility(role: "none")
+    }
+}.frame(width: stripWidth, height: stripHeight)

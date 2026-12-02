@@ -1,6 +1,6 @@
 import Cocoa
 import QuartzCore
-import TGUIKit
+import LoomNative
 import TelegramCore
 import Postbox
 
@@ -598,8 +598,8 @@ public final class AvatarStoryIndicatorComponent : Equatable {
             fatalError("init(coder:) has not been implemented")
         }
 
-        public func update(component: AvatarStoryIndicatorComponent, availableSize: CGSize, progress: CGFloat = 1.0, transition: ContainedViewLayoutTransition, displayProgress: Bool = false) {
-            renderer.update(component: component, availableSize: availableSize, progress: progress, transition: transition, displayProgress: displayProgress)
+        public func update(component: AvatarStoryIndicatorComponent, availableSize: CGSize, progress: CGFloat = 1.0, transition: ContainedViewLayoutTransition, displayProgress: Bool = false, uploadProgress: Float? = nil) {
+            renderer.update(component: component, availableSize: availableSize, progress: progress, transition: transition, displayProgress: displayProgress, uploadProgress: uploadProgress)
         }
     }
     deinit {

@@ -143,15 +143,15 @@ final class JoinChatWebViewOperation {
         finished(self)
         if closeTab { owner?.closeJoinChatTab(uniqueId: uniqueId) }
         if error {
-            alert(for: context.window, info: strings().unknownError)
+            alert(for: context.window, info: L.unscoped.unknownError)
         } else if let result {
             switch result {
             case .approved:
                 _ = origin.preservingPresentation(showModalSuccess(for: context.window, icon: theme.icons.successModalProgress, delay: 1.5)).start()
             case .declined:
-                alert(for: context.window, info: strings().unknownError)
+                alert(for: context.window, info: L.unscoped.unknownError)
             case .queued:
-                showModalText(for: context.window, text: strings().chatSendJoinRequestInfo, title: strings().chatSendJoinRequestTitle)
+                showModalText(for: context.window, text: L.chat.sendJoinRequestInfo, title: L.chat.sendJoinRequestTitle)
             case .webView:
                 break
             }

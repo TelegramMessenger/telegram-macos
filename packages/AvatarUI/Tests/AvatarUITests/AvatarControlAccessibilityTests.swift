@@ -1,6 +1,6 @@
 import XCTest
 import Cocoa
-import TGUIKit
+import LoomNative
 import AvatarUI
 
 final class AvatarControlAccessibilityTests: XCTestCase {
@@ -8,6 +8,7 @@ final class AvatarControlAccessibilityTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
+        AvatarTestTheme.install()
         TGUIKitAccessibility.isEnabled = true
         window = NSWindow(contentRect: NSMakeRect(0, 0, 200, 200), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

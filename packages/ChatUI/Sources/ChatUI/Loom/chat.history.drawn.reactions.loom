@@ -1,0 +1,61 @@
+component DrawnReactionChip(chip, row, selecting, ins = 0, upd = null) {
+    ZStack(alignment: .topLeading) {
+        if chip.stars || chip.selected && !chip.tag || chip.tag && chip.tagImage {
+            if chip.selected && !chip.tag && !chip.stars {
+                Rect().fill(chip.selection).cornerRadius(chip.h / 2).frame(width: chip.w, height: chip.h)
+                    .transition("springGrow@0.1/0.2|shrink@0.01/0.2").animation(upd)
+            } else if chip.stars {
+                if chip.selected && !chip.tag {
+                    Rect().fill(chip.selection).cornerRadius(chip.h / 2).frame(width: chip.w, height: chip.h)
+                        .transition("springGrow@0.1/0.2|shrink@0.01/0.2").animation(upd)
+                } else if chip.tag && chip.tagImage {
+                    Image(chip.tagImage).contentMode("slice 3 5 3 15").hardEdges().frame(width: chip.w, height: chip.h)
+                        .transition("springGrow@0.1/0.2|shrink@0.01/0.2").animation(upd)
+                }
+                Media("chat-reaction-stars-effect").frame(width: chip.w + 10, height: chip.h + 10).offset(x: -5, y: -5)
+            } else {
+                Image(chip.tagImage).contentMode("slice 3 5 3 15").hardEdges().frame(width: chip.w, height: chip.h)
+                    .transition("springGrow@0.1/0.2|shrink@0.01/0.2").animation(upd)
+            }
+        }
+        if chip.image {
+            Image(chip.image).tint(chip.tint ?? "").frame(width: chip.iw, height: chip.iw).offset(x: chip.ix, y: chip.iy)
+                .id("reaction-icon-" + chip.id)
+        } else if chip.emoji {
+            Media("chat-reaction-emoji:" + chip.emoji).frame(width: chip.iw, height: chip.iw).offset(x: chip.ix, y: chip.iy)
+                .id("reaction-icon-" + chip.id)
+        } else {
+            ZStack(alignment: .center) {
+                if chip.fallback {
+                    Text(chip.fallback).font(size: chip.iw).lineLimit(1)
+                }
+            }.frame(width: chip.iw, height: chip.iw).offset(x: chip.ix, y: chip.iy).id("reaction-icon-" + chip.id)
+        }
+        if chip.text && chip.count {
+            Text(chip.text).font(size: 13).color(chip.fg).counter().lineLimit(1)
+                .frame(maxWidth: chip.tw).offset(x: chip.tx, y: chip.ty)
+        } else if chip.text {
+            Text(chip.text).font(size: 13).color(chip.fg).lineLimit(1)
+                .frame(maxWidth: chip.tw).offset(x: chip.tx, y: chip.ty)
+        } else {
+            for avatar in chip.avatars ?? [] key avatar.id {
+                Image(avatar.id).frame(width: chip.avatarSize, height: chip.avatarSize)
+                    .cornerRadius(avatar.mask ? 0 : chip.avatarSize / 2).mask(image: avatar.mask)
+                    .offset(x: avatar.x, y: chip.avatarY).transition("grow/0.2|shrink/0.2").animation(upd)
+            }
+        }
+    }.frame(width: chip.w, height: chip.h).background(chip.tag ? "clear" : chip.bg).cornerRadius(chip.h / 2).margin(leading: chip.x, top: chip.y)
+        .pressScale(selecting ? 1 : 1.03).pressOpacity(1).disabled(selecting).tooltip(selecting ? "" : chip.tip)
+        .onTap { if !selecting { emit("drawnReaction", row, chip.id, "tap") } }
+        .onLongPress { if !selecting { emit("drawnReaction", row, chip.id, "hold") } }
+        .accessibility(selecting ? "" : chip.label, role: selecting ? "" : "button", value: selecting ? "" : chip.value ?? "")
+        .onAccessibilityPress { emit("drawnReaction", row, chip.id, "tap") }
+        .transition(ins ? "|shrink@0.1/0.2" : "springGrow@0.2/0.2|shrink@0.1/0.2").animation(upd)
+        .id("reaction-" + chip.id)
+}
+
+component DrawnReactions(chips, row, selecting, ins = 0, upd = null) {
+    for chip in chips key chip.id {
+        DrawnReactionChip(chip: chip, row: row, selecting: selecting, ins: ins, upd: upd)
+    }
+}

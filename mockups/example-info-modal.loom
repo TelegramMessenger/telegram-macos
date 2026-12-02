@@ -1,0 +1,36 @@
+meta presentation = "modal"
+meta width = 380
+meta button = "OK"
+meta closeButton = true
+meta rightButton = "more"
+
+import mock
+import ui
+import "./example-kit.loom"
+
+state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": false]
+
+on primary() { mock.close() }
+on rightButton() {
+    ui.menu("menu", [
+        ["title": "Show on Profile", "icon": "menu_show", "id": "show"],
+        ["title": "Convert to Stars", "icon": "menu_stars", "id": "convert"],
+        ["title": "Share", "icon": "menu_share", "id": "share"]
+    ])
+}
+on menu(id) { mock.toast(id) }
+on link(text) { mock.toast(text) }
+
+FillScreen(bottom: 0) {
+    VStack(spacing: 0, alignment: .center) {
+        KitHero(emoji: "🧸")
+        KitTitle(text: "Received Gift")
+        KitSubtitle(text: "You can add this gift to your profile or hide it.")
+        KitTable {
+            KitTableRow(key: "From") { KitAvatar(letter: "P"); KitValue(text: "Patrick", color: "accent"); KitChip(text: "send a gift") }
+            KitTableRow(key: "Date") { KitValue(text: "20/11/25 at 10:00 AM") }
+            KitTableRow(key: "Value", last: true) { Image("icon.affiliateStar").frame(width: 16, height: 16); KitValue(text: "15") }
+        }
+        KitLinkLine(text: "This gift is hidden.", link: "Show on profile")
+    }.fillWidth()
+}

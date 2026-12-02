@@ -1,0 +1,94 @@
+title "SecureId.InstallEmail.Title"
+meta done = "Navigation.Done"
+meta analytics = "passport.email"
+meta ready = "data"
+
+import passport
+import text
+import ui
+
+state data = ["ready": false, "defaultEmail": "", "savedEmail": "", "pendingEmail": "", "codeLength": 0] from passport.emailState()
+state email = ""
+state code = ""
+state seeded = false
+
+on change(name) {
+    if name == "data" && data.ready && !seeded {
+        seeded = true
+        if data.savedEmail != "" && data.savedEmail != data.defaultEmail && data.savedEmail != data.pendingEmail {
+            email = data.savedEmail
+        }
+    }
+}
+
+on input(id, raw) {
+    if id == "emailCode" {
+        code = text.digits(raw)
+        if data.pendingEmail != "" && data.codeLength > 0 && utf16(code) == data.codeLength {
+            passport.commitEmail("emailCommitted", code)
+        }
+    }
+}
+
+on done() {
+    if data.pendingEmail != "" {
+        if code != "" {
+            passport.commitEmail("emailCommitted", code)
+        } else {
+            ui.shake("emailCode")
+        }
+    } else if passport.isValidEmail(email) {
+        passport.prepareEmail("emailPrepared", email)
+    } else {
+        ui.shake("emailNew")
+    }
+}
+
+on emailPrepared(ok) {
+    if ok { code = "" } else { ui.shake("emailNew") }
+}
+
+on emailCommitted(ok) {
+    if ok { ui.done() } else { ui.shake("emailCode") }
+}
+
+on emailSaved(ok) {
+    if ok { ui.done() }
+}
+
+on removed() {
+    passport.clearEmailIntermediate()
+}
+
+Screen {
+    if data.ready {
+        SectionGap()
+        if data.pendingEmail != "" {
+            Card {
+                HStack(spacing: 0) {
+                    Text(l10n("SecureId.EmailActivate.Code.Placeholder")).font(.body).color(.text).lineLimit(1).frame(width: 104)
+                    TextField(l10n("SecureId.EmailActivate.Code.InputPlaceholder"), text: $code).limit(data.codeLength > 0 ? data.codeLength : 255).allow("[0-9]").id("emailCode").fillWidth().onChange { emit("input", "emailCode", code) }.onTap { emit("done") }
+                }.pixelCenter().padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
+            }
+            Footer(text: l10n("SecureId.EmailActivate.Description", data.pendingEmail))
+        } else {
+            if data.defaultEmail != "" {
+                Card {
+                    Row(id: "useDefault") {
+                        RowTitle(text: l10n("SecureId.Email.UseSame", data.defaultEmail), color: "accent")
+                        Spacer()
+                        RowNext()
+                    }.onTap { passport.saveDefaultEmail("emailSaved", data.defaultEmail) }
+                }
+                SectionGap()
+            }
+            Card {
+                HStack(spacing: 0) {
+                    Text(l10n("SecureId.Email.Email.Placeholder")).font(.body).color(.text).lineLimit(1).frame(width: 104)
+                    TextField(l10n("SecureId.Email.Email.InputPlaceholder"), text: $email).limit(254).id("emailNew").fillWidth().onChange { emit("input", "emailNew", email) }.onTap { emit("done") }
+                }.pixelCenter().padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
+            }
+            Footer(text: l10n("SecureId.Email.UseSame.Desc"))
+        }
+    }
+}

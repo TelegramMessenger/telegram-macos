@@ -2,7 +2,7 @@ import XCTest
 import WebKit
 @testable import LocalAgent
 
-final class LocalWebWidgetStateTests: XCTestCase {
+final class LocalWebWidgetStateTests: LocalAgentTestCase {
     private func directory() -> URL {
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("web-state-\(UUID().uuidString)", isDirectory: true)
         AIAssistantTestStorage.configure(url)
@@ -66,6 +66,29 @@ final class LocalWebWidgetStateTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         XCTAssertEqual(store.state(forPage: page), [:])
         XCTAssertFalse(store.apply([["op": "set", "key": "a", "value": "b"]], forPage: "../escape.html"))
+    }
+
+    func testNewWritesUseTheFlatFormatAndLegacyJSONIsRewritten() throws {
+        let folder = directory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent(try XCTUnwrap(LocalWebWidgetState.fileName(forPage: page)))
+        try AIAssistantEncryptedStorage.write(Data(#"{"level":"7","skip":3}"#.utf8), to: file)
+        let store = LocalWebWidgetStateStore(directory: folder, delay: 0.05)
+        XCTAssertEqual(store.state(forPage: page), ["level": "7"])
+        store.flush()
+        let rewritten = try AIAssistantEncryptedStorage.read(from: file)
+        XCTAssertNotEqual(rewritten.first, UInt8(ascii: "{"))
+        let decoded = try XCTUnwrap(LocalWebWidgetState.decode(rewritten))
+        XCTAssertFalse(decoded.legacy)
+        XCTAssertEqual(decoded.values as? [String: String], ["level": "7"])
+        XCTAssertEqual(LocalWebWidgetStateStore(directory: folder).state(forPage: page), ["level": "7"])
+        XCTAssertTrue(store.apply([["op": "set", "key": "best", "value": "12"]], forPage: page))
+        store.flush()
+        XCTAssertEqual(LocalWebWidgetStateStore(directory: folder).state(forPage: page), ["level": "7", "best": "12"])
+        var corrupted = rewritten
+        corrupted[corrupted.startIndex + 4] ^= 0xff
+        XCTAssertNil(LocalWebWidgetState.decode(corrupted))
+        XCTAssertNil(LocalWebWidgetState.decode(Data("[1]".utf8)))
     }
 
     func testATemporaryChatKeepsStateInMemoryOnly() {

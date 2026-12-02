@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -10,6 +10,9 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "InputDataUI", path: "../InputDataUI"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
@@ -29,6 +32,10 @@ let package = Package(
             name: "InstantPageUI",
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
@@ -42,14 +49,19 @@ let package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer", condition: nil),
             ],
-            path: "Sources/InstantPageUI"),
+            path: "Sources/InstantPageUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "InstantPageUITests",
             dependencies: [
                 "InstantPageUI",
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
                 .product(name: "MessageTextUtils", package: "MessageTextUtils", condition: nil),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "rnoise", package: "rnoise", condition: nil),
             ],
             path: "Tests/InstantPageUITests"),

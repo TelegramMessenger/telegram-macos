@@ -47,7 +47,7 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("link is a t.me/addlist/… link"))
             }
             guard let preview = environment.previewFolderLink(slug) else {
-                return .failure(.failed(L10n.folderLinkAndStickersActionsFolderLinkUnavailable))
+                return .failure(.failed(L.folderLinkAndStickers.actionsFolderLinkUnavailable))
             }
             let visible = self.visible(preview.chats, permissions: permissions)
             let missing = visible.filter { !preview.joined.contains($0.id) }
@@ -57,16 +57,16 @@ extension LocalAgentActionDispatcher {
                 return object
             }]
             guard params["join"] as? Bool == true else {
-                result["note"] = L10n.folderLinkAndStickersActionsJoinMissingChatsOther(Int(missing.count))
+                result["note"] = L.folderLinkAndStickersActions.joinMissingChats(Int(missing.count))
                 return .success(result)
             }
             guard !missing.isEmpty else {
                 result["joined"] = 0
-                result["note"] = L10n.folderLinkAndStickersActionsAlreadyJoined
+                result["note"] = L.folderLinkAndStickersActions.alreadyJoined
                 return .success(result)
             }
             let names = missing.prefix(8).map { "“\($0.title)”" }.joined(separator: ", ") + (missing.count > 8 ? " and \(missing.count - 8) more" : "")
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.folderLinkAndStickersActionsAddFolderTitle(preview.title), text: L10n.folderLinkAndStickersActionsAddFolderConfirmation(names), actionTitle: L10n.folderLinkAndStickersActionsAddFolder)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.folderLinkAndStickers.actionsAddFolderTitle(preview.title), text: L.folderLinkAndStickers.actionsAddFolderConfirmation(names), actionTitle: L.folderLinkAndStickers.actionsAddFolder)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let problem = self.environment.joinFolderLink(slug, chats: missing) {
                     return .failure(.failed(problem))
                 }
@@ -80,8 +80,8 @@ extension LocalAgentActionDispatcher {
                 }
                 let raw = LocalAgentActionDispatcher.string(params["set"])?.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "https://t.me/addstickers/", with: "")
                 let name = (raw?.isEmpty ?? true) ? nil : raw
-                let what = name.map { L10n.folderLinkAndStickersActionsSetGroupStickers($0, chat.title) } ?? L10n.folderLinkAndStickersActionsRemoveGroupStickers(chat.title)
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.folderLinkAndStickersActionsChangeGroupStickersTitle, text: L10n.folderLinkAndStickersActionsChangeConfirmation(what), actionTitle: L10n.folderLinkAndStickersActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                let what = name.map { L.folderLinkAndStickers.actionsSetGroupStickers($0, chat.title) } ?? L.folderLinkAndStickers.actionsRemoveGroupStickers(chat.title)
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.folderLinkAndStickers.actionsChangeGroupStickersTitle, text: L.folderLinkAndStickers.actionsChangeConfirmation(what), actionTitle: L.folderLinkAndStickers.actionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     if let problem = self.environment.setGroupStickerSet(chat, name: name) {
                         return .failure(.failed(problem))
                     }
@@ -116,9 +116,9 @@ extension TelegramAgentEnvironment {
         case true?:
             return nil
         case false?:
-            return L10n.folderLinkAndStickersActionsAddFolderFailed
+            return L.folderLinkAndStickers.actionsAddFolderFailed
         case nil:
-            return L10n.folderLinkAndStickersActionsAddFolderTimedOut
+            return L.folderLinkAndStickers.actionsAddFolderTimedOut
         }
     }
 
@@ -135,7 +135,7 @@ extension TelegramAgentEnvironment {
                 return true
             }
             guard let pack = wait(loaded |> take(1), timeout: 20), case let .result(accessor, _, _) = pack else {
-                return L10n.folderLinkAndStickersActionsStickerSetNotFound(name)
+                return L.folderLinkAndStickers.actionsStickerSetNotFound(name)
             }
             info = accessor._parse()
         }
@@ -146,9 +146,9 @@ extension TelegramAgentEnvironment {
         case true?:
             return nil
         case false?:
-            return L10n.folderLinkAndStickersActionsChangeStickerSetFailed
+            return L.folderLinkAndStickers.actionsChangeStickerSetFailed
         case nil:
-            return L10n.folderLinkAndStickersActionsChangeStickerSetTimedOut
+            return L.folderLinkAndStickers.actionsChangeStickerSetTimedOut
         }
     }
 }

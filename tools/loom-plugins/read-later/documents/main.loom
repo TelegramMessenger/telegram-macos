@@ -1,0 +1,228 @@
+import telegram
+import store
+import plugin
+import time
+import ui from "./chrome.loom"
+import rl from "./tags.loom"
+
+state context = [:]
+state grants = [] from plugin.grants()
+state storedList = nil from store.watch("readingList", nil)
+state now = 1795350000 from time.now(60000, false)
+
+state activePeer = "peer:2:42"
+state pendingMsgId = nil
+state listScope: rl.ListScope = .unread
+state tagFilter = "all"
+state chosenTag = "work"
+state draftSearch = ""
+state liveSearch = ""
+state feedback = ""
+state errorMsg = ""
+state toastJob = nil
+
+state sourceMessage = "__loading__" from telegram.messages.get(id: pendingMsgId)
+
+async func flash(msg: string) {
+    feedback = msg
+    toastJob.cancel()
+    toastJob = after(2.5) { feedback = "" }
+}
+
+async func requestAccess(perm: string) {
+    errorMsg = ""
+    try {
+        let ok = await plugin.request(perm)
+        if !ok { errorMsg = l10n("GrantDeclined", perm) }
+    } catch err {
+        errorMsg = l10n("GrantError", err)
+    }
+}
+
+async func clearReadConfirmed() {
+    errorMsg = ""
+    try {
+        let ok = await plugin.confirm(l10n("ClearReadTitle"), l10n("ClearReadBody"), l10n("ClearReadAction"), true)
+        if ok {
+            let current = rl.resolved(store.get("readingList"))
+            let remaining = filter(current, item => item.unread == true)
+            store.set("readingList", remaining)
+            await flash(l10n("ClearedNotice"))
+        }
+    } catch err {
+        errorMsg = l10n("ConfirmError", err)
+    }
+}
+
+func syncBadge(items, peerId) {
+    if peerId != nil && peerId != "" {
+        let n = rl.unreadForPeer(items, peerId)
+        plugin.setBadge(peerId, n > 0 ? l10n("BadgeText", n) : "")
+    }
+}
+
+on invoke(input) {
+    if input.peerId != nil { activePeer = input.peerId }
+    if input.messageId != nil { pendingMsgId = input.messageId }
+}
+
+async func openSavedMessage(peerId: string, msgId: string) {
+    if peerId == "" { return }
+    let ok = await plugin.openChat(peerId, msgId)
+}
+
+on storeError(reason, key) { errorMsg = l10n("StoreError", reason) }
+exclusive on grantStore() { await requestAccess("store") }
+exclusive on grantMessages() { await requestAccess("messages.read") }
+exclusive on clearRead() { await clearReadConfirmed() }
+exclusive on openItem(peerId, msgId) { await openSavedMessage(peerId, msgId) }
+
+VStack(spacing: 10, alignment: .leading) {
+    let hasStore = contains(grants, "store")
+    let hasMessages = contains(grants, "messages.read")
+    let allItems = rl.resolved(storedList)
+    let unreadTotal = rl.unreadCount(allItems)
+    let visible = rl.filtered(allItems, tagFilter, listScope == .unread, liveSearch)
+    let alreadySaved = pendingMsgId != nil && any(allItems, x => x.id == pendingMsgId)
+
+    ui.Header(title: l10n("Title"), subtitle: l10n("Subtitle")) {
+        slot trailing {
+            Text(l10nPlural("UnreadCount", unreadTotal))
+                .font(size: 11, weight: .semibold)
+                .padding(h: 8, v: 4)
+                .background(color(.purple, opacity: 0.16))
+                .color(.purple)
+                .cornerRadius(10)
+                .id("unread-badge-pill")
+        }
+    }
+
+    if !hasStore {
+        ui.StateCard(kind: "denied", title: l10n("StoreDeniedTitle"), detail: l10n("StoreDeniedBody")) {
+            HStack(spacing: 8) {
+                Button(l10n("GrantStore")) { emit("grantStore") }.id("grant-store")
+                if !hasMessages { Button(l10n("GrantMessages")) { emit("grantMessages") }.id("grant-messages") }
+            }
+        }.id("permission-denied")
+    } else {
+        if pendingMsgId != nil {
+            VStack(spacing: 6, alignment: .leading) {
+                Text(l10n("SaveFromMenuTitle")).font(size: 12, weight: .semibold)
+                if !hasMessages {
+                    Button(l10n("GrantMessages")) { emit("grantMessages") }
+                } else if sourceMessage == "__loading__" {
+                    HStack(spacing: 6) {
+                        Spinner().frame(width: 14, height: 14)
+                        Text(l10n("LoadingMessage")).font(size: 11).color(.secondary)
+                    }
+                } else if sourceMessage == nil {
+                    Text(l10n("ErrorMessageBody")).font(size: 11).color(.red)
+                } else {
+                    Text(sourceMessage.text ?? "").font(size: 12).lineLimit(2).fillWidth()
+                    HStack(spacing: 6) {
+                        for t in rl.presetTags key t {
+                            let on = chosenTag == t
+                            Text("#" + t).font(size: 10, weight: on ? .semibold : .regular)
+                                .padding(h: 7, v: 3)
+                                .background(on ? .accent : .surface)
+                                .color(on ? .accentText : .text)
+                                .cornerRadius(8)
+                                .onTap { chosenTag = t }
+                        }
+                        Spacer()
+                        Button(alreadySaved ? l10n("AlreadySaved") : l10n("SaveAction")) {
+                            let entry = [
+                                "id": sourceMessage.id ?? pendingMsgId,
+                                "peerId": sourceMessage.peerId ?? activePeer ?? "",
+                                "author": sourceMessage.author.title ?? l10n("UnknownSender"),
+                                "text": sourceMessage.text ?? "",
+                                "tags": [chosenTag],
+                                "savedAt": round(now),
+                                "unread": true
+                            ]
+                            let next = [entry] + filter(allItems, x => x.id != entry.id)
+                            store.set("readingList", next)
+                            syncBadge(next, entry.peerId)
+                            feedback = l10n("SavedNotice")
+                        }.disabled(alreadySaved).id("save-message-btn")
+                    }.fillWidth()
+                }
+            }.padding(10).fillWidth().background(.card).cornerRadius(10).id("save-box")
+        }
+
+        SearchField(l10n("SearchPlaceholder"), text: $draftSearch)
+            .onChange {
+                let next = newValue
+                debounce("rl", 0.2) { liveSearch = next }
+            }.id("rl-search")
+
+        HStack(spacing: 6) {
+            Segments(titles: [l10n("ScopeUnread", unreadTotal), l10n("ScopeAll", count(allItems))], selected: listScope == .unread ? 0 : 1, compact: true)
+                .frame(width: 210, height: 28)
+                .onChange { listScope = newValue == 0 ? .unread : .all }
+                .id("rl-scope")
+            Spacer()
+            if count(allItems) > unreadTotal {
+                Button(l10n("ClearReadAction")) { emit("clearRead") }.id("clear-read")
+            }
+        }.fillWidth()
+
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                for t in ["all"] + rl.presetTags key t {
+                    let on = tagFilter == t
+                    Text(t == "all" ? l10n("TagAll") : "#" + t)
+                        .font(size: 11, weight: on ? .semibold : .regular)
+                        .padding(h: 9, v: 4)
+                        .background(on ? .accent : .surface)
+                        .color(on ? .accentText : .text)
+                        .cornerRadius(10)
+                        .onTap { tagFilter = t }
+                        .id("tag-" + t)
+                }
+            }
+        }.frame(height: 28)
+
+        ScrollView {
+            VStack(spacing: 8, alignment: .leading) {
+                if count(visible) == 0 {
+                    ui.StateCard(kind: "empty", title: l10n("EmptyTitle"), detail: l10n("EmptyBody")).id("rl-empty")
+                } else {
+                    List(spacing: 8) {
+                        for item in visible key item.id {
+                            VStack(spacing: 6, alignment: .leading) {
+                                HStack(spacing: 6) {
+                                    Text(item.author).font(size: 12, weight: .semibold).lineLimit(1)
+                                    Spacer()
+                                    Text(relativeDate(item.savedAt ?? 0, now)).font(size: 10).color(.secondary)
+                                }.fillWidth()
+                                Text(item.text).font(size: 12).lineLimit(3).fillWidth()
+                                HStack(spacing: 6) {
+                                    for tag in item.tags ?? [] key tag {
+                                        Text("#" + tag).font(size: 10, weight: .medium).padding(h: 6, v: 2).background(color(.purple, opacity: 0.14)).color(.purple).cornerRadius(6)
+                                    }
+                                    Spacer()
+                                    Button(l10n("JumpToChat")) {
+                                        emit("openItem", item.peerId ?? "", item.id)
+                                    }.id("open-" + item.id)
+                                    Button(item.unread == true ? l10n("MarkRead") : l10n("MarkUnread")) {
+                                        let next = rl.toggleRead(allItems, item.id)
+                                        store.set("readingList", next)
+                                        syncBadge(next, item.peerId)
+                                    }.id("toggle-" + item.id)
+                                }.fillWidth()
+                            }.padding(10).fillWidth().background(.card).cornerRadius(10).id("item-" + item.id)
+                        }
+                    }
+                }
+            }.fillWidth()
+        }.grow(1)
+    }
+
+    if errorMsg != "" {
+        Text(errorMsg).font(size: 11).color(.red).padding(8).fillWidth().background(color(.red, opacity: 0.1)).cornerRadius(8)
+    }
+    if feedback != "" {
+        Text(feedback).font(size: 11).color(.accent).padding(8).fillWidth().background(color(.accent, opacity: 0.12)).cornerRadius(8).id("rl-feedback")
+    }
+}.padding(14).fillWidth().fillHeight().background(.groupedBackground)

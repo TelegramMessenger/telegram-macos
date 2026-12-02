@@ -1,6 +1,7 @@
 import AppKit
 import SwiftSignalKit
 @testable import TGUIKit
+@testable import LoomNative
 
 private func legacyProgressInteractiveThumb(backgroundColor: NSColor, foregroundColor: NSColor) -> CGImage {
     

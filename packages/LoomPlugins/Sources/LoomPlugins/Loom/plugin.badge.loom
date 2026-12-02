@@ -1,0 +1,4 @@
+state title = ""
+
+Text(title).font(size: 9, weight: .semibold).lineLimit(1).color(.accent)
+    .padding(h: 4, v: 2).fillWidth().background(.background).cornerRadius(4)

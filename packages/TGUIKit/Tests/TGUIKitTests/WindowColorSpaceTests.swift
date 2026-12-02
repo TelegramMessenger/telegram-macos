@@ -1,6 +1,8 @@
 import Cocoa
 import XCTest
 @testable import TGUIKit
+@testable import LoomAppKit
+@testable import LoomNative
 
 final class WindowColorSpaceTests: XCTestCase {
     private let p3 = CGColorSpace(name: CGColorSpace.displayP3)!

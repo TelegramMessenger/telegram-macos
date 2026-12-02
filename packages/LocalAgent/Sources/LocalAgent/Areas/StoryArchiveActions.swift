@@ -46,9 +46,9 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("list is archive (all your past stories) or profile (the ones shown on your profile)"))
             }
             let limit = LocalAgentActionDispatcher.int(params["limit"], default: 30, range: 1...100)
-            return confirmIfNeeded(rule, request(L10n.storyArchiveActionsSeeStories(list == "archive" ? L10n.storyArchiveActionsStoryArchive : L10n.storyArchiveActionsProfileStories))).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.storyArchive.actionsSeeStories(list == "archive" ? L.storyArchive.actionsStoryArchive : L.storyArchive.actionsProfileStories))).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let found = self.environment.myStories(archive: list == "archive", limit: limit) else {
-                    return .failure(.failed(L10n.storyArchiveActionsYourStoriesDidnTLoadTryAgain))
+                    return .failure(.failed(L.storyArchiveActions.yourStoriesDidnTLoadTryAgain))
                 }
                 return .success(["list": list, "total": found.total, "stories": found.stories, "note": "show_story_on_profile pins archived stories to your profile or takes them off."])
             }
@@ -65,8 +65,8 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("on_profile is true (show on your profile) or false (archive only)"))
             }
             let which = ids.count == 1 ? "story #\(ids[0])" : "\(ids.count) stories"
-            let text = onProfile ? L10n.storyArchiveActionsShowOnProfile(which) : L10n.storyArchiveActionsRemoveFromProfile(which)
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: onProfile ? L10n.storyArchiveActionsShowOnProfileTitle : L10n.storyArchiveActionsRemoveFromProfileTitle, text: text, actionTitle: onProfile ? L10n.storyArchiveActionsShow : L10n.storyArchiveActionsRemove)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            let text = onProfile ? L.storyArchive.actionsShowOnProfile(which) : L.storyArchive.actionsRemoveFromProfile(which)
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: onProfile ? L.storyArchive.actionsShowOnProfileTitle : L.storyArchive.actionsRemoveFromProfileTitle, text: text, actionTitle: onProfile ? L.storyArchive.actionsShow : L.storyArchive.actionsRemove)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.setStoriesOnProfile(ids.map(Int32.init), onProfile: onProfile) {
                     return .failure(.failed(error))
                 }
@@ -78,11 +78,11 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("action is list, create, rename, delete, add or remove"))
             }
             guard let albums = environment.storyAlbums() else {
-                return .failure(.failed(L10n.storyArchiveActionsYourStoryAlbumsDidnTLoadTryAgain))
+                return .failure(.failed(L.storyArchiveActions.yourStoryAlbumsDidnTLoadTryAgain))
             }
             let listed: [[String: Any]] = albums.map { ["id": "\($0.id)", "title": $0.title, "stories": $0.stories.map(Int.init)] }
             if operation == "list" {
-                return confirmIfNeeded(rule, request(L10n.storyArchiveActionsSeeStoryAlbums)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return confirmIfNeeded(rule, request(L.storyArchive.actionsSeeStoryAlbums)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     .success(["albums": listed, "note": "Albums group stories on your profile. story_archive lists story ids."])
                 }
             }
@@ -99,7 +99,7 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("title is the album's name"))
                 }
                 edit = .create(title: title, stories: stories)
-                text = L10n.storyArchiveActionsCreateAlbum(title, stories.isEmpty ? "." : L10n.storyArchiveActionsAlbumStoriesOther(stories.count))
+                text = L.storyArchive.actionsCreateAlbum(title, stories.isEmpty ? "." : L.storyArchive.actionsAlbumStories(stories.count))
             } else {
                 let wanted = LocalAgentActionDispatcher.string(params["album"]).map { "\($0)".lowercased() } ?? ""
                 guard let album = albums.first(where: { "\($0.id)" == wanted || $0.title.lowercased() == wanted }) else {
@@ -111,19 +111,19 @@ extension LocalAgentActionDispatcher {
                         return .failure(.invalid("title is the album's new name"))
                     }
                     edit = .rename(id: album.id, title: title)
-                    text = L10n.storyArchiveActionsRenameAlbum(album.title, title)
+                    text = L.storyArchive.actionsRenameAlbum(album.title, title)
                 case "delete":
                     edit = .delete(id: album.id)
-                    text = L10n.storyArchiveActionsDeleteAlbum(album.title)
+                    text = L.storyArchive.actionsDeleteAlbum(album.title)
                 default:
                     guard !stories.isEmpty, stories.count <= 50 else {
                         return .failure(.invalid("give story_id or story_ids (up to 50) from story_archive"))
                     }
                     edit = operation == "add" ? .add(id: album.id, stories: stories) : .remove(id: album.id, stories: stories)
-                    text = L10n.storyArchiveActionsEditAlbum(operation == "add" ? L10n.storyArchiveActionsAdd : L10n.storyArchiveActionsRemoveOperation, stories.count == 1 ? L10n.storyArchiveActionsStoryIdentifier(Int(stories[0])) : L10n.storyArchiveActionsStoriesOther(stories.count), operation == "add" ? L10n.storyArchiveActionsTo : L10n.storyArchiveActionsFrom, album.title)
+                    text = L.storyArchive.actionsEditAlbum(operation == "add" ? L.storyArchive.actionsAdd : L.storyArchive.actionsRemoveOperation, stories.count == 1 ? L.storyArchive.actionsStoryIdentifier(Int(stories[0])) : L.storyArchive.actionsStories(stories.count), operation == "add" ? L.storyArchive.actionsTo : L.storyArchive.actionsFrom, album.title)
                 }
             }
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: operation == "delete" ? L10n.storyArchiveActionsDeleteAlbumTitle : L10n.storyArchiveActionsChangeAlbumsTitle, text: text, actionTitle: operation == "delete" ? L10n.storyArchiveActionsDelete : L10n.storyArchiveActionsSave)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: operation == "delete" ? L.storyArchive.actionsDeleteAlbumTitle : L.storyArchive.actionsChangeAlbumsTitle, text: text, actionTitle: operation == "delete" ? L.storyArchive.actionsDelete : L.storyArchive.actionsSave)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 self.environment.editStoryAlbum(edit).map { id -> Any in
                     ["done": operation, "album": "\(id)"]
                 }
@@ -188,7 +188,7 @@ extension TelegramAgentEnvironment {
     func setStoriesOnProfile(_ ids: [Int32], onProfile: Bool) -> String? {
         let wanted = Set(ids)
         guard let state = loadedStories(archive: true, until: { state in wanted.isSubset(of: Set(state.items.map { $0.storyItem.id })) }) else {
-            return L10n.storyArchiveActionsYourStoriesDidnTLoad
+            return L.storyArchiveActions.yourStoriesDidnTLoad
         }
         var items: [Int32: EngineStoryItem] = [:]
         for item in state.items where wanted.contains(item.storyItem.id) {
@@ -196,15 +196,15 @@ extension TelegramAgentEnvironment {
         }
         let missing = wanted.subtracting(items.keys)
         guard missing.isEmpty else {
-            return L10n.storyArchiveActionsNoStoryInYourArchive(missing.sorted().map { "#\($0)" }.joined(separator: ", "))
+            return L.storyArchiveActions.noStoryInYourArchive(missing.sorted().map { "#\($0)" }.joined(separator: ", "))
         }
         switch finish(context.engine.messages.updateStoriesArePinned(peerId: context.peerId, ids: items, isPinned: onProfile), timeout: 20) {
         case .some(.none):
             return nil
         case .some(.some):
-            return L10n.storyArchiveActionsTelegramDidnTChangeIt
+            return L.storyArchiveActions.telegramDidnTChangeIt
         case .none:
-            return L10n.storyArchiveActionsItTimedOut
+            return L.storyArchiveActions.itTimedOut
         }
     }
 
@@ -227,12 +227,12 @@ extension TelegramAgentEnvironment {
                 return .success([])
             }
             guard let state = loadedStories(archive: true, until: { state in wanted.isSubset(of: Set(state.items.map { $0.storyItem.id })) }) else {
-                return .failure(.failed(L10n.storyArchiveActionsYourStoriesDidnTLoad))
+                return .failure(.failed(L.storyArchiveActions.yourStoriesDidnTLoad))
             }
             let found = state.items.map(\.storyItem).filter { wanted.contains($0.id) }
             let missing = wanted.subtracting(found.map(\.id))
             guard missing.isEmpty else {
-                return .failure(.invalid(L10n.storyArchiveActionsNoStoryInYourArchive(missing.sorted().map { "#\($0)" }.joined(separator: ", "))))
+                return .failure(.invalid(L.storyArchiveActions.noStoryInYourArchive(missing.sorted().map { "#\($0)" }.joined(separator: ", "))))
             }
             return .success(found)
         }
@@ -270,9 +270,9 @@ extension TelegramAgentEnvironment {
         case let .some(.some(id)):
             return .success(id)
         case .some(.none):
-            return .failure(.failed(L10n.storyArchiveActionsTelegramDidnTChangeTheAlbum))
+            return .failure(.failed(L.storyArchiveActions.telegramDidnTChangeTheAlbum))
         case .none:
-            return .failure(.failed(L10n.storyArchiveActionsTelegramDidnTAnswerInTime))
+            return .failure(.failed(L.storyArchiveActions.telegramDidnTAnswerInTime))
         }
     }
 }

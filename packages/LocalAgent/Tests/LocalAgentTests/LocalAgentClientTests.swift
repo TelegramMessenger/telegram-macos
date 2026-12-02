@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentClientTests: XCTestCase {
+final class LocalAgentClientTests: LocalAgentTestCase {
     func testParsesReply() throws {
         let raw = Data("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 17\r\nConnection: close\r\n\r\n{\"reply\":\"hello\"}".utf8)
         let (status, object) = try LocalAgentClient.parse(raw).get()
@@ -53,9 +53,7 @@ final class LocalAgentClientTests: XCTestCase {
             let fd = accept(server, nil, nil)
             var on: Int32 = 1
             XCTAssertEqual(setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)), 0)
-            var buffer = [UInt8](repeating: 0, count: 4096)
-            let count = read(fd, &buffer, buffer.count)
-            received = String(decoding: buffer.prefix(max(0, count)), as: UTF8.self)
+            received = readMockHTTPRequest(from: fd)
             let body = "{\"reply\":\"pong\"}"
             let response = "HTTP/1.1 200 OK\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
             _ = response.withCString { write(fd, $0, strlen($0)) }
@@ -87,8 +85,7 @@ final class LocalAgentClientTests: XCTestCase {
             let fd = accept(server, nil, nil)
             var on: Int32 = 1
             XCTAssertEqual(setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)), 0)
-            var buffer = [UInt8](repeating: 0, count: 4096)
-            guard read(fd, &buffer, buffer.count) > 0 else {
+            guard !readMockHTTPRequest(from: fd).isEmpty else {
                 close(fd)
                 done.fulfill()
                 return

@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+export PYTHONDONTWRITEBYTECODE=1
+"$here/run" --check
+exec python3 "$here/test_generator.py"

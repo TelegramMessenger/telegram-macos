@@ -1,5 +1,5 @@
 import Foundation
-import TGUIKit
+import LoomNative
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -106,6 +106,7 @@ protocol PremiumStatusRenderHost: AnyObject {
     var statusVisibilityView: NSView? { get }
     var statusVisibleRect: NSRect { get }
     var statusWindow: NSWindow? { get }
+    var statusExternalPlayable: Bool? { get }
     func statusClearTooltip()
     func statusDidUpdate()
 }
@@ -171,18 +172,23 @@ final class PremiumStatusRenderer {
         return NSRect(origin: .zero, size: host?.statusHostSize ?? .zero).focus(size)
     }
 
+    private func stickerFrame(_ size: NSSize) -> NSRect {
+        var frame = focus(size)
+        frame.origin.x = imageLayer.map { $0.frame.maxX - 7 } ?? 0
+        return frame
+    }
+
     func layout() {
-        var offset: CGFloat = 0
         if let imageLayer = imageLayer {
             var rect = focus(imageLayer.frame.size)
             rect.origin.x = 0
             imageLayer.frame = rect
-            offset += rect.maxX - 7
         }
         if let animateLayer = self.animateLayer {
-            var rect = focus(animateLayer.frame.size)
-            rect.origin.x = offset
-            animateLayer.frame = rect
+            let frame = stickerFrame(animateLayer.bounds.size)
+            if animateLayer.frame != frame {
+                animateLayer.frame = frame
+            }
         }
     }
 
@@ -312,6 +318,7 @@ final class PremiumStatusRenderer {
                     self.animateLayer = nil
                 }
                 current = InlineStickerItemLayer(account: account, inlinePacksContext: inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: host.statusHostSize, playPolicy: loops ? .loop : .playCount(2), checkStatus: true, getColors: getColors)
+                current.frame = self.stickerFrame(current.bounds.size)
                 
                 current.fileDidUpdate = { [weak host] file in
                     guard let host else {
@@ -391,6 +398,11 @@ final class PremiumStatusRenderer {
         guard let host else {
             return
         }
+        if let playable = host.statusExternalPlayable {
+            animateLayer?.isPlayable = playable && !lite
+            starsLayer?.isPlaying = playable && !lite
+            return
+        }
         var isKeyWindow: Bool = false
         if let window = host.statusWindow {
             if !window.canBecomeKey {
@@ -429,6 +441,7 @@ public final class PremiumStatusControl : Control, PremiumStatusRenderHost {
     var statusVisibilityView: NSView? { self }
     var statusVisibleRect: NSRect { visibleRect }
     var statusWindow: NSWindow? { window }
+    var statusExternalPlayable: Bool? { nil }
     func statusClearTooltip() { appTooltip = nil }
     func statusDidUpdate() {
         updateAnimatableContent()
@@ -448,32 +461,32 @@ public final class PremiumStatusControl : Control, PremiumStatusRenderHost {
 
     public static func accessibilityTrustLabel(_ peer: Peer) -> String? {
         if peer.isScam {
-            return strings().voiceOverCommonScam
+            return L.voiceOver.commonScam
         }
         if peer.isFake {
-            return strings().voiceOverCommonFake
+            return L.voiceOver.commonFake
         }
         if peer.isVerified || peer.verificationIconFileId != nil {
-            return strings().voiceOverCommonVerified
+            return L.voiceOver.commonVerified
         }
         return nil
     }
 
     public static func accessibilityLabel(_ peer: Peer, left: Bool) -> String? {
         if peer.isScam {
-            return strings().voiceOverCommonScam
+            return L.voiceOver.commonScam
         }
         if peer.isFake {
-            return strings().voiceOverCommonFake
+            return L.voiceOver.commonFake
         }
         if peer.isVerified || (left && peer.verificationIconFileId != nil) {
-            return strings().voiceOverCommonVerified
+            return L.voiceOver.commonVerified
         }
         if peer.emojiStatus != nil {
-            return strings().voiceOverCommonEmojiStatus
+            return L.voiceOver.commonEmojiStatus
         }
         if peer.isPremium {
-            return strings().voiceOverCommonPremium
+            return L.voiceOver.commonPremium
         }
         return nil
     }
@@ -594,6 +607,7 @@ public final class PremiumStatusLayer: SimpleLayer, PremiumStatusRenderHost {
         return view.visibleRect.offsetBy(dx: -origin.x, dy: -origin.y)
     }
     var statusWindow: NSWindow? { visibilityView?.window }
+    var statusExternalPlayable: Bool? { playsExternally ? externalPlayable : nil }
     func statusClearTooltip() {}
     func statusDidUpdate() {
         renderer.layout()
@@ -616,10 +630,25 @@ public final class PremiumStatusLayer: SimpleLayer, PremiumStatusRenderHost {
         renderer.updatePlayback()
     }
 
+    public var playsExternally: Bool = false {
+        didSet {
+            guard playsExternally != oldValue else { return }
+            updateListeners()
+            updatePlayback()
+        }
+    }
+    private var externalPlayable: Bool = false
+
+    public func setPlayable(_ playable: Bool) {
+        guard playable != externalPlayable else { return }
+        externalPlayable = playable
+        updatePlayback()
+    }
+
     private var animatableContentObserver: AnimatableContentObserver?
 
     private func updateListeners() {
-        guard let view = visibilityView, view.window != nil, renderer.hasAnimatedContent else {
+        guard !playsExternally, let view = visibilityView, view.window != nil, renderer.hasAnimatedContent else {
             animatableContentObserver = nil
             return
         }

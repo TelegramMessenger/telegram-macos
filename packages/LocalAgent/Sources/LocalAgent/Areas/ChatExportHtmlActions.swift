@@ -3,18 +3,23 @@ import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public struct LocalAgentHtmlExport: Equatable {
+    public static let lastMessagesRange: ClosedRange<Int> = 1 ... 100000
+
     public let media: Bool
     public let sizeLimitMB: Int
     public let from: Int32?
     public let until: Int32?
+    public let lastMessages: Int?
 
-    public init(media: Bool, sizeLimitMB: Int, from: Int32?, until: Int32?) {
+    public init(media: Bool, sizeLimitMB: Int, from: Int32?, until: Int32?, lastMessages: Int? = nil) {
         self.media = media
         self.sizeLimitMB = sizeLimitMB
         self.from = from
         self.until = until
+        self.lastMessages = lastMessages
     }
 }
 
@@ -24,7 +29,7 @@ public protocol LocalAgentChatExportHtmlEnvironment: AnyObject {
 
 public extension LocalAgentChatExportHtmlEnvironment {
     func exportChatHtml(_ chat: LocalAgentChat, _ export: LocalAgentHtmlExport) -> String? {
-        return L10n.chatExportHtmlActionsExportUnavailable
+        return L.chatExportHtmlActions.exportUnavailable
     }
 }
 
@@ -53,14 +58,22 @@ extension LocalAgentActionDispatcher {
             if let from, let until, from > until {
                 return .failure(.invalid("from_date is after until_date"))
             }
-            let export = LocalAgentHtmlExport(media: media, sizeLimitMB: sizeLimit, from: from, until: until)
-            let what = media ? L10n.chatExportHtmlActionsWithMedia(sizeLimit) : L10n.chatExportHtmlActionsWithoutMedia
-            let text = L10n.chatExportHtmlActionsExportHistory(chat.title, what)
-            return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.chatExportHtmlActionsExportChatTitle, text: text, actionTitle: L10n.chatExportHtmlActionsExportAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            let lastMessages = LocalAgentActionDispatcher.optionalInt(params["last_messages"])
+            if params["last_messages"] != nil && lastMessages.map({ LocalAgentHtmlExport.lastMessagesRange.contains($0) }) != true {
+                return .failure(.invalid("last_messages is 1 to \(LocalAgentHtmlExport.lastMessagesRange.upperBound)"))
+            }
+            let export = LocalAgentHtmlExport(media: media, sizeLimitMB: sizeLimit, from: from, until: until, lastMessages: lastMessages)
+            let what = media ? L.chatExportHtmlActions.withMedia(sizeLimit) : L.chatExportHtmlActions.withoutMedia
+            let text = lastMessages.map { L.chatExportHtmlActions.exportLastMessages($0, chat.title, what) } ?? L.chatExportHtmlActions.exportHistory(chat.title, what)
+            return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.chatExportHtmlActions.exportChatTitle, text: text, actionTitle: L.chatExportHtmlActions.exportAction)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.exportChatHtml(chat, export) {
                     return .failure(.failed(error))
                 }
-                return .success(["started": true, "chat": chat.json, "media": media, "note": L10n.chatExportHtmlActionsExportStartedNote])
+                var result: [String: Any] = ["started": true, "chat": chat.json, "media": media, "note": L.chatExportHtmlActions.exportStartedNote]
+                if let lastMessages {
+                    result["last_messages"] = lastMessages
+                }
+                return .success(result)
             }
         }
     }
@@ -68,13 +81,13 @@ extension LocalAgentActionDispatcher {
 
 extension TelegramAgentEnvironment {
     func exportChatHtml(_ chat: LocalAgentChat, _ export: LocalAgentHtmlExport) -> String? {
-        guard let hook = LocalAgentHooks.shared?.exportChatHtml, let peerId = peerId(chat) else {
-            return L10n.chatExportHtmlActionsExportUnavailable
+        guard AppActions.isRegistered(.localAgentExportChatHtml), let peerId = peerId(chat) else {
+            return L.chatExportHtmlActions.exportUnavailable
         }
         let context = self.context
         let title = chat.title
         self.onMainAsync {
-            hook(context, peerId, title, export)
+            AppActions.perform(.localAgentExportChatHtml, context, (peerId, title, export))
         }
         return nil
     }

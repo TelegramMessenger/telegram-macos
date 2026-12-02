@@ -11,6 +11,8 @@ import TelegramUtils
 import TelegramMediaUtils
 import AlertsUI
 import WallpaperUI
+import InputDataUI
+import LoomCore
 
 enum SettingsSearchableItemIcon {
     case profile
@@ -30,34 +32,6 @@ enum SettingsSearchableItemIcon {
     case faq
 }
 
-extension SettingsSearchableItemIcon {
-    var thumb: CGImage? {
-        switch self {
-        case .profile:
-            return theme.icons.settingsProfile
-        case .proxy:
-            return theme.icons.settingsProxy
-        case .stickers:
-            return theme.icons.settingsStickers
-        case .notifications:
-            return theme.icons.settingsNotifications
-        case .privacy:
-            return theme.icons.settingsSecurity
-        case .data:
-            return theme.icons.settingsStorage
-        case .appearance:
-            return theme.icons.settingsAppearance
-        case .language:
-            return theme.icons.settingsLanguage
-        case .support:
-            return theme.icons.settingsAskQuestion
-        case .faq:
-            return theme.icons.settingsFaq
-        default:
-            return nil
-        }
-    }
-}
 
 
 
@@ -179,36 +153,35 @@ private func matchStringTokens(_ tokens: [ValueBoxKey], with other: [ValueBoxKey
 private func profileSearchableItems<Context: AccountContextProtocol>(context: Context, canAddAccount: Bool) -> [SettingsSearchableItem<Context>] {
     let icon: SettingsSearchableItemIcon = .profile
     
-    let presentProfileSettings: (Context, @escaping  (SettingsSearchableItemPresentation, ViewController?) -> Void, EditSettingsEntryTag?) -> Void = { context, present, itemTag in
-        EditAccountInfoController(context: context, focusOnItemTag: itemTag, f: { controller in
-            present(.push, controller)
-        })
+    let presentProfileSettings: (Context, @escaping (SettingsSearchableItemPresentation, ViewController?) -> Void, String) -> Void = { context, present, focus in
+        let push: (ViewController) -> Void = { present(.push, $0) }
+        if let controller = LoomScreens.controller("settings.editAccountInfo", context: context, state: ["focus": .string(focus)], native: ["push": push]) {
+            push(controller)
+        }
     }
     
     var items: [SettingsSearchableItem<Context>] = []
-    items.append(SettingsSearchableItem(id: .profile(0), title: strings().editAccountTitle, alternate: synonyms(strings().settingsSearchSynonymsEditProfileTitle), icon: icon, breadcrumbs: [], present: { context, _, present in
-        presentProfileSettings(context, present, nil)
+    items.append(SettingsSearchableItem(id: .profile(0), title: L.editAccount.title, alternate: synonyms(L.settingsSearch.synonymsEditProfileTitle), icon: icon, breadcrumbs: [], present: { context, _, present in
+        presentProfileSettings(context, present, "")
     }))
     
-    items.append(SettingsSearchableItem(id: .profile(1), title: strings().accountSettingsBio, alternate: synonyms(strings().settingsSearchSynonymsEditProfileTitle), icon: icon, breadcrumbs: [strings().editAccountTitle], present: { context, _, present in
-        presentProfileSettings(context, present, .bio)
+    items.append(SettingsSearchableItem(id: .profile(1), title: L.accountSettings.bio, alternate: synonyms(L.settingsSearch.synonymsEditProfileTitle), icon: icon, breadcrumbs: [L.editAccount.title], present: { context, _, present in
+        presentProfileSettings(context, present, "about")
     }))
-    items.append(SettingsSearchableItem(id: .profile(2), title: strings().editAccountChangeNumber, alternate: synonyms(strings().settingsSearchSynonymsEditProfilePhoneNumber), icon: icon, breadcrumbs: [strings().editAccountTitle], present: { context, _, present in
-        present(.push, SettingsNavigationHooks.shared.makePhoneNumberIntroController(context))
+    items.append(SettingsSearchableItem(id: .profile(2), title: L.editAccount.changeNumber, alternate: synonyms(L.settingsSearch.synonymsEditProfilePhoneNumber), icon: icon, breadcrumbs: [L.editAccount.title], present: { context, _, present in
+        present(.push, LoomScreens.controller("settings.phone.intro", context: context))
     }))
-    items.append(SettingsSearchableItem(id: .profile(3), title: strings().editAccountUsername, alternate: synonyms(strings().settingsSearchSynonymsEditProfileUsername), icon: icon, breadcrumbs: [strings().editAccountTitle], present: { context, _, present in
-        present(.push, UsernameController(context))
+    items.append(SettingsSearchableItem(id: .profile(3), title: L.editAccount.username, alternate: synonyms(L.settingsSearch.synonymsEditProfileUsername), icon: icon, breadcrumbs: [L.editAccount.title], present: { context, _, present in
+        present(.push, LoomScreens.controller("settings.username", context: context))
     }))
     if canAddAccount {
-        items.append(SettingsSearchableItem(id: .profile(4), title: strings().editAccountAddAccount, alternate: synonyms(strings().settingsSearchSynonymsEditProfileAddAccount), icon: icon, breadcrumbs: [strings().editAccountTitle], present: { context, _, present in
+        items.append(SettingsSearchableItem(id: .profile(4), title: L.editAccount.addAccount, alternate: synonyms(L.settingsSearch.synonymsEditProfileAddAccount), icon: icon, breadcrumbs: [L.editAccount.title], present: { context, _, present in
             let isTestingEnvironment = NSApp.currentEvent?.modifierFlags.contains(.command) == true
             context.sharedContext.beginNewAuth(testingEnvironment: isTestingEnvironment)
         }))
     }
-    items.append(SettingsSearchableItem(id: .profile(5), title: strings().editAccountLogout, alternate: synonyms(strings().settingsSearchSynonymsEditProfileLogout), icon: icon, breadcrumbs: [strings().editAccountTitle], present: { context, navigationController, present in
-        showModal(with: LogoutViewController(context: context, f: { controller in
-            present(.push, controller)
-        }), for: context.window)
+    items.append(SettingsSearchableItem(id: .profile(5), title: L.editAccount.logout, alternate: synonyms(L.settingsSearch.synonymsEditProfileLogout), icon: icon, breadcrumbs: [L.editAccount.title], present: { context, _, _ in
+        LoomScreens.open("settings.logout", context: context, presentation: .modal)
     }))
     return items
 }
@@ -218,23 +191,23 @@ private func profileSearchableItems<Context: AccountContextProtocol>(context: Co
 private func stickerSearchableItems<Context: AccountContextProtocol>(context: Context, archivedStickerPacks: [ArchivedStickerPackItem]?) -> [SettingsSearchableItem<Context>] {
     let icon: SettingsSearchableItemIcon = .stickers
     
-    let presentStickerSettings: (Context, (SettingsSearchableItemPresentation, ViewController?) -> Void, SettingsStickersTag?) -> Void = { context, present, itemTag in
-        present(.push, SettingsNavigationHooks.shared.makeInstalledStickerPacksController(context, itemTag))
+    let presentStickerSettings: (Context, (SettingsSearchableItemPresentation, ViewController?) -> Void, String) -> Void = { context, present, focus in
+        present(.push, LoomScreens.controller("stickers.installed", context: context, state: ["focus": .string(focus)]))
     }
     
     var items: [SettingsSearchableItem<Context>] = []
     
-    items.append(SettingsSearchableItem(id: .stickers(0), title: strings().accountSettingsStickers, alternate: synonyms(strings().settingsSearchSynonymsStickersTitle), icon: icon, breadcrumbs: [], present: { context, _, present in
-        presentStickerSettings(context, present, nil)
+    items.append(SettingsSearchableItem(id: .stickers(0), title: L.accountSettings.stickers, alternate: synonyms(L.settingsSearch.synonymsStickersTitle), icon: icon, breadcrumbs: [], present: { context, _, present in
+        presentStickerSettings(context, present, "")
     }))
-    items.append(SettingsSearchableItem(id: .stickers(1), title: strings().stickersSuggestStickers, alternate: synonyms(strings().settingsSearchSynonymsStickersSuggestStickers), icon: icon, breadcrumbs: [strings().accountSettingsStickers], present: { context, _, present in
-        presentStickerSettings(context, present, .suggestOptions)
+    items.append(SettingsSearchableItem(id: .stickers(1), title: L.stickers.suggestStickers, alternate: synonyms(L.settingsSearch.synonymsStickersSuggestStickers), icon: icon, breadcrumbs: [L.accountSettings.stickers], present: { context, _, present in
+        presentStickerSettings(context, present, "suggest")
     }))
-    items.append(SettingsSearchableItem(id: .stickers(3), title: strings().installedStickersTranding, alternate: synonyms(strings().settingsSearchSynonymsStickersFeaturedPacks), icon: icon, breadcrumbs: [strings().accountSettingsStickers], present: { context, _, present in
-        present(.push, SettingsNavigationHooks.shared.makeFeaturedStickerPacksController(context))
+    items.append(SettingsSearchableItem(id: .stickers(3), title: L.installedStickers.tranding, alternate: synonyms(L.settingsSearch.synonymsStickersFeaturedPacks), icon: icon, breadcrumbs: [L.accountSettings.stickers], present: { context, _, present in
+        present(.push, LoomScreens.controller("stickers.featured", context: context))
     }))
-    items.append(SettingsSearchableItem(id: .stickers(4), title: strings().installedStickersArchived, alternate: synonyms(strings().settingsSearchSynonymsStickersArchivedPacks), icon: icon, breadcrumbs: [strings().accountSettingsStickers], present: { context, _, present in
-        present(.push, SettingsNavigationHooks.shared.makeArchivedStickerPacksController(context))
+    items.append(SettingsSearchableItem(id: .stickers(4), title: L.installedStickers.archived, alternate: synonyms(L.settingsSearch.synonymsStickersArchivedPacks), icon: icon, breadcrumbs: [L.accountSettings.stickers], present: { context, _, present in
+        present(.push, LoomScreens.controller("stickers.archived", context: context))
     }))
     return items
 }
@@ -242,29 +215,36 @@ private func stickerSearchableItems<Context: AccountContextProtocol>(context: Co
 private func notificationSearchableItems<Context: AccountContextProtocol>(context: Context, settings: GlobalNotificationSettingsSet) -> [SettingsSearchableItem<Context>] {
     let icon: SettingsSearchableItemIcon = .notifications
     
-    let presentNotificationSettings: (Context, (SettingsSearchableItemPresentation, ViewController?) -> Void, NotificationsAndSoundsEntryTag?) -> Void = { context, present, itemTag in
-        present(.push, NotificationPreferencesController(context, focusOnItemTag: itemTag))
+    let presentNotificationSettings: (Context, (SettingsSearchableItemPresentation, ViewController?) -> Void, String) -> Void = { context, present, focus in
+        present(.push, LoomScreens.controller("settings.notifications", context: context, state: ["focus": .string(focus)]))
     }
     
-    let presentCategory: (NotificationSettingsCategory, NotificationCategoryEntryTag?, (SettingsSearchableItemPresentation, ViewController?) -> Void, Context) -> Void = { category, tag, present, context in
-        present(.push, NotificationCategorySettingsController(context: context, category: category, focusOnItemTag: tag))
+    let presentCategory: (NotificationSettingsCategory, String, (SettingsSearchableItemPresentation, ViewController?) -> Void, Context) -> Void = { category, focus, present, context in
+        let controller = LoomScreens.controller(
+            "settings.notificationcategory",
+            context: context,
+            state: ["stories": .bool(category == .stories), "focus": .string(focus)],
+            native: ["category": category]
+        )
+        (controller as? LoomScreenController)?.titleText = category.title
+        present(.push, controller)
     }
     
-    let presentReactions: (ReactionNotificationEntryTag?, (SettingsSearchableItemPresentation, ViewController?) -> Void, Context) -> Void = { tag, present, context in
-        present(.push, ReactionNotificationSettingsController(context: context, focusOnItemTag: tag))
+    let presentReactions: (String, (SettingsSearchableItemPresentation, ViewController?) -> Void, Context) -> Void = { focus, present, context in
+        present(.push, LoomScreens.controller("settings.reactionnotifications", context: context, state: ["focus": .string(focus)]))
     }
     
     let categoryItems: (NotificationSettingsCategory, Int32) -> [SettingsSearchableItem<Context>] = { category, base in
-        let breadcrumbs = [strings().accountSettingsNotifications, category.title]
-        var rows: [(String, NotificationCategoryEntryTag)]
+        let breadcrumbs = [L.accountSettings.notifications, category.title]
+        var rows: [(String, String)]
         if case .stories = category {
-            rows = [(strings().notificationSettingsStoriesNew, .show), (strings().notificationSettingsStoriesImportant, .important), (strings().notificationSettingsCategoryShowSender, .preview)]
+            rows = [(L.notificationSettings.storiesNew, "enabled"), (L.notificationSettings.storiesImportant, "important"), (L.notificationSettings.categoryShowSender, "previews")]
         } else {
-            rows = [(strings().notificationSettingsCategoryShowNotifications, .show), (strings().notificationSettingsMessagesPreview, .preview)]
+            rows = [(L.notificationSettings.categoryShowNotifications, "enabled"), (L.notificationSettings.messagesPreview, "previews")]
         }
-        rows += [(strings().notificationSettingsCategorySound, .sound), (strings().notificationSettingsExceptionsAdd, .addException), (strings().notificationSettingsExceptionsDeleteAll, .deleteExceptions)]
-        var items: [SettingsSearchableItem<Context>] = [SettingsSearchableItem(id: .notifications(base), title: category.title, alternate: [], icon: icon, breadcrumbs: [strings().accountSettingsNotifications, strings().notificationSettingsMessageNotifications], present: { context, _, present in
-            presentCategory(category, nil, present, context)
+        rows += [(L.notificationSettings.categorySound, "sound"), (L.notificationSettings.exceptionsAdd, "addException"), (L.notificationSettings.exceptionsDeleteAll, "deleteAll")]
+        var items: [SettingsSearchableItem<Context>] = [SettingsSearchableItem(id: .notifications(base), title: category.title, alternate: [], icon: icon, breadcrumbs: [L.accountSettings.notifications, L.notificationSettings.messageNotifications], present: { context, _, present in
+            presentCategory(category, "", present, context)
         })]
         for (i, row) in rows.enumerated() {
             items.append(SettingsSearchableItem(id: .notifications(base + 1 + Int32(i)), title: row.0, alternate: [], icon: icon, breadcrumbs: breadcrumbs, present: { context, _, present in
@@ -274,12 +254,12 @@ private func notificationSearchableItems<Context: AccountContextProtocol>(contex
         return items
     }
     
-    let reactionRows: [(String, ReactionNotificationEntryTag)] = [(strings().notificationSettingsReactionsMessages, .messages), (strings().notificationSettingsCategoryShowSender, .showSender), (strings().notificationSettingsCategorySound, .sound)]
-    var reactionItems: [SettingsSearchableItem<Context>] = [SettingsSearchableItem(id: .notifications(70), title: strings().notificationSettingsReactions, alternate: [], icon: icon, breadcrumbs: [strings().accountSettingsNotifications, strings().notificationSettingsMessageNotifications], present: { context, _, present in
-        presentReactions(nil, present, context)
+    let reactionRows: [(String, String)] = [(L.notificationSettings.reactionsMessages, "messages"), (L.notificationSettings.categoryShowSender, "showSender"), (L.notificationSettings.categorySound, "sound")]
+    var reactionItems: [SettingsSearchableItem<Context>] = [SettingsSearchableItem(id: .notifications(70), title: L.notificationSettings.reactions, alternate: [], icon: icon, breadcrumbs: [L.accountSettings.notifications, L.notificationSettings.messageNotifications], present: { context, _, present in
+        presentReactions("", present, context)
     })]
     for (i, row) in reactionRows.enumerated() {
-        reactionItems.append(SettingsSearchableItem(id: .notifications(71 + Int32(i)), title: row.0, alternate: [], icon: icon, breadcrumbs: [strings().accountSettingsNotifications, strings().notificationSettingsReactions], present: { context, _, present in
+        reactionItems.append(SettingsSearchableItem(id: .notifications(71 + Int32(i)), title: row.0, alternate: [], icon: icon, breadcrumbs: [L.accountSettings.notifications, L.notificationSettings.reactions], present: { context, _, present in
             presentReactions(row.1, present, context)
         }))
     }
@@ -287,32 +267,29 @@ private func notificationSearchableItems<Context: AccountContextProtocol>(contex
     let categorySearchItems = categoryItems(.privateChats, 30) + categoryItems(.groupChats, 40) + categoryItems(.channels, 50) + categoryItems(.stories, 60) + reactionItems
     
     return categorySearchItems + [
-        SettingsSearchableItem(id: .notifications(0), title: strings().accountSettingsNotifications, alternate: synonyms(strings().settingsSearchSynonymsNotificationsTitle), icon: icon, breadcrumbs: [], present: { context, _, present in
-            presentNotificationSettings(context, present, nil)
+        SettingsSearchableItem(id: .notifications(0), title: L.accountSettings.notifications, alternate: synonyms(L.settingsSearch.synonymsNotificationsTitle), icon: icon, breadcrumbs: [], present: { context, _, present in
+            presentNotificationSettings(context, present, "")
         }),
-        SettingsSearchableItem(id: .notifications(2), title: strings().notificationSettingsThisDeviceShowMessageText, alternate: synonyms(strings().settingsSearchSynonymsNotificationsMessageNotificationsPreview), icon: icon, breadcrumbs: [strings().accountSettingsNotifications, strings().notificationSettingsThisDeviceHeader], present: { context, _, present in
-            presentNotificationSettings(context, present, .messagePreviews)
+        SettingsSearchableItem(id: .notifications(2), title: L.notificationSettings.thisDeviceShowMessageText, alternate: synonyms(L.settingsSearch.synonymsNotificationsMessageNotificationsPreview), icon: icon, breadcrumbs: [L.accountSettings.notifications, L.notificationSettings.thisDeviceHeader], present: { context, _, present in
+            presentNotificationSettings(context, present, "messagePreviews")
         }),
-//        SettingsSearchableItem(id: .notifications(18), title: strings().notificationSettingsIncludeGroups, alternate: synonyms(strings().settingsSearchSynonymsNotificationsBadgeIncludeMutedPublicGroups), icon: icon, breadcrumbs: [strings().accountSettingsNotifications, strings().notificationSettingsBadgeHeader], present: { context, _, present in
-//            presentNotificationSettings(context, present, .includePublicGroups)
-//        }),
-        SettingsSearchableItem(id: .notifications(19), title: strings().notificationSettingsIncludeChannels, alternate: synonyms(strings().settingsSearchSynonymsNotificationsBadgeIncludeMutedChannels), icon: icon, breadcrumbs: [strings().accountSettingsNotifications, strings().notificationSettingsBadgeHeader], present: { context, _, present in
-            presentNotificationSettings(context, present, .includeChannels)
+        SettingsSearchableItem(id: .notifications(19), title: L.notificationSettings.includeChannels, alternate: synonyms(L.settingsSearch.synonymsNotificationsBadgeIncludeMutedChannels), icon: icon, breadcrumbs: [L.accountSettings.notifications, L.notificationSettings.badgeHeader], present: { context, _, present in
+            presentNotificationSettings(context, present, "includeChannels")
         }),
-        SettingsSearchableItem(id: .notifications(20), title: strings().notificationSettingsCountUnreadMessages, alternate: synonyms(strings().settingsSearchSynonymsNotificationsBadgeCountUnreadMessages), icon: icon, breadcrumbs: [strings().accountSettingsNotifications, strings().notificationSettingsBadgeHeader], present: { context, _, present in
-            presentNotificationSettings(context, present, .unreadCountCategory)
+        SettingsSearchableItem(id: .notifications(20), title: L.notificationSettings.countUnreadMessages, alternate: synonyms(L.settingsSearch.synonymsNotificationsBadgeCountUnreadMessages), icon: icon, breadcrumbs: [L.accountSettings.notifications, L.notificationSettings.badgeHeader], present: { context, _, present in
+            presentNotificationSettings(context, present, "unreadCountCategory")
         }),
-        SettingsSearchableItem(id: .notifications(21), title: strings().notificationSettingsContactJoined, alternate: synonyms(strings().settingsSearchSynonymsNotificationsContactJoined), icon: icon, breadcrumbs: [strings().accountSettingsNotifications], present: { context, _, present in
-            presentNotificationSettings(context, present, .joinedNotifications)
+        SettingsSearchableItem(id: .notifications(21), title: L.notificationSettings.contactJoined, alternate: synonyms(L.settingsSearch.synonymsNotificationsContactJoined), icon: icon, breadcrumbs: [L.accountSettings.notifications], present: { context, _, present in
+            presentNotificationSettings(context, present, "joinedNotifications")
         }),
-        SettingsSearchableItem(id: .notifications(23), title: strings().notificationSettingsAllAccounts, alternate: [], icon: icon, breadcrumbs: [strings().accountSettingsNotifications], present: { context, _, present in
-            presentNotificationSettings(context, present, .allAccounts)
+        SettingsSearchableItem(id: .notifications(23), title: L.notificationSettings.allAccounts, alternate: [], icon: icon, breadcrumbs: [L.accountSettings.notifications], present: { context, _, present in
+            presentNotificationSettings(context, present, "allAccounts")
         }),
-        SettingsSearchableItem(id: .notifications(24), title: strings().notificationSettingsThisDeviceDefaultSound, alternate: [], icon: icon, breadcrumbs: [strings().accountSettingsNotifications, strings().notificationSettingsThisDeviceHeader], present: { context, _, present in
-            presentNotificationSettings(context, present, .tone)
+        SettingsSearchableItem(id: .notifications(24), title: L.notificationSettings.thisDeviceDefaultSound, alternate: [], icon: icon, breadcrumbs: [L.accountSettings.notifications, L.notificationSettings.thisDeviceHeader], present: { context, _, present in
+            presentNotificationSettings(context, present, "tone")
         }),
-        SettingsSearchableItem(id: .notifications(22), title: strings().notificationSettingsResetAll, alternate: synonyms(strings().settingsSearchSynonymsNotificationsResetAllNotifications), icon: icon, breadcrumbs: [strings().accountSettingsNotifications], present: { context, _, present in
-            presentNotificationSettings(context, present, .reset)
+        SettingsSearchableItem(id: .notifications(22), title: L.notificationSettings.resetAll, alternate: synonyms(L.settingsSearch.synonymsNotificationsResetAllNotifications), icon: icon, breadcrumbs: [L.accountSettings.notifications], present: { context, _, present in
+            presentNotificationSettings(context, present, "reset")
         })
     ]
 }
@@ -320,8 +297,8 @@ private func notificationSearchableItems<Context: AccountContextProtocol>(contex
 private func privacySearchableItems<Context: AccountContextProtocol>(context: Context, privacySettings: AccountPrivacySettings?) -> [SettingsSearchableItem<Context>] {
     let icon: SettingsSearchableItemIcon = .privacy
     
-    let presentPrivacySettings: (Context, (SettingsSearchableItemPresentation, ViewController?) -> Void, PrivacyAndSecurityEntryTag?) -> Void = { context, present, itemTag in
-        present(.push, PrivacyAndSecurityViewController(context, initialSettings: nil, focusOnItemTag: itemTag, twoStepVerificationConfiguration: nil))
+    let presentPrivacySettings: (Context, (SettingsSearchableItemPresentation, ViewController?) -> Void, String) -> Void = { context, present, focus in
+        present(.push, LoomScreens.controller("settings.privacy", context: context, state: ["focus": .string(focus)]))
     }
     
     let presentSelectivePrivacySettings: (Context, SelectivePrivacySettingsKind, @escaping (SettingsSearchableItemPresentation, ViewController?) -> Void) -> Void = { context, kind, present in
@@ -372,64 +349,67 @@ private func privacySearchableItems<Context: AccountContextProtocol>(context: Co
                     current = info.savedMusic
                 }
                 
-                present(.push, SelectivePrivacySettingsController(context, kind: kind, current: current, callSettings: kind == .voiceCalls ? info.voiceCallsP2P : nil, phoneDiscoveryEnabled: nil, updated: { updated, updatedCallSettings, _, _ in }))
+                if let controller = selectivePrivacySettingsController(context, kind: kind, current: current, callSettings: kind == .voiceCalls ? info.voiceCallsP2P : nil, phoneDiscoveryEnabled: nil, updated: { updated, updatedCallSettings, _, _ in }) {
+                    present(.push, controller)
+                }
             })
     }
     
 
     
-    let passcodeTitle: String = strings().privacySettingsPasscode
+    let passcodeTitle: String = L.privacySettings.passcode
 
     
     return [
-        SettingsSearchableItem(id: .privacy(0), title: strings().accountSettingsPrivacyAndSecurity, alternate: synonyms(strings().settingsSearchSynonymsPrivacyTitle), icon: icon, breadcrumbs: [], present: { context, _, present in
-            presentPrivacySettings(context, present, nil)
+        SettingsSearchableItem(id: .privacy(0), title: L.accountSettings.privacyAndSecurity, alternate: synonyms(L.settingsSearch.synonymsPrivacyTitle), icon: icon, breadcrumbs: [], present: { context, _, present in
+            presentPrivacySettings(context, present, "")
         }),
-        SettingsSearchableItem(id: .privacy(1), title: strings().privacySettingsBlockedUsers, alternate: synonyms(strings().settingsSearchSynonymsPrivacyBlockedUsers), icon: icon, breadcrumbs: [strings().accountSettingsPrivacyAndSecurity], present: { context, _, present in
-            present(.push, BlockedPeersViewController(context))
+        SettingsSearchableItem(id: .privacy(1), title: L.privacySettings.blockedUsers, alternate: synonyms(L.settingsSearch.synonymsPrivacyBlockedUsers), icon: icon, breadcrumbs: [L.accountSettings.privacyAndSecurity], present: { context, _, present in
+            present(.push, LoomScreens.controller("settings.blocked", context: context))
         }),
-        SettingsSearchableItem(id: .privacy(2), title: strings().privacySettingsLastSeen, alternate: synonyms(strings().settingsSearchSynonymsPrivacyLastSeen), icon: icon, breadcrumbs: [strings().accountSettingsPrivacyAndSecurity], present: { context, _, present in
+        SettingsSearchableItem(id: .privacy(2), title: L.privacySettings.lastSeen, alternate: synonyms(L.settingsSearch.synonymsPrivacyLastSeen), icon: icon, breadcrumbs: [L.accountSettings.privacyAndSecurity], present: { context, _, present in
             presentSelectivePrivacySettings(context, .presence, present)
         }),
-        SettingsSearchableItem(id: .privacy(3), title: strings().privacySettingsProfilePhoto, alternate: synonyms(strings().settingsSearchSynonymsPrivacyProfilePhoto), icon: icon, breadcrumbs: [strings().accountSettingsPrivacyAndSecurity], present: { context, _, present in
+        SettingsSearchableItem(id: .privacy(3), title: L.privacySettings.profilePhoto, alternate: synonyms(L.settingsSearch.synonymsPrivacyProfilePhoto), icon: icon, breadcrumbs: [L.accountSettings.privacyAndSecurity], present: { context, _, present in
             presentSelectivePrivacySettings(context, .profilePhoto, present)
         }),
-        SettingsSearchableItem(id: .privacy(4), title: strings().privacySettingsForwards, alternate: synonyms(strings().settingsSearchSynonymsPrivacyForwards), icon: icon, breadcrumbs: [strings().accountSettingsPrivacyAndSecurity], present: { context, _, present in
+        SettingsSearchableItem(id: .privacy(4), title: L.privacySettings.forwards, alternate: synonyms(L.settingsSearch.synonymsPrivacyForwards), icon: icon, breadcrumbs: [L.accountSettings.privacyAndSecurity], present: { context, _, present in
             presentSelectivePrivacySettings(context, .forwards, present)
         }),
-        SettingsSearchableItem(id: .privacy(5), title: strings().privacySettingsVoiceCalls, alternate: synonyms(strings().settingsSearchSynonymsPrivacyCalls), icon: icon, breadcrumbs: [strings().accountSettingsPrivacyAndSecurity], present: { context, _, present in
+        SettingsSearchableItem(id: .privacy(5), title: L.privacySettings.voiceCalls, alternate: synonyms(L.settingsSearch.synonymsPrivacyCalls), icon: icon, breadcrumbs: [L.accountSettings.privacyAndSecurity], present: { context, _, present in
             presentSelectivePrivacySettings(context, .voiceCalls, present)
         }),
-        SettingsSearchableItem(id: .privacy(6), title: strings().privacySettingsGroups, alternate: synonyms(strings().settingsSearchSynonymsPrivacyGroupsAndChannels), icon: icon, breadcrumbs: [strings().accountSettingsPrivacyAndSecurity], present: { context, _, present in
+        SettingsSearchableItem(id: .privacy(6), title: L.privacySettings.groups, alternate: synonyms(L.settingsSearch.synonymsPrivacyGroupsAndChannels), icon: icon, breadcrumbs: [L.accountSettings.privacyAndSecurity], present: { context, _, present in
             presentSelectivePrivacySettings(context, .groupInvitations, present)
         }),
-        SettingsSearchableItem(id: .privacy(7), title: passcodeTitle, alternate: [], icon: icon, breadcrumbs: [strings().accountSettingsPrivacyAndSecurity], present: { context, _, present in
-            present(.push, SettingsNavigationHooks.shared.makePasscodeSettingsController(context))
+        SettingsSearchableItem(id: .privacy(7), title: passcodeTitle, alternate: [], icon: icon, breadcrumbs: [L.accountSettings.privacyAndSecurity], present: { context, _, present in
+            present(.push, LoomScreens.controller("settings.passcode_settings", context: context))
         }),
-        SettingsSearchableItem(id: .privacy(8), title: strings().privacySettingsTwoStepVerification, alternate: synonyms(strings().settingsSearchSynonymsPrivacyTwoStepAuth), icon: icon, breadcrumbs: [strings().accountSettingsPrivacyAndSecurity], present: { context, navigation, present in
-            present(.push, twoStepVerificationUnlockController(context: context, mode: .access(nil), presentController: { controller, root, animated in
-                guard let navigation = navigation else {return}
+        SettingsSearchableItem(id: .privacy(8), title: L.privacySettings.twoStepVerification, alternate: synonyms(L.settingsSearch.synonymsPrivacyTwoStepAuth), icon: icon, breadcrumbs: [L.accountSettings.privacyAndSecurity], present: { context, navigation, present in
+            let presentController: (ViewController, Bool, Bool) -> Void = { controller, root, animated in
+                guard let navigation = navigation else { return }
                 if root {
-                    navigation.removeUntil(PrivacyAndSecurityViewController<Context>.self)
+                    removeUntilPrivacyAndSecurity(navigation)
                 }
                 if !animated {
                     navigation.stackInsert(controller, at: navigation.stackCount)
                 } else {
                     navigation.push(controller)
                 }
-            }))
+            }
+            present(.push, LoomScreens.controller("settings.twostep", context: context, native: ["presentController": presentController]))
         }),
-        SettingsSearchableItem(id: .privacy(9), title: strings().privacySettingsActiveSessions, alternate: synonyms(strings().settingsSearchSynonymsPrivacyAuthSessions), icon: icon, breadcrumbs: [strings().accountSettingsPrivacyAndSecurity], present: { context, _, present in
-            present(.push, SettingsNavigationHooks.shared.makeRecentSessionsController(context))
+        SettingsSearchableItem(id: .privacy(9), title: L.privacySettings.activeSessions, alternate: synonyms(L.settingsSearch.synonymsPrivacyAuthSessions), icon: icon, breadcrumbs: [L.accountSettings.privacyAndSecurity], present: { context, _, present in
+            present(.push, LoomScreens.controller("settings.sessions", context: context))
         }),
-        SettingsSearchableItem(id: .privacy(10), title: strings().privacySettingsDeleteAccountHeader, alternate: synonyms(strings().settingsSearchSynonymsPrivacyDeleteAccountIfAwayFor), icon: icon, breadcrumbs: [strings().accountSettingsPrivacyAndSecurity], present: { context, _, present in
-            presentPrivacySettings(context, present, .accountTimeout)
+        SettingsSearchableItem(id: .privacy(10), title: L.privacySettings.deleteAccountHeader, alternate: synonyms(L.settingsSearch.synonymsPrivacyDeleteAccountIfAwayFor), icon: icon, breadcrumbs: [L.accountSettings.privacyAndSecurity], present: { context, _, present in
+            presentPrivacySettings(context, present, "accountTimeout")
         }),
-        SettingsSearchableItem(id: .privacy(14), title: strings().suggestFrequentContacts, alternate: synonyms(strings().settingsSearchSynonymsPrivacyDataTopPeers), icon: icon, breadcrumbs: [strings().accountSettingsPrivacyAndSecurity], present: { context, _, present in
-            presentPrivacySettings(context, present, .topPeers)
+        SettingsSearchableItem(id: .privacy(14), title: L.suggest.frequentContacts, alternate: synonyms(L.settingsSearch.synonymsPrivacyDataTopPeers), icon: icon, breadcrumbs: [L.accountSettings.privacyAndSecurity], present: { context, _, present in
+            presentPrivacySettings(context, present, "topPeers")
         }),
-        SettingsSearchableItem(id: .privacy(15), title: strings().privacyAndSecurityClearCloudDrafts, alternate: synonyms(strings().settingsSearchSynonymsPrivacyDataDeleteDrafts), icon: icon, breadcrumbs: [strings().accountSettingsPrivacyAndSecurity], present: { context, _, present in
-            presentPrivacySettings(context, present, .cloudDraft)
+        SettingsSearchableItem(id: .privacy(15), title: L.privacyAndSecurity.clearCloudDrafts, alternate: synonyms(L.settingsSearch.synonymsPrivacyDataDeleteDrafts), icon: icon, breadcrumbs: [L.accountSettings.privacyAndSecurity], present: { context, _, present in
+            presentPrivacySettings(context, present, "cloudDraft")
         })
     ]
 }
@@ -437,34 +417,36 @@ private func privacySearchableItems<Context: AccountContextProtocol>(context: Co
 private func dataSearchableItems<Context: AccountContextProtocol>(context: Context) -> [SettingsSearchableItem<Context>] {
     let icon: SettingsSearchableItemIcon = .data
     
-    let presentDataSettings: (Context, (SettingsSearchableItemPresentation, ViewController?) -> Void, SettingsDataAndStorageTag?) -> Void = { context, present, itemTag in
-        present(.push, SettingsNavigationHooks.shared.makeDataAndStorageController(context, itemTag))
+    let presentDataSettings: (Context, (SettingsSearchableItemPresentation, ViewController?) -> Void, String) -> Void = { context, present, focus in
+        present(.push, LoomScreens.controller("settings.data_storage", context: context, state: ["focus": .string(focus)]))
     }
     
     return [
-        SettingsSearchableItem(id: .data(0), title: strings().accountSettingsDataAndStorage, alternate: synonyms(strings().settingsSearchSynonymsDataTitle), icon: icon, breadcrumbs: [], present: { context, _, present in
-           presentDataSettings(context, present, nil)
+        SettingsSearchableItem(id: .data(0), title: L.accountSettings.dataAndStorage, alternate: synonyms(L.settingsSearch.synonymsDataTitle), icon: icon, breadcrumbs: [], present: { context, _, present in
+           presentDataSettings(context, present, "")
         }),
-        SettingsSearchableItem(id: .data(1), title: strings().dataAndStorageStorageUsage, alternate: synonyms(strings().settingsSearchSynonymsDataStorageTitle), icon: icon, breadcrumbs: [strings().accountSettingsDataAndStorage], present: { context, _, present in
-            present(.push, SettingsNavigationHooks.shared.makeStorageUsageController(context))
+        SettingsSearchableItem(id: .data(1), title: L.dataAndStorage.storageUsage, alternate: synonyms(L.settingsSearch.synonymsDataStorageTitle), icon: icon, breadcrumbs: [L.accountSettings.dataAndStorage], present: { context, _, present in
+            present(.push, LoomScreens.controller("storage.usage", context: context))
         }),
-        SettingsSearchableItem(id: .data(2), title: strings().storageUsageKeepMedia, alternate: synonyms(strings().settingsSearchSynonymsDataStorageKeepMedia), icon: icon, breadcrumbs: [strings().accountSettingsDataAndStorage, strings().dataAndStorageStorageUsage], present: { context, _, present in
-            present(.push, SettingsNavigationHooks.shared.makeStorageUsageController(context))
+        SettingsSearchableItem(id: .data(2), title: L.storageUsage.keepMedia, alternate: synonyms(L.settingsSearch.synonymsDataStorageKeepMedia), icon: icon, breadcrumbs: [L.accountSettings.dataAndStorage, L.dataAndStorage.storageUsage], present: { context, _, present in
+            present(.push, LoomScreens.controller("storage.usage", context: context))
         }),
-        SettingsSearchableItem(id: .data(3), title: strings().logoutOptionsClearCacheTitle, alternate: synonyms(strings().settingsSearchSynonymsDataStorageClearCache), icon: icon, breadcrumbs: [strings().accountSettingsDataAndStorage, strings().dataAndStorageStorageUsage], present: { context, _, present in
-            present(.push, SettingsNavigationHooks.shared.makeStorageUsageController(context))
+        SettingsSearchableItem(id: .data(3), title: L.logoutOptions.clearCacheTitle, alternate: synonyms(L.settingsSearch.synonymsDataStorageClearCache), icon: icon, breadcrumbs: [L.accountSettings.dataAndStorage, L.dataAndStorage.storageUsage], present: { context, _, present in
+            present(.push, LoomScreens.controller("storage.usage", context: context))
         }),
-        SettingsSearchableItem(id: .data(4), title: strings().dataAndStorageNetworkUsage, alternate: synonyms(strings().settingsSearchSynonymsDataNetworkUsage), icon: icon, breadcrumbs: [strings().accountSettingsDataAndStorage], present: { context, _, present in
-            present(.push, SettingsNavigationHooks.shared.makeNetworkUsageController(context))
+        SettingsSearchableItem(id: .data(4), title: L.dataAndStorage.networkUsage, alternate: synonyms(L.settingsSearch.synonymsDataNetworkUsage), icon: icon, breadcrumbs: [L.accountSettings.dataAndStorage], present: { context, _, present in
+            if let controller = LoomScreens.controller("settings.network_usage", context: context) {
+                present(.push, controller)
+            }
         }),
-        SettingsSearchableItem(id: .data(7), title: strings().dataAndStorageAutomaticDownloadReset, alternate: synonyms(strings().settingsSearchSynonymsDataAutoDownloadReset), icon: icon, breadcrumbs: [strings().accountSettingsDataAndStorage], present: { context, _, present in
-            presentDataSettings(context, present, .automaticDownloadReset)
+        SettingsSearchableItem(id: .data(7), title: L.dataAndStorage.automaticDownloadReset, alternate: synonyms(L.settingsSearch.synonymsDataAutoDownloadReset), icon: icon, breadcrumbs: [L.accountSettings.dataAndStorage], present: { context, _, present in
+            presentDataSettings(context, present, "reset")
         }),
-        SettingsSearchableItem(id: .data(8), title: strings().dataAndStorageAutoplayGIFs, alternate: synonyms(strings().settingsSearchSynonymsDataAutoplayGifs), icon: icon, breadcrumbs: [strings().accountSettingsDataAndStorage, strings().dataAndStorageAutoplayHeader], present: { context, _, present in
-            presentDataSettings(context, present, .autoplayGifs)
+        SettingsSearchableItem(id: .data(8), title: L.dataAndStorage.autoplayGIFs, alternate: synonyms(L.settingsSearch.synonymsDataAutoplayGifs), icon: icon, breadcrumbs: [L.accountSettings.dataAndStorage, L.dataAndStorage.autoplayHeader], present: { context, _, present in
+            presentDataSettings(context, present, "autoplayGifs")
         }),
-        SettingsSearchableItem(id: .data(9), title: strings().dataAndStorageAutoplayVideos, alternate: synonyms(strings().settingsSearchSynonymsDataAutoplayVideos), icon: icon, breadcrumbs: [strings().accountSettingsDataAndStorage, strings().dataAndStorageAutoplayHeader], present: { context, _, present in
-            presentDataSettings(context, present, .autoplayVideos)
+        SettingsSearchableItem(id: .data(9), title: L.dataAndStorage.autoplayVideos, alternate: synonyms(L.settingsSearch.synonymsDataAutoplayVideos), icon: icon, breadcrumbs: [L.accountSettings.dataAndStorage, L.dataAndStorage.autoplayHeader], present: { context, _, present in
+            presentDataSettings(context, present, "autoplayVideos")
         })
     ]
 }
@@ -473,25 +455,17 @@ private func proxySearchableItems<Context: AccountContextProtocol>(context: Cont
     let icon: SettingsSearchableItemIcon = .proxy
     
     let presentProxySettings: (Context, @escaping(SettingsSearchableItemPresentation, ViewController?) -> Void) -> Void = { context, present in
-        let controller = SettingsNavigationHooks.shared.makeProxyListController(context, { servers in
-            var message: String = ""
-            for server in servers {
-                message += server.link + "\n\n"
-            }
-            message = message.trimmed
-            
-            SettingsHooks.shared.shareLink(context, message)
-        }, { controller in
+        let push: (ViewController) -> Void = { controller in
             present(.push, controller)
-        })
-        present(.push, controller)
+        }
+        present(.push, LoomScreens.controller("proxy.list", context: context, native: ["pushController": push]))
     }
     
     var items: [SettingsSearchableItem<Context>] = []
-    items.append(SettingsSearchableItem(id: .proxy(0), title: strings().accountSettingsProxy, alternate: synonyms(strings().settingsSearchSynonymsProxyTitle), icon: icon, breadcrumbs: [], present: { context, _, present in
+    items.append(SettingsSearchableItem(id: .proxy(0), title: L.accountSettings.proxy, alternate: synonyms(L.settingsSearch.synonymsProxyTitle), icon: icon, breadcrumbs: [], present: { context, _, present in
         presentProxySettings(context, present)
     }))
-    items.append(SettingsSearchableItem(id: .proxy(1), title: strings().proxySettingsAddProxy, alternate: synonyms(strings().settingsSearchSynonymsProxyAddProxy), icon: icon, breadcrumbs: [strings().accountSettingsProxy], present: { context, _, present in
+    items.append(SettingsSearchableItem(id: .proxy(1), title: L.proxySettings.addProxy, alternate: synonyms(L.settingsSearch.synonymsProxyAddProxy), icon: icon, breadcrumbs: [L.accountSettings.proxy], present: { context, _, present in
         presentProxySettings(context, present)
     }))
     
@@ -503,7 +477,7 @@ private func proxySearchableItems<Context: AccountContextProtocol>(context: Cont
         }
     }
     if hasSocksServers {
-        items.append(SettingsSearchableItem(id: .proxy(2), title: strings().proxySettingsUseForCalls, alternate: synonyms(strings().settingsSearchSynonymsProxyUseForCalls), icon: icon, breadcrumbs: [strings().accountSettingsProxy], present: { context, _, present in
+        items.append(SettingsSearchableItem(id: .proxy(2), title: L.proxySettings.useForCalls, alternate: synonyms(L.settingsSearch.synonymsProxyUseForCalls), icon: icon, breadcrumbs: [L.accountSettings.proxy], present: { context, _, present in
             presentProxySettings(context, present)
         }))
     }
@@ -518,22 +492,26 @@ private func appearanceSearchableItems<Context: AccountContextProtocol>(context:
     }
     
     return [
-        SettingsSearchableItem(id: .appearance(0), title: strings().accountSettingsTheme, alternate: synonyms(strings().settingsSearchSynonymsAppearanceTitle), icon: icon, breadcrumbs: [], present: { context, _, present in
+        SettingsSearchableItem(id: .appearance(0), title: L.accountSettings.theme, alternate: synonyms(L.settingsSearch.synonymsAppearanceTitle), icon: icon, breadcrumbs: [], present: { context, _, present in
             presentAppearanceSettings(context, present, nil)
         }),
-        SettingsSearchableItem(id: .appearance(1), title: strings().appearanceSettingsTextSizeHeader, alternate: synonyms(strings().settingsSearchSynonymsAppearanceTextSize), icon: icon, breadcrumbs: [strings().accountSettingsTheme], present: { context, _, present in
+        SettingsSearchableItem(id: .appearance(1), title: L.appearanceSettings.textSizeHeader, alternate: synonyms(L.settingsSearch.synonymsAppearanceTextSize), icon: icon, breadcrumbs: [L.accountSettings.theme], present: { context, _, present in
             presentAppearanceSettings(context, present, .fontSize)
         }),
-        SettingsSearchableItem(id: .appearance(2), title: strings().generalSettingsChatBackground, alternate: synonyms(strings().settingsSearchSynonymsAppearanceChatBackground), icon: icon, breadcrumbs: [strings().accountSettingsTheme], present: { context, _, present in
-            showModal(with: ChatWallpaperModalController(context), for: context.window)
+        SettingsSearchableItem(id: .appearance(2), title: L.generalSettings.chatBackground, alternate: synonyms(L.settingsSearch.synonymsAppearanceChatBackground), icon: icon, breadcrumbs: [L.accountSettings.theme], present: { context, _, present in
+            if let modal = ChatWallpaperModalController(context) {
+                showModal(with: modal, for: context.window)
+            }
         }),
-        SettingsSearchableItem(id: .appearance(5), title: strings().appearanceSettingsAutoNight, alternate: synonyms(strings().settingsSearchSynonymsAppearanceAutoNightTheme), icon: icon, breadcrumbs: [strings().accountSettingsTheme], present: { context, _, present in
-            present(.push, AutoNightSettingsController(context: context))
+        SettingsSearchableItem(id: .appearance(5), title: L.appearance.settingsAutoNight, alternate: synonyms(L.settingsSearch.synonymsAppearanceAutoNightTheme), icon: icon, breadcrumbs: [L.accountSettings.theme], present: { context, _, present in
+            if let controller = LoomScreens.controller("settings.autonight", context: context) {
+                present(.push, controller)
+            }
         }),
-        SettingsSearchableItem(id: .appearance(6), title: strings().appearanceSettingsColorThemeHeader, alternate: synonyms(strings().settingsSearchSynonymsAppearanceColorTheme), icon: icon, breadcrumbs: [strings().accountSettingsTheme], present: { context, _, present in
+        SettingsSearchableItem(id: .appearance(8), title: L.appearanceSettings.colorThemeHeader, alternate: synonyms(L.settingsSearch.synonymsAppearanceColorTheme), icon: icon, breadcrumbs: [L.accountSettings.theme], present: { context, _, present in
             presentAppearanceSettings(context, present, .accentColor)
         }),
-        SettingsSearchableItem(id: .appearance(6), title: strings().appearanceSettingsChatViewHeader, alternate: synonyms(strings().settingsSearchSynonymsAppearanceChatMode), icon: icon, breadcrumbs: [strings().accountSettingsTheme], present: { context, _, present in
+        SettingsSearchableItem(id: .appearance(7), title: L.appearanceSettings.chatViewHeader, alternate: synonyms(L.settingsSearch.synonymsAppearanceChatMode), icon: icon, breadcrumbs: [L.accountSettings.theme], present: { context, _, present in
             presentAppearanceSettings(context, present, .chatMode)
         }),
     ]
@@ -547,12 +525,14 @@ private func languageSearchableItems<Context: AccountContextProtocol>(context: C
     }
     
     var items: [SettingsSearchableItem<Context>] = []
-    items.append(SettingsSearchableItem(id: .language(0), title: strings().accountSettingsLanguage, alternate: synonyms(strings().settingsSearchSynonymsAppLanguage), icon: icon, breadcrumbs: [], present: { context, _, present in
-        present(.push, LanguageController(context))
+    items.append(SettingsSearchableItem(id: .language(0), title: L.accountSettings.language, alternate: synonyms(L.settingsSearch.synonymsAppLanguage), icon: icon, breadcrumbs: [], present: { context, _, present in
+        if let controller = LoomScreens.controller("settings.language", context: context) {
+            present(.push, controller)
+        }
     }))
     var index: Int32 = 1
     for localization in localizations {
-        items.append(SettingsSearchableItem(id: .language(index), title: localization.localizedTitle, alternate: [localization.title], icon: icon, breadcrumbs: [strings().accountSettingsLanguage], present: { context, _, present in
+        items.append(SettingsSearchableItem(id: .language(index), title: localization.localizedTitle, alternate: [localization.title], icon: icon, breadcrumbs: [L.accountSettings.language], present: { context, _, present in
             applyLocalization(context, present, localization.languageCode)
         }))
         index += 1
@@ -666,14 +646,14 @@ func settingsSearchableItems<Context: AccountContextProtocol>(context: Context, 
             allItems.append(contentsOf: languageItems)
             
 
-            let support = SettingsSearchableItem<Context>(id: .support(0), title: strings().accountSettingsAskQuestion, alternate: synonyms(strings().settingsSearchSynonymsSupport), icon: .support, breadcrumbs: [], present: { context, _, present in
-                verifyAlert_button(for: context.window, information: strings().accountConfirmAskQuestion, option: strings().accountConfirmGoToFaq, successHandler: {  result in
+            let support = SettingsSearchableItem<Context>(id: .support(0), title: L.accountSettings.askQuestion, alternate: synonyms(L.settingsSearch.synonymsSupport), icon: .support, breadcrumbs: [], present: { context, _, present in
+                showSettingsAskQuestion(for: context.window, completion: {  result in
                     switch result {
                     case .basic:
                         _ = showModalProgress(signal: context.engine.peers.supportPeerId(), for: context.window).start(next: {  peerId in
                             if let peerId = peerId {
                                 confirmLockdownChatNavigation(context: context, peerId: peerId) {
-                                    present(.push, SettingsHooks.shared.makeChatController(context, .peer(peerId)))
+                                    present(.push, AppActions.perform(.settingsMakeChatController, context, .peer(peerId)))
                                 }
                             }
                         })
@@ -686,7 +666,7 @@ func settingsSearchableItems<Context: AccountContextProtocol>(context: Context, 
             })
             allItems.append(support)
             
-            let faq = SettingsSearchableItem<Context>(id: .faq(0), title: strings().accountSettingsFAQ, alternate: synonyms(strings().settingsSearchSynonymsFAQ), icon: .faq, breadcrumbs: [], present: { context, navigationController, present in
+            let faq = SettingsSearchableItem<Context>(id: .faq(0), title: L.accountSettings.faq, alternate: synonyms(L.settingsSearch.synonymsFAQ), icon: .faq, breadcrumbs: [], present: { context, navigationController, present in
                 let _ = (cachedFaqInstantPage(context: context) |> deliverOnMainQueue).start(next: { resolvedUrl in
                     SettingsHooks.shared.executeInAppLink(resolvedUrl)
                 })

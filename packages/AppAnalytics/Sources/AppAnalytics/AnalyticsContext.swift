@@ -2,7 +2,7 @@ import Foundation
 import ObjectiveC
 import Postbox
 import TelegramCore
-import TGUIKit
+import LoomAppKit
 import SwiftSignalKit
 
 public final class AnalyticsContext {
@@ -138,7 +138,7 @@ extension Analytics {
 
 private var analyticsContextKey: UInt8 = 0
 
-public extension ViewController {
+public extension LoomController {
     var analyticsContext: AnalyticsContext? {
         get { objc_getAssociatedObject(self, &analyticsContextKey) as? AnalyticsContext }
         set {

@@ -2,11 +2,6 @@ import Cocoa
 import TGUIKit
 
 let emojiSelectionOrderBadgeSide: CGFloat = 13
-let emojiSelectionOrderCircleSide: CGFloat = 30
-
-func emojiSelectionOrderBadgeFrame(selection: CGRect) -> CGRect {
-    return NSMakeRect(selection.maxX - emojiSelectionOrderBadgeSide, selection.minY, emojiSelectionOrderBadgeSide, emojiSelectionOrderBadgeSide)
-}
 
 func emojiSelectionKey(_ emoji: String) -> String {
     return String(String.UnicodeScalarView(emoji.unicodeScalars.filter { $0.value != 0xFE0F && $0.value != 0xFE0E }))

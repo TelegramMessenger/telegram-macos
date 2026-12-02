@@ -22,20 +22,16 @@ enum PasscodeStrength: Int, Equatable {
         }
     }
 
-    var filledSegments: Int {
-        return rawValue
-    }
-
     var title: String {
         switch self {
         case .empty:
             return ""
         case .weak:
-            return strings().passcodeStrengthEstimateWeak
+            return L.passcode.strengthEstimateWeak
         case .normal:
-            return strings().passcodeStrengthEstimateNormal
+            return L.passcode.strengthEstimateNormal
         case .strong:
-            return strings().passcodeStrengthEstimateStrong
+            return L.passcode.strengthEstimateStrong
         }
     }
 }

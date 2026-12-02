@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AgentChatTitleMatchTests: XCTestCase {
+final class AgentChatTitleMatchTests: LocalAgentTestCase {
     private func chat(_ id: String, _ title: String) -> LocalAgentChat {
         return LocalAgentChat(id: id, title: title, kind: .group, username: nil, unread: 0)
     }

@@ -3,8 +3,8 @@ import CoreImage
 import CoreText
 import QuartzCore
 
-final class StoryComposePullLayer: CALayer {
-    static let avatarDiameter: CGFloat = 52
+public final class StoryComposePullLayer: CALayer {
+    public static let avatarDiameter: CGFloat = 52
 
     private static let canvasSize = CGSize(width: 160, height: 84)
     private static let blobHeight: CGFloat = 60
@@ -62,7 +62,7 @@ final class StoryComposePullLayer: CALayer {
     private var scale: CGFloat = 1
     private var emptyAvatar = true
 
-    init(avatarScale: CGFloat, backingScale: CGFloat, accent: NSColor, foreground: NSColor, text: NSColor, title: String, storyColors: (NSColor, NSColor)?) {
+    public init(avatarScale: CGFloat, backingScale: CGFloat, accent: NSColor, foreground: NSColor, text: NSColor, title: String, storyColors: (NSColor, NSColor)?) {
         super.init()
         scale = avatarScale * backingScale
         emptyAvatar = storyColors == nil
@@ -86,15 +86,15 @@ final class StoryComposePullLayer: CALayer {
         zPosition = 1001
     }
 
-    override init(layer: Any) {
+    public override init(layer: Any) {
         super.init(layer: layer)
     }
 
-    required convenience init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func update(distance: CGFloat, avatarCenter: CGPoint, captionCenterY: CGFloat, avatarScale: CGFloat) {
+    public func update(distance: CGFloat, avatarCenter: CGPoint, captionCenterY: CGFloat, avatarScale: CGFloat) {
         let blobSize = CGSize(width: (Self.canvasSize.width * scale).rounded(), height: (Self.blobHeight * scale).rounded())
         let blobBounds = CGRect(origin: .zero, size: blobSize)
         guard let accent, let top, let bottom,
@@ -130,13 +130,13 @@ final class StoryComposePullLayer: CALayer {
         contents = Self.context.createCGImage(image, from: canvasBounds)
     }
 
-    static func badgeFrame(in avatar: CGRect) -> CGRect {
+    public static func badgeFrame(in avatar: CGRect) -> CGRect {
         let scale = avatar.width / avatarDiameter
         return CGRect(x: avatar.maxX - 17 * scale, y: avatar.maxY - 18 * scale,
                       width: 16 * scale, height: 16 * scale)
     }
 
-    static func badgeCutoutFrame(in avatar: CGRect, backingScale: CGFloat) -> CGRect {
+    public static func badgeCutoutFrame(in avatar: CGRect, backingScale: CGFloat) -> CGRect {
         let scale = avatar.width / avatarDiameter
         let pixel = 1 / backingScale
         let size = (18 + pixel * 2) * scale
@@ -144,7 +144,7 @@ final class StoryComposePullLayer: CALayer {
                       width: size, height: size)
     }
 
-    static func badgeImage(avatarScale: CGFloat, backingScale: CGFloat, fill: NSColor, foreground: NSColor) -> CGImage? {
+    public static func badgeImage(avatarScale: CGFloat, backingScale: CGFloat, fill: NSColor, foreground: NSColor) -> CGImage? {
         let size: CGFloat = 16
         return drawImage(size: CGSize(width: size, height: size), scale: avatarScale * backingScale) { context in
             context.setFillColor(fill.cgColor)

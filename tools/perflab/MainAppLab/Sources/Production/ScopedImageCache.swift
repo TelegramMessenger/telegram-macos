@@ -1,1 +1,1 @@
-../../../../../packages/TGUIKit/Sources/ScopedImageCache.swift
+../../../../../packages/LoomNative/Sources/LoomNative/Graphics/ScopedImageCache.swift

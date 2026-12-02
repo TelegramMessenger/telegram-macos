@@ -1,0 +1,44 @@
+title "PeerMedia.SimilarChannels"
+meta analytics = "peer_info.media.similar_channels"
+meta background = "clear"
+meta priority = "medium"
+
+import similarChannels
+
+state transparent = false
+state data = ["available": false, "channels": [], "isPremium": false, "limit": 0, "hasProfileTheme": false, "plain": false] from similarChannels.state()
+
+on open(id) { similarChannels.open(id) }
+
+ScrollView {
+    VStack(spacing: 0) {
+        VStack(spacing: 0) {
+            if data.available {
+                VStack(spacing: 0) {
+                    List(spacing: 0) {
+                        for channel, i in data.channels key channel.id {
+                            PeerRow(id: channel.id, avatar: channel.avatar, title: channel.title, status: channel.status, mark: channel.mark, markWidth: channel.markWidth, leftMark: channel.leftMark, trust: channel.trust)
+                            ZStack(alignment: .bottomLeading) {
+                                if !data.hasProfileTheme || data.plain || i < count(data.channels) - 1 {
+                                    RowSeparator(inset: channel.leftMark == "" ? 46 : 64)
+                                }
+                            }.frame(height: 1).fillWidth()
+                        }
+                    }
+                }.background(transparent && !data.hasProfileTheme ? "clear" : "card")
+                    .cornerRadius(bottomLeading: data.hasProfileTheme ? 20 : 0, bottomTrailing: data.hasProfileTheme ? 20 : 0).clip()
+                if !data.isPremium {
+                    SectionGap()
+                    let rounded = data.hasProfileTheme && !data.plain
+                    ZStack(alignment: .bottomLeading) {
+                        VStack(spacing: 0) {
+                            Text(l10n("Channel.Similar.Premium", data.limit)).font(.body).color(.text).markdown("medium")
+                                .onLink { similarChannels.premium() }.id("premium")
+                        }.pixelCenter().padding(h: 14, v: 12).fillWidth()
+                        if !rounded { RowSeparator() }
+                    }.background(.card).cornerRadius(rounded ? 20 : 0).clip()
+                }
+            }
+        }.frame(maxWidth: 600)
+    }.pixelCenter().fillWidth()
+}.background(transparent ? "clear" : "background").fillHeight()

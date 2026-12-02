@@ -1,0 +1,14 @@
+import ui
+import "./chat.input.icon.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+state s = ["icon": "", "x": 0, "y": 0, "iconW": 0, "iconH": 0, "w": 40, "h": 40]
+
+on update(value) {
+    s = value
+}
+
+ChatInputIconPart(key: "", st: ["s": s])

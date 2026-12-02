@@ -24,6 +24,13 @@ final class ChatAgentGlowTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
+    private func waitUntil(timeout: TimeInterval = 3.0, _ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+    }
+
     private func glowLayer(in host: CALayer) -> CALayer? {
         return host.sublayers?.first { $0.zPosition == 1000 }
     }
@@ -40,7 +47,6 @@ final class ChatAgentGlowTests: XCTestCase {
         XCTAssertEqual(layer.frame, NSRect(x: 14, y: 24, width: 332, height: 72), "the glow spreads 16 pt around the rect")
 
         glow.show()
-        spin(0.3)
         XCTAssertEqual(layer.opacity, 1)
         let spinning = layer.sublayers?.flatMap { $0.sublayers ?? [] }.filter { $0.animation(forKey: "spin") != nil } ?? []
         XCTAssertEqual(spinning.count, ChatAgentGlow.isReduced ? 0 : 2, "the glow and the outline both rotate unless motion is reduced")
@@ -48,7 +54,7 @@ final class ChatAgentGlowTests: XCTestCase {
         glow.finish()
         glow.finish()
         XCTAssertEqual(layer.opacity, 0)
-        spin(0.6)
+        waitUntil { layer.superlayer == nil }
         XCTAssertNil(layer.superlayer, "a finished glow takes itself out of the host")
         XCTAssertEqual(host.sublayers?.count ?? 0, before)
     }

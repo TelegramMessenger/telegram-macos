@@ -66,6 +66,22 @@ func walletTimingCurveValue(_ x: Double, _ function: CAMediaTimingFunction) -> D
     return bezier(t, y1, y2)
 }
 
+final class WalletCardBalanceLabel: WalletPassiveTextView {
+    private(set) var text: WalletPassiveText?
+
+    func update(text value: String, color: NSColor, font: NSFont) {
+        var text = WalletPassiveText(.initialize(string: value, color: color, font: font), maximumNumberOfLines: 1)
+        text.measure(width: .greatestFiniteMagnitude)
+        self.text = text
+        update(text)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshContentFilter()
+    }
+}
+
 final class WalletDigitRoll {
     enum Mode {
         case fullTurns(rightmost: Int)
@@ -79,17 +95,18 @@ final class WalletDigitRoll {
     }
 
     private let container = SimpleLayer()
-    private weak var textView: TextView?
+    private weak var textView: WalletCardBalanceLabel?
     private var columns: [Column] = []
     let key: String
     let source: NSAttributedString
     private(set) var endTime: CFTimeInterval?
 
-    init?(textView: TextView, key: String = "", mode: Mode) {
-        guard let layout = textView.textLayout, let line = layout.lines.first, let hostLayer = textView.layer, !textView.bounds.isEmpty else {
+    init?(textView: WalletCardBalanceLabel, key: String = "", mode: Mode) {
+        guard let text = textView.text, let layout = text.layout, let line = layout.lines.first,
+              let origin = layout.origins.first, let hostLayer = textView.layer, !textView.bounds.isEmpty else {
             return nil
         }
-        let attributed = layout.attributedString
+        let attributed = text.attributedString
         let string = attributed.string as NSString
         var digits: [(index: Int, value: Int)] = []
         for index in 0 ..< string.length {
@@ -105,9 +122,8 @@ final class WalletDigitRoll {
         self.key = key
         self.source = attributed
 
-        let origin = textView.focus(layout.layoutSize).origin
-        let penOffset = CGFloat(CTLineGetPenOffsetForFlush(line.line, line.penFlush, Double(textView.frame.width)))
-        let textPosition = CGPoint(x: penOffset + line.frame.minX, y: origin.y + line.frame.minY)
+        let inset = textView.focus(layout.size).origin
+        let textPosition = CGPoint(x: origin.x, y: inset.y + origin.y)
         let window = textView.bounds.insetBy(dx: 0, dy: -3)
         let contentsScale = textView.window?.backingScaleFactor ?? System.backingScale
 
@@ -158,9 +174,9 @@ final class WalletDigitRoll {
             let lines = (0 ... steps).map { step -> CTLine in
                 return makeLine(visible: (digit.index, (firstValue + step) % 10))
             }
-            let finalAdvance = advance(line.line, at: digit.index)
+            let finalAdvance = advance(line, at: digit.index)
             let widestAdvance = lines.reduce(finalAdvance) { max($0, advance($1, at: digit.index)) }
-            let glyphMinX = textPosition.x + CTLineGetOffsetForStringIndex(line.line, digit.index, nil)
+            let glyphMinX = textPosition.x + CTLineGetOffsetForStringIndex(line, digit.index, nil)
             let center = glyphMinX + finalAdvance / 2
             let minX = floor(center - widestAdvance / 2) - 2.0
             let maxX = ceil(center + widestAdvance / 2) + 2.0
@@ -186,7 +202,7 @@ final class WalletDigitRoll {
             }
         }
         hostLayer.addSublayer(container)
-        textView.drawingLayer.opacity = 0.0
+        textView.setRenderedTextOpacity(0.0)
 
         CATransaction.commit()
     }
@@ -238,15 +254,15 @@ final class WalletDigitRoll {
         }
     }
 
-    func matches(_ textView: TextView) -> Bool {
-        return textView === self.textView && textView.textLayout?.attributedString.isEqual(to: source) == true
+    func matches(_ textView: WalletCardBalanceLabel) -> Bool {
+        return textView === self.textView && textView.text?.attributedString.isEqual(to: source) == true
     }
 
     func remove() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         container.removeFromSuperlayer()
-        textView?.drawingLayer.opacity = 1.0
+        textView?.setRenderedTextOpacity(1.0)
         CATransaction.commit()
     }
 }

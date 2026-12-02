@@ -176,9 +176,6 @@ public class StoryLayoutView : Control {
         }))
     }
     
-    func getStatus(_ status: MediaResourceStatus) -> MediaResourceStatus {
-        return status
-    }
     private let delayDisposable = MetaDisposable()
     
     fileprivate func updateStatus(_ status: MediaResourceStatus, animated: Bool) {
@@ -522,7 +519,7 @@ class StoryLiveStreamView: StoryLayoutView {
 
 
 class StoryUnsupportedView : StoryLayoutView {
-    private let textView = TextView()
+    private let textView = StoryUnsupportedMessageView(frame: .zero)
     private let bgView = View()
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -539,12 +536,9 @@ class StoryUnsupportedView : StoryLayoutView {
         
         bgView.backgroundColor = darkAppearance.colors.listBackground
         let attr = NSMutableAttributedString()
-        _ = attr.append(string: strings().storyMediaUnsupported, color: darkAppearance.colors.text, font: .italic(.text))
+        _ = attr.append(string: L.story.mediaUnsupported, color: darkAppearance.colors.text, font: .italic(.text))
         ChatHistoryLink.detectLinks(attr, type: [.Links], context: context)
-        let layout = TextViewLayout(attr)
-        layout.measure(width: frame.width - 40)
-        layout.interactions = LinkHooks.shared.globalLinkExecutor()
-        textView.update(layout)
+        textView.update(attr, interactions: LinkHooks.shared.globalLinkExecutor(), width: frame.width - 40)
         
         ready.set(true)
         needsLayout = true
@@ -553,7 +547,7 @@ class StoryUnsupportedView : StoryLayoutView {
     override func layout() {
         super.layout()
         bgView.frame = bounds
-        textView.resize(frame.width - 40)
+        textView.resize(to: frame.width - 40)
         textView.center()
     }
 }

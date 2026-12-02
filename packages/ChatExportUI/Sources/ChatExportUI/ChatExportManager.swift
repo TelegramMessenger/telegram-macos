@@ -13,7 +13,6 @@ import AlertsUI
 import FilePanels
 import MessageTextUtils
 import TelegramUtils
-import GeneralRows
 import ColorPalette
 import HiddenChats
 
@@ -39,13 +38,15 @@ public struct ChatExportSettings {
     public var path: String
     public var fromTimestamp: Int32?
     public var untilTimestamp: Int32?
+    public var lastMessages: Int?
     public var encrypted: Bool
-    public init(mediaTypes: ChatExportMediaTypes, sizeLimit: Int64, path: String, fromTimestamp: Int32? = nil, untilTimestamp: Int32? = nil, encrypted: Bool = true) {
+    public init(mediaTypes: ChatExportMediaTypes, sizeLimit: Int64, path: String, fromTimestamp: Int32? = nil, untilTimestamp: Int32? = nil, lastMessages: Int? = nil, encrypted: Bool = true) {
         self.mediaTypes = mediaTypes
         self.sizeLimit = sizeLimit
         self.path = path
         self.fromTimestamp = fromTimestamp
         self.untilTimestamp = untilTimestamp
+        self.lastMessages = lastMessages
         self.encrypted = encrypted
     }
 }
@@ -250,7 +251,7 @@ private final class ChatExportRun {
         if !isVerified {
             let isRestricted = blockingFirst(chatExportVerifiedRestriction(context: context, peerId: peerId), timeout: 30.0) ?? nil
             if isRestricted != false {
-                emit(.failed(isRestricted == true ? strings().copyRestrictedChat : chatExportUnverifiedText))
+                emit(.failed(isRestricted == true ? L.copyRestricted.chat : chatExportUnverifiedText))
                 return false
             }
         }
@@ -282,16 +283,31 @@ private final class ChatExportRun {
         var afterIndex: MessageIndex?
         var seen = Set<MessageId>()
         var previousLast: MessageIndex?
-        var reachedRangeEnd = false
         processedCount = 0
         totalCount = 0
         mediaValue = nil
 
-        if let fromTimestamp = settings.fromTimestamp, let index = historyIndex(at: fromTimestamp) {
+        var selection = ChatExportSelection(from: settings.fromTimestamp, until: settings.untilTimestamp)
+        if let lastMessages = settings.lastMessages {
+            guard let newest = newestSelection(lastMessages, holder: holder, input: input) else {
+                if isCancelled {
+                    return false
+                }
+                emit(.failed("Could not load message history"))
+                return false
+            }
+            selection = newest
+            totalCount = newest.limit ?? 0
+        }
+        var reachedRangeEnd = selection.isFilled(exported: 0)
+
+        if let lowerBound = selection.lowerBound {
+            anchor = .message(lowerBound)
+        } else if let fromTimestamp = settings.fromTimestamp, let index = historyIndex(at: fromTimestamp) {
             anchor = .message(index)
         }
 
-        while true {
+        while !reachedRangeEnd {
             if isCancelled {
                 break
             }
@@ -302,7 +318,7 @@ private final class ChatExportRun {
                 emit(.failed("Could not load message history"))
                 return false
             }
-            if settings.fromTimestamp == nil, settings.untilTimestamp == nil, let pageTotal = view.entries.compactMap({ $0.location?.count }).max(), pageTotal > totalCount {
+            if selection.coversWholeChat, let pageTotal = view.entries.compactMap({ $0.location?.count }).max(), pageTotal > totalCount {
                 totalCount = pageTotal
             }
 
@@ -321,14 +337,12 @@ private final class ChatExportRun {
                     continue
                 }
                 seen.insert(entry.message.id)
-                if let fromTimestamp = settings.fromTimestamp, entry.message.timestamp < fromTimestamp {
-                    continue
-                }
-                if let untilTimestamp = settings.untilTimestamp, entry.message.timestamp >= untilTimestamp {
+                let step = selection.step(entry.index, exportable: !chatExportSkipsMessage(entry.message), exported: processedCount)
+                if step == .stop {
                     reachedRangeEnd = true
                     break
                 }
-                if chatExportSkipsMessage(entry.message) {
+                if step == .skip {
                     continue
                 }
                 do {
@@ -340,6 +354,10 @@ private final class ChatExportRun {
                 processedCount += 1
                 if processedCount % 15 == 0 {
                     emitProgress()
+                }
+                if selection.isFilled(exported: processedCount) {
+                    reachedRangeEnd = true
+                    break
                 }
             }
 
@@ -406,7 +424,7 @@ private final class ChatExportRun {
     }
 
     private func loadPage(anchor: MessageHistoryAnchorIndex, afterIndex: MessageIndex?, holder: Atomic<ChatLocationContextHolder?>, input: ChatLocationInput) -> Signal<MessageHistoryView, NoError> {
-        return ChatExportHooks.shared.loadHistoryPage(context, peerId, anchor, 100, holder, input)
+        return (AppActions.perform(.chatExportLoadHistoryPage, context, (peerId, anchor, 100, holder, input)) ?? .never())
         |> mapToSignal { view -> Signal<MessageHistoryView, NoError> in
             let newCount: Int
             if let after = afterIndex {
@@ -416,6 +434,41 @@ private final class ChatExportRun {
             }
             let hasMoreLater = view.laterId != nil || view.holeLater
             if newCount == 0 && hasMoreLater {
+                return .never()
+            }
+            return .single(view)
+        }
+        |> take(1)
+    }
+
+    private func newestSelection(_ count: Int, holder: Atomic<ChatLocationContextHolder?>, input: ChatLocationInput) -> ChatExportSelection? {
+        var start: MessageHistoryAnchorIndex = .upperBound
+        if let untilTimestamp = settings.untilTimestamp, let index = historyIndex(at: untilTimestamp) {
+            start = .message(index)
+        }
+        return ChatExportSelection.newest(count, from: settings.fromTimestamp, until: settings.untilTimestamp) { edge in
+            if self.isCancelled {
+                return nil
+            }
+            guard let view = self.blockingFirst(self.loadEarlierPage(anchor: edge.map { .message($0) } ?? start, beforeIndex: edge, holder: holder, input: input), timeout: 90.0) else {
+                return nil
+            }
+            let candidates = view.entries.map { ChatExportCandidate(index: $0.index, exportable: !chatExportSkipsMessage($0.message)) }
+            return ChatExportEarlierPage(candidates: candidates, hasMoreEarlier: view.earlierId != nil || view.holeEarlier)
+        }
+    }
+
+    private func loadEarlierPage(anchor: MessageHistoryAnchorIndex, beforeIndex: MessageIndex?, holder: Atomic<ChatLocationContextHolder?>, input: ChatLocationInput) -> Signal<MessageHistoryView, NoError> {
+        return (AppActions.perform(.chatExportLoadHistoryPage, context, (peerId, anchor, 100, holder, input)) ?? .never())
+        |> mapToSignal { view -> Signal<MessageHistoryView, NoError> in
+            let newCount: Int
+            if let before = beforeIndex {
+                newCount = view.entries.reduce(0) { $0 + ($1.index < before ? 1 : 0) }
+            } else {
+                newCount = view.entries.count
+            }
+            let hasMoreEarlier = view.earlierId != nil || view.holeEarlier
+            if newCount == 0 && hasMoreEarlier {
                 return .never()
             }
             return .single(view)
@@ -1038,7 +1091,6 @@ public struct FullExportSections: OptionSet {
     public static let stories = FullExportSections(rawValue: 1 << 9)
     public static let otherData = FullExportSections(rawValue: 1 << 10)
 
-    public static let allChatTypes: FullExportSections = [.personalChats, .botChats, .privateGroups, .privateChannels, .publicGroups, .publicChannels]
     public static let defaultSections: FullExportSections = [.personalInfo, .contacts, .stories, .personalChats, .privateGroups]
     public init(rawValue: Int32) {
         self.rawValue = rawValue

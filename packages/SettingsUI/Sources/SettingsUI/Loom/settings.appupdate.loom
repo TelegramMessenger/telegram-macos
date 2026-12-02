@@ -1,0 +1,50 @@
+title "AppUpdate.Title"
+meta analytics = "settings.app_update"
+meta priority = "medium"
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta returnKey = "ignoreReturn"
+
+import appupdate
+
+state update = ["status": "checking", "error": "", "progress": "", "version": "", "text": ""] from appupdate.state()
+
+on ignoreReturn() {}
+
+on open(id) {
+    if id == "check" { appupdate.check() }
+    if id == "download" { appupdate.download() }
+    if id == "install" { appupdate.install() }
+}
+
+SettingsScreen {
+    SectionGap()
+    if update.status == "failed" {
+        Card { ActionRow(title: l10n("AppUpdate.CheckForUpdates"), id: "check") }
+        Footer(text: update.error, bold: false).color(.red)
+    }
+    if update.status == "uptodate" {
+        Card { ActionRow(title: l10n("AppUpdate.CheckForUpdates"), id: "check") }
+        Footer(text: l10n("AppUpdate.Uptodate"), bold: false)
+    }
+    if update.status == "checking" {
+        Card { ActionRow(title: l10n("AppUpdate.RetrievingInfo"), id: "checking", color: "secondary") }
+    }
+    if update.status == "available" {
+        Card { ActionRow(title: l10n("AppUpdate.DownloadUpdate"), id: "download") }
+    }
+    if update.status == "downloading" {
+        Card { ActionRow(title: l10n("AppUpdate.Downloading") + "  " + update.progress, id: "downloading", color: "secondary") }
+    }
+    if update.status == "unarchiving" {
+        Card { ActionRow(title: l10n("AppUpdate.Unarchiving"), id: "unarchiving", color: "secondary") }
+    }
+    if update.status == "ready" {
+        Card { ActionRow(title: l10n("Update.UpdateTelegram"), id: "install") }
+    }
+    if update.version != "" && update.status != "failed" && update.status != "uptodate" && update.status != "checking" && update.status != "installing" {
+        Header(text: l10n("AppUpdate.NewestAvailable"))
+        SectionGap()
+        Text("**" + update.version + "**\n" + update.text).font(size: 13).color(.listGray).markdown("medium").selectable().padding(leading: 34, bottom: 5, trailing: 20).id("changelog")
+    }
+}

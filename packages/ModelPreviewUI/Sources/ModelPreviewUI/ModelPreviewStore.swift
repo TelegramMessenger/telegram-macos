@@ -230,7 +230,7 @@ public final class ModelPreviewStore {
                 switch result {
                 case let .success(data):
                     model = autoreleasepool {
-                        try? ModelPreviewModel(payload: ModelPreviewPayload.decode(data, limits: limits), limits: limits)
+                        try? ModelPreviewModel(data: data, limits: limits)
                     }
                     isFinal = true
                 case .failure(.service), .failure(.unavailable), .failure(.unreadable), .failure(.quarantined), .failure(.invalidPayload):

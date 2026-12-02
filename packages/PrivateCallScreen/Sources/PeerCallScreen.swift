@@ -11,11 +11,6 @@ import Localization
 import IOKit.pwr_mgt
 import AppAnalytics
 
-protocol CallViewUpdater {
-    func updateState(_ state: PeerCallState, arguments: Arguments, transition: ContainedViewLayoutTransition)
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition)
-}
-
 public final class PeerCallScreen : ViewController {
     private var external: PeerCallArguments
     private let screen: Window
@@ -166,10 +161,6 @@ public final class PeerCallScreen : ViewController {
                 }
                 return current
             }
-        }, makeAvatar: { [weak self] view, peerId in
-            return self?.external.makeAvatar(view, peerId)
-        }, makeParticipants: { [weak self] view, participants in
-            return self?.external.makeParticipants(view, participants) ?? NSView()
         }, openSettings: { [weak self] in
             guard let self else {
                 return
@@ -183,6 +174,18 @@ public final class PeerCallScreen : ViewController {
                 self?.external.upgradeToConference(window)
             }
         })
+        arguments.loomEnvironment = { [weak self] in
+            return self?.external.loomEnvironment
+        }
+        arguments.loomParticipantAvatars = external.loomParticipantAvatars
+        arguments.loomCallAvatar = PeerCallLoomAvatar(account: { [weak self] in self?.external.engine.account })
+        arguments.swapVideo = { isIncoming in
+            updateState { current in
+                var current = current
+                current.smallVideo = isIncoming ? .outgoing : .incoming
+                return current
+            }
+        }
         
         
         var first: Bool = true
@@ -208,10 +211,10 @@ public final class PeerCallScreen : ViewController {
             func take(_ index: Int, state: PeerCallState) -> String {
                 
                 if index == 0 {
-                    return L10n.callToastWeakNetwork
+                    return L.call.toastWeakNetwork
                 }
                 if index == 1 {
-                    return L10n.callToastLowBattery(state.compactTitle) 
+                    return L.call.toastLowBattery(state.compactTitle)
                 }
                 return ""
             }
@@ -324,7 +327,6 @@ public final class PeerCallScreen : ViewController {
 
     }
     
-    private var previousState: PeerCallState?
     private var nativeVideoRequests = PeerCallVideoRequests()
     
     private func configureVideoView(_ view: CallVideoView, isIncoming: Bool, arguments: Arguments, animated: Bool) {
@@ -410,8 +412,8 @@ public final class PeerCallScreen : ViewController {
         genericView.updateLayout(size: self.frame.size, transition: transition)
         
         if state.externalState.canBeRemoved, self.onCompletion != nil {
+            captionDisposable.set(nil)
             genericView.setCaptionText("")
-            genericView.layoutSubtreeIfNeeded()
             closeAllModals(window: screen)
             let isFullScreen = screen.isFullScreen
             if isFullScreen {
@@ -438,7 +440,6 @@ public final class PeerCallScreen : ViewController {
         }
         
         self.videoViewState = videoViewState
-        self.previousState = state
     }
     
     public func show(source: CallWindowSource? = nil, animated: Bool = false) {

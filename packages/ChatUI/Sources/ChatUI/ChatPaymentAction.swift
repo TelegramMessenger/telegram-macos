@@ -24,8 +24,11 @@ final class ChatPaidMediaPurchase {
         pending.set(origin.preservingPresentation(signal).start(next: { [weak self] invoice in
             guard let self else { return }
             receivedInvoice = true
+            guard let controller = Star_PurschaseInApp(context: context, invoice: invoice, source: .message(messageId), type: .paidMedia(image, count), analyticsContext: origin) else {
+                _ = self.active.swap(false)
+                return
+            }
             let lifetime = origin.beginPresentation()
-            let controller = Star_PurschaseInApp(context: context, invoice: invoice, source: .message(messageId), type: .paidMedia(image, count), analyticsContext: origin)
             let onDeinit = controller.onDeinit
             controller.onDeinit = { [weak self] in
                 let delivery = origin.beginPresentation()
@@ -37,7 +40,7 @@ final class ChatPaidMediaPurchase {
         }, error: { [weak self] _ in
             guard let self else { return }
             _ = self.active.swap(false)
-            showModalText(for: context.window, text: strings().paymentsInvoiceNotExists)
+            showModalText(for: context.window, text: L.payments.invoiceNotExists)
         }, completed: { [weak self] in
             if !receivedInvoice { _ = self?.active.swap(false) }
         }))
@@ -55,7 +58,9 @@ func openChatMessagePayment(context: any AccountContextProtocol, messageId: Mess
     if let receiptMessageId = invoice.receiptMessageId {
         ChatNavigationHooks.shared.showPaymentsReceiptObserved(context, receiptMessageId, invoice, context.window, analyticsContext: origin)
     } else if invoice.currency == XTR {
-        showModal(with: Star_PurschaseInApp(context: context, invoice: invoice, source: .message(messageId), analyticsContext: origin), for: context.window)
+        if let controller = Star_PurschaseInApp(context: context, invoice: invoice, source: .message(messageId), analyticsContext: origin) {
+            showModal(with: controller, for: context.window)
+        }
     } else {
         ChatNavigationHooks.shared.showPaymentsCheckoutObserved(context, messageId, invoice, context.window, analyticsContext: origin)
     }

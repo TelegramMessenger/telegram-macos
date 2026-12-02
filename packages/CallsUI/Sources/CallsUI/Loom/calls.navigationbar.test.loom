@@ -1,0 +1,48 @@
+test "private and group call controls open, mute and leave" {
+    handle("resize", args: [356])
+    handle("chrome", args: [["title": "Alex", "titleWidth": 40, "titleSpans": [["text": "Alex"]],
+        "status": "Ringing", "statusWidth": 44, "statusHeight": 16, "statusSpans": [["text": "Ringing"]],
+        "enabled": true, "muted": false, "micImage": "callbar:unmuted", "micWidth": 18, "micHeight": 18,
+        "endImage": "callbar:end", "endWidth": 34, "endHeight": 28, "endLabel": "End Call"]])
+    expect(element("status").text == "Ringing")
+    tap("call")
+    tap("mute")
+    tap("leave")
+    expectEvent("open")
+    expectEvent("mute")
+    expectEvent("leave")
+}
+
+test "terminated calls disable mute and leave while the call window can still open" {
+    handle("resize", args: [356])
+    handle("chrome", args: [["title": "Alex", "titleWidth": 40, "titleSpans": [["text": "Alex"]],
+        "status": "Call Ended", "statusWidth": 65, "statusHeight": 16, "statusSpans": [["text": "Call Ended"]],
+        "enabled": false, "muted": true, "micImage": "callbar:muted", "micWidth": 18, "micHeight": 18,
+        "endImage": "callbar:end", "endWidth": 34, "endHeight": 28, "endLabel": "End Call"]])
+    expect(element("mute").disabled)
+    expect(element("leave").disabled)
+    tap("call")
+    expectEvent("open")
+    expectEvent("mute", count: 0)
+    expectEvent("leave", count: 0)
+}
+
+test "duration and active speaker updates keep mute and leave geometry stable" {
+    handle("resize", args: [356])
+    handle("chrome", args: [["title": "Design", "titleWidth": 60, "titleSpans": [["text": "Design"]],
+        "status": "Connecting", "statusWidth": 60, "statusHeight": 16, "statusSpans": [["text": "Connecting"]],
+        "enabled": true, "muted": true, "micImage": "callbar:muted", "micWidth": 18, "micHeight": 18,
+        "endImage": "callbar:end", "endWidth": 34, "endHeight": 28, "endLabel": "End Call"]])
+    expect(element("mute").frame.x == 22)
+    expect(element("leave").frame.x == 326)
+    handle("status", args: ["01:25", 34, 16, [["text": "01:25"]]])
+    expect(element("status").text == "01:25")
+    handle("status", args: ["Ali\nRosa", 29, 38, [["text": "Ali\nRosa"]]])
+    expect(state("statusHeight") == 38)
+    expect(state("statusText") == "Ali\nRosa")
+    handle("status", args: ["Taylor", 37, 16, [["text": "Taylor"]]])
+    expect(state("statusHeight") == 16)
+    expect(element("status").text == "Taylor")
+    expect(element("mute").frame.x == 22)
+    expect(element("leave").frame.x == 326)
+}

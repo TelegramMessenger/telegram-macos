@@ -42,7 +42,7 @@ public final class AIAssistantCallListener {
         guard let agent = agentId, AIAssistantCallRecorder.isSupported, active[key] == nil else {
             return
         }
-        let name = UserDefaults.standard.string(forKey: agentNameKey) ?? strings().aiAssistantCallListenerCallNotes
+        let name = UserDefaults.standard.string(forKey: agentNameKey) ?? L.aiAssistant.callListenerCallNotes
         guard let listener = AIAssistantCallListener(context: context, title: title, isGroup: isGroup, agent: agent, agentName: name) else {
             return
         }
@@ -203,16 +203,16 @@ public final class AIAssistantCallListener {
             return (part["start"] as? Double ?? 0, part["speaker"] as? String, text)
         }
         let minutes = max(1, Int(((parts.last?.start ?? 0) / 60).rounded(.up)))
-        guard let contents = AIAssistantChats.shared(context: context).agentContents(id: agent, name: object["agentName"] as? String ?? strings().aiAssistantCallListenerCallNotes) else {
+        guard let contents = AIAssistantChats.shared(context: context).agentContents(id: agent, name: object["agentName"] as? String ?? L.aiAssistant.callListenerCallNotes) else {
             return
         }
         let transcript = transcript(parts)
         guard !transcript.isEmpty else {
             AIAssistantEncryptedStorage.removeItem(at: url)
-            contents.receive(strings().aiAssistantCallListenerInterruptedWithoutTranscript(heading))
+            contents.receive(L.aiAssistant.callListenerInterruptedWithoutTranscript(heading))
             return
         }
-        contents.receive(strings().aiAssistantCallListenerInterruptedWithTranscript(heading))
+        contents.receive(L.aiAssistant.callListenerInterruptedWithTranscript(heading))
         if contents.runPrompt(prompt(heading: heading, started: started, minutes: minutes, transcript: transcript, partial: true)) {
             AIAssistantEncryptedStorage.removeItem(at: url)
         }
@@ -231,7 +231,7 @@ public final class AIAssistantCallListener {
     }
 
     private var heading: String {
-        return isGroup ? title : strings().aiAssistantCallListenerCallWith(title)
+        return isGroup ? title : L.aiAssistant.callListenerCallWith(title)
     }
 
     private func start() -> Bool {
@@ -242,12 +242,12 @@ public final class AIAssistantCallListener {
         do {
             try recorder.start()
         } catch {
-            post(strings().aiAssistantCallListenerCouldNotListen(heading, String(describing: error)))
+            post(L.aiAssistant.callListenerCouldNotListen(heading, String(describing: error)))
             return false
         }
         started = Date()
         saveJournal()
-        post(strings().aiAssistantCallListenerTakingNotes(heading))
+        post(L.aiAssistant.callListenerTakingNotes(heading))
         return true
     }
 
@@ -260,7 +260,7 @@ public final class AIAssistantCallListener {
         }
         switch label {
         case AIAssistantSpeakerSegmenter.me:
-            return strings().aiAssistantCallListenerYou
+            return L.aiAssistant.callListenerYou
         case AIAssistantSpeakerSegmenter.remote:
             return title
         default:
@@ -374,9 +374,9 @@ public final class AIAssistantCallListener {
         }
         guard !transcript.isEmpty else {
             if let failure {
-                post(strings().aiAssistantCallListenerEndedWithFailureOther(heading, minutes, failure))
+                post(L.aiAssistant.callListenerEndedWithFailure(heading, minutes, failure))
             } else {
-                post(strings().aiAssistantCallListenerEndedWithoutSpeechOther(heading, minutes))
+                post(L.aiAssistant.callListenerEndedWithoutSpeech(heading, minutes))
             }
             AIAssistantEncryptedStorage.removeItem(at: journalURL)
             return
@@ -386,7 +386,7 @@ public final class AIAssistantCallListener {
             AIAssistantEncryptedStorage.removeItem(at: journalURL)
             return
         }
-        contents.receive(strings().aiAssistantCallListenerWritingNotesOther(heading, minutes))
+        contents.receive(L.aiAssistant.callListenerWritingNotes(heading, minutes))
         if contents.runPrompt(prompt) {
             AIAssistantEncryptedStorage.removeItem(at: journalURL)
         }

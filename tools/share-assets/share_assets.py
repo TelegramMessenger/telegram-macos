@@ -6,7 +6,6 @@ import os
 import re
 import shutil
 import sys
-import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 MAIN_CATALOG = os.path.join(ROOT, 'Telegram-Mac/Assets.xcassets')
@@ -19,7 +18,7 @@ PROJECT = os.path.join(ROOT, 'Telegram.xcodeproj/project.pbxproj')
 SHARE_SOURCES_PHASE = 'C232EA8D1E1D07E700C4D38C'
 SHARE_PACKAGES = [
     'AvatarUI', 'CalendarUtils', 'ColorPalette', 'Colors', 'DateUtils', 'FastBlur', 'FoundationUtils',
-    'GeneralRows', 'InAppSettings', 'InputView', 'KeyboardKey', 'ShortPeerRow', 'Svg', 'TGUIKit',
+    'InAppSettings', 'InputView', 'KeyboardKey', 'LoomAppKit', 'LoomNative', 'Svg', 'TGUIKit',
     'TelegramContext', 'TelegramIconsTheme', 'TelegramTheme', 'TelegramUtils', 'ThemeSettings',
 ]
 SKIP_FILES = {os.path.basename(APPEARANCE)}
@@ -191,10 +190,24 @@ def same_tree(a, b):
     comparison = filecmp.dircmp(a, b)
     if comparison.left_only or comparison.right_only or comparison.diff_files or comparison.funny_files:
         return False
+    _, mismatch, errors = filecmp.cmpfiles(a, b, comparison.common_files, shallow=False)
+    if mismatch or errors:
+        return False
     for sub in comparison.common_dirs:
         if not same_tree(os.path.join(a, sub), os.path.join(b, sub)):
             return False
     return True
+
+
+def catalog_matches(sets, names):
+    if not os.path.isdir(SHARE_CATALOG):
+        return False
+    expected = {'Contents.json', *(sets[name] for name in names)}
+    if set(os.listdir(SHARE_CATALOG)) != expected:
+        return False
+    if not filecmp.cmp(os.path.join(MAIN_CATALOG, 'Contents.json'), os.path.join(SHARE_CATALOG, 'Contents.json'), shallow=False):
+        return False
+    return all(same_tree(os.path.join(MAIN_CATALOG, sets[name]), os.path.join(SHARE_CATALOG, sets[name])) for name in names)
 
 
 def generated(sets, hooks, theme_cases, accessors, eager):
@@ -220,10 +233,7 @@ def check(args):
     if absent:
         print('error: theme construction needs images outside the share subset: ' + ' '.join(absent))
         sys.exit(1)
-    with tempfile.TemporaryDirectory() as folder:
-        target = os.path.join(folder, 'Assets.xcassets')
-        write_catalog(target, sets, names)
-        ok = os.path.isdir(SHARE_CATALOG) and same_tree(target, SHARE_CATALOG)
+    ok = catalog_matches(sets, names)
     theme, test = generated(sets, hooks, theme_cases, accessors, eager)
     if ok and os.path.exists(SHARE_THEME_FILE) and os.path.exists(SHARE_TEST_FILE):
         ok = read(SHARE_THEME_FILE) == theme and read(SHARE_TEST_FILE) == test

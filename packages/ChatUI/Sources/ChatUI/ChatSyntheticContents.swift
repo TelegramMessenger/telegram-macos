@@ -165,9 +165,6 @@ final class ChatSyntheticContents: ChatCustomContentsProtocol {
         return .single(messages.filter { set.contains($0.id) })
     }
 
-    func hashtagSearchUpdate(query: String) {
-    }
-
     func loadMore() {
     }
 }

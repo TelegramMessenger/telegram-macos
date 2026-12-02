@@ -23,13 +23,7 @@ public final class HashtagSearchGlobalChatContents: ChatCustomContentsProtocol {
         let queue: Queue
         let context: any AccountContextProtocol
         
-        fileprivate var query: String {
-            didSet {
-                if self.query != oldValue {
-                    self.updateHistoryViewRequest(reload: true)
-                }
-            }
-        }
+        private let query: String
         private let onlyMy: Bool
         private var currentSearchState: (SearchMessagesResult, SearchMessagesState)?
         
@@ -228,14 +222,6 @@ public final class HashtagSearchGlobalChatContents: ChatCustomContentsProtocol {
 
     }
     
-    func quickReplyUpdateShortcut(value: String) {
-        
-    }
-    
-    func businessLinkUpdate(message: String, entities: [TelegramCore.MessageTextEntity], title: String?) {
-        
-    }
-    
     public func loadMore() {
         self.impl.with { impl in
             impl.loadMore()
@@ -247,12 +233,6 @@ public final class HashtagSearchGlobalChatContents: ChatCustomContentsProtocol {
             self.impl.with { impl in
                 impl.hashtagSearchResultsUpdate = self.hashtagSearchResultsUpdate
             }
-        }
-    }
-    
-    public func hashtagSearchUpdate(query: String) {
-        self.impl.with { impl in
-            impl.query = query
         }
     }
     

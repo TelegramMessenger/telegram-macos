@@ -1,0 +1,87 @@
+title "Contacts.AddContact"
+meta presentation = "modal"
+meta button = "Modal.Create"
+meta closeButton = true
+meta returnKey = "primary"
+meta width = 300
+meta height = 300
+meta analytics = "contacts.add"
+
+import contacts
+import navigate
+import text
+import ui
+
+state firstName = ""
+state lastName = ""
+state phone = ""
+state note = ""
+state noteEntities = []
+state phoneError = ""
+state attempt = 0
+state request = nil
+state importResult = nil from contacts.importPhone("imported", request)
+
+on input(id, raw, list) {
+    if id == "phone" { phone = contacts.formatPhone(raw) }
+    if id == "note" { noteEntities = list } else { phoneError = "" }
+}
+
+on submit(id) { emit("primary") }
+
+on primary() {
+    if request == nil {
+        let missingName = trim(firstName) == ""
+        let missingPhone = text.digits(phone) == ""
+        let longNote = utf16(note) > 128
+        if missingName { ui.shake("firstName") }
+        if missingPhone {
+            phoneError = "Contacts.PhoneNumber.Invalid"
+            ui.shake("phone")
+        }
+        if longNote { ui.shake("note") }
+        if missingName {
+            ui.focus("firstName")
+        } else if missingPhone {
+            ui.focus("phone")
+        } else if longNote {
+            ui.focus("note")
+        } else {
+            attempt += 1
+            request = ["id": attempt, "firstName": firstName, "lastName": lastName, "phone": phone, "note": note, "noteEntities": noteEntities]
+        }
+    }
+}
+
+on imported(id, peerId, cancelled) {
+    if request != nil && request.id == id {
+        let submittedPhone = request.phone
+        request = nil
+        if !cancelled {
+            if peerId != nil {
+                navigate.chat(peerId)
+                ui.done()
+            } else if phone == submittedPhone {
+                phoneError = "Contacts.PhoneNumber.NotRegistred"
+            }
+        }
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card {
+        InputRow(text: $firstName, id: "firstName", placeholder: l10n("Contacts.FirstName.Placeholder"), limit: 255)
+        RowSeparator()
+        InputRow(text: $lastName, id: "lastName", placeholder: l10n("Contacts.LastName.Placeholder"), limit: 255)
+        RowSeparator()
+        InputRow(text: $phone, id: "phone", placeholder: l10n("Contacts.PhoneNumber.Placeholder"), limit: 30)
+    }
+    if phoneError != "" {
+        InputError(text: l10n(phoneError)).padding(leading: 34, top: 2, bottom: 2, trailing: 6)
+    }
+    SectionGap()
+    Card(trailing: 0) {
+        RichInputRow(text: $note, id: "note", entities: noteEntities, placeholder: l10n("AddContact.AddNotesPlaceholder"), limit: 128, counter: true, emoji: true)
+    }
+}

@@ -66,6 +66,7 @@ private struct DraftMode { let customChatContents: DraftContents?; var customCha
 private final class ComposerPreparationFixture { var resets = 0; func reset() { resets += 1 } }
 private final class ChatInteraction {
     let composerForwardPreparation = ComposerPreparationFixture()
+    var hiddenChatsFloor: Int32?
     private static var nextAccountId: Int64 = 100
     private var deferredSendRevision = UUID()
     private var documentPasteRevision = UUID()

@@ -1,10 +1,10 @@
 import Cocoa
+import FoundationUtils
 import TelegramCore
-import ObjcUtils
 import Postbox
 import SwiftSignalKit
 import InAppVideoServices
-import TGUIKit
+import LoomNative
 import TelegramTheme
 
 public let sharedVideoLoader:ExternalVideoLoader = {
@@ -71,7 +71,6 @@ public class ExternalVideoLoader {
    
     private var dataContexts:[WrappedExternalVideoId: ExternalVideo] = [:]
     
-    private var cancelTokensYT:[WrappedExternalVideoId: XCDYouTubeOperation] = [:]
     private var cancelTokensVimeo:[WrappedExternalVideoId: Any] = [:]
     
     public static func isPlayable(_ content:TelegramMediaWebpageLoadedContent) -> Bool {
@@ -131,107 +130,12 @@ public class ExternalVideoLoader {
     
     public func fetch(for content:TelegramMediaWebpageLoadedContent) -> Signal<ExternalVideo?,Void> {
         if content.displayUrl.lowercased().contains(youtubeName.lowercased()) {
-            return .single(nil) //fetchYoutubeContent(for: content.displayUrl)
+            return .single(nil)
         }
         if content.displayUrl.lowercased().contains(vimeoName.lowercased()) {
             return fetchVimeoContent(for: content.displayUrl)
         }
         return .fail(Void())
-    }
-    
-    private func fetchYoutubeContent(for embed:String) -> Signal<ExternalVideo?,Void> {
-        return Signal { subscriber in
-            
-            let disposable:MetaDisposable = MetaDisposable()
-            
-            self.statusQueue.async {
-                if let video = self.dataContexts[WrappedExternalVideoId(embed)], Date().timeIntervalSince1970 - 30 * 60 < video.date  {
-                    subscriber.putNext(video)
-                    subscriber.putCompletion()
-                } else if let statusContext = self.statusContexts[WrappedExternalVideoId(embed)], statusContext.status != nil {
-                    subscriber.putCompletion()
-                } else if self.cancelTokensYT[WrappedExternalVideoId(embed)] == nil  {
-                    
-                    if let statusContext = self.statusContexts[WrappedExternalVideoId(embed)] {
-                        statusContext.status = .fetching
-                        
-                        for subscriber in statusContext.subscribers.copyItems() {
-                            subscriber(statusContext.status)
-                        }
-                    }
-                    
-                    self.cancelTokensYT[WrappedExternalVideoId(embed)] = XCDYouTubeClient.default().getVideoWithIdentifier(ObjcUtils.youtubeIdentifier(embed), completionHandler: { (video, error) in
-                        
-                        self.statusQueue.async {
-                            var status:ExternalVideoStatus
-                            var externalVideo:ExternalVideo?
-                            if let video = video {
-                                
-                                var quality:NSSize? = nil
-                                var stream:String? = nil
-                                if let url = video.streamURLs[XCDYouTubeVideoQualityHTTPLiveStreaming] {
-                                    quality = NSMakeSize(1280, 720)
-                                    stream = url.absoluteString
-                                } else if let url = video.streamURLs[22 as NSNumber] {
-                                    quality = NSMakeSize(1280, 720)
-                                    stream = url.absoluteString
-                                } else if let url = video.streamURLs[18 as NSNumber] {
-                                    quality = NSMakeSize(480, 360)
-                                    stream = url.absoluteString
-                                } else if let url = video.streamURLs[36 as NSNumber] {
-                                    quality = NSMakeSize(320, 240)
-                                    stream = url.absoluteString
-                                }
-                                if let quality = quality, let stream = stream {
-                                    externalVideo = ExternalVideo(dimensions: NSMakeSize(1280, 720), stream: stream, quality: quality, date: Date().timeIntervalSince1970)
-                                    self.dataContexts[WrappedExternalVideoId(embed)] = externalVideo!
-                                    status = .loaded(externalVideo!)
-                                } else {
-                                    status = .fail
-                                }
-                            } else {
-                                status = .fail
-                            }
-                            
-                            if self.statusContexts[WrappedExternalVideoId(embed)] == nil {
-                                self.statusContexts[WrappedExternalVideoId(embed)] = ExternalVideoStatusContext()
-                            }
-                            
-                            if let statusContext = self.statusContexts[WrappedExternalVideoId(embed)] {
-                                statusContext.status = status
-                                
-                                for subscriber in statusContext.subscribers.copyItems() {
-                                    subscriber(status)
-                                }
-                            }
-                            
-                            subscriber.putNext(externalVideo)
-                            subscriber.putCompletion()
-                        }
-                        
-                    })
-                }
-                disposable.set(ActionDisposable {
-                    self.statusQueue.async {
-                        if let operation = self.cancelTokensYT[WrappedExternalVideoId(embed)] {
-                            operation.cancel()
-                            self.cancelTokensYT.removeValue(forKey: WrappedExternalVideoId(embed))
-                            
-                            if let statusContext = self.statusContexts[WrappedExternalVideoId(embed)], let status = statusContext.status, case .fetching = status {
-                                statusContext.status = nil
-                                
-                                for subscriber in statusContext.subscribers.copyItems() {
-                                    subscriber(statusContext.status)
-                                }
-                            }
-                        }
-                    }
-                })
-            }
-            
-            
-            return disposable
-        }
     }
     
     private func fetchVimeoContent(for embed:String) -> Signal<ExternalVideo?,Void> {

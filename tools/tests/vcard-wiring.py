@@ -63,9 +63,9 @@ class VCardWiringTests(unittest.TestCase):
         self.assertIn('DocumentClient.fast.parseContact', source)
 
     def test_modal_consumes_validated_records(self):
-        source = (ROOT / 'packages/ChatUI/Sources/ChatUI/VCardModalController.swift').read_text()
+        source = (ROOT / 'packages/ChatUI/Sources/ChatUI/VCardLoomLibrary.swift').read_text()
         self.assertNotIn('CNContact', source)
-        self.assertIn('vCard: DocumentContact', source)
+        self.assertIn('DocumentContact', source)
         self.assertNotIn('formatPhoneNumber(', source)
 
     def test_contact_rows_prefetch_before_the_click_and_release_on_reuse(self):

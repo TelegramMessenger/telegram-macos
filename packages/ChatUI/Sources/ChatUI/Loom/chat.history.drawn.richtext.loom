@@ -1,0 +1,117 @@
+import "./chat.history.drawn.richtext.reveal.loom"
+component RtChevron(e) {
+    Path("M0 0 L5 5 L10 0").border(e.c, 2).lineCap("round").lineJoin("round")
+        .frame(width: e.w, height: e.h).scale(e.s)
+        .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.4)
+        .offset(x: e.x, y: e.y).id(e.i)
+}
+
+component RtLeaf(e, t) {
+    if e.k == "rtText" && e.sm {
+        Text(spans: t[e.pi]).smoothFonts().offset(x: e.x, y: e.y).contentTransition("textMorph").id(e.i)
+    } else if e.k == "rtText" {
+        Text(spans: t[e.pi]).offset(x: e.x, y: e.y).contentTransition("textMorph").id(e.i)
+    } else if e.k == "rtChevron" {
+        RtChevron(e: e)
+    } else if e.k == "c" {
+        Circle().background(e.c).border(e.bc, e.bw).frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).id(e.i)
+    } else if e.k == "i" {
+        Image(e.n).contentMode(e.m).frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).id(e.i)
+    } else if e.u {
+        Rect().background(e.c).frame(width: e.w, height: e.h)
+            .cornerRadius(topLeading: e.tl, topTrailing: e.tr, bottomLeading: e.bl, bottomTrailing: e.br)
+            .border(e.bc, e.bw).offset(x: e.x, y: e.y).id(e.i)
+    } else {
+        Rect().background(e.c).frame(width: e.w, height: e.h).cornerRadius(e.r)
+            .border(e.bc, e.bw).offset(x: e.x, y: e.y).id(e.i)
+    }
+}
+
+component RtGroup(e, t) {
+    ZStack(alignment: .topLeading) {
+        for c in e.ch key c.i {
+            RtLeaf(e: c, t: t)
+        }
+    }.frame(width: e.w, height: e.h).opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
+}
+
+component RtScrollInner(e, t) {
+    ScrollView(.horizontal, wheel: "horizontal") {
+        ZStack(alignment: .topLeading) {
+            for c in e.ch key c.i {
+                RtLeaf(e: c, t: t)
+            }
+        }.frame(width: e.cw, height: e.h)
+    }.frame(width: e.w, height: e.h).cornerRadius(e.r).clip().offset(x: e.x, y: e.y).id(e.i)
+}
+
+component RtScroll(e, t) {
+    ScrollView(.horizontal, wheel: "horizontal") {
+        ZStack(alignment: .topLeading) {
+            for c in e.ch key c.i {
+                if c.k == "rtScroll" {
+                    RtScrollInner(e: c, t: t)
+                } else {
+                    RtLeaf(e: c, t: t)
+                }
+            }
+        }.frame(width: e.cw, height: e.h)
+    }.frame(width: e.w, height: e.h).cornerRadius(e.r).clip().offset(x: e.x, y: e.y).id(e.i)
+}
+
+component RtMaskPanel(e) {
+    if e.t {
+        Rect().frame(width: e.w, height: e.h).backdrop(material: "window", tint: e.t).mask {
+            Image(e.mn).contentMode("stretch").frame(width: e.w, height: e.h)
+        }.offset(x: e.x, y: e.y).id(e.i)
+    } else {
+        Rect().background(e.c).frame(width: e.w, height: e.h).mask {
+            Image(e.mn).contentMode("stretch").frame(width: e.w, height: e.h)
+        }.offset(x: e.x, y: e.y).id(e.i)
+    }
+}
+
+component RtSlide(e) {
+    let n = count(e.pages)
+    ZStack(alignment: .topLeading) {
+        Pager(selection: e.position) {
+            for s in e.pages key s.id {
+                if s.image {
+                    Image(s.image).contentMode("stretch").frame(width: e.w, height: e.h).preventsCapture(e.pc)
+                } else {
+                    Media("chatrich:\(e.row):rt:\(s.native)").frame(width: e.w, height: e.h)
+                }
+            }
+        }.frame(width: e.w, height: e.h).onChange { emit("richSlide", e.row, e.first, newValue) }
+        if n > 1 {
+            for i in range(0, n) key i {
+                Circle().background(i == e.position ? "#ffffff" : "#ffffff80").frame(width: 6, height: 6)
+                    .padding(3).offset(x: floor((e.w - (n - 1) * 12 - 6) / 2) + i * 12 - 3, y: e.h - 18)
+                    .onTap { emit("richSlide", e.row, e.first, i) }
+            }
+        }
+    }.frame(width: e.w, height: e.h).background(e.c).cornerRadius(e.r).clip().offset(x: e.x, y: e.y).id(e.i)
+}
+
+component RtThumb(e, o) {
+    Rect().background(e.c).frame(width: e.w, height: e.h).cornerRadius(e.r)
+        .offset(x: e.x + e.sp * (o ?? 0), y: e.y).id(e.i)
+}
+
+component RtElement(e, t, o = nil) {
+    if e.k == "rtGroup" {
+        RtGroup(e: e, t: t)
+    } else if e.k == "rtScroll" {
+        RtScroll(e: e, t: t)
+    } else if e.k == "rtMaskPanel" {
+        RtMaskPanel(e: e)
+    } else if e.k == "rtChevron" {
+        RtChevron(e: e)
+    } else if e.k == "rtSlide" {
+        RtSlide(e: e)
+    } else if e.k == "rtReveal" {
+        RtReveal(e: e, t: t)
+    } else if e.k == "rtThumb" {
+        RtThumb(e: e, o: o)
+    }
+}

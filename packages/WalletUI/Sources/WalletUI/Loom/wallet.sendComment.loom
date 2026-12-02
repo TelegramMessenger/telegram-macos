@@ -1,0 +1,45 @@
+title "Wallet.SendController.AddComment"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 320
+meta button = "Wallet.SendController.Add"
+meta returnKey = "primary"
+meta analytics = "wallet.transfer.comment"
+
+import ui
+import walletSend
+
+state comment = ""
+state isPublic = false
+
+on input(id, text) {
+    if id == "comment" {
+        comment = walletSend.filterComment(text)
+    }
+}
+
+on submit(id) { emit("primary") }
+
+on key(name) {
+    if name == "return" { emit("primary") } else { ui.pass() }
+}
+
+on toggle(id) {
+    if id == "public" { isPublic.toggle() }
+}
+
+on primary() {
+    ui.done(["comment": trim(comment), "isPublic": isPublic])
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Card {
+        InputRow(text: $comment, id: "comment", placeholder: l10n("Wallet.SendController.CommentPlaceholder"), limit: 960)
+    }
+    SectionGap().frame(height: 16)
+    Card {
+        SwitchRow(title: l10n("Wallet.SendController.MakeCommentPublic"), on: isPublic, id: "public")
+    }
+    Footer(text: l10n("Wallet.SendController.PublicCommentInfo"), bold: false)
+}

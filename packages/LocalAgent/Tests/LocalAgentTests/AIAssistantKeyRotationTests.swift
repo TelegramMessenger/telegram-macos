@@ -2,7 +2,7 @@ import XCTest
 import CommonCrypto
 @testable import LocalAgent
 
-final class AIAssistantKeyRotationTests: XCTestCase {
+final class AIAssistantKeyRotationTests: LocalAgentTestCase {
     private var directory: URL!
     private var builder: URL!
     private var checker: URL!

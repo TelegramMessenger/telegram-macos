@@ -1,0 +1,19 @@
+type Ticket { label: string, starts: string, notes: string? }
+enum Selection { empty, ticket(Ticket) }
+func apply(value, transform: fn) = transform(value)
+func identity<T>(value: T) -> T = value
+
+state input = "{\"label\":\"Review\",\"starts\":\"2026-11-24T12:00:00.150Z\"}"
+state selection: Selection = .empty
+
+on read() {
+    let ticket = jsonDecode(input, Ticket)
+    if ticket != nil { selection = Selection.ticket(ticket ?? ["label": "", "starts": ""]) }
+}
+
+VStack {
+    let formatLabel = value => "[" + identity(value) + "]"
+    Button("Read") { emit("read") }
+    Text(match(selection, Selection.ticket, ticket => apply(ticket.label, formatLabel), "No ticket"))
+    Text(dateFormat(dateParse(jsonDecode(input, Ticket)?.starts), "Asia/Dubai") ?? "Invalid date")
+}

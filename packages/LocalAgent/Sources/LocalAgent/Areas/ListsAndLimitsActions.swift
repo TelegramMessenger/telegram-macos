@@ -67,9 +67,9 @@ extension LocalAgentActionDispatcher {
         let formatter = ISO8601DateFormatter()
         switch action {
         case "notification_exceptions":
-            return confirmIfNeeded(rule, request(L10n.listsAndLimitsActionsViewNotificationExceptions)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.listsAndLimits.actionsViewNotificationExceptions)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let exceptions = self.environment.notificationExceptions() else {
-                    return .failure(.failed(L10n.listsAndLimitsActionsNotificationExceptionsLoadFailed))
+                    return .failure(.failed(L.listsAndLimits.actionsNotificationExceptionsLoadFailed))
                 }
                 let items = self.visibleItems(exceptions, chat: \.chat, permissions: permissions).map { item -> [String: Any] in
                     var object: [String: Any] = ["chat": item.chat.json, "mute": item.mute, "previews": item.previews, "custom_sound": item.customSound]
@@ -78,25 +78,25 @@ extension LocalAgentActionDispatcher {
                     }
                     return object
                 }
-                return .success(["exceptions": items, "note": L10n.listsAndLimitsActionsNotificationExceptionsNote])
+                return .success(["exceptions": items, "note": L.listsAndLimitsActions.notificationExceptionsNote])
             }
         case "recent_searches":
-            return confirmIfNeeded(rule, request(L10n.listsAndLimitsActionsViewRecentSearches)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.listsAndLimits.actionsViewRecentSearches)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let chats = self.environment.recentSearches() else {
-                    return .failure(.failed(L10n.listsAndLimitsActionsRecentSearchesLoadFailed))
+                    return .failure(.failed(L.listsAndLimits.actionsRecentSearchesLoadFailed))
                 }
                 return .success(["chats": self.visible(chats, permissions: permissions).map(\.json)])
             }
         case "clear_recent_searches":
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.listsAndLimitsActionsClearRecentSearchesTitle, text: L10n.listsAndLimitsActionsClearRecentSearchesConfirmation, actionTitle: L10n.listsAndLimitsActionsClear)).flatMap { () -> Result<Any, LocalAgentActionError> in
-                self.environment.clearRecentSearches() ? .success(["cleared": true]) : .failure(.failed(L10n.listsAndLimitsActionsClearRecentSearchesFailed))
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.listsAndLimits.actionsClearRecentSearchesTitle, text: L.listsAndLimits.actionsClearRecentSearchesConfirmation, actionTitle: L.listsAndLimits.actionsClear)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.environment.clearRecentSearches() ? .success(["cleared": true]) : .failure(.failed(L.listsAndLimits.actionsClearRecentSearchesFailed))
             }
         case "premium_limits":
-            return confirmIfNeeded(rule, request(L10n.listsAndLimitsActionsViewLimits)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.listsAndLimits.actionsViewLimits)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let limits = self.environment.premiumLimits() else {
-                    return .failure(.failed(L10n.listsAndLimitsActionsLimitsLoadFailed))
+                    return .failure(.failed(L.listsAndLimits.actionsLimitsLoadFailed))
                 }
-                return .success(["premium": limits.isPremium, "limits": limits.isPremium ? limits.premium : limits.free, "free": limits.free, "with_premium": limits.premium, "note": L10n.listsAndLimitsActionsUploadLimitNote])
+                return .success(["premium": limits.isPremium, "limits": limits.isPremium ? limits.premium : limits.free, "free": limits.free, "with_premium": limits.premium, "note": L.listsAndLimitsActions.uploadLimitNote])
             }
         case "removed_members":
             return chat(params, permissions: permissions).flatMap { chat in
@@ -104,9 +104,9 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("removed_members works for groups and channels"))
                 }
                 let limit = LocalAgentActionDispatcher.int(params["limit"], default: 50, range: 1 ... 200)
-                return self.confirmIfNeeded(rule, self.request(L10n.listsAndLimitsActionsViewRemovedMembers(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                return self.confirmIfNeeded(rule, self.request(L.listsAndLimits.actionsViewRemovedMembers(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let members = self.environment.removedMembers(of: chat, limit: limit) else {
-                        return .failure(.failed(L10n.listsAndLimitsActionsRemovedMembersPermissionDenied(chat.title)))
+                        return .failure(.failed(L.listsAndLimits.actionsRemovedMembersPermissionDenied(chat.title)))
                     }
                     let items = members.prefix(limit).map { item -> [String: Any] in
                         var object = item.chat.json
@@ -114,7 +114,7 @@ extension LocalAgentActionDispatcher {
                         object["until"] = item.until.map { formatter.string(from: Date(timeIntervalSince1970: TimeInterval($0))) } ?? "forever"
                         return object
                     }
-                    return .success(["chat": chat.json, "removed": Array(items), "note": L10n.listsAndLimitsActionsRemovedMembersNote])
+                    return .success(["chat": chat.json, "removed": Array(items), "note": L.listsAndLimitsActions.removedMembersNote])
                 }
             }
         default:

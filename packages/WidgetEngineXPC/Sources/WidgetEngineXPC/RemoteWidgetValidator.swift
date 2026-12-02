@@ -1,4 +1,5 @@
 import Foundation
+import LoomCore
 import QuartzCore
 import WidgetSandbox
 import WidgetSandboxProtocol
@@ -293,6 +294,11 @@ public final class RemoteWidgetValidator: WidgetValidator {
         return checked(text, Self.object)
     }
 
+    public func validateQueryForRenderer(_ json: String) -> String? {
+        guard let text = call(WidgetValidatorRequest(call: .queryForRenderer, text: json))?.text else { return nil }
+        return checked(text, Self.object)
+    }
+
     public func rewriteMediaQuery(_ query: String) -> String {
         return call(WidgetValidatorRequest(call: .rewriteMediaQuery, text: query))?.text ?? ""
     }
@@ -339,32 +345,52 @@ extension RemoteWidgetValidator {
         return min(cpuMs, elapsedMs, 60_000)
     }
 
-    static func array(_ text: String) -> [Any]? {
-        guard text.utf8.first == UInt8(ascii: "["), let value = try? JSONSerialization.jsonObject(with: Data(text.utf8)), let list = value as? [Any] else {
-            return nil
+    private static func json(_ text: String) -> Value? {
+        guard text.utf8.count <= WidgetValidatorXPCInterface.maxReplyBytes else { return nil }
+        return LoomJSON.decodeUTF8(Data(text.utf8), maxBytes: WidgetValidatorXPCInterface.maxReplyBytes, maxNodes: 2_000_000)
+    }
+
+    private static func fields(_ value: Value) -> Any {
+        switch value {
+        case .null: return NSNull()
+        case let .bool(item): return item
+        case let .int(item): return item
+        case let .double(item): return item
+        case let .string(item): return item
+        case let .record(item): return Dictionary(uniqueKeysWithValues: item.map { ($0.key, fields($0.value)) })
+        case let .list(item): return item.map(fields)
+        case .spans: return NSNull()
         }
-        return list
+    }
+
+    static func array(_ text: String) -> [Any]? {
+        guard text.utf8.first == 91, case let .list(list)? = json(text) else { return nil }
+        return list.map(fields)
     }
 
     static func opsArray(_ text: String) -> Bool {
-        guard let list = array(text), list.count <= WidgetValidatorXPCInterface.maxOpsPerBatch else {
+        guard text.utf8.first == 91, case let .list(list)? = json(text), list.count <= WidgetValidatorXPCInterface.maxOpsPerBatch else {
             return false
         }
-        return list.allSatisfy { $0 is [String: Any] }
+        return list.allSatisfy {
+            if case .record = $0 { return true }
+            return false
+        }
     }
 
     static func stringArray(_ text: String) -> Bool {
-        guard let list = array(text), list.count <= WidgetValidatorXPCInterface.maxListEntries else {
+        guard text.utf8.first == 91, case let .list(list)? = json(text), list.count <= WidgetValidatorXPCInterface.maxListEntries else {
             return false
         }
-        return list.allSatisfy { $0 is String }
+        return list.allSatisfy {
+            if case .string = $0 { return true }
+            return false
+        }
     }
 
     static func object(_ text: String) -> Bool {
-        guard text.utf8.first == UInt8(ascii: "{"), let value = try? JSONSerialization.jsonObject(with: Data(text.utf8)) else {
-            return false
-        }
-        return value is [String: Any]
+        guard text.utf8.first == 123, case .record? = json(text) else { return false }
+        return true
     }
 
     static func renderBatch(_ reply: WidgetValidatorReply, canvas: [Int: WidgetCanvasBatch], placeholders: [(id: Int, key: Int)]?, typed: Bool, strict: Bool) -> Result<TrustedValidator.RenderBatch, ReplyViolation> {

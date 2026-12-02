@@ -60,12 +60,12 @@ extension LocalAgentActionDispatcher {
             guard list == .recent else {
                 return .failure(.invalid("only the recent list can be cleared; remove favorites or GIFs one by one"))
             }
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.savedStickersActionsClearRecentStickersTitle, text: L10n.savedStickersActionsClearRecentConfirmation, actionTitle: L10n.savedStickersActionsClear)).flatMap { () -> Result<Any, LocalAgentActionError> in
-                self.environment.clearRecentStickers() ? .success(["cleared": "recent"]) : .failure(.failed(L10n.savedStickersActionsClearRecentFailed))
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.savedStickersActions.clearRecentStickersTitle, text: L.savedStickersActions.clearRecentConfirmation, actionTitle: L.savedStickersActions.clear)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.environment.clearRecentStickers() ? .success(["cleared": "recent"]) : .failure(.failed(L.savedStickersActions.clearRecentFailed))
             }
         }
         guard let items = environment.savedStickers(list) else {
-            return .failure(.failed(L10n.savedStickersActionsListLoadFailed(list.rawValue)))
+            return .failure(.failed(L.savedStickersActions.listLoadFailed(list.rawValue)))
         }
         let listed = items.enumerated().map { index, item -> [String: Any] in
             var json: [String: Any] = ["index": index + 1, "animated": item.animated]
@@ -83,18 +83,18 @@ extension LocalAgentActionDispatcher {
             return .failure(.invalid("index is required: the number from the list"))
         }
         guard index >= 1, index <= items.count else {
-            return .failure(.invalid(L10n.savedStickersActionsInvalidIndexOther(list.rawValue, items.count, index)))
+            return .failure(.invalid(L.savedStickersActions.invalidIndex(list.rawValue, items.count, index)))
         }
         let item = items[index - 1]
         let label = item.emoji.map { "the \($0) " } ?? "the "
-        let what = list == .gifs ? label + L10n.savedStickersActionsGif : label + L10n.savedStickersActionsSticker
+        let what = list == .gifs ? label + L.savedStickersActions.gif : label + L.savedStickersActions.sticker
         if wantsRemove {
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.savedStickersActionsRemoveFromTitle(list.rawValue), text: L10n.savedStickersActionsRemoveConfirmation(what, String(index), list.rawValue), actionTitle: L10n.savedStickersActionsRemove)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.savedStickersActions.removeFromTitle(list.rawValue), text: L.savedStickersActions.removeConfirmation(what, String(index), list.rawValue), actionTitle: L.savedStickersActions.remove)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 self.environment.removeFromSavedStickers(item, from: list).map { .failure(.failed($0)) } ?? .success(["removed": listed[index - 1], "list": list.rawValue])
             }
         }
         return chat(params, permissions: permissions).flatMap { chat in
-            self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.savedStickersActionsSendTitle, text: L10n.savedStickersActionsSendConfirmation(what, list.rawValue, chat.title), actionTitle: L10n.savedStickersActionsSend)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.savedStickersActions.sendTitle, text: L.savedStickersActions.sendConfirmation(what, list.rawValue, chat.title), actionTitle: L.savedStickersActions.send)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 self.environment.sendSavedSticker(item, from: list, to: chat).map { .failure(.failed($0)) } ?? .success(["sent": listed[index - 1], "chat": chat.json])
             }
         }
@@ -145,20 +145,20 @@ extension TelegramAgentEnvironment {
 
     func sendSavedSticker(_ sticker: LocalAgentSavedSticker, from list: LocalAgentSavedStickerList, to chat: LocalAgentChat) -> String? {
         guard let file = savedFile(sticker, in: list) else {
-            return strings().savedStickersActionsItemUnavailable
+            return L.savedStickersActions.itemUnavailable
         }
-        return enqueue(file, to: chat, topic: nil) ? nil : strings().savedStickersActionsSendFailed
+        return enqueue(file, to: chat, topic: nil) ? nil : L.savedStickersActions.sendFailed
     }
 
     func removeFromSavedStickers(_ sticker: LocalAgentSavedSticker, from list: LocalAgentSavedStickerList) -> String? {
         guard let file = savedFile(sticker, in: list) else {
-            return strings().savedStickersActionsItemUnavailable
+            return L.savedStickersActions.itemUnavailable
         }
         switch list {
         case .favorites:
-            return wait(TelegramCore.removeSavedSticker(postbox: context.account.postbox, mediaId: file.fileId) |> take(1), timeout: 20) != nil ? nil : strings().savedStickersActionsRemoveStickerFailed
+            return wait(TelegramCore.removeSavedSticker(postbox: context.account.postbox, mediaId: file.fileId) |> take(1), timeout: 20) != nil ? nil : L.savedStickersActions.removeStickerFailed
         case .gifs:
-            return wait(TelegramCore.removeSavedGif(postbox: context.account.postbox, mediaId: file.fileId), timeout: 20) != nil ? nil : strings().savedStickersActionsRemoveGifFailed
+            return wait(TelegramCore.removeSavedGif(postbox: context.account.postbox, mediaId: file.fileId), timeout: 20) != nil ? nil : L.savedStickersActions.removeGifFailed
         case .recent:
             context.engine.stickers.removeRecentlyUsedSticker(fileReference: .standalone(media: file))
             return nil

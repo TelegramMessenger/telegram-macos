@@ -12,14 +12,12 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "Strings", path: "../Strings"),
     ],
     targets: [
         .target(
             name: "FoundationUtils",
             dependencies: [
                 .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "Strings", package: "Strings", condition: nil)
             ]),
         .testTarget(
             name: "FoundationUtilsTests",

@@ -1,0 +1,42 @@
+title "Telegram.LinkInvationController"
+
+import invitePermanent
+import ui
+
+state data = ["ready": false, "link": "", "channel": false] from invitePermanent.state()
+
+on open(id) {
+    if id == "copy" {
+        invitePermanent.copy()
+        ui.toast(l10n("Share.Link.Copied"))
+    }
+    if id == "revoke" {
+        ui.confirm("revokeConfirmed", nil, data.channel ? l10n("LinkInvation.Channel.Confirm.Revoke") : l10n("LinkInvation.Group.Confirm.Revoke"), l10n("LinkInvation.Confirm.Ok"))
+    }
+    if id == "share" { invitePermanent.share() }
+}
+
+on revokeConfirmed() { invitePermanent.revoke() }
+
+component LegacyRow(id, title, color = "text", action = true) {
+    VStack(spacing: 0) {
+        HStack(spacing: 0) { Text(title).font(.row).color(color).lineLimit(1); Spacer() }.padding(bottom: 2).frame(height: 39)
+        Divider().color(.separator)
+    }.padding(h: 40).frame(height: 40).fillWidth().background(.card).pressColor(action ? .highlight : .card).onTap { if action { emit("open", id) } }.id(id)
+}
+
+if data.ready {
+    ScrollView {
+        VStack(spacing: 0, alignment: .leading) {
+            Spacer().frame(height: 20)
+            LegacyRow(id: "link", title: data.link, action: false)
+            Text(data.channel ? l10n("GroupInvation.ChannelDescription") : l10n("GroupInvation.GroupDescription")).font(.caption).color(.listGray).padding(h: 20).id("description")
+            Spacer().frame(height: 20)
+            LegacyRow(id: "copy", title: l10n("GroupInvation.CopyLink"), color: "accent")
+            LegacyRow(id: "revoke", title: l10n("GroupInvation.Revoke"), color: "accent")
+            LegacyRow(id: "share", title: l10n("GroupInvation.Share"), color: "accent")
+        }.background(.card)
+    }.background(.background).fillHeight()
+} else {
+    VStack(spacing: 0) { LoadingState() }.background(.background).fillHeight()
+}

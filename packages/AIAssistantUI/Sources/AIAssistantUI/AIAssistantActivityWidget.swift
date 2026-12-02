@@ -120,11 +120,11 @@ enum AIAssistantActivityWidget {
         let headline: String
         switch state {
         case .done:
-            headline = strings().aiAssistantActivityWidgetDone
+            headline = L.aiAssistant.activityWidgetDone
         case .failed:
-            headline = strings().aiAssistantActivityWidgetDidNotFinish
+            headline = L.aiAssistant.activityWidgetDidNotFinish
         case .stopped:
-            headline = strings().aiAssistantActivityWidgetStopped
+            headline = L.aiAssistant.activityWidgetStopped
         case .running:
             if let step = steps.last(where: { !$0.finished }) {
                 headline = step.progress.map { step.title + " · " + $0 } ?? step.title + "…"
@@ -133,7 +133,7 @@ enum AIAssistantActivityWidget {
             } else if let title {
                 headline = title + "…"
             } else {
-                headline = strings().aiAssistantActivityWidgetThinking
+                headline = L.aiAssistant.activityWidgetThinking
             }
         }
         let task = object["task"] != nil
@@ -141,7 +141,7 @@ enum AIAssistantActivityWidget {
         return ChatCustomActivity(state: state, headline: headline, title: title, start: int(object["start"]) ?? 0, end: int(object["end"]), total: (object["total"] as? NSNumber)?.intValue ?? steps.count, steps: steps, canStop: state == .running && canStop, canRetry: state != .running && (task || continuable), hasDetails: task)
     }
 
-    static let goalPrefix = strings().aiAssistantActivityWidgetGoalPrefix
+    static let goalPrefix = L.aiAssistant.activityWidgetGoalPrefix
 
     static func isGoal(_ data: String) -> Bool {
         return title(data)?.hasPrefix(goalPrefix) == true

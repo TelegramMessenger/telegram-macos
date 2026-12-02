@@ -1,0 +1,323 @@
+import newsHome
+import newsList
+import newsSearch
+import ui
+import "./news.list.loom"
+import "./news.search.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+meta heightState = "height"
+meta hitTestDepthContainer = "newsRoot"
+
+state data = ["mode": 0] from newsHome.state()
+state width = 0
+state height = 0
+state radius = 8
+state searchTop = 90
+state page = 0
+state pos = 0
+state picked = false
+state searching = false
+state searchShown = false
+state pagesGone = false
+state fades = false
+state pageFade = 0
+state searchAnimated = false
+state headerHeight = 136
+state bottomInset = 0
+state pinch = 1
+state pinchPage = 0
+state pinchMode = 0
+state pinchTotal = 0
+state pinchAnimation = 0
+state query = ""
+state searchFocused = false
+state searchResponder = false
+state searchBusy = false
+state pill0 = ["title": nil, "label": "", "refreshing": false, "animated": false] from newsList.pill(0)
+state chrome0 = ["top": 0, "bottom": 0, "blur": false, "jump": ["active": false, "animated": false, "distance": 0, "skeleton": nil], "fades": []] from newsList.chrome(0)
+state edge0 = ["visible": 0, "animated": false] from newsList.edge(0)
+state refresh0 = ["phase": "idle", "progress": 0, "ring": 0, "scale": 1, "opacity": 1, "at": 0, "bob": false, "wobble": false] from newsList.refresh(0)
+state rows0 = [] from newsList.rows(0)
+state avatars0 = [] from newsList.avatars(0)
+state pill1 = ["title": nil, "label": "", "refreshing": false, "animated": false] from newsList.pill(1)
+state chrome1 = ["top": 0, "bottom": 0, "blur": false, "jump": ["active": false, "animated": false, "distance": 0, "skeleton": nil], "fades": []] from newsList.chrome(1)
+state edge1 = ["visible": 0, "animated": false] from newsList.edge(1)
+state refresh1 = ["phase": "idle", "progress": 0, "ring": 0, "scale": 1, "opacity": 1, "at": 0, "bob": false, "wobble": false] from newsList.refresh(1)
+state rows1 = [] from newsList.rows(1)
+state avatars1 = [] from newsList.avatars(1)
+state searchSession = 0
+state searchRows = [] from newsSearch.rows(searchSession)
+state searchAvatars = [] from newsSearch.avatars(searchSession)
+state searchTerm = ""
+state searchAttempt = 0
+state searchRequest = nil
+state searchResponse = nil from newsSearch.results(searchRequest, 50, 0.3)
+state searchStatus = "idle"
+
+func pinchAnchor(top, extent, bottom) = extent > 0 ? (top + extent - bottom) / 2 / extent : 0.5
+
+func modeItem(mode, title, image) = ["title": title, "id": mode == 0 ? "compact" : "expanded", "checked": data.mode == mode, "image": image]
+
+func moreMenu() = [
+    ["title": l10n("News.Controller.ReloadFeed"), "id": "reload", "icon": "menu_reload"],
+    ["title": l10n("News.Controller.MarkAllRead"), "id": "read", "icon": "menu_read"],
+    ["separator": true],
+    modeItem(0, l10n("News.Controller.Compact"), "icon.newsMenuCompact"),
+    modeItem(1, l10n("News.Controller.Expanded"), "icon.newsMenuExpanded")
+]
+
+on searching(visible, animated) {
+    fades = animated
+    searching = visible
+}
+
+on searchMode(animated) {
+    searchAnimated = animated
+}
+
+on searchPanel(visible, animated) {
+    pageFade = animated ? 0.2 : 0
+    searchShown = visible
+}
+
+on magnify(delta, ended, y, cancelled) {
+    if pinchMode == 0 {
+        pinchPage = page
+        pinchTotal = 0
+        if y >= (searchShown ? searchTop : headerHeight) && y <= height - bottomInset {
+            pinchMode = 1
+            newsHome.pinchBegin()
+        } else {
+            pinchMode = 2
+        }
+    }
+    pinchAnimation = ended || cancelled ? 0.18 : 0
+    if pinchMode == 1 {
+        if page != pinchPage {
+            pinchMode = 2
+            pinch = 1
+            pinchAnimation = 0.18
+        } else if cancelled {
+            pinch = 1
+        } else {
+            pinchTotal += delta
+            pinch = newsHome.pinchScale(1 + pinchTotal)
+            newsHome.pinchStep(1 + pinchTotal)
+        }
+    }
+    if ended {
+        pinchMode = 0
+        pinch = 1
+    }
+}
+
+on pinchCancel() {
+    pinchAnimation = 0.18
+    pinch = 1
+    if pinchMode == 1 {
+        pinchMode = 2
+    }
+}
+
+on pinchReset() {
+    pinchAnimation = 0.18
+    pinch = 1
+    pinchMode = 0
+    pinchTotal = 0
+}
+
+on insets(bottom) {
+    bottomInset = bottom
+}
+
+on pick(index) {
+    page = index
+    pos = index
+    newsHome.selectTab(index)
+}
+
+on focusSearch(text) {
+    ui.focus("search")
+    if text != nil {
+        query = text
+        newsHome.search(text)
+    }
+}
+
+on cancelSearch() {
+    ui.unfocus()
+    query = ""
+}
+
+on more(id) {
+    if id == "reload" {
+        newsHome.reloadFeed()
+    } else if id == "read" {
+        newsHome.markAllRead()
+    } else if id == "compact" {
+        newsHome.setMode(0)
+    } else if id == "expanded" {
+        newsHome.setMode(1)
+    }
+}
+
+on newsOpen(key) {
+    newsList.open(key)
+}
+
+on newsMenu(key) {
+    ui.menu("postMenu", newsList.menu(key))
+}
+
+on postMenu(id) {
+    newsList.menuPick(id[1], id[0])
+}
+
+on newsTile(key, index) {
+    newsList.openTile(key, index)
+}
+
+on newsPeer(key) {
+    newsList.openPeer(key)
+}
+
+on newsSwipe(key, action) {
+    newsList.swipe(key, action)
+}
+
+on search(text) {
+    let normalized = trim(text)
+    if normalized != searchTerm {
+        searchTerm = normalized
+        if searchTerm == "" {
+            searchRequest = nil
+            searchStatus = "idle"
+            searchBusy = false
+            newsSearch.present(nil)
+        } else {
+            searchAttempt += 1
+            searchBusy = true
+            searchRequest = ["query": searchTerm, "attempt": searchAttempt]
+        }
+    }
+}
+
+on retry() {
+    if searchStatus == "failed" && searchTerm != "" && searchRequest != nil {
+        searchAttempt += 1
+        searchBusy = true
+        searchRequest = ["query": searchTerm, "attempt": searchAttempt]
+    }
+}
+
+on change(slot) {
+    if slot == "searchResponse" && searchRequest != nil && searchResponse.attempt == searchRequest.attempt {
+        searchStatus = searchResponse.status
+        searchBusy = false
+        newsSearch.present(searchResponse.version)
+    }
+}
+
+on presentation(mode, rowModes, expandedText) {
+    newsSearch.layout(mode, rowModes, expandedText, 2)
+}
+
+on tracking(active, activity) {
+    newsSearch.track(active, activity)
+}
+
+on searchOpen(session) {
+    searchSession = session
+}
+
+on dismiss() {
+    searchRequest = nil
+    searchBusy = false
+    searchTerm = ""
+    newsSearch.track(false, false)
+}
+
+on pagesGone(value) {
+    pagesGone = value
+}
+
+on searchClosed() {
+    if !searchShown {
+        searchSession = 0
+        searchRows = []
+        searchAvatars = []
+        searchStatus = "idle"
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    ZStack(alignment: .top) {
+        Rect().frame(height: searching || searchShown ? searchTop : headerHeight).fillWidth().background("clear").onTap { }.onMenu { }.onHover { }.accessibility("", role: "none").id("headerShield")
+        VStack(spacing: 0, alignment: .leading) {
+            ZStack {
+                Text(l10n("News.Controller.News")).font(size: 14, weight: .medium).color(.text).lineLimit(1).offset(x: 2, y: 1).id("title")
+                HStack(spacing: 0) {
+                    Spacer()
+                    ImageButton(image: "icon.chatActionsText", width: 30, height: 30, scale: 1.03)
+                        .accessibility(l10n("VoiceOver.Common.More"), role: "button")
+                        .id("more").tapOnPress().onTap { ui.menu("more", moreMenu()) }
+                }.padding(trailing: 14).fillWidth()
+            }.frame(height: 50).fillWidth().background("clear")
+            HStack(spacing: 0) {
+                SearchField(l10n("SearchField.Search"), text: $query).background(.card).border(.separator, 1, opacity: 0.75)
+                    .loading(searchBusy).frame(height: 30).fillWidth().id("search")
+                    .onChange { newsHome.search(newValue) }
+                    .onFocus {
+                        if responder != searchResponder {
+                            searchResponder = responder
+                            newsHome.searchResponder(responder)
+                        }
+                        if focused != searchFocused {
+                            searchFocused = focused
+                            newsHome.searchState(focused, animated)
+                        }
+                    }
+            }.padding(h: 10).fillWidth().background("clear")
+            Segments(titles: [l10n("News.Controller.ForYou"), l10n("News.Controller.Added")], selected: page, position: pos)
+                .padding(horizontal: 10, vertical: 10).frame(height: 56).fillWidth().background("clear").id("tabs")
+                .opacity(searching ? 0 : 1).animation(fades ? 0.2 : 0).disabled(searching)
+                .onChange {
+                    picked = true
+                    page = newValue
+                    pos = newValue
+                    newsHome.selectTab(newValue)
+                }
+                .onTap {
+                    if !picked {
+                        newsHome.selectTab(page)
+                    }
+                    picked = false
+                }
+        }.fillWidth()
+    }.fillWidth().zIndex(1).aboveNatives().id("header")
+    ZStack(alignment: .topLeading) {
+        Pager(selection: page) {
+            NewsFeedPage(tab: 0, rows: rows0, avatars: avatars0, chrome: chrome0, edge: edge0, refresh: refresh0, pill: pill0, hidden: searchShown, gone: pagesGone, fade: pageFade, pinch: pinchPage == 0 ? pinch : 1, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(headerHeight, height, bottomInset))
+                .frame(width: width, height: height).id("page0")
+            NewsFeedPage(tab: 1, rows: rows1, avatars: avatars1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1, hidden: searchShown, gone: pagesGone, fade: pageFade, pinch: pinchPage == 1 ? pinch : 1, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(headerHeight, height, bottomInset))
+                .frame(width: width, height: height).id("page1")
+        }.frame(width: width, height: height).id("pager").disabled(searching || searchShown)
+            .onChange {
+                page = newValue
+                pos = newValue
+                newsHome.selectTab(newValue)
+            }
+            .onPage { pos = position }
+    }.frame(width: width, height: height).cornerRadius(topLeading: radius, topTrailing: radius).clip()
+    if searchShown {
+        NewsSearchPanel(rows: searchRows, avatars: searchAvatars, status: searchStatus, bottomInset: bottomInset, pinch: pinch, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(0, max(0, height - searchTop), bottomInset))
+            .frame(width: width, height: max(0, height - searchTop)).margin(top: searchTop)
+            .keyframes(y: searchAnimated ? [15, 0] : [], duration: 0.4, curve: cubicBezier(0.2, 0.9, 0.3, 1))
+            .transition(searchAnimated ? "softGrow@1.05|softShrink@1.05" : "").animation(duration: 0.4).id("searchPanel")
+    }
+}.fillWidth().fillHeight().id("newsRoot")
+    .onMagnify { emit("magnify", magnification, ended, y, cancelled) }

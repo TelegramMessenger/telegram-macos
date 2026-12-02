@@ -1,8 +1,8 @@
 import Cocoa
+import FoundationUtils
 
 import SwiftSignalKit
 import TelegramCore
-import TGModernGrowingTextView
 import Postbox
 import InAppSettings
 import TGUIKit
@@ -124,10 +124,12 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
 //        })
     case let .emoji(query, firstWord):
         if !query.isEmpty {
-            let signal = ChatInterfaceHooks.shared.inputSource(context).searchEmoji(postbox: context.account.postbox, engine: context.engine, sharedContext: context.sharedContext, query: query, completeMatch: query.length < 3, checkPrediction: firstWord) |> mapToSignal { results in
-                return context.engine.stickers.searchEmoji(category: .init(id: 0, title: "", identifiers: results, kind: .generic))
-                |> map { (results, $0.items) }
-            } |> deliverOnResourceQueue |> delay(firstWord ? 0.3 : 0, queue: .concurrentDefaultQueue())
+            let signal: Signal<([String], [TelegramMediaFile]), NoError> = AppActions.perform(.chatInterfaceInputSource, context).map { inputSource in
+                inputSource.searchEmoji(postbox: context.account.postbox, engine: context.engine, sharedContext: context.sharedContext, query: query, completeMatch: query.length < 3, checkPrediction: firstWord) |> mapToSignal { results in
+                    return context.engine.stickers.searchEmoji(category: .init(id: 0, title: "", identifiers: results, kind: .generic))
+                    |> map { (results, $0.items) }
+                } |> deliverOnResourceQueue |> delay(firstWord ? 0.3 : 0, queue: .concurrentDefaultQueue())
+            } ?? .single(([], []))
 
             if firstWord {
                 return (inputQuery, signal |> map { matches -> (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult? in
@@ -181,8 +183,8 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
             }
             
             var pairedSignal: Signal<Peer?, NoError> = .single(nil)
-            if includeRecent, let pairedInlineBot = ChatAgentHooks.shared.pairedInlineBot {
-                pairedSignal = pairedInlineBot(context) |> take(1)
+            if includeRecent, let signal = AppActions.perform(.chatAgentPairedInlineBot, context) {
+                pairedSignal = signal |> take(1)
             }
             
             let location = chatPresentationInterfaceState.chatLocation
@@ -508,7 +510,7 @@ public func chatContextQueryForSearchMention(chatLocations: [ChatLocation], _ in
                         return false
                     }
                 }
-                if peer.displayTitle == strings().peerDeletedUser {
+                if peer.displayTitle == L.peer.deletedUser {
                     return false
                 }
                 if peer.indexName.matchesByTokens(normalizedQuery) {
@@ -528,10 +530,12 @@ public func chatContextQueryForSearchMention(chatLocations: [ChatLocation], _ in
     case let .emoji(query, firstWord):
         
         if !query.isEmpty {
-            let signal = ChatInterfaceHooks.shared.inputSource(context).searchEmoji(postbox: context.account.postbox, engine: context.engine, sharedContext: context.sharedContext, query: query, completeMatch: query.length < 3, checkPrediction: firstWord) |> mapToSignal { results in
-                return context.engine.stickers.searchEmoji(category: .init(id: 0, title: "", identifiers: results, kind: .generic))
-                |> map { ($0.isFinalResult ? results : [], $0.items) }
-            } |> deliverOnResourceQueue |> delay(firstWord ? 0.3 : 0, queue: .concurrentDefaultQueue())
+            let signal: Signal<([String], [TelegramMediaFile]), NoError> = AppActions.perform(.chatInterfaceInputSource, context).map { inputSource in
+                inputSource.searchEmoji(postbox: context.account.postbox, engine: context.engine, sharedContext: context.sharedContext, query: query, completeMatch: query.length < 3, checkPrediction: firstWord) |> mapToSignal { results in
+                    return context.engine.stickers.searchEmoji(category: .init(id: 0, title: "", identifiers: results, kind: .generic))
+                    |> map { ($0.isFinalResult ? results : [], $0.items) }
+                } |> deliverOnResourceQueue |> delay(firstWord ? 0.3 : 0, queue: .concurrentDefaultQueue())
+            } ?? .single(([], []))
 
             if firstWord {
                 return (inputQuery, .single({ _ in return nil }) |> then(signal |> map { matches -> (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult? in
@@ -619,7 +623,7 @@ func urlPreviewMatchesInput(_ chatPresentationInterfaceState: ChatPresentationIn
     guard let dataDetector, let detectedUrl = detectedPreviewUrl(chatPresentationInterfaceState, dataDetector: dataDetector) else {
         return false
     }
-    switch ChatInterfaceHooks.shared.urlPreviewInAppLink(detectedUrl, context) {
+    switch AppActions.perform(.chatInterfaceUrlPreviewInAppLink, context, detectedUrl) ?? .other {
     case let .external(url, _), let .botInvite(url), let .joinchat(url, _, _, _), let .wallpaper(url, _, _), let .theme(url, _, _), let .instantView(url, _, _):
         return urlPreview.0 == url
     default:
@@ -680,7 +684,7 @@ func urlPreviewMatchesInput(_ chatPresentationInterfaceState: ChatPresentationIn
             
             if detectedUrl != currentQuery {
                 if let detectedUrl = detectedUrl {
-                    let link = ChatInterfaceHooks.shared.urlPreviewInAppLink(detectedUrl, context)
+                    let link = AppActions.perform(.chatInterfaceUrlPreviewInAppLink, context, detectedUrl) ?? .other
                     
                     
                     let invoke:(ChatInterfaceInAppLink)->Void = { link in
@@ -730,7 +734,7 @@ func urlPreviewMatchesInput(_ chatPresentationInterfaceState: ChatPresentationIn
                             }
                             
                             if canLoad {
-                               verifyAlert_button(for: context.window, header: strings().chatSecretChatPreviewHeader, information: strings().chatSecretChatPreviewText, ok: strings().chatSecretChatPreviewOK, cancel: strings().chatSecretChatPreviewNO, successHandler: { result in
+                               verifyAlert_button(for: context.window, header: L.chat.secretChatPreviewHeader, information: L.chat.secretChatPreviewText, ok: L.chat.secretChatPreviewOK, cancel: L.chat.secretChatPreviewNO, successHandler: { result in
                                     FastSettings.setSecretChatWebPreviewAvailable(for: context.account.id.int64, value: true)
                                     invoke(link)
                                }, cancelHandler: {

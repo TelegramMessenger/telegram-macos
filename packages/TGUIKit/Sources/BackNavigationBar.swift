@@ -18,10 +18,6 @@ open class BackNavigationBar: TextButtonBarView {
         requestUpdate()
     }
 
-    override var isFitted: Bool {
-        return super.isFitted
-    }
-
     public func requestUpdate() {
         guard let controller = self.controller else {
             return

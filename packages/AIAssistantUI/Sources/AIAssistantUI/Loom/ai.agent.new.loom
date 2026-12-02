@@ -1,0 +1,57 @@
+title "AIAssistant.SidebarController.NewAgentTitle"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 400
+
+import aiAgentEditor
+import ui
+
+state callNotesSupported = false
+state otherCallAgent = false
+
+func templates() = [
+    ["id": "calls", "name": "AIAssistant.SidebarController.CallNotes", "symbol": "phone.fill", "summary": "AIAssistant.SidebarController.CallNotesSummary", "instructions": "AIAssistant.SidebarController.CallNotesInstructions", "callNotes": true, "colors": ["#34c759", "#1f9e57"]],
+    ["id": "translator", "name": "AIAssistant.SidebarController.Translator", "symbol": "character.bubble.fill", "summary": "AIAssistant.SidebarController.TranslatorSummary", "instructions": "AIAssistant.SidebarController.TranslatorInstructions", "callNotes": false, "colors": ["#5ac8fa", "#007aff"]],
+    ["id": "editor", "name": "AIAssistant.SidebarController.WritingEditor", "symbol": "pencil", "summary": "AIAssistant.SidebarController.WritingEditorSummary", "instructions": "AIAssistant.SidebarController.EditorInstructions", "callNotes": false, "colors": ["#ffb340", "#ff8a00"]],
+    ["id": "researcher", "name": "AIAssistant.SidebarController.Researcher", "symbol": "magnifyingglass", "summary": "AIAssistant.SidebarController.ResearcherSummary", "instructions": "AIAssistant.SidebarController.ResearcherInstructions", "callNotes": false, "colors": ["#bf5af2", "#8e44ec"]],
+    ["id": "blank", "name": "", "symbol": "plus", "summary": "AIAssistant.SidebarController.BlankAgentSummary", "instructions": "", "callNotes": false, "colors": ["#8e8e93", "#636366"]]
+]
+
+func templateTitle(t) = t.name == "" ? l10n("AIAssistant.SidebarController.BlankAgent") : l10n(t.name)
+
+on created(value) { ui.done(value) }
+
+component TemplateRow(t) {
+    let title = templateTitle(t)
+    let summary = l10n(t.summary)
+    HStack(spacing: 0) {
+        ZStack {
+            Rect().gradient(colors: t.colors, start: [0, 1], end: [1, 0]).fillWidth().fillHeight()
+            Image("symbol:" + t.symbol + ":19:text").color("#ffffff")
+        }.frame(width: 40, height: 40).cornerRadius(11).clip()
+        Spacer().frame(width: 12)
+        VStack(spacing: 2, alignment: .leading) {
+            Text(title).font(size: 14, weight: .medium).lineLimit(1)
+            Text(summary).font(size: 13).color(.secondary).lineLimit(2)
+        }.grow()
+        RowNext()
+    }.padding(leading: 14, trailing: 14, top: 14, bottom: 14).frame(minHeight: 64).background(.background).cornerRadius(14).pressScale(0.98).id("template." + t.id).accessibility(title, help: summary, role: "button").onTap {
+        aiAgentEditor.openTemplate(title, [
+            "creating": true,
+            "name": t.name == "" ? "" : l10n(t.name),
+            "instructions": t.instructions == "" ? "" : l10n(t.instructions),
+            "callNotes": t.callNotes,
+            "showsCallNotes": callNotesSupported && t.callNotes,
+            "otherCallAgent": otherCallAgent
+        ])
+    }
+}
+
+Screen {
+    SectionGap()
+    Header(text: l10n("AIAssistant.SidebarController.PickStartingPoint"))
+    for t in filter(templates(), t => callNotesSupported || !t.callNotes) key t.id {
+        TemplateRow(t: t).padding(leading: 20, trailing: 20, top: 5, bottom: 5)
+    }
+    SectionGap()
+}

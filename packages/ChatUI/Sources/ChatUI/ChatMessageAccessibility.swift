@@ -83,36 +83,36 @@ public struct ChatMessageAccessibility {
     private var kindLabel: String {
         switch kind {
         case .photo:
-            return pick(from: strings().voiceOverChatPhotoFrom, plain: strings().voiceOverChatPhoto, your: strings().voiceOverChatYourPhoto)
+            return pick(from: L.voiceOver.chatPhotoFrom, plain: L.voiceOver.chatPhoto, your: L.voiceOver.chatYourPhoto)
         case .video:
-            return pick(from: strings().voiceOverChatVideoFrom, plain: strings().voiceOverChatVideo, your: strings().voiceOverChatYourVideo)
+            return pick(from: L.voiceOver.chatVideoFrom, plain: L.voiceOver.chatVideo, your: L.voiceOver.chatYourVideo)
         case .voice:
-            return pick(from: strings().voiceOverChatVoiceMessageFrom, plain: strings().voiceOverChatVoiceMessage, your: strings().voiceOverChatYourVoiceMessage)
+            return pick(from: L.voiceOver.chatVoiceMessageFrom, plain: L.voiceOver.chatVoiceMessage, your: L.voiceOver.chatYourVoiceMessage)
         case .roundVideo:
-            return pick(from: strings().voiceOverChatVideoMessageFrom, plain: strings().voiceOverChatVideoMessage, your: strings().voiceOverChatYourVideoMessage)
+            return pick(from: L.voiceOver.chatVideoMessageFrom, plain: L.voiceOver.chatVideoMessage, your: L.voiceOver.chatYourVideoMessage)
         case .music:
-            return pick(from: strings().voiceOverChatMusicFrom, plain: strings().voiceOverChatMusic, your: strings().voiceOverChatYourMusic)
+            return pick(from: L.voiceOver.chatMusicFrom, plain: L.voiceOver.chatMusic, your: L.voiceOver.chatYourMusic)
         case .file:
-            return pick(from: strings().voiceOverChatFileFrom, plain: strings().voiceOverChatFile, your: strings().voiceOverChatYourFile)
+            return pick(from: L.voiceOver.chatFileFrom, plain: L.voiceOver.chatFile, your: L.voiceOver.chatYourFile)
         case .sticker:
-            return pick(from: strings().voiceOverChatStickerFrom, plain: strings().voiceOverChatSticker, your: strings().voiceOverChatYourSticker)
+            return pick(from: L.voiceOver.chatStickerFrom, plain: L.voiceOver.chatSticker, your: L.voiceOver.chatYourSticker)
         case .animatedSticker:
-            return pick(from: strings().voiceOverChatAnimatedStickerFrom, plain: strings().voiceOverChatAnimatedSticker, your: strings().voiceOverChatYourAnimatedSticker)
+            return pick(from: L.voiceOver.chatAnimatedStickerFrom, plain: L.voiceOver.chatAnimatedSticker, your: L.voiceOver.chatYourAnimatedSticker)
         case .contact:
-            return pick(from: strings().voiceOverChatContactFrom, plain: strings().voiceOverChatContact, your: strings().voiceOverChatYourContact)
+            return pick(from: L.voiceOver.chatContactFrom, plain: L.voiceOver.chatContact, your: L.voiceOver.chatYourContact)
         case let .poll(_, anonymous, _, _, _):
             if anonymous {
-                return pick(from: strings().voiceOverChatAnonymousPollFrom, plain: strings().voiceOverChatAnonymousPoll, your: strings().voiceOverChatYourAnonymousPoll)
+                return pick(from: L.voiceOver.chatAnonymousPollFrom, plain: L.voiceOver.chatAnonymousPoll, your: L.voiceOver.chatYourAnonymousPoll)
             }
-            return pick(from: strings().voiceOverChatPollFrom, plain: strings().voiceOverChatPoll, your: strings().voiceOverChatYourPoll)
+            return pick(from: L.voiceOver.chatPollFrom, plain: L.voiceOver.chatPoll, your: L.voiceOver.chatYourPoll)
         case .text, .linkPreview:
             if !isIncoming {
-                return strings().voiceOverChatYourMessage
+                return L.voiceOver.chatYourMessage
             }
             if let author = authorName, !author.isEmpty {
                 return author
             }
-            return strings().voiceOverChatMessage
+            return L.voiceOver.chatMessage
         }
     }
 
@@ -121,32 +121,46 @@ public struct ChatMessageAccessibility {
         if let reply = reply {
             let prefix: String
             if reply.isIncoming, let author = reply.authorName, !author.isEmpty {
-                prefix = strings().voiceOverChatReplyFrom(author)
+                prefix = L.voiceOver.chatReplyFrom(author)
             } else if reply.isIncoming {
-                prefix = strings().voiceOverChatReply
+                prefix = L.voiceOver.chatReply
             } else {
-                prefix = strings().voiceOverChatReplyToYourMessage
+                prefix = L.voiceOver.chatReplyToYourMessage
             }
             label = prefix + ". " + label
         }
         if let forward = forward {
             switch forward {
             case .you:
-                label = strings().voiceOverChatForwardedFromYou + ". " + label
+                label = L.voiceOver.chatForwardedFromYou + ". " + label
             case let .from(name):
-                label = strings().voiceOverChatForwardedFrom(name) + ". " + label
+                label = L.voiceOver.chatForwardedFrom(name) + ". " + label
             }
         }
         return label
     }
 
+    private static let durationFormatterLock = NSLock()
+    private static let shortDurationFormatter: DateComponentsFormatter = {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.minute, .second]
+        formatter.unitsStyle = .full
+        return formatter
+    }()
+    private static let longDurationFormatter: DateComponentsFormatter = {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.hour, .minute, .second]
+        formatter.unitsStyle = .full
+        return formatter
+    }()
+
     static func duration(_ seconds: Int?) -> String? {
         guard let seconds = seconds, seconds > 0 else {
             return nil
         }
-        let formatter = DateComponentsFormatter()
-        formatter.allowedUnits = seconds >= 3600 ? [.hour, .minute, .second] : [.minute, .second]
-        formatter.unitsStyle = .full
+        durationFormatterLock.lock()
+        defer { durationFormatterLock.unlock() }
+        let formatter = seconds >= 3600 ? longDurationFormatter : shortDurationFormatter
         return formatter.string(from: TimeInterval(seconds))
     }
 
@@ -159,19 +173,19 @@ public struct ChatMessageAccessibility {
             break
         case let .video(duration), let .voice(duration), let .roundVideo(duration):
             if let duration = ChatMessageAccessibility.duration(duration) {
-                parts.append(strings().voiceOverChatDuration(duration))
+                parts.append(L.voiceOver.chatDuration(duration))
             }
         case let .music(title, performer, duration):
-            parts.append(strings().voiceOverChatMusicTitle(title ?? strings().voiceOverChatUnknown, performer ?? strings().voiceOverChatUnknown))
+            parts.append(L.voiceOver.chatMusicTitle(title ?? L.voiceOver.chatUnknown, performer ?? L.voiceOver.chatUnknown))
             if let duration = ChatMessageAccessibility.duration(duration) {
-                parts.append(strings().voiceOverChatDuration(duration))
+                parts.append(L.voiceOver.chatDuration(duration))
             }
         case let .file(name, size):
             if let name = name, !name.isEmpty {
                 parts.append(name)
             }
             if let size = size, size > 0 {
-                parts.append(strings().voiceOverChatSize(String.prettySized(with: size)))
+                parts.append(L.voiceOver.chatSize(String.prettySized(with: size)))
             }
         case let .sticker(emoji), let .animatedSticker(emoji):
             if let emoji = emoji, !emoji.isEmpty {
@@ -182,37 +196,37 @@ public struct ChatMessageAccessibility {
                 parts.append(name)
             }
             if phones.count == 1 {
-                parts.append(strings().voiceOverChatContactPhoneNumber + ": " + phones[0])
+                parts.append(L.voiceOver.chatContactPhoneNumber + ": " + phones[0])
             } else if phones.count > 1 {
-                parts.append(strings().voiceOverChatContactPhoneNumberCountOther(phones.count) + ": " + phones.joined(separator: ", "))
+                parts.append(L.voiceOver.chatContactPhoneNumberCount(phones.count) + ": " + phones.joined(separator: ", "))
             }
             if let organization = organization, !organization.isEmpty {
-                parts.append(strings().voiceOverChatContactOrganization(organization))
+                parts.append(L.voiceOver.chatContactOrganization(organization))
             }
         case let .poll(question, _, options, votes, closed):
-            parts.append(strings().voiceOverChatTitle(question))
+            parts.append(L.voiceOver.chatTitle(question))
             let optionText = options.map { option -> String in
                 var text = option.text
                 if option.selected {
-                    text += ", " + strings().voiceOverChatOptionSelected
+                    text += ", " + L.voiceOver.chatOptionSelected
                 }
                 if let percent = option.percent {
                     text += ", \(percent)%"
                 }
                 return text
             }.joined(separator: ", ")
-            parts.append(strings().voiceOverChatPollOptionCountOther(options.count) + ": " + optionText)
-            parts.append(votes > 0 ? strings().voiceOverChatPollVotesOther(votes) : strings().voiceOverChatPollNoVotes)
+            parts.append(L.voiceOver.chatPollOptionCount(options.count) + ": " + optionText)
+            parts.append(votes > 0 ? L.voiceOver.chatPollVotesOther(votes) : L.voiceOver.chatPollNoVotes)
             if closed {
-                parts.append(strings().voiceOverChatPollFinalResults)
+                parts.append(L.voiceOver.chatPollFinalResults)
             }
         case let .linkPreview(text, title, description):
             if !text.isEmpty {
                 parts.append(text)
             }
-            var preview = strings().voiceOverChatPagePreview
+            var preview = L.voiceOver.chatPagePreview
             if let title = title, !title.isEmpty {
-                preview += ". " + strings().voiceOverChatTitle(title)
+                preview += ". " + L.voiceOver.chatTitle(title)
             }
             if let description = description, !description.isEmpty {
                 preview += ". " + description
@@ -224,7 +238,7 @@ public struct ChatMessageAccessibility {
             case .text, .linkPreview, .poll, .contact:
                 break
             default:
-                parts.append(strings().voiceOverChatCaption(caption))
+                parts.append(L.voiceOver.chatCaption(caption))
             }
         }
         return parts.joined(separator: ". ")
@@ -238,19 +252,19 @@ public struct ChatMessageAccessibility {
         case .none:
             return nil
         case .sending:
-            return strings().voiceOverChatSending
+            return L.voiceOver.chatSending
         case .failed:
-            return strings().voiceOverChatFailed
+            return L.voiceOver.chatFailed
         case let .sent(read, played):
             var parts: [String] = []
             if read {
-                parts.append(pluralRecipients ? strings().voiceOverChatSeenByRecipients : strings().voiceOverChatSeenByRecipient)
+                parts.append(pluralRecipients ? L.voiceOver.chatSeenByRecipients : L.voiceOver.chatSeenByRecipient)
             }
             if let played = played {
                 if played {
-                    parts.append(pluralRecipients ? strings().voiceOverChatPlayedByRecipients : strings().voiceOverChatPlayedByRecipient)
+                    parts.append(pluralRecipients ? L.voiceOver.chatPlayedByRecipients : L.voiceOver.chatPlayedByRecipient)
                 } else {
-                    parts.append(pluralRecipients ? strings().voiceOverChatNotPlayedByRecipients : strings().voiceOverChatNotPlayedByRecipient)
+                    parts.append(pluralRecipients ? L.voiceOver.chatNotPlayedByRecipients : L.voiceOver.chatNotPlayedByRecipient)
                 }
             }
             return parts.isEmpty ? nil : parts.joined(separator: ", ")
@@ -260,7 +274,7 @@ public struct ChatMessageAccessibility {
     public var value: String {
         var lines: [String] = []
         if isSelected == true {
-            lines.append(strings().voiceOverChatSelected)
+            lines.append(L.voiceOver.chatSelected)
         }
         let body = kindValue
         if !body.isEmpty {
@@ -273,7 +287,7 @@ public struct ChatMessageAccessibility {
             lines.append(status)
         }
         if let reply = reply, !reply.text.isEmpty {
-            lines.append(strings().voiceOverChatReplyingToMessage(reply.text))
+            lines.append(L.voiceOver.chatReplyingToMessage(reply.text))
         }
         return lines.joined(separator: "\n")
     }
@@ -284,9 +298,9 @@ public struct ChatMessageAccessibility {
         }
         switch kind {
         case .video, .voice, .roundVideo, .music:
-            return strings().voiceOverChatPlayHint
+            return L.voiceOver.chatPlayHint
         case .file:
-            return strings().voiceOverChatOpenHint
+            return L.voiceOver.chatOpenHint
         default:
             return nil
         }

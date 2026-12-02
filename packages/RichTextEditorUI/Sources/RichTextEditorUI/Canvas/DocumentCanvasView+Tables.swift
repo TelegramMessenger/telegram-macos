@@ -171,26 +171,13 @@ extension DocumentCanvasView {
     }
 
     func setTableColumnAlignment(_ alignment: TextAlignment) {
-        setTableColumnAlignment(horizontal: alignment, vertical: nil)
-    }
-
-    /// Sets the VERTICAL alignment (top / middle / bottom) of the selected column(s)' cells.
-    func setTableColumnVerticalAlignment(_ alignment: VerticalAlignment) {
-        setTableColumnAlignment(horizontal: nil, vertical: alignment)
-    }
-
-    /// Sets horizontal and/or vertical alignment on every cell of the selected column range (a nil axis is
-    /// left unchanged). Alignment now lives on `Cell` (not `ColumnSpec`), so this writes each covered cell.
-    /// One undo step; preserves the structural selection.
-    private func setTableColumnAlignment(horizontal: TextAlignment?, vertical: VerticalAlignment?) {
-        guard let a = activeTable(), horizontal != nil || vertical != nil else { return }
+        guard let a = activeTable() else { return }
         editing {
             guard case .table(var t) = a.box.currentBlock() else { return }
             let cols = structuralColumnRange() ?? selectedColumnRange(in: a.box) ?? (a.col...a.col)
             for r in t.rows.indices {
                 for c in cols where t.rows[r].cells.indices.contains(c) {
-                    if let h = horizontal { t.rows[r].cells[c].horizontalAlignment = h }
-                    if let v = vertical { t.rows[r].cells[c].verticalAlignment = v }
+                    t.rows[r].cells[c].horizontalAlignment = alignment
                 }
             }
             replaceTable(at: a.index, with: t, caretRow: a.row, caretCol: a.col)

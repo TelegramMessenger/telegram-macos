@@ -3,7 +3,7 @@ import Postbox
 import TelegramCore
 @testable import LocalAgent
 
-final class AgentRichTextTests: XCTestCase {
+final class AgentRichTextTests: LocalAgentTestCase {
     private let page = InstantPage(blocks: [
         .header(.bold(.plain("Pyth announces revenue of $13.67M"))),
         .divider,

@@ -1,0 +1,116 @@
+meta presentation = "modal"
+meta button = "AIShortcut.EditorController.Save"
+meta closeButton = true
+meta width = 400
+meta height = 520
+
+import ui
+import ai
+
+state original = ["id": "", "title": "", "json": ""]
+state name = ""
+state icon = ""
+state iconFileId = nil
+state pickedIcon = ""
+state script = ""
+state describe = ""
+state generating = false
+state error = ""
+state showInChat = true
+state canDelete = false
+state canPickEmoji = false
+state deleteInfo = ""
+
+func canWrite() = describe != "" && !generating
+
+on input(id, text) {
+    if id == "icon" && text != pickedIcon { iconFileId = nil }
+    if id == "script" { error = "" }
+}
+on submit(id) { emit("primary") }
+on primary() { ai.saveShortcut("saved", original.json, name, icon, iconFileId, script, showInChat) }
+on saved(problem) { if problem == "" { ui.done() } else { error = problem; ui.shake("script") } }
+on emoji(text, fileId) { icon = text; pickedIcon = text; iconFileId = fileId }
+on write() {
+    if canWrite() {
+        generating = true
+        error = ""
+        ai.writeShortcut("written", describe, script)
+    }
+}
+on written(problem, shortcut) {
+    generating = false
+    if problem != "" { error = problem } else {
+        let wasEmpty = script == ""
+        script = shortcut.script
+        describe = ""
+        if name == "" || shortcut.title != "" && wasEmpty { name = shortcut.title }
+        if icon == "" { icon = shortcut.icon; pickedIcon = "" }
+        error = shortcut.problem
+    }
+}
+on step(line) { script = ai.appendShortcutStep(script, line); error = "" }
+on toggle(id) { showInChat = !showInChat }
+on deleteConfirmed() { ai.deleteShortcut(original.id); ui.done("deleted") }
+
+component StepsHelp(text) {
+    Text(text).font(size: 12).color(.listGray).markdown().padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+}
+
+Screen {
+    SectionGap()
+    Card {
+        InputRow(text: $name, id: "title", placeholder: l10n("AIShortcut.EditorController.NamePlaceholder"), limit: 40, counter: true)
+        RowSeparator()
+        ZStack(alignment: .trailing) {
+            HStack(spacing: 0) {
+                TextField(l10n("AIShortcut.EditorController.EmojiPlaceholder"), text: $icon).limit(4).id("icon").fillWidth().onChange { emit("input", "icon", icon) }.onTap { emit("submit", "icon") }
+            }.padding(leading: 14, top: 12, bottom: 11, trailing: canPickEmoji ? 46 : 14).fillWidth()
+            if canPickEmoji {
+                ImageButton(image: "icon.emojiSmileTab").id("emojiPicker").onTap { ai.pickEmoji("emoji", "emojiPicker") }.padding(top: 2, trailing: 14)
+            }
+        }.fillWidth()
+    }
+    SectionGap()
+    Header(text: l10n("AIShortcut.EditorController.WriteWithAI"))
+    Card {
+        InputRow(text: $describe, id: "describe", placeholder: script == "" ? l10n("AIShortcut.EditorController.DescribeShortcutPlaceholder") : l10n("AIShortcut.EditorController.DescribeChangePlaceholder"), limit: 400, counter: true)
+        RowSeparator()
+        Row(id: "generate", enabled: canWrite()) {
+            RowTitle(text: generating ? l10n("AIShortcut.EditorController.WritingSteps") : (script == "" ? l10n("AIShortcut.EditorController.WriteSteps") : l10n("AIShortcut.EditorController.RewriteSteps")), color: canWrite() ? "accent" : "secondary")
+            Spacer()
+            if generating { RowLoading() }
+        }.onTap { emit("write") }
+    }
+    SectionGap()
+    Header(text: l10n("AIShortcut.EditorController.Steps"))
+    Card {
+        InputRow(text: $script, id: "script", placeholder: l10n("AIShortcut.EditorController.ScriptPlaceholder"), limit: 6000, counter: true)
+        RowSeparator()
+        HStack(spacing: 0) { RowTitle(text: l10n("AIShortcut.EditorController.AddStep"), color: "accent"); Spacer() }
+            .padding(h: 14).frame(minHeight: 40).fillWidth().pressColor(.highlight).tapOnPress().id("steps")
+            .onTap { ui.menu("step", stepExamples()) }
+            .onMenu { ui.menu("step", stepExamples()) }
+    }
+    if error != "" { InputError(text: error) }
+    StepsHelp(text: l10n("AIShortcut.EditorController.StepsHelp"))
+    SectionGap()
+    Card { SwitchRow(title: l10n("AIShortcut.EditorController.ShowInAllChats"), on: showInChat, id: "chat") }
+    if canDelete {
+        SectionGap()
+        Card {
+            ActionRow(title: l10n("AIShortcut.EditorController.DeleteShortcut"), id: "delete", color: "red")
+                .onTap { ui.confirm("deleteConfirmed", l10n("AIAssistant.Shortcuts.DeleteShortcut", original.title), deleteInfo, l10n("AIAssistant.Shortcuts.Delete")) }
+        }
+    }
+    SectionGap()
+}
+
+func stepExamples() = [
+    ["title": l10n("AIShortcut.EditorController.AskTheAgent"), "id": "ask: "],
+    ["title": l10n("AIShortcut.EditorController.RunATelegramAction"), "id": "run: read_messages {\"chat\": \"{{chat_id}}\", \"limit\": 30} -> messages"],
+    ["title": l10n("AIShortcut.EditorController.AskMeForAValue"), "id": l10n("AIShortcut.EditorController.InputStepExample")],
+    ["title": l10n("AIShortcut.EditorController.ConfirmFirst"), "id": l10n("AIShortcut.EditorController.ConfirmStepExample")],
+    ["title": l10n("AIShortcut.EditorController.SendToTheChat"), "id": "send: {{result}}"],
+    ["title": l10n("AIShortcut.EditorController.ShowANote"), "id": "say: {{result}}"],
+]

@@ -1,4 +1,5 @@
 from pathlib import Path
+import argparse
 import subprocess
 import struct
 import re
@@ -8,7 +9,9 @@ from short_flac import write_short_flac
 root = Path(__file__).resolve().parents[3]
 backend = root / 'packages/MediaDecodeXPC/Sources/MediaDecodeFFmpeg'
 ffmpeg = root / 'core-xprojects/FFmpeg/build/ffmpeg'
-with tempfile.TemporaryDirectory(prefix='media-backend-') as scratch:
+
+
+def prepare_backend_fixtures(scratch):
     short_flac = Path(scratch) / 'short.flac'
     write_short_flac(short_flac)
     sticker = (root / 'submodules/telegram-ios/Telegram/WatchApp/Assets/SampleStickers/sticker_vp9.webm').read_bytes()
@@ -20,13 +23,22 @@ with tempfile.TemporaryDirectory(prefix='media-backend-') as scratch:
         path = Path(scratch) / f'sticker-{rate}.webm'
         path.write_bytes(data)
         fractional.append(str(path))
-    binary = Path(scratch) / 'backend-tests'
     mirrored = Path(scratch) / 'mirrored.mp4'
     movie = bytearray((root / 'tools/tests/video-playback/fixtures/h264.mp4').read_bytes())
     track = movie.index(b'tkhd') + 4
     matrix_offset = track + (52 if movie[track] == 1 else 40)
     movie[matrix_offset:matrix_offset + 36] = struct.pack('>9i', -65536, 0, 0, 0, 65536, 0, 1920 * 65536, 0, 1073741824)
     mirrored.write_bytes(movie)
+    return mirrored, short_flac, fractional
+
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--large-video-read', action='store_true', help='Run only the large video packet input check')
+options = parser.parse_args()
+
+with tempfile.TemporaryDirectory(prefix='media-backend-') as scratch:
+    binary = Path(scratch) / 'backend-tests'
+    large_video = root / 'submodules/telegram-ios/Tests/CallUITest/Resources/test20.mp4'
     service = (root / 'packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeService.swift').read_text()
     direct = re.search(r'entry.decoder = (MDDecoderOpen\w*)\(file.fileDescriptor, (!audio, hardware, ignoreEditList[^\n]*)\)', service)
     ranged = re.search(r'entry.decoder = (MDDecoderOpenInput\w*)\([\s\S]*?\}, (!audio, hardware, ignoreEditList[^\n]*)\)', service)
@@ -45,9 +57,13 @@ with tempfile.TemporaryDirectory(prefix='media-backend-') as scratch:
         command += ['-framework', name]
     command += ['-lz', '-lbz2', '-liconv', '-o', str(binary)]
     subprocess.run(command, check=True)
+    if options.large_video_read:
+        subprocess.run([str(binary), str(large_video)], check=True)
+        raise SystemExit(0)
+    mirrored, short_flac, fractional = prepare_backend_fixtures(scratch)
     subprocess.run([str(binary), str(root / 'tools/tests/video-playback/fixtures/h264.mp4'),
                     str(root / 'tools/tests/video-playback/fixtures/hevc.mp4'),
                     str(root / 'submodules/telegram-ios/Telegram/WatchApp/Assets/SampleStickers/sticker_vp9.webm'),
                     str(root / 'submodules/telegram-ios/submodules/TelegramVoip/Tests/Fixtures/listener-audio.ogg'),
                     str(root / 'submodules/telegram-ios/submodules/TgVoipWebrtc/BroadcastMedia/Tests/fixtures/mpeg4.mp4'),
-                    str(root / 'submodules/telegram-ios/submodules/TgVoipWebrtc/BroadcastMedia/Tests/fixtures/av1.mp4'), str(mirrored), str(short_flac)] + fractional, check=True)
+                    str(root / 'submodules/telegram-ios/submodules/TgVoipWebrtc/BroadcastMedia/Tests/fixtures/av1.mp4'), str(mirrored), str(short_flac)] + fractional + [str(large_video)], check=True)

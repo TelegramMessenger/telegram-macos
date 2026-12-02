@@ -1,0 +1,49 @@
+meta presentation = "modal"
+meta width = 300
+meta height = 100
+meta size = "fixed"
+meta border = true
+meta header = false
+meta button = "Call.RatingModal.NotNow"
+meta contentFlowsBehind = false
+meta modalBackground = "card"
+meta analytics = "call.rating"
+
+import ui
+import callRating
+
+state stars = 0
+state dismissed = false
+
+VStack(spacing: 0) {
+    VStack(spacing: 0) {
+        Spacer()
+        Text(l10n("Call.RatingModal.Text")).font(size: 13, weight: .medium).color(.text).textAlign(.center).frame(maxWidth: 240)
+    }.frame(height: 45).fillWidth()
+    Spacer().frame(height: 10)
+    HStack(spacing: 10) {
+        for i in [1, 2, 3, 4, 5] key i {
+            ImageButton(image: stars >= i ? "icon.callStarHighlighted" : "icon.callStar", hardImage: true).id("star\(i)")
+                .accessibility(l10n("VoiceOver.Calls.RatingStars_other", i))
+                .onTap { if stars == 0 && !dismissed { stars = i; callRating.wait("rated", i) } }
+        }
+    }.pixelCenter()
+    Spacer()
+}.frame(width: 300, height: 100).background(.card)
+
+on rated(count) {
+    if !dismissed {
+        dismissed = true
+        callRating.submit(count)
+        ui.done()
+    }
+}
+
+on primary() {
+    if !dismissed {
+        dismissed = true
+        ui.done()
+    }
+}
+
+on willDisappear() { dismissed = true }

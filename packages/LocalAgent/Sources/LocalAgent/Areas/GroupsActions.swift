@@ -78,7 +78,7 @@ extension LocalAgentActionDispatcher {
             }
             return people(params, key: "users", permissions: permissions).flatMap { users in
                 let forum = params["forum"] as? Bool ?? false
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.groupsActionsCreateAGroupTitle, text: L10n.groupsActionsCreateGroupConfirmation(forum ? L10n.groupsActionsForum : L10n.groupsActionsGroup, title, users.isEmpty ? "" : L10n.groupsActionsWith + users.map { $0.title }.joined(separator: ", ")), actionTitle: L10n.groupsActionsCreate)).flatMap {
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.groups.actionsCreateAGroupTitle, text: L.groups.actionsCreateGroupConfirmation(forum ? L.groups.actionsForum : L.groups.actionsGroup, title, users.isEmpty ? "" : L.groups.actionsWith + users.map { $0.title }.joined(separator: ", ")), actionTitle: L.groups.actionsCreate)).flatMap {
                     self.environment.createGroup(title: title, users: users, about: LocalAgentActionDispatcher.string(params["about"]), forum: forum).map { ["created": $0.json] }
                 }
             }
@@ -90,7 +90,7 @@ extension LocalAgentActionDispatcher {
             if let username, !(5 ... 32).contains(username.count) || !username.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) {
                 return .failure(.invalid("username must be 5 to 32 letters, digits or _"))
             }
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.groupsActionsCreateAChannelTitle, text: L10n.groupsActionsCreateChannelConfirmation(username == nil ? L10n.groupsActionsPrivate : L10n.groupsActionsPublic, title, username.map { " (@\($0))" } ?? ""), actionTitle: L10n.groupsActionsCreate)).flatMap {
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.groups.actionsCreateAChannelTitle, text: L.groups.actionsCreateChannelConfirmation(username == nil ? L.groups.actionsPrivate : L.groups.actionsPublic, title, username.map { " (@\($0))" } ?? ""), actionTitle: L.groups.actionsCreate)).flatMap {
                 self.environment.createChannel(title: title, about: LocalAgentActionDispatcher.string(params["about"]), username: username).map { ["created": $0.json] }
             }
         case "add_members":
@@ -99,7 +99,7 @@ extension LocalAgentActionDispatcher {
                     guard !users.isEmpty else {
                         return .failure(.invalid("users must list at least one person"))
                     }
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.groupsActionsAddMembersTitle, text: L10n.groupsActionsAddMembersConfirmation(users.map { $0.title }.joined(separator: ", "), chat.title), actionTitle: L10n.groupsActionsAdd)).flatMap {
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.groups.actionsAddMembersTitle, text: L.groups.actionsAddMembersConfirmation(users.map { $0.title }.joined(separator: ", "), chat.title), actionTitle: L.groups.actionsAdd)).flatMap {
                         self.environment.addMembers(users, to: chat).map { .failure(.failed($0)) } ?? .success(["added": users.map { $0.json }, "chat": chat.json])
                     }
                 }
@@ -107,7 +107,7 @@ extension LocalAgentActionDispatcher {
         case "remove_member":
             return administeredChat(params, permissions: permissions).flatMap { chat in
                 self.chat(params, key: "user", permissions: permissions).flatMap { user in
-                    self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.groupsActionsRemoveMemberTitle, text: L10n.groupsActionsRemoveMemberConfirmation(user.title, chat.title), actionTitle: L10n.groupsActionsRemove)).flatMap {
+                    self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.groups.actionsRemoveMemberTitle, text: L.groups.actionsRemoveMemberConfirmation(user.title, chat.title), actionTitle: L.groups.actionsRemove)).flatMap {
                         self.environment.removeMember(user, from: chat).map { .failure(.failed($0)) } ?? .success(["removed": user.json, "chat": chat.json])
                     }
                 }
@@ -125,7 +125,7 @@ extension LocalAgentActionDispatcher {
                 if let about, about.count > 255 {
                     return .failure(.invalid("about is at most 255 characters"))
                 }
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.groupsActionsEditChatTitle, text: L10n.groupsActionsChangeConfirmation(chat.title, title.map { L10n.groupsActionsEditedTitle($0) } ?? "", about.map { L10n.groupsActionsEditedDescription($0) } ?? ""), actionTitle: L10n.groupsActionsSave)).flatMap {
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.groups.actionsEditChatTitle, text: L.groups.actionsChangeConfirmation(chat.title, title.map { L.groups.actionsEditedTitle($0) } ?? "", about.map { L.groups.actionsEditedDescription($0) } ?? ""), actionTitle: L.groups.actionsSave)).flatMap {
                     self.environment.editChat(chat, title: title, about: about).map { .failure(.failed($0)) } ?? .success(["edited": chat.json])
                 }
             }
@@ -133,7 +133,7 @@ extension LocalAgentActionDispatcher {
             return administeredChat(params, permissions: permissions).flatMap { chat in
                 let expire = LocalAgentActionDispatcher.optionalInt(params["expire_hours"]).map { max(1, min($0, 24 * 365)) }
                 let usage = LocalAgentActionDispatcher.optionalInt(params["usage_limit"]).map { max(1, min($0, 99999)) }
-                return self.confirmIfNeeded(rule, self.request(L10n.groupsActionsCreateInviteLink(chat.title))).flatMap {
+                return self.confirmIfNeeded(rule, self.request(L.groups.actionsCreateInviteLink(chat.title))).flatMap {
                     self.environment.inviteLink(for: chat, title: LocalAgentActionDispatcher.string(params["title"]), expireHours: expire, usageLimit: usage, approval: params["approval"] as? Bool ?? false).map { ["link": $0, "chat": chat.json] }
                 }
             }
@@ -147,8 +147,8 @@ extension LocalAgentActionDispatcher {
                     }
                     return self.rights(params["rights"], allowed: LocalAgentActionDispatcher.adminRights, key: "right").flatMap { rights in
                         let granted = remove ? [] : (rights.isEmpty ? ["change_info", "delete_messages", "ban_users", "invite_users", "pin_messages", "manage_calls"] : rights)
-                        let text = remove ? L10n.groupsActionsRemoveAdminConfirmation(user.title, chat.title) : L10n.groupsActionsMakeAdminConfirmation(user.title, chat.title, granted.joined(separator: ", "), rank.map { L10n.groupsActionsAdminRank($0) } ?? "")
-                        return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: remove ? L10n.groupsActionsRemoveAdminTitle : L10n.groupsActionsMakeAdminTitle, text: text, actionTitle: remove ? L10n.groupsActionsRemove : L10n.groupsActionsMakeAdmin)).flatMap {
+                        let text = remove ? L.groups.actionsRemoveAdminConfirmation(user.title, chat.title) : L.groups.actionsMakeAdminConfirmation(user.title, chat.title, granted.joined(separator: ", "), rank.map { L.groups.actionsAdminRank($0) } ?? "")
+                        return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: remove ? L.groups.actionsRemoveAdminTitle : L.groups.actionsMakeAdminTitle, text: text, actionTitle: remove ? L.groups.actionsRemove : L.groups.actionsMakeAdmin)).flatMap {
                             self.environment.setAdmin(user, in: chat, rights: granted, rank: rank).map { .failure(.failed($0)) } ?? .success(["user": user.json, "chat": chat.json, "rights": granted, "admin": !remove])
                         }
                     }
@@ -167,8 +167,8 @@ extension LocalAgentActionDispatcher {
                         }
                         let until = hours.flatMap { $0 == 0 ? nil : Int32(Date().timeIntervalSince1970) + Int32($0 * 3600) }
                         let span = until == nil ? "" : " for \(hours ?? 0) h"
-                        let text = lift ? L10n.groupsActionsLiftRestrictionsConfirmation(user.title, chat.title) : denied.contains("read") ? L10n.groupsActionsBanMemberConfirmation(user.title, chat.title, span) : L10n.groupsActionsRestrictMemberConfirmation(user.title, chat.title, span, denied.joined(separator: ", "))
-                        return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: lift ? L10n.groupsActionsLiftRestrictionsTitle : (denied.contains("read") ? L10n.groupsActionsBanMemberTitle : L10n.groupsActionsRestrictMemberTitle), text: text, actionTitle: lift ? L10n.groupsActionsLift : (denied.contains("read") ? L10n.groupsActionsBan : L10n.groupsActionsRestrict))).flatMap {
+                        let text = lift ? L.groups.actionsLiftRestrictionsConfirmation(user.title, chat.title) : denied.contains("read") ? L.groups.actionsBanMemberConfirmation(user.title, chat.title, span) : L.groups.actionsRestrictMemberConfirmation(user.title, chat.title, span, denied.joined(separator: ", "))
+                        return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: lift ? L.groups.actionsLiftRestrictionsTitle : (denied.contains("read") ? L.groups.actionsBanMemberTitle : L.groups.actionsRestrictMemberTitle), text: text, actionTitle: lift ? L.groups.actionsLift : (denied.contains("read") ? L.groups.actionsBan : L.groups.actionsRestrict))).flatMap {
                             self.environment.restrict(user, in: chat, deny: denied, untilDate: until).map { .failure(.failed($0)) } ?? .success(["user": user.json, "chat": chat.json, "denied": denied, "until": until.map { Int($0) } ?? 0])
                         }
                     }
@@ -185,8 +185,8 @@ extension LocalAgentActionDispatcher {
                     guard changeRights || slow != nil else {
                         return .failure(.invalid("pass deny (a list, empty allows everything) or slow_mode_seconds"))
                     }
-                    let parts = [changeRights ? (deny.isEmpty ? L10n.groupsActionsAllowAllPermissions : L10n.groupsActionsDenyPermissions(deny.joined(separator: ", "))) : nil, slow.map { $0 == 0 ? L10n.groupsActionsTurnSlowModeOff : L10n.groupsActionsSetSlowModeOther(Int($0)) }].compactMap { $0 }
-                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.groupsActionsChangePermissionsTitle, text: L10n.groupsActionsChangePermissionsConfirmation(parts.joined(separator: L10n.groupsActionsAnd), chat.title), actionTitle: L10n.groupsActionsChange)).flatMap {
+                    let parts = [changeRights ? (deny.isEmpty ? L.groups.actionsAllowAllPermissions : L.groups.actionsDenyPermissions(deny.joined(separator: ", "))) : nil, slow.map { $0 == 0 ? L.groups.actionsTurnSlowModeOff : L.groups.actionsSetSlowMode(Int($0)) }].compactMap { $0 }
+                    return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.groups.actionsChangePermissionsTitle, text: L.groups.actionsChangePermissionsConfirmation(parts.joined(separator: L.groups.actionsAnd), chat.title), actionTitle: L.groups.actionsChange)).flatMap {
                         self.environment.setChatPermissions(chat, deny: changeRights ? deny : nil, slowModeSeconds: slow).map { .failure(.failed($0)) } ?? .success(["chat": chat.json, "denied": changeRights ? deny : [], "slow_mode_seconds": slow ?? -1])
                     }
                 }
@@ -197,7 +197,7 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("Saved Messages can't be deleted"))
                 }
                 let forEveryone = params["for_everyone"] as? Bool ?? false
-                let confirmation = LocalAgentConfirmation(title: L10n.groupsActionsDeleteChatTitle, text: L10n.groupsActionsDeleteChatConfirmation(chat.title, forEveryone ? L10n.groupsActionsForEveryone : L10n.groupsActionsFromYourChatList), actionTitle: L10n.groupsActionsDelete)
+                let confirmation = LocalAgentConfirmation(title: L.groups.actionsDeleteChatTitle, text: L.groups.actionsDeleteChatConfirmation(chat.title, forEveryone ? L.groups.actionsForEveryone : L.groups.actionsFromYourChatList), actionTitle: L.groups.actionsDelete)
                 return self.confirmIfNeeded(rule, confirmation).flatMap {
                     self.environment.deleteChat(chat, forEveryone: forEveryone).map { .failure(.failed($0)) } ?? .success(["deleted": chat.json, "for_everyone": forEveryone])
                 }
@@ -207,7 +207,7 @@ extension LocalAgentActionDispatcher {
                 guard let title = LocalAgentActionDispatcher.string(params["title"]), title.count <= 128 else {
                     return .failure(.invalid("title is required, at most 128 characters"))
                 }
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.groupsActionsCreateATopicTitle, text: L10n.groupsActionsCreateTopicConfirmation(title, chat.title), actionTitle: L10n.groupsActionsCreate)).flatMap {
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.groups.actionsCreateATopicTitle, text: L.groups.actionsCreateTopicConfirmation(title, chat.title), actionTitle: L.groups.actionsCreate)).flatMap {
                     self.environment.createTopic(in: chat, title: title).map { ["topic": Int($0), "title": title, "chat": chat.json] }
                 }
             }
@@ -224,7 +224,7 @@ extension LocalAgentActionDispatcher {
                 if let title, title.count > 128 {
                     return .failure(.invalid("title is at most 128 characters"))
                 }
-                return self.confirmIfNeeded(rule, self.request(L10n.groupsActionsEditTopic(chat.title))).flatMap {
+                return self.confirmIfNeeded(rule, self.request(L.groups.actionsEditTopic(chat.title))).flatMap {
                     self.environment.editTopic(topic, in: chat, title: title, closed: closed).map { .failure(.failed($0)) } ?? .success(["topic": Int(topic), "edited": true])
                 }
             }
@@ -249,7 +249,7 @@ extension TelegramAgentEnvironment {
             created = wait(signal, timeout: 30).flatMap { $0 }
         }
         guard let created, let chat = peer(created) else {
-            return .failure(.failed(L10n.groupsActionsCreateGroupFailed))
+            return .failure(.failed(L.groups.actionsCreateGroupFailed))
         }
         return .success(chat)
     }
@@ -262,14 +262,14 @@ extension TelegramAgentEnvironment {
         }
         guard let created = wait(signal, timeout: 30).flatMap({ $0 }), let chat = peer(created) else {
             if case .tooMuchJoined? = failure {
-                return .failure(.failed(L10n.groupsActionsTooManyChats))
+                return .failure(.failed(L.groups.actionsTooManyChats))
             }
-            return .failure(.failed(L10n.groupsActionsCreateChannelFailed))
+            return .failure(.failed(L.groups.actionsCreateChannelFailed))
         }
         if let username {
             let update = context.engine.peers.updateAddressName(domain: .peer(created), name: username)
             if case .some(.some) = finish(update, timeout: 20) {
-                return .failure(.failed(L10n.groupsActionsChannelUsernameUnavailable(title, username)))
+                return .failure(.failed(L.groups.actionsChannelUsernameUnavailable(title, username)))
             }
         }
         return .success(peer(created) ?? chat)
@@ -295,7 +295,7 @@ extension TelegramAgentEnvironment {
         }
         for id in ids {
             if case .some(.some) = finish(context.engine.peers.addGroupMember(peerId: peerId, memberId: id), timeout: 20) {
-                return L10n.groupsActionsAddMemberFailed
+                return L.groups.actionsAddMemberFailed
             }
         }
         return nil
@@ -313,10 +313,10 @@ extension TelegramAgentEnvironment {
             return "unknown chat"
         }
         if let title, case .some(.some) = finish(context.engine.peers.updatePeerTitle(peerId: peerId, title: title), timeout: 20) {
-            return L10n.groupsActionsEditTitleFailed
+            return L.groups.actionsEditTitleFailed
         }
         if let about, case .some(.some) = finish(context.engine.peers.updatePeerDescription(peerId: peerId, description: about.isEmpty ? nil : about), timeout: 20) {
-            return L10n.groupsActionsEditDescriptionFailed
+            return L.groups.actionsEditDescriptionFailed
         }
         return nil
     }
@@ -328,7 +328,7 @@ extension TelegramAgentEnvironment {
         let expire = expireHours.map { Int32(Date().timeIntervalSince1970) + Int32($0 * 3600) }
         let signal = context.engine.peers.createPeerExportedInvitation(peerId: peerId, title: title, expireDate: expire, usageLimit: usageLimit.map { Int32($0) }, requestNeeded: approval ? true : nil, subscriptionPricing: nil) |> `catch` { _ in Signal<ExportedInvitation?, NoError>.single(nil) }
         guard let invitation = wait(signal, timeout: 20).flatMap({ $0 }), case let .link(link, _, _, _, _, _, _, _, _, _, _, _, _) = invitation else {
-            return .failure(.failed(L10n.groupsActionsCreateInviteLinkFailed))
+            return .failure(.failed(L.groups.actionsCreateInviteLinkFailed))
         }
         return .success(link)
     }
@@ -343,7 +343,7 @@ extension TelegramAgentEnvironment {
             case .some(true):
                 return nil
             case .some(false):
-                return L10n.groupsActionsChangeGroupAdminFailed
+                return L.groups.actionsChangeGroupAdminFailed
             case .none:
                 return "changing the admin timed out"
             }
@@ -355,11 +355,11 @@ extension TelegramAgentEnvironment {
         case let .some(.some(error)):
             switch error {
             case .addMemberError:
-                return L10n.groupsActionsInviteMemberFirst
+                return L.groups.actionsInviteMemberFirst
             case .adminsTooMuch:
-                return L10n.groupsActionsTooManyAdmins
+                return L.groups.actionsTooManyAdmins
             default:
-                return L10n.groupsActionsAddAdminFailed
+                return L.groups.actionsAddAdminFailed
             }
         case .none:
             return "changing the admin timed out"
@@ -374,10 +374,10 @@ extension TelegramAgentEnvironment {
             if deny.contains("read") {
                 return removeMember(user, from: chat)
             }
-            return L10n.groupsActionsRestrictionsRequireSupergroup
+            return L.groups.actionsRestrictionsRequireSupergroup
         }
         let rights = deny.isEmpty ? nil : TelegramChatBannedRights(flags: TelegramAgentEnvironment.bannedFlags(deny), untilDate: untilDate ?? Int32.max)
-        return wait(context.engine.peers.updateChannelMemberBannedRights(peerId: peerId, memberId: memberId, rights: rights), timeout: 20) == nil ? L10n.groupsActionsRestrictMemberFailed : nil
+        return wait(context.engine.peers.updateChannelMemberBannedRights(peerId: peerId, memberId: memberId, rights: rights), timeout: 20) == nil ? L.groups.actionsRestrictMemberFailed : nil
     }
 
     func setChatPermissions(_ chat: LocalAgentChat, deny: [String]?, slowModeSeconds: Int?) -> String? {
@@ -392,13 +392,13 @@ extension TelegramAgentEnvironment {
         }
         if let slowModeSeconds {
             guard peerId.namespace == Namespaces.Peer.CloudChannel else {
-                return L10n.groupsActionsSlowModeRequiresSupergroup
+                return L.groups.actionsSlowModeRequiresSupergroup
             }
             switch finish(context.engine.peers.updateChannelSlowModeInteractively(peerId: peerId, timeout: slowModeSeconds == 0 ? nil : Int32(slowModeSeconds)), timeout: 20) {
             case .some(.none):
                 break
             case .some(.some):
-                return L10n.groupsActionsSetSlowModeFailed
+                return L.groups.actionsSetSlowModeFailed
             case .none:
                 return "changing slow mode timed out"
             }
@@ -425,7 +425,7 @@ extension TelegramAgentEnvironment {
                 }
             }) ?? false
             guard isOwner else {
-                return L10n.groupsActionsDeleteRequiresOwner(chat.title)
+                return L.groups.actionsDeleteRequiresOwner(chat.title)
             }
         }
         if forEveryone, peerId.namespace == Namespaces.Peer.CloudChannel {
@@ -433,7 +433,7 @@ extension TelegramAgentEnvironment {
             case .some(.none), .none:
                 break
             case .some(.some):
-                return L10n.groupsActionsDeleteChatFailed(chat.title)
+                return L.groups.actionsDeleteChatFailed(chat.title)
             }
         }
         return wait(context.engine.peers.removePeerChat(peerId: peerId, reportChatSpam: false, deleteGloballyIfPossible: forEveryone), timeout: 30) == nil ? "deleting timed out" : nil
@@ -446,7 +446,7 @@ extension TelegramAgentEnvironment {
         let colors: [Int32] = [0x6FB9F0, 0xFFD67E, 0xCB86DB, 0x8EEE98, 0xFF93B2, 0xFB6F5F]
         let signal = context.engine.peers.createForumChannelTopic(id: peerId, title: title, iconColor: colors.randomElement()!, iconFileId: nil) |> map(Optional.init) |> `catch` { _ in Signal<Int64?, NoError>.single(nil) }
         guard let id = wait(signal, timeout: 20).flatMap({ $0 }) else {
-            return .failure(.failed(L10n.groupsActionsCreateTopicFailed))
+            return .failure(.failed(L.groups.actionsCreateTopicFailed))
         }
         return .success(id)
     }
@@ -458,11 +458,11 @@ extension TelegramAgentEnvironment {
         if let title {
             let icon = wait(context.engine.data.get(TelegramEngine.EngineData.Item.Peer.ThreadData(id: peerId, threadId: topic))).flatMap { $0 }?.info.icon
             if case .some(.some) = finish(context.engine.peers.editForumChannelTopic(id: peerId, threadId: topic, title: title, iconFileId: icon), timeout: 20) {
-                return L10n.groupsActionsRenameTopicFailed
+                return L.groups.actionsRenameTopicFailed
             }
         }
         if let closed, case .some(.some) = finish(context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: topic, isClosed: closed), timeout: 20) {
-            return L10n.groupsActionsChangeTopicStateFailed(closed ? L10n.groupsActionsClose : L10n.groupsActionsReopen)
+            return L.groups.actionsChangeTopicStateFailed(closed ? L.groups.actionsClose : L.groups.actionsReopen)
         }
         return nil
     }

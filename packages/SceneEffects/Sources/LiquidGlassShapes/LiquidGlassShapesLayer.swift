@@ -1,7 +1,7 @@
 import Foundation
 import Cocoa
 import Metal
-import TGUIKit
+import LoomNative
 import MetalEngine
 
 public protocol LiquidGlassShapesSource: AnyObject {

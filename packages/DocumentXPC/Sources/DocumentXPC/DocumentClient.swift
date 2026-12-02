@@ -784,9 +784,11 @@ public final class DocumentClient {
         connection.exportedObject = DocumentProgressReceiver(queue: queue) { [weak self] id, fraction in
             guard let self, self.generation == generation, let active = self.active, active.id == id, !active.cancellation.isCancelled else { return }
             if active.progressReceiver == nil {
-                active.progressReceiver = DocumentProgressReceiver(queue: self.callbacks) { [weak active] _, fraction in
-                    guard let active, !active.cancellation.isCancelled else { return }
-                    active.progress?(fraction)
+                let cancellation = active.cancellation
+                let progress = active.progress
+                active.progressReceiver = DocumentProgressReceiver(queue: self.callbacks) { _, fraction in
+                    guard !cancellation.isCancelled else { return }
+                    progress?(fraction)
                 }
             }
             active.progressReceiver?.progress(id, fraction: fraction)
@@ -1357,12 +1359,14 @@ public final class DocumentClient {
             }
         }
         request.pixelDigestContext = nil
+        let progressReceiver = request.progressReceiver
         let cancellation = request.cancellation
         let cost = request.cost
         let id = request.id
         let natural: Bool
         if case .pdfNatural = request.operation { natural = true } else { natural = false }
         callbacks.async { [weak self, admissionState] in
+            _ = progressReceiver
             admissionState.release(cost)
             if let self {
                 if natural {

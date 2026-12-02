@@ -79,7 +79,7 @@ extension LocalAgentActionDispatcher {
                     return .failure(.invalid("giveaway_status works for giveaways posted in channels and groups; chat is \(chat.title)"))
                 }
                 return self.messageId(params).flatMap { id in
-                    self.confirmIfNeeded(rule, self.request("see the giveaway in “\(chat.title)”")).flatMap { //TODOLANG
+                    self.confirmIfNeeded(rule, self.request(L.account.actionsSeeGiveaway(chat.title))).flatMap {
                         self.environment.giveawayStatus(id, in: chat).map { facts -> Any in
                             var result = LocalAgentActionDispatcher.factsJSON(facts, permissions: permissions)
                             result["chat"] = chat.json
@@ -94,7 +94,7 @@ extension LocalAgentActionDispatcher {
             guard let slug = LocalAgentActionDispatcher.giftCodeSlug(params["code"]) else {
                 return .failure(.invalid("code is a gift code or a t.me/giftcode/… link"))
             }
-            return confirmIfNeeded(rule, request("check a Premium gift code without using it")).flatMap { () -> Result<Any, LocalAgentActionError> in //TODOLANG
+            return confirmIfNeeded(rule, request(L.account.actionsCheckGiftCode)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 self.environment.giftCodeInfo(slug).map { facts -> Any in
                     var result = LocalAgentActionDispatcher.factsJSON(facts, permissions: permissions)
                     result["note"] = "Checked only: the code was not used. Using it is left to the user, who opens the link in Telegram."
@@ -125,7 +125,7 @@ extension LocalAgentActionDispatcher {
                 number = parsed
             }
             let subject = name.map { "@" + $0 } ?? "+" + (number ?? "")
-            return confirmIfNeeded(rule, request("look up \(subject) on Fragment")).flatMap { () -> Result<Any, LocalAgentActionError> in //TODOLANG
+            return confirmIfNeeded(rule, request(L.account.actionsLookUpOnFragment(subject))).flatMap { () -> Result<Any, LocalAgentActionError> in
                 self.environment.collectibleInfo(username: name, phone: number).map { found -> Any in
                     var result: [String: Any] = name.map { ["username": "@" + $0] } ?? ["phone": subject]
                     guard let found else {
@@ -147,7 +147,7 @@ extension LocalAgentActionDispatcher {
         case "post_author":
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageId(params).flatMap { id in
-                    self.confirmIfNeeded(rule, self.request("see who signed a post in “\(chat.title)”")).flatMap { //TODOLANG
+                    self.confirmIfNeeded(rule, self.request(L.account.actionsSeePostSigner(chat.title))).flatMap {
                         self.environment.postAuthor(id, in: chat).map { facts -> Any in
                             var result = LocalAgentActionDispatcher.factsJSON(facts, permissions: permissions)
                             if result["author"] as? String == "hidden" {
@@ -171,7 +171,7 @@ extension LocalAgentActionDispatcher {
                 }
             }
         case "account_checkup":
-            return confirmIfNeeded(rule, request("see a summary of the account's security settings")).flatMap { () -> Result<Any, LocalAgentActionError> in //TODOLANG
+            return confirmIfNeeded(rule, request(L.account.actionsSeeSecuritySummary)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 let environment = self.environment
                 let answers = LocalAgentActionDispatcher.readAtOnce(3, time: LocalAgentActionDispatcher.checkupBudget) { index -> Any? in
                     switch index {

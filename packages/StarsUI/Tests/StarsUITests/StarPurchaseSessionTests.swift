@@ -2,6 +2,11 @@ import XCTest
 @testable import StarsUI
 
 final class StarPurchaseSessionTests: XCTestCase {
+    override class func setUp() {
+        super.setUp()
+        EnglishCatalog.install()
+    }
+
     func testDismissWhilePayingDetachesAndKeepsTheResult() {
         let session = StarPurchaseSession()
         guard let attempt = session.begin() else {

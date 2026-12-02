@@ -22,22 +22,6 @@ public struct EditImageCanvasReaction: Codable, Equatable {
         return CGSize(width: side, height: side)
     }
 
-    static func heart() -> Self? {
-        return editImageCanvasEmojiImage("❤️").map { Self(reaction: .builtin("❤"), image: $0) }
-    }
-
-    static func shortcutImage() -> NSImage {
-        let width = 48
-        let size = CGSize(width: width, height: width)
-        guard let reaction = heart(), let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: width, height: width, bitsPerComponent: 8, bytesPerRow: 0,
-                space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return outline }
-        context.translateBy(x: 24, y: 24)
-        context.scaleBy(x: 1, y: -1)
-        reaction.draw(in: context, size: CGSize(width: size.width * 0.83, height: size.height * 0.83), mirrored: false)
-        return context.makeImage().map { NSImage(cgImage: $0, size: CGSize(width: 24, height: 24)) } ?? outline
-    }
-
     func draw(in context: CGContext, size: CGSize, mirrored: Bool) {
         let side = size.width
         let background = CGRect(x: -0.55 * side, y: -0.58 * side, width: 1.07 * side, height: 1.09 * side)

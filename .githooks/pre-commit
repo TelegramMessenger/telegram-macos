@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+paths=(
+    ':(glob)**/*.swift'
+    ':(glob)**/*.loom'
+    ':(glob)Telegram-Mac/*.lproj/Localizable.strings'
+    ':(glob)TelegramShare/*.lproj/Localizable.strings'
+    'Telegram.xcodeproj/project.pbxproj'
+    ':(glob)tools/l10n*'
+    'tools/swiftgen.sh'
+    '.githooks/pre-commit'
+)
+
+status=0
+git diff --cached --quiet -- "${paths[@]}" || status=$?
+case "$status" in
+    0) exit 0 ;;
+    1) ;;
+    *) exit "$status" ;;
+esac
+
+snapshot=$(mktemp -d "${TMPDIR:-/tmp}/telegram-l10n-check.XXXXXX")
+trap 'rm -rf -- "$snapshot"' EXIT
+git ls-files -z -- "${paths[@]}" |
+    git checkout-index --ignore-skip-worktree-bits --prefix="$snapshot/" -z --stdin
+
+if ! python3 -B "$snapshot/tools/l10n" gen --check --check-translations; then
+    printf '%s\n' 'Fix the reported localization errors and stage the corrected inputs and accessors.' >&2
+    exit 1
+fi

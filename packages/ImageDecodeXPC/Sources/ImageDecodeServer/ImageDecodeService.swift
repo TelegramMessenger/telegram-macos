@@ -195,7 +195,7 @@ struct DecodeOptions {
         let scale = (values["scale"] as? Double) ?? 1
         guard width.isFinite, height.isFinite, scale.isFinite, width > 0, height > 0, scale > 0, scale <= 4,
               width * scale <= Double(ImageDecodeLimits.maximumSide), height * scale <= Double(ImageDecodeLimits.maximumSide) else { return nil }
-        if format != .automatic && format != .webP && !ImageDecodeLimits.validOutput(width: Int(ceil(width * scale)), height: Int(ceil(height * scale))) { return nil }
+        if format != .automatic && format != .webP && format.pluginImageType == nil && !ImageDecodeLimits.validOutput(width: Int(ceil(width * scale)), height: Int(ceil(height * scale))) { return nil }
         let slotArray = values["slots"] as? NSArray ?? []
         guard slotArray.count <= 16, let slots = slotArray as? [NSDictionary] else { return nil }
         var slotBytes = 0
@@ -225,6 +225,11 @@ struct DecodeOptions {
         self.preserveSourceBitDepth = values["preserveSourceBitDepth"] as? Bool ?? false
         self.restrictImageFormats = values["restrictImageFormats"] as? Bool ?? false
         guard !preserveSourceColorSpace || values["colorSpace"] == nil else { return nil }
+        if format.pluginImageType != nil {
+            guard maximum <= ImageDecodeLimits.maximumPluginImageSide, index == 0, !incremental,
+                  !gifSession, !webPSession, !preserveSourceColorSpace, !preserveSourceBitDepth,
+                  values["colorSpace"] == nil, slots.isEmpty else { return nil }
+        }
         if gifSession && (format != .automatic || self.incremental) { return nil }
         if webPSession && ((format != .automatic && format != .webP) || self.incremental || gifSession) { return nil }
         if let value = values["colorSpace"] {
@@ -337,26 +342,6 @@ public enum ImageDecodeEngine {
             source.lock.lock()
             defer { source.lock.unlock() }
             return Int(source.webP?.decodedFrameCount ?? 0)
-        }
-
-        var peakWebPAllocationBytes: Int {
-            lock.lock()
-            let source = cached
-            lock.unlock()
-            guard let source = source else { return 0 }
-            source.lock.lock()
-            defer { source.lock.unlock() }
-            return Int(source.webP?.nativeAllocationPeak ?? 0)
-        }
-
-        var webPAllocationLimitExceeded: Bool {
-            lock.lock()
-            let source = cached
-            lock.unlock()
-            guard let source = source else { return false }
-            source.lock.lock()
-            defer { source.lock.unlock() }
-            return source.webP?.nativeAllocationLimitExceeded ?? false
         }
 
         private func clear() {
@@ -474,8 +459,10 @@ public enum ImageDecodeEngine {
     }
 
     private static func decode(_ encodedData: Data, options: DecodeOptions, session: SourceSession?, workingSet: ImageDecodeWorkingSet, retainOutput: ((ImageDecodeServiceAdmission.Ticket) -> Void)?) throws -> (IOSurface?, Data?, NSDictionary)? {
+        let pluginImageType = options.format.pluginImageType
+        if pluginImageType != nil, !options.format.permitsPluginImageData(encodedData) { return nil }
         let compressed = encodedData.starts(with: [0x1f, 0x8b])
-        let raster = options.format == .automatic || options.format == .webP
+        let raster = options.format == .automatic || options.format == .webP || pluginImageType != nil
         let initialBytes = encodedData.count + options.slotBytes + (options.displayColorSpace?.profile.count ?? 0)
         let parserBytes = ImageDecodeWorkingSet.hasRasterHeader(encodedData) ? 65536 : encodedData.count * 8 + 65536
         try workingSet.reserve(initialBytes + (compressed ? 8 * 1024 * 1024 : (raster ? parserBytes : 0)))
@@ -489,7 +476,7 @@ public enum ImageDecodeEngine {
         switch options.format {
         case .svg, .svgNano, .svgPrepared, .svgSlots:
             return try svg(data, options: options, workingSet: workingSet, retainOutput: retainOutput)
-        case .automatic, .webP:
+        case .automatic, .webP, .pluginPNG, .pluginJPEG:
             break
         }
         if compressed { try workingSet.reserve(data.count * 8 + 65536) }
@@ -521,6 +508,9 @@ public enum ImageDecodeEngine {
         if let webP = source.webP { return try webPImage(webP, options: options, workingSet: workingSet, retainOutput: retainOutput) }
         guard let imageIO = source.imageIO else { return nil }
         let sourceType = CGImageSourceGetType(imageIO) as String?
+        if let pluginImageType, sourceType != pluginImageType || CGImageSourceGetCount(imageIO) != 1 || CGImageSourceGetStatus(imageIO) != .statusComplete {
+            return nil
+        }
         if !compressed {
             try workingSet.reserve(max(0, ImageDecodeWorkingSet.parserBytes(inputBytes: data.count, type: sourceType) - parserBytes))
         }
@@ -533,6 +523,7 @@ public enum ImageDecodeEngine {
               let requestedMaximum = ImageDecodeLimits.thumbnailMaximum(width: width, height: height, requested: options.maximum) else { return nil }
         let count = CGImageSourceGetCount(imageIO)
         guard count > 0, count <= ImageDecodeLimits.maximumFrames else { return nil }
+        if pluginImageType != nil, max(width, height) > ImageDecodeLimits.maximumPluginImageSide { return nil }
         let orientation = (raw[kCGImagePropertyOrientation as String] as? Int) ?? 1
         var metadata = Self.metadata(width: width, height: height, count: count, orientation: orientation, type: sourceType, properties: ImageDecodeLimits.filteredProperties(raw, skippingInvalidProperties: true) ?? [:])
         if options.probe { return (nil, nil, metadata as NSDictionary) }

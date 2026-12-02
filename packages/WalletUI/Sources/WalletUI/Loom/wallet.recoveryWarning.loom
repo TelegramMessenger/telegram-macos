@@ -1,0 +1,33 @@
+title ""
+meta presentation = "modal"
+meta button = "Wallet.InfoController.ShowSecretPhrase"
+meta header = false
+meta width = 360
+meta modalBackground = "card"
+meta analytics = "wallet.recovery_phrase.warning"
+meta returnKey = "primary"
+
+import ui
+
+on primary() { ui.done(true) }
+
+component Warning(icon, text) {
+    HStack(spacing: 14, alignment: .top) {
+        HStack(spacing: 0) { Spacer(); Image(icon); Spacer() }.frame(width: 30)
+        Text(text).font(size: 13).markdown("medium").color(.text).frame(width: 244)
+    }.frame(minHeight: 30).padding(leading: 36, top: 10, bottom: 10, trailing: 36).fillWidth()
+}
+
+ScrollView { VStack(spacing: 0, alignment: .leading) {
+    Spacer().frame(height: 10)
+    VStack(spacing: 0, alignment: .center) {
+        Media("lottie:wallet_word_list").frame(width: 100, height: 100)
+        Text(l10n("Wallet.InfoController.SecretPhrase")).font(size: 18, weight: "medium").color(.text).textAlign(.center).padding(top: 10).fillWidth()
+        Text(l10n("Wallet.InfoController.SecretPhraseInfo")).font(size: 13).markdown("medium").color(.text).textAlign(.center).padding(top: 10).fillWidth()
+    }.padding(leading: 20, top: 10, trailing: 20).fillWidth()
+    Spacer().frame(height: 30)
+    Warning(icon: "icon.Wallet_InfoHidden", text: l10n("Wallet.InfoController.NeverShare"))
+    Warning(icon: "icon.Wallet_InfoWarning", text: l10n("Wallet.InfoController.CanSteal"))
+    Warning(icon: "icon.Wallet_InfoShield", text: l10n("Wallet.InfoController.SupportNeverAsks"))
+    Spacer().frame(height: 20)
+} }.background(.card).fillHeight()

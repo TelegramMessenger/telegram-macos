@@ -23,6 +23,12 @@ def declaration(source, pattern):
     raise ValueError("Unterminated declaration: " + pattern)
 
 
+def write_if_changed(path, content):
+    if path.exists() and path.read_text() == content:
+        return
+    path.write_text(content)
+
+
 def prepare(output):
     output.mkdir(parents=True, exist_ok=True)
     source = (ROOT / "Telegram-Mac/updater/AppUpdateViewController.swift").read_text()
@@ -32,7 +38,7 @@ def prepare(output):
     host = declaration(source, r"^final class UpdateHost ")
     hash_method = declaration(source, r"^    static func codeDirectoryHash\(")
     architecture = 'enum UpdateArchitecture {\n    static let baseCodeDirectoryHashKey = "telegramBaseCDHash"\n' + hash_method + '\n}'
-    output.joinpath("TelegramExtraction.swift").write_text((ROOT / "buildbox/sparkle2/Extraction.swift.inc").read_text() + "\n" + "\n\n".join([host, feed, architecture, archive]))
+    write_if_changed(output.joinpath("TelegramExtraction.swift"), (ROOT / "buildbox/sparkle2/Extraction.swift.inc").read_text() + "\n" + "\n\n".join([host, feed, architecture, archive]))
     installer = (FORK / "Autoupdate/AppInstaller.m").read_text()
     needle = '    id<SUUnarchiverProtocol> unarchiver = [SUUnarchiver unarchiverForPath:archivePath extractionDirectory:_extractionDirectory updatingHostBundlePath:_host.bundlePath decryptionPassword:_decryptionPassword expectingInstallationType:_installationType];'
     if installer.count(needle) != 1:
@@ -51,7 +57,7 @@ def prepare(output):
     unarchiver.signature = _signatures.ed25519SignatureStatus == SUSigningInputStatusPresent ? [[NSData dataWithBytes:_signatures.ed25519Signature length:64] base64EncodedStringWithOptions:0] : @"";''')
     marker = '@implementation AppInstaller'
     installer = installer.replace(marker, (ROOT / "buildbox/sparkle2/Unarchiver.m.inc").read_text() + '\n' + marker)
-    output.joinpath("AppInstaller.m").write_text(installer)
+    write_if_changed(output.joinpath("AppInstaller.m"), installer)
     plain = (FORK / "Autoupdate/SUPlainInstaller.m").read_text()
     plain = plain.replace("@implementation SUPlainInstaller", "extern char *TGVerifyUpdate(const char *, const char *);\n\n@implementation SUPlainInstaller")
     marker = "    return [self startInstallationToURL:"
@@ -66,7 +72,7 @@ def prepare(output):
         return NO;
     }
 ''' + marker)
-    output.joinpath("SUPlainInstaller.m").write_text(plain)
+    write_if_changed(output.joinpath("SUPlainInstaller.m"), plain)
     for name in ("SPUUpdater", "SPUInstallerDriver"):
         text = (FORK / "Sparkle" / (name + ".m")).read_text()
         owner = "self" if name == "SPUUpdater" else "_updater"
@@ -80,7 +86,7 @@ def prepare(output):
             text = text.replace("    [installerLauncher launchInstallerWithHostBundlePath:", "    TGSetInstallationIdentifier(installerLauncher, hostBundleIdentifier);\n    [installerLauncher launchInstallerWithHostBundlePath:")
             text = text.replace("    _relaunch = relaunch;", "    relaunch = TGInstallationRelaunch(_updater, relaunch);\n    _relaunch = relaunch;")
             text = text.replace("installerDidFinishPreparationAndWillInstallImmediately:hasTargetTerminated", "installerDidFinishPreparationAndWillInstallImmediately:NO")
-        output.joinpath(name + ".m").write_text(session_header + text)
+        write_if_changed(output.joinpath(name + ".m"), session_header + text)
     launcher = (FORK / "InstallerLauncher/SUInstallerLauncher.m").read_text()
     launcher = launcher.replace("hostBundle.bundleIdentifier", "TGInstallationIdentifier(self, hostBundle.bundleIdentifier)")
     launcher = launcher.replace("@(copiedApplication).stringValue];", "@(copiedApplication).stringValue, hostBundleIdentifier];")
@@ -94,12 +100,12 @@ def prepare(output):
 
     wrapper = (ROOT / "buildbox/sparkle2/Launcher.m").read_text()
     wrapper = wrapper.replace('#import "../../submodules/Sparkle/InstallerLauncher/SUInstallerLauncher.m"', launcher)
-    output.joinpath("SUInstallerLauncher.m").write_text(session_header + wrapper)
+    write_if_changed(output.joinpath("SUInstallerLauncher.m"), session_header + wrapper)
     main = (FORK / "Autoupdate/main.m").read_text()
     main = main.replace("int main(", "extern BOOL TGUseExternalInstallerAgent;\n\nint main(")
     main = main.replace("args.count != 4", "args.count != 5")
     main = main.replace("        NSString *hostBundleIdentifier = args[1];", "        TGUseExternalInstallerAgent = [args[4] boolValue];\n        if (!TGUseExternalInstallerAgent && geteuid() == 0) { return EXIT_FAILURE; }\n        NSString *hostBundleIdentifier = args[1];")
-    output.joinpath("AutoupdateMain.m").write_text(main)
+    write_if_changed(output.joinpath("AutoupdateMain.m"), main)
     connection = (FORK / "Autoupdate/AgentConnection.m").read_text()
     connection = '#import "' + str(ROOT / "buildbox/sparkle2/LocalInstallerAgent.h") + '"\nBOOL TGUseExternalInstallerAgent = YES;\n' + connection
     connection = connection.replace("    if (self != nil) {", '''    if (self != nil && !TGUseExternalInstallerAgent) {
@@ -116,20 +122,20 @@ def prepare(output):
     if (self != nil) {''', 1)
     connection = connection.replace("    [_xpcListener resume];", "    if (!TGUseExternalInstallerAgent) {\n        _connected = YES;\n        [_delegate agentConnectionDidInitiate];\n        return;\n    }\n    [_xpcListener resume];")
     connection = connection.replace("    _delegate = nil;", "    _delegate = nil;\n    if (!TGUseExternalInstallerAgent) {\n        [(TGLocalInstallerAgent *)_agent invalidate];\n        _agent = nil;\n        return;\n    }")
-    output.joinpath("AgentConnection.m").write_text(connection)
+    write_if_changed(output.joinpath("AgentConnection.m"), connection)
 
     progress = (FORK / "Sparkle/InstallerProgress/InstallerProgressAppController.m").read_text()
     progress = progress.replace("arguments.count != 4", "arguments.count != 5")
     progress = progress.replace("NSString *hostBundleIdentifier = hostBundle.bundleIdentifier;", "NSString *hostBundleIdentifier = arguments[4];")
     progress = progress.replace(declaration(progress, r"^- \(void\)showProgress$"), '- (void)showProgress\n{\n}')
-    output.joinpath("InstallerProgressAppController.m").write_text(progress)
-    output.joinpath("InstallerAgentMain.m").write_text((ROOT / "buildbox/sparkle2/InstallerAgentMain.m").read_text())
+    write_if_changed(output.joinpath("InstallerProgressAppController.m"), progress)
+    write_if_changed(output.joinpath("InstallerAgentMain.m"), (ROOT / "buildbox/sparkle2/InstallerAgentMain.m").read_text())
     download = (FORK / "Sparkle/SPUDownloadDriver.m").read_text()
     download = download.replace('[NSString stringWithFormat:@"%@ %@", [_host name], [_updateItem versionString]]', '_updateItem.fileURL.lastPathComponent')
-    output.joinpath("SPUDownloadDriver.m").write_text(download)
+    write_if_changed(output.joinpath("SPUDownloadDriver.m"), download)
     downloader = (FORK / "Downloader/SPUDownloader.m").read_text()
     downloader = downloader.replace("_sessionTask.response.suggestedFilename", "_desiredFilename.lastPathComponent")
-    output.joinpath("SPUDownloader.m").write_text(downloader)
+    write_if_changed(output.joinpath("SPUDownloader.m"), downloader)
 
 
 

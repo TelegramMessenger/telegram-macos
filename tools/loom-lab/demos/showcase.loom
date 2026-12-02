@@ -1,0 +1,100 @@
+title "Showcase"
+state count = 0
+state on = true
+state volume = 0.4
+state name = ""
+state tags = ["Swift", "Rust", "Loom", "Telegram", "macOS", "Fast"]
+state picked = "Loom"
+state showDetails = false
+
+component Section(title) {
+    VStack(spacing: 8, alignment: .leading) {
+        Text(upper(title)).font(.caption).color(.secondary)
+        VStack(spacing: 10, alignment: .leading) { content }.padding(12).background(.card).cornerRadius(12).shadow(3).fillWidth()
+    }
+}
+
+component Chip(label, active) {
+    Text(label).font(.callout).color(active ? .accentText : .text).padding(h: 10, v: 5).background(active ? .accent : .surface).cornerRadius(13).animation(0.2)
+}
+
+ScrollView {
+    VStack(spacing: 18, alignment: .leading) {
+        HStack {
+            Image("sparkles").frame(width: 28, height: 28).color(.accent)
+            VStack(spacing: 2, alignment: .leading) {
+                Text("Loom").font(.largeTitle)
+                Text("Declarative UI compiled to a compact binary").color(.secondary)
+            }
+        }
+
+        Section(title: "Text") {
+            Text("Large title").font(.largeTitle)
+            Text("Headline with a long line that wraps across several lines when the window is narrow enough to need it").font(.headline)
+            Text("Truncated to one line because lineLimit is set to one, so the rest is cut with an ellipsis").lineLimit(1).color(.secondary)
+            HStack(spacing: 12) {
+                Text("Bold").bold()
+                Text("Strike").strikethrough()
+                Text("Underline").underline()
+                Text("Mono 12:30").monospaced()
+            }
+        }
+
+        Section(title: "Controls") {
+            HStack {
+                Button("−") { count -= 1 }.padding(h: 14, v: 6).background(.surface).cornerRadius(8)
+                Text("\(count)").font(.title).monospaced().frame(width: 60).textAlign(.center)
+                Button("+") { withAnimation(0.3) { count += 1 } }.padding(h: 14, v: 6).background(.accent).cornerRadius(8).color(.accentText)
+                Spacer()
+                Text(plural(count, "# tap", "# taps")).color(.secondary)
+            }
+            Divider()
+            HStack { Text("Notifications"); Spacer(); Toggle(isOn: $on) }
+            HStack(spacing: 10) {
+                Image("speaker.fill").color(.secondary)
+                Slider(value: $volume)
+                Text("\(round(volume * 100))%").monospaced().frame(width: 44).textAlign(.end)
+            }
+            Progress(volume).tint(volume > 0.8 ? .red : .green)
+            TextField("Your name", text: $name)
+            if name != "" { Text("Hello, \(name)!").transition(.slide) }
+        }
+
+        Section(title: "Chips · Wrap layout") {
+            Wrap(spacing: 6) {
+                for t in tags key t { Chip(label: t, active: t == picked).onTap { picked = t } }
+            }
+            Text("Selected: \(picked)").color(.secondary)
+        }
+
+        Section(title: "Grid") {
+            Grid(columns: 3, spacing: 8) {
+                for c in ["red", "orange", "yellow", "green", "teal", "blue", "indigo", "purple", "pink"] {
+                    VStack(spacing: 4) {
+                        Circle().frame(width: 28, height: 28).fill(c)
+                        Text(c).font(.caption).color(.secondary)
+                    }.padding(8).background(.surface).cornerRadius(10).fillWidth()
+                }
+            }
+        }
+
+        Section(title: "Shapes, transforms, animation") {
+            HStack(spacing: 14) {
+                Rect().frame(width: 44, height: 44).fill(.accent).cornerRadius(10).rotation(on ? 0 : 45).animation(0.4)
+                Circle().frame(width: 44, height: 44).fill(.orange).scale(on ? 1 : 0.6).animation(0.4)
+                Rect().frame(width: 44, height: 44).fill(.green).cornerRadius(22).opacity(on ? 1 : 0.3).animation(0.4)
+                Spinner()
+                Rect().frame(width: 44, height: 44).border(.accent, width: 2).cornerRadius(6).offset(x: on ? 0 : 20).animation(0.4)
+            }
+            Text("Flip the Notifications toggle to animate").font(.caption).color(.secondary)
+        }
+
+        Section(title: "Events") {
+            Button("Show details") { withAnimation { showDetails.toggle() } }.background(.clear).color(.accent)
+            if showDetails {
+                Text("Actions run inside the engine; emit() hands events to the host app.").transition(.fade)
+                Button("Open chat") { emit("openChat", "durov") }.padding(h: 12, v: 6).background(.accent).color(.accentText).cornerRadius(8)
+            }
+        }
+    }.padding(20)
+}

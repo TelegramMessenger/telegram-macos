@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -11,6 +11,8 @@ let package = Package(
         .library(name: "WebAppUI", targets: ["WebAppUI"]),
     ],
     dependencies: [
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "DocumentXPC", path: "../DocumentXPC"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "HiddenChats", path: "../HiddenChats"),
@@ -19,9 +21,9 @@ let package = Package(
         .package(name: "TelegramMedia", path: "../TelegramMedia"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
+        .package(name: "InlineStickers", path: "../InlineStickers"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "TelegramMediaUtils", path: "../TelegramMediaUtils"),
-        .package(name: "GeneralRows", path: "../GeneralRows"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "AvatarUI", path: "../AvatarUI"),
         .package(name: "AlertsUI", path: "../AlertsUI"),
@@ -31,14 +33,19 @@ let package = Package(
         .package(name: "TelegramLinks", path: "../TelegramLinks"),
         .package(name: "PremiumStatusUI", path: "../PremiumStatusUI"),
         .package(name: "SystemPermissions", path: "../SystemPermissions"),
-        .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
         .package(name: "InstantPageUI", path: "../InstantPageUI"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
+        .package(name: "ShortPeerRow", path: "../ShortPeerRow"),
+        .package(name: "HTMLBubbles", path: "../HTMLBubbles"),
+        .package(name: "HostedRows", path: "../HostedRows"),
     ],
     targets: [
         .target(
             name: "WebAppUI",
             dependencies: [
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "HiddenChats", package: "HiddenChats"),
@@ -46,9 +53,9 @@ let package = Package(
                 .product(name: "TelegramMedia", package: "TelegramMedia", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
+                .product(name: "InlineStickers", package: "InlineStickers"),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "TelegramMediaUtils", package: "TelegramMediaUtils", condition: nil),
-                .product(name: "GeneralRows", package: "GeneralRows", condition: nil),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
                 .product(name: "AvatarUI", package: "AvatarUI", condition: nil),
                 .product(name: "AlertsUI", package: "AlertsUI", condition: nil),
@@ -58,18 +65,25 @@ let package = Package(
                 .product(name: "TelegramLinks", package: "TelegramLinks", condition: nil),
                 .product(name: "PremiumStatusUI", package: "PremiumStatusUI", condition: nil),
                 .product(name: "SystemPermissions", package: "SystemPermissions", condition: nil),
-                .product(name: "InlineStickerLayer", package: "InlineStickerLayer", condition: nil),
                 .product(name: "InstantPageUI", package: "InstantPageUI", condition: nil),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
+                .product(name: "ShortPeerRow", package: "ShortPeerRow"),
+                .product(name: "HTMLBubbles", package: "HTMLBubbles"),
+                .product(name: "HostedRows", package: "HostedRows"),
             ],
-            path: "Sources/WebAppUI"),
+            path: "Sources/WebAppUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "WebAppUITests",
             dependencies: [
                 "WebAppUI",
                 .product(name: "LockdownMode", package: "LockdownMode"),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "rnoise", package: "rnoise"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
             ],
             path: "Tests/WebAppUITests"),
     ]

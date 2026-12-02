@@ -21,8 +21,6 @@ public class VideoStickerContentView: ChatMediaContentView {
     private var placeholderView: StickerShimmerEffectView?
     
     private let fetchDisposable = MetaDisposable()
-    private let playerDisposable = MetaDisposable()
-    private let statusDisposable = MetaDisposable()
     
     public override var backgroundColor: NSColor {
         set {
@@ -34,7 +32,7 @@ public class VideoStickerContentView: ChatMediaContentView {
     }
     
     public override func previewMediaIfPossible() -> Bool {
-        guard let context = self.context, let window = self._window, let table = self.table else {return false}
+        guard let context = self.context, let window = self._window, let table = mediaHistorySource else {return false}
         startModalPreviewHandle(table, window: window, context: context)
         return true
     }
@@ -50,8 +48,6 @@ public class VideoStickerContentView: ChatMediaContentView {
     }
     
     public override func clean() {
-        playerDisposable.dispose()
-        statusDisposable.dispose()
         removeNotificationListeners()
     }
     
@@ -97,7 +93,8 @@ public class VideoStickerContentView: ChatMediaContentView {
     private let animatableContentObserver = AnimatableContentObserver()
 
     public func updateListeners() {
-        animatableContentObserver.update(for: self, target: self, selector: #selector(updatePlayerIfNeeded), options: [.contentBounds, .documentFrame])
+        let observables = mediaScrollObservables
+        animatableContentObserver.update(for: self, target: self, selector: #selector(updatePlayerIfNeeded), contentView: observables.content, documentView: observables.document, options: [.contentBounds, .documentFrame])
     }
     
     public override func willRemove() {
@@ -119,11 +116,11 @@ public class VideoStickerContentView: ChatMediaContentView {
         return (parent != nil && parent?.groupingKey == nil) || parent == nil
     }
     
-    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message?, table: TableView?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
+    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
         let mediaUpdated = self.media == nil || !self.media!.isSemanticallyEqual(to: media)
         
         
-        super.update(with: media, size: size, context: context, parent:parent,table:table, parameters:parameters, animated: animated, positionFlags: positionFlags)
+        super.update(with: media, size: size, context: context, parent:parent, parameters:parameters, animated: animated, positionFlags: positionFlags)
         
 
         var topLeftRadius: CGFloat = .cornerRadius

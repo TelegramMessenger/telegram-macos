@@ -1,6 +1,8 @@
 import XCTest
+import LoomUI
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class BackButtonAccessibilityTests: XCTestCase {
     override func setUp() {
@@ -120,7 +122,7 @@ final class SplitReadingOrderTests: XCTestCase {
     }
 
     func testPanesAreReadInTheirSplitOrder() {
-        let split = SplitView(frame: NSMakeRect(0, 0, 900, 600))
+        let split = LoomSplitView(frame: NSMakeRect(0, 0, 900, 600))
         let sidebar = LabeledPaneController("Sidebar")
         let content = LabeledPaneController("Content")
         split.addController(controller: sidebar, proportion: SplitProportion(min: 300, max: 300))

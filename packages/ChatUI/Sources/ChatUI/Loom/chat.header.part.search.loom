@@ -1,0 +1,174 @@
+import chatHeader
+import "./chat.header.part.common.loom"
+
+func monoforumLo(p) = min(max(p.movable[0], 0), count(p.tabs))
+func monoforumHi(p) = min(max(p.movable[1], monoforumLo(p)), count(p.tabs))
+
+component HeaderSearchToken(t, ns) {
+    if t.kind == "tag" {
+        ZStack(alignment: .topLeading) {
+            Image(partImage(ns, t.bg)).frame(width: t.w, height: t.h)
+            if t.emoji != "" {
+                Image(partImage(ns, t.emoji)).frame(width: 14, height: 14).margin(leading: t.ex, top: t.ey)
+            }
+        }.frame(width: t.w, height: t.h).margin(leading: t.x, top: t.y).transition("fade/0.2|fade/0.2").id(ns + "token.tag")
+    } else {
+        ZStack(alignment: .topLeading) {
+            Rect().background("surface").frame(width: t.w, height: t.h).id(ns + "token." + t.kind + ".box")
+            ZStack(alignment: .topLeading) {
+                Text(t.text).font(size: 13).color(t.kind == "peer" ? "link" : .text).lineLimit(1)
+            }.frame(width: t.tw, height: t.h)
+        }.margin(leading: t.x, top: t.y)
+            .transition(t.kind == "peer" ? "fade/0.2|fade/0.2" : "none|fade/0.2").id(ns + "token." + t.kind)
+            .accessibility(t.text, role: "staticText")
+    }
+}
+
+component HeaderSearchRow(p, width, ns) {
+    ZStack(alignment: .topLeading) {
+        HStack(alignment: .top, spacing: 8) {
+            Media("search:field").frame(width: p.searchWidth, height: 30).margin(top: 5).id(ns + "field")
+            for b in p.buttons key b.id {
+                if b.id == "count" {
+                    ZStack(alignment: .topLeading) {
+                        ZStack(alignment: .topLeading) {
+                            for value in [p.count] key value {
+                                Text(value).font(size: 13).color(.secondary).lineLimit(1).margin(leading: p.countX, top: p.countY)
+                            }
+                        }.frame(width: b.w, height: 20).animation(duration: 0.12, curve: "linear").contentTransition(p.countTextFade ? "fadeWithDefaultTiming" : "")
+                    }.frame(width: b.w, height: 20).margin(top: 10).opacity(p.countShown ? 1 : 0).animation(duration: 0.2, curve: "easeOut").transition(b.fadeIn ? "fade|none" : "").id(ns + "count")
+                        .accessibility(p.count, role: "staticText")
+                } else {
+                    Image(partImage(ns, b.icon)).frame(width: b.w, height: b.h).margin(top: b.y).opacity(1).pressOpacity(1).disabled(!b.enabled).id(ns + b.id)
+                        .accessibility(b.label, role: "button")
+                        .onTap {
+                            if b.enabled {
+                                if b.id == "prev" {
+                                    chatHeader.previousSearchResult(ns)
+                                } else if b.id == "next" {
+                                    chatHeader.nextSearchResult(ns)
+                                } else if b.id == "from" {
+                                    chatHeader.searchFrom(ns)
+                                } else if b.id == "calendar" {
+                                    chatHeader.searchCalendar(ns)
+                                } else if b.id == "cancel" {
+                                    chatHeader.cancelSearch(ns)
+                                }
+                            }
+                        }
+                }
+            }
+        }.margin(leading: 5)
+        if count(p.tokens) > 0 {
+            ZStack(alignment: .topLeading) {
+                for t in p.tokens key t.key {
+                    HeaderSearchToken(t: t, ns: ns)
+                }
+            }.frame(width: p.searchWidth, height: 30).margin(leading: 5, top: 5).aboveNatives().id(ns + "tokens")
+        }
+    }.frame(width: width, height: 40)
+}
+
+component HeaderSearchTagChip(t, ns) {
+    ZStack(alignment: .topLeading) {
+        Image(partImage(ns, t.bg)).frame(width: t.w, height: 26)
+        if t.lock != "" {
+            Image(partImage(ns, t.lock)).frame(width: t.lockW, height: t.lockH).margin(leading: 4, top: t.lockY)
+        }
+        if t.emoji != "" {
+            Media(t.emoji).frame(width: 16, height: 16).margin(leading: 5, top: t.emojiY)
+        }
+        if t.title != "" {
+            Text(t.title).font(size: 13).color(t.kind == "unlock" ? .accent : (t.selected ? "accentText" : .secondary)).lineLimit(1).margin(leading: t.titleX, top: t.textY)
+        }
+        if t.count != "" {
+            Text(t.count).font(size: 13).color(t.selected ? "accentText" : .secondary).lineLimit(1).margin(leading: t.countX, top: t.textY)
+        }
+    }.frame(width: t.w, height: 26).opacity(t.enabled ? 1 : 0.8)
+}
+
+component HeaderSearchTags(p, width, ns) {
+    ZStack(alignment: .topLeading) {
+        ScrollView(.horizontal) {
+            for t in p.chips key t.key {
+                ZStack(alignment: .topLeading) {
+                    HeaderSearchTagChip(t: t, ns: ns).margin(leading: 5, top: 7)
+                        .pressScale(t.enabled ? 1.03 : 1)
+                        .pressOpacity(1)
+                        .id(t.kind == "unlock" ? ns + "unlock" : ns + "tag." + t.key)
+                        .accessibility(t.label, role: "button", value: t.value)
+                        .onTap { if t.kind == "unlock" { chatHeader.unlockSearchTags(ns) } else { if t.enabled { chatHeader.selectSearchTag(ns, t.key) } } }
+                        .onMenu { if t.kind == "tag" { chatHeader.searchTagMenu(ns, t.key) } }
+                        .onLongPress { if t.kind == "tag" { chatHeader.searchTagMenu(ns, t.key) } }
+                }.frame(width: t.w + 10, height: 40)
+            }
+        }.frame(width: width, height: 40)
+        if p.premium.shown {
+            ZStack(alignment: .topLeading) {
+                Image(partImage(ns, p.premium.bg)).frame(width: p.premium.bgW, height: 22).margin(leading: 24, top: p.premium.bgY)
+                Text(p.premium.title).font(size: 13).color(.accent).lineLimit(1).margin(leading: 30, top: p.premium.titleY)
+                Text(p.premium.second).font(size: 13).color(.secondary).lineLimit(1).margin(leading: p.premium.secondX, top: p.premium.secondY)
+                Image(partImage(ns, p.premium.chevron)).frame(width: p.premium.chevronW, height: p.premium.chevronH).margin(leading: p.premium.chevronX, top: p.premium.chevronY)
+            }.frame(width: width, height: 40)
+                .pressScale(1.03)
+                .pressOpacity(1)
+                .id(ns + "premium")
+                .accessibility(p.premium.label, role: "button")
+                .onTap { chatHeader.searchTagsPremium(ns) }
+        }
+    }.frame(width: width, height: 40)
+}
+
+component HeaderMonoforumTab(tab, index, selected, textY, ns, motion = false) {
+    Button {
+        ZStack(alignment: .topLeading) {
+            HStack(alignment: .top, spacing: 0) {
+                Text(spans: tab.spans).font(size: 14).color(selected ? .accent : .text).lineLimit(1)
+                if tab.icon != "" {
+                    Image(partImage(ns, tab.icon)).frame(width: tab.iconW, height: tab.iconH).margin(leading: 5).offset(y: -2)
+                }
+            }.padding(leading: tab.left, trailing: tab.right).margin(top: textY)
+            if selected {
+                HStack(spacing: 0) {
+                    Rect().background(.accent).cornerRadius(2, curve: "drawn").hardEdges().fillWidth().frame(height: 6).matchedGeometry(ns + "tabsel.monoforum").animation(duration: 0.2, curve: "easeOut")
+                }.padding(leading: tab.left, trailing: tab.right, top: 37)
+            }
+        }
+    }.spacing(0).frame(height: 40).pressOpacity(selected ? 1 : 0.8)
+        .transition(motion ? "fade/0.2|fade/0.2" : "")
+        .animation(duration: motion ? 0.2 : 0, curve: "easeOut")
+        .id(ns + "mf." + index)
+        .accessibility(tab.label, role: "radioButton", value: selected ? "1" : "0")
+        .onTap { chatHeader.selectMonoforum(ns, index) }
+        .onMenu { if tab.menu { chatHeader.monoforumMenu(ns, index) } }
+}
+
+component HeaderMonoforum(p, width, ns, motion = false) {
+    ZStack(alignment: .topLeading) {
+        ZStack {
+            Image(partImage(ns, p.toggle)).frame(width: p.toggleW, height: p.toggleH)
+        }.frame(width: 40, height: 40)
+            .pressScale(1.03)
+            .pressOpacity(1)
+            .id(ns + "toggle")
+            .accessibility(l10n("VoiceOver.Chat.SwitchTopicsView"), role: "button")
+            .onTap { chatHeader.toggleMonoforum(ns) }
+        ZStack(alignment: .topLeading) {
+            if p.selected < 0 {
+                Rect().background(.accent).cornerRadius(2, curve: "drawn").hardEdges().frame(width: max(0, width - 40), height: 6).margin(top: 37)
+            }
+            ScrollView(.horizontal, reveal: ns + "mf." + p.selected, justify: .center) {
+                for t, i in slice(p.tabs, 0, monoforumLo(p)) key t.key {
+                    HeaderMonoforumTab(tab: t, index: i, selected: t.selected, textY: p.textY, ns: ns, motion: motion)
+                }
+                for t, i in slice(p.tabs, monoforumLo(p), monoforumHi(p)) key t.key {
+                    HeaderMonoforumTab(tab: t, index: monoforumLo(p) + i, selected: t.selected, textY: p.textY, ns: ns, motion: motion)
+                }.onMove(hold: true) { chatHeader.moveMonoforum(ns, monoforumLo(p) + from, monoforumLo(p) + to) }
+                for t, i in slice(p.tabs, monoforumHi(p), count(p.tabs)) key t.key {
+                    HeaderMonoforumTab(tab: t, index: monoforumHi(p) + i, selected: t.selected, textY: p.textY, ns: ns, motion: motion)
+                }
+                Spacer().frame(width: 5, height: 40)
+            }.frame(width: max(0, width - 40), height: 40)
+        }.frame(width: max(0, width - 40), height: 40).clip().margin(leading: 40)
+    }.frame(width: width, height: 40)
+}

@@ -1,8 +1,20 @@
 import Foundation
+import TGUIKit
 import XCTest
 @testable import TelegramMediaUtils
 
 final class LocalFilePhotoDataTests: XCTestCase {
+    func testCompletedPhotoWithoutPixelsDoesNotReplaceThePreview() {
+        let size = CGSize(width: 30, height: 30)
+        let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: size, boundingSize: size, intrinsicInsets: .init())
+        let missing = ImageRenderData(nil, nil, true)
+        let undecodable = ImageRenderData(Data(), Data(), true)
+        for data in [missing, undecodable] {
+            XCTAssertNil(drawChatMessagePhoto(arguments: arguments, data: data, scale: 1))
+            XCTAssertNil(drawChatMessagePhotoThumbnail(arguments: arguments, data: data, scale: 1))
+        }
+    }
+
     private func withPhoto(_ body: (String, Data) throws -> Void) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

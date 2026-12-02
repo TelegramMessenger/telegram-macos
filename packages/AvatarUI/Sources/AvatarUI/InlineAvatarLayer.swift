@@ -6,7 +6,7 @@ import TelegramUtils
 import TelegramTheme
 import TelegramContext
 import Cocoa
-import TGUIKit
+import LoomNative
 import SwiftSignalKit
 import TelegramCore
 import Postbox

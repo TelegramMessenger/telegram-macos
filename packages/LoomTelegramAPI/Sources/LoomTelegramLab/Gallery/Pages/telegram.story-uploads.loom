@@ -1,0 +1,117 @@
+import telegram
+import store
+
+title "Story Upload Monitor"
+
+state savedPeer = nil from store.watch("telegram.demo.peerId", nil)
+state selectedPeer = "peer:0:9"
+state stableId = 7001
+
+state pendingUploads = "__loading__" from telegram.stories.pendingUploads()
+state allProgress = "__loading__" from telegram.stories.allUploadProgress()
+state singleProgress = "__loading__" from telegram.stories.uploadProgress(stableId: stableId)
+state uploadEvents = "__loading__" from telegram.stories.uploadEvents()
+state mappedStoryId = "__loading__" from telegram.stories.pendingId(peerId: selectedPeer, stableId: stableId)
+
+on change(name) {
+    if name == "savedPeer" && savedPeer != nil {
+        selectedPeer = savedPeer
+    }
+}
+
+component PanelBox(heading, note = "") {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text(heading).font(.headline)
+            Spacer()
+            if note != "" { Text(note).font(.caption).color(.secondary) }
+        }
+        VStack(spacing: 8, alignment: .leading) { content }
+            .padding(12).background(.card).cornerRadius(12).fillWidth()
+    }
+}
+
+component StateBanner(kind, message) {
+    HStack(spacing: 8) {
+        if kind == "loading" { Spinner().frame(width: 16, height: 16) }
+        Text(message).font(.caption).color(kind == "error" ? .red : .secondary)
+    }.padding(10).background(kind == "error" ? color(.red, opacity: 0.1) : .surface).cornerRadius(8).fillWidth()
+}
+
+component ApiFooter(apis) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text("TelegramEngine APIs used (\(count(apis)))").font(.caption).bold().color(.secondary)
+        Wrap(spacing: 6) {
+            for api in apis key api {
+                Text(api).font(size: 11).monospaced().padding(h: 8, v: 3).background(.surface).cornerRadius(6).color(.secondary)
+            }
+        }
+    }.padding(12).background(.card).cornerRadius(12).fillWidth().id("api-footer")
+}
+
+ScrollView {
+    VStack(spacing: 16, alignment: .leading) {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Story Upload Monitor").font(.title)
+            Text("Live upload queue, per-peer progress bars, completion events, and synchronous stable-ID lookup").font(.caption).color(.secondary)
+        }
+
+        PanelBox(heading: "Active Upload Progress", note: "Stable ID: \(stableId)") {
+            HStack(spacing: 8) {
+                Button("ID 7001") { stableId = 7001 }.background(stableId == 7001 ? .accent : .surface).color(stableId == 7001 ? .accentText : .text)
+                Button("ID 7002") { stableId = 7002 }.background(stableId == 7002 ? .accent : .surface).color(stableId == 7002 ? .accentText : .text)
+                Spacer()
+                Text("Mapped server ID: \(mappedStoryId != "__loading__" && mappedStoryId != nil ? str(mappedStoryId) : "pending")").font(.caption).monospaced().color(.accent)
+            }
+            if singleProgress == "__loading__" {
+                StateBanner(kind: "loading", message: "Watching story upload progress…").id("upload-loading")
+            } else if singleProgress == nil {
+                StateBanner(kind: "error", message: "No active upload for stable ID \(stableId).").id("upload-error")
+            } else {
+                HStack(spacing: 10) {
+                    Progress(singleProgress).fillWidth().id("upload-bar")
+                    Text("\(round(singleProgress * 100))%").font(.caption).bold().monospaced("digits")
+                }
+            }
+            if uploadEvents != "__loading__" && uploadEvents != nil {
+                Text("Last upload event: local #\(uploadEvents.localId ?? 0) → server #\(uploadEvents.serverId ?? 0)").font(.caption).color(.green)
+            }
+        }
+
+        PanelBox(heading: "Pending Queue & Global Progress", note: selectedPeer) {
+            if pendingUploads == "__loading__" {
+                StateBanner(kind: "loading", message: "Loading pending uploads…")
+            } else if pendingUploads == nil {
+                StateBanner(kind: "error", message: "Pending uploads unavailable.")
+            } else if count(keys(pendingUploads)) == 0 {
+                StateBanner(kind: "empty", message: "No pending story uploads right now.").id("uploads-empty")
+            } else {
+                for k in slice(keys(pendingUploads), 0, 50) key k {
+                    HStack {
+                        Text("Stable #\(k)").font(.caption).monospaced()
+                        Spacer()
+                        Text("\(round((pendingUploads[k] ?? 0) * 100))%").font(.caption).bold()
+                    }.padding(8).background(.surface).cornerRadius(8).fillWidth()
+                }
+            }
+            if allProgress != "__loading__" && allProgress != nil && count(keys(allProgress)) > 0 {
+                Text("Per-peer progress").font(.caption).bold().color(.secondary)
+                for k in slice(keys(allProgress), 0, 50) key k {
+                    HStack(spacing: 10) {
+                        Text(k).font(.caption).monospaced()
+                        Progress(allProgress[k] ?? 0).fillWidth()
+                        Text("\(round((allProgress[k] ?? 0) * 100))%").font(.caption)
+                    }
+                }
+            }
+        }
+
+        ApiFooter(apis: [
+            "telegram.stories.pendingUploads (live)",
+            "telegram.stories.allUploadProgress (live)",
+            "telegram.stories.uploadProgress (live)",
+            "telegram.stories.uploadEvents (live)",
+            "telegram.stories.pendingId (sync)"
+        ])
+    }.padding(16)
+}.background(.surface)

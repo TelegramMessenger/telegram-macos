@@ -1,0 +1,69 @@
+title "LocationPreview.Title"
+meta presentation = "modal"
+meta button = "LocationPreview.OpenInMaps"
+meta closeButton = true
+meta rightButton = "locateButton"
+meta background = "card"
+meta modalBackground = "card"
+meta width = 380
+meta height = 400
+
+import locationPreview
+import navigate
+import ui
+
+state venue = ["latitude": 0, "longitude": 0, "coordinateText": "", "title": nil, "address": nil]
+state userLocation = nil
+state locateButton = ["image": "icon.locationMapLocated", "label": "VoiceOver.Common.Location"]
+state focusTarget = "overview"
+state focusRevision = 0
+
+func distanceText() = userLocation == nil ? venue.coordinateText : l10n("LocationPreview.DistanceAway", locationPreview.distance(venue, userLocation))
+func details() = venue.address == nil ? distanceText() : "\(venue.address) \(l10n("bullet")) \(distanceText())"
+
+on open(id) {
+    if id == "map_data" {
+        focusTarget = "venue"
+        focusRevision += 1
+    }
+}
+
+on rightButton() {
+    if userLocation != nil {
+        focusTarget = "user"
+        focusRevision += 1
+    }
+}
+
+on primary() {
+    let url = "https://maps.google.com/maps?q=\(fixed(venue.latitude, 6)),\(fixed(venue.longitude, 6))"
+    ui.done()
+    navigate.link(url)
+}
+
+Screen {
+    Media("venue-preview:\(focusTarget):\(focusRevision)")
+        .frame(height: 400).fillWidth().id("map")
+        .onChange {
+            if newValue == "pin" {
+                focusTarget = "overview"
+                focusRevision += 1
+            } else {
+                userLocation = newValue
+            }
+        }
+    ZStack(alignment: .bottomLeading) {
+        HStack(spacing: 10) {
+            Image("icon.locationPin").frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(venue.title ?? l10n("LocationPreview.Location")).font(size: 13, weight: .medium).lineLimit(1)
+                Spacer()
+                Text(details()).font(.body).color(.secondary).lineLimit(1)
+            }.padding(v: 11).fillWidth()
+        }.padding(h: 10).frame(height: 60).fillWidth().background(.card)
+            .id("map_data").pressOpacity(0.8)
+            .accessibility(venue.title ?? l10n("LocationPreview.Location"), role: "button", value: venue.address)
+            .onTap { emit("open", "map_data") }
+        Divider()
+    }
+}.background(.card)

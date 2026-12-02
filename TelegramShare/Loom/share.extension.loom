@@ -1,0 +1,270 @@
+import shareExtension
+
+state query = ""
+state searchFocused = false
+state folderId = 0
+state foldersApplied = false
+state destinations = []
+state selectedPeerIds = []
+state threadIds = [:]
+state accountMenuOpen = false
+state ready = false
+
+state accountsData = ["primary": "", "avatar": "", "title": "", "accounts": []] from shareExtension.accounts()
+state foldersData = ["ready": false, "folders": [], "defaultId": 0] from shareExtension.folders()
+state items = ["ready": false, "loading": false, "rows": [], "communityChildren": [:]] from shareExtension.items(query, searchFocused, folderId, count(destinations) > 0 ? last(destinations).kind : "", count(destinations) > 0 ? last(destinations).peerId : "", count(destinations) > 0 ? last(destinations).monoforum : false)
+
+func inDestination() = count(destinations) > 0
+func hasMultipleAccounts() = count(accountsData.accounts) > 1
+func activeFolderIndex() = max(0, findIndex(foldersData.folders, f => f.id == folderId))
+func showFolders() = !inDestination() && !searchFocused && count(foldersData.folders) > 1
+func isPicked(row) = row.isCommunity ? any(items.communityChildren[row.peerId] ?? [], cid => contains(selectedPeerIds, cid)) : contains(selectedPeerIds, row.peerId)
+func findRow(id) = first(items.rows, r => r.id == id)
+func canSend() = count(selectedPeerIds) > 0
+
+on change(name) {
+    if name == "foldersData" && foldersData.ready {
+        if !foldersApplied {
+            foldersApplied = true
+            folderId = foldersData.defaultId
+        } else if !any(foldersData.folders, f => f.id == folderId) {
+            folderId = foldersData.defaultId
+        }
+    }
+    if !ready && items.ready && foldersData.ready {
+        ready = true
+        shareExtension.ready()
+    }
+}
+
+on select(id, index) {
+    if id == "folders" && index >= 0 && index < count(foldersData.folders) {
+        let nextId = foldersData.folders[index].id
+        if nextId != folderId {
+            folderId = nextId
+            shareExtension.scrollTop()
+        }
+    }
+}
+
+on popDest() {
+    if count(destinations) > 0 {
+        destinations = slice(destinations, 0, count(destinations) - 1)
+        query = ""
+        searchFocused = false
+        shareExtension.clearSearchField(true)
+    }
+}
+
+on dismissTapped() {
+    if accountMenuOpen {
+        accountMenuOpen = false
+    } else if inDestination() {
+        emit("popDest")
+    } else {
+        shareExtension.cancel()
+    }
+}
+
+on escapePressed() {
+    if accountMenuOpen {
+        accountMenuOpen = false
+    } else if inDestination() {
+        emit("popDest")
+    } else if searchFocused && query != "" {
+        query = ""
+        searchFocused = false
+        shareExtension.clearSearchField(true)
+    } else {
+        shareExtension.cancel()
+    }
+}
+
+on togglePeer(peerId, threadId) {
+    if contains(selectedPeerIds, peerId) {
+        selectedPeerIds = filter(selectedPeerIds, id => id != peerId)
+        threadIds[peerId] = ""
+    } else {
+        selectedPeerIds.append(peerId)
+        if threadId != "" {
+            threadIds[peerId] = threadId
+        }
+        if searchFocused {
+            shareExtension.trackSearchSelection(peerId)
+        }
+    }
+    shareExtension.selectionChanged(selectedPeerIds, threadIds)
+}
+
+on activateRow(rowId) {
+    let row = findRow(rowId)
+    if row != nil {
+        if row.kind == "topic" {
+            if inDestination() {
+                let dest = last(destinations)
+                emit("togglePeer", dest.peerId, row.threadId)
+                emit("popDest")
+            }
+        } else if row.kind == "peer" {
+            if row.isCommunity {
+                destinations.append(["kind": "community", "peerId": row.peerId, "title": row.title, "monoforum": false])
+                query = ""
+            } else if row.isForum && !contains(selectedPeerIds, row.peerId) {
+                destinations.append(["kind": "forum", "peerId": row.peerId, "title": row.title, "monoforum": row.isMonoforum])
+                query = ""
+            } else {
+                emit("togglePeer", row.peerId, "")
+            }
+        }
+    }
+}
+
+on sendTapped() {
+    if canSend() {
+        shareExtension.send(selectedPeerIds, threadIds)
+    }
+}
+
+on returnPressed() {
+    if canSend() {
+        shareExtension.send(selectedPeerIds, threadIds)
+    }
+}
+
+on switchAccount(accountId) {
+    accountMenuOpen = false
+    shareExtension.switchAccount(accountId)
+}
+
+component ShareSectionRow(row) {
+    HStack(spacing: 0) {
+        Text(row.title).font(size: 12, weight: .medium).color(.secondary).lineLimit(1)
+        Spacer()
+    }.pixelCenter().padding(h: 10).frame(height: 22).fillWidth().background(.surface).id(row.id)
+}
+
+component SharePeerRow(row, picked) {
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            Image(row.avatar).frame(width: 30, height: 30)
+            Text(row.title).font(size: 14, weight: .medium).color(.text).lineLimit(1).margin(leading: 10)
+            Spacer()
+            Checkbox(selected: picked).transition("bounce").margin(leading: 10)
+        }.pixelCenter().padding(h: 10).frame(height: 39).fillWidth().pressColor("#00000000")
+            .onTap { emit("activateRow", row.id) }.id(row.id)
+        if row.separator { Divider().padding(leading: 50, trailing: 10) } else { Spacer().frame(height: 1) }
+    }.fillWidth()
+}
+
+component ShareTopicRow(row) {
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            if row.topicMedia != "" {
+                Media(row.topicMedia).frame(width: 24, height: 24)
+            } else {
+                Image(row.avatar).frame(width: 24, height: 24)
+            }
+            Text(row.title).font(size: 13, weight: .medium).color(.text).lineLimit(1).margin(leading: 10)
+            Spacer()
+        }.pixelCenter().padding(h: 10).frame(height: 39).fillWidth().pressColor("#00000000")
+            .onTap { emit("activateRow", row.id) }.id(row.id)
+        if row.separator { Divider().padding(leading: 50) } else { Spacer().frame(height: 1) }
+    }.fillWidth()
+}
+
+ZStack(alignment: .topLeading) {
+    VStack(spacing: 0) {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                ImageButton(image: inDestination() ? "icon.chatNavigationBack" : "icon.modalClose", width: 30, height: 30, scale: 1.03)
+                    .id("dismiss")
+                    .accessibility(l10n(inDestination() ? "VoiceOver.Common.Back" : "VoiceOver.Common.Close"))
+                    .onTap { emit("dismissTapped") }
+                SearchField(l10n("SearchField.Search"), text: $query)
+                    .frame(height: 30).fillWidth().grow()
+                    .id("search")
+                    .onFocus {
+                        if focused != searchFocused {
+                            searchFocused = focused
+                        }
+                    }
+                if hasMultipleAccounts() {
+                    Button {
+                        Image(accountsData.avatar).frame(width: 30, height: 30)
+                    }.spacing(0).frame(width: 30, height: 30).cornerRadius(15).clip().pressScale(1.03).pressOpacity(1)
+                        .id("accountButton")
+                        .accessibility(accountsData.title != "" ? accountsData.title : l10n("VoiceOver.Common.ProfilePhoto"))
+                        .onTap { accountMenuOpen = !accountMenuOpen }
+                }
+            }.pixelCenter().padding(h: 10).frame(height: 50).fillWidth()
+
+            if showFolders() {
+                TabStrip(tabs: map(foldersData.folders, "title"), selected: activeFolderIndex(), height: 36, left: 10, right: 10, top: 0, bottom: 4, size: 13, weight: "regular", active: "accent", inactive: "secondary", selector: "accent", border: "separator", id: "folders")
+            } else {
+                Divider().fillWidth().id("topSeparator")
+            }
+        }.background(.card).fillWidth().id("topBar")
+
+        ScrollView {
+            if items.loading {
+                LoadingState().id("loading")
+            } else if items.ready && count(items.rows) == 0 {
+                EmptyState(icon: "icon.emptySearch").id("empty")
+            } else {
+                List(spacing: 0) {
+                    for row in items.rows key row.id {
+                        if row.kind == "section" {
+                            ShareSectionRow(row: row).sticky()
+                        } else if row.kind == "topic" {
+                            ShareTopicRow(row: row)
+                        } else {
+                            SharePeerRow(row: row, picked: isPicked(row))
+                        }
+                    }
+                }.fillWidth()
+            }
+        }.fillWidth().fillHeight().grow().id("listScroll")
+
+        VStack(spacing: 0) {
+            Divider().fillWidth().id("commentSeparator")
+            HStack(spacing: 0, alignment: .bottom) {
+                Media("shareExt:comment").padding(leading: 10).fillWidth().grow().id("comment")
+                HStack(spacing: 0) {
+                    ImageButton(image: "icon.chatSendMessage", scale: 1.03, enabled: canSend())
+                        .id("sendButton")
+                        .accessibility(l10n("VoiceOver.MessageContextSend"))
+                        .opacity(canSend() ? 1 : 0.6)
+                        .onTap { emit("sendTapped") }
+                }.justify(.center).pixelCenter().padding(h: 10).frame(height: 50)
+            }.fillWidth()
+        }.background(.card).fillWidth().id("commentBar")
+    }.fillWidth().fillHeight().background(.card)
+
+    if accountMenuOpen && hasMultipleAccounts() {
+        ZStack(alignment: .topTrailing) {
+            Rect().background("#00000040").fillWidth().fillHeight()
+                .id("accountOverlay")
+                .onTap { accountMenuOpen = false }
+            VStack(spacing: 0) {
+                for acc in accountsData.accounts key acc.id {
+                    Button {
+                        Image(acc.avatar).frame(width: 20, height: 20)
+                        Text(acc.title).font(size: 13).color(.text).lineLimit(1).margin(leading: 10)
+                        Spacer()
+                        if acc.selected {
+                            Image("icon.menuSelected").margin(leading: 8)
+                                .accessibility(l10n("VoiceOver.Common.Selected"))
+                        }
+                    }.spacing(0).padding(h: 8).frame(height: 28).fillWidth()
+                        .background("clear").hoverColor("track@0.6").pressColor("track@0.6")
+                        .pressScale(1.03).pressOpacity(1).cornerRadius(5, curve: "continuous").clip()
+                        .id("account:" + acc.id)
+                        .accessibility(acc.title, role: "menuItem", value: acc.selected ? l10n("VoiceOver.Common.Selected") : "")
+                        .onTap { emit("switchAccount", acc.id) }
+                }
+            }.padding(2).frame(minWidth: 150, maxWidth: 220).background(.card).cornerRadius(10, curve: "continuous")
+                .border(.separator, 1).shadow(color: "black", radius: 8, x: 0, y: 2, opacity: 0.2)
+                .margin(top: 50, trailing: 10).id("accountMenu")
+        }.fillWidth().fillHeight().transition(.fade).animation(duration: 0.2, curve: "easeOut")
+    }
+}.fillWidth().fillHeight().background(.card)

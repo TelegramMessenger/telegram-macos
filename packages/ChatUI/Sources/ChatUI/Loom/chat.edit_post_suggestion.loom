@@ -1,0 +1,173 @@
+meta presentation = "modal"
+meta button = "Edit.PostSuggestion.Action.Update"
+meta buttonState = "button"
+meta returnKey = "primary"
+meta ready = "details"
+meta width = 340
+meta height = 300
+meta analytics = "chat.suggested_post.editor"
+
+import suggestedPost
+import text
+import tonFunding
+import ui
+
+state mode = "new"
+state opening = [:]
+state limits = ["minStars": 5, "maxStars": 10000, "minNanotons": 1000000000, "maxNanotons": 10000000000000]
+state rates = ["stars": 0.013, "ton": 3]
+state date = nil
+state details = [:] from suggestedPost.details()
+state currency = "XTR"
+state stars = 5
+state starsNanos = 0
+state nanotons = 1000000000
+state amountText = ""
+state button = [:]
+state submitted = false
+
+func isTon() = currency == "TON"
+func amount() = isTon() ? nanotons : stars
+func nanos() = isTon() ? 0 : starsNanos
+func balance() = isTon() ? details.ton : details.stars
+func checksBalance() = mode != "suggest"
+func insufficient() = checksBalance() && (amount() > balance() || (!isTon() && amount() == balance() && starsNanos > (details.starsNanos ?? 0)))
+func amountLabel(withUnit) = isTon()
+    ? tonFunding.amount(nanotons) + (withUnit ? " " + currency : "")
+    : suggestedPost.starsLabel(stars, starsNanos, withUnit)
+func minTon() = max(1, floor(limits.minNanotons / 1000000000))
+func maxTon() = max(minTon(), floor(limits.maxNanotons / 1000000000))
+func offerTitle() = mode == "new"
+    ? l10n("Edit.PostSuggestion.Action.Offer", amountLabel(true))
+    : l10n("Edit.PostSuggestion.Action.Update")
+
+on appear() {
+    currency = opening.currency ?? "XTR"
+    stars = isTon() ? limits.minStars : (opening.amount ?? limits.minStars)
+    starsNanos = isTon() ? 0 : (opening.nanos ?? 0)
+    nanotons = isTon() ? (opening.amount ?? minTon() * 1000000000) : minTon() * 1000000000
+    emit("refresh")
+}
+
+on refresh() {
+    amountText = amountLabel(false)
+    button = ["title": offerTitle()]
+}
+
+on select(id, index) {
+    if id == "currency" && mode == "new" {
+        currency = index == 0 ? "XTR" : "TON"
+        emit("refresh")
+    }
+}
+
+on input(raw) {
+    let digits = text.digits(raw)
+    if raw == digits || (digits != "" && !contains(raw, ".")) {
+        let number = text.number(digits) ?? 0
+        if isTon() {
+            nanotons = max(minTon(), min(number, maxTon())) * 1000000000
+        } else {
+            stars = max(limits.minStars, min(number, limits.maxStars))
+            starsNanos = 0
+        }
+        amountText = str(isTon() ? nanotons / 1000000000 : stars)
+        button = ["title": offerTitle()]
+    } else {
+        emit("refresh")
+    }
+}
+
+on open(id) {
+    if id == "date" {
+        suggestedPost.pickDate("datePicked", l10n("Edit.PostSuggestion.Date.Title"), l10n("Edit.PostSuggestion.Date.Done"), date == nil ? "" : l10n("Edit.PostSuggestion.Date.Reset"))
+    }
+}
+
+on datePicked(seconds) { date = seconds }
+
+on primary() {
+    if !submitted && balance() != nil {
+        if insufficient() {
+            suggestedPost.topUp(currency, amount(), amount() - balance())
+            ui.shake("price")
+        } else {
+            submitted = true
+            ui.done(["currency": currency, "amount": amount(), "nanos": nanos(), "date": date])
+        }
+    }
+}
+
+component CurrencySelector(selected) {
+    ZStack(alignment: .topLeading) {
+        Rect().background(.background).cornerRadius(8, curve: "continuous")
+            .frame(width: 120, height: 26).hardEdges()
+            .offset(x: selected == 0 ? 2 : 118, y: 2).animation(duration: 0.2, curve: "easeOut")
+        HStack(spacing: 0) {
+            SegmentBarItem(title: l10n("Edit.PostSuggestion.Currency.Stars"), selected: selected == 0, separator: false, width: 120, height: 30)
+                .onTap { emit("select", "currency", 0) }.id("stars")
+            SegmentBarItem(title: l10n("Edit.PostSuggestion.Currency.Ton"), selected: selected == 1, separator: false, width: 120, height: 30)
+                .onTap { emit("select", "currency", 1) }.id("ton")
+        }
+    }.frame(width: 240, height: 30).cornerRadius(10)
+        .accessibility(l10n("VoiceOver.Common.Currency"), role: "tabGroup").id("currency")
+}
+
+component CurrencyLogo(ton, shift = 0) {
+    if ton {
+        Media("lottie:ton_logo:once").color(.accent).frame(width: 20, height: 20).offset(x: shift, y: 0).accessibility(role: "none")
+    } else {
+        Media("lottie:star_currency_new:once").frame(width: 20, height: 20).offset(x: shift, y: 0).accessibility(role: "none")
+    }
+}
+
+FillScreen(bottom: 0) {
+    if balance() != nil && details.peer != nil {
+        let title = mode == "new" ? "Edit.PostSuggestion.Title.New" : (mode == "edit" ? "Edit.PostSuggestion.Title.Edit" : "Edit.PostSuggestion.Title.Suggest")
+        ZStack {
+            HStack(spacing: 0) {
+                ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03).glass(radius: 999)
+                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("dismiss")
+                Spacer()
+                if checksBalance() {
+                    VStack(spacing: 0, alignment: .leading) {
+                        Text(trim(l10n("Star.Purchase.Balance", ""))).font(size: 13).color(.text).offset(x: 0, y: 2)
+                        ZStack(alignment: .leading) {
+                            Text {
+                                Span("🤡").emoji("slot")
+                                Span("  " + (isTon() ? tonFunding.amount(balance()) : str(balance())))
+                            }.font(size: 13).color(.text)
+                            CurrencyLogo(ton: isTon(), shift: 1)
+                        }.pixelCenter()
+                    }
+                }
+            }.padding(h: 20).fillWidth().frame(height: 50).pixelCenter()
+            Text(l10n(title)).font(size: 13, weight: "medium").color(.text).lineLimit(1)
+        }.fillWidth().frame(height: 50).pixelCenter().id("heading")
+        SectionGap().frame(height: 10)
+        if mode == "new" {
+            HStack(spacing: 0) { CurrencySelector(selected: isTon() ? 1 : 0) }.justify(.center).frame(height: 30).fillWidth().pixelCenter()
+            SectionGap()
+        }
+        Header(text: l10n(isTon() ? "Edit.PostSuggestion.Price.Ton.Label" : "Edit.PostSuggestion.Price.Label"))
+        VStack(spacing: 0) {
+            HStack(spacing: 9) {
+                CurrencyLogo(ton: isTon(), shift: 1)
+                TextField(l10n("Fragment.Star.AmountPlaceholder"), text: $amountText)
+                    .id("price").fillWidth()
+                    .color(insufficient() ? "red" : "text")
+                    .onChange { emit("input", newValue) }.onTap { emit("primary") }
+                Text(suggestedPost.usdEstimate(isTon() ? nanotons / 1000000000.0 * rates.ton : (stars + starsNanos / 1000000000.0) * rates.stars))
+                    .font(size: 12).color(.secondary).lineLimit(1).priority(1).offset(x: 0, y: 0.5).id("estimate")
+            }.padding(h: 10).frame(height: 40).fillWidth().pixelCenter().background(.card).cornerRadius(10, curve: "continuous")
+        }.padding(h: 20).fillWidth()
+        Footer(text: l10n(isTon() ? "Edit.PostSuggestion.Price.Ton.Description" : "Edit.PostSuggestion.Price.Description", details.peer)).markdown(false)
+    }
+    SectionGap()
+    Card {
+        LinkRow(title: l10n("Edit.PostSuggestion.Time.Label"), id: "date",
+            value: date == nil ? l10n("Edit.PostSuggestion.Time.Anytime") : suggestedPost.dateLabel(date))
+    }
+    Footer(text: l10n("Edit.PostSuggestion.Time.Description"))
+    SectionGap()
+}

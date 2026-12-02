@@ -1,0 +1,90 @@
+meta background = "background"
+meta analytics = "call.share_screen"
+
+import desktopCapturer
+import ui
+
+state selection = nil from desktopCapturer.selection()
+state defaultMuted = nil from desktopCapturer.defaultMuted()
+state micOn = false
+state micOverridden = false
+state micAnimated = false
+
+on appear() {
+    if micOn {
+        micAnimated = true
+        desktopCapturer.saveMicrophone(true)
+    }
+}
+
+on change(slot) {
+    if slot == "selection" {
+        desktopCapturer.preview(selection.id)
+    }
+    if slot == "defaultMuted" && !micOverridden && defaultMuted != nil && micOn == defaultMuted {
+        micOn = !defaultMuted
+        micAnimated = true
+        desktopCapturer.saveMicrophone(micOn)
+    }
+}
+
+on button(id) {
+    if id == "cancel" {
+        ui.done()
+    }
+    if id == "share" && selection.available && selection.id != "" {
+        ui.done(["id": selection.id, "microphone": micOn])
+    }
+}
+
+on permission(target) {
+    if selection != nil && !selection.available && target == selection.kind {
+        desktopCapturer.openPermissionSettings(target)
+    }
+}
+
+component PickerButton(title, id, tint = nil, enabled = true) {
+    Button {
+        HStack {
+            Text(l10n(title)).font(size: 13, weight: "medium").color(enabled ? "white" : "#ffffff80").lineLimit(1).textAlign(.center)
+        }.fillWidth().pixelCenter("round")
+    }.frame(width: 100, height: 30).glass(radius: 15, tint: tint, interactive: true).id(id).disabled(!enabled)
+        .onTap { emit("button", id) }
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    ZStack {
+        Text(l10n("VoiceChat.Video.VideoSource")).font(size: 14, weight: "medium").color("white")
+    }.fillWidth().frame(height: 53).pixelCenter("round")
+    ZStack(alignment: .topLeading) {
+        Media("desktopCapturer:preview").fillWidth().fillHeight().accessibility(role: "none")
+        if selection != nil && !selection.available {
+            ZStack {
+                let key = selection.kind == "camera" ? "VoiceChat.VideoShare.Unavailable" : "VoiceChat.ScreenShare.Unavailable"
+                Text(spans: desktopCapturer.permissionText(l10n(key))).font(size: 13).color(.secondary).id("unavailable")
+                    .contentTransition("fade")
+                    .onLink { emit("permission", url) }
+            }.fillWidth().fillHeight().pixelCenter("round").background("black").cornerRadius(10).aboveNatives()
+                .transition(.fade).animation(duration: 0.2, curve: "easeOut")
+        }
+        Button {
+            let icon = micOn ? "unmute" : "mute"
+            let playback = micAnimated ? "play" : "still"
+            Media("desktopCapturer:microphone:\(icon):\(playback)").frame(width: 50, height: 50)
+                .offset(x: -5, y: -5).accessibility(role: "none")
+        }.frame(width: 40, height: 40).background("#000000b3").pressColor("#000000cc").cornerRadius(20)
+            .pressScale(1.03).id("microphone").accessibility(l10n("Call.Mute"), role: "checkBox", value: !micOn)
+            .onTap {
+                micOn = !micOn
+                micAnimated = true
+                micOverridden = true
+                desktopCapturer.saveMicrophone(micOn)
+            }.margin(leading: 10, top: 310).aboveNatives()
+    }.frame(width: 660, height: 360).cornerRadius(10).clip().margin(leading: 20)
+    Spacer()
+    Media("desktopCapturer:strip").fillWidth().frame(height: 90)
+    HStack(spacing: 10) {
+        PickerButton(title: "VoiceChat.Video.VideoSource.Cancel", id: "cancel")
+        PickerButton(title: "VoiceChat.Video.VideoSource.Share", id: "share", tint: "accent", enabled: selection.available)
+    }.fillWidth().frame(height: 80)
+}.fillWidth().fillHeight()

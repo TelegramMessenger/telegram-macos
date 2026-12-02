@@ -80,14 +80,6 @@ private struct Row: Equatable {
     let height: CGFloat
 }
 
-private func layout(_ rows: [Row]) -> [(stableId: AnyHashable, minY: CGFloat, maxY: CGFloat)] {
-    var y: CGFloat = 0
-    return rows.map { row in
-        defer { y += row.height }
-        return (stableId: AnyHashable(row.id), minY: y, maxY: y + row.height)
-    }
-}
-
 private final class StickerPanelModel {
     let lifecycle: EmojiesDataLifecycle
     let featured = PanelFeaturedPacks<Featured>(isUnread: { $0.unread }, id: { AnyHashable($0.id) })
@@ -97,13 +89,10 @@ private final class StickerPanelModel {
     private let transitionDisposable = MetaDisposable()
 
     private(set) var rows: [Row] = []
-    private(set) var documentOffset: CGFloat = 0
-    private(set) var selectedPack: AnyHashable?
     private(set) var badge: Bool?
     private(set) var releases = 0
     private(set) var rebuilds = 0
     private(set) var appliedTransitions = 0
-    private var restore: PanelScrollAnchor?
     var readyFlips = 0
 
     init(scheduler: FakeScheduler, packs: [Row], featured: [Featured]) {
@@ -141,31 +130,14 @@ private final class StickerPanelModel {
     private func apply(_ packs: [Row], hasUnread: Bool) {
         self.rows = packs
         self.badge = hasUnread
-        if let restore = self.restore {
-            self.restore = nil
-            if let row = layout(rows).first(where: { $0.stableId == restore.stableId }) {
-                self.documentOffset = row.minY + restore.offset
-            } else {
-                self.documentOffset = 0
-            }
-        }
-        self.selectedPack = visibleRows().first(where: { $0.stableId != AnyHashable("whitespace") })?.stableId
         self.appliedTransitions += 1
         self.lifecycle.didApplyTransition()
     }
 
-    private func visibleRows() -> [(stableId: AnyHashable, minY: CGFloat)] {
-        return layout(rows).filter { $0.maxY > documentOffset }.map { (stableId: $0.stableId, minY: $0.minY) }
-    }
-
     private func release() {
-        let anchor = PanelScrollAnchor.topVisible(rows: visibleRows(), documentOffset: documentOffset, accept: { $0 != AnyHashable("whitespace") })
         transitionDisposable.set(nil)
         featured.stop()
-        restore = anchor
         rows = []
-        documentOffset = 0
-        selectedPack = nil
         badge = nil
         releases += 1
     }
@@ -178,11 +150,6 @@ private final class StickerPanelModel {
     func disappear() {
         onStage.set(false)
         lifecycle.willDisappear()
-    }
-
-    func scroll(to offset: CGFloat) {
-        documentOffset = offset
-        selectedPack = visibleRows().first(where: { $0.stableId != AnyHashable("whitespace") })?.stableId
     }
 
     func replacePacks(_ packs: [Row]) {
@@ -241,12 +208,10 @@ final class StickerPanelReleaseTests: XCTestCase {
         XCTAssertEqual(panel.packsSource.active, 1)
     }
 
-    func testRebuildOnShowRestoresScrollAndSelectedPack() {
+    func testRebuildOnShowRestoresRows() {
         let scheduler = FakeScheduler()
         let panel = StickerPanelModel(scheduler: scheduler, packs: packs, featured: [])
         panel.lifecycle.willAppear()
-        panel.scroll(to: 46 + 200 + 300 + 120)
-        XCTAssertEqual(panel.selectedPack, AnyHashable("packB"))
         panel.lifecycle.willDisappear()
         scheduler.firePending()
         XCTAssertEqual(panel.rows, [])
@@ -259,39 +224,13 @@ final class StickerPanelReleaseTests: XCTestCase {
         panel.lifecycle.willAppear()
         XCTAssertEqual(panel.rebuilds, 1)
         XCTAssertEqual(panel.rows, grown)
-        XCTAssertEqual(panel.documentOffset, 46 + 260 + 140 + 300 + 120)
-        XCTAssertEqual(panel.selectedPack, AnyHashable("packB"))
         XCTAssertFalse(panel.lifecycle.isRebuilding)
-    }
-
-    func testRebuildAtTopStaysAtTop() {
-        let scheduler = FakeScheduler()
-        let panel = StickerPanelModel(scheduler: scheduler, packs: packs, featured: [])
-        panel.lifecycle.willAppear()
-        panel.lifecycle.willDisappear()
-        scheduler.firePending()
-        panel.lifecycle.willAppear()
-        XCTAssertEqual(panel.documentOffset, 0)
-        XCTAssertEqual(panel.selectedPack, AnyHashable("saved"))
-    }
-
-    func testRestoreTargetGoneFallsBackToTop() {
-        let scheduler = FakeScheduler()
-        let panel = StickerPanelModel(scheduler: scheduler, packs: packs, featured: [])
-        panel.lifecycle.willAppear()
-        panel.scroll(to: 46 + 200 + 300 + 10)
-        panel.lifecycle.willDisappear()
-        scheduler.firePending()
-        panel.replacePacks(packs.filter { $0.id != "packB" })
-        panel.lifecycle.willAppear()
-        XCTAssertEqual(panel.documentOffset, 0)
     }
 
     func testPrepareOnChatOpenRebuildsOffscreenAndReleasesAgain() {
         let scheduler = FakeScheduler()
         let panel = StickerPanelModel(scheduler: scheduler, packs: packs, featured: [Featured(id: 1, unread: true)])
         panel.lifecycle.willAppear()
-        panel.scroll(to: 46 + 200 + 50)
         panel.lifecycle.willDisappear()
         scheduler.firePending()
         XCTAssertTrue(panel.lifecycle.isReleased)
@@ -301,7 +240,6 @@ final class StickerPanelReleaseTests: XCTestCase {
         XCTAssertEqual(panel.rebuilds, 1)
         XCTAssertFalse(panel.lifecycle.isReleased)
         XCTAssertEqual(panel.rows, packs)
-        XCTAssertEqual(panel.documentOffset, 46 + 200 + 50)
         XCTAssertEqual(panel.badge, true)
         XCTAssertEqual(stageChanges, [true, false])
         XCTAssertEqual(scheduler.pending.count, 1)
@@ -536,57 +474,48 @@ final class StickerPanelUnreadBadgeTests: XCTestCase {
     }
 }
 
-final class PanelScrollAnchorTests: XCTestCase {
-    func testTopReturnsNoAnchor() {
-        let rows: [(stableId: AnyHashable, minY: CGFloat)] = [(AnyHashable("a"), 0), (AnyHashable("b"), 100)]
-        XCTAssertNil(PanelScrollAnchor.topVisible(rows: rows, documentOffset: 0, accept: { _ in true }))
-        XCTAssertNil(PanelScrollAnchor.topVisible(rows: rows, documentOffset: 1, accept: { _ in true }))
+final class ReactionPanelPackOrderTests: XCTestCase {
+    func testPublishesInstalledOrderBeforeStartingFeaturedAndStopsWhenHidden() {
+        let installed = ValuePromise<[Int]>(ignoreRepeated: true)
+        let featured = LiveSource<[Int]>([40, 41, 42])
+        let onStage = ValuePromise(true, ignoreRepeated: true)
+        var tabOrders: [[Int]] = []
+        var featuredSubscriptionsAtPublication: [Int] = []
+        let disposable = EmojiesDataLifecycle.installedBeforeFeatured(
+            installed.get(), featured: featured.signal(), emptyFeatured: [], onStage: onStage.get()
+        ).start(next: { installed, featuredIds in
+            tabOrders.append(installed + featuredIds)
+            featuredSubscriptionsAtPublication.append(featured.subscriptions)
+        })
+        defer { disposable.dispose() }
+
+        XCTAssertTrue(tabOrders.isEmpty)
+        XCTAssertEqual(featured.active, 0)
+        installed.set(Array(0..<9))
+        XCTAssertEqual(tabOrders, [Array(0..<9), Array(0..<9) + [40, 41, 42]])
+        XCTAssertEqual(featuredSubscriptionsAtPublication, [0, 1])
+
+        onStage.set(false)
+        XCTAssertEqual(featured.active, 0)
+        featured.value = [43]
+        XCTAssertEqual(tabOrders.count, 2)
+        onStage.set(true)
+        XCTAssertEqual(featured.active, 1)
+        XCTAssertEqual(tabOrders.last, Array(0..<9) + [43])
     }
 
-    func testSkipsRejectedRowsAndKeepsOffsetIntoAcceptedRow() {
-        let rows: [(stableId: AnyHashable, minY: CGFloat)] = [(AnyHashable("spacer"), 100), (AnyHashable("b"), 101), (AnyHashable("c"), 301)]
-        let anchor = PanelScrollAnchor.topVisible(rows: rows, documentOffset: 150, accept: { $0 != AnyHashable("spacer") })
-        XCTAssertEqual(anchor, PanelScrollAnchor(stableId: AnyHashable("b"), offset: 49))
-    }
+    func testClosingBeforeTheInstalledReadFinishesDoesNotStartFeatured() {
+        let installed = ValuePromise<[Int]>(ignoreRepeated: true)
+        let featured = LiveSource<[Int]>([40, 41, 42])
+        var published = false
+        let disposable = EmojiesDataLifecycle.installedBeforeFeatured(
+            installed.get(), featured: featured.signal(), emptyFeatured: [], onStage: .single(true)
+        ).start(next: { _, _ in published = true })
 
-    func testNoAcceptedRowGivesNoAnchor() {
-        let rows: [(stableId: AnyHashable, minY: CGFloat)] = [(AnyHashable("spacer"), 0)]
-        XCTAssertNil(PanelScrollAnchor.topVisible(rows: rows, documentOffset: 20, accept: { _ in false }))
-    }
-}
-
-final class GifPanelPendingRestoreTests: XCTestCase {
-    private let anchor = PanelScrollAnchor(stableId: AnyHashable("gif-17"), offset: 12)
-
-    func testWaitsForCurrentContent() {
-        let pending = PanelPendingScrollRestore()
-        pending.set(anchor)
-        XCTAssertNil(pending.take(contentArrived: false, contains: { _ in true }))
-        XCTAssertEqual(pending.anchor, anchor)
-        XCTAssertEqual(pending.take(contentArrived: true, contains: { _ in true }), anchor)
-        XCTAssertNil(pending.anchor)
-        XCTAssertNil(pending.take(contentArrived: true, contains: { _ in true }))
-    }
-
-    func testMissingRowDropsRestore() {
-        let pending = PanelPendingScrollRestore()
-        pending.set(anchor)
-        XCTAssertNil(pending.take(contentArrived: true, contains: { _ in false }))
-        XCTAssertNil(pending.anchor)
-    }
-
-    func testTabOrSearchChangeCancels() {
-        let pending = PanelPendingScrollRestore()
-        pending.set(anchor)
-        pending.cancel()
-        XCTAssertNil(pending.take(contentArrived: true, contains: { _ in true }))
-    }
-
-    func testLaterPagesNeverJumpAfterFirstContent() {
-        let pending = PanelPendingScrollRestore()
-        pending.set(anchor)
-        XCTAssertNil(pending.take(contentArrived: true, contains: { _ in false }))
-        XCTAssertNil(pending.take(contentArrived: true, contains: { _ in true }))
+        disposable.dispose()
+        installed.set(Array(0..<9))
+        XCTAssertFalse(published)
+        XCTAssertEqual(featured.subscriptions, 0)
     }
 }
 
@@ -603,88 +532,42 @@ private func slice(_ text: String, from start: String, to end: String) -> String
     return String(text[lower.lowerBound ..< upper.lowerBound])
 }
 
-private func occurrences(_ text: String, _ needle: String) -> Int {
-    return text.components(separatedBy: needle).count - 1
-}
-
-final class StickersControllerSourceGuardTests: XCTestCase {
-    func testReleaseLeavesReadinessAlone() throws {
-        let body = try XCTUnwrap(slice(try source("StickersViewController.swift"), from: "let releaseData: () -> Void", to: "self.dataLifecycle.attach"))
-        XCTAssertFalse(body.contains("ready"))
-    }
-
-    func testReleaseRecordsPositionBeforePurgingRows() throws {
-        let body = try XCTUnwrap(slice(try source("StickersViewController.swift"), from: "let releaseData: () -> Void", to: "self.dataLifecycle.attach"))
-        let position = try XCTUnwrap(body.range(of: "self.releasedPosition()"))
-        let purge = try XCTUnwrap(body.range(of: "self.genericView.releaseContent()"))
-        let store = try XCTUnwrap(body.range(of: "self.position.set(position)"))
-        XCTAssertTrue(position.lowerBound < purge.lowerBound)
-        XCTAssertTrue(purge.lowerBound < store.lowerBound)
-        XCTAssertTrue(body.contains("featuredPacks.stop()"))
-        XCTAssertTrue(body.contains("transitionDisposable.set(nil)"))
-    }
-
-    func testFeaturedIsSubscribedOnlyByThePipeline() throws {
-        let text = try source("StickersViewController.swift")
-        XCTAssertEqual(occurrences(text, "viewTracker.featuredStickerPacks()"), 1)
-        let start = try XCTUnwrap(slice(text, from: "let startPipeline: () -> Void", to: "let releaseData: () -> Void"))
-        XCTAssertTrue(start.contains("featuredPacks.start(context.account.viewTracker.featuredStickerPacks(), onStage: onStage.get(), firstLoadDelay: 1.0, queue: prepareQueue)"))
-        let clear = try XCTUnwrap(start.range(of: "prepareQueue.async"))
-        let transition = try XCTUnwrap(start.range(of: "transitionDisposable.set(transition.start(next: applyTransition))"))
-        XCTAssertTrue(clear.lowerBound < transition.lowerBound)
-        XCTAssertTrue(text.contains("let hasUnreadFeatured = featuredPacks.hasUnread"))
-        XCTAssertTrue(text.contains("return hasUnreadFeatured.get() |> map {"))
-    }
-
-    func testAppearanceDrivesLifecycle() throws {
-        let text = try source("StickersViewController.swift")
-        let willAppear = try XCTUnwrap(slice(text, from: "public override func viewWillAppear", to: "func releaseDataNow()"))
-        XCTAssertTrue(willAppear.contains("dataLifecycle.willAppear()"))
-        let willDisappear = try XCTUnwrap(slice(text, from: "public override func viewWillDisappear", to: "public override func viewWillAppear"))
-        XCTAssertTrue(willDisappear.contains("dataLifecycle.willDisappear()"))
-        XCTAssertTrue(text.contains("self.dataLifecycle.didApplyTransition()"))
-    }
-
-    func testRestoreScrollsWithoutAnimation() throws {
-        let text = try source("StickersViewController.swift")
-        XCTAssertTrue(text.contains("state = .top(id: index.collectionId, innerId: nil, animated: false, focus: .init(focus: false), inset: offset)"))
-    }
-}
-
 final class GifControllerSourceGuardTests: XCTestCase {
-    func testViewDidLoadKeepsHostOnDeinit() throws {
-        let body = try XCTUnwrap(slice(try source("GifKeyboardController.swift"), from: "public override func viewDidLoad()", to: "public override func viewDidDisappear"))
-        XCTAssertFalse(body.contains("onDeinit"))
-    }
-
-    func testReleaseLeavesReadinessAlone() throws {
-        let body = try XCTUnwrap(slice(try source("GifKeyboardController.swift"), from: "let releaseData: () -> Void", to: "let startPipeline"))
-        XCTAssertFalse(body.contains("ready"))
-        let anchor = try XCTUnwrap(body.range(of: "scrollAnchor()"))
-        let purge = try XCTUnwrap(body.range(of: "releaseContent()"))
-        XCTAssertTrue(anchor.lowerBound < purge.lowerBound)
+    func testReleaseAttachesLifecycleAndClearsSession() throws {
+        let library = try source("GifPanelLoomLibrary.swift")
+        let released = try XCTUnwrap(slice(library, from: "libraries.implementSource(\"gifPanel.released\")", to: "libraries.implementAction(\"gifPanel.visibility\")"))
+        XCTAssertTrue(released.contains("session.lifecycle.attach"))
+        XCTAssertTrue(released.contains("session?.release()"))
+        XCTAssertTrue(released.contains("update(.bool(true))"))
+        XCTAssertTrue(released.contains("update(.bool(false))"))
+        XCTAssertTrue(released.contains("session?.lifecycle.didApplyTransition()"))
     }
 
     func testReleasedStateKeepsTabAndQuery() throws {
-        let body = try XCTUnwrap(slice(try source("GifKeyboardController.swift"), from: "func released() -> State", to: "private final class Arguments"))
-        XCTAssertTrue(body.contains("state.tab = self.tab"))
-        XCTAssertTrue(body.contains("state.hasData = false"))
-        XCTAssertTrue(body.contains("Search(request: search.request"))
-    }
-
-    func testTransitionWaitsForDataAfterRelease() throws {
-        let text = try source("GifKeyboardController.swift")
-        XCTAssertTrue(text.contains("|> filter { $0.hasData }"))
-        XCTAssertTrue(text.contains("var hasData: Bool = true"))
-        XCTAssertTrue(text.contains("self.dataLifecycle.didApplyTransition()"))
+        let loom = try source("Loom/entertainment.gifs.loom")
+        let body = try XCTUnwrap(slice(loom, from: "else if name == \"released\"", to: "on queryChanged"))
+        XCTAssertTrue(body.contains("live = false"))
+        XCTAssertTrue(body.contains("feeds = [:]"))
+        XCTAssertTrue(body.contains("gifPanel.cancel(\"\")"))
+        XCTAssertTrue(body.contains("search = [\"query\": search.query, \"items\": [], \"next\": nil, \"loading\": true]"))
+        XCTAssertTrue(body.contains("live = true"))
+        XCTAssertTrue(body.contains("emit(\"loadContent\")"))
     }
 
     func testAppearanceDrivesLifecycle() throws {
-        let text = try source("GifKeyboardController.swift")
-        let willAppear = try XCTUnwrap(slice(text, from: "public override func viewWillAppear", to: "public override func viewWillDisappear"))
-        XCTAssertTrue(willAppear.contains("dataLifecycle.willAppear()"))
-        let willDisappear = try XCTUnwrap(slice(text, from: "public override func viewWillDisappear", to: "func releaseDataNow()"))
-        XCTAssertTrue(willDisappear.contains("dataLifecycle.willDisappear()"))
+        let library = try source("GifPanelLoomLibrary.swift")
+        let visibility = try XCTUnwrap(slice(library, from: "libraries.implementAction(\"gifPanel.visibility\")", to: "libraries.implementAction(\"gifPanel.search\")"))
+        XCTAssertTrue(visibility.contains("session.lifecycle.willAppear()"))
+        XCTAssertTrue(visibility.contains("session.lifecycle.willDisappear()"))
+        XCTAssertTrue(visibility.contains("session.lifecycle.hostWillAppear()"))
+        XCTAssertTrue(visibility.contains("session.lifecycle.hostWillDisappear()"))
+        XCTAssertTrue(visibility.contains("session.lifecycle.prepare("))
+        let loom = try source("Loom/entertainment.gifs.loom")
+        XCTAssertTrue(loom.contains("gifPanel.visibility(\"willAppear\")"))
+        XCTAssertTrue(loom.contains("gifPanel.visibility(\"willDisappear\")"))
+        XCTAssertTrue(loom.contains("gifPanel.visibility(\"hostWillAppear\")"))
+        XCTAssertTrue(loom.contains("gifPanel.visibility(\"hostWillDisappear\")"))
+        XCTAssertTrue(loom.contains("gifPanel.visibility(\"prepare\")"))
     }
 }
 
@@ -699,11 +582,6 @@ final class EntertainmentPrepareSourceGuardTests: XCTestCase {
         XCTAssertTrue(body.contains("prepareHiddenSections()"))
     }
 
-    func testRowsDropTheirLayers() throws {
-        XCTAssertTrue(try source("StickerPackPanelRowItem.swift").contains("extension StickerPackPanelRowView: EmojiesPurgeableRowView"))
-        XCTAssertTrue(try source("StickerPackItems.swift").contains("extension StickerPackRowView: EmojiesPurgeableRowView"))
-        XCTAssertTrue(try source("GifKeyboardTabRowItem.swift").contains("extension GifKeyboardTabRowView: EmojiesPurgeableRowView"))
-    }
 }
 
 final class HostVisibilityHoldTests: XCTestCase {
@@ -963,354 +841,6 @@ final class ShownDataTrimTests: XCTestCase {
         XCTAssertEqual(scheduler.pending.map(\.timeout), [300])
     }
 
-    func testEmojiPanelTrimsOnlyInTheChatPanel() throws {
-        let text = try source("EmojiesController.swift")
-        XCTAssertTrue(text.contains("if defersFullSet {\n            self.dataLifecycle.trimsShownData(onStage: { value in"))
-        let appear = try XCTUnwrap(slice(text, from: "public override func viewDidAppear(_ animated: Bool) {", to: "public override func viewWillDisappear"))
-        XCTAssertTrue(appear.contains("dataLifecycle.didShowFullData()"))
-    }
-}
-
-private final class EmojiPanelModel {
-    let lifecycle: EmojiesDataLifecycle
-    let pending = PanelPendingScrollRestore()
-    let topInset: CGFloat
-    var prefix: [Row]
-    var full: [Row]
-    var prefixAtRebuild: [Row]?
-    var firstScreenRows = Int.max
-    var pendingPack: String?
-    var deferredRebuild = false
-    private var rebuildInFlight: (() -> Void)?
-    private(set) var rows: [Row] = []
-    private(set) var documentOffset: CGFloat
-    private(set) var releases = 0
-    private(set) var appliedTransitions = 0
-
-    init(scheduler: FakeScheduler, prefix: [Row], full: [Row], topInset: CGFloat = 46) {
-        self.prefix = prefix
-        self.full = full
-        self.topInset = topInset
-        self.documentOffset = -topInset
-        self.lifecycle = EmojiesDataLifecycle(schedule: scheduler.schedule, now: { 0 })
-        self.lifecycle.attach(release: { [unowned self] in
-            self.release()
-        }, rebuild: { [unowned self] in
-            let rebuild: () -> Void = { [unowned self] in
-                self.rebuildInFlight = nil
-                let rows = self.prefixAtRebuild ?? self.prefix
-                if self.pending.anchor != nil {
-                    self.apply(rows)
-                } else {
-                    self.apply(Array(rows.prefix(self.firstScreenRows)))
-                    if rows.count > self.firstScreenRows {
-                        self.apply(rows)
-                    }
-                }
-            }
-            if self.deferredRebuild {
-                self.rebuildInFlight = rebuild
-            } else {
-                rebuild()
-            }
-        })
-        self.lifecycle.trimsShownData(onStage: { _ in }, canTrim: { [unowned self] in
-            return self.canTrim()
-        })
-        self.apply(prefix)
-    }
-
-    func show() {
-        if !lifecycle.isRebuilding {
-            pending.cancel()
-        }
-        lifecycle.hostWillAppear()
-        lifecycle.willAppear()
-        lifecycle.didShowFullData()
-    }
-
-    func finishRebuild() {
-        rebuildInFlight?()
-    }
-
-    func loadFull() {
-        apply(full)
-    }
-
-    func hide() {
-        lifecycle.willDisappear()
-        lifecycle.hostWillDisappear()
-    }
-
-    func scroll(toContentTop top: CGFloat) {
-        documentOffset = top - topInset
-    }
-
-    var contentTop: CGFloat {
-        return documentOffset + topInset
-    }
-
-    private func anchor() -> PanelScrollAnchor? {
-        let visible = layout(rows).filter { $0.maxY > documentOffset && $0.stableId != AnyHashable("whitespace") }
-        return PanelScrollAnchor.atContentTop(rows: visible, documentOffset: documentOffset, topInset: topInset)
-    }
-
-    private func sections(_ rows: [Row]) -> [PanelPrefixSection] {
-        return rows.filter { $0.id != "whitespace" }.map { PanelPrefixSection(rowIds: [AnyHashable($0.id)], count: Int($0.height), isPrefixed: true) }
-    }
-
-    private func canTrim() -> Bool {
-        let limit = sections(prefix).reduce(0, { $0 + $1.count })
-        if let pack = pendingPack, !PanelPrefixSection.keeps(row: AnyHashable(pack), sections: sections(rows), limit: limit) {
-            return false
-        }
-        guard let anchor = anchor() else {
-            return true
-        }
-        return PanelPrefixSection.keeps(row: anchor.stableId, sections: sections(rows), limit: limit)
-    }
-
-    private func apply(_ rows: [Row]) {
-        self.rows = rows
-        appliedTransitions += 1
-        let laidOut = layout(rows)
-        if let anchor = pending.take(fits: { anchor in
-            guard let row = laidOut.first(where: { $0.stableId == anchor.stableId }) else {
-                return false
-            }
-            return anchor.offset < row.maxY - row.minY
-        }), let row = laidOut.first(where: { $0.stableId == anchor.stableId }) {
-            documentOffset = PanelScrollAnchor.restoredDocumentOffset(rowMinY: row.minY, anchor: anchor, topInset: topInset)
-        }
-        lifecycle.didApplyTransition()
-    }
-
-    private func release() {
-        releases += 1
-        pending.set(lifecycle.isTrimming ? anchor() : nil)
-        rows = []
-        documentOffset = -topInset
-    }
-}
-
-final class EmojiTrimScrollAnchorTests: XCTestCase {
-    private let prefix: [Row] = [
-        Row(id: "whitespace", height: 46),
-        Row(id: "packA", height: 300),
-        Row(id: "packB", height: 300),
-    ]
-    private let full: [Row] = [
-        Row(id: "whitespace", height: 46),
-        Row(id: "packA", height: 300),
-        Row(id: "packB", height: 300),
-        Row(id: "packC", height: 300),
-        Row(id: "packD", height: 300),
-    ]
-
-    private func shownAndScrolled(_ scheduler: FakeScheduler, toContentTop top: CGFloat, configure: (EmojiPanelModel) -> Void = { _ in }) -> EmojiPanelModel {
-        let panel = EmojiPanelModel(scheduler: scheduler, prefix: prefix, full: full)
-        configure(panel)
-        panel.show()
-        panel.loadFull()
-        panel.scroll(toContentTop: top)
-        panel.hide()
-        return panel
-    }
-
-    private func fire(_ scheduler: FakeScheduler, timeout: Double) {
-        scheduler.pending.first(where: { $0.timeout == timeout })?.fire()
-    }
-
-    func testAnchorIsMeasuredBelowTheHeaderInset() {
-        let rows: [(stableId: AnyHashable, minY: CGFloat, maxY: CGFloat)] = [("packA", 46, 346), ("packB", 346, 646)]
-        let anchor = PanelScrollAnchor.atContentTop(rows: rows, documentOffset: 350, topInset: 46)
-        XCTAssertEqual(anchor, PanelScrollAnchor(stableId: AnyHashable("packB"), offset: 50))
-        XCTAssertEqual(PanelScrollAnchor.restoredDocumentOffset(rowMinY: 346, anchor: anchor!, topInset: 46), 350)
-        XCTAssertNil(PanelScrollAnchor.atContentTop(rows: rows, documentOffset: -46, topInset: 46))
-        XCTAssertNil(PanelScrollAnchor.atContentTop(rows: rows, documentOffset: -45.5, topInset: 46))
-    }
-
-    func testShallowAnchorTrimsAndRestoresOffscreen() {
-        let scheduler = FakeScheduler()
-        let panel = shownAndScrolled(scheduler, toContentTop: 46 + 300 + 50)
-        let before = panel.documentOffset
-        fire(scheduler, timeout: 60)
-        XCTAssertEqual(panel.releases, 1)
-        XCTAssertEqual(panel.rows, prefix)
-        XCTAssertEqual(panel.documentOffset, before)
-        XCTAssertNil(panel.pending.anchor)
-
-        panel.show()
-        XCTAssertEqual(panel.documentOffset, before)
-        panel.loadFull()
-        XCTAssertEqual(panel.rows, full)
-        XCTAssertEqual(panel.documentOffset, before)
-    }
-
-    func testAnchoredRebuildArrivesInOneTransition() {
-        let scheduler = FakeScheduler()
-        let panel = shownAndScrolled(scheduler, toContentTop: 46 + 300 + 50)
-        panel.firstScreenRows = 2
-        let before = panel.documentOffset
-        let transitions = panel.appliedTransitions
-        fire(scheduler, timeout: 60)
-        XCTAssertEqual(panel.appliedTransitions, transitions + 1)
-        XCTAssertEqual(panel.rows, prefix)
-        XCTAssertEqual(panel.documentOffset, before)
-    }
-
-    func testDeepAnchorSkipsTheTrimAndKeepsData() {
-        let scheduler = FakeScheduler()
-        let panel = shownAndScrolled(scheduler, toContentTop: 46 + 900 + 20)
-        let before = panel.documentOffset
-        fire(scheduler, timeout: 60)
-        XCTAssertEqual(panel.releases, 0)
-        XCTAssertFalse(panel.lifecycle.isReleased)
-        XCTAssertEqual(panel.rows, full)
-        XCTAssertEqual(panel.documentOffset, before)
-        XCTAssertNil(panel.pending.anchor)
-        XCTAssertEqual(scheduler.pending.map(\.timeout), [300])
-
-        panel.show()
-        panel.loadFull()
-        XCTAssertEqual(panel.documentOffset, before)
-    }
-
-    func testDeepAnchorIsReleasedAfterFiveMinutesAndOpensAtTop() {
-        let scheduler = FakeScheduler()
-        let panel = shownAndScrolled(scheduler, toContentTop: 46 + 900 + 20)
-        fire(scheduler, timeout: 60)
-        fire(scheduler, timeout: 300)
-        XCTAssertTrue(panel.lifecycle.isReleased)
-        XCTAssertNil(panel.pending.anchor)
-        panel.lifecycle.prepare(onStage: { _ in })
-        panel.show()
-        panel.loadFull()
-        XCTAssertEqual(panel.contentTop, 0)
-    }
-
-    func testAnchorInASectionThePrefixCutsSkipsTheTrim() {
-        let scheduler = FakeScheduler()
-        let panel = shownAndScrolled(scheduler, toContentTop: 46 + 300 + 150)
-        panel.prefix = [Row(id: "whitespace", height: 46), Row(id: "packA", height: 300), Row(id: "packB", height: 100)]
-        fire(scheduler, timeout: 60)
-        XCTAssertEqual(panel.releases, 0)
-        XCTAssertEqual(panel.rows, full)
-        XCTAssertEqual(panel.contentTop, 46 + 300 + 150)
-    }
-
-    func testPendingPackOutsideThePrefixSkipsTheTrim() {
-        let scheduler = FakeScheduler()
-        let panel = shownAndScrolled(scheduler, toContentTop: 0, configure: { $0.pendingPack = "packD" })
-        fire(scheduler, timeout: 60)
-        XCTAssertEqual(panel.releases, 0)
-        XCTAssertEqual(panel.rows, full)
-    }
-
-    func testPendingPackInsideThePrefixAllowsTheTrim() {
-        let scheduler = FakeScheduler()
-        let panel = shownAndScrolled(scheduler, toContentTop: 0, configure: { $0.pendingPack = "packB" })
-        fire(scheduler, timeout: 60)
-        XCTAssertEqual(panel.releases, 1)
-        XCTAssertEqual(panel.rows, prefix)
-    }
-
-    func testReopenDuringTheOffscreenRebuildKeepsTheAnchor() {
-        let scheduler = FakeScheduler()
-        let panel = shownAndScrolled(scheduler, toContentTop: 46 + 300 + 50, configure: { $0.deferredRebuild = true })
-        let before = panel.documentOffset
-        fire(scheduler, timeout: 60)
-        XCTAssertTrue(panel.lifecycle.isRebuilding)
-        XCTAssertEqual(panel.rows, [])
-        panel.show()
-        XCTAssertNotNil(panel.pending.anchor)
-        panel.finishRebuild()
-        XCTAssertEqual(panel.rows, prefix)
-        XCTAssertEqual(panel.documentOffset, before)
-        panel.loadFull()
-        XCTAssertEqual(panel.documentOffset, before)
-    }
-
-    func testMissingAnchorAfterTheTrimOpensAtTopWithoutAJump() {
-        let scheduler = FakeScheduler()
-        let panel = shownAndScrolled(scheduler, toContentTop: 46 + 300 + 50)
-        panel.prefixAtRebuild = [Row(id: "whitespace", height: 46), Row(id: "packA", height: 300)]
-        fire(scheduler, timeout: 60)
-        XCTAssertEqual(panel.releases, 1)
-        XCTAssertEqual(panel.contentTop, 0)
-        XCTAssertNil(panel.pending.anchor)
-        panel.show()
-        panel.loadFull()
-        XCTAssertEqual(panel.contentTop, 0)
-    }
-
-    func testFiveMinuteReleaseStillOpensAtTop() {
-        let scheduler = FakeScheduler()
-        let panel = shownAndScrolled(scheduler, toContentTop: 46 + 300 + 50)
-        fire(scheduler, timeout: 300)
-        XCTAssertTrue(panel.lifecycle.isReleased)
-        XCTAssertNil(panel.pending.anchor)
-        panel.lifecycle.prepare(onStage: { _ in })
-        XCTAssertEqual(panel.contentTop, 0)
-        panel.show()
-        panel.loadFull()
-        XCTAssertEqual(panel.contentTop, 0)
-    }
-
-    func testTrimAtTopSavesNoAnchor() {
-        let scheduler = FakeScheduler()
-        let panel = shownAndScrolled(scheduler, toContentTop: 0)
-        fire(scheduler, timeout: 60)
-        XCTAssertEqual(panel.releases, 1)
-        XCTAssertNil(panel.pending.anchor)
-        XCTAssertEqual(panel.contentTop, 0)
-    }
-
-    func testPrefixSectionRule() {
-        let sections = [
-            PanelPrefixSection(rowIds: ["group"], count: 50, isPrefixed: true),
-            PanelPrefixSection(rowIds: ["a", "aa"], count: 1500, isPrefixed: true),
-            PanelPrefixSection(rowIds: ["b"], count: 450, isPrefixed: true),
-            PanelPrefixSection(rowIds: ["c"], count: 10, isPrefixed: true),
-            PanelPrefixSection(rowIds: ["featured"], count: 20, isPrefixed: false),
-        ]
-        XCTAssertTrue(PanelPrefixSection.keeps(row: "recent", sections: sections, limit: 2000))
-        XCTAssertTrue(PanelPrefixSection.keeps(row: "aa", sections: sections, limit: 2000))
-        XCTAssertTrue(PanelPrefixSection.keeps(row: "b", sections: sections, limit: 2000))
-        XCTAssertFalse(PanelPrefixSection.keeps(row: "c", sections: sections, limit: 2000))
-        XCTAssertFalse(PanelPrefixSection.keeps(row: "featured", sections: sections, limit: 100000))
-    }
-
-    func testPanelsMeasureAnchorsBelowTheirHeaderInset() throws {
-        let emoji = try source("EmojiesController.swift")
-        XCTAssertTrue(emoji.contains("return PanelScrollAnchor.atContentTop(rows: rows, documentOffset: self.tableView.documentOffset.y, topInset: self.tableView.contentInsets.top)"))
-        let gif = try source("GifKeyboardController.swift")
-        XCTAssertTrue(gif.contains("return PanelScrollAnchor.atContentTop(rows: rows, documentOffset: self.tableView.documentOffset.y, topInset: self.tableView.contentInsets.top)"))
-        let stickers = try source("StickersViewController.swift")
-        XCTAssertTrue(stickers.contains("PanelScrollAnchor.atContentTop(rows: self.genericView.scrollRows(), documentOffset: self.genericView.tableView.documentOffset.y, topInset: self.genericView.tableView.contentInsets.top"))
-        for text in [emoji, gif, stickers] {
-            XCTAssertFalse(text.contains("PanelScrollAnchor.topVisible("))
-        }
-    }
-
-    func testEmojiControllerWiring() throws {
-        let text = try source("EmojiesController.swift")
-        let release = try XCTUnwrap(slice(text, from: "let releaseData: () -> Void = { [weak self] in", to: "let startPipeline: () -> Void"))
-        XCTAssertTrue(release.contains("$0.dataLifecycle.isTrimming ? $0.genericView.scrollAnchor() : nil"))
-        let saved = try XCTUnwrap(release.range(of: "self.pendingScrollRestore.set(anchor)"))
-        let purged = try XCTUnwrap(release.range(of: "self.genericView.releaseContent(state:"))
-        XCTAssertTrue(saved.lowerBound < purged.lowerBound)
-        XCTAssertTrue(text.contains("self.pendingScrollRestore.take(fits: { view.anchorFits($0) })"))
-        XCTAssertTrue(text.contains("onMainQueue: onMain && !restoring, animateEverything: false, grouping: true, makeFirstFast: !restoring)"))
-        XCTAssertTrue(text.contains("return PanelPrefixSection.keeps(row: anchor.stableId, sections: sections, limit: emojiPanelPrefixItems)"))
-        XCTAssertTrue(text.contains("if let pack = scrollToOnNextAppear.with({ $0 }), !PanelPrefixSection.keeps(row: AnyHashable(InputDataEntryId.custom(_id_section(pack.id.id, \"a\"))), sections: sections, limit: emojiPanelPrefixItems) {"))
-        XCTAssertTrue(text.contains("if state.search != nil || state.selectedEmojiCategory != nil {\n                    return false"))
-        let appear = try XCTUnwrap(slice(text, from: "public override func viewWillAppear(_ animated: Bool) {", to: "public override func viewDidAppear"))
-        XCTAssertTrue(appear.contains("if !dataLifecycle.isRebuilding {\n            pendingScrollRestore.cancel()"))
-        let small = try String(contentsOfFile: entertainmentSourcesPath + "../../../DiceCache/Sources/DiceCache/DiceCache.swift")
-        XCTAssertTrue(small.contains("open var emojies_small: Signal<ItemCollectionsView, NoError> {\n        return postbox.itemCollectionsView(orderedItemListCollectionIds: [], namespaces: [Namespaces.ItemCollection.CloudEmojiPacks], aroundIndex: nil, count: 2000)"))
-        XCTAssertTrue(text.contains("private let emojiPanelPrefixItems = 2000"))
-    }
 }
 
 private final class FakeTableScroll {
@@ -1402,78 +932,29 @@ private func spin(_ seconds: Double) {
 }
 
 final class ActivityAndRestoreSourceGuardTests: XCTestCase {
-    func testStickerActivityOnlyFromVisibleNonTransitionScrolls() throws {
-        let text = try source("StickersViewController.swift")
-        XCTAssertEqual(occurrences(text, "shouldSendActivity(true)"), 1)
-        let body = try XCTUnwrap(slice(text, from: "private func scrollDidChange()", to: "private func suppressScrollActivityUntilNextTurn()"))
-        XCTAssertTrue(body.contains("guard self.dataLifecycle.isVisible, self.scrollActivitySuppressed == 0 else"))
-        XCTAssertTrue(body.contains("self.shouldSendActivity(true)"))
-        XCTAssertTrue(text.contains("self?.scrollDidChange()"))
-        let resume = try XCTUnwrap(slice(text, from: "private func resumeScrollActivityNextTurn()", to: "private func navigationIndex"))
-        XCTAssertTrue(resume.contains("DispatchQueue.main.async"))
-        let apply = try XCTUnwrap(slice(text, from: "let applyTransition: ((TableUpdateTransition", to: "let transitionDisposable = self.disposable"))
-        let suppress = try XCTUnwrap(apply.range(of: "self.suppressScrollActivityUntilNextTurn()"))
-        let merge = try XCTUnwrap(apply.range(of: "self.genericView.tableView.merge(with: transition)"))
-        let resumeCall = try XCTUnwrap(apply.range(of: "self.resumeScrollActivityNextTurn()"))
-        let center = try XCTUnwrap(apply.range(of: "self.genericView.packsView.scroll(to: .center("))
-        XCTAssertTrue(suppress.lowerBound < merge.lowerBound)
-        XCTAssertTrue(center.lowerBound < resumeCall.lowerBound)
-    }
-
-    func testGifRestoreIsCancelledByScrollUpAndUserScroll() throws {
-        let text = try source("GifKeyboardController.swift")
-        let scrollup = try XCTUnwrap(slice(text, from: "public override func scrollup", to: "self.makeSearchCommand?(.close)"))
-        XCTAssertTrue(scrollup.contains("self.pendingScrollRestore.cancel()"))
-        let body = try XCTUnwrap(slice(text, from: "private func scrollDidChange()", to: "public override func viewDidAppear"))
-        XCTAssertTrue(body.contains("self.dataLifecycle.isVisible"))
-        XCTAssertTrue(body.contains("documentOffset.y != self.restoreGuardOffset"))
-        XCTAssertTrue(body.contains("self.pendingScrollRestore.cancel()"))
-        let apply = try XCTUnwrap(slice(text, from: "let applyTransition: ((sections:", to: "let transitionDisposable = self.disposable"))
-        let restore = try XCTUnwrap(apply.range(of: "self.genericView.restoreScroll(anchor)"))
-        let guardOffset = try XCTUnwrap(apply.range(of: "self.restoreGuardOffset = tableView.documentOffset.y"))
-        XCTAssertTrue(restore.lowerBound < guardOffset.lowerBound)
+    func testGifScrollupClosesSearchAndScrollsToTop() throws {
+        let loom = try source("Loom/entertainment.gifs.loom")
+        let scrollup = try XCTUnwrap(slice(loom, from: "on scrollup()", to: "on selectTab"))
+        XCTAssertTrue(scrollup.contains("emit(\"closeSearch\")"))
+        XCTAssertTrue(scrollup.contains("gifPanel.scrollToTop()"))
     }
 
     func testGifLoadsMoreOnlyWhileVisible() throws {
-        let body = try XCTUnwrap(slice(try source("GifKeyboardController.swift"), from: "genericView.tableView.setScrollHandler", to: "switch position.direction"))
-        XCTAssertTrue(body.contains("guard let self, self.dataLifecycle.isVisible else"))
+        let body = try XCTUnwrap(slice(try source("Loom/entertainment.gifs.loom"), from: "on scrollEnd()", to: "on willAppear()"))
+        XCTAssertTrue(body.contains("if visible {"))
     }
 
-    func testHostVisibilityReachesEveryPanel() throws {
-        let text = try source("EntertainmentViewController.swift")
-        let willAppear = try XCTUnwrap(slice(text, from: "public override func viewWillAppear", to: "public override func viewWillDisappear"))
-        let section = try XCTUnwrap(willAppear.range(of: "section.viewWillAppear(animated)"))
-        for name in ["emoji", "stickers", "gifs"] {
-            let call = try XCTUnwrap(willAppear.range(of: "\(name).dataHostWillAppear()"))
-            XCTAssertTrue(call.lowerBound < section.lowerBound)
-        }
-        let willDisappear = try XCTUnwrap(slice(text, from: "public override func viewWillDisappear", to: "private func toggleSearch"))
-        let sectionHide = try XCTUnwrap(willDisappear.range(of: "section.viewWillDisappear(animated)"))
-        for name in ["emoji", "stickers", "gifs"] {
-            let call = try XCTUnwrap(willDisappear.range(of: "\(name).dataHostWillDisappear()"))
-            XCTAssertTrue(sectionHide.lowerBound < call.lowerBound)
-        }
-        for file in ["EmojiesController.swift", "StickersViewController.swift", "GifKeyboardController.swift"] {
-            let controller = try source(file)
-            XCTAssertTrue(controller.contains("dataLifecycle.hostWillAppear()"), file)
-            XCTAssertTrue(controller.contains("dataLifecycle.hostWillDisappear()"), file)
-        }
-    }
 }
 
 private final class WindowedEmojiPanelModel {
     let lifecycle: EmojiesDataLifecycle
-    let pending = PanelPendingScrollRestore()
     let skeleton: [Row]
-    let topInset: CGFloat = 46
     private(set) var rows: [Row] = []
-    private(set) var documentOffset: CGFloat
     private(set) var transitions = 0
     private(set) var releases = 0
 
     init(scheduler: FakeScheduler, skeleton: [Row]) {
         self.skeleton = skeleton
-        self.documentOffset = -46
         self.lifecycle = EmojiesDataLifecycle(timeout: EntertainmentWindowedPanels.releaseGrace, schedule: scheduler.schedule, now: { 0 })
         self.lifecycle.attach(release: { [unowned self] in
             self.release()
@@ -1483,18 +964,7 @@ private final class WindowedEmojiPanelModel {
         self.apply(skeleton)
     }
 
-    func scroll(to offset: CGFloat) {
-        self.documentOffset = offset
-    }
-
     func show() {
-        let windowedAnchor = self.lifecycle.isReleased ? self.pending.anchor : nil
-        if !self.lifecycle.isRebuilding {
-            self.pending.cancel()
-        }
-        if let windowedAnchor {
-            self.pending.set(windowedAnchor)
-        }
         self.lifecycle.willAppear()
     }
 
@@ -1506,22 +976,13 @@ private final class WindowedEmojiPanelModel {
     }
 
     private func release() {
-        let anchor = PanelScrollAnchor.atContentTop(rows: layout(self.rows), documentOffset: self.documentOffset, topInset: self.topInset)
         self.releases += 1
         self.rows = []
-        self.documentOffset = -self.topInset
-        self.pending.set(anchor)
     }
 
     private func apply(_ rows: [Row]) {
         self.rows = rows
         self.transitions += 1
-        let frames = layout(rows)
-        if let anchor = self.pending.take(fits: { anchor in
-            return frames.first(where: { $0.stableId == anchor.stableId }).map { anchor.offset < $0.maxY - $0.minY } ?? false
-        }), let row = frames.first(where: { $0.stableId == anchor.stableId }) {
-            self.documentOffset = PanelScrollAnchor.restoredDocumentOffset(rowMinY: row.minY, anchor: anchor, topInset: self.topInset)
-        }
         self.lifecycle.didApplyTransition()
     }
 }
@@ -1546,42 +1007,28 @@ final class WindowedPanelLifecycleTests: XCTestCase {
         XCTAssertFalse(model.lifecycle.isArmed)
     }
 
-    func testReopenWithinTheGraceKeepsRowsAndOffset() {
+    func testReopenWithinTheGraceKeepsRows() {
         let scheduler = FakeScheduler()
         let model = WindowedEmojiPanelModel(scheduler: scheduler, skeleton: skeleton())
         model.show()
-        model.scroll(to: 5321)
         model.hide()
         model.show()
         XCTAssertTrue(scheduler.pending.isEmpty)
         XCTAssertEqual(model.releases, 0)
-        XCTAssertEqual(model.documentOffset, 5321)
         XCTAssertEqual(model.rows.count, 120)
     }
 
-    func testReleasedPanelReopensAtItsAnchorInOneTransition() {
+    func testReleasedPanelReopensInOneTransition() {
         let scheduler = FakeScheduler()
         let model = WindowedEmojiPanelModel(scheduler: scheduler, skeleton: skeleton())
         model.show()
-        model.scroll(to: 9876)
         model.hide()
         scheduler.firePending()
         XCTAssertEqual(model.releases, 1)
         let before = model.transitions
         model.show()
         XCTAssertEqual(model.transitions, before + 1)
-        XCTAssertEqual(model.documentOffset, 9876)
-        XCTAssertNil(model.pending.anchor)
-    }
-
-    func testReleasedAtTopReopensAtTop() {
-        let scheduler = FakeScheduler()
-        let model = WindowedEmojiPanelModel(scheduler: scheduler, skeleton: skeleton())
-        model.show()
-        model.hide()
-        scheduler.firePending()
-        model.show()
-        XCTAssertEqual(model.documentOffset, -46)
+        XCTAssertEqual(model.rows.count, 120)
     }
 
     func testHiddenTabInsideAVisibleHostIsKept() {
@@ -1600,7 +1047,6 @@ final class WindowedPanelLifecycleTests: XCTestCase {
         let model = WindowedEmojiPanelModel(scheduler: scheduler, skeleton: skeleton())
         for index in 0 ..< 6 {
             model.show()
-            model.scroll(to: CGFloat(index * 1500))
             model.hide()
             if index % 2 == 0 {
                 scheduler.firePending()
@@ -1614,31 +1060,5 @@ final class WindowedPanelLifecycleTests: XCTestCase {
 }
 
 final class WindowedEmojiControllerSourceGuardTests: XCTestCase {
-    func testWindowedLifecycleWiring() throws {
-        let text = try source("EmojiesController.swift")
-        XCTAssertTrue(text.contains("self.dataLifecycle = windowed ? EmojiesDataLifecycle(timeout: EntertainmentWindowedPanels.releaseGrace) : EmojiesDataLifecycle()"))
-        XCTAssertTrue(text.contains("let defersFullSet = self.defersFullSetUntilShown && !windowed"))
-        let prepare = try XCTUnwrap(slice(text, from: "func prepareReleasedData() {", to: "func whenDataRebuilt"))
-        XCTAssertTrue(prepare.contains("guard self.isLoaded(), !self.windowed else {"))
-        let release = try XCTUnwrap(slice(text, from: "let releaseData: () -> Void = { [weak self] in", to: "let startPipeline: () -> Void"))
-        XCTAssertTrue(release.contains("?? self.flatMap { $0.windowed ? $0.genericView.scrollAnchor() : nil }"))
-        let reset = try XCTUnwrap(release.range(of: "self.windowStore?.reset()"))
-        let saved = try XCTUnwrap(release.range(of: "self.pendingScrollRestore.set(anchor)"))
-        XCTAssertTrue(reset.lowerBound < saved.lowerBound)
-        let appear = try XCTUnwrap(slice(text, from: "public override func viewWillAppear(_ animated: Bool) {", to: "public override func viewDidAppear"))
-        let keep = try XCTUnwrap(appear.range(of: "let windowedAnchor = windowed && dataLifecycle.isReleased ? pendingScrollRestore.anchor : nil"))
-        let cancel = try XCTUnwrap(appear.range(of: "pendingScrollRestore.cancel()"))
-        let restore = try XCTUnwrap(appear.range(of: "pendingScrollRestore.set(windowedAnchor)"))
-        let rebuild = try XCTUnwrap(appear.range(of: "dataLifecycle.willAppear()"))
-        XCTAssertTrue(keep.lowerBound < cancel.lowerBound && cancel.lowerBound < restore.lowerBound && restore.lowerBound < rebuild.lowerBound)
-        let start = try XCTUnwrap(slice(text, from: "let startPipeline: () -> Void = {", to: "self.dataLifecycle.attach"))
-        XCTAssertTrue(start.contains("_ = windowInitialAnchor.swap(windowed ? pendingScrollRestore.anchor.flatMap { emojiPanelPackId($0.stableId) } : nil)"))
-    }
 
-    func testWindowedPanelPlansOnlyWhileOnScreen() throws {
-        let text = try source("EmojiesController.swift")
-        XCTAssertTrue(text.contains("store.isActive = { [weak self] in\n                return self?.genericView.window != nil"))
-        let appear = try XCTUnwrap(slice(text, from: "public override func viewDidAppear(_ animated: Bool) {", to: "public override func viewWillDisappear"))
-        XCTAssertTrue(appear.contains("updateWindowLayout()"))
-    }
 }

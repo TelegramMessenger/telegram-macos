@@ -30,7 +30,7 @@ public struct DictatorApp: Equatable {
     }
 
     public var versionText: String {
-        return isLocal ? strings().dictatorInstallerLocalBuild(version) : strings().dictatorInstallerVersionBuild(version, build)
+        return isLocal ? L.dictator.installerLocalBuild(version) : L.dictator.installerVersionBuild(version, build)
     }
 }
 
@@ -65,14 +65,9 @@ public struct DictatorInstallerState: Equatable {
     }
 }
 
-private enum DictatorDownloadStep {
-    case progress(Int, Int)
-    case downloaded(String)
-}
-
 public final class DictatorInstaller {
     public static let shared = DictatorInstaller()
-    public static let updatesSource = "qwekfojklhr"
+    public static var updatesSource = "qwekfojklhr"
     public static var managesApp: Bool {
         return !LocalAgentClient.isSandboxed
     }
@@ -137,7 +132,7 @@ public final class DictatorInstaller {
 
     public static func decide(app: DictatorApp?, newest: DictatorRelease?) -> DictatorNotice {
         guard let app else {
-            return .failed(strings().dictatorInstallerDictatorIsNotInstalled)
+            return .failed(L.dictator.installerDictatorIsNotInstalled)
         }
         if app.isLocal {
             return .local
@@ -251,7 +246,7 @@ public final class DictatorInstaller {
             self.stopStall()
             self.update { $0.task = .idle }
             guard let link = release.internalUrl, DictatorInstaller.location(link) != nil else {
-                self.fail(strings().dictatorInstallerTheReleaseCouldNotBeOpened)
+                self.fail(L.dictator.installerTheReleaseCouldNotBeOpened)
                 return
             }
             self.log("release page \(release.build): \(link)")
@@ -293,11 +288,11 @@ public final class DictatorInstaller {
                 return
             }
             guard quit else {
-                self.fail(strings().dictatorInstallerDictatorDidNotQuitQuitItFromItsMenu)
+                self.fail(L.dictator.installerDictatorDidNotQuitQuitItFromItsMenu)
                 return
             }
             self.update { $0.task = .removing }
-            self.armStall(30, strings().dictatorInstallerDictatorCouldNotBeMovedToTheTrashIn)
+            self.armStall(30, L.dictator.installerDictatorCouldNotBeMovedToTheTrashIn)
             self.workQueue.async { [weak self] in
                 let result = Result(catching: { try FileManager.default.trashItem(at: app.url, resultingItemURL: nil) })
                 Queue.mainQueue().async {
@@ -314,7 +309,7 @@ public final class DictatorInstaller {
                             $0.app = DictatorInstaller.lookup()
                         }
                     case let .failure(error):
-                        self.fail(strings().dictatorInstallerDictatorCouldNotBeMovedToTheTrash(error.localizedDescription))
+                        self.fail(L.dictator.installerDictatorCouldNotBeMovedToTheTrash(error.localizedDescription))
                     }
                 }
             }
@@ -366,11 +361,11 @@ public final class DictatorInstaller {
     private static func text(_ error: InternalUpdaterError) -> String {
         switch error {
         case .xmlLoad:
-            return strings().dictatorInstallerListOfDictatorBuildsCouldNotBeLoaded
+            return L.dictator.installerListOfDictatorBuildsCouldNotBeLoaded
         case .archiveLoad:
-            return strings().dictatorInstallerDictatorCouldNotBeDownloaded
+            return L.dictator.installerDictatorCouldNotBeDownloaded
         case .generic:
-            return strings().dictatorInstallerNoDictatorBuildForThisMacWasFound
+            return L.dictator.installerNoDictatorBuildForThisMacWasFound
         }
     }
 
@@ -400,7 +395,7 @@ public final class DictatorInstaller {
         if let app, app.running {
             quit(app.url) { [weak self] quit in
                 guard quit else {
-                    self?.fail(strings().dictatorInstallerDictatorDidNotQuitSoItWasNotUpdated)
+                    self?.fail(L.dictator.installerDictatorDidNotQuitSoItWasNotUpdated)
                     return
                 }
                 finish()
@@ -412,7 +407,7 @@ public final class DictatorInstaller {
 
     private func place(_ release: DictatorRelease, path: String, replacing app: DictatorApp?) {
         update { $0.task = .installing }
-        armStall(DictatorInstall.unzipTimeout + 60, strings().dictatorInstallerInstallingTookTooLong)
+        armStall(DictatorInstall.unzipTimeout + 60, L.dictator.installerInstallingTookTooLong)
         let folder = app?.url.deletingLastPathComponent() ?? DictatorInstall.destination()
         let name = app?.url.lastPathComponent
         workQueue.async { [weak self] in
@@ -476,7 +471,7 @@ public final class DictatorInstaller {
         timer.start()
     }
 
-    private func armStall(_ timeout: Double = DictatorInstaller.stallTimeout, _ message: String = strings().dictatorInstallerDownloadMadeNoProgressForMinutes) {
+    private func armStall(_ timeout: Double = DictatorInstaller.stallTimeout, _ message: String = L.dictator.installerDownloadMadeNoProgressForMinutes) {
         stall?.invalidate()
         let timer = SwiftSignalKit.Timer(timeout: timeout, repeat: false, completion: { [weak self] in
             self?.fail(message)

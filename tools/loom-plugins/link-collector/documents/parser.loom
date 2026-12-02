@@ -1,0 +1,54 @@
+export type CollectedLink { id: string, peerId: string, peerTitle: string, url: string, domain: string, title: string, snippet: string, timestamp: int, starred: bool }
+export enum CollectorTab { links, chats }
+
+func entityUrl(msg) {
+    let entities = msg.entities ?? []
+    let urlEntity = first(entities, e => (e.kind == "url" || e.kind == "textUrl") && (e.url ?? "") != "")
+    return urlEntity != nil ? urlEntity.url : nil
+}
+
+func firstUrl(msg) {
+    let fromWeb = msg.webPage != nil ? msg.webPage.url : nil
+    let fromEnt = entityUrl(msg)
+    let fromText = regexExtract(msg.text ?? "", "https?://[^\\s]+|t\\.me/[^\\s]+")
+    return fromWeb ?? fromEnt ?? fromText
+}
+
+func hasUrl(msg) = firstUrl(msg) != nil
+
+func extractDomain(url) =
+    split(replace(replace(url ?? "", "https://", ""), "http://", ""), "/")[0] ?? "t.me"
+
+func fallbackUrl(msg) = "https://t.me/c/" + replace(msg.peerId ?? "peer:2:42", "peer:2:", "") + "/" + (last(split(msg.id ?? "0", ":")) ?? "1")
+
+func toLinkRecord(msg, peerTitle) {
+    let found = firstUrl(msg) ?? fallbackUrl(msg)
+    let wp = msg.webPage
+    let title = wp != nil && (wp.title ?? "") != "" ? wp.title : substring(trim(msg.text ?? ""), 0, 72)
+    let site = wp != nil && (wp.siteName ?? "") != "" ? wp.siteName : (msg.author.title ?? peerTitle)
+    return [
+        "id": msg.id ?? "",
+        "peerId": msg.peerId ?? "",
+        "peerTitle": peerTitle,
+        "url": found,
+        "domain": extractDomain(found),
+        "title": title,
+        "snippet": site,
+        "timestamp": msg.timestamp ?? 0,
+        "starred": false
+    ]
+}
+
+func mergeLinks(stored, fresh) = unique(
+    map(
+        (fresh ?? []) + filter(stored ?? [], s => !contains(map(fresh ?? [], "id"), s.id)),
+        x => x
+    )
+)
+
+func filterLinks(items, query, domainFilter, starredIds) = filter(items ?? [], item =>
+    (domainFilter == "all" || (domainFilter == "starred" ? contains(starredIds ?? [], item.id) : item.domain == domainFilter)) &&
+    (trim(query ?? "") == "" || contains(lower(item.title + " " + item.url + " " + item.domain + " " + item.peerTitle), lower(trim(query))))
+)
+
+func toggleItem(list, id) = contains(list ?? [], id) ? filter(list ?? [], x => x != id) : (list ?? []) + [id]

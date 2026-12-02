@@ -1,0 +1,108 @@
+title "Business.Links.Title"
+meta analytics = "settings.business.links"
+meta priority = "medium"
+
+import ui
+import businessLinks
+
+state links = ["ready": false, "limit": 5, "items": []] from businessLinks.list()
+state me = ["ready": false, "prefix": "", "displayPrefix": "", "phone": "", "username": ""] from businessLinks.me()
+state creating = false
+state removing = ""
+
+func simpleLink(path) = "[\(me.displayPrefix)\(path)](\(me.prefix)\(path))"
+func info() = !me.ready || me.phone == "" ? "" : (me.username != "" ? l10n("Business.Links.CreateInfo.Full", simpleLink(me.username), simpleLink("+" + me.phone)) : l10n("Business.Links.CreateInfo.Phone", simpleLink("+" + me.phone)))
+func linkMenu(link) = [
+    ["title": l10n("Business.Links.Item.Copy"), "id": ["action": "copy", "link": link], "icon": "menu_copy"],
+    ["title": l10n("Business.Links.Item.Share"), "id": ["action": "share", "link": link], "icon": "menu_share"],
+    ["title": l10n("Business.Links.Item.EditName"), "id": ["action": "rename", "link": link], "icon": "menu_edit"],
+    ["separator": true],
+    ["title": l10n("Business.Links.Item.Delete"), "id": ["action": "delete", "link": link], "destructive": true, "icon": "menu_clear_history"]
+]
+
+on open(id) {
+    if id == "add" {
+        if links.ready && !creating {
+            if count(links.items) < links.limit {
+                creating = true
+                businessLinks.create("created")
+            } else {
+                ui.toast(l10n("Premium.Limit.Reached"))
+            }
+        }
+    } else {
+        businessLinks.open(id)
+    }
+}
+on created(link, status) {
+    creating = false
+    if status == "created" {
+        businessLinks.open(link)
+    } else if status == "limit" {
+        ui.toast(l10n("Premium.Limit.Reached"))
+    }
+}
+on link(url) { businessLinks.share(url) }
+on menu(id) {
+    if id != "add" { ui.menu("linkAction", linkMenu(id)) }
+}
+on linkAction(selection) {
+    if selection.action == "copy" {
+        businessLinks.copy(selection.link)
+        ui.toast(l10n("Share.Link.Copied"))
+    } else if selection.action == "share" {
+        businessLinks.share(selection.link)
+    } else if selection.action == "rename" {
+        businessLinks.rename(selection.link)
+    } else if selection.action == "delete" {
+        removing = selection.link
+        ui.confirm("removeConfirmed", nil, l10n("Business.Links.ConfirmRemove"))
+    }
+}
+on removeConfirmed() {
+    if removing != "" {
+        let link = removing
+        removing = ""
+        businessLinks.remove(link)
+    }
+}
+
+SettingsScreen {
+    SectionGap()
+    StickerHeader(source: "lottie:business_links", text: l10n("Business.Links.Info"))
+    SectionGap()
+    Card {
+        Row(id: "add") { RowIcon("icon.businessLinksAdd"); RowTitle(text: l10n("Business.Links.Create"), color: "accent"); Spacer() }
+    }
+    if info() != "" {
+        Footer(text: info())
+    }
+    SectionGap()
+    if count(links.items) > 0 {
+        Header(text: l10n("Business.Links.Block"))
+        Card(trailing: 0) {
+            for l, i in links.items key l.link {
+                ZStack(alignment: .bottom) {
+                    Row(id: l.link, height: 50) {
+                        Image("icon.businessLink").padding(trailing: 10)
+                        VStack(spacing: 0, alignment: .leading) {
+                            HStack(spacing: 0, alignment: .top) {
+                                Text(l.name != "" ? l.name : l.link).font(size: 13, weight: "medium").color(.text).lineLimit(1)
+                                Spacer().frame(minWidth: 10)
+                                Text(l10n("Business.Links.Item.Clicks_other", l.clicks)).font(size: 11).color(.secondary).lineLimit(1)
+                            }
+                            Spacer()
+                            if l.text == "" {
+                                Text(l10n("Business.Links.Item.NoText")).font(.body).color(.secondary).lineLimit(1).padding(trailing: 10)
+                            } else {
+                                Text(spans: l.spans).font(.body).color(.secondary).lineLimit(1).disabled(true).padding(trailing: 10)
+                            }
+                        }.padding(top: 8, bottom: 8).fillHeight().fillWidth()
+                    }
+                    if i < count(links.items) - 1 { RowSeparator() }
+                }
+            }
+        }
+    }
+    SectionGap()
+}

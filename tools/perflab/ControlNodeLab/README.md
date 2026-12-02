@@ -19,7 +19,7 @@ The last command is the oracle check and is expected to fail. The package builds
 - Deterministic input, with no hooks in production code:
   - `LabWindow` overrides `mouseLocationOutsideOfEventStream`. `Control.mouseInside()` / `invokeLongDown` and the node read the same injected pointer.
   - `+[NSEvent pressedMouseButtons]` is replaced with an injected value: 1 between left down and up, 2 for right.
-  - A menu counts as presented when `AppMenu.show` registers its KVO observer on the `ContextMenu` (the menu is empty, so nothing is drawn). `System.legacyMenu = false`, so `NSMenu.popUpContextMenu` never blocks.
+  - A menu counts as presented when `AppMenu.show` registers its KVO observer on the `ContextMenu` (the menu is empty, so nothing is drawn). `installLegacyPresentationAdapters()` registers the app menu presentation so `AppMenu.show` attaches the observer without blocking.
   - `addToolTipRect:owner:userData:` and `removeToolTip:` are swizzled to record the live tooltip rects per view.
 - The lab simulates AppKit's routing. For `Control`, it calls `mouseEntered/Exited` when the pointer crosses the frame on a move with no button pressed: Control's tracking area has no `.enabledDuringMouseDrag`, so AppKit sends no enter/exit while a button is down. Drags and ups go to the view that received the down. For the scene, it calls the scene's own `mouseMoved/Down/Dragged/Up/rightMouse*/mouseExited`.
 

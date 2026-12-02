@@ -2,6 +2,7 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
+import InlineStickers
 import TelegramMediaUtils
 
 enum SelectColorSaveError {

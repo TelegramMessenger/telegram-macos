@@ -1,0 +1,17 @@
+import ui
+import "./chat.input.trimpill.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+state s = ["icon": "", "iconX": 0, "iconY": 0, "iconW": 12, "iconH": 12, "text": "", "textX": 0, "textY": 0, "showText": true, "color": "text", "w": 63, "h": 22]
+
+state accessibilityDuration = nil
+
+on update(value) {
+    s = value
+    accessibilityDuration = s.showText && s.text != "" ? s.text : nil
+}
+
+ChatInputTrimPillPart(key: "", st: ["s": s, "accessibilityDuration": accessibilityDuration])

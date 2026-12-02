@@ -1,0 +1,101 @@
+title "ExportData.ExportingTitle"
+meta presentation = "modal"
+meta button = "ChatExport.Cancel"
+meta buttonState = "button"
+meta closeButton = true
+meta headerContentInset = 56
+meta analytics = "export.account.progress"
+meta ready = "data"
+
+import exportProgress
+import peers
+import ui
+
+state data = ["ready": false, "peerIds": []] from exportProgress.state()
+state chats = [] from peers.get(data.peerIds)
+state closed = false
+state button = ["title": "ChatExport.Cancel", "destructive": true]
+func chat(id) = first(filter(chats, c => c.id == id))
+
+on change(name) {
+    if name == "data" && data.finished { button = ["title": "Modal.OK", "destructive": false] }
+    if name == "data" && data.closed && !closed {
+        closed = true
+        ui.done()
+    }
+}
+
+on primary() {
+    if !closed {
+        closed = true
+        exportProgress.cancel()
+        ui.done()
+    }
+}
+
+on open(id) {
+    if id == "result" { exportProgress.showInFinder() }
+}
+
+component ProgressRow(id, progress, text) {
+    VStack(spacing: 8, alignment: .leading) {
+        ZStack(alignment: .leading) {
+            Rect().background(.progressTrack).frame(height: 6).cornerRadius(3).fillWidth()
+            HStack(spacing: 0) {
+                Rect().background(.accent).frame(width: "\(progress * 100)%", height: 6).cornerRadius(3).animation(duration: 0.2, curve: "linear")
+                Spacer()
+            }.frame(height: 6).fillWidth()
+        }.frame(height: 6).fillWidth()
+        Text(text).font(.body).lineLimit(1)
+        Spacer().grow()
+    }.padding(leading: 14, trailing: 14, top: 16).frame(height: 58).fillWidth().id(id).accessibility(text, value: "\(round(progress * 100))%")
+}
+
+component PasswordSection() {
+    Header(text: l10n("EncryptedExport.PasswordForThisExport"))
+    Card(trailing: 0) {
+        HStack(spacing: 16) {
+            Media("export:password").frame(height: 50).grow().id("export_password")
+            ImageButton(image: "icon.fastCopyLink", width: 30, height: 30, scale: 1.03)
+                .id("export_copy_password").accessibility(l10n("EncryptedExport.CopyPassword"))
+                .onTap { exportProgress.copyPassword() }
+        }.pixelCenter("round").padding(leading: 14, trailing: 8).frame(height: 50).fillWidth()
+    }
+    Footer(text: l10n("EncryptedExport.SavePasswordAdvice")).color(.text)
+    SectionGap()
+}
+
+Screen {
+    if data.ready {
+        Spacer().frame(height: 10)
+        if data.password { PasswordSection() }
+        Header(text: l10n("ExportData.OverallHeader"))
+        if data.failure != nil {
+            Text(data.failure).font(.caption).color(.red).padding(leading: 34, top: 9, bottom: 2, trailing: 20).id("failure")
+        } else if data.result {
+            Card(trailing: 0) { LinkRow(title: l10n("Context.ShowInFinder"), id: "result").color(.accent) }
+        } else if data.peerId != nil {
+            let current = chat(data.peerId)
+            Card(trailing: 0) { PeerRow(id: "current", avatar: current.avatar ?? "", title: current.title ?? "", status: data.chatStatus, height: 46, photo: 32) }
+        } else {
+            Card(trailing: 0) { ProgressRow(id: "overall", progress: data.prepProgress, text: data.prepText) }
+        }
+        if data.peerId != nil {
+            SectionGap()
+            Header(text: l10n(data.downloadsMedia ? "ChatExport.DownloadingFiles" : "ChatExport.Downloading"))
+            Card(trailing: 0) {
+                ProgressRow(id: "messages", progress: data.messageProgress, text: data.messageLine)
+                if data.downloadsMedia {
+                    RowSeparator()
+                    ProgressRow(id: "media", progress: data.mediaProgress, text: data.mediaText)
+                }
+            }
+        }
+        for f in data.failed key f.peerId {
+            let peer = chat(f.peerId)
+            SectionGap()
+            Card(trailing: 0) { PeerRow(id: "failed." + f.peerId, avatar: peer.avatar ?? "", title: peer.title ?? "", status: l10n("ChatExport.Failed"), statusColor: "red", height: 46, photo: 32) }
+            Text(f.reason).font(.caption).color(.red).padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+        }
+    }
+}

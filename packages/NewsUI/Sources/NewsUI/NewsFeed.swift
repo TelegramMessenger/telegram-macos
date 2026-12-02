@@ -1,4 +1,5 @@
 import Foundation
+import FoundationUtils
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -102,6 +103,10 @@ struct NewsForYouFeed: Equatable {
             return false
         })
     }
+}
+
+func newsForYouLoadsAfterRefresh(wasRefreshing: Bool, isRefreshing: Bool, isLoadingMore: Bool, hasPosts: Bool, hasError: Bool, isExhausted: Bool) -> Bool {
+    return wasRefreshing && !isRefreshing && !isLoadingMore && !hasPosts && !hasError && !isExhausted
 }
 
 struct NewsAddedFeed: Equatable {

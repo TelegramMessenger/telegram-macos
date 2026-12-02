@@ -11,7 +11,6 @@ import Localization
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import GeneralRows
 import InputDataUI
 import AlertsUI
 import LocalAnimations
@@ -43,7 +42,7 @@ private func cloudThemeData(context: any AccountContextProtocol, theme: Telegram
                 case let .color(color):
                     wallpaper = .single(.color(color.argb))
                 case let .url(string):
-                    let link = SettingsHooks.shared.inAppLink(string as NSString, context)
+                    let link = AppActions.perform(.settingsInAppLink, context, string as NSString) ?? .other
                     switch link {
                     case let .wallpaper(_, _, preview):
                         switch preview {
@@ -478,7 +477,7 @@ public func themeAppearanceThumbAndData(context: any AccountContextProtocol, bub
     case let .cloud(cloud):
         if let file = cloud.file {
             return cloudThemeData(context: context, theme: cloud, file: file) |> mapToSignal { data in
-                return thumbGenerator(data.0, bubbled, data.1, context.emoticonThemes) |> map { image in
+                return thumbGenerator(data.0, bubbled, data.1, accountEmoticonThemes(for: context)) |> map { image in
                     return (TransformImageResult(image, true), .cloud(cloud, InstallCloudThemeCachedData(palette: data.0, wallpaper: data.1, cloudWallpaper: data.2)))
                 }
             }
@@ -495,7 +494,7 @@ public func themeAppearanceThumbAndData(context: any AccountContextProtocol, bub
                     .installDefaultWallpaper()
                 return (settings.wallpaper.wallpaper, settings.palette)
             } |> mapToSignal { wallpaper, palette in
-                return thumbGenerator(palette, bubbled, wallpaper, context.emoticonThemes) |> map { image in
+                return thumbGenerator(palette, bubbled, wallpaper, accountEmoticonThemes(for: context)) |> map { image in
                     return (TransformImageResult(image, true), .cloud(cloud, InstallCloudThemeCachedData(palette: palette, wallpaper: wallpaper, cloudWallpaper: cloud.effectiveSettings(for: palette)?.wallpaper)))
                 }
             }
@@ -514,11 +513,11 @@ public func themeAppearanceThumbAndData(context: any AccountContextProtocol, bub
             return (settings.wallpaper.wallpaper, settings.palette)
         } |> mapToSignal { wallpaper, palette in
             if let cloud = cloud {
-                return thumbGenerator(palette, bubbled, wallpaper, context.emoticonThemes) |> map { image in
+                return thumbGenerator(palette, bubbled, wallpaper, accountEmoticonThemes(for: context)) |> map { image in
                     return (TransformImageResult(image, true), .cloud(cloud, InstallCloudThemeCachedData(palette: palette, wallpaper: wallpaper, cloudWallpaper: cloud.effectiveSettings(for: palette)?.wallpaper)))
                 }
             } else {
-                return thumbGenerator(palette, bubbled, wallpaper, context.emoticonThemes) |> map { image in
+                return thumbGenerator(palette, bubbled, wallpaper, accountEmoticonThemes(for: context)) |> map { image in
                     return (TransformImageResult(image, true), .local(palette))
                 }
             }

@@ -1,0 +1,53 @@
+title "Cart"
+state lines = [["name": "Trailhead Rain Jacket", "sub": "M · Moss · €129", "price": 129, "q": 1, "g": ["#1b4332", "#52b788"], "angle": 70], ["name": "Tide Water Bottle", "sub": "750 ml · €34", "price": 34, "q": 2, "g": ["#a8dadc", "#1d3557"], "angle": 85], ["name": "Wool Socks, 3 pack", "sub": "41–43 · €19.50", "price": 19.5, "q": 1, "g": ["#ffe3a3", "#b85a1f"], "angle": 70]]
+
+func money(n) = "€" + (floor(n) == n ? str(n) : fixed(n, 2))
+
+VStack(spacing: 0, alignment: .leading) {
+    let total = sum(lines, l => l.price * l.q)
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text("Your cart").font(size: 16, weight: .bold)
+            Spacer()
+            Text(plural(sum(lines, l => l.q), "# item", "# items")).font(size: 11).color(.muted)
+        }
+        for l, i in lines key l.name {
+            HStack(spacing: 0) {
+                Rect().frame(width: 48, height: 48).cornerRadius(10).gradient(colors: l.g, angle: l.angle)
+                Spacer().frame(width: 10)
+                VStack(spacing: 0, alignment: .leading) {
+                    Text(l.name).font(weight: .bold)
+                    Text(l.sub).font(size: 11).color(.muted)
+                }.grow()
+                Spacer().frame(width: 10)
+                HStack(spacing: 0) {
+                    Text("−").font(weight: .heavy).textAlign(.center).frame(width: 26, height: 26).background("#7f7f7f1f").cornerRadius(13).onTap { lines[i].q = max(0, l.q - 1) }
+                    Text(str(l.q)).font(weight: .bold).textAlign(.center).frame(width: 26)
+                    Text("+").font(weight: .heavy).textAlign(.center).frame(width: 26, height: 26).background("#7f7f7f1f").cornerRadius(13).onTap { lines[i].q = min(9, l.q + 1) }
+                }
+                Text(money(l.q * l.price)).font(weight: .bold).textAlign(.trailing).frame(width: 60)
+            }.padding(v: 10).color(l.q == 0 ? .muted : .text)
+            Rect().frame(height: 1).fillWidth().background(color(light: "#0000001a", dark: "#ffffff24"))
+        }
+        VStack(spacing: 4, alignment: .leading) {
+            HStack(spacing: 0) {
+                if total >= 150 { Text("Free delivery unlocked") } else { Text(money(150 - total)); Text(" more for free delivery") }
+                Spacer()
+                Text("€150").color(.muted)
+            }.font(size: 11)
+            ZStack(alignment: .leading) {
+                Rect().frame(height: 6).fillWidth().background("#7f7f7f1f").cornerRadius(3)
+                Rect().frame(width: round(364 * min(1, total / 150)), height: 6).cornerRadius(3).background(total >= 150 ? .green : .orange).animation(0.2)
+            }.fillWidth()
+        }.padding(top: 10)
+        HStack(spacing: 0) {
+            Text("Total incl. VAT").color(.muted)
+            Spacer()
+            Text(money(total)).font(size: 22, weight: .heavy)
+        }.padding(top: 10)
+        Spacer().frame(height: 10)
+        Text("Checkout").font(weight: .semibold).color(.white).textAlign(.center).fillWidth().padding(h: 14, v: 6).background(.blue).cornerRadius(9)
+            .onTap { emit("sendMessage", "Checkout: " + money(total)) }
+    }.frame(width: 392).padding(h: 14, v: 12).background(.card).border(color(light: "#0000001a", dark: "#ffffff24"), 1).cornerRadius(14)
+    Spacer()
+}.font(size: 14).color(.text).background("#ffffff")

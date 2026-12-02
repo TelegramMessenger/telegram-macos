@@ -1,0 +1,59 @@
+title "MessagesPrivacy.Controller.PriceForEachMessage"
+meta presentation = "modal"
+meta headerContentInset = 56
+meta closeButton = true
+meta button = "Modal.OK"
+meta buttonHeight = 70
+meta buttonInset = 10
+meta buttonEnabled = "canSubmit"
+meta returnKey = "primary"
+
+import messagesPrivacy
+import text
+import ui
+
+state maximum = 10000
+state commission = 850
+state price = ""
+state validInput = ""
+state canSubmit = false
+
+on input(id, raw) {
+    if text.digits(raw) != raw {
+        price = validInput
+    } else {
+        let amount = messagesPrivacy.priceInput(raw, maximum)
+        if amount > maximum {
+            price = str(maximum)
+            ui.shake("price")
+        } else {
+            price = amount > 0 ? str(amount) : ""
+        }
+        validInput = price
+    }
+    canSubmit = price != ""
+}
+
+on submit(id) { emit("primary") }
+on primary() {
+    if price != "" {
+        let amount = messagesPrivacy.priceInput(price, maximum)
+        if amount >= 1 && amount <= maximum {
+            ui.done(amount)
+        } else {
+            ui.info(l10n("MessagesPrivacy.Controller.EnterWholeNumber", maximum))
+        }
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    Header(text: l10n("Star.Nft.Sell.Header"))
+    Card {
+        HStack(spacing: 0) {
+            Image("icon.messagePriceStar").padding(leading: 14).padding(trailing: -6).accessibility(role: "none")
+            InputRow(text: $price, id: "price", placeholder: l10n("MessagesPrivacy.Controller.PriceForEachMessage"), limit: 10000)
+        }.pixelCenter("round")
+    }
+    Footer(text: l10n("Star.Nft.Sell.Info", str(commission / 10) + "%"))
+}

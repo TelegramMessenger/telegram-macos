@@ -1,47 +1,34 @@
-import Cocoa
-import TGUIKit
+import AppKit
 import MapKit
-import TelegramCore
-import Postbox
-import SwiftSignalKit
-import Localization
-import ColorPalette
 import TelegramTheme
-import TelegramContext
-import TelegramUtils
-import GeneralRows
-import InputDataUI
-import AvatarUI
-import ObjcUtils
 
 public final class LocationPinAnnotationView : MKAnnotationView {
-    private let locationPin = ImageView()
-    
+    private let pinLayer = CALayer()
+
+    public override var isFlipped: Bool { false }
+
     public override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
-        
-        self.wantsLayer = true
-        layer?.masksToBounds = false
-        
-        locationPin.image = TelegramThemeHooks.shared.darkAppearance().icons.locationMapPin
-        locationPin.sizeToFit()
-        locationPin.isAccessibilityDecorative = true
-        
+
         frame = CGRect(x: 0, y: 0, width: 60, height: 60)
-        
-        addSubview(locationPin)
+        wantsLayer = true
+        layer?.masksToBounds = false
+
+        pinLayer.contents = TelegramThemeHooks.shared.darkAppearance().icons.locationMapPin
+        pinLayer.frame = CGRect(x: 10, y: 30, width: 40, height: 46)
+        pinLayer.contentsScale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        layer?.addSublayer(pinLayer)
     }
-    
+
     public required convenience init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
-    public override func layout() {
-        super.layout()
-        locationPin.center()
-        locationPin.setFrameOrigin(NSMakePoint(locationPin.frame.minX, locationPin.frame.minY - locationPin.frame.height / 2))
+
+    public override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        pinLayer.contentsScale = window?.backingScaleFactor ?? 2
     }
-    
+
     public static var reuseIdentifier: String {
         return "peer"
     }

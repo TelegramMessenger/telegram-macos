@@ -1,0 +1,18 @@
+export type SavedSearch { id: string, name: string, query: string, filter: string, scope: string, chatOnly: bool, pinned: bool, lastCount: int }
+
+let filterList = ["all", "links", "files", "photos", "voice", "media"]
+let scopeList = ["everywhere", "groups", "channels", "private"]
+
+func defaultSaved() = [
+    ["id": "preset-specs", "name": "Spec Drafts", "query": "spec", "filter": "files", "scope": "everywhere", "chatOnly": false, "pinned": true, "lastCount": 12],
+    ["id": "preset-links", "name": "Shared Links", "query": "loom", "filter": "links", "scope": "groups", "chatOnly": false, "pinned": false, "lastCount": 8],
+    ["id": "preset-release", "name": "Release Notes", "query": "release", "filter": "all", "scope": "channels", "chatOnly": false, "pinned": false, "lastCount": 5]
+]
+
+func resolvedSaved(stored) = stored != nil && count(stored) > 0 ? stored : defaultSaved()
+
+func orderedSaved(items) = filter(items, s => s.pinned == true) + filter(items, s => s.pinned != true)
+
+func updateCount(items, activeId, nextCount) = map(items, s => s.id == activeId ? { ...s, lastCount: nextCount } : s)
+
+func togglePin(items, targetId) = map(items, s => s.id == targetId ? { ...s, pinned: !(s.pinned ?? false) } : s)

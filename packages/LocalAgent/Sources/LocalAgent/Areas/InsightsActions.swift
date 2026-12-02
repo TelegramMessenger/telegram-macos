@@ -3,6 +3,7 @@ import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public protocol LocalAgentInsightsEnvironment: AnyObject {
     func boostStatus(_ chat: LocalAgentChat) -> [String: Any]?
@@ -44,16 +45,16 @@ extension LocalAgentActionDispatcher {
         switch action {
         case "boost_status":
             return chat(params, permissions: permissions).flatMap { chat in
-                self.confirmIfNeeded(rule, self.request(L10n.insightsActionsViewBoosts(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, self.request(L.insights.actionsViewBoosts(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let status = self.environment.boostStatus(chat) else {
-                        return .failure(.failed(L10n.insightsActionsBoostsUnavailable(chat.title)))
+                        return .failure(.failed(L.insights.actionsBoostsUnavailable(chat.title)))
                     }
                     return .success(status)
                 }
             }
         case "chat_stats":
             return chat(params, permissions: permissions).flatMap { chat in
-                self.confirmIfNeeded(rule, self.request(L10n.insightsActionsViewChatStatistics(chat.title))).flatMap {
+                self.confirmIfNeeded(rule, self.request(L.insights.actionsViewChatStatistics(chat.title))).flatMap {
                     self.environment.chatStats(chat).map { LocalAgentActionDispatcher.statsJSON($0, permissions: permissions) }
                 }
             }
@@ -62,7 +63,7 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("message_id is a post's id from read_messages"))
             }
             return chat(params, permissions: permissions).flatMap { chat in
-                self.confirmIfNeeded(rule, self.request(L10n.insightsActionsViewPostStatistics(chat.title))).flatMap {
+                self.confirmIfNeeded(rule, self.request(L.insights.actionsViewPostStatistics(chat.title))).flatMap {
                     self.environment.messageStats(messageId, in: chat).map { $0 as Any }
                 }
             }
@@ -72,21 +73,21 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("limit is 1 to 100"))
             }
             let missed = params["missed"] as? Bool ?? false
-            return confirmIfNeeded(rule, request(L10n.insightsActionsViewRecentCalls)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.insights.actionsViewRecentCalls)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let calls = self.environment.recentCalls(missed: missed, limit: limit) else {
-                    return .failure(.failed(L10n.insightsActionsCallsLoadFailed))
+                    return .failure(.failed(L.insights.actionsCallsLoadFailed))
                 }
                 return .success(["calls": calls, "count": calls.count])
             }
         case "voice_chat":
             return chat(params, permissions: permissions).flatMap { chat in
-                self.confirmIfNeeded(rule, self.request(L10n.insightsActionsViewVoiceChat(chat.title))).flatMap {
+                self.confirmIfNeeded(rule, self.request(L.insights.actionsViewVoiceChat(chat.title))).flatMap {
                     self.environment.voiceChat(chat).map { $0 as Any }
                 }
             }
         case "join_voice_chat":
             return chat(params, permissions: permissions).flatMap { chat in
-                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.insightsActionsJoinTheVoiceChatTitle, text: L10n.insightsActionsJoinVoiceChatConfirmation(chat.title), actionTitle: L10n.insightsActionsJoin)).flatMap {
+                self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.insights.actionsJoinTheVoiceChatTitle, text: L.insights.actionsJoinVoiceChatConfirmation(chat.title), actionTitle: L.insights.actionsJoin)).flatMap {
                     self.environment.joinVoiceChat(chat).map { .failure(.failed($0)) } ?? .success(["chat": chat.json, "joining": true, "note": "Telegram opened the voice chat window; the user controls the microphone there."])
                 }
             }
@@ -144,19 +145,19 @@ extension TelegramAgentEnvironment {
 
     func chatStats(_ chat: LocalAgentChat) -> Result<[String: Any], LocalAgentActionError> {
         guard let peerId = peerId(chat), let channel = wait(context.account.postbox.transaction { $0.getPeer(peerId) as? TelegramChannel }).flatMap({ $0 }) else {
-            return .failure(.failed(L10n.insightsActionsChatStatisticsUnsupported))
+            return .failure(.failed(L.insights.actionsChatStatisticsUnsupported))
         }
         _ = wait(context.engine.peers.fetchAndUpdateCachedPeerData(peerId: peerId), timeout: 15)
         let cached = wait(context.account.postbox.transaction { $0.getPeerCachedData(peerId: peerId) as? CachedChannelData }).flatMap { $0 }
         guard let cached, cached.flags.contains(.canViewStats) else {
-            return .failure(.failed(L10n.insightsActionsChatStatisticsUnavailable(chat.title)))
+            return .failure(.failed(L.insights.actionsChatStatisticsUnavailable(chat.title)))
         }
         let value: (StatsValue) -> [String: Any] = { ["current": Int($0.current), "previous": Int($0.previous)] }
         let period: (StatsDateRange) -> [String: Any] = { ["from": LocalAgentActionDispatcher.dateText($0.minDate), "to": LocalAgentActionDispatcher.dateText($0.maxDate)] }
         if case .group = channel.info {
             let stats = GroupStatsContext(postbox: context.account.postbox, network: context.account.network, accountPeerId: context.peerId, peerId: peerId)
             guard let loaded = withExtendedLifetime(stats, { wait(stats.state |> mapToSignal { $0.stats.map { .single($0) } ?? .complete() }, timeout: 30) }) else {
-                return .failure(.failed(L10n.insightsActionsStatisticsLoadFailed))
+                return .failure(.failed(L.insights.actionsStatisticsLoadFailed))
             }
             let found = wait(context.account.postbox.transaction { transaction in
                 loaded.topPosters.prefix(10).map { transaction.getPeer($0.peerId) }
@@ -177,7 +178,7 @@ extension TelegramAgentEnvironment {
         }
         let stats = ChannelStatsContext(postbox: context.account.postbox, network: context.account.network, peerId: peerId)
         guard let loaded = withExtendedLifetime(stats, { wait(stats.state |> mapToSignal { $0.stats.map { .single($0) } ?? .complete() }, timeout: 30) }) else {
-            return .failure(.failed(L10n.insightsActionsStatisticsLoadFailed))
+            return .failure(.failed(L.insights.actionsStatisticsLoadFailed))
         }
         let posts: [[String: Any]] = loaded.postInteractions.prefix(10).map { post in
             var item: [String: Any] = ["views": Int(post.views), "shares": Int(post.forwards), "reactions": Int(post.reactions)]
@@ -198,15 +199,15 @@ extension TelegramAgentEnvironment {
 
     func messageStats(_ messageId: Int32, in chat: LocalAgentChat) -> Result<[String: Any], LocalAgentActionError> {
         guard let peerId = peerId(chat), peerId.namespace == Namespaces.Peer.CloudChannel else {
-            return .failure(.failed(L10n.insightsActionsPostStatisticsUnsupported))
+            return .failure(.failed(L.insights.actionsPostStatisticsUnsupported))
         }
         let id = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: messageId)
         guard wait(context.account.postbox.transaction { $0.getMessage(id) != nil }) == true else {
-            return .failure(.failed(L10n.insightsActionsPostNotFound(Int(messageId), chat.title)))
+            return .failure(.failed(L.insights.actionsPostNotFound(Int(messageId), chat.title)))
         }
         let stats = MessageStatsContext(account: context.account, messageId: id)
         guard let loaded = withExtendedLifetime(stats, { wait(stats.state |> mapToSignal { $0.stats.map { .single($0) } ?? .complete() }, timeout: 20) }) else {
-            return .failure(.failed(L10n.insightsActionsPostStatisticsUnavailable))
+            return .failure(.failed(L.insights.actionsPostStatisticsUnavailable))
         }
         return .success(["chat": chat.json, "message_id": Int(messageId), "views": loaded.views, "shares": loaded.forwards, "reactions": loaded.reactions])
     }
@@ -259,7 +260,7 @@ extension TelegramAgentEnvironment {
     }
 
     func joinVoiceChat(_ chat: LocalAgentChat) -> String? {
-        guard let hooks = LocalAgentHooks.shared, let peerId = peerId(chat) else {
+        guard AppActions.isRegistered(.localAgentJoinVoiceChat), let peerId = peerId(chat) else {
             return "unknown chat"
         }
         _ = wait(context.engine.peers.fetchAndUpdateCachedPeerData(peerId: peerId), timeout: 15)
@@ -268,11 +269,11 @@ extension TelegramAgentEnvironment {
             return (cached as? CachedChannelData)?.activeCall ?? (cached as? CachedGroupData)?.activeCall
         }).flatMap { $0 }
         guard let active else {
-            return L10n.insightsActionsNoActiveVoiceChat(chat.title)
+            return L.insights.actionsNoActiveVoiceChat(chat.title)
         }
         let context = self.context
         self.onMainAsync {
-            hooks.joinVoiceChat(context, peerId, active)
+            AppActions.perform(.localAgentJoinVoiceChat, context, (peerId, active))
         }
         return nil
     }

@@ -29,9 +29,15 @@ url=git@github.com:TelegramMessenger/libprisma.git
 [submodule "third-party/widget-sandbox"]
 	path = third-party/widget-sandbox
 	url = git@github.com:TelegramMessenger/widget-sandbox.git
-[submodule "third-party/agent-desktop"]
-	path = third-party/agent-desktop
-	url = https://github.com/vercel-labs/agent-desktop.git
 [submodule "submodules/nova"]
 	path = submodules/nova
 	url = git@github.com:TelegramMessenger/nova-safe.git
+[submodule "submodules/tinyasr"]
+	path = submodules/tinyasr
+	url = git@github.com:dkaraush/tinyasr.git
+[submodule "packages/Loom"]
+	path = packages/Loom
+	url = git@github.com:TelegramMessenger/Loom.git
+[submodule "tools/agent-harness"]
+	path = tools/agent-harness
+	url = git@github.com:TelegramMessenger/Dictator.git

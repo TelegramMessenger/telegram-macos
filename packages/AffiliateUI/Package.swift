@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 
@@ -11,17 +11,16 @@ let package = Package(
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "HiddenChats", path: "../HiddenChats"),
-        .package(name: "AppAnalytics", path: "../AppAnalytics"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
-        .package(name: "GeneralRows", path: "../GeneralRows"),
-        .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "AvatarUI", path: "../AvatarUI"),
+        .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "AlertsUI", path: "../AlertsUI"),
-        .package(name: "LocalAnimations", path: "../LocalAnimations"),
         .package(name: "SceneEffects", path: "../SceneEffects"),
-        .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
+        .package(name: "ShortPeerRow", path: "../ShortPeerRow"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ],
     targets: [
         .target(
@@ -29,18 +28,20 @@ let package = Package(
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "HiddenChats", package: "HiddenChats"),
-                .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
-                .product(name: "GeneralRows", package: "GeneralRows", condition: nil),
-                .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
                 .product(name: "AvatarUI", package: "AvatarUI", condition: nil),
+                .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
                 .product(name: "AlertsUI", package: "AlertsUI", condition: nil),
-                .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil),
                 .product(name: "SceneEffects", package: "SceneEffects", condition: nil),
-                .product(name: "InlineStickerLayer", package: "InlineStickerLayer", condition: nil),
+                .product(name: "ShortPeerRow", package: "ShortPeerRow"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
             ],
-            path: "Sources/AffiliateUI"),
+            path: "Sources/AffiliateUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(name: "AffiliateUITests", dependencies: ["AffiliateUI", .product(name: "SharedCore", package: "SharedCore"), .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom")]),
     ]
 )

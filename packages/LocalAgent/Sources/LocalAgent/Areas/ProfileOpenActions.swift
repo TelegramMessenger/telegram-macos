@@ -3,6 +3,7 @@ import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public protocol LocalAgentProfileOpenEnvironment: AnyObject {
     func openProfile(_ chat: LocalAgentChat, tab: String?) -> Bool
@@ -26,7 +27,7 @@ extension LocalAgentActionDispatcher {
             return .failure(.invalid("tab is one of " + LocalAgentActionDispatcher.profileTabs.joined(separator: ", ")))
         }
         return chat(params, permissions: permissions).flatMap { chat in
-            self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.profileOpenActionsAgentRequest, text: L10n.profileOpenActionsOpenProfileInfo(chat.title), actionTitle: L10n.profileOpenActionsOpen)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.profileOpen.actionsAgentRequest, text: L.profileOpen.actionsOpenProfileInfo(chat.title), actionTitle: L.profileOpen.actionsOpen)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard self.environment.openProfile(chat, tab: tab) else {
                     return .failure(.failed("could not open the profile"))
                 }
@@ -42,12 +43,12 @@ extension LocalAgentActionDispatcher {
 
 extension TelegramAgentEnvironment {
     func openProfile(_ chat: LocalAgentChat, tab: String?) -> Bool {
-        guard let hook = LocalAgentHooks.shared?.openProfile, let peerId = peerId(chat) else {
+        guard AppActions.isRegistered(.localAgentOpenProfile), let peerId = peerId(chat) else {
             return false
         }
         let context = self.context
         self.onMainAsync {
-            hook(context, peerId, tab)
+            AppActions.perform(.localAgentOpenProfile, context, (peerId, tab))
         }
         return true
     }

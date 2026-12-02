@@ -1,0 +1,349 @@
+scenario "default" {
+    theme("dark")
+    width(380)
+    height(600)
+    state(width: 380, height: 600, data: [
+        "ready": true,
+        "title": "Design Sync",
+        "statusText": "2 participants",
+        "statusCount": "2",
+        "speakingNames": "",
+        "mode": "voice",
+        "networkState": "connected",
+        "isMuted": true,
+        "canUnmute": true,
+        "isVideoEnabled": true,
+        "videoLimit": 30,
+        "presentingPeerName": "",
+        "hasMessagesSetting": true,
+        "messageLimit": 128,
+        "videoAreaHeight": 200,
+        "controlsTooltip": "",
+        "blobState": "muted",
+        "blobActive": true,
+        "myAudioLevel": 0,
+        "canInvite": true,
+        "members": [
+            [
+                "key": "ada", "peerId": "101", "title": "Ada", "avatar": "peer:101", "isActive": true,
+                "statusText": "Speaking", "statusColor": "green", "speakingBlob": true, "audioLevel": 0.2,
+                "activityColor": "green", "statusIcons": ["gc.videoBoxUnmuted"], "volumeText": "120%", "volumeColor": "green",
+                "badge": "", "mark": "", "buttonIcon": "gc.settingsSmall", "canManageAction": true, "drawLine": true,
+            ],
+            [
+                "key": "dina", "peerId": "102", "title": "Dina", "avatar": "peer:102", "isActive": false,
+                "statusText": "Can be invited", "statusColor": "secondary", "volumeText": "", "badge": "", "mark": "",
+                "buttonIcon": "gc.invite", "canInviteAction": true,
+            ],
+        ],
+        "videoTiles": [],
+        "messages": [],
+        "captionText": "",
+    ])
+}
+
+scenario "loading" {
+    state(data: ["ready": false])
+}
+
+scenario "connecting" {
+    state(data: ["mode": "video", "networkState": "connecting", "blobState": "connecting", "blobActive": false])
+}
+
+scenario "connection-publication" {
+    library("groupCallScreen.state", [
+        "value": ["ready": false],
+        "publish": [
+            ["delayMs": 10, "value": [
+                "ready": true, "title": "Design Sync", "statusText": "Connecting", "statusCount": "0", "speakingNames": "",
+                "mode": "voice", "networkState": "connecting", "blobState": "connecting", "controlsTooltip": "",
+            ]],
+            ["delayMs": 25, "value": [
+                "ready": true, "title": "Design Sync", "statusText": "2 participants", "statusCount": "2", "speakingNames": "",
+                "mode": "voice", "networkState": "connected", "isMuted": true, "canUnmute": true,
+                "blobState": "muted", "blobActive": true, "controlsTooltip": "",
+            ]],
+        ],
+    ])
+}
+
+scenario "muted-by-admin" {
+    state(data: ["mode": "video", "cantUnmute": true, "canUnmute": false, "blobState": "disabled", "blobActive": false])
+}
+
+scenario "raised-hand" {
+    state(data: ["cantUnmute": true, "canUnmute": false, "raisedHand": true, "blobState": "disabled", "blobActive": false])
+}
+
+scenario "live-voice" {
+    state(data: ["isMuted": false, "blobState": "unmuted", "myAudioLevel": 0.8, "speakingNames": "Ada and Ben", "controlsTooltip": "micro"])
+}
+
+scenario "narrow-video" {
+    state(data: [
+        "mode": "video",
+        "hasActiveVideos": true,
+        "hasMainVideo": true,
+        "videoAreaHeight": 250,
+        "isRecording": true,
+        "videoTiles": [
+            [
+                "key": "ada-camera", "endpoint": "ada-camera", "peerId": "101", "name": "Ada",
+                "w": 168, "h": 250, "x": 0, "y": 0, "isPaused": true, "isFocused": true, "isMuted": true,
+            ],
+            [
+                "key": "ben-screen", "endpoint": "ben-screen", "peerId": "103", "name": "Ben",
+                "w": 168, "h": 250, "x": 172, "y": 0, "isPaused": true, "isScreencast": true, "isSpeaking": true,
+            ],
+        ],
+    ])
+}
+
+scenario "narrow-video-message" {
+    strings([
+        "VoiceChat.Video.Stream.Video": "video",
+        "VoiceChat.Video.Stream.Screencast": "screen",
+        "VoiceChat.Video.Stream.Message": "message",
+        "VoiceChat.LeaveGrupCall": "leave",
+    ])
+    state(data: [
+        "mode": "video",
+        "hasActiveVideos": true,
+        "hasMainVideo": true,
+        "videoAreaHeight": 250,
+        "commentsEnabled": true,
+        "videoTiles": [
+            [
+                "key": "ada-camera", "endpoint": "ada-camera", "peerId": "101", "name": "Ada",
+                "w": 340, "h": 250, "x": 0, "y": 0, "isPaused": true, "isFocused": true, "isAlone": true,
+            ],
+        ],
+    ])
+}
+
+scenario "localized-video" {
+    strings([
+        "VoiceChat.Video.Stream.Video": "Kamera",
+        "VoiceChat.Video.Stream.Screencast": "Bildschirm",
+        "VoiceChat.Video.Stream.Message": "Nachricht",
+        "VoiceChat.LeaveGrupCall": "Verlassen",
+    ])
+    state(data: ["mode": "video", "commentsEnabled": true])
+}
+
+scenario "localized-voice" {
+    strings(["VoiceChat.Settings": "Einstellungen", "VoiceChat.LeaveGrupCall": "Verlassen"])
+}
+
+scenario "wide-video" {
+    width(720)
+    state(width: 720, data: [
+        "mode": "video",
+        "isFullScreen": true,
+        "hasActiveVideos": true,
+        "hasMainVideo": true,
+        "hasVideo": true,
+        "hasScreencast": true,
+        "isMuted": false,
+        "blobState": "unmuted",
+        "myAudioLevel": 0.8,
+        "windowPinned": true,
+        "hasVerticalPeers": true,
+        "videoMode": true,
+        "tooltipSpeaker": ["name": "Ben", "endpoint": "ben-camera", "avatar": "peer:103", "audioLevel": 0.2, "activityColor": "green"],
+        "videoTiles": [[
+            "key": "ada-screen", "endpoint": "ada-screen", "peerId": "101", "name": "Ada",
+            "w": 505, "h": 541, "x": 0, "y": 0, "selfPresentation": true, "isPinned": true,
+        ]],
+        "members": [
+            [
+                "key": "ada", "peerId": "101", "title": "Ada", "compactTitle": "Ada", "isActive": true, "isVertical": true,
+                "endpoint": "ada-camera", "statusText": "Speaking", "videoBoxIcons": ["gc.videoBoxUnmuted"], "isSpeaking": true,
+            ],
+            [
+                "key": "ben", "peerId": "103", "title": "Ben", "compactTitle": "Ben", "isActive": true, "isVertical": true,
+                "endpoint": "", "avatar": "peer:103", "statusText": "Listening", "videoBoxIcons": ["gc.videoBoxMuted"], "activityColor": "green",
+            ],
+        ],
+    ], hoveredTile: "ada-screen")
+}
+
+scenario "video-hidden-controls" {
+    width(720)
+    state(width: 720, data: [
+        "mode": "video", "isFullScreen": true, "hasMainVideo": true, "hasActiveVideos": true,
+        "hideParticipants": true, "controlsHidden": true,
+    ])
+}
+
+scenario "video-reconnecting" {
+    width(720)
+    state(width: 720, data: [
+        "mode": "video", "isFullScreen": true, "hasMainVideo": true, "hasActiveVideos": true,
+        "hideParticipants": true, "controlsHidden": true, "networkState": "connecting",
+        "statusCount": "0", "statusText": "Connecting", "blobState": "connecting", "blobActive": false,
+        "videoTiles": [[
+            "key": "ada-camera", "endpoint": "ada-camera", "peerId": "101", "name": "Ada",
+            "w": 710, "h": 541, "x": 0, "y": 0, "isPaused": true,
+        ]],
+    ])
+}
+
+scenario "video-tooltip" {
+    width(720)
+    state(width: 720, data: [
+        "mode": "video", "isFullScreen": true, "hasMainVideo": true, "hasActiveVideos": true,
+        "hideParticipants": true, "controlsHidden": true, "controlsTooltip": "camera",
+    ])
+}
+
+scenario "video-limit" {
+    state(data: ["mode": "video", "hasMainVideo": true, "videoLimitPlaceholder": true, "videoLimitAvatar": "peer:101", "isVideoEnabled": false])
+}
+
+scenario "video-confirm-share" {
+    state(data: ["mode": "video", "presentingPeerName": "Ada"])
+    library("groupCallScreen.confirm", ["reply": ["handler": "$event", "delayMs": 25]])
+}
+
+scenario "stream-loading" {
+    width(720)
+    state(width: 720, data: ["mode": "video", "isStream": true, "noStream": true, "noStreamErrorText": "The stream has not started yet.", "networkState": "connecting", "blobState": "connecting", "blobActive": false])
+}
+
+scenario "stream-timeout" {
+    width(720)
+    state(width: 720, data: ["mode": "video", "isStream": true, "noStream": true, "noStreamTimedOut": true, "noStreamErrorText": "The stream has not started yet."])
+}
+
+scenario "stream-playing" {
+    width(720)
+    state(width: 720, data: [
+        "mode": "video",
+        "isStream": true,
+        "hasMainVideo": true,
+        "hasActiveVideos": true,
+        "windowIsFullscreen": true,
+        "commentsEnabled": true,
+        "videoTiles": [["key": "stream", "endpoint": "stream", "peerId": "101", "w": 710, "h": 541, "x": 0, "y": 0, "isStream": true]],
+    ])
+}
+
+scenario "scheduled-organizer" {
+    state(data: [
+        "isScheduled": true, "canManageCall": true, "networkState": "connecting", "blobState": "disabled", "blobActive": false,
+        "scheduleTimerText": "01:23", "scheduleDateText": "Today at 19:00", "schedulePulse": true,
+    ])
+}
+
+scenario "scheduled-viewer" {
+    state(data: [
+        "isScheduled": true, "networkState": "connecting", "blobState": "disabled", "blobActive": false,
+        "scheduleTimerText": "01:23", "scheduleDateText": "Today at 19:00",
+    ])
+}
+
+scenario "scheduled-late" {
+    state(data: [
+        "isScheduled": true, "scheduleLate": true, "subscribedToScheduled": true,
+        "networkState": "connecting", "blobState": "disabled", "blobActive": false,
+        "scheduleTimerText": "00:01", "scheduleDateText": "Today at 19:00",
+    ])
+}
+
+scenario "recording-organizer" {
+    state(data: ["isRecording": true, "canManageCall": true])
+    library("groupCallScreen.confirm", ["reply": ["handler": "$event", "delayMs": 25]])
+    library("groupCallScreen.confirmOption", ["sequence": [
+        ["reply": ["handler": "$event", "args": [false], "delayMs": 25]],
+        ["reply": ["handler": "$event", "args": [true], "delayMs": 25]],
+    ]])
+}
+
+scenario "conference" {
+    state(data: ["isConference": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"]])
+}
+
+scenario "conference-key" {
+    state(data: ["isConference": true, "showConferenceKey": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"]])
+}
+
+scenario "conference-sidebar" {
+    width(720)
+    state(width: 720, data: [
+        "mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true,
+        "isConference": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"],
+    ])
+}
+
+scenario "conference-no-sidebar" {
+    width(720)
+    state(width: 720, data: [
+        "mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true, "hideParticipants": true,
+        "isConference": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"],
+    ])
+}
+
+scenario "captions-preparing" {}
+
+scenario "captions-and-comments" {
+    library("groupCallScreen.captionLayout", [
+        "width": 200, "height": 54, "text": "Ada: Welcome to the call Let’s start",
+        "spans": [["text": "Ada: Welcome to the call\nLet’s start"]],
+    ])
+    width(720)
+    state(width: 720, data: [
+        "mode": "video",
+        "hasMainVideo": true,
+        "hasActiveVideos": true,
+        "isFullScreen": true,
+        "commentsEnabled": true,
+        "captionText": "Ada: Welcome to the call\nLet’s start",
+        "messages": [
+            ["id": "hi", "authorName": "Ada", "authorId": "101", "avatar": "peer:101", "text": "Hello everyone", "spans": []],
+            [
+                "id": "link", "authorName": "Ben", "authorId": "103", "avatar": "", "inlineAuthor": true,
+                "spans": [["text": "Ben ", "weight": "medium"], ["text": "Agenda", "link": "agenda"]],
+            ],
+        ],
+    ])
+}
+
+scenario "captions-with-composer" {
+    library("groupCallScreen.captionLayout", [
+        "width": 200, "height": 34, "text": "Ada: Welcome to the call", "spans": [["text": "Ada: Welcome to the call"]],
+    ])
+    state(data: [
+        "commentsEnabled": true, "messageInputOpen": true,
+        "captionText": "Ada: Welcome to the call",
+        "messages": [["id": "hi", "authorName": "Ada", "authorId": "101", "avatar": "peer:101", "text": "Hello everyone", "spans": []]],
+    ])
+}
+
+scenario "captions-with-conference-key" {
+    library("groupCallScreen.captionLayout", [
+        "width": 200, "height": 34, "text": "Ada: Welcome to the call", "spans": [["text": "Ada: Welcome to the call"]],
+    ])
+    state(data: [
+        "isConference": true, "showConferenceKey": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"],
+        "captionText": "Ada: Welcome to the call",
+    ])
+}
+
+scenario "message-composer" {
+    state(data: ["commentsEnabled": true, "messageInputOpen": true, "messageLimit": 10])
+}
+
+scenario "composer-geometry-wide" {
+    width(720)
+    height(700)
+    strings(["GroupCall.Input.Placeholder": "Message..."])
+    state(width: 720, height: 700, data: ["mode": "video", "commentsEnabled": true, "messageInputOpen": true, "messageLimit": 128, "hasMainVideo": true, "hasActiveVideos": true])
+}
+
+scenario "composer-geometry-tight-sidebar" {
+    width(500)
+    height(700)
+    strings(["GroupCall.Input.Placeholder": "Message..."])
+    state(width: 500, height: 700, data: ["mode": "video", "commentsEnabled": true, "messageInputOpen": true, "messageLimit": 128, "hasMainVideo": true, "hasActiveVideos": true])
+}

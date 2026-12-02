@@ -1,0 +1,127 @@
+component StreamText(t) {
+    if t.glow {
+        Text(spans: t.s).padding(h: 2, v: 3).margin(leading: t.x - 2, top: t.y - 3).shadow(color: "#000000", radius: 3, opacity: 0.8, path: false).accessibility(role: "none")
+    } else {
+        Text(spans: t.s).padding(h: 2, v: 3).margin(leading: t.x - 2, top: t.y - 3).accessibility(role: "none")
+    }
+}
+
+component StreamIcon(i) {
+    Image(i.n).frame(width: i.w, height: i.h).contentMode("center").margin(leading: i.x, top: i.y).accessibility(role: "none")
+}
+
+component StreamChip(c) {
+    Rect().fill("#000000@0.2").frame(width: c.w, height: c.h).cornerRadius(c.r).margin(leading: c.x, top: c.y).accessibility(role: "none")
+}
+
+component StreamMessageLayers(r) {
+    ZStack(alignment: .topLeading) {
+        if r.blur {
+            Rect().backdrop(material: "window", tint: "#00000033", appearance: "dark").frame(width: r.bw, height: r.bh).accessibility(role: "none")
+        }
+        if r.bg != "" {
+            Rect().fill(r.bg).frame(width: r.bw, height: r.bh).accessibility(role: "none")
+        }
+        Image(r.av.n).frame(width: 22, height: 22).margin(leading: r.av.x, top: r.av.y)
+            .onTap { emit("avatar", r.id) }
+            .accessibility(r.av.label, role: "button")
+        for t in slice(r.texts, 0, 2) key t.id { StreamText(t: t) }
+        if r.spark {
+            Media("reactionSparkles").frame(width: r.bw, height: r.bh)
+        }
+        for c in slice(r.chips, 0, 1) key c.id { StreamChip(c: c) }
+        for i in slice(r.icons, 0, 4) key i.id { StreamIcon(i: i) }
+        for t in slice(r.labels, 0, 4) key t.id { StreamText(t: t) }
+    }
+}
+
+component StreamMessageContent(r) {
+    ZStack(alignment: .topLeading) {
+        StreamMessageLayers(r: r)
+            .keyframes(opacity: r.flash > 0 ? [1, 0.7, 0.7, 1] : [1, 1], times: r.flash > 0 ? [0, 0.26, 0.74, 1] : [0, 1], duration: r.flash > 0 ? 1.35 : 0.01, since: r.flash)
+    }
+}
+
+component StreamMessage(r, w) {
+    if r.ins {
+        StreamMessageContent(r: r)
+            .frame(width: r.bw, height: r.bh)
+            .cornerRadius(13)
+            .clip()
+            .margin(leading: 10, top: 3, bottom: 3, trailing: max(0, w - 10 - r.bw))
+            .keyframes(scale: r.d > 0 ? [0.01, 0.01, 1] : [0.01, 1], times: r.d > 0 ? [0, r.d / (r.d + 0.6), 1] : [0, 1], duration: r.d + 0.6, curve: "easeOut", since: r.t0)
+            .onMenu { emit("menu", r.id) }
+            .accessibility(r.label, role: "staticText", value: r.value)
+            .id(r.id)
+    } else {
+        StreamMessageContent(r: r)
+            .frame(width: r.bw, height: r.bh)
+            .cornerRadius(13)
+            .clip()
+            .margin(leading: 10, top: 3, bottom: 3, trailing: max(0, w - 10 - r.bw))
+            .onMenu { emit("menu", r.id) }
+            .accessibility(r.label, role: "staticText", value: r.value)
+            .id(r.id)
+    }
+}
+
+component StreamPreview(r) {
+    ZStack {
+        StreamMessageContent(r: r)
+            .frame(width: r.bw, height: r.bh)
+            .cornerRadius(13)
+            .clip()
+            .accessibility(r.label, role: "staticText", value: r.value)
+    }.fillWidth().frame(height: r.h).id("preview")
+}
+
+component StreamFixedContent(f) {
+    ZStack(alignment: .topLeading) {
+        Rect().backdrop(material: "window", tint: "#00000033", appearance: "dark").frame(width: f.cw, height: 30).accessibility(role: "none")
+        Rect().fill(f.members).frame(width: f.cw, height: 30).accessibility(role: "none")
+        Rect().fill(f.tint).frame(width: f.cw, height: 30).accessibility(role: "none")
+        ZStack(alignment: .topLeading) {
+            Rect().fill(f.color).frame(width: f.cw, height: 30)
+            Media("reactionSparkles").frame(width: f.cw, height: 30)
+        }
+            .frame(width: f.live ? 0 : f.pw, height: 30)
+            .clip()
+            .keyframes(width: f.live ? [f.pw, 0] : [f.pw, f.pw], times: [0, 1], duration: max(0.01, f.remain), curve: "linear", since: f.t0)
+            .accessibility(role: "none")
+        for t in slice(f.texts, 0, 1) key t.id { StreamText(t: t) }
+        Image(f.av.n).frame(width: 22, height: 22).margin(leading: f.av.x, top: f.av.y).accessibility(role: "none")
+    }
+}
+
+component StreamFixed(f) {
+    if f.ins {
+        StreamFixedContent(f: f)
+            .frame(width: f.cw, height: 30)
+            .cornerRadius(13)
+            .clip()
+            .margin(leading: 10, trailing: 4)
+            .keyframes(scale: [0.1, 1], duration: 0.6, curve: "easeOut", since: f.it0)
+            .onTap { emit("focus", f.id) }
+            .onMenu { emit("menu", f.id) }
+            .accessibility(f.label, role: "button", value: f.value)
+            .id(f.id)
+    } else {
+        StreamFixedContent(f: f)
+            .frame(width: f.cw, height: 30)
+            .cornerRadius(13)
+            .clip()
+            .margin(leading: 10, trailing: 4)
+            .onTap { emit("focus", f.id) }
+            .onMenu { emit("menu", f.id) }
+            .accessibility(f.label, role: "button", value: f.value)
+            .id(f.id)
+    }
+}
+
+component StreamReaction(b) {
+    Image(b.n).frame(width: b.w, height: b.h).margin(leading: b.x, top: b.y)
+        .opacity(0)
+        .keyframes(opacity: b.op, scale: b.sc, x: b.dx, y: b.dy, times: b.t, duration: b.dur, curve: "linear")
+        .accessibility(role: "none")
+        .id(b.id)
+}

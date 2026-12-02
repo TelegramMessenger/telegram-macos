@@ -1,5 +1,6 @@
 import Foundation
 import IOSurface
+import LoomAssetWire
 
 @objc public protocol WidgetRenderServiceXPC {
     func open(theme: String, width: Double, scale: Double, settings: Data, reply: @escaping (String?) -> Void)
@@ -18,7 +19,7 @@ import IOSurface
 }
 
 @objc public protocol WidgetRenderClientXPC {
-    func message(_ json: String)
+    func preparedMessage(_ payload: Data, sourceBytes: Int)
     func diag(_ kind: String, detail: String)
     func reset()
     func surface(_ slot: Int, surface: IOSurface)
@@ -59,6 +60,11 @@ public enum WidgetRenderXPCInterface {
             return nil
         }
         return try? JSONDecoder().decode(type, from: data)
+    }
+
+    static func decodeReply<T: Decodable>(_ type: T.Type, from data: Data) -> T? {
+        guard let value = try? LoomAssetValuePayload.decode(data, limits: .widgetRenderMessage) else { return nil }
+        return try? LoomAssetMetadataDecoder.decode(type, from: value)
     }
 
     public static func embeddedServiceName(in bundle: Bundle = .main) -> String? {
@@ -309,7 +315,6 @@ public struct WidgetRemoteAsk: Codable, Equatable {
         case agentClick
         case agentPress
         case clearSelection
-        case debugClick
         case stats
         case menuClick
     }
@@ -319,15 +324,13 @@ public struct WidgetRemoteAsk: Codable, Equatable {
     public var x: Double?
     public var y: Double?
     public var keys: [String]?
-    public var attributes: [String: String]?
 
-    public init(call: Call, element: Int? = nil, x: Double? = nil, y: Double? = nil, keys: [String]? = nil, attributes: [String: String]? = nil) {
+    public init(call: Call, element: Int? = nil, x: Double? = nil, y: Double? = nil, keys: [String]? = nil) {
         self.call = call
         self.element = element
         self.x = x
         self.y = y
         self.keys = keys
-        self.attributes = attributes
     }
 }
 
@@ -337,12 +340,14 @@ public struct WidgetRemoteAnswer: Codable, Equatable {
     public var y: Double?
     public var count: Int?
     public var json: String?
+    public var agentStatePayload: Data?
 
-    public init(ok: Bool, x: Double? = nil, y: Double? = nil, count: Int? = nil, json: String? = nil) {
+    public init(ok: Bool, x: Double? = nil, y: Double? = nil, count: Int? = nil, json: String? = nil, agentStatePayload: Data? = nil) {
         self.ok = ok
         self.x = x
         self.y = y
         self.count = count
         self.json = json
+        self.agentStatePayload = agentStatePayload
     }
 }

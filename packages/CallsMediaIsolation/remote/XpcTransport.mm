@@ -161,7 +161,7 @@ public:
         if (IOSurfaceLock(surface, kIOSurfaceLockReadOnly | kIOSurfaceLockAvoidSync, nullptr) != kIOReturnSuccess) return {};
         lease->locked = true;
         auto buffer = webrtc::WrapI420Buffer(int(width), int(height), static_cast<const uint8_t *>(IOSurfaceGetBaseAddressOfPlane(surface, 0)), int(IOSurfaceGetBytesPerRowOfPlane(surface, 0)), static_cast<const uint8_t *>(IOSurfaceGetBaseAddressOfPlane(surface, 1)), int(IOSurfaceGetBytesPerRowOfPlane(surface, 1)), static_cast<const uint8_t *>(IOSurfaceGetBaseAddressOfPlane(surface, 2)), int(IOSurfaceGetBytesPerRowOfPlane(surface, 2)), [lease] {});
-        absl::optional<webrtc::ColorSpace> color;
+        std::optional<webrtc::ColorSpace> color;
         if (!getColor(reply, color)) return {};
         result.frame = webrtc::VideoFrame::Builder().set_video_frame_buffer(buffer).set_timestamp_rtp(image.RtpTimestamp()).set_timestamp_us(xpc_dictionary_get_int64(reply, "time_us")).set_color_space(color).build();
         auto qp = xpc_dictionary_get_int64(reply, "qp");

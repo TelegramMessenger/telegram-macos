@@ -113,8 +113,7 @@ extension LocalAgentActionDispatcher {
         case "stars_history":
             let deadline = Date().addingTimeInterval(LocalAgentActionDispatcher.starsReadBudget)
             return starsQuery(params, permissions: permissions, export: false).flatMap { query in
-                let whose = query.owner.map { "“\($0.title)”" }
-                let what = whose.map { "see the Stars transactions of \($0)" } ?? L10n.accountActionsSeeStarsTransactions //TODOLANG
+                let what = query.owner.map { L.account.actionsSeeStarsTransactionsOf($0.title) } ?? L.account.actionsSeeStarsTransactions
                 let effective: LocalAgentRule = query.owner != nil ? .confirm : rule
                 return self.confirmIfNeeded(effective, self.request(what)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.readStars(query, deadline: deadline, permissions: permissions)
@@ -126,9 +125,15 @@ extension LocalAgentActionDispatcher {
             }
             let deadline = Date().addingTimeInterval(LocalAgentActionDispatcher.starsExportBudget)
             return starsQuery(params, permissions: permissions, export: true).flatMap { query in
-                let whose = query.owner.map { "“\($0.title)”" } ?? "your account"
-                let currency = query.ton ? "TON" : "Stars"
-                let confirmation = LocalAgentConfirmation(title: "Export \(currency) History?", text: "The agent wants to save the \(currency) transactions of \(whose) to a CSV file in \(directory.lastPathComponent).", actionTitle: L10n.readingActionsExport) //TODOLANG
+                let folder = directory.lastPathComponent
+                let title = query.ton ? L.account.actionsExportTonTitle : L.account.actionsExportStarsTitle
+                let text: String
+                if let owner = query.owner {
+                    text = query.ton ? L.account.actionsExportTonText(owner.title, folder) : L.account.actionsExportStarsText(owner.title, folder)
+                } else {
+                    text = query.ton ? L.account.actionsExportTonOwnText(folder) : L.account.actionsExportStarsOwnText(folder)
+                }
+                let confirmation = LocalAgentConfirmation(title: title, text: text, actionTitle: L.reading.actionsExport)
                 return self.confirmIfNeeded(rule, confirmation).flatMap { () -> Result<Any, LocalAgentActionError> in
                     self.exportStars(query, to: directory, deadline: deadline, permissions: permissions)
                 }
@@ -250,7 +255,7 @@ extension LocalAgentActionDispatcher {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 try LocalAgentActionDispatcher.starsCSV(rows.items, currency: query.ton ? "TON" : "Stars").write(to: url, options: .atomic)
             } catch {
-                return .failure(.failed(L10n.readingActionsSaveFailed(error.localizedDescription)))
+                return .failure(.failed(L.readingActions.saveFailed(error.localizedDescription)))
             }
             let incoming = rows.items.filter { $0.nanos > 0 && !$0.failed }.reduce(Int64(0)) { $0 &+ $1.nanos }
             let outgoing = rows.items.filter { $0.nanos < 0 && !$0.failed }.reduce(Int64(0)) { $0 &+ $1.nanos }
@@ -384,7 +389,7 @@ extension TelegramAgentEnvironment {
         let engine = context.engine
         let mode: StarsTransactionsContext.Mode = direction == "incoming" ? .incoming : direction == "outgoing" ? .outgoing : .all
         guard let transactions = makeOnMain({ engine.payments.peerStarsTransactionsContext(subject: .peer(peerId: peerId, ton: ton), mode: mode) }) else {
-            return .failure(.failed(L10n.accountActionsStarsHistoryLoadFailed))
+            return .failure(.failed(L.account.actionsStarsHistoryLoadFailed))
         }
         defer {
             withExtendedLifetime(transactions) {}
@@ -401,7 +406,7 @@ extension TelegramAgentEnvironment {
             onMain { transactions.loadMore() }
             guard let state = wait(transactions.state |> filter { !$0.isLoading && ($0.transactions.count > before || !$0.canLoadMore) }, timeout: min(remaining, 20)) else {
                 if items.isEmpty {
-                    return .failure(.failed(L10n.accountActionsStarsHistoryLoadFailed))
+                    return .failure(.failed(L.account.actionsStarsHistoryLoadFailed))
                 }
                 return .success(LocalAgentStarsTransactions(items: items, more: true, cut: true))
             }

@@ -32,7 +32,7 @@ final class ChatVideoProcessingTooltip : Control {
         addSubview(visualEffect)
         addSubview(titleView)
         
-        visualEffect.material = .ultraDark
+        visualEffect.material = NSVisualEffectView.Material(rawValue: 9) ?? .titlebar
         visualEffect.blendingMode = .withinWindow
         visualEffect.state = .active
         
@@ -93,7 +93,7 @@ final class ChatVideoProcessingTooltip : Control {
 
                 let params = LocalAnimatedSticker.improving_video.parameters
                 params.colors = [.init(keyPath: "", color: NSColor(0xffffff))];
-                current.update(with: LocalAnimatedSticker.improving_video.file, size: NSMakeSize(30, 30), context: context, table: nil, parameters: params, animated: animated)
+                current.update(with: LocalAnimatedSticker.improving_video.file, size: NSMakeSize(30, 30), context: context, parameters: params, animated: animated)
             }
             
             do {
@@ -111,9 +111,9 @@ final class ChatVideoProcessingTooltip : Control {
                 
                 let text: String
                 if message.forwardInfo != nil {
-                    text = strings().chatVideoProccessingImprovingInfoForward
+                    text = L.chat.videoProccessingImprovingInfoForward
                 } else {
-                    text = strings().chatVideoProccessingImprovingInfo
+                    text = L.chat.videoProccessingImprovingInfo
                 }
                 
                 let info: TextViewLayout = .init(.initialize(string: text, color: NSColor.white.withAlphaComponent(0.85), font: .normal(.text)))
@@ -121,7 +121,7 @@ final class ChatVideoProcessingTooltip : Control {
 
                 current.update(info)
 
-                let title: TextViewLayout = .init(.initialize(string: strings().chatVideoProccessingImproving, color: .white, font: .medium(.text)), maximumNumberOfLines: 1)
+                let title: TextViewLayout = .init(.initialize(string: L.chat.videoProccessingImproving, color: .white, font: .medium(.text)), maximumNumberOfLines: 1)
                 title.measure(width: 300)
                 self.titleView.update(title)
 
@@ -169,7 +169,7 @@ final class ChatVideoProcessingTooltip : Control {
                 
                 current.set(font: .medium(.title), for: .Normal)
                 current.set(color: theme.colors.accent, for: .Normal)
-                current.set(text: strings().chatVideoProccessingPublishedView, for: .Normal)
+                current.set(text: L.chat.videoProccessingPublishedView, for: .Normal)
                 
                 current.setSingle(handler: { _ in
                     if context.bindings.rootNavigation().controller is ChatScheduleControllerKind {
@@ -180,7 +180,7 @@ final class ChatVideoProcessingTooltip : Control {
                 }, for: .Click)
             }
             
-            let title: TextViewLayout = .init(.initialize(string: strings().chatVideoProccessingPublished, color: .white, font: .medium(.text)), maximumNumberOfLines: 1)
+            let title: TextViewLayout = .init(.initialize(string: L.chat.videoProccessingPublished, color: .white, font: .medium(.text)), maximumNumberOfLines: 1)
             title.measure(width: 300)
             self.titleView.update(title)
 

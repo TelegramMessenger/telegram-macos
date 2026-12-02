@@ -335,15 +335,12 @@ private final class SessionSoakLabSession {
     }
 
     private func trackTree(_ root: NSView, owner: String) {
-        for table in self.views(of: TableView.self, in: root) {
-            self.track(table, kind: "TableView", owner: owner)
-        }
         for tabs in self.views(of: GlassTabsView.self, in: root) {
             self.track(tabs, kind: "GlassTabsView", owner: owner)
         }
         for view in self.views(of: NSView.self, in: root) {
             let name = String(describing: type(of: view))
-            if name.hasPrefix("PeerInfoView") || name.hasPrefix("PeerMediaContainerView") || name.hasPrefix("ChatControllerView") || name.hasPrefix("PeerMediaControllerView") {
+            if name.hasPrefix("PeerInfoView") || name.hasPrefix("PeerMediaLoomProfileView") || name.hasPrefix("ChatControllerView") {
                 self.track(view, kind: name.components(separatedBy: "<").first ?? name, owner: owner)
             }
         }
@@ -371,7 +368,7 @@ private final class SessionSoakLabSession {
             guard let controller = navigation.controller as? ChatController, controller.chatLocation.peerId == chat.peerId else {
                 return false
             }
-            return controller.view.window != nil && controller.genericView.tableView.count > 2
+            return controller.view.window != nil && controller.genericView.historyCount > 2
         }, completion: { [weak self] elapsed in
             guard let self else {
                 return
@@ -385,7 +382,7 @@ private final class SessionSoakLabSession {
                 return
             }
             if elapsed == nil {
-                self.mark("history rows: \(controller.genericView.tableView.count) after 20 s")
+                self.mark("history rows: \(controller.genericView.historyCount) after 20 s")
             }
             self.track(controller, kind: "ChatController", owner: owner)
             self.track(controller.chatInteraction, kind: "ChatInteraction", owner: owner)
@@ -436,23 +433,13 @@ private final class SessionSoakLabSession {
         })
     }
 
-    private func visibleMessageIds(_ table: TableView) -> [MessageId] {
-        let range = table.visibleRows()
-        guard range.location != NSNotFound, range.length > 0 else {
-            return []
-        }
-        var result: [MessageId] = []
-        for row in range.location ..< min(table.count, range.location + range.length) {
-            if let item = table.item(at: row) as? ChatRowItem {
-                result.append(contentsOf: item.messages.map { $0.id })
-            }
-        }
-        return result
+    private func visibleMessageIds(_ table: ChatControllerView) -> [MessageId] {
+        return table.historyVisibleMessageIds()
     }
 
     private func scrollHistory(controller: ChatController, owner: String, completion: @escaping (Int, Int) -> Void) {
         self.phase = "\(owner)-history"
-        let table = controller.genericView.tableView
+        let table = controller.genericView
         let target = Int(self.configuration.double("-PerfLabScrollMessages", 150))
         let maxSteps = Int(self.configuration.double("-PerfLabScrollMaxSteps", 70))
         let stepPixels = self.configuration.double("-PerfLabScrollStep", 700)
@@ -475,7 +462,7 @@ private final class SessionSoakLabSession {
                 return
             }
             if let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(stepPixels * sign), wheel2: 0, wheel3: 0), let nsEvent = NSEvent(cgEvent: event) {
-                table.scrollWheel(with: nsEvent)
+                table.historyScrollWheel(with: nsEvent)
             }
             steps += 1
             Queue.mainQueue().after(0.35, {
@@ -496,77 +483,13 @@ private final class SessionSoakLabSession {
         tick()
     }
 
-    private func postWheel(_ delta: Double, over view: NSView) {
-        guard let window = view.window, let content = window.contentView else {
-            return
-        }
-        let point = view.convert(NSMakePoint(view.bounds.midX, view.bounds.midY), to: nil)
-        let local = content.superview?.convert(point, from: nil) ?? point
-        let target: NSResponder = content.hitTest(local) ?? view
-        if let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(delta), wheel2: 0, wheel3: 0), let nsEvent = NSEvent(cgEvent: event) {
-            target.scrollWheel(with: nsEvent)
-        }
-    }
-
-    private func outerTable(in root: NSView) -> TableView? {
-        return self.views(of: TableView.self, in: root).first
-    }
-
-    private func scrollProfile(controller: ViewController, owner: String, tab: PeerMediaCollectionMode, completion: @escaping ([String: Double], [String: String]) -> Void) {
-        var metrics: [String: Double] = [:]
+    private func openProfileTab(controller: ViewController, owner: String, tab: PeerMediaCollectionMode, completion: @escaping ([String: Double], [String: String]) -> Void) {
         var notes: [String: String] = [:]
-        guard let outer = self.outerTable(in: controller.view) else {
-            notes["profileError"] = "no table"
-            completion(metrics, notes)
-            return
-        }
-        var sign: Double = -1
-        var steps = 0
-        let maxOffset: () -> CGFloat = {
-            return max(0, outer.documentSize.height - outer.frame.height)
-        }
-        func enter() {
-            if self.finished {
-                return
-            }
-            if outer.contentView.bounds.minY >= maxOffset() - 1 || steps >= 14 {
-                metrics["profileEnterSteps"] = Double(steps)
-                self.selectTab(controller: controller, tab: tab, notes: &notes)
-                self.after(1.5, {
-                    self.trackTree(controller.view, owner: owner)
-                    scrollGrid(remaining: Int(self.configuration.double("-PerfLabGridSteps", 10)))
-                })
-                return
-            }
-            let before = outer.contentView.bounds.minY
-            self.postWheel(600 * sign, over: outer)
-            steps += 1
-            Queue.mainQueue().after(0.3, {
-                if steps == 1, outer.contentView.bounds.minY < before {
-                    sign = -sign
-                }
-                enter()
-            })
-        }
-        func scrollGrid(remaining: Int) {
-            if self.finished {
-                return
-            }
-            guard remaining > 0 else {
-                self.trackTree(controller.view, owner: owner)
-                for table in PeerMediaGridDebug.tables.allObjects where table.window != nil {
-                    self.track(table, kind: "PeerMediaGridTable", owner: owner)
-                }
-                metrics["profileTables"] = Double(self.views(of: TableView.self, in: controller.view).count)
-                completion(metrics, notes)
-                return
-            }
-            self.postWheel(500 * sign, over: outer)
-            Queue.mainQueue().after(0.3, {
-                scrollGrid(remaining: remaining - 1)
-            })
-        }
-        enter()
+        self.selectTab(controller: controller, tab: tab, notes: &notes)
+        self.after(1.5, {
+            self.trackTree(controller.view, owner: owner)
+            completion([:], notes)
+        })
     }
 
     private func selectTab(controller: ViewController, tab: PeerMediaCollectionMode, notes: inout [String: String]) {
@@ -603,7 +526,7 @@ private final class SessionSoakLabSession {
                 }
                 self.snapshot(name: "\(owner)-profile")
                 self.trackTree(info.view, owner: owner)
-                self.scrollProfile(controller: info, owner: owner, tab: .photoOrVideo, completion: { [weak self] metrics, notes in
+                self.openProfileTab(controller: info, owner: owner, tab: .photoOrVideo, completion: { [weak self] metrics, notes in
                     guard let self else {
                         return
                     }
@@ -677,7 +600,7 @@ private final class SessionSoakLabSession {
                     return
                 }
                 self.trackTree(info.view, owner: owner)
-                self.scrollProfile(controller: info, owner: owner, tab: .gifts, completion: { [weak self] metrics, notes in
+                self.openProfileTab(controller: info, owner: owner, tab: .gifts, completion: { [weak self] metrics, notes in
                     guard let self else {
                         return
                     }
@@ -952,7 +875,7 @@ private final class SessionSoakLabSession {
         return result
     }
 
-    private static let screenClasses: [String] = ["ChatController<", "ChatControllerView", "ChatInteraction", "PeerInfoController<", "PeerInfoView<", "PeerMediaController<", "PeerMediaContainerView", "PeerMediaGiftsController", "PeerMediaPhotosController", "GlassTabsView", "TableView", "ChatHistoryEntryId", "ChatRowItem", "ChatMessageItem", "ChatMediaItem"]
+    private static let screenClasses: [String] = ["ChatController<", "ChatControllerView", "ChatInteraction", "PeerInfoController<", "PeerInfoView<", "PeerMediaLoomProfileBlock<", "PeerMediaLoomProfileView", "PeerMediaGiftsController", "PeerMediaPhotosController", "GlassTabsView", "ChatHistoryEntryId", "ChatRowItem", "ChatMessageItem", "ChatMediaItem"]
 
     private func analyse() {
         self.phase = "analyse"
@@ -1030,7 +953,7 @@ private final class SessionSoakLabSession {
         self.check("retainedViews", alive.isEmpty, "\(alive.count) of \(self.tracked.count) tracked controllers, views and tables alive after \(Int(self.configuration.double("-PerfLabIdleSeconds", 60))) s idle")
         if !heapBefore.isEmpty, !heapAfter.isEmpty {
             var grown: [String] = []
-            for pattern in ["ChatController<", "PeerInfoController<", "PeerMediaController<", "ChatInteraction", "PeerInfoView<", "ChatControllerView"] {
+            for pattern in ["ChatController<", "PeerInfoController<", "PeerMediaLoomProfileBlock<", "ChatInteraction", "PeerInfoView<", "ChatControllerView"] {
                 let b = heapBefore.filter { $0.key.contains(pattern) }.values.reduce(0, { $0 + $1.count })
                 let a = heapAfter.filter { $0.key.contains(pattern) }.values.reduce(0, { $0 + $1.count })
                 if a > b {

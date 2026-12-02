@@ -1,0 +1,25 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0.2
+
+state rows = []
+
+on update(nextRows) {
+    rows = nextRows
+}
+
+ScrollView(.horizontal) {
+    List(.horizontal, spacing: 0) {
+        for item in rows key item.id {
+            ZStack {
+                Media(item.media).frame(width: 30, height: 30)
+            }
+                .frame(width: 40, height: 40)
+                .cornerRadius(5)
+                .pressOpacity(1)
+                .accessibility(item.label, role: "button")
+                .onTap { emit("select", item.id) }
+                .id("swap." + item.id)
+        }
+    }
+}.frame(height: 40).fillWidth().cornerRadius(10).clip().id("swap.list")

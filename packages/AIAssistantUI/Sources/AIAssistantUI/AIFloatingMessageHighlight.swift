@@ -1,27 +1,43 @@
 import Cocoa
 import TGUIKit
 import TelegramTheme
+import TelegramUtils
 import Postbox
 import LocalAgent
 import AvatarUI
 
 public struct AIFloatingMessageTarget {
     public let message: Message
+    public let chat: Peer?
     public let rect: NSRect
     public let view: NSView
+    public let overlay: NSView?
     public let cornerRadius: CGFloat
     public let behind: NSView?
     public let makeShape: (() -> CALayer?)?
+    public let shape: CGPath?
     public let quote: AIAssistantRecord.Quote
 
-    public init(message: Message, rect: NSRect, view: NSView, cornerRadius: CGFloat, behind: NSView?, makeShape: (() -> CALayer?)?, quote: AIAssistantRecord.Quote) {
+    public init(message: Message, chat: Peer? = nil, rect: NSRect, view: NSView, overlay: NSView? = nil, cornerRadius: CGFloat, behind: NSView?, makeShape: (() -> CALayer?)?, shape: CGPath? = nil, quote: AIAssistantRecord.Quote) {
         self.message = message
+        self.chat = chat
         self.rect = rect
         self.view = view
+        self.overlay = overlay
         self.cornerRadius = cornerRadius
         self.behind = behind
         self.makeShape = makeShape
+        self.shape = shape
         self.quote = quote
+    }
+
+    public static func quote(_ message: Message, chat: Peer) -> AIAssistantRecord.Quote {
+        var text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !message.media.isEmpty {
+            text = text.isEmpty ? "[media]" : "\(text) [with media]"
+        }
+        let author = message.author?.displayTitle ?? chat.displayTitle
+        return AIAssistantRecord.Quote(peer: message.id.peerId.toInt64(), namespace: message.id.namespace, id: message.id.id, chat: chat.displayTitle, author: author, text: text)
     }
 }
 
@@ -36,21 +52,6 @@ public struct AIFloatingPeerTarget {
         self.rect = rect
         self.view = view
         self.cornerRadius = cornerRadius
-    }
-
-    static func resolve(in window: NSWindow, at point: NSPoint) -> AIFloatingPeerTarget? {
-        guard let content = window.contentView, let frame = content.superview else {
-            return nil
-        }
-        var current = content.hitTest(frame.convert(point, from: nil))
-        while let view = current {
-            if let target = view as? PeerDropTarget, let peer = target.dropTargetPeer {
-                let rect = view.convert(target.dropTargetRect, to: nil)
-                return AIFloatingPeerTarget(peer: peer, rect: rect, view: view, cornerRadius: target.dropTargetCornerRadius)
-            }
-            current = view.superview
-        }
-        return nil
     }
 }
 
@@ -81,7 +82,7 @@ final class AIFloatingMessageHighlight {
     private static var originals: [ObjectIdentifier: CGFloat] = [:]
 
     convenience init(target: AIFloatingMessageTarget) {
-        self.init(rect: target.rect, view: target.view, cornerRadius: target.cornerRadius, behind: target.behind, makeShape: target.makeShape)
+        self.init(rect: target.rect, view: target.view, cornerRadius: target.cornerRadius, behind: target.behind, makeShape: target.makeShape, shape: target.shape, overlay: target.overlay)
     }
 
     convenience init(target: AIFloatingPeerTarget) {
@@ -92,7 +93,7 @@ final class AIFloatingMessageHighlight {
         self.init(rect: target.rect, view: target.view, cornerRadius: target.cornerRadius, behind: nil, makeShape: nil, overlay: target.view.window?.contentView)
     }
 
-    init(rect: NSRect, view: NSView, cornerRadius: CGFloat, behind: NSView?, makeShape: (() -> CALayer?)?, overlay: NSView? = nil, bottom: Bool = false) {
+    init(rect: NSRect, view: NSView, cornerRadius: CGFloat, behind: NSView?, makeShape: (() -> CALayer?)?, shape: CGPath? = nil, overlay: NSView? = nil, bottom: Bool = false) {
         self.bottom = bottom
         self.view = view
         self.behind = behind
@@ -147,7 +148,10 @@ final class AIFloatingMessageHighlight {
             container.addSublayer(lineHolder)
         } else {
             let radius = min(cornerRadius, min(local.width, local.height) / 2)
-            let path = CGPath(roundedRect: shapeRect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+            var placement = host.isFlipped
+                ? CGAffineTransform(translationX: inset, y: inset)
+                : CGAffineTransform(translationX: inset, y: inset + local.height).scaledBy(x: 1, y: -1)
+            let path = shape?.copy(using: &placement) ?? CGPath(roundedRect: shapeRect, cornerWidth: radius, cornerHeight: radius, transform: nil)
             let fill = CAShapeLayer()
             fill.frame = container.bounds
             fill.path = path
@@ -258,6 +262,20 @@ final class AIFloatingMessageHighlight {
         lowered = []
     }
 
+    private func scale(from: CGFloat, to: CGFloat, duration: CFTimeInterval) {
+        let current = (container.presentation()?.value(forKeyPath: "transform.scale") as? NSNumber).map { CGFloat($0.doubleValue) } ?? from
+        let animation = CABasicAnimation(keyPath: "transform.scale")
+        animation.fromValue = current
+        animation.toValue = to
+        animation.duration = duration
+        animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        container.transform = CATransform3DMakeScale(to, to, 1)
+        CATransaction.commit()
+        container.add(animation, forKey: "scale")
+    }
+
     func show() {
         if let host = overlay?.layer, bottom {
             host.insertSublayer(container, at: 0)
@@ -275,6 +293,7 @@ final class AIFloatingMessageHighlight {
             }
         }
         fade(container, to: 1, duration: 0.3)
+        scale(from: 0.97, to: 1, duration: 0.3)
         rotate(period: 3.2)
         animateZoom(to: 1.03)
     }
@@ -297,6 +316,7 @@ final class AIFloatingMessageHighlight {
             container.removeFromSuperlayer()
         }
         fade(container, to: 0, duration: 0.22)
+        scale(from: 1, to: 0.98, duration: 0.22)
         CATransaction.commit()
         let duration = animateZoom(to: 1)
         DispatchQueue.main.asyncAfter(deadline: .now() + min(duration, 0.6)) { [self] in

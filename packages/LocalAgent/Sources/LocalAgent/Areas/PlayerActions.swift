@@ -68,17 +68,17 @@ extension LocalAgentActionDispatcher {
     func performPlayer(action: String, params: [String: Any], rule: LocalAgentRule, permissions: LocalAgentPermissions) -> Result<Any, LocalAgentActionError>? {
         switch action {
         case "player_state":
-            return confirmIfNeeded(rule, request(L10n.playerActionsSeePlayback)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.player.actionsSeePlayback)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let player = self.environment.player(nil) else {
-                    return .success(["playing": false, "note": L10n.playerActionsNothingPlaying])
+                    return .success(["playing": false, "note": L.playerActions.nothingPlaying])
                 }
                 return self.playerJSON(player, permissions: permissions)
             }
         case "player_control":
             return playerCommand(params).flatMap { command in
-                self.confirmIfNeeded(rule, self.request(L10n.playerActionsControlPlayer)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.confirmIfNeeded(rule, self.request(L.player.actionsControlPlayer)).flatMap { () -> Result<Any, LocalAgentActionError> in
                     guard let current = self.environment.player(nil) else {
-                        return .failure(.failed(L10n.playerActionsStartPlaybackFirst))
+                        return .failure(.failed(L.playerActions.startPlaybackFirst))
                     }
                     if let chat = current.chat {
                         if chat.isNeverAvailable {
@@ -89,16 +89,16 @@ extension LocalAgentActionDispatcher {
                         }
                     }
                     if case .seek = command, current.state.duration <= 0 {
-                        return .failure(.failed(L10n.playerActionsTrackLengthUnknown))
+                        return .failure(.failed(L.playerActions.trackLengthUnknown))
                     }
                     if case .next = command, !current.state.hasNext {
-                        return .failure(.failed(L10n.playerActionsNoNextTrack))
+                        return .failure(.failed(L.playerActions.noNextTrack))
                     }
                     if case .previous = command, !current.state.hasPrevious {
-                        return .failure(.failed(L10n.playerActionsNoPreviousTrack))
+                        return .failure(.failed(L.playerActions.noPreviousTrack))
                     }
                     guard let player = self.environment.player(command) else {
-                        return .success(["playing": false, "note": L10n.playerActionsPlayerClosed])
+                        return .success(["playing": false, "note": L.playerActions.playerClosed])
                     }
                     return self.playerJSON(player, permissions: permissions)
                 }
@@ -140,7 +140,7 @@ extension LocalAgentActionDispatcher {
         var object: [String: Any] = ["playing": state.isPlaying, "kind": state.kind, "position": (state.position * 10).rounded() / 10, "duration": (state.duration * 10).rounded() / 10, "speed": state.speed, "has_next": state.hasNext, "has_previous": state.hasPrevious]
         if let chat = player.chat, chat.isNeverAvailable || permissions.isBlocked(chat) {
             object["protected"] = true
-            object["note"] = L10n.playerActionsHiddenChatNote
+            object["note"] = L.playerActions.hiddenChatNote
             return .success(object)
         }
         object["title"] = state.title

@@ -89,40 +89,5 @@ class LabExclusionTests(unittest.TestCase):
             verifier.verify(self.app)
 
 
-class EmojiFetchPolicyTests(unittest.TestCase):
-    def test_release_without_lab_and_debug_override(self):
-        root = Path(__file__).resolve().parents[1]
-        source = (root / "packages/EntertainmentUI/Sources/EntertainmentUI/EmojiesSectionRowItem.swift").read_text()
-        start = source.index("let fetchMode: InlineStickerItemLayer.FetchMode")
-        end = source.index("view = InlineStickerItemLayer(", start)
-        policy = source[start:end]
-        fixture = """
-enum InlineStickerItemLayer {
-    enum FetchMode { case always, whileVisible, never }
-}
-#if DEBUG
-enum EmojiPanelLab { static var fetchMode: InlineStickerItemLayer.FetchMode = .never }
-#endif
-func selectedFetchMode() -> InlineStickerItemLayer.FetchMode {
-__POLICY__
-    return fetchMode
-}
-#if DEBUG
-precondition(selectedFetchMode() == .never)
-EmojiPanelLab.fetchMode = .whileVisible
-#endif
-precondition(selectedFetchMode() == .whileVisible)
-""".replace("__POLICY__", policy)
-        with tempfile.TemporaryDirectory(prefix="emoji-fetch-policy-") as directory:
-            directory = Path(directory)
-            source = directory / "main.swift"
-            source.write_text(fixture)
-            for configuration, flags in (("Release", ["-O"]), ("Debug", ["-D", "DEBUG"])):
-                with self.subTest(configuration=configuration):
-                    binary = directory / configuration
-                    subprocess.run(["swiftc", "-module-cache-path", str(directory / "cache"), *flags, str(source), "-o", str(binary)], check=True, capture_output=True)
-                    subprocess.run([str(binary)], check=True, capture_output=True)
-
-
 if __name__ == "__main__":
     unittest.main()

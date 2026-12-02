@@ -1,0 +1,15 @@
+import ui
+import chatPaidStars
+import "./chat.input.paidstars.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+state p = ["price": "", "icon": "", "iconW": 0, "iconH": 0, "iconX": 0, "iconY": 0, "textX": 0, "textY": 0, "w": 40, "bg": "accent", "fg": "accentText", "label": ""]
+
+on update(value) {
+    p = value
+}
+
+ChatInputPaidStarsPart(key: "", st: ["p": p])

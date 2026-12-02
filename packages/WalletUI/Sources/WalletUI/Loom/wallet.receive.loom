@@ -1,0 +1,194 @@
+title ""
+meta presentation = "modal"
+meta header = false
+meta width = 380
+meta analytics = "wallet.receive"
+meta modalBackground = "receiveBackground"
+meta sensitive = true
+
+import ui
+import walletReceive
+import motion
+
+state address = ""
+state isOwnWallet = true
+state displaysAddress = false
+state reduceMotion = false from motion.reduced()
+
+func groupAt(addr, i) = substring(addr, i * 4, min(count(addr), (i + 1) * 4))
+
+on dismiss() { ui.done() }
+
+on copy() {
+    walletReceive.copy(address)
+    displaysAddress = true
+}
+
+on showQr() {
+    displaysAddress = false
+}
+
+on buy() {
+    walletReceive.buy("buyResult", address)
+}
+
+on buyResult(status) {
+    if status == "unavailable" {
+        walletReceive.alert(l10n("Wallet.ReceiveController.PurchaseUnavailableTitle"), l10n("Wallet.ReceiveController.PurchaseUnavailableInfo"))
+    } else if status == "failed" {
+        walletReceive.alert(l10n("Wallet.ReceiveController.PurchaseFailedTitle"), l10n("Wallet.ReceiveController.PurchaseFailedInfo"))
+    } else if status == "ready" {
+        ui.done("buy")
+        walletReceive.openOnramp()
+    }
+}
+
+ScrollView {
+    let groupCount = ceil(count(address) / 4)
+    let rowCount = ceil(groupCount / 3)
+    let captionText = l10n(isOwnWallet ? "Wallet.ReceiveController.Caption" : "Wallet.ReceiveController.PeerCaption")
+    let actionTitle = displaysAddress
+        ? l10n(isOwnWallet ? "Wallet.ReceiveController.ShowQr" : "Wallet.ReceiveController.ShowPeerQr")
+        : l10n(isOwnWallet ? "Wallet.ReceiveController.CopyAddress" : "Wallet.ReceiveController.CopyPeerAddress")
+    let actionFace = reduceMotion ? (displaysAddress ? "address" : "qr") : "card"
+
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .top) {
+            VStack(spacing: 0, alignment: .center) {
+                ZStack {
+                    if reduceMotion {
+                        Image("walletReceive:ring:" + address).fillWidth().fillHeight()
+                    } else {
+                        Media("walletReceive:ring:" + address).fillWidth().fillHeight()
+                    }
+                }.frame(width: 332, height: 344).accessibility(role: "none")
+            }.padding(top: 60).fillWidth().pixelCenter()
+
+            VStack(spacing: 0, alignment: .center) {
+                Spacer().frame(height: 88)
+
+                ZStack(alignment: .topLeading) {
+                    if !displaysAddress {
+                        VStack(spacing: 0) {
+                            ZStack(alignment: .topLeading) {
+                                Image("walletReceive:qr:" + address)
+                                    .frame(width: 236, height: 236)
+                                    .transition("none")
+                                    .accessibility(l10n("VoiceOver.Common.QRCode"), role: "image", value: address)
+                                Media("walletReceive:qrVisuals:" + address)
+                                    .frame(width: 236, height: 236)
+                                    .transition("none")
+                                    .accessibility(role: "none")
+                                Media("walletReceive:diamond:" + address)
+                                    .frame(width: 236, height: 236)
+                                    .transition("none")
+                                    .accessibility(role: "none")
+                            }.frame(width: 236, height: 236)
+                        }.padding(leading: 10, top: 10).transition(reduceMotion ? "fade|none" : "none").animation(duration: 0.2, curve: "easeOut").id("qr")
+                    } else {
+                        VStack(spacing: 0, alignment: .center) {
+                            VStack(spacing: 0, alignment: .leading) {
+                                for r in range(0, rowCount) key r {
+                                    HStack(spacing: 0) {
+                                        for c in range(0, 3) key c {
+                                            let idx = r * 3 + c
+                                            if idx < groupCount {
+                                                HStack(spacing: 0) {
+                                                    Text(groupAt(address, idx))
+                                                        .font(size: 17, weight: "semibold")
+                                                        .monospaced()
+                                                        .color(idx % 2 == 0 ? "#000000" : "#8e8e93")
+                                                        .textAlign(.center)
+                                                        .transition("none")
+                                                        .accessibility(role: "none")
+                                                }.justify(.center).pixelCenter().frame(width: 64, height: 26)
+                                            }
+                                        }
+                                    }.frame(width: 192, height: 26)
+                                }
+                            }.frame(width: 192).accessibility(address, role: "staticText")
+                                .transition(reduceMotion ? "fade|none" : "none").animation(duration: 0.2, curve: "easeOut").id("addressGrid")
+                            Spacer().frame(height: 16)
+                            Text(l10n("Wallet.ReceiveController.AddressCopied"))
+                                .font(size: 14, weight: "semibold")
+                                .color("#087cff")
+                                .textAlign(.center)
+                                .frame(maxWidth: 216)
+                                .transition(reduceMotion ? "fade" : "none").animation(duration: 0.2, curve: "easeOut")
+                                .id("copied")
+                        }.padding(top: 54).fillWidth().pixelCenter("round")
+                    }
+
+                    VStack(spacing: 0, alignment: .center) {
+                        Spacer()
+                        for face in [actionFace] key face {
+                            TextButton(
+                                title: actionTitle,
+                                size: 14,
+                                weight: "semibold",
+                                color: "#087cff",
+                                background: "#087cff@0.1",
+                                highlight: "#c8e4ff",
+                                radius: 14,
+                                height: 28,
+                                padH: 28,
+                                scale: 1.03,
+                                image: displaysAddress ? "" : "icon.walletReceiveCopy"
+                            ).onTap {
+                                if displaysAddress { emit("showQr") } else { emit("copy") }
+                            }.transition(reduceMotion ? "fade|none" : "none").animation(duration: reduceMotion ? 0.2 : 0, curve: "easeOut").id("action")
+                        }
+                        Spacer().frame(height: 16)
+                    }.frame(width: 256, height: 288).pixelCenter("round")
+                }.frame(width: 256, height: 288).background("#ffffff").cornerRadius(20, curve: "continuous").clip().hardEdges()
+                    .contentTransition(reduceMotion ? "" : "flipOrFade").id("card")
+
+                Spacer().frame(height: 44)
+
+                VStack(spacing: 0, alignment: .center) {
+                    Text(captionText)
+                        .font(size: 15)
+                        .color("#ffffff")
+                        .textAlign(.center)
+                        .id("caption")
+                }.padding(h: 30).fillWidth().pixelCenter("round")
+
+                if isOwnWallet {
+                    Spacer().frame(height: 26)
+                    VStack(spacing: 0) {
+                        Button {
+                            Image("icon.walletReceiveBuy").accessibility(role: "none")
+                            Text(l10n("Wallet.ReceiveController.Buy"))
+                                .font(size: 17, weight: "semibold")
+                                .color("#087cff")
+                                .lineLimit(1)
+                                .accessibility(role: "none")
+                        }.spacing(10).justify(.center).pixelCenter()
+                            .frame(height: 52).fillWidth()
+                            .background("#ffffff").pressColor("#ebebeb")
+                            .pressScale(1.03).pressOpacity(1)
+                            .cornerRadius(26, curve: "continuous")
+                            .onTap { emit("buy") }
+                            .accessibility(l10n("Wallet.ReceiveController.Buy"), role: "button")
+                            .id("buy")
+                    }.padding(h: 30).fillWidth()
+                }
+
+                Spacer().frame(height: 24)
+            }.fillWidth()
+        }.fillWidth()
+
+        VStack(spacing: 0) {
+            ImageButton(
+                image: "icon.walletReceiveClose",
+                width: 36,
+                height: 36,
+                scale: 1.03,
+                hardImage: true
+            ).glass(radius: 999, tint: "#ffffff", tintAlpha: 0.3, appearance: "light")
+                .onTap { emit("dismiss") }
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .id("close")
+        }.padding(leading: 16, top: 16)
+    }.gradient(colors: ["#0079ff", "#46b2ff", "#46b2ff", "#067eff"], angle: 90).fillWidth()
+}.background("receiveBackground").fillHeight()

@@ -1,0 +1,349 @@
+meta presentation = "modal"
+meta size = "fixed"
+meta header = false
+meta closable = false
+meta backdrop = "blur"
+meta modalBackground = "clear"
+meta background = "clear"
+meta analytics = "media_editor.video_avatar"
+meta returnKey = "submit"
+meta structuralAnimation = 0
+
+import ui
+import videoAvatar
+
+state viewport = ["width": 720, "height": 580, "scale": 2]
+state video = ["width": 640, "height": 360, "minTrim": 0.1, "maxTrim": 1]
+state caption = ""
+state crop = nil
+state rangeStart = 0
+state rangeEnd = nil
+state playhead = 0 from videoAvatar.position()
+state still = nil
+state paused = false
+state seeking = false
+state cropDrag = nil
+state trimDrag = nil
+state preview = "none"
+state previewRequest = 0
+state previewRevision = 0
+state resumeAfterPreview = false
+state filmstrip = ["revision": 0, "count": 0] from videoAvatar.filmstrip()
+state exportRequest = 0
+state closed = false
+
+func bound(v, lo, hi) = min(max(v, lo), hi)
+func videoFactor() = min(viewport.width / video.width, max(1, viewport.height - 200) / video.height)
+func videoWidth() = max(1, floor(video.width * videoFactor()))
+func videoHeight() = max(1, floor(video.height * videoFactor()))
+func playerTop() = max(0, floor((viewport.height - 184 - videoHeight()) * viewport.scale) / viewport.scale / 2)
+func defaultCrop() = square(round((videoWidth() - cropLimit()) / 2), round((videoHeight() - cropLimit()) / 2), cropLimit())
+func cropLimit() = min(videoWidth(), videoHeight())
+func cropSize() = ["width": videoWidth(), "height": videoHeight()]
+func square(x, y, side) = ["x": x, "y": y, "side": side]
+func selection() = crop ?? defaultCrop()
+func inBox(p, x, y, w, h) = p.x >= x && p.x < x + w && p.y >= y && p.y < y + h
+func inCrop(p, c) = inBox(p, c.x, c.y, c.side, c.side)
+func edgeX(c) = max(1, c.x) - 2
+func edgeY(c) = max(1, c.y) - 2
+func rightEdge(c) = max(1, c.x) + min(c.side, videoWidth() - 2) - 18
+func bottomEdge(c) = max(1, c.y) + min(c.side, videoHeight() - 2) - 18
+func corner(p, c) = inBox(p, edgeX(c), edgeY(c), 20, 20) ? "topLeft" : (inBox(p, rightEdge(c), edgeY(c), 20, 20) ? "topRight" : (inBox(p, edgeX(c), bottomEdge(c), 20, 20) ? "bottomLeft" : (inBox(p, rightEdge(c), bottomEdge(c), 20, 20) ? "bottomRight" : (inCrop(p, c) ? "move" : "none"))))
+func stripWidth() = min(370, viewport.width)
+func handleWidth() = min(8, stripWidth() / 2)
+func stripInner() = max(1, stripWidth() - 2 * handleWidth())
+func timeline(t) = handleWidth() + bound(t, 0, 1) * stripInner()
+func stripTop() = viewport.height - 144
+func frameAt(x) = bound((x - handleWidth()) / stripInner(), rangeStart, rangeEnd)
+func trimKind(x) = x < timeline(rangeStart) ? (x >= timeline(rangeStart) - handleWidth() ? "left" : "none") : (x < timeline(rangeEnd) ? "range" : (x <= timeline(rangeEnd) + handleWidth() ? "right" : "none"))
+func keptFrame(left, right) = still != nil && still >= left && still <= right ? still : nil
+
+on appear() {
+    if rangeEnd == nil { rangeEnd = video.maxTrim }
+    videoAvatar.thumbnails(selection(), cropSize(), ceil(stripWidth() / 44))
+    emit("startPlayback")
+}
+
+on reappear() {
+    if !closed {
+        emit("refreshCrop")
+        emit("startPlayback")
+    }
+}
+
+on startPlayback() {
+    if paused { emit("seek", seeking ? playhead : rangeStart) }
+    else { emit("play", rangeStart) }
+}
+
+on play(position) {
+    paused = false
+    seeking = false
+    resumeAfterPreview = false
+    videoAvatar.playback(rangeStart, rangeEnd, position, true)
+}
+
+on seek(position) {
+    paused = true
+    videoAvatar.playback(rangeStart, rangeEnd, position, false)
+}
+
+on refreshCrop() {
+    videoAvatar.thumbnails(selection(), cropSize(), ceil(stripWidth() / 44))
+    if still != nil { emit("requestPreview", false) }
+}
+
+on cropPointer(pointer) {
+    if pointer.phase == "detach" && !closed {
+        cropDrag = nil
+        trimDrag = nil
+        previewRequest += 1
+        resumeAfterPreview = false
+        videoAvatar.stop()
+    } else if !closed {
+        let c = selection()
+        if pointer.phase == "down" {
+            let kind = corner(pointer, c)
+            cropDrag = ["kind": kind, "x": ceil(pointer.x), "y": ceil(pointer.y), "crop": c]
+        } else if pointer.phase == "up" {
+            if inCrop(pointer, c) {
+                if preview == "flash" || preview == "flying" { emit("jumpToStill") }
+                else if pointer.clicks == 2 && c != defaultCrop() {
+                    crop = defaultCrop()
+                    emit("refreshCrop")
+                }
+            }
+            cropDrag = nil
+        } else if pointer.phase == "drag" && cropDrag != nil && cropDrag.kind != "none" && preview != "flash" && preview != "flying" {
+            let start = cropDrag.crop
+            var next = start
+            if cropDrag.kind == "move" {
+                next = square(bound(start.x + pointer.x - cropDrag.x, 0, videoWidth() - start.side), bound(start.y + pointer.y - cropDrag.y, 0, videoHeight() - start.side), start.side)
+            } else {
+                let left = cropDrag.kind == "topLeft" || cropDrag.kind == "bottomLeft"
+                let top = cropDrag.kind == "topLeft" || cropDrag.kind == "topRight"
+                let anchorX = start.x + (left ? start.side : 0)
+                let anchorY = start.y + (top ? start.side : 0)
+                let limit = min(left ? anchorX : videoWidth() - anchorX, top ? anchorY : videoHeight() - anchorY)
+                let side = bound(left ? anchorX - ceil(pointer.x) : ceil(pointer.x) - anchorX, min(150, limit), limit)
+                next = square(anchorX - (left ? side : 0), anchorY - (top ? side : 0), side)
+            }
+            if next != c {
+                crop = next
+                emit("refreshCrop")
+            }
+        }
+    }
+}
+
+on timelinePointer(pointer) {
+    if !closed {
+        if pointer.phase == "activate" {
+            let middle = timeline((rangeStart + rangeEnd) / 2)
+            emit("timelinePointer", ["phase": "down", "x": middle])
+            emit("timelinePointer", ["phase": "up", "x": middle])
+        } else if pointer.phase == "down" {
+            trimDrag = ["kind": trimKind(pointer.x), "x": pointer.x, "moved": false, "holding": false]
+        } else if trimDrag != nil {
+            if pointer.phase == "hold" && trimDrag.kind == "range" && !paused {
+                trimDrag["holding"] = true
+                seeking = true
+                emit("seek", frameAt(pointer.x))
+            } else if pointer.phase == "drag" {
+                let delta = (pointer.x - trimDrag.x) / stripInner()
+                let kind = trimDrag.kind
+                if kind == "range" && trimDrag.holding {
+                    emit("seek", frameAt(pointer.x))
+                } else if kind != "none" {
+                    var left = rangeStart
+                    var right = rangeEnd
+                    if kind == "left" {
+                        let proposed = rangeStart + delta
+                        if proposed >= 0 && proposed <= 1 && rangeEnd - proposed >= video.minTrim && rangeEnd - proposed <= video.maxTrim { left = proposed }
+                    } else if kind == "right" {
+                        let proposed = bound(rangeEnd + delta, 0, 1)
+                        if proposed - rangeStart >= video.minTrim && proposed - rangeStart <= video.maxTrim { right = proposed }
+                    } else {
+                        let distance = rangeEnd - rangeStart
+                        left = bound(rangeStart + delta, 0, 1 - distance)
+                        right = left + distance
+                    }
+                    if left != rangeStart || right != rangeEnd {
+                        rangeStart = left
+                        rangeEnd = right
+                        trimDrag["x"] = pointer.x
+                        trimDrag["moved"] = true
+                        if still != keptFrame(left, right) { emit("clearStill") }
+                        seeking = false
+                        resumeAfterPreview = false
+                        emit("seek", rangeStart)
+                    }
+                }
+            } else if pointer.phase == "up" {
+                let position = frameAt(pointer.x)
+                if trimDrag.kind == "left" || trimDrag.kind == "right" || trimDrag.moved {
+                    emit("play", rangeStart)
+                } else if trimDrag.kind == "range" {
+                    if (!paused || trimDrag.holding) && position != still {
+                        still = position
+                        seeking = true
+                        resumeAfterPreview = true
+                        emit("seek", position)
+                        emit("requestPreview", true)
+                    } else if trimDrag.holding || paused { emit("play", trimDrag.holding ? position : rangeStart) }
+                }
+                trimDrag = nil
+            }
+        }
+    }
+}
+
+on clearStill() {
+    still = nil
+    preview = "none"
+    resumeAfterPreview = false
+    previewRequest += 1
+    videoAvatar.preview(previewRequest, nil, selection(), cropSize(), rangeStart, rangeEnd, false)
+}
+
+on requestPreview(animated) {
+    previewRequest += 1
+    preview = animated ? "loading" : "none"
+    videoAvatar.preview(previewRequest, still, selection(), cropSize(), rangeStart, rangeEnd, animated)
+}
+
+on previewReady(request, animated) {
+    if !closed && request == previewRequest {
+        previewRevision = request
+        preview = animated ? "flash" : "settled"
+    }
+}
+
+on previewFly(request) {
+    if !closed && request == previewRequest && preview == "flash" {
+        withAnimation(0.3) { preview = "flying" }
+    }
+}
+
+on previewDone(request, success) {
+    if !closed && request == previewRequest {
+        preview = success ? "settled" : "none"
+        if resumeAfterPreview && paused && seeking { emit("play", success ? still : playhead) }
+    }
+}
+
+on jumpToStill() {
+    if !closed && still != nil && preview != "none" {
+        if paused {
+            seeking = true
+            resumeAfterPreview = false
+            emit("seek", still)
+        } else { emit("play", still) }
+    }
+}
+
+on submit() {
+    if !closed {
+        exportRequest += 1
+        videoAvatar.export(exportRequest, selection(), cropSize(), rangeStart, rangeEnd, still)
+    }
+}
+
+on exportApproved(request) {
+    if !closed && request == exportRequest {
+        closed = true
+        videoAvatar.stop()
+        ui.done(request)
+    }
+}
+
+on cancel() {
+    if !closed {
+        closed = true
+        videoAvatar.stop()
+        ui.done(nil)
+    }
+}
+
+func cutout(w, h, x, y, a, b) = "M0 0 H\(w) V\(h) H0 Z M\(x + a) \(y) C\(x + a) \(y + b * 0.55228475) \(x + a * 0.55228475) \(y + b) \(x) \(y + b) C\(x - a * 0.55228475) \(y + b) \(x - a) \(y + b * 0.55228475) \(x - a) \(y) C\(x - a) \(y - b * 0.55228475) \(x - a * 0.55228475) \(y - b) \(x) \(y - b) C\(x + a * 0.55228475) \(y - b) \(x + a) \(y - b * 0.55228475) \(x + a) \(y) Z"
+
+component CropOutline(w, h, left, top, right, bottom) {
+    Path(cutout(w, h, (left + right) / 2, (top + bottom) / 2, (right - left) / 2, (bottom - top) / 2))
+        .frame(width: w, height: h).fill("#000000@0.8").fillRule("evenOdd")
+    Image("videoAvatar:topLeft").frame(width: 20, height: 20).offset(x: left - 2, y: top - 2)
+    Image("videoAvatar:topRight").frame(width: 20, height: 20).offset(x: right - 18, y: top - 2)
+    Image("videoAvatar:bottomLeft").frame(width: 20, height: 20).offset(x: left - 2, y: bottom - 18)
+    Image("videoAvatar:bottomRight").frame(width: 20, height: 20).offset(x: right - 18, y: bottom - 18)
+}
+
+component Player(w, h, c) {
+    ZStack(alignment: .topLeading) {
+        Media("videoAvatar:player").frame(width: w, height: h)
+        CropOutline(w, h, edgeX(c) + 2, edgeY(c) + 2, rightEdge(c) + 18, bottomEdge(c) + 18)
+        Media("videoAvatar:cropInput").frame(width: w, height: h).id("crop")
+            .onChange { emit("cropPointer", newValue) }
+    }.frame(width: w, height: h)
+}
+
+component Filmstrip(w, h, left, right) {
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: w, height: h).fill("#000000@0.85")
+        if filmstrip.count > 0 {
+            HStack(spacing: 0) {
+                for i in range(filmstrip.count) key i {
+                    Image("videoAvatar:thumb:\(i):\(filmstrip.revision)").contentMode(.fill).frame(width: w / filmstrip.count, height: h)
+                }
+            }
+        }
+        if left > 0 { Rect().frame(width: left, height: h).fill("#000000@0.85") }
+        if right < w { Rect().frame(width: w - right, height: h).fill("#000000@0.85").offset(x: right) }
+    }.frame(width: w, height: h).cornerRadius(5).clip()
+}
+
+component Timeline(w, left, right, marker) {
+    ZStack(alignment: .topLeading) {
+        Filmstrip(stripInner(), 40, left - handleWidth(), right - handleWidth()).offset(x: handleWidth(), y: 2)
+        if !paused || seeking {
+            Rect().fill("#ffffff").frame(width: 4, height: 44).cornerRadius(2)
+                .shadow(color: "#000000", radius: 5, x: 0, y: 2, opacity: 0.2).offset(x: bound(marker - 2, 0, w - 4))
+        }
+        Rect().fill("accent").frame(width: handleWidth(), height: 40).cornerRadius(topLeading: 4, bottomLeading: 4).offset(x: left - handleWidth(), y: 2)
+        Rect().fill("accent").frame(width: handleWidth(), height: 40).cornerRadius(topTrailing: 4, bottomTrailing: 4).offset(x: right, y: 2)
+        Media("videoAvatar:timelineInput").frame(width: w, height: 40).offset(y: 2).id("timeline")
+            .accessibility(l10n("VoiceOver.Media.TrimmedRange"))
+            .onChange { emit("timelinePointer", newValue) }
+    }.frame(width: w, height: 44).shadow(color: "#000000", radius: 5, x: 0, y: 2, opacity: 0.4, path: false)
+}
+
+component Cover(c, marker, y) {
+    if preview == "flying" || preview == "settled" {
+        Circle().fill("#ffffff").frame(width: 6, height: 6).offset(x: marker - 3, y: y - 10)
+    }
+    if preview == "flash" || preview == "flying" || preview == "settled" {
+        Image(preview == "settled" ? "videoAvatar:coverSmall:\(previewRevision)" : "videoAvatar:cover:\(previewRevision)")
+            .frame(width: preview == "flash" ? c.side : 30, height: preview == "flash" ? c.side : 30)
+            .cornerRadius(preview == "flash" ? c.side / 2 : 15).clip()
+            .offset(x: preview == "flash" ? round((viewport.width - videoWidth()) / 2) + c.x : marker - 15, y: preview == "flash" ? playerTop() + c.y : y - 44)
+            .animation(duration: 0.3, curve: "easeInEaseOut")
+            .id("cover").onTap { emit("jumpToStill") }
+        if preview == "flash" {
+            Circle().fill("#ffffff").frame(width: c.side, height: c.side)
+                .offset(x: round((viewport.width - videoWidth()) / 2) + c.x, y: playerTop() + c.y)
+                .opacity(0).keyframes(opacity: [1, 0], duration: 0.8, curve: "easeIn", restart: previewRevision)
+        }
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    Player(videoWidth(), videoHeight(), selection()).offset(x: round((viewport.width - videoWidth()) / 2), y: playerTop())
+    Timeline(stripWidth(), timeline(rangeStart), timeline(rangeEnd), timeline(bound(playhead, rangeStart, rangeEnd)))
+        .offset(x: round((viewport.width - stripWidth()) / 2), y: stripTop())
+    Cover(selection(), round((viewport.width - stripWidth()) / 2) + timeline(still ?? 0), stripTop())
+    Text(caption).font(.body).color("#ffffff").lineLimit(1).frame(width: viewport.width).textAlign(.center).offset(y: stripTop() + 59)
+    HStack(spacing: 14) {
+        TextButton(title: l10n("VideoAvatar.Button.Cancel"), size: 13, color: "#ffffff", background: "secondary", highlight: "secondary@0.8", radius: 5, width: 80, height: 20, scale: 1)
+            .shadow(color: "#000000", radius: 5, x: 0, y: 2, opacity: 0.2).id("cancel").onTap { emit("cancel") }
+        TextButton(title: l10n("VideoAvatar.Button.Set"), size: 13, color: "#ffffff", background: "accent", highlight: "accentHighlight", radius: 5, width: 80, height: 20, scale: 1)
+            .shadow(color: "#000000", radius: 5, x: 0, y: 2, opacity: 0.2).id("set").onTap { emit("submit") }
+    }.frame(width: 174, height: 20).offset(x: round((viewport.width - 174) / 2), y: viewport.height - 50)
+}.frame(width: viewport.width, height: viewport.height)

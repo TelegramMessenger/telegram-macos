@@ -5,6 +5,7 @@ import TGUIKit
 import TelegramMedia
 import SwiftSignalKit
 import TelegramContext
+import InlineStickers
 import TelegramTheme
 import TelegramUtils
 import LocalAnimations
@@ -16,6 +17,10 @@ private let quoteIcon: CGImage = {
 }()
 
 public final class FoldingTextQuoteLayer: SimpleLayer {
+    public static func disclosureMask(size: CGSize, fadeOrigin: CGFloat) -> CGImage? {
+        generateMaskImage(size: size, y: fadeOrigin)
+    }
+
     private final class CopyIconCache {
         static let shared = CopyIconCache()
 
@@ -414,6 +419,9 @@ public class FoldingTextLayout {
             get { return values.with { $0.maxVisibleHeight } }
             set { update { $0.maxVisibleHeight = newValue } }
         }
+        public var revealWindow: (from: Int, to: Int, start: CFTimeInterval) {
+            return values.with { ($0.fromGlyphCount, $0.toGlyphCount, $0.startTime) }
+        }
     }
 
     public var blocks:[ViewLayout]
@@ -766,11 +774,13 @@ private final class FoldingInlineStickers {
                     let view: any InputInlineAvatarLayer
                     if let current = self.inlineStickerItemViews[id] as? any InputInlineAvatarLayer {
                         view = current
-                    } else {
+                    } else if let created = AppActions.perform(.inputTextViewMakeInlineAvatarLayer, context, (rect, peer)) {
                         self.inlineStickerItemViews[id]?.removeFromSuperlayer()
-                        view = InputTextViewHooks.shared.makeInlineAvatarLayer(context, rect, peer)
+                        view = created
                         self.inlineStickerItemViews[id] = view
                         textView.addEmbeddedLayer(view)
+                    } else {
+                        continue
                     }
                     index += 1
                     view.frame = rect
@@ -1099,12 +1109,6 @@ public class FoldingTextView : View {
 
     private var streamingTimer: ConstantDisplayLinkAnimator?
     private var lastStreamingVisibleLineCount: Int = 0
-
-    public var textSelectable: Bool = true {
-        didSet {
-            if textSelectable != oldValue { self.updateLayouts() }
-        }
-    }
     
     public override var userInteractionEnabled: Bool {
         didSet {
@@ -1202,7 +1206,7 @@ public class FoldingTextView : View {
             }
             let textView = block.textView
             textView.userInteractionEnabled = userInteractionEnabled
-            textView.isSelectable = textSelectable
+            textView.isSelectable = true
             textView.sendDownAnyway = true
             block.interactionState.ignoreNextClick = false
         }
@@ -1374,7 +1378,7 @@ public class FoldingTextView : View {
     private func updateLayouts() {
         for subview in textViews {
             subview.userInteractionEnabled = userInteractionEnabled
-            subview.isSelectable = textSelectable
+            subview.isSelectable = true
         }
     }
     

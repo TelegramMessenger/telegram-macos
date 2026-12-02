@@ -2,6 +2,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -54,6 +55,13 @@ class Repository:
 
 
 def baseline(repository):
+    repository.dictator = Repository(repository.root / "tools/agent-harness")
+    dictator = repository.dictator.commit("Initial commit", {
+        "Package.swift": 'let deps = [("TGUIKit", "../../packages/TGUIKit")]\n',
+        "Sources/App.swift": "a",
+        "README.md": "a",
+        "Tests/AppTests.swift": "a",
+    })
     return repository.commit("Bump the build number to 100", {
         "Telegram-Mac/Info.plist": PLIST % ("13.2", 100),
         "TelegramShare/Info.plist": PLIST % ("13.2", 100),
@@ -65,13 +73,15 @@ def baseline(repository):
         "packages/Colors/Package.swift": "",
         "packages/Colors/Sources/Colors.swift": "a",
         "packages/Old/Sources/Old.swift": "a",
-        "tools/agent-harness/Package.swift": 'let deps = [("TGUIKit", "../../packages/TGUIKit")]\n',
-        "tools/agent-harness/Sources/App.swift": "a",
-        "tools/agent-harness/README.md": "a",
         "docs/guide.md": "a",
         "buildbox/build-mac.sh": "a",
         "buildbox/harness.sh": "a",
-    })
+    }, {"tools/agent-harness": dictator})
+
+
+def move_dictator(repository, message, files, parent_files=None, gitlinks=None):
+    moved = repository.dictator.commit(message, files, gitlinks)
+    return repository.commit(message, parent_files, {"tools/agent-harness": moved})
 
 
 def decide(repository, app, state, environment=None, head="HEAD"):
@@ -111,14 +121,14 @@ class ChangeDetectionTests(unittest.TestCase):
         self.assertEqual(result["paths"], ["packages/Colors/Sources/Colors.swift"])
 
     def test_a_dictator_only_change_skips_telegram_even_with_a_bump(self):
-        self.repository.commit("agent", {"tools/agent-harness/Sources/App.swift": "b", "buildbox/harness.sh": "b"})
+        move_dictator(self.repository, "agent", {"Sources/App.swift": "b"}, {"buildbox/harness.sh": "b"})
         self.bump(101)
         self.assertEqual(self.decisions(), ("skip", "build"))
+        self.assertEqual(decide(self.repository, "dictator", {"commit": self.base})["paths"], ["buildbox/harness.sh", "tools/agent-harness: Sources/App.swift"])
 
     def test_docs_tests_and_commented_out_packages_build_nothing(self):
-        self.repository.commit("docs", {
+        move_dictator(self.repository, "docs", {"README.md": "b", "Tests/AppTests.swift": "b"}, {
             "docs/guide.md": "b",
-            "tools/agent-harness/README.md": "b",
             "packages/TGUIKit/Tests/ViewTests.swift": "b",
             "packages/Old/Sources/Old.swift": "b",
             "AGENTS.md": "b",
@@ -158,7 +168,7 @@ class ChangeDetectionTests(unittest.TestCase):
         self.assertEqual(decide(self.repository, "dictator", {"commit": forced})["decision"], "skip")
 
     def test_skip_trailers_only_count_on_the_pushed_commit(self):
-        self.repository.commit("agent\n\nSkip-Deploy: dictator", {"tools/agent-harness/Sources/App.swift": "b"})
+        move_dictator(self.repository, "agent\n\nSkip-Deploy: dictator", {"Sources/App.swift": "b"})
         self.assertEqual(self.decisions()[1], "skip")
         self.repository.commit("next")
         self.assertEqual(self.decisions()[1], "build")
@@ -193,14 +203,12 @@ class SubmoduleTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.repository = Repository(self.directory.name)
         self.sandbox = Repository(Path(self.directory.name) / "third-party/widget-sandbox")
-        self.desktop = Repository(Path(self.directory.name) / "third-party/agent-desktop")
         self.sandbox_first = self.sandbox.commit("one", {"docs/sdk.md": "a", "engine/main.rs": "a"})
+        baseline(self.repository)
+        self.desktop = Repository(Path(self.directory.name) / "tools/agent-harness/third-party/agent-desktop")
         self.desktop_first = self.desktop.commit("one", {"src/main.rs": "a", ".github/ci.yml": "a"})
-        self.base = baseline(self.repository)
-        self.base = self.repository.commit("submodules", gitlinks={
-            "third-party/widget-sandbox": self.sandbox_first,
-            "third-party/agent-desktop": self.desktop_first,
-        })
+        self.base = move_dictator(self.repository, "desktop", None, None, {"third-party/agent-desktop": self.desktop_first})
+        self.base = self.repository.commit("submodules", gitlinks={"third-party/widget-sandbox": self.sandbox_first})
 
     def tearDown(self):
         self.directory.cleanup()
@@ -219,19 +227,77 @@ class SubmoduleTests(unittest.TestCase):
         self.repository.commit("bump sandbox", gitlinks={"third-party/widget-sandbox": moved})
         self.assertEqual(self.decisions(), ("build", "build"))
 
-    def test_agent_desktop_only_reaches_dictator_and_ignores_github(self):
-        moved = self.desktop.commit("ci", {".github/ci.yml": "b"})
-        self.repository.commit("bump desktop", gitlinks={"third-party/agent-desktop": moved})
+    def test_a_dictator_move_builds_only_dictator(self):
+        move_dictator(self.repository, "agent", {"Sources/App.swift": "b", "Sources/Tool.swift": "a"})
+        self.assertEqual(self.decisions(), ("skip", "build"))
+        self.assertEqual(decide(self.repository, "dictator", {"commit": self.base})["paths"], ["tools/agent-harness: Sources/App.swift, Sources/Tool.swift"])
+
+    def test_dictator_tests_markdown_and_github_build_nothing(self):
+        move_dictator(self.repository, "docs", {"README.md": "b", "NOTES.md": "a", "Tests/AppTests.swift": "b", ".github/ci.yml": "a"})
         self.assertEqual(self.decisions(), ("skip", "skip"))
-        moved = self.desktop.commit("code", {"src/main.rs": "b"})
-        self.repository.commit("bump desktop", gitlinks={"third-party/agent-desktop": moved})
+        move_dictator(self.repository, "guide", {"docs/guide.md": "a"})
         self.assertEqual(self.decisions(), ("skip", "build"))
 
+    def test_a_nested_agent_desktop_bump_reaches_only_dictator_and_ignores_github(self):
+        moved = self.desktop.commit("ci", {".github/ci.yml": "b"})
+        move_dictator(self.repository, "bump desktop", None, None, {"third-party/agent-desktop": moved})
+        self.assertEqual(self.decisions(), ("skip", "skip"))
+        moved = self.desktop.commit("code", {"src/main.rs": "b"})
+        move_dictator(self.repository, "bump desktop", None, None, {"third-party/agent-desktop": moved})
+        self.assertEqual(self.decisions(), ("skip", "build"))
+        self.assertEqual(decide(self.repository, "dictator", {"commit": self.base})["paths"], ["tools/agent-harness/third-party/agent-desktop: src/main.rs"])
+
     def test_an_unknown_submodule_commit_builds(self):
-        self.repository.commit("bump desktop", gitlinks={"third-party/agent-desktop": "2" * 40})
+        move_dictator(self.repository, "bump desktop", None, None, {"third-party/agent-desktop": "3" * 40})
         result = decide(self.repository, "dictator", {"commit": self.base})
         self.assertEqual(result["decision"], "build")
-        self.assertIn("has no commit", result["paths"][0])
+        self.assertEqual(result["paths"], ["submodule tools/agent-harness/third-party/agent-desktop has no commit 3333333333"])
+        self.repository.commit("pin dictator", gitlinks={"tools/agent-harness": "2" * 40})
+        result = decide(self.repository, "dictator", {"commit": self.base})
+        self.assertEqual(result["decision"], "build")
+        self.assertIn("submodule tools/agent-harness has no commit 2222222222", result["paths"])
+
+    def test_a_missing_dictator_checkout_builds_dictator(self):
+        self.repository.commit("chat", {"packages/ChatUI/Sources/Chat.swift": "b"})
+        self.assertEqual(self.decisions(), ("build", "skip"))
+        (self.repository.root / "tools/agent-harness/.git").rename(self.repository.root / "dictator.git")
+        result = decide(self.repository, "dictator", {"commit": self.base})
+        self.assertEqual(result["decision"], "build")
+        self.assertIn("is built from are unknown", result["paths"][0])
+
+    def test_loom_pin_triggers_telegram_build_with_submodule_diffs_hidden(self):
+        run(self.repository.root, "config", "diff.ignoreSubmodules", "all")
+        self.repository.commit("pin Loom", gitlinks={"packages/Loom": "1" * 40})
+        result = decide(self.repository, "telegram", {"commit": self.base})
+        self.assertEqual(result["decision"], "build")
+        self.assertIn("packages/Loom (submodule)", result["paths"])
+
+
+class DictatorMoveTests(unittest.TestCase):
+    def test_moving_dictator_into_a_submodule_builds_dictator(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repository = Repository(directory)
+            manifest = 'let deps = [("TGUIKit", "../../packages/TGUIKit")]\n'
+            base = repository.commit("Bump the build number to 100", {
+                "Telegram-Mac/Info.plist": PLIST % ("13.2", 100),
+                "TelegramShare/Info.plist": PLIST % ("13.2", 100),
+                ".gitmodules": "[submodule \"third-party/agent-desktop\"]\n",
+                "packages/TGUIKit/Package.swift": "",
+                "packages/TGUIKit/Sources/View.swift": "a",
+                "tools/agent-harness/Package.swift": manifest,
+                "tools/agent-harness/Sources/App.swift": "a",
+            }, {"third-party/agent-desktop": "4" * 40})
+            run(repository.root, "rm", "-r", "-q", "--cached", "tools/agent-harness", "third-party/agent-desktop")
+            shutil.rmtree(repository.root / "tools/agent-harness")
+            pinned = Repository(repository.root / "tools/agent-harness").commit("Initial commit", {"Package.swift": manifest, "Sources/App.swift": "a"})
+            repository.commit("Dictator is a submodule", {".gitmodules": "[submodule \"tools/agent-harness\"]\n"}, {"tools/agent-harness": pinned})
+            telegram = decide(repository, "telegram", {"commit": base, "build": 100})
+            self.assertEqual(telegram["paths"], [".gitmodules", "third-party/agent-desktop (submodule)"])
+            dictator = decide(repository, "dictator", {"commit": base})
+            self.assertEqual(dictator["decision"], "build")
+            self.assertIn("submodule tools/agent-harness added or removed", dictator["paths"])
+            directories, inner = gate.package_closure(str(repository.root), "HEAD", gate.DICTATOR_ROOT)
+            self.assertEqual((directories, inner), ({"packages/TGUIKit/"}, {"tools/agent-harness": {""}}))
 
 
 class CommandLineTests(unittest.TestCase):
@@ -279,9 +345,71 @@ class RealRepositoryTests(unittest.TestCase):
             self.skipTest("not in the Telegram checkout")
         directories, inner = gate.package_closure(str(root), "HEAD", gate.DICTATOR_ROOT)
         self.assertIn("packages/TGUIKit/", directories)
-        self.assertIn("tools/agent-harness/", directories)
+        self.assertIn("", inner.get("tools/agent-harness", set()))
         self.assertIn("submodules/SSignalKit/", inner.get("submodules/telegram-ios", set()))
         self.assertNotIn("packages/ChatUI/", directories)
+
+
+class LoomUpdateTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.repository = Repository(self.directory.name)
+        self.repository.commit("screens", {
+            "packages/ChatUI/Sources/ChatUI/Loom/chat.info.loom": "a",
+            "packages/ChatUI/Sources/ChatUI/Loom/chat.info.test.loom": "a",
+            "packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom": "a",
+        })
+        self.base = baseline(self.repository)
+        self.state = {"commit": self.base, "build": 100}
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def decisions(self, environment=None):
+        return (decide(self.repository, "telegram", self.state, environment)["decision"],
+                decide(self.repository, "loom", {"commit": self.base}, environment)["decision"])
+
+    def test_a_screen_edit_ships_as_a_loom_update_instead_of_a_build(self):
+        self.repository.commit("fix", {"packages/ChatUI/Sources/ChatUI/Loom/chat.info.loom": "b"})
+        self.assertEqual(self.decisions(), ("skip", "build"))
+        self.assertEqual(decide(self.repository, "loom", {"commit": self.base})["paths"], ["packages/ChatUI/Sources/ChatUI/Loom/chat.info.loom"])
+
+    def test_a_prelude_edit_ships_as_a_loom_update(self):
+        self.repository.commit("prelude", {"packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom": "b"})
+        self.assertEqual(self.decisions(), ("skip", "build"))
+
+    def test_a_build_number_bump_keeps_the_app_build(self):
+        self.repository.commit("fix", {"packages/ChatUI/Sources/ChatUI/Loom/chat.info.loom": "b"})
+        self.repository.commit("Bump the build number to 101", {
+            "Telegram-Mac/Info.plist": PLIST % ("13.2", 101),
+            "TelegramShare/Info.plist": PLIST % ("13.2", 101),
+        })
+        self.assertEqual(self.decisions(), ("build", "skip"))
+
+    def test_swift_changes_need_an_app_build(self):
+        self.repository.commit("fix", {"packages/ChatUI/Sources/ChatUI/Loom/chat.info.loom": "b", "packages/ChatUI/Sources/Chat.swift": "b"})
+        telegram = decide(self.repository, "telegram", self.state)
+        loom = decide(self.repository, "loom", {"commit": self.base})
+        self.assertEqual((telegram["decision"], loom["decision"]), ("refuse", "skip"))
+        self.assertIn("packages/ChatUI/Sources/Chat.swift", loom["paths"])
+
+    def test_new_screens_need_an_app_build(self):
+        self.repository.commit("new", {"packages/ChatUI/Sources/ChatUI/Loom/chat.new.loom": "a"})
+        self.assertEqual(self.decisions(), ("refuse", "skip"))
+
+    def test_deploy_trailers_and_variables_force_a_loom_update(self):
+        self.repository.commit("fix\n\nDeploy: loom", {"packages/ChatUI/Sources/Chat.swift": "b"})
+        self.assertEqual(decide(self.repository, "loom", {"commit": self.base})["decision"], "build")
+        self.assertEqual(decide(self.repository, "loom", {"commit": self.base}, {"SKIP_APPS": "loom"})["decision"], "skip")
+        self.assertEqual(decide(self.repository, "loom", None, {"DEPLOY_APPS": "loom"})["decision"], "build")
+
+    def test_without_a_published_baseline_nothing_is_published(self):
+        self.repository.commit("fix", {"packages/ChatUI/Sources/ChatUI/Loom/chat.info.loom": "b"})
+        self.assertEqual(decide(self.repository, "loom", None)["decision"], "skip")
+
+    def test_the_published_commit_is_not_published_again(self):
+        head = self.repository.commit("fix", {"packages/ChatUI/Sources/ChatUI/Loom/chat.info.loom": "b"})
+        self.assertEqual(decide(self.repository, "loom", {"commit": head})["decision"], "skip")
 
 
 if __name__ == "__main__":

@@ -96,14 +96,14 @@ final class AIAssistantModelPicker {
         }
         let rest = catalog.filter { !featured.contains($0) }
         if !rest.isEmpty {
-            let more = ContextMenuItem(strings().aiAssistantModelPickerMoreModels, itemImage: MenuAnimation.menu_more.value)
+            let more = ContextMenuItem(L.aiAssistant.modelPickerMoreModels, itemImage: MenuAnimation.menu_more.value)
             let submenu = ContextMenu()
             let groups = Dictionary(grouping: rest) { model -> String in
                 model.contains("/") ? String(model.split(separator: "/").first ?? "") : ""
             }
             if groups.count > 1 {
                 for vendor in groups.keys.sorted() {
-                    let vendorItem = ContextMenuItem(vendor.isEmpty ? strings().aiAssistantModelPickerOther : vendor.capitalized)
+                    let vendorItem = ContextMenuItem(vendor.isEmpty ? L.aiAssistant.modelPickerOther : vendor.capitalized)
                     let vendorMenu = ContextMenu()
                     for model in groups[vendor] ?? [] {
                         let item = modelItem(model, current: info.model, provider: info.provider, context: context)
@@ -123,7 +123,7 @@ final class AIAssistantModelPicker {
             items.append(more)
         }
         items.append(ContextSeparatorItem())
-        let providerItem = ContextMenuItem(strings().aiAssistantModelPickerProvider(info.providerTitle), itemImage: MenuAnimation.menu_gear.value)
+        let providerItem = ContextMenuItem(L.aiAssistant.modelPickerProvider(info.providerTitle), itemImage: MenuAnimation.menu_gear.value)
         let providerMenu = ContextMenu()
         for provider in info.providers {
             providerMenu.addItem(ContextMenuItem(provider.title, handler: {
@@ -136,7 +136,7 @@ final class AIAssistantModelPicker {
             }, state: provider.id == info.provider ? .on : nil))
         }
         providerMenu.addItem(ContextSeparatorItem())
-        providerMenu.addItem(ContextMenuItem(strings().aiAssistantModelPickerKeysAndSettings, handler: {
+        providerMenu.addItem(ContextMenuItem(L.aiAssistant.modelPickerKeysAndSettings, handler: {
             AIAssistantChats.openSettings?(context, nil)
         }))
         providerItem.submenu = providerMenu
@@ -150,7 +150,7 @@ final class AIAssistantModelPicker {
             let title = NSMutableAttributedString()
             _ = title.append(string: level.title, color: theme.colors.text, font: .medium(.text))
             if level.id == info.defaultEffort {
-                _ = title.append(string: "  " + strings().aiAssistantModelPickerRecommended, color: theme.colors.accent, font: .medium(.short))
+                _ = title.append(string: "  " + L.aiAssistant.modelPickerRecommended, color: theme.colors.accent, font: .medium(.short))
             }
             if !level.detail.isEmpty {
                 _ = title.append(string: " · " + level.detail, color: theme.colors.grayText, font: .normal(.text))

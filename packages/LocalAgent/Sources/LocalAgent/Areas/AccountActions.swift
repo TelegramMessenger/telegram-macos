@@ -3,6 +3,7 @@ import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public protocol LocalAgentAccountEnvironment: AnyObject {
     func myProfile() -> [String: Any]?
@@ -68,9 +69,9 @@ extension LocalAgentActionDispatcher {
     func performAccount(action: String, params: [String: Any], rule: LocalAgentRule, permissions: LocalAgentPermissions) -> Result<Any, LocalAgentActionError>? {
         switch action {
         case "my_profile":
-            return confirmIfNeeded(rule, request(L10n.accountActionsSeeProfile)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.account.actionsSeeProfile)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let profile = self.environment.myProfile() else {
-                    return .failure(.failed(L10n.accountActionsProfileLoadFailed))
+                    return .failure(.failed(L.account.actionsProfileLoadFailed))
                 }
                 return .success(profile)
             }
@@ -89,8 +90,8 @@ extension LocalAgentActionDispatcher {
             if let birthdayText, !birthdayText.isEmpty, birthday == nil {
                 return .failure(.invalid("birthday is MM-DD or YYYY-MM-DD, e.g. 1990-04-23"))
             }
-            let changes = [first.map { L10n.accountActionsFirstName($0) }, last.map { L10n.accountActionsLastName($0) }, bio.map { L10n.accountActionsBio($0) }, birthdayText.map { L10n.accountActionsBirthday($0.isEmpty ? L10n.accountActionsBirthdayRemoved : $0) }].compactMap { $0 }.joined(separator: "\n")
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.accountActionsEditProfile, text: L10n.accountActionsChangeProfile(changes), actionTitle: L10n.accountActionsSave)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            let changes = [first.map { L.account.actionsFirstName($0) }, last.map { L.account.actionsLastName($0) }, bio.map { L.account.actionsBio($0) }, birthdayText.map { L.account.actionsBirthday($0.isEmpty ? L.account.actionsBirthdayRemoved : $0) }].compactMap { $0 }.joined(separator: "\n")
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.account.actionsEditProfile, text: L.account.actionsChangeProfile(changes), actionTitle: L.account.actionsSave)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if first != nil || last != nil || bio != nil, let problem = self.environment.updateProfile(firstName: first, lastName: last, bio: bio) {
                     return .failure(.failed(problem))
                 }
@@ -103,16 +104,16 @@ extension LocalAgentActionDispatcher {
                 return .success(["updated": true])
             }
         case "active_sessions":
-            return confirmIfNeeded(rule, request(L10n.accountActionsSeeDevices)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.account.actionsSeeDevices)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let sessions = self.environment.sessions() else {
-                    return .failure(.failed(L10n.accountActionsSessionsLoadFailed))
+                    return .failure(.failed(L.account.actionsSessionsLoadFailed))
                 }
                 return .success(["sessions": sessions, "note": "To log out a device, the user does it in Settings → Devices."])
             }
         case "privacy_settings":
-            return confirmIfNeeded(rule, request(L10n.accountActionsSeePrivacy)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.account.actionsSeePrivacy)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let settings = self.environment.privacySettings() else {
-                    return .failure(.failed(L10n.accountActionsPrivacySettingsLoadRetry))
+                    return .failure(.failed(L.account.actionsPrivacySettingsLoadRetry))
                 }
                 return .success(settings)
             }
@@ -127,24 +128,24 @@ extension LocalAgentActionDispatcher {
                 return .failure(.invalid("audience is everybody, contacts or nobody"))
             }
             let label = LocalAgentActionDispatcher.privacyKeys[key] ?? key
-            let text = L10n.accountActionsChangePrivacyAudience(label, audience == "contacts" ? L10n.accountActionsYourContacts : audience)
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.accountActionsChangePrivacy, text: text, actionTitle: L10n.accountActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            let text = L.account.actionsChangePrivacyAudience(label, audience == "contacts" ? L.account.actionsYourContacts : audience)
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.account.actionsChangePrivacy, text: text, actionTitle: L.account.actionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 if let error = self.environment.setPrivacy(key, audience: audience) {
                     return .failure(.failed(error))
                 }
                 return .success(["setting": key, "audience": audience])
             }
         case "stars_balance":
-            return confirmIfNeeded(rule, request(L10n.accountActionsSeeStarsBalance)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.account.actionsSeeStarsBalance)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let balance = self.environment.starsBalance() else {
-                    return .failure(.failed(L10n.accountActionsStarsBalanceLoadFailed))
+                    return .failure(.failed(L.account.actionsStarsBalanceLoadFailed))
                 }
                 return .success(["stars": Int(balance)])
             }
         case "notification_settings":
-            return confirmIfNeeded(rule, request(L10n.accountActionsSeeNotifications)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            return confirmIfNeeded(rule, request(L.account.actionsSeeNotifications)).flatMap { () -> Result<Any, LocalAgentActionError> in
                 guard let settings = self.environment.notificationSettings() else {
-                    return .failure(.failed(L10n.accountActionsNotificationsLoadFailed))
+                    return .failure(.failed(L.account.actionsNotificationsLoadFailed))
                 }
                 return .success(settings)
             }
@@ -162,8 +163,8 @@ extension LocalAgentActionDispatcher {
             guard (scope != nil && (enabled != nil || previews != nil)) || contactsJoined != nil else {
                 return .failure(.invalid("pass scope with enabled and/or previews, or contacts_joined"))
             }
-            let parts = [enabled.map { L10n.accountActionsNotifications($0 ? L10n.accountActionsTurnOn : L10n.accountActionsTurnOff, scope ?? "") }, previews.map { L10n.accountActionsPreviews($0 ? L10n.accountActionsShow : L10n.accountActionsHide, scope ?? "") }, contactsJoined.map { L10n.accountActionsContactAlerts($0 ? L10n.accountActionsTurnOn : L10n.accountActionsTurnOff) }].compactMap { $0 }
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.accountActionsChangeNotifications, text: L10n.accountActionsNotificationChanges(parts.joined(separator: L10n.accountActionsAnd)), actionTitle: L10n.accountActionsChange)).flatMap {
+            let parts = [enabled.map { L.account.actionsNotifications($0 ? L.account.actionsTurnOn : L.account.actionsTurnOff, scope ?? "") }, previews.map { L.account.actionsPreviews($0 ? L.account.actionsShow : L.account.actionsHide, scope ?? "") }, contactsJoined.map { L.account.actionsContactAlerts($0 ? L.account.actionsTurnOn : L.account.actionsTurnOff) }].compactMap { $0 }
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.account.actionsChangeNotifications, text: L.account.actionsNotificationChanges(parts.joined(separator: L.account.actionsAnd)), actionTitle: L.account.actionsChange)).flatMap {
                 self.environment.setNotifications(scope: scope, enabled: enabled, previews: previews, contactsJoined: contactsJoined).map { .failure(.failed($0)) } ?? .success(["changed": parts])
             }
         case "set_photo":
@@ -180,7 +181,7 @@ extension LocalAgentActionDispatcher {
             let target: Result<LocalAgentChat?, LocalAgentActionError> = params["chat"] == nil ? .success(nil) : administeredChat(params, permissions: permissions).map { Optional($0) }
             return target.flatMap { chat in
                 let whose = chat.map { "“\($0.title)”" } ?? "your profile"
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.accountActionsChangePhoto, text: L10n.accountActionsSetPhoto(name, whose), actionTitle: L10n.accountActionsChange)).flatMap {
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.account.actionsChangePhoto, text: L.account.actionsSetPhoto(name, whose), actionTitle: L.account.actionsChange)).flatMap {
                     self.environment.setPhoto(LocalAgentFile(name: name, data: data, kind: .photo), for: chat).map { .failure(.failed($0)) } ?? .success(["photo": name, "chat": chat?.json ?? "me"])
                 }
             }
@@ -232,21 +233,21 @@ extension TelegramAgentEnvironment {
             }
         }
         if let bio, case .some(.some) = finish(context.engine.accountData.updateAbout(about: bio.isEmpty ? nil : bio), timeout: 20) {
-            return L10n.accountActionsBioRejected
+            return L.account.actionsBioRejected
         }
         return nil
     }
 
     func setBirthday(day: Int, month: Int, year: Int?) -> String? {
         if case .some(.some) = finish(context.engine.accountData.updateBirthday(birthday: TelegramBirthday(day: Int32(day), month: Int32(month), year: year.map(Int32.init))), timeout: 20) {
-            return L10n.accountActionsBirthdayRejected
+            return L.account.actionsBirthdayRejected
         }
         return nil
     }
 
     func removeBirthday() -> String? {
         if case .some(.some) = finish(context.engine.accountData.updateBirthday(birthday: nil), timeout: 20) {
-            return L10n.accountActionsBirthdayRemovalRejected
+            return L.account.actionsBirthdayRemovalRejected
         }
         return nil
     }
@@ -267,10 +268,10 @@ extension TelegramAgentEnvironment {
 
     func setPrivacy(_ key: String, audience: String) -> String? {
         guard let settings = wait(context.engine.privacy.requestAccountPrivacySettings(), timeout: 20) else {
-            return L10n.accountActionsPrivacySettingsLoadFailed
+            return L.account.actionsPrivacySettingsLoadFailed
         }
         guard let (current, type) = TelegramAgentEnvironment.privacyRule(key, in: settings) else {
-            return L10n.accountActionsUnknownPrivacySetting
+            return L.account.actionsUnknownPrivacySetting
         }
         var enableFor: [PeerId: SelectivePrivacyPeer] = [:]
         var disableFor: [PeerId: SelectivePrivacyPeer] = [:]
@@ -292,7 +293,7 @@ extension TelegramAgentEnvironment {
         default: next = .disableEveryone(enableFor: enableFor, enableForCloseFriends: closeFriends, enableForPremium: premium, enableForBots: bots)
         }
         let done = context.engine.privacy.updateSelectiveAccountPrivacySettings(type: type, settings: next) |> map { true }
-        return wait(done, timeout: 20) == nil ? L10n.accountActionsPrivacySaveFailed : nil
+        return wait(done, timeout: 20) == nil ? L.account.actionsPrivacySaveFailed : nil
     }
 
     func privacySettings() -> [String: String]? {
@@ -375,7 +376,7 @@ extension TelegramAgentEnvironment {
     }
 
     func setPhoto(_ file: LocalAgentFile, for chat: LocalAgentChat?) -> String? {
-        guard let hooks = LocalAgentHooks.shared else {
+        guard AppActions.isRegistered(.localAgentSetPhoto) else {
             return "changing photos isn't available"
         }
         var peerId: PeerId?
@@ -398,11 +399,14 @@ extension TelegramAgentEnvironment {
                 try? FileManager.default.removeItem(at: folder)
             }
         }
-        switch wait(hooks.setPhoto(context, peerId, url.path), timeout: 90) {
+        guard let signal = AppActions.perform(.localAgentSetPhoto, context, (peerId, url.path)) else {
+            return "changing photos isn't available"
+        }
+        switch wait(signal, timeout: 90) {
         case .some(true):
             return nil
         case .some(false):
-            return L10n.accountActionsPhotoRejected
+            return L.account.actionsPhotoRejected
         case .none:
             return "uploading the photo timed out"
         }

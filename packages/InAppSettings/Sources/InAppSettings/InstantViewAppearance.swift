@@ -50,12 +50,6 @@ public struct InstantViewAppearance: Codable, Equatable {
     public func withUpdatedFontSerif(_ fontSerif: Bool) -> InstantViewAppearance {
         return InstantViewAppearance(fontSerif: fontSerif, state: self.state)
     }
-    
-    public func withUpdatedIVState(_ state: IVReadState, for mediaId:MediaId) -> InstantViewAppearance {
-        var iv = self.state
-        iv[mediaId] = state
-        return InstantViewAppearance(fontSerif: fontSerif, state: iv)
-    }
 }
 
 public func updateInstantViewAppearanceSettingsInteractively(postbox: Postbox, _ f: @escaping (InstantViewAppearance) -> InstantViewAppearance) -> Signal<Void, NoError> {

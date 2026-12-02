@@ -4,6 +4,7 @@ import SwiftSignalKit
 import ObjectiveC
 import Darwin
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class CountingSpinnerColor: NSColor {
     var alphaCalls = 0

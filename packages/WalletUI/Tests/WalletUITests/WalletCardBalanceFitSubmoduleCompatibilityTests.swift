@@ -43,7 +43,7 @@ private struct SubmoduleCardBalance {
     }
 }
 
-final class WalletCardBalanceFitSubmoduleCompatibilityTests: XCTestCase {
+final class WalletCardBalanceFitSubmoduleCompatibilityTests: WalletUITestCase {
     private func repositoryRoot() -> URL {
         return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }

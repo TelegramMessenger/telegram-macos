@@ -1,7 +1,6 @@
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import GeneralRows
 import InputDataUI
 import Localization
 import Cocoa

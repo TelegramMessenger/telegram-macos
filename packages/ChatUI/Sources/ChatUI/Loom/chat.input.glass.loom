@@ -1,0 +1,34 @@
+import "./chat.input.glass.view.loom"
+
+meta background = "clear"
+
+meta acceptsFocus = false
+
+meta structuralAnimation = 0
+
+state g = ["w": 0, "h": 0, "tint": [1, 1, 1, 0.4], "appearance": ""]
+
+state a = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0, "d": 0, "c": "easeOut"]
+
+state t = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0, "d": 0, "c": "easeOut"]
+
+state v = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0, "d": 0, "c": "easeOut"]
+
+state b = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0, "d": 0, "c": "easeOut"]
+
+state k = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0, "d": 0, "c": "easeOut"]
+
+on update(gv, av, tv, vv, bv, kv) {
+    g = gv
+    a = av
+    t = tv
+    v = vv
+    b = bv
+    k = kv
+}
+
+on glass(gv) {
+    g = gv
+}
+
+ChatInputGlassPart(key: "", st: ["g": g, "a": a, "t": t, "v": v, "b": b, "k": k])

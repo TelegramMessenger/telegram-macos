@@ -2,8 +2,8 @@ import Cocoa
 import XCTest
 
 private enum RecordingClickResult { case rejected, invokeNext, invoked }
-private class InputDataModalController {}
-private func findModal(_ type: InputDataModalController.Type) -> InputDataModalController? { nil }
+private class LoomModalController {}
+private func findModal(_ type: LoomModalController.Type) -> LoomModalController? { nil }
 private final class ClickControl {
     var inside = false
     var isMouseOverButton: Bool { inside }

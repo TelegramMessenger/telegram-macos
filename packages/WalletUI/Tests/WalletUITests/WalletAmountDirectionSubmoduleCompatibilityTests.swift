@@ -2,7 +2,7 @@ import XCTest
 import AppKit
 @testable import WalletUI
 
-final class WalletAmountDirectionSubmoduleCompatibilityTests: XCTestCase {
+final class WalletAmountDirectionSubmoduleCompatibilityTests: WalletUITestCase {
     override func setUp() {
         super.setUp()
         _ = NSApplication.shared

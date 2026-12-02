@@ -19,24 +19,14 @@ public final class SampleBufferLayer {
     public let layer: AVSampleBufferDisplayLayer
     private let enqueue: (AVSampleBufferDisplayLayer) -> Void
     
-    
-    var isFreed: Bool = false
     public init(layer: AVSampleBufferDisplayLayer, enqueue: @escaping (AVSampleBufferDisplayLayer) -> Void) {
         self.layer = layer
         self.enqueue = enqueue
     }
     
     deinit {
-        if !isFreed {
-            self.enqueue(self.layer)
-        }
+        self.enqueue(self.layer)
     }
-}
-
-private let pool = Atomic<[AVSampleBufferDisplayLayer]>(value: [])
-
-func clearSampleBufferLayerPoll() {
-    let _ = pool.modify { _ in return [] }
 }
 
 public func takeSampleBufferLayer() -> SampleBufferLayer {

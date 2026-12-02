@@ -1,0 +1,195 @@
+meta ready = "data"
+meta background = "clear"
+meta structuralAnimation = 0
+meta acceptsFocus = false
+meta widthState = "width"
+meta lazyMargin = 0.5
+
+import storyMedia
+import ui
+
+state width = 600
+state data = ["standalone": false, "transparent": true, "albums": false, "header": "", "top": 0, "bottom": 0, "empty": "", "selecting": false, "selected": [:], "block": 600, "left": 0, "tileWidth": 100, "tileHeight": 136, "columns": 4, "loading": false, "radius": 20, "ink": "text", "gray": "secondary", "accent": "accent", "fill": "card", "accentText": "accentText", "rows": []] from storyMedia.grid()
+
+func card() = min(600, width - 40)
+
+func cardLeft() = floor((width - card()) / 2 * 2) / 2
+
+on scrollEnd() {
+    storyMedia.loadMore()
+}
+
+func albumItems(menu) = (menu.newAlbum ? [["title": l10n("StoryMedia.Album.ContextMenu.NewAlbum"), "id": ["new", menu.id], "icon": "menu_folder_add"], ["separator": true]] : [])
+    + map(menu.albums, a => ["title": a.title, "id": ["album", menu.id, a.id], "checked": a.contains, "image": a.image])
+
+func storyItems(menu) = (count(albumItems(menu)) > 0 ? [["title": l10n("StoryMedia.Album.ContextMenu.AddToAlbum"), "icon": "menu_add_to_folder", "items": albumItems(menu)], ["separator": true]] : [])
+    + [menu.inProfile ? ["title": l10n("StoryMedia.Archive"), "id": ["archive", menu.id], "icon": "menu_archive"] : ["title": l10n("StoryMedia.Unarchive"), "id": ["archive", menu.id], "icon": "menu_save_to_profile"]]
+    + [["title": l10n(menu.pinned ? "Message.Context.Unpin" : "Message.Context.Pin"), "id": ["pin", menu.id], "icon": menu.pinned ? "menu_unpin" : "menu_pin"]]
+    + [["title": l10n("Message.Context.Select"), "id": ["select", menu.id], "icon": "menu_check_selected"], ["separator": true]]
+    + [["title": l10n("Message.Context.Delete"), "id": ["delete", menu.id], "icon": "menu_delete", "destructive": true]]
+
+on storyMenu(menu) {
+    ui.menu("storyPick", storyItems(menu))
+}
+
+on storyPick(pick) {
+    if pick[0] == "album" {
+        storyMedia.storyAction("album", pick[1], pick[2])
+    } else {
+        storyMedia.storyAction(pick[0], pick[1])
+    }
+}
+
+on press(item) {
+    if data.selecting {
+        storyMedia.toggleStory(item.id)
+    } else {
+        storyMedia.openStory(item.id)
+    }
+}
+
+component Duration(item) {
+    Text(item.duration).font(size: 10).color(.white).lineLimit(1)
+        .padding(leading: 6, trailing: 6, top: 3.5, bottom: 2.5).background(.black, opacity: 0.6)
+        .cornerRadius(item.streamable ? 8 : 9.5).margin(leading: 5, top: 5)
+}
+
+component Tile(item) {
+    ZStack(alignment: .topLeading) {
+        if item.art != "" {
+            Image(item.art).frame(width: data.tileWidth - 1, height: data.tileHeight)
+                .cornerRadius(topLeading: item.tl, topTrailing: item.tr, bottomLeading: item.bl, bottomTrailing: item.br).clip()
+                .id("art.\(item.id)")
+            if item.duration != "" { Duration(item: item) }
+        } else {
+            Text(l10n("MediaCell.Unsupported")).font(size: 12, weight: .italic).color(.listGray).lineLimit(1)
+                .frame(maxWidth: data.tileWidth - 10).alignSelf(.center)
+        }
+        if item.views != "" {
+            HStack(spacing: 5) {
+                Image("icon.storySearchViews")
+                Text(item.views).font(size: 11).color(.white).lineLimit(1)
+            }.justify(.start).padding(leading: 10).frame(height: 20).fillWidth().pixelCenter("round").alignSelf(.bottomLeading)
+                .gradient(colors: [color("black@0.25", opacity: 0), "black@0.25", "black@0.25"], angle: 90, stops: [0, 0.7, 1])
+        }
+        if item.privacy != nil {
+            EdgeShadow(color: "black@0.25", edge: "top").frame(height: 20).fillWidth().alignSelf(.topLeading)
+            if item.privacy != "" {
+                Image(item.privacy).alignSelf(.topTrailing).margin(trailing: 5).offsetY(-5).id("privacy.\(item.id)")
+            }
+        }
+        if item.live { Image("icon.storySearchLivePhoto").margin(leading: 5, top: 5) }
+        if data.selecting {
+            Checkbox(selected: data.selected[item.id] == true, selectedImage: data.selectedImage ?? "icon.chatGroupToggleSelected", unselectedImage: "icon.chatGroupToggleUnselected")
+                .alignSelf(.topTrailing).margin(top: 5, trailing: 5).transition("bounce")
+        }
+    }.frame(width: data.tileWidth, height: data.tileHeight).pressOpacity(1)
+        .accessibility(item.label, role: data.selecting ? "checkBox" : "button", value: data.selecting ? data.selected[item.id] == true : item.value)
+        .onTap { emit("press", item) }
+        .onMenu { storyMedia.storyMenu(item.id) }
+        .id(item.id)
+}
+
+component GridRow(row) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 0) {
+                for item in row.items key item.id {
+                    Tile(item: item)
+                }
+            }.justify(.start).align(.top)
+            if data.standalone && data.radius > 0 && row.bl == 0 {
+                Divider().fillWidth().alignSelf(.bottomLeading)
+            }
+        }.frame(width: row.width, height: row.height)
+            .cornerRadius(topLeading: row.tl, topTrailing: row.tr, bottomLeading: row.bl, bottomTrailing: row.br).clip()
+    }.padding(leading: data.left).frame(height: data.tileHeight + 1).fillWidth()
+}
+
+component HeaderCard(text) {
+    HStack(spacing: 0) {
+        VStack(spacing: 0) {
+            Text(text).font(size: 13).color(data.ink).padding(h: 14, v: 12).fillWidth()
+        }.frame(width: data.block).background(data.fill).cornerRadius(data.radius).clip()
+        Spacer()
+    }.padding(leading: data.left).fillWidth().id("header")
+}
+
+component OwnEmpty(archive) {
+    HStack(spacing: 0) {
+        VStack(spacing: 0) {
+            Media("lottie:stories_archive").frame(width: 120, height: 120).id("sticker")
+            Text(l10n(archive ? "StoryMedia.Archive.Empty.Title" : "StoryMedia.Empty.Title")).font(size: 15, weight: .medium).color(data.ink)
+                .textAlign(.center).frame(maxWidth: card() - 28).padding(top: 20).id("emptyTitle")
+            Text(l10n(archive ? "StoryMedia.Archive.Empty.Text" : "StoryMedia.Empty.Text")).font(size: 13).color(data.gray)
+                .textAlign(.center).frame(maxWidth: card() - 28).id("emptyText")
+            if !archive {
+                TextButton(title: l10n("StoryMedia.Empty.Open"), size: 14, weight: "medium", color: data.accentText, background: data.accent, radius: 10, padH: 13, height: 40, scale: 1.03)
+                    .margin(top: 13).id("openArchive").onTap { storyMedia.openArchive() }
+            }
+            Spacer().frame(height: archive ? 26 : 16)
+        }.padding(top: 12).frame(width: card()).background(data.fill).cornerRadius(data.radius).clip()
+        Spacer()
+    }.padding(leading: cardLeft()).fillWidth().id("empty")
+}
+
+component AlbumEmpty() {
+    VStack(spacing: 0) {
+        Spacer()
+        Text(l10n("StoryMedia.Album.Empty.Header")).font(size: 15).color(data.ink).textAlign(.center).frame(maxWidth: width - 60).id("albumHeader")
+        Text(l10n("StoryMedia.Album.Empty.Text")).font(size: 14).color(data.gray).textAlign(.center).frame(maxWidth: width - 60).padding(top: 10).id("albumText")
+        TextButton(title: l10n("StoryMedia.Album.Empty.Action"), size: 13, color: "accentText", background: "accent", radius: 20, width: min(260, width - 40), height: 40, scale: 1.03)
+            .margin(top: 15).id("addStories").onTap { storyMedia.addStories() }
+        Spacer()
+    }.fillWidth().id("empty")
+}
+
+component SkeletonGrid() {
+    let cols = max(1, data.columns ?? 4)
+    let w = data.tileWidth
+    let h = data.tileHeight
+    let rowW = cols * w
+    let totalH = 2 * (h + 1)
+    VStack(spacing: 0) {
+        for r in [0, 1] key r {
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: 0) {
+                    for c in slice([0, 1, 2, 3, 4, 5], 0, cols) key c {
+                        ShimmerBlock(radius: 0, background: "clear", within: [rowW, totalH], at: [c * w, r * (h + 1)])
+                            .frame(width: w - 1, height: h).margin(trailing: 1)
+                    }
+                }.justify(.start).align(.top).frame(width: min(data.block, rowW - 1), height: h)
+                    .cornerRadius(topLeading: r == 0 ? data.radius : 0, topTrailing: r == 0 ? data.radius : 0, bottomLeading: 0, bottomTrailing: 0).clip()
+            }.padding(leading: data.left).frame(height: h + 1).fillWidth()
+        }
+    }.fillWidth().id("skeleton")
+}
+
+ScrollView {
+    if data.albums {
+        Media("storyMedia:albums").frame(height: 40).fillWidth().id("albums")
+        Spacer().frame(height: 12)
+    }
+    if data.header != "" {
+        HeaderCard(text: data.header)
+    }
+    if data.top > 0 {
+        Spacer().frame(height: data.top)
+    }
+    if count(data.rows) > 0 {
+        List(spacing: 0) {
+            for row in data.rows key row.id {
+                GridRow(row: row).id(row.id)
+            }
+        }.fillWidth()
+        if data.bottom > 0 {
+            Spacer().frame(height: data.bottom)
+        }
+    } else if data.loading == true {
+        SkeletonGrid()
+    } else if data.empty == "album" {
+        AlbumEmpty().fillHeight()
+    } else if data.empty != "" {
+        OwnEmpty(archive: data.empty == "archive")
+    }
+}.fillWidth().fillHeight().background(data.transparent ? "clear" : (data.standalone ? "card" : "background")).id("grid")

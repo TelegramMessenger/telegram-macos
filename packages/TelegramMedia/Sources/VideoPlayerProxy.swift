@@ -8,7 +8,7 @@ private final class VideoPlayerProxyContext {
     
     var updateVideoInHierarchy: ((Bool) -> Void)?
     
-    var node: MediaPlayerView? {
+    var node: MediaPlayerSurface? {
         didSet {
             self.node?.takeFrameAndQueue = self.takeFrameAndQueue
             self.node?.state = state
@@ -107,7 +107,7 @@ final class VideoPlayerProxy {
         }
     }
     
-    func attachNodeAndRelease(_ nodeRef: Unmanaged<MediaPlayerView>) {
+    func attachNodeAndRelease(_ nodeRef: Unmanaged<MediaPlayerSurface>) {
         self.withContext { context in
             if let context = context {
                 context.node = nodeRef.takeUnretainedValue()

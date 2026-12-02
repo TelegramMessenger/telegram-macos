@@ -36,7 +36,7 @@ extension LocalAgentActionDispatcher {
             return .failure(.invalid("order is required: folder ids or names, first one goes on top"))
         }
         guard let folders = environment.folders() else {
-            return .failure(.failed(L10n.folderOrderActionsFoldersLoadFailed))
+            return .failure(.failed(L.folderOrder.actionsFoldersLoadFailed))
         }
         var picked: [LocalAgentFolder] = []
         for reference in references {
@@ -58,8 +58,8 @@ extension LocalAgentActionDispatcher {
             return .success(["folders": order.map { $0.json }, "note": "The folders are already in this order."])
         }
         let names = order.map { "“\($0.title)”" }.joined(separator: ", ")
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.folderOrderActionsReorderFoldersTitle, text: L10n.folderOrderActionsReorderFoldersConfirmation(names), actionTitle: L10n.folderOrderActionsReorder)).flatMap { () -> Result<Any, LocalAgentActionError> in
-            self.environment.reorderFolders(order.map { $0.id }) ? .success(["folders": order.map { $0.json }]) : .failure(.failed(L10n.folderOrderActionsReorderFoldersFailed))
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.folderOrder.actionsReorderFoldersTitle, text: L.folderOrder.actionsReorderFoldersConfirmation(names), actionTitle: L.folderOrder.actionsReorder)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            self.environment.reorderFolders(order.map { $0.id }) ? .success(["folders": order.map { $0.json }]) : .failure(.failed(L.folderOrder.actionsReorderFoldersFailed))
         }
     }
 }
@@ -67,17 +67,17 @@ extension LocalAgentActionDispatcher {
 extension LocalAgentActionDispatcher {
     func performFolderTags(params: [String: Any], rule: LocalAgentRule) -> Result<Any, LocalAgentActionError> {
         guard let current = environment.folderTags() else {
-            return .failure(.failed(L10n.folderOrderActionsSettingsLoadFailed))
+            return .failure(.failed(L.folderOrder.actionsSettingsLoadFailed))
         }
         guard let show = params["show"] as? Bool, show != current.shown else {
             return .success(["shown": current.shown, "premium": current.premium, "note": "Pass show: true or false to change whether chats show their folder color tags."])
         }
         guard !show || current.premium else {
-            return .failure(.failed(L10n.folderOrderActionsFolderTagsPremiumRequired))
+            return .failure(.failed(L.folderOrder.actionsFolderTagsPremiumRequired))
         }
-        let text = show ? L10n.folderOrderActionsShowFolderTags : L10n.folderOrderActionsHideFolderTags
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.folderOrderActionsChangeFolderTagsTitle, text: L10n.folderOrderActionsChangeConfirmation(text), actionTitle: L10n.folderOrderActionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
-            self.environment.showFolderTags(show) ? .success(["shown": show]) : .failure(.failed(L10n.folderOrderActionsChangeFolderTagsFailed))
+        let text = show ? L.folderOrder.actionsShowFolderTags : L.folderOrder.actionsHideFolderTags
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.folderOrder.actionsChangeFolderTagsTitle, text: L.folderOrder.actionsChangeConfirmation(text), actionTitle: L.folderOrder.actionsChange)).flatMap { () -> Result<Any, LocalAgentActionError> in
+            self.environment.showFolderTags(show) ? .success(["shown": show]) : .failure(.failed(L.folderOrder.actionsChangeFolderTagsFailed))
         }
     }
 }

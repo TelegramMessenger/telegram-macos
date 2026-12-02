@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 final class ObserverLookupView: NSView {
     var lookups = 0

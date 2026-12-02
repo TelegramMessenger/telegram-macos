@@ -70,6 +70,7 @@ open class ChatRecordingState : Equatable {
     }
 
     public final var contextBoundData: Signal<[MediaSenderContainer], NoError> {
+        guard !claimedDurationLimitData else { return .complete() }
         return (analyticsContext ?? Analytics.shared.unresolvedContext()).preservingPresentation(data |> deliverOnMainQueue)
     }
   
@@ -81,6 +82,7 @@ open class ChatRecordingState : Equatable {
     public private(set) var isPreparingSubmission = false
     public let submissionState = ValuePromise<ChatRecordingSubmissionState>(.idle)
     private var hasSubmitted = false
+    private(set) var claimedDurationLimitData = false
     private var trimOperationId: UUID?
     private let submissionDisposable = MetaDisposable()
     
@@ -251,6 +253,14 @@ open class ChatRecordingState : Equatable {
         }))
     }
 
+    final func claimDurationLimitData() -> Signal<[MediaSenderContainer], NoError>? {
+        guard !isCancelled, !hasSubmitted, !isPreparingSubmission, trimOperationId == nil else { return nil }
+        let recordedData = contextBoundData
+        hasSubmitted = true
+        claimedDurationLimitData = true
+        return recordedData
+    }
+
     private func completeSubmission(from chatInteraction: Any, request: AnalyticsRecordingRequest?, closingOtherModals: Bool) {
         guard !isCancelled, !hasSubmitted else { request?.end(); return }
         hasSubmitted = true
@@ -298,6 +308,7 @@ public func ==(lhs:ChatRecordingState, rhs:ChatRecordingState) -> Bool {
 public final class ChatRecordingVideoState : ChatRecordingState {
     public let pipeline: VideoRecorderPipeline
     public let previewCommands: Promise<VideoRecorderPreviewCommand> = Promise()
+    private(set) var didRequestStop = false
     public init(context: (any AccountContextProtocol), liveUpload:Bool, autohold: Bool) {
         let id:Int64 = arc4random64()
         let path = temporaryMediaPath("video_message", "mp4")
@@ -358,6 +369,7 @@ public final class ChatRecordingVideoState : ChatRecordingState {
         pipeline.start()
     }
     public override func stop() {
+        didRequestStop = true
         pipeline.stop()
     }
     public override func pause() {
@@ -374,7 +386,9 @@ public final class ChatRecordingVideoState : ChatRecordingState {
         previewCommands.set(.single(VideoRecorderPreviewCommand(trimRange: applied ? range : nil, seekTo: seekTo, play: applied)))
     }
     public override func dispose() {
-        pipeline.dispose()
+        if !claimedDurationLimitData {
+            pipeline.dispose()
+        }
     }
     public override func closeRecorderModal() {
         closeModal(VideoRecorderModalController.self)

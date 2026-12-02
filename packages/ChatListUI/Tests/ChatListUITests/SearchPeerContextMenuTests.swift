@@ -22,7 +22,7 @@ final class SearchPeerContextMenuTests: XCTestCase {
     }
 
     private func readItem(unread: Bool = false, handler: @escaping () -> Void = {}) -> ContextMenuItem {
-        return ContextMenuItem(unread ? strings().chatListContextMaskAsRead : strings().chatListContextMaskAsUnread, handler: handler)
+        return ContextMenuItem(unread ? L.chatList.contextMaskAsRead : L.chatList.contextMaskAsUnread, handler: handler)
     }
 
     private func labels(_ items: [ContextMenuItem]) -> [String] {
@@ -31,10 +31,10 @@ final class SearchPeerContextMenuTests: XCTestCase {
 
     func testPopularKeepsOriginalRemovalAndDoesNotOfferPin() throws {
         var removed = 0
-        let remove = ContextMenuItem(strings().searchPopularDelete, handler: { removed += 1 }, itemMode: .destruct)
+        let remove = ContextMenuItem(L.search.popularDelete, handler: { removed += 1 }, itemMode: .destruct)
         let folder = ContextMenuItem("Work")
-        let items = searchPeerMenuItems(state: state(), profileTitle: strings().exportedInvitationContextOpenProfile, actions: actions(), readItem: readItem(), folders: [folder], remove: remove)
-        XCTAssertEqual(labels(items), [strings().exportedInvitationContextOpenProfile, strings().chatListContextMaskAsUnread, strings().chatListContextMute, "separator", strings().chatListFilterAddToFolder, "separator", strings().searchPopularDelete])
+        let items = searchPeerMenuItems(state: state(), profileTitle: L.exportedInvitation.contextOpenProfile, actions: actions(), readItem: readItem(), folders: [folder], remove: remove)
+        XCTAssertEqual(labels(items), [L.exportedInvitation.contextOpenProfile, L.chatList.contextMaskAsUnread, L.chatList.contextMute, "separator", L.chatList.filterAddToFolder, "separator", L.search.popularDelete])
         XCTAssertTrue(items.last === remove)
         items.last?.handler?()
         XCTAssertEqual(removed, 1)
@@ -43,10 +43,10 @@ final class SearchPeerContextMenuTests: XCTestCase {
 
     func testRecentReadMutedPinnedStatesAndCallbacks() {
         var called: [String] = []
-        let remove = ContextMenuItem(strings().searchRemoveFromRecent)
+        let remove = ContextMenuItem(L.search.removeFromRecent)
         let read = readItem(unread: true) { called.append("read") }
         let items = searchPeerMenuItems(state: state(canPin: true, muted: true, pinned: true), profileTitle: "Profile", actions: actions { called.append($0) }, readItem: read, folders: [ContextMenuItem("Work")], remove: remove)
-        XCTAssertEqual(labels(items), ["Profile", strings().chatListContextMaskAsRead, strings().chatListContextUnmute, "separator", strings().chatListContextUnpin, strings().chatListFilterAddToFolder, "separator", strings().searchRemoveFromRecent])
+        XCTAssertEqual(labels(items), ["Profile", L.chatList.contextMaskAsRead, L.chatList.contextUnmute, "separator", L.chatList.contextUnpin, L.chatList.filterAddToFolder, "separator", L.search.removeFromRecent])
         items[0].handler?()
         items[1].handler?()
         items[2].handler?()
@@ -57,7 +57,7 @@ final class SearchPeerContextMenuTests: XCTestCase {
 
     func testSearchResultsRetainPinWithoutRemovalOrTrailingSeparator() {
         let items = searchPeerMenuItems(state: state(canPin: true), profileTitle: "Profile", actions: actions(), readItem: readItem(), folders: [ContextMenuItem("Work")], remove: nil)
-        XCTAssertEqual(labels(items), ["Profile", strings().chatListContextMaskAsUnread, strings().chatListContextMute, "separator", strings().chatListContextPin, strings().chatListFilterAddToFolder])
+        XCTAssertEqual(labels(items), ["Profile", L.chatList.contextMaskAsUnread, L.chatList.contextMute, "separator", L.chatList.contextPin, L.chatList.filterAddToFolder])
         XCTAssertFalse(items.last is ContextSeparatorItem)
     }
 
@@ -71,7 +71,7 @@ final class SearchPeerContextMenuTests: XCTestCase {
 
     func testAbsentReadActionKeepsNotificationsAndPinning() {
         let items = searchPeerMenuItems(state: state(canPin: true), profileTitle: "Profile", actions: actions(), readItem: nil, folders: [], remove: nil)
-        XCTAssertEqual(labels(items), ["Profile", strings().chatListContextMute, "separator", strings().chatListContextPin])
+        XCTAssertEqual(labels(items), ["Profile", L.chatList.contextMute, "separator", L.chatList.contextPin])
     }
 
     func testNotificationSubmenuDurationsAndUnreadAction() throws {
@@ -92,7 +92,7 @@ final class SearchPeerContextMenuTests: XCTestCase {
             var called = 0
             let read = readItem(unread: unread) { called += 1 }
             let items = searchPeerMenuItems(state: state(), profileTitle: "Profile", actions: actions(), readItem: read, folders: [], remove: nil)
-            XCTAssertEqual(labels(items), ["Profile", read.title, strings().chatListContextMute])
+            XCTAssertEqual(labels(items), ["Profile", read.title, L.chatList.contextMute])
             XCTAssertTrue(items[1] === read)
             XCTAssertEqual(items.filter { $0.title == read.title }.count, 1)
             items[1].handler?()
@@ -122,20 +122,20 @@ final class SearchPeerContextMenuTests: XCTestCase {
         for pinned in [false, true] {
             var calls: [String] = []
             let items = searchSavedPeerMenuItems(profileTitle: "Profile", isPinned: pinned, openProfile: { calls.append("profile") }, togglePin: { calls.append("savedPin") })
-            XCTAssertEqual(labels(items), ["Profile", "separator", pinned ? strings().chatListContextUnpin : strings().chatListContextPin])
+            XCTAssertEqual(labels(items), ["Profile", "separator", pinned ? L.chatList.contextUnpin : L.chatList.contextPin])
             items[0].handler?()
             items[2].handler?()
             XCTAssertEqual(calls, ["profile", "savedPin"])
             XCTAssertTrue(items.allSatisfy { $0.submenu == nil })
         }
         let own = searchSavedPeerMenuItems(profileTitle: nil, isPinned: false, openProfile: {}, togglePin: {})
-        XCTAssertEqual(labels(own), [strings().chatListContextPin])
+        XCTAssertEqual(labels(own), [L.chatList.contextPin])
     }
 
     func testMissingChatOmitsInapplicableActions() {
         let missing = searchPeerMenuItems(state: state(manage: false), profileTitle: "Profile", actions: actions(), readItem: nil, folders: [], remove: nil)
         XCTAssertEqual(labels(missing), ["Profile"])
-        let remove = ContextMenuItem(strings().searchPopularDelete)
+        let remove = ContextMenuItem(L.search.popularDelete)
         let removalOnly = searchPeerMenuItems(state: state(profile: false, manage: false), profileTitle: "Profile", actions: actions(), readItem: nil, folders: [], remove: remove)
         XCTAssertEqual(removalOnly.count, 1)
         XCTAssertTrue(removalOnly[0] === remove)
@@ -158,8 +158,8 @@ final class SearchPeerContextMenuTests: XCTestCase {
         let callbacks = SearchPeerMenuActions(openProfile: open, toggleMute: { calls.append("mute") }, mute: { _ in }, muteUntil: {}, togglePin: { calls.append("pin") })
         let items = searchPeerMenuItems(state: state(canPin: true), profileTitle: "Profile", actions: callbacks, readItem: nil, folders: [], remove: nil)
         XCTAssertTrue(calls.isEmpty)
-        try XCTUnwrap(items.first { $0.title == strings().chatListContextMute }).handler?()
-        try XCTUnwrap(items.first { $0.title == strings().chatListContextPin }).handler?()
+        try XCTUnwrap(items.first { $0.title == L.chatList.contextMute }).handler?()
+        try XCTUnwrap(items.first { $0.title == L.chatList.contextPin }).handler?()
         XCTAssertEqual(calls, ["mute", "pin"])
         try XCTUnwrap(items.first { $0.title == "Profile" }).handler?()
         XCTAssertEqual(calls, ["mute", "pin", "ad", "profile"])
@@ -383,7 +383,7 @@ final class SearchPeerContextMenuTests: XCTestCase {
             var calls = 0
             let read = readItem(unread: unread) { calls += 1 }
             let saved = searchPeerMenuItems(state: state(canPin: true, profile: false, manage: false), profileTitle: "Profile", actions: actions(), readItem: read, folders: [ContextMenuItem("Work")], remove: nil)
-            XCTAssertEqual(labels(saved), [read.title, "separator", strings().chatListContextPin, strings().chatListFilterAddToFolder])
+            XCTAssertEqual(labels(saved), [read.title, "separator", L.chatList.contextPin, L.chatList.filterAddToFolder])
             XCTAssertTrue(saved.first === read)
             saved.first?.handler?()
             XCTAssertEqual(calls, 1)

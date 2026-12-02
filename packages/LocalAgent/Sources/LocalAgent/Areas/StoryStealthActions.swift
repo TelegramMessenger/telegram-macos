@@ -50,23 +50,23 @@ extension LocalAgentActionDispatcher {
         }
         let now = Int32(Date().timeIntervalSince1970)
         guard let state = environment.stealthMode() else {
-            return .failure(.failed(L10n.storyStealthActionsTheStorySettingsDidnTLoadTryAgain))
+            return .failure(.failed(L.storyStealthActions.theStorySettingsDidnTLoadTryAgain))
         }
         guard params["enable"] as? Bool == true else {
             return .success(state.json(now: now).merging(["note": "Pass enable: true to hide the user from story viewer lists: the last 5 minutes and the next 25 minutes."]) { value, _ in value })
         }
         guard state.premium else {
-            return .failure(.failed(L10n.storyStealthActionsStealthModeNeedsTelegramPremium))
+            return .failure(.failed(L.storyStealthActions.stealthModeNeedsTelegramPremium))
         }
         if let activeUntil = state.activeUntil, activeUntil > now {
             return .success(state.json(now: now).merging(["note": "Stealth mode is already on."]) { value, _ in value })
         }
         if let cooldownUntil = state.cooldownUntil, cooldownUntil > now {
-            return .failure(.failed(L10n.storyStealthActionsStealthModeWasUsedRecentlyItCanBeTurnedOn(ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: TimeInterval(cooldownUntil))))))
+            return .failure(.failed(L.storyStealthActions.stealthModeWasUsedRecentlyItCanBeTurnedOn(ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: TimeInterval(cooldownUntil))))))
         }
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.storyStealthActionsStealthModeTitle, text: L10n.storyStealthActionsEnableStealthMode, actionTitle: L10n.storyStealthActionsTurnOn)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.storyStealth.actionsStealthModeTitle, text: L.storyStealth.actionsEnableStealthMode, actionTitle: L.storyStealth.actionsTurnOn)).flatMap { () -> Result<Any, LocalAgentActionError> in
             guard self.environment.enableStealthMode() else {
-                return .failure(.failed(L10n.storyStealthActionsTelegramDidnTTurnOnStealthModeTryAgain))
+                return .failure(.failed(L.storyStealthActions.telegramDidnTTurnOnStealthModeTryAgain))
             }
             return .success((self.environment.stealthMode() ?? state).json(now: now))
         }

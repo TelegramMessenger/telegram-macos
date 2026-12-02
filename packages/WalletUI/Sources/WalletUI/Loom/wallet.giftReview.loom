@@ -1,0 +1,113 @@
+title ""
+meta presentation = "modal"
+meta header = false
+meta width = 320
+meta horizontalInset = 120
+meta cancelButton = "Modal.Cancel"
+meta buttonLayout = "glass"
+meta buttonHeight = 80
+meta returnKey = "primary"
+meta modalBackground = "background"
+meta analytics = "app.alert"
+meta widthState = "width"
+meta acceptsFocus = false
+
+import ui
+
+state width = 320
+state compact = false
+state giftHeader = nil
+state summary = ""
+state infoCentering = "floor"
+state table = nil
+state note = nil
+state bottomInset = 0
+state ok = ""
+state cancel = ""
+state glassAppearance = "light"
+
+on primary() { ui.done(true) }
+on secondary() { ui.done(false) }
+on cancel() { ui.done(false) }
+
+component AlertButton(title, color, tint = "") {
+    ModalWideButton(title: title, color: color)
+        .frame(maxWidth: "infinity")
+        .glass(radius: 999, tint: tint != "" ? tint : nil, appearance: glassAppearance)
+}
+
+component ReviewTable(table) {
+    VStack(spacing: 0) {
+        ZStack(alignment: .topLeading) {
+            Rect().fill("background").fillWidth().fillHeight()
+            VStack(spacing: 0, alignment: .leading) {
+                for row, index in slice(table.rows, 0, 40) key row.id {
+                    ZStack(alignment: .topLeading) {
+                        HStack(spacing: 0) {
+                            Rect().fill("separator@0.3").frame(width: table.column - 1).fillHeight()
+                            Rect().fill("separator").frame(width: 1).fillHeight()
+                            Spacer()
+                        }.fillWidth().fillHeight()
+                        HStack(spacing: 0, alignment: .center) {
+                            HStack(spacing: 0) {
+                                Text(row.label).font(size: 13).color(.text).frame(maxWidth: row.labelMax)
+                                Spacer()
+                            }.padding(leading: 10).frame(width: table.column)
+                            HStack(spacing: 0, alignment: .center) {
+                                if row.icon != "" {
+                                    Image(row.icon).frame(width: 16, height: 16).contentMode("fit").margin(trailing: 5).accessibility(role: "none")
+                                }
+                                Text(spans: row.spans).font(size: 13).selectable().frame(maxWidth: row.valueMax)
+                                if row.badge != "" {
+                                    Text(row.badge).font(size: 11).color(row.badgeColor).lineLimit(1).padding(h: 5, v: 2)
+                                        .background(row.badgeColor, opacity: 0.2).cornerRadius(999).margin(leading: 6)
+                                }
+                            }.padding(leading: 10)
+                        }.fillWidth().fillHeight()
+                        if index < count(table.rows) - 1 {
+                            Rect().fill("separator").frame(height: 1).fillWidth().offsetY(row.height - 1)
+                        }
+                    }.frame(height: row.height).fillWidth().id("row_" + row.id)
+                }
+            }.fillWidth()
+            Rect().fill(.clear).border("separator", 1).cornerRadius(20).fillWidth().fillHeight()
+        }.cornerRadius(20).clip().fillWidth().accessibility(table.spoken, role: "group")
+    }.padding(h: 20).fillWidth()
+}
+
+ScrollView {
+    VStack(spacing: 0, alignment: .leading) {
+        if giftHeader != nil {
+            GiftTransferHeader(h: giftHeader)
+        }
+        if summary != "" {
+            VStack(spacing: 0, alignment: .center) {
+                Text(summary)
+                    .font(.body)
+                    .color("giftReviewGray")
+                    .textAlign("center")
+                    .markdown("bold")
+                    .selectable()
+                    .id("info")
+            }.pixelCenter(infoCentering).padding(h: 20).fillWidth()
+            Spacer().frame(height: 20)
+        }
+        if table != nil || note != nil {
+            if table != nil {
+                ReviewTable(table: table).id("review")
+            }
+            if note != nil {
+                Text(spans: note.spans).textAlign("center").fillWidth()
+                    .padding(leading: 20, trailing: 20, top: note.top, bottom: note.bottom)
+                    .id("footerNote")
+            }
+            Spacer().frame(height: bottomInset)
+        }
+        if compact {
+            VStack(spacing: 10) {
+                AlertButton(title: ok, color: "accentText", tint: "accent").onTap { emit("primary") }.id("primary")
+                AlertButton(title: cancel, color: "giftReviewGray").onTap { emit("secondary") }.id("secondary")
+            }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
+        }
+    }
+}.fillHeight()

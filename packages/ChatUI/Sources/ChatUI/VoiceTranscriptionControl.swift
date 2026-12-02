@@ -1,22 +1,9 @@
-import Foundation
-import TGUIKit
-import QuartzCore
-import AppKit
-import TelegramMedia
 import Cocoa
+import TGUIKit
+import TelegramMedia
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import TelegramContext
-import TelegramTheme
-import TelegramUtils
-import TelegramMediaUtils
-import TelegramMediaResources
-import InAppSettings
-import Localization
-import ColorPalette
-import MessageUtils
-import FoundationUtils
 import LocalAnimations
 
 public final class VoiceTranscriptionControl: Control {
@@ -101,11 +88,11 @@ public final class VoiceTranscriptionControl: Control {
         self.state = state
         switch state {
         case .expanded:
-            setAccessibilityLabel(strings().voiceOverChatTranscriptionHide)
+            setAccessibilityLabel(L.voiceOver.chatTranscriptionHide)
         case .locked:
-            setAccessibilityLabel(strings().voiceOverChatTranscriptionTranscribePremium)
+            setAccessibilityLabel(L.voiceOver.chatTranscriptionTranscribePremium)
         case .possible, .collapsed:
-            setAccessibilityLabel(strings().voiceOverChatTranscriptionTranscribe)
+            setAccessibilityLabel(L.voiceOver.chatTranscriptionTranscribe)
         }
         
         let size = self.frame.size

@@ -27,6 +27,7 @@ static _Thread_local int64_t MDReservingOutputBytes;
 int64_t MDDecoderReservingOutputBytes(void) { return MDReservingOutputBytes; }
 
 enum { MDOutputHeadroomSurfaces = 6 };
+enum { MDMaximumInputReadBytes = 512 * 1024 };
 
 struct MDDecoder {
     int fd;
@@ -91,6 +92,7 @@ static int read_bytes(void *opaque, uint8_t *buffer, int count) {
     MDDecoder *decoder = opaque;
     if (count <= 0 || decoder->offset < 0 || decoder->offset >= decoder->size) return AVERROR_EOF;
     if (count > decoder->size - decoder->offset) count = (int)(decoder->size - decoder->offset);
+    if (decoder->inputRead) count = FFMIN(count, MDMaximumInputReadBytes);
     ssize_t result;
     do {
         result = decoder->inputRead ? decoder->inputRead(decoder->inputContext, decoder->offset, buffer, count) : pread(decoder->fd, buffer, count, decoder->offset);
@@ -1032,6 +1034,17 @@ int32_t MDDecoderRead(MDDecoder *decoder, MDDecodedFrame *output) {
                     if (decoder->frame->colorspace == AVCOL_SPC_BT2020_NCL || decoder->frame->colorspace == AVCOL_SPC_BT2020_CL) output->colorMatrix = 3;
                     output->colorPrimaries = decoder->frame->color_primaries == AVCOL_PRI_BT2020 ? 3 : (decoder->frame->color_primaries == AVCOL_PRI_SMPTE170M ? 2 : 1);
                     output->transferFunction = decoder->frame->color_trc == AVCOL_TRC_SMPTE2084 ? 3 : (decoder->frame->color_trc == AVCOL_TRC_ARIB_STD_B67 ? 4 : (decoder->frame->color_trc == AVCOL_TRC_IEC61966_2_1 ? 2 : 1));
+                    const AVFrame *frame = decoder->frame;
+                    const AVCodecParameters *parameters = stream->codecpar;
+                    if (converted && !decoder->thumbnailInput && parameters->codec_id == AV_CODEC_ID_H264 &&
+                        frame->colorspace == AVCOL_SPC_UNSPECIFIED && parameters->color_space == AVCOL_SPC_UNSPECIFIED &&
+                        frame->color_primaries == AVCOL_PRI_UNSPECIFIED && parameters->color_primaries == AVCOL_PRI_UNSPECIFIED &&
+                        frame->color_trc == AVCOL_TRC_UNSPECIFIED && parameters->color_trc == AVCOL_TRC_UNSPECIFIED &&
+                        CVPixelBufferGetPixelFormatType(output->pixelBuffer) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) {
+                        const bool hd = frame->width > 704 || frame->height > 576;
+                        output->colorMatrix = hd ? 2 : 1;
+                        output->colorPrimaries = hd ? 1 : 2;
+                    }
                     output->fullRange = decoder->frame->color_range == AVCOL_RANGE_JPEG || decoder->frame->format == AV_PIX_FMT_YUVJ420P || decoder->frame->format == AV_PIX_FMT_YUVJ422P || decoder->frame->format == AV_PIX_FMT_YUVJ444P;
                 } else {
                     int audioStatus = convert_audio(decoder, decoder->frame, output);

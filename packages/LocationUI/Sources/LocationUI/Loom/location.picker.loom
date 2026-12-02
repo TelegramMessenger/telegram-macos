@@ -1,0 +1,329 @@
+meta presentation = "modal"
+meta size = "fixed"
+meta header = false
+meta width = 360
+meta height = 500
+meta returnKey = "sendCurrent"
+meta analytics = "chat.attach.location"
+
+import ui
+import locationPicker
+
+state destination = "chat"
+state story = false
+state initialFocus = nil
+state height = 500 from locationPicker.height()
+state mode = "normal"
+state pinRaised = false
+state pick = ["kind": "user", "location": nil]
+state locateHidden = true
+state userLocation = nil
+state searchLocation = nil
+state searchReady = false
+state expandedLocation = nil
+state query = ""
+state pending = nil
+state selected = false
+state venues = ["loading": true, "searching": false, "items": []] from locationPicker.venues(venueLocation(), query, venueReady())
+state choices = ["exact": nil, "city": nil] from locationPicker.storyChoices(story ? selectedLocation() : nil)
+state address = nil from locationPicker.address(addressLocation())
+
+func expanded() = mode == "expanded"
+func selectedLocation() = expanded() ? expandedLocation : pick.location
+func venueLocation() = story ? selectedLocation() : searchLocation
+func venueReady() = story || searchReady
+func addressLocation() = !story && !expanded() && pick.kind == "custom" ? pick.location : nil
+func sameSpot(a, b) = a != nil && b != nil && a.latitude == b.latitude && a.longitude == b.longitude
+func storyRows() = !expanded() && choices.exact != nil && sameSpot(pick.location, choices.exact)
+func storyList() = choices.city != nil ? [choices.city, choices.exact] : [choices.exact]
+
+func hasVenues() = count(venues.items) > 0 || venues.searching
+func hasExpand() = story || (destination == "chat" && (venues.loading || hasVenues()) && !(!expanded() && pick.kind == "custom"))
+func barHeight() = hasExpand() ? 50 : 0
+func expandedRowsHeight() = 110 + (count(venues.items) > 0 ? count(venues.items) * 60 : height)
+func normalRowsHeight() = storyRows() ? count(storyList()) * 60 : 60
+func listHeight() = expanded() ? min(expandedRowsHeight(), height - barHeight() - 50) : (story ? min(120, max(60, normalRowsHeight())) : 60)
+func mapHeight() = height - listHeight() - barHeight()
+
+func pinLift() = pick.kind == "user" ? "user" : (pick.location == nil ? "lifted" : "dropped")
+func pinBase() = floor(height / 2) - 70
+func pinShift() = expanded() ? 25 - floor(height / 2) : 0
+func locateState() = locateHidden ? "hidden" : (expanded() ? "disabled" : (pick.kind == "user" ? "located" : "locate"))
+
+func myTitle() = destination == "chat" ? l10n("Location.Send.MyLocation") : (destination == "business" ? l10n("Location.Set.Location") : l10n("Location.SelectMyLocation"))
+func thisTitle() = destination == "chat" ? l10n("Location.Send.ThisLocation") : (destination == "business" ? l10n("Location.Set.Location") : l10n("Location.SelectThisLocation"))
+func accuracyText() = venueLocation() == nil ? l10n("Location.Send.Locating") : l10n("Location.Send.AccurateTo", locationPicker.distance(venueLocation().accuracy))
+func addressText() = address == nil ? l10n("Location.Send.Locating") : (address == "" ? l10n("Location.Send.ThisLocation.Unknown") : address)
+func currentTitle() = expanded() || pick.kind == "user" ? myTitle() : thisTitle()
+func currentStatus() = expanded() || pick.kind == "user" ? accuracyText() : addressText()
+func barTitle() = expanded() ? l10n("Location.Send.HideNearby") : (story ? l10n("Location.ModalController.SearchPlaces") : l10n("Location.Send.ShowNearby"))
+
+on appear() {
+    if initialFocus != nil {
+        locationPicker.focus(initialFocus)
+    }
+}
+
+on setPick(kind, location) {
+    pick = ["kind": kind, "location": location]
+    if kind == "user" {
+        locateHidden = location == nil
+    }
+    if pending != nil {
+        emit("trySend")
+    }
+}
+
+on setMode(next, location) {
+    query = ""
+    mode = next
+    expandedLocation = location
+    if pending != nil {
+        emit("trySend")
+    }
+}
+
+on collapse(kind, location) {
+    query = ""
+    mode = "normal"
+    emit("setPick", kind, location)
+}
+
+on mapEvent(event) {
+    if event.event == "user" {
+        userLocation = ["latitude": event.latitude, "longitude": event.longitude, "accuracy": event.accuracy]
+        if !searchReady {
+            searchLocation = userLocation
+            searchReady = true
+        }
+        if !pinRaised {
+            locationPicker.focus("user")
+        }
+    } else if event.event == "drag" {
+        pinRaised = true
+    } else if event.event == "will" {
+        if !expanded() {
+            if pinRaised {
+                emit("setPick", "custom", nil)
+            } else {
+                emit("setPick", "user", userLocation)
+            }
+        }
+    } else if event.event == "did" {
+        if !expanded() {
+            if pinRaised {
+                emit("setPick", "custom", ["latitude": event.latitude, "longitude": event.longitude, "accuracy": 0])
+            } else {
+                emit("setPick", "user", userLocation)
+            }
+        }
+    } else if event.event == "denied" {
+        let spot = ["latitude": event.latitude, "longitude": event.longitude, "accuracy": 0]
+        if !searchReady {
+            searchLocation = nil
+            searchReady = true
+        }
+        pinRaised = true
+        if !expanded() {
+            emit("setPick", "custom", spot)
+        }
+        if event.request && story {
+            mode = "normal"
+            emit("setPick", "custom", spot)
+        }
+    } else if event.event == "locate" {
+        locationPicker.focus("user")
+        pinRaised = false
+    } else if event.event == "collapse" {
+        if expanded() {
+            if story && pinRaised {
+                emit("collapse", "custom", ["latitude": event.latitude, "longitude": event.longitude, "accuracy": 0])
+            } else {
+                emit("collapse", "user", userLocation)
+            }
+        }
+    } else if event.event == "close" {
+        ui.done(nil)
+    }
+}
+
+on toggleNearby() {
+    if story || !venues.loading {
+        if !expanded() {
+            emit("setMode", "expanded", story ? pick.location : userLocation)
+        } else if story && expandedLocation != nil && expandedLocation != userLocation {
+            emit("collapse", "custom", expandedLocation)
+        } else {
+            emit("collapse", "user", userLocation)
+        }
+    }
+}
+
+on sendCurrent() {
+    emit("requestSend", nil)
+}
+
+on requestSend(venue) {
+    if !selected {
+        if story {
+            emit("confirmed", venue)
+        } else {
+            locationPicker.confirm("confirmed", venue)
+        }
+    }
+}
+
+on confirmed(venue) {
+    if !selected {
+        pending = ["venue": venue]
+        emit("trySend")
+    }
+}
+
+on trySend() {
+    let venue = expanded() ? pending.venue : nil
+    let location = selectedLocation()
+    if !selected && (location != nil || venue != nil) {
+        selected = true
+        pending = nil
+        if story {
+            locationPicker.storyVenue("storyResolved", location, venue)
+        } else {
+            ui.done(["kind": "location", "location": location, "venue": venue])
+        }
+    }
+}
+
+on storyResolved() {
+    ui.done(["kind": "story"])
+}
+
+on pickChoice(id) {
+    if !selected {
+        selected = true
+        pending = nil
+        ui.done(["kind": "choice", "id": id])
+    }
+}
+
+component MapPin(base, shift, lift, hidden) {
+    HStack(spacing: 0) {
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    Image("icon.locationMapPin").offset(y: lift == "lifted" ? 0 : 14).animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.3).id("pin-lift")
+                    Rect().frame(width: 4, height: 4).background("accentIcon").cornerRadius(2).offset(x: 18, y: 66)
+                        .opacity(lift == "user" ? 0 : 1).animation(duration: 0.2, curve: "easeOut").id("pin-dot")
+                }.frame(width: 40, height: 70).opacity(hidden ? 0 : 1).animation(duration: 0.2, curve: "easeOut").id("pin")
+            }.frame(width: 40, height: 70).offset(y: shift).animation(duration: 0.2, curve: "linear")
+        }.frame(width: 40, height: 70).offset(y: base).animation(duration: 0.2, curve: "linear")
+    }.justify(.center).fillWidth().accessibility(role: "none").hitThrough().aboveNatives()
+}
+
+component MapOverlay(locate) {
+    HStack(alignment: .top, spacing: 0) {
+        GlassButton(image: "icon.glassClose", size: 36)
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .onTap { emit("mapEvent", ["event": "close"]) }.id("dismiss")
+        Spacer()
+        if locate == "disabled" {
+            Image("icon.locationMapLocate")
+                .accessibility(l10n("VoiceOver.Common.Location"), role: "button").id("locate")
+        } else if locate != "hidden" {
+            ImageButton(image: locate == "located" ? "icon.locationMapLocated" : "icon.locationMapLocate", scale: 1.03, animated: false)
+                .accessibility(l10n("VoiceOver.Common.Location"), role: "button")
+                .onTap { emit("mapEvent", ["event": "locate"]) }.id("locate")
+        }
+    }.padding(h: 10, v: 10).fillWidth().aboveNatives()
+}
+
+component PickerRow(title, status, separator = false) {
+    ZStack(alignment: .bottomLeading) {
+        HStack(spacing: 10) {
+            Image("icon.locationPin")
+            VStack(spacing: 4, alignment: .leading) {
+                Text(title).font(size: 14, weight: .medium).color(.accent).lineLimit(1)
+                Text(status).font(.body).color(.secondary).lineLimit(1)
+            }.fillWidth()
+        }.padding(h: 10).frame(height: 60).fillWidth()
+        if separator {
+            Divider().padding(leading: 60)
+        }
+    }.fillWidth().accessibility(title, role: "button", value: status)
+}
+
+component VenueRow(v) {
+    HStack(spacing: 10) {
+        ZStack {
+            if v.icon != "" {
+                Image(v.icon).frame(width: 50, height: 50)
+            }
+        }.frame(width: 50, height: 50).background(v.color).cornerRadius(25)
+        VStack(spacing: 0, alignment: .leading) {
+            Text(v.title).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+            Text(v.address).font(.body).color(.secondary).lineLimit(1)
+        }.fillWidth()
+    }.padding(h: 10).frame(height: 60).fillWidth().accessibility(v.title, role: "button", value: v.address)
+}
+
+VStack(spacing: 0) {
+    ZStack(alignment: .topLeading) {
+        MapOverlay(locate: locateState())
+        Media("locationPicker:\(mode):\(height)")
+            .frame(height: mapHeight())
+            .fillWidth()
+            .id("map")
+            .accessibility(l10n("VoiceOver.Location.Map"))
+            .onChange { emit("mapEvent", newValue) }
+        MapPin(base: pinBase(), shift: pinShift(), lift: pinLift(), hidden: expanded())
+    }.frame(height: mapHeight()).fillWidth()
+
+    if expanded() {
+        ScrollView {
+            VStack(spacing: 0) {
+                PickerRow(title: currentTitle(), status: currentStatus(), separator: true)
+                    .id("current")
+                    .onTap { emit("sendCurrent") }
+                HStack(spacing: 0) {
+                    SearchField(l10n("SearchField.Search"), text: $query).id("search").fillWidth()
+                }.padding(h: 10, v: 10).frame(height: 50).fillWidth()
+                if count(venues.items) > 0 {
+                    for v in venues.items key v.id {
+                        VenueRow(v: v)
+                            .id(v.id)
+                            .onTap { if v.sendable { emit("requestSend", v.id) } }
+                    }
+                } else {
+                    EmptyState().frame(height: max(0, listHeight() - 110)).id("empty")
+                }
+            }.fillWidth()
+        }.frame(height: listHeight()).fillWidth()
+    } else {
+        VStack(spacing: 0) {
+            if storyRows() {
+                for c in storyList() key c.id {
+                    PickerRow(title: c.title, status: c.subtitle)
+                        .id("choice-" + c.id)
+                        .onTap { emit("pickChoice", c.id) }
+                }
+            } else {
+                PickerRow(title: currentTitle(), status: currentStatus())
+                    .id("current")
+                    .onTap { emit("sendCurrent") }
+            }
+        }.frame(height: listHeight()).fillWidth()
+    }
+
+    if hasExpand() {
+        ZStack {
+            if !story && (venues.loading || !hasVenues()) {
+                Spinner().color(.accent).frame(width: 20, height: 20)
+            } else {
+                Text(barTitle()).font(size: 14, weight: .medium).color(.accent).offset(y: 1)
+            }
+        }.frame(height: 50).fillWidth().background(.card).border("separator", top: 1)
+            .id("nearby")
+            .accessibility(barTitle(), role: "button")
+            .onTap { emit("toggleNearby") }
+    }
+}.fillWidth().fillHeight().background(.card)

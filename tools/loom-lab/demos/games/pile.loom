@@ -1,0 +1,62 @@
+// Loom2D game: Pebble Pile. Tap anywhere above the pile to drop the next pebble at that x.
+// Pebbles that fall off the plinth into the water are lost; three lost and the round is over.
+// Score = pebbles still on the pile when everything comes to rest.
+title "Pebble Pile"
+import p2d
+
+state pebbles = []
+state serial = 0
+state lost = 0
+state score = 0
+state best = 0
+state shapes = [
+    ["w": 70, "h": 26, "shape": "rounded", "color": "#ff6b6b"],
+    ["w": 34, "h": 34, "shape": "circle", "color": "#4ecdc4"],
+    ["w": 90, "h": 18, "shape": "capsule", "color": "#ffd166"],
+    ["w": 44, "h": 44, "shape": "box", "color": "#6c5ce7"],
+    ["w": 56, "h": 30, "shape": "rounded", "color": "#00b894"]
+]
+
+func next() = shapes[serial % count(shapes)]
+
+on tap(x, y) {
+    if lost < 3 && y < 140 {
+        let s = next()
+        pebbles.append(["id": "p\(serial)", "x": max(0, min(x - s.w / 2, 360 - s.w)), "w": s.w, "h": s.h, "shape": s.shape, "color": s.color])
+        serial += 1
+    }
+}
+
+on sensor(water, pebble) {
+    let i = findIndex(pebbles, p => p.id == pebble)
+    if i >= 0 { pebbles.remove(at: i); lost += 1 }
+}
+
+on settle() {
+    score = count(pebbles)
+    if score > best { best = score }
+}
+
+VStack(spacing: 8) {
+    HStack {
+        Text("Pebble Pile").font(size: 20, weight: "bold")
+        Spacer()
+        Text(lost >= 3 ? "Round over · \(score)" : "pile \(score) · best \(best) · lost \(lost)/3").font(size: 15, weight: "semibold")
+    }.padding(h: 16).padding(top: 14)
+    Physics(gravity: [0, 1200]) {
+        Text("next: \(next().shape)").color(.secondary).offset(x: 12, y: 10)
+        ZStack {}.frame(width: 220, height: 24).background("#3d3d3d").cornerRadius(6).offset(x: 70, y: 420).body(.static, friction: 0.9).id("plinth")
+        ZStack {}.frame(width: 30, height: 96).background("#5a5a5a").offset(x: 165, y: 444).body(.static)
+        ZStack {}.frame(width: 360, height: 40).background(color("#4c8bf5", opacity: 0.25)).offset(x: 0, y: 520).body(.static, sensor: true).id("water")
+        for p in pebbles key p.id {
+            ZStack {}.frame(width: p.w, height: p.h).background(p.color).cornerRadius(p.shape == "box" ? 0 : min(p.w, p.h) / 2)
+                .offset(x: p.x, y: 40)
+                .body(.dynamic, shape: p.shape == "rounded" ? "rounded" : p.shape, friction: 0.8, density: 1).id(p.id)
+        }
+    }
+    .frame(width: 360, height: 560)
+    .background(color(.secondary, opacity: 0.06))
+    .cornerRadius(16)
+    .clip()
+    Button("New round") { pebbles = []; lost = 0; score = 0 }.padding(bottom: 12)
+}

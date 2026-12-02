@@ -50,21 +50,19 @@ final class NewsReadTracking {
         }
     }
 
-    func update(table: TableView?, activity: Bool = false) {
-        let active = table != nil && NSApp.isActive && self.context.window.isKeyWindow && self.context.window.occlusionState.contains(.visible)
+    func update(visible: (() -> NewsFeedRows.Visible?)?, activity: Bool = false) {
+        let active = visible != nil && NSApp.isActive && self.context.window.isKeyWindow && self.context.window.occlusionState.contains(.visible)
         self.tracker.setIsActive(active)
-        guard active, let table else { return }
+        guard active, let current = visible?() else { return }
         if activity {
             self.tracker.reportUserActivity()
         }
-        let inset = table.contentInsets.top
-        let viewport = CGRect(x: 0, y: table.documentOffset.y + inset, width: table.frame.width, height: max(0, table.frame.height - inset))
+        let viewport = current.viewport
         var entries: [MessageReadMetricsTracker.VisibleMessageEntry] = []
-        table.enumerateVisibleItems { item in
-            guard let row = item as? NewsPostRowItem, !row.isLeaving else { return true }
-            let frame = table.rectOf(item: row)
+        for (item, frame) in current.rows {
+            guard let row = item as? NewsPostRowItem, !row.isLeaving else { continue }
             let visible = frame.intersection(viewport)
-            guard !visible.isNull, visible.height > 0 else { return true }
+            guard !visible.isNull, visible.height > 0 else { continue }
             let top = max(0, visible.minY - frame.minY)
             let bottom = min(frame.height, visible.maxY - frame.minY)
             if row.post.albumMessages.count > 1 {
@@ -84,7 +82,7 @@ final class NewsReadTracking {
                 }
             } else {
                 let id = row.post.messageId
-                guard id.namespace == Namespaces.Message.Cloud else { return true }
+                guard id.namespace == Namespaces.Message.Cloud else { continue }
                 entries.append(.init(
                     messageId: id,
                     visibleTopPx: top,
@@ -95,7 +93,6 @@ final class NewsReadTracking {
                     visibleRanges: row.rangesForReadMetrics(top: top, bottom: bottom)
                 ))
             }
-            return true
         }
         self.tracker.updateVisibleMessages(entries)
     }

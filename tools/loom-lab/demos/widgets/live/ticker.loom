@@ -1,0 +1,15 @@
+title "Frame ticker"
+import time
+state ms = 0 from time.frame(60)
+state ticks = 0 from time.tick(500)
+
+component Card(color) { HStack(spacing: 0) { content }.font(size: 14, weight: .bold).color(.white).padding(10).background(color).cornerRadius(12).animation(.smooth) }
+
+VStack(spacing: 0, alignment: .leading) {
+    Wrap(spacing: 8) {
+        Card(color: "#5856d6") { Text("Frame \(floor(ms * 60 / 1000))") }
+        Card(color: "#ff9500") { Text("Tick \(ticks * 1000)") }
+        Card(color: "#34c759") { Text("Still") }
+    }.padding(10).frame(width: 400)
+    Spacer()
+}.fillWidth().fillHeight()

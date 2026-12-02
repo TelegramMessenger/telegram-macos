@@ -20,8 +20,8 @@ extension LocalAgentActionDispatcher {
             return nil
         }
         let forEveryone = params["for_everyone"] as? Bool ?? false
-        let text = forEveryone ? L10n.callHistoryActionsDeleteForEveryone : L10n.callHistoryActionsDeleteForYou
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.callHistoryActionsClearCallHistory, text: text, actionTitle: L10n.callHistoryActionsDelete)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        let text = forEveryone ? L.callHistoryActions.deleteForEveryone : L.callHistoryActions.deleteForYou
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.callHistoryActions.clearCallHistory, text: text, actionTitle: L.callHistoryActions.delete)).flatMap { () -> Result<Any, LocalAgentActionError> in
             self.environment.clearCallHistory(forEveryone: forEveryone).map { .failure(.failed($0)) } ?? .success(["cleared": true, "for_everyone": forEveryone])
         }
     }
@@ -33,9 +33,9 @@ extension TelegramAgentEnvironment {
         case .some(.none):
             return nil
         case .some(.some):
-            return L10n.callHistoryActionsClearFailed
+            return L.callHistoryActions.clearFailed
         case .none:
-            return L10n.callHistoryActionsClearTimedOut
+            return L.callHistoryActions.clearTimedOut
         }
     }
 }

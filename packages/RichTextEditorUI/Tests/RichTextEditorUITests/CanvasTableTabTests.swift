@@ -73,7 +73,7 @@ final class CanvasTableTabTests: XCTestCase {
     }
 
     // Tab exit when the block after the table is an IMAGE → the gap before the image.
-    func test_tabFromLastCell_exitsToImageGap() {
+    func test_tabFromLastCell_exitsToImageGap() throws {
         let v = DocumentCanvasView()
         v.setModelBlocks([
             .core(.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 140), ColumnSpec(width: 140)],
@@ -81,8 +81,8 @@ final class CanvasTableTabTests: XCTestCase {
             .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", naturalSize: Size2D(width: 80, height: 50))),
         ], width: 340)
         v.frame = CGRect(x: 0, y: 0, width: 340, height: 500); v.layoutSubtreeIfNeeded()
-        let cellB = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) }!
-        let imageBox = v.boxes.first { $0 is ImageBlockBox }!
+        let cellB = try XCTUnwrap(v.allLeafRegions().first { $0.ref == .paragraph(BlockID("bp")) })
+        let imageBox = try XCTUnwrap(v.boxes.first { $0 is MediaBlockBox })
         v.anchor = cellB.globalStart + 1; v.head = v.anchor
         v.moveToCell(forward: true)
         XCTAssertEqual(v.head, imageBox.nodeStart, "Tab exits to the gap before the image after the table")

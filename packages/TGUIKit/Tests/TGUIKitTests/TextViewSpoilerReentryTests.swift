@@ -2,6 +2,7 @@ import AppKit
 import QuartzCore
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 final class TextViewSpoilerReentryTests: XCTestCase {
     private var windows: [Window] = []

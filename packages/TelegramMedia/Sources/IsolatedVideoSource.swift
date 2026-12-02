@@ -3,7 +3,7 @@ import CoreMedia
 import CoreVideo
 import MediaDecodeXPC
 import TelegramMediaPlayer
-import TGUIKit
+import LoomNative
 
 final class IsolatedVideoSource {
     let filterFrames = ContentFilterVideoFrames()

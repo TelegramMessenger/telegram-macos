@@ -1,0 +1,249 @@
+import imageCutout
+import ui
+
+meta presentation = "modal"
+meta analytics = "media_editor.image.cutout"
+meta size = "fixed"
+meta header = false
+meta background = "clear"
+meta modalBackground = "clear"
+meta returnKey = "done"
+meta single = true
+
+state width = 720
+state height = 560
+state photoWidth = 600
+state photoHeight = 450
+state allowsWholeImage = false
+state hasOutputMenu = false
+state processing = false
+state subject = nil
+state outlined = false
+state outlineChanges = 0
+state exporting = false
+state closing = false
+
+func canFinish() = subject != nil || allowsWholeImage
+func doneY() = height - 56
+func areaW() = max(1, width - 112)
+func areaH() = max(1, doneY() - 112)
+func centerX() = 56 + areaW() / 2
+func centerY() = 84 + areaH() / 2
+func limitedPhotoW() = min(photoWidth, areaW())
+func limitedPhotoH() = photoWidth > areaW() ? ceil(photoHeight * limitedPhotoW() / photoWidth) : photoHeight
+func photoW() = limitedPhotoH() > areaH() ? ceil(limitedPhotoW() * areaH() / limitedPhotoH()) : limitedPhotoW()
+func photoH() = min(limitedPhotoH(), areaH())
+func photoX() = floor(centerX() - photoW() / 2)
+func photoY() = floor(centerY() - photoH() / 2)
+func side() = floor(min(areaW(), areaH()))
+func checkerX() = floor(centerX() - side() / 2)
+func checkerY() = floor(centerY() - side() / 2)
+func subjectBox() = side() - 2 * floor(side() * 0.08)
+func preview() = outlined ? subject.outlined : subject.plain
+func subjectScale() = min(subjectBox() / max(1, preview().width), subjectBox() / max(1, preview().height))
+func subjectW() = max(1, floor(preview().width * subjectScale()))
+func subjectH() = max(1, floor(preview().height * subjectScale()))
+func subjectX() = floor(checkerX() + (side() - subjectW()) / 2)
+func subjectY() = floor(checkerY() + (side() - subjectH()) / 2)
+func liftX() = photoX() + (subject.x + subject.w / 2) * photoW()
+func liftY() = photoY() + (1 - subject.y - subject.h / 2) * photoH()
+
+on appear() {
+    imageCutout.appear()
+}
+
+on photo() {
+    if !processing && !exporting && !closing && subject == nil {
+        processing = true
+        imageCutout.lift("photo", "lifted")
+    }
+}
+
+on lifted(status, result) {
+    if processing && !closing {
+        processing = false
+        if status == "ready" {
+            outlineChanges = 0
+            subject = result
+        } else if status == "missing" {
+            ui.toast(l10n("Gallery.Subject.NotFound"))
+        }
+    }
+}
+
+on undo() {
+    if subject == nil || exporting || closing {
+        ui.beep()
+    } else {
+        subject = nil
+        imageCutout.discardSubject()
+    }
+}
+
+on outline() {
+    if subject != nil && !exporting && !closing {
+        outlined = !outlined
+        outlineChanges += 1
+    }
+}
+
+on done() {
+    if canFinish() && !exporting && !closing {
+        exporting = true
+        processing = false
+        imageCutout.prepare(subject != nil, outlined, "prepared")
+    }
+}
+
+on prepared(output) {
+    if exporting && !closing {
+        exporting = false
+        if output == nil {
+            imageCutout.preparationFailed()
+            ui.beep()
+        } else {
+            imageCutout.outputPrepared(subject != nil)
+            if hasOutputMenu {
+                imageCutout.showOutputMenu("done", output, "destinationFinished")
+            } else {
+                closing = true
+                ui.done(output)
+            }
+        }
+    }
+}
+
+on destinationFinished() {
+    if !closing {
+        closing = true
+        processing = false
+        ui.done(nil)
+    }
+}
+
+on cancel() {
+    if !exporting && !closing {
+        closing = true
+        processing = false
+        imageCutout.cancel()
+        ui.done(nil)
+    }
+}
+
+on close() {
+    emit("cancel")
+}
+
+component CutoutGlassText(title) {
+    Text(title)
+        .font(size: 14, weight: "medium")
+        .foreground("#ffffff")
+        .lineLimit(1)
+        .padding(h: 16)
+        .frame(height: 40, maxWidth: 300)
+        .glass(radius: 20, appearance: "dark")
+}
+
+component CutoutRoundButton(id, image, label, fill, enabled = true, opacity = 1) {
+    ImageButton(image: image, width: 40, height: 40, scale: 1.03, hardImage: true, enabled: enabled)
+        .background(fill)
+        .cornerRadius(20, curve: "continuous")
+        .opacity(opacity)
+        .id(id)
+        .accessibility(label, role: "button")
+}
+
+ZStack(alignment: .topLeading) {
+    Image("cutout:checkerboard")
+        .contentMode("stretch")
+        .frame(width: side(), height: side())
+        .cornerRadius(side() / 8, curve: "continuous")
+        .clip()
+        .opacity(subject == nil ? 0 : 1)
+        .animation(duration: 0.25, curve: "easeOut")
+        .margin(leading: checkerX(), top: checkerY())
+        .id("checkerboard")
+
+    Image("cutout:photo")
+        .contentMode("stretch")
+        .frame(width: photoW(), height: photoH())
+        .opacity(subject != nil ? 0 : (processing ? 0.6 : 1))
+        .animation(duration: 0.25, curve: "easeOut")
+        .margin(leading: photoX(), top: photoY())
+    if subject == nil {
+        Rect()
+            .foreground("clear")
+            .frame(width: photoW(), height: photoH())
+            .margin(leading: photoX(), top: photoY())
+            .accessibility(l10n("EditImage.CutoutController.CutOutObject"), role: "button")
+            .cursor("pointingHand")
+            .id("photo")
+            .onTap { emit("photo") }
+    }
+
+    if processing {
+        Spinner()
+            .foreground("#ffffff")
+            .frame(width: 32, height: 32)
+            .margin(leading: floor(photoX() + photoW() / 2 - 16), top: floor(photoY() + photoH() / 2 - 16))
+            .id("processing")
+    }
+
+    if subject != nil {
+        ZStack {
+            ZStack {
+                Image(preview().image)
+                    .contentMode("stretch")
+                    .frame(width: subjectW(), height: subjectH())
+                    .shadow(color: "#ffffff", radius: 10, x: 0, y: 0, opacity: 0)
+                    .keyframes(shadowOpacity: [0, 0.9, 0], times: [0, 0.4, 1], duration: 0.8, since: subject.time)
+            }
+            .keyframes(scale: [outlineChanges > 0 ? 0.94 : 1, 1], duration: 0.35, curve: "easeOut", restart: outlineChanges)
+        }
+        .keyframes(x: [liftX() - subjectX() - subjectW() / 2, 0], y: [liftY() - subjectY() - subjectH() / 2, 0], scaleX: [subject.w * photoW() / subjectW(), 1], scaleY: [subject.h * photoH() / subjectH(), 1], duration: 0.45, curve: cubicBezier(0.2, 0.75, 0.28, 1), since: subject.time)
+        .transition(.fade)
+        .animation(duration: 0.2, curve: "easeOut")
+        .margin(leading: subjectX(), top: subjectY())
+        .id("subject")
+
+        ImageButton(image: "canvas:undo", width: 40, height: 40, scale: 1.03, hardImage: true)
+            .glass(radius: 20, appearance: "dark", interactive: true)
+            .margin(leading: 16, top: 16)
+            .accessibility(l10n("VoiceOver.Common.Undo"), role: "button")
+            .id("undo")
+            .onTap { emit("undo") }
+    } else {
+        HStack {
+            Spacer()
+            CutoutGlassText(title: l10n("EditImage.CutoutController.Hint"))
+                .id("hint")
+            Spacer()
+        }
+        .frame(width: width)
+        .margin(top: 16)
+    }
+
+    HStack {
+        CutoutRoundButton(id: "cancel", image: "canvas:close", label: l10n("VoiceOver.Common.Cancel"), fill: "#ffffff26")
+            .onTap { emit("cancel") }
+        Spacer()
+        CutoutRoundButton(id: "done", image: "canvas:check", label: l10n("VoiceOver.Common.Done"), fill: "accent", enabled: canFinish(), opacity: canFinish() ? 1 : 0.4)
+            .onTap { emit("done") }
+    }
+    .frame(width: min(width - 32, 440))
+    .margin(leading: floor((width - min(width - 32, 440)) / 2), top: doneY())
+
+    if subject != nil {
+        HStack {
+            Spacer()
+            TextButton(title: outlined ? l10n("EditImage.CutoutController.RemoveOutline") : l10n("EditImage.CutoutController.AddOutline"), size: 14, weight: "medium", color: "#ffffff", height: 40, padH: 32, scale: 1.03)
+                .glass(radius: 20, appearance: "dark", interactive: true)
+                .id("outline")
+                .onTap { emit("outline") }
+            Spacer()
+        }
+        .frame(width: width)
+        .margin(top: doneY())
+    }
+}
+.frame(width: width, height: height)

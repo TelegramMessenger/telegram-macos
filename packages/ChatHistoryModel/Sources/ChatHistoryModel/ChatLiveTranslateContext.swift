@@ -1,4 +1,5 @@
 import Foundation
+import FoundationUtils
 import NaturalLanguage
 import Postbox
 import SwiftSignalKit
@@ -715,11 +716,11 @@ public final class ChatLiveTranslateContext {
             DispatchQueue.main.async {
                 switch error {
                 case .limitExceeded:
-                    showModalText(for: context.window, text: strings().loginFloodWait)
+                    showModalText(for: context.window, text: L.login.floodWait)
                 case .generic, .invalidMessageId, .invalidLanguage:
-                    showModalText(for: context.window, text: strings().unknownError)
+                    showModalText(for: context.window, text: L.unscoped.unknownError)
                 case .limitExceededPremium:
-                    showModalText(for: context.window, text: strings().unknownError)
+                    showModalText(for: context.window, text: L.unscoped.unknownError)
                 }
             }
         }, completed: { [weak self] in

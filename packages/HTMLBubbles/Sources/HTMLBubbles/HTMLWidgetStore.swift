@@ -193,7 +193,7 @@ public final class HTMLWidgetStore {
             state.isWidgetMessage = true
             state.loadWidgetPayload(widget.payload)
         } else {
-            state = HTMLBubbleState(html: "<p>\(strings().htmlWidgetStoreWidgetUnavailable)</p>", outgoing: outgoing, engine: .twidget, selfContained: true)
+            state = HTMLBubbleState(html: "<p>\(L.htmlWidget.storeWidgetUnavailable)</p>", outgoing: outgoing, engine: .twidget, selfContained: true)
             state.isWidgetMessage = true
         }
         state.updateWidgetData(data(widget))

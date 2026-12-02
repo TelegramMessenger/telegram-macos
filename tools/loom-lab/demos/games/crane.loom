@@ -1,0 +1,89 @@
+// Loom2D game: Wrecking Crane. Steer the trolley with ← and →, swing the iron ball on its chain
+// and knock every crate off the pier into the harbour before the clock runs out. Space gives the ball a kick.
+// The chain is one .joint(kind: .rope, links: 12): twelve physical links drawn as one path.
+title "Wrecking Crane"
+import p2d
+
+state stack = [
+    ["id": "c0", "x": 236, "y": 452, "hue": 28], ["id": "c1", "x": 282, "y": 452, "hue": 18], ["id": "c2", "x": 328, "y": 452, "hue": 38],
+    ["id": "c3", "x": 259, "y": 410, "hue": 22], ["id": "c4", "x": 305, "y": 410, "hue": 32],
+    ["id": "c5", "x": 282, "y": 368, "hue": 12]
+]
+state crates = [
+    ["id": "c0", "x": 236, "y": 452, "hue": 28], ["id": "c1", "x": 282, "y": 452, "hue": 18], ["id": "c2", "x": 328, "y": 452, "hue": 38],
+    ["id": "c3", "x": 259, "y": 410, "hue": 22], ["id": "c4", "x": 305, "y": 410, "hue": 32],
+    ["id": "c5", "x": 282, "y": 368, "hue": 12]
+]
+state sunk = 0
+state time = 40.0
+state drive = 0
+state running = true
+state best = 0
+state trolley = [180, 70] from p2d.position("trolley", 50)
+
+on key(code, down) {
+    if code == "left" || code == "a" { drive = down ? -1 : (drive < 0 ? 0 : drive) }
+    if code == "right" || code == "d" { drive = down ? 1 : (drive > 0 ? 0 : drive) }
+    if code == "space" && down && running { p2d.push("ball", drive * 260, -180) }
+    if code == "r" && down { crates = stack; sunk = 0; time = 40.0; running = true; p2d.reset() }
+}
+
+on tick(dt) {
+    if running {
+        time = max(0, time - dt)
+        let x = trolley[0]
+        let v = (drive < 0 && x < 40) || (drive > 0 && x > 340) ? 0 : drive * 220
+        p2d.velocity("trolley", v, 0)
+        if time == 0 || count(crates) == 0 {
+            running = false
+            best = max(best, sunk * 10 + round(time))
+        }
+    }
+}
+
+on sensor(water, crate) {
+    let i = findIndex(crates, c => c.id == crate)
+    if i >= 0 {
+        crates.remove(at: i)
+        sunk += 1
+    }
+}
+
+VStack(spacing: 8) {
+    HStack {
+        Text("Wrecking Crane").font(size: 20, weight: "bold")
+        Spacer()
+        Text("\(sunk) sunk · \(ceil(time)) s").font(size: 15, weight: "semibold").monospaced()
+    }.padding(h: 16).padding(top: 14)
+    Physics(gravity: [0, 1400], paused: !running) {
+        Rect().frame(width: 392, height: 10).fill("#5b5f66").offset(x: 0, y: 60)
+        Rect().frame(width: 44, height: 20).cornerRadius(4).fill("#ffcc00").offset(x: 158, y: 60)
+            .body(.kinematic).id("trolley")
+        Circle().frame(width: 46, height: 46).fill("#3a3a3c").offset(x: 157, y: 290)
+            .body(.dynamic, density: 9, friction: 0.3, angularDamping: 0.4)
+            .joint(to: "trolley", kind: .rope, at: [0, -20], anchor: [0, 10], links: 12, width: 4, color: "#8e8e93")
+            .id("ball")
+        Rect().frame(width: 180, height: 16).fill("#8b5a2b").offset(x: 212, y: 494).body(.static, friction: 0.9).id("pier")
+        Rect().frame(width: 14, height: 120).fill("#6d4320").offset(x: 300, y: 510).body(.static)
+        for c in crates key c.id {
+            ZStack { Text("✕").font(size: 18, weight: "bold").color("#ffffff99") }
+                .frame(width: 42, height: 42).background(hsl(c.hue, 70, 45)).cornerRadius(4).offset(x: c.x - 21, y: c.y - 21)
+                .body(.dynamic, shape: .box, density: 0.6, friction: 0.7).id(c.id)
+        }
+        Rect().frame(width: 392, height: 40).fill(color("#0a84ff", opacity: 0.35)).offset(x: 0, y: 600)
+            .body(.static, sensor: true).id("water")
+    }
+    .frame(height: 640).fillWidth()
+    .background(color("#87ceeb", opacity: 0.18))
+    .cornerRadius(18)
+    .clip()
+    .padding(h: 0)
+    HStack(spacing: 12) {
+        Button("◀") { drive = -1 }
+        Button("■") { drive = 0 }
+        Button("▶") { drive = 1 }
+        Button("Kick") { p2d.push("ball", 300, -200) }
+        Button(running ? "Restart" : "Play again") { crates = stack; sunk = 0; time = 40.0; running = true; p2d.reset() }
+        Text("best \(best)").color(.secondary)
+    }.padding(bottom: 12)
+}

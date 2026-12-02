@@ -1,0 +1,69 @@
+test "music exposes previous, next, playlist, source message and close" {
+    handle("size", args: [["width": 600, "height": 40, "lineY": 38, "lineHeight": 2, "thickness": 2, "expansion": 0]])
+    handle("chrome", args: [[
+        "title": "Night Train", "artist": "The North Line", "artistColor": "#3d3d3d", "canOpen": true,
+        "previous": 16, "next": 16, "dismiss": 16, "rate": 28, "volume": 18, "mode": 18, "playLabel": "Pause",
+        "controls": [
+            ["id": "previous", "image": "", "w": 16, "h": 16, "x": 10, "label": "Previous", "value": "", "enabled": true, "hover": false, "menu": false],
+            ["id": "next", "image": "", "w": 16, "h": 16, "x": 70, "label": "Next", "value": "", "enabled": true, "hover": false, "menu": false],
+            ["id": "mode", "image": "", "w": 18, "h": 18, "label": "Playlist", "value": "", "enabled": true, "hover": false, "menu": false],
+            ["id": "close", "image": "", "w": 16, "h": 16, "label": "Close", "value": "", "enabled": true, "hover": false, "menu": false],
+            ["id": "volume", "image": "", "w": 18, "h": 18, "label": "Volume", "value": "", "enabled": true, "hover": true, "menu": false],
+            ["id": "rate", "image": "", "w": 28, "h": 20, "label": "Speed", "value": "", "enabled": true, "hover": false, "menu": true],
+        ],
+    ]])
+    expect(element("track").text == "Night Train The North Line")
+    tap("previous")
+    tap("next")
+    tap("mode")
+    tap("track")
+    tap("close")
+    expectEvent("control", args: ["previous"])
+    expectEvent("control", args: ["next"])
+    expectEvent("control", args: ["mode"])
+    expectEvent("message")
+    expectEvent("control", args: ["close"])
+    expect(element("play").exists)
+    expect(element("rate").exists)
+    expect(element("volume").exists)
+}
+
+test "voice or video source can omit playlist and disable unavailable skip controls" {
+    handle("size", args: [["width": 360, "height": 40, "lineY": 38, "lineHeight": 2, "thickness": 2, "expansion": 0]])
+    handle("chrome", args: [[
+        "title": "Video Message", "artist": "", "canOpen": false,
+        "previous": 16, "next": 16, "dismiss": 16, "rate": 28, "volume": 18, "mode": 0, "playLabel": "Pause",
+        "controls": [["id": "next", "image": "", "w": 16, "h": 16, "x": 70, "label": "Next", "value": "", "enabled": false, "hover": false, "menu": false]],
+    ]])
+    expect(!element("mode").exists)
+    expect(element("next").disabled)
+    tap("next")
+    tap("track")
+    expectEvent("control", count: 0)
+    expectEvent("message", count: 0)
+}
+
+test "expanding the scrub target keeps the transport and rate controls still" {
+    handle("size", args: [["width": 500, "height": 40, "lineY": 38, "lineHeight": 2, "thickness": 2, "expansion": 0]])
+    expect(element("play").frame.x == 27)
+    expect(element("play").frame.y == 15)
+    expect(element("progress").frame.height == 2)
+    handle("size", args: [["width": 500, "height": 54, "lineY": 32, "lineHeight": 22, "thickness": 6, "expansion": 1]])
+    expect(element("progress").frame.height == 22)
+    expect(element("progress").frame.x == 32)
+    expect(element("play").frame.y == 15)
+    expect(element("play").frame.x == 27)
+}
+
+
+test "repeat uses the mode control when a repeatable source has no playlist" {
+    handle("size", args: [["width": 500, "height": 40, "lineY": 38, "lineHeight": 2, "thickness": 2, "expansion": 0]])
+    handle("chrome", args: [[
+        "title": "Track", "artist": "", "canOpen": false,
+        "previous": 16, "next": 16, "dismiss": 16, "rate": 28, "volume": 18, "mode": 18, "playLabel": "Pause",
+        "controls": [["id": "mode", "image": "", "w": 18, "h": 18, "label": "Repeat", "value": "Repeat All", "enabled": true, "hover": false, "menu": false]],
+    ]])
+    expect(element("mode").exists)
+    tap("mode")
+    expectEvent("control", args: ["mode"])
+}

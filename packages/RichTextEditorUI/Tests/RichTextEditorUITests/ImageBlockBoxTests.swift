@@ -87,14 +87,16 @@ final class ImageBlockBoxTests: AppKitTestCase {
         XCTAssertEqual(attrs[.foregroundColor] as? NSColor, EditorAppearance.default.secondaryForeground)
     }
 
-    func test_imageRect_respectsExplicitDisplayWidth() {
+    func test_imageRect_respectsExplicitDisplayWidth() throws {
         let block = RichTextEditorUI.MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x",
                                displayWidth: 60, naturalSize: Size2D(width: 100, height: 50), caption: [])
+        let imageBox = ImageBlockBox(media: block, mapper: AttributedStringMapper(), width: 390 - CanvasMetrics.pageMargin * 2)
+        XCTAssertEqual(imageBox.imageRect().width, 60, accuracy: 0.5)
         let v = DocumentCanvasView()
         v.setModelBlocks([.media(block)], width: 390)
         v.frame = CGRect(x: 0, y: 0, width: 390, height: 400); v.layoutSubtreeIfNeeded()
-        let box = v.boxes[0] as! ImageBlockBox
-        XCTAssertEqual(box.imageRect().width, 60, accuracy: 0.5)   // explicit width honored, not stretched full-bleed
+        let box = try XCTUnwrap(v.boxes[0] as? MediaBlockBox)
+        XCTAssertEqual(box.displayWidth ?? 0, 60, accuracy: 0.5)
     }
 }
 #endif

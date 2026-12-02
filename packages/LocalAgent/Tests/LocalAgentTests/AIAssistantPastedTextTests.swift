@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantPastedTextTests: XCTestCase {
+final class AIAssistantPastedTextTests: LocalAgentTestCase {
     func testOnlyLongPastesBecomeTokens() {
         XCTAssertFalse(AIAssistantPastedText.isLong("one\ntwo\nthree"))
         XCTAssertTrue(AIAssistantPastedText.isLong((1 ... 8).map { "line \($0)" }.joined(separator: "\n")))

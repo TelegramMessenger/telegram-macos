@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 import TelegramCore
-import TGUIKit
+import LoomAppKit
 @testable import AppAnalytics
 
 final class AnalyticsPrivacyTests: XCTestCase {
@@ -135,7 +135,7 @@ final class AnalyticsPrivacyTests: XCTestCase {
         let hub = hub()
         let ordinary = NSObject()
         hub.screens.showStandalone(.chat, owner: ordinary, scope: scope(hub))
-        let child = ViewController().analytics(.appAlert)
+        let child = LoomController().analytics(.appAlert)
         hub.screens.didAppear(child)
         hub.screens.showStandalone(.systemFilePicker, owner: child)
         hub.screens.didDisappear(child)
@@ -145,7 +145,7 @@ final class AnalyticsPrivacyTests: XCTestCase {
 
     func testUnmappedSecretControllerStillBlocksOtherProducers() {
         let hub = hub()
-        let controller = ViewController()
+        let controller = LoomController()
         controller.analyticsPeer = .secretChat
         hub.screens.didAppear(controller)
         XCTAssertNil(scope(hub))

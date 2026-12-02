@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "id": "org.telegram.sample.chat-insights",
+  "name": "Chat Insights",
+  "version": "1.0.1",
+  "author": "Telegram Loom Samples",
+  "minimumEngineVersion": "1.0.0",
+  "documents": {
+    "main": "documents/main.loom"
+  },
+  "permissions": [
+    {
+      "id": "chats.read",
+      "required": true,
+      "reason": "List chats so you can switch conversations from the insights panel."
+    },
+    {
+      "id": "messages.read",
+      "required": true,
+      "reason": "Read messages in the chosen date range and shared-media counters to render activity charts."
+    },
+    {
+      "id": "stats.read",
+      "required": false,
+      "reason": "Read group statistics when available to show server-aggregated top senders."
+    }
+  ],
+  "extensions": [
+    {
+      "point": "sidePanel",
+      "id": "panel",
+      "document": "main",
+      "title": "Chat Insights"
+    },
+    {
+      "point": "chatHeader",
+      "id": "header",
+      "document": "main",
+      "title": "Insights"
+    },
+    {
+      "point": "chatMenu",
+      "id": "menu",
+      "document": "main",
+      "title": "Chat Insights"
+    }
+  ]
+}

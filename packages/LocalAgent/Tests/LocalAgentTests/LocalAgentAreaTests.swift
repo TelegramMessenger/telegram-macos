@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentBackgroundAccountTests: XCTestCase {
+final class LocalAgentBackgroundAccountTests: LocalAgentTestCase {
     private func allow() -> LocalAgentPermissions {
         return LocalAgentPermissions()
     }
@@ -55,7 +55,7 @@ final class LocalAgentBackgroundAccountTests: XCTestCase {
     }
 }
 
-final class LocalAgentPollVotersTests: XCTestCase {
+final class LocalAgentPollVotersTests: LocalAgentTestCase {
     func testPollResultsComeBackWithTheChatAndANonPollIsRejected() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
@@ -72,7 +72,7 @@ final class LocalAgentPollVotersTests: XCTestCase {
     }
 }
 
-final class LocalAgentBirthdayTests: XCTestCase {
+final class LocalAgentBirthdayTests: LocalAgentTestCase {
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
@@ -103,7 +103,7 @@ final class LocalAgentBirthdayTests: XCTestCase {
     }
 }
 
-final class LocalAgentReadByDateTests: XCTestCase {
+final class LocalAgentReadByDateTests: LocalAgentTestCase {
     func testADayEndsAtLocalMidnightAndAnInstantIsKeptAsIs() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Europe/Moscow")!
@@ -251,7 +251,7 @@ final class LocalAgentReadByDateTests: XCTestCase {
     }
 }
 
-final class LocalAgentStickerSearchTests: XCTestCase {
+final class LocalAgentStickerSearchTests: LocalAgentTestCase {
     func testStickerSearchNeedsAWordAndCapsTheResults() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
@@ -265,7 +265,7 @@ final class LocalAgentStickerSearchTests: XCTestCase {
     }
 }
 
-final class LocalAgentQuickReactionTests: XCTestCase {
+final class LocalAgentQuickReactionTests: LocalAgentTestCase {
     func testQuickReactionReadsAndChangesOnlyToAnAvailableEmoji() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
@@ -279,7 +279,7 @@ final class LocalAgentQuickReactionTests: XCTestCase {
     }
 }
 
-final class LocalAgentStoryEditTests: XCTestCase {
+final class LocalAgentStoryEditTests: LocalAgentTestCase {
     func testStoriesCanBeCaptionedAgainAndHiddenButNotYourOwn() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
@@ -304,7 +304,7 @@ final class LocalAgentStoryEditTests: XCTestCase {
     }
 }
 
-final class LocalAgentStoryReplyTests: XCTestCase {
+final class LocalAgentStoryReplyTests: LocalAgentTestCase {
     func testStoryRepliesGoToPeopleAndAskFirst() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -336,7 +336,7 @@ final class LocalAgentStoryReplyTests: XCTestCase {
     }
 }
 
-final class LocalAgentStarsSubscriptionsTests: XCTestCase {
+final class LocalAgentStarsSubscriptionsTests: LocalAgentTestCase {
     func testSubscriptionsListPriceRenewalAndStateWithoutAsking() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false, blockedChats: ["-300"]) })
@@ -367,7 +367,7 @@ final class LocalAgentStarsSubscriptionsTests: XCTestCase {
     }
 }
 
-final class LocalAgentDownloadsTests: XCTestCase {
+final class LocalAgentDownloadsTests: LocalAgentTestCase {
     func testDownloadsListFinishedFilesAndHideProtectedChats() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false, blockedChats: ["-200"]) })
@@ -444,7 +444,7 @@ final class LocalAgentDownloadsTests: XCTestCase {
     }
 }
 
-final class LocalAgentProfilePhotoTests: XCTestCase {
+final class LocalAgentProfilePhotoTests: LocalAgentTestCase {
     func testProfilePhotosListDeleteAndMakeMainAskFirst() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -462,7 +462,7 @@ final class LocalAgentProfilePhotoTests: XCTestCase {
     }
 }
 
-final class LocalAgentArchiveSettingsTests: XCTestCase {
+final class LocalAgentArchiveSettingsTests: LocalAgentTestCase {
     func testArchiveSettingsChangeOnlyWhatIsPassedAndAskFirst() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -476,7 +476,7 @@ final class LocalAgentArchiveSettingsTests: XCTestCase {
     }
 }
 
-final class LocalAgentFolderOrderTests: XCTestCase {
+final class LocalAgentFolderOrderTests: LocalAgentTestCase {
     func testReorderPutsNamedFoldersFirstAndAsks() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -491,7 +491,7 @@ final class LocalAgentFolderOrderTests: XCTestCase {
     }
 }
 
-final class LocalAgentSavedStickersTests: XCTestCase {
+final class LocalAgentSavedStickersTests: LocalAgentTestCase {
     func testListSendRemoveAndClear() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -515,7 +515,7 @@ final class LocalAgentSavedStickersTests: XCTestCase {
     }
 }
 
-final class LocalAgentFolderLookTests: XCTestCase {
+final class LocalAgentFolderLookTests: LocalAgentTestCase {
     func testEditFolderSetsEmojiAndColorTag() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
@@ -532,7 +532,7 @@ final class LocalAgentFolderLookTests: XCTestCase {
     }
 }
 
-final class LocalAgentFolderTagsTests: XCTestCase {
+final class LocalAgentFolderTagsTests: LocalAgentTestCase {
     func testFolderTagsNeedPremiumAndAsk() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -550,7 +550,7 @@ final class LocalAgentFolderTagsTests: XCTestCase {
     }
 }
 
-final class LocalAgentCloseFriendsTests: XCTestCase {
+final class LocalAgentCloseFriendsTests: LocalAgentTestCase {
     func testAddRemoveOnlyPeopleAndAsk() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -569,7 +569,7 @@ final class LocalAgentCloseFriendsTests: XCTestCase {
     }
 }
 
-final class LocalAgentPrivacyExceptionsTests: XCTestCase {
+final class LocalAgentPrivacyExceptionsTests: LocalAgentTestCase {
     func testExceptionsMoveBetweenListsAndRespectTheAudience() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -596,7 +596,7 @@ final class LocalAgentPrivacyExceptionsTests: XCTestCase {
     }
 }
 
-final class LocalAgentSendOptionsTests: XCTestCase {
+final class LocalAgentSendOptionsTests: LocalAgentTestCase {
     func testWhenOnlineAndNoLinkPreview() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
@@ -613,7 +613,7 @@ final class LocalAgentSendOptionsTests: XCTestCase {
     }
 }
 
-final class LocalAgentPeerIdTests: XCTestCase {
+final class LocalAgentPeerIdTests: LocalAgentTestCase {
     func testIdsTheAppCanNotDecodeAreRejectedInsteadOfCrashing() {
         XCTAssertNil(TelegramAgentEnvironment.peerId(-100))
         XCTAssertNil(TelegramAgentEnvironment.peerId(Int64.max))
@@ -624,7 +624,7 @@ final class LocalAgentPeerIdTests: XCTestCase {
     }
 }
 
-final class LocalAgentFrequentContactsTests: XCTestCase {
+final class LocalAgentFrequentContactsTests: LocalAgentTestCase {
     func testListRemoveAndTurnOff() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -644,7 +644,7 @@ final class LocalAgentFrequentContactsTests: XCTestCase {
     }
 }
 
-final class LocalAgentCatalogConsistencyTests: XCTestCase {
+final class LocalAgentCatalogConsistencyTests: LocalAgentTestCase {
     func testEveryCatalogActionHasAHandler() {
         let dispatcher = LocalAgentActionDispatcher(environment: FakeEnvironment(), permissions: { LocalAgentPermissions() })
         XCTAssertGreaterThan(LocalAgentCatalog.tools.count, 200)
@@ -661,7 +661,7 @@ final class LocalAgentCatalogConsistencyTests: XCTestCase {
     }
 }
 
-final class LocalAgentCallHistoryTests: XCTestCase {
+final class LocalAgentCallHistoryTests: LocalAgentTestCase {
     func testClearingAsksAndSaysWhoLosesIt() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -675,7 +675,7 @@ final class LocalAgentCallHistoryTests: XCTestCase {
     }
 }
 
-final class LocalAgentStoryStealthTests: XCTestCase {
+final class LocalAgentStoryStealthTests: LocalAgentTestCase {
     func testStealthNeedsPremiumAsksOnceAndRespectsTheCooldown() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -698,7 +698,7 @@ final class LocalAgentStoryStealthTests: XCTestCase {
     }
 }
 
-final class LocalAgentArrangeGiftTests: XCTestCase {
+final class LocalAgentArrangeGiftTests: LocalAgentTestCase {
     func testHidePinAndRefuseNonsense() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -717,7 +717,7 @@ final class LocalAgentArrangeGiftTests: XCTestCase {
     }
 }
 
-final class LocalAgentStickerOrderTests: XCTestCase {
+final class LocalAgentStickerOrderTests: LocalAgentTestCase {
     func testNamedSetsGoFirstByNameTitleOrLink() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -732,7 +732,7 @@ final class LocalAgentStickerOrderTests: XCTestCase {
     }
 }
 
-final class LocalAgentArchivedStickerSetsTests: XCTestCase {
+final class LocalAgentArchivedStickerSetsTests: LocalAgentTestCase {
     func testArchivedSetsAreListedWithAWayBack() throws {
         let dispatcher = LocalAgentActionDispatcher(environment: FakeEnvironment(), permissions: { LocalAgentPermissions() })
         let result = try dispatcher.perform(action: "sticker_sets", params: ["archived": true]).get() as? [String: Any]
@@ -741,7 +741,7 @@ final class LocalAgentArchivedStickerSetsTests: XCTestCase {
     }
 }
 
-final class LocalAgentMentionsTests: XCTestCase {
+final class LocalAgentMentionsTests: LocalAgentTestCase {
     func testMentionsComeWithTheFirstOneAndReactionsWithTheirCount() throws {
         let dispatcher = LocalAgentActionDispatcher(environment: FakeEnvironment(), permissions: { LocalAgentPermissions() })
         let result = try dispatcher.perform(action: "unread_mentions", params: [:]).get() as? [String: Any]
@@ -756,7 +756,7 @@ final class LocalAgentMentionsTests: XCTestCase {
     }
 }
 
-final class LocalAgentMutedChatsTests: XCTestCase {
+final class LocalAgentMutedChatsTests: LocalAgentTestCase {
     func testOnlyChatsStillMutedAreListed() throws {
         let dispatcher = LocalAgentActionDispatcher(environment: FakeEnvironment(), permissions: { LocalAgentPermissions() })
         let result = try dispatcher.perform(action: "muted_chats", params: [:]).get() as? [String: Any]
@@ -767,7 +767,7 @@ final class LocalAgentMutedChatsTests: XCTestCase {
     }
 }
 
-final class LocalAgentScreenshotTests: XCTestCase {
+final class LocalAgentScreenshotTests: LocalAgentTestCase {
     func testScreenshotReturnsAFileForTheVM() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
@@ -780,7 +780,7 @@ final class LocalAgentScreenshotTests: XCTestCase {
     }
 }
 
-final class LocalAgentPlayerTests: XCTestCase {
+final class LocalAgentPlayerTests: LocalAgentTestCase {
     func testPlayerStateAndControlsWorkOnTheLoadedTrack() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
@@ -833,7 +833,7 @@ final class LocalAgentPlayerTests: XCTestCase {
     }
 }
 
-final class LocalAgentShortcutsTests: XCTestCase {
+final class LocalAgentShortcutsTests: LocalAgentTestCase {
     func testShortcutsCanBeManagedFromChat() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
@@ -895,7 +895,7 @@ final class LocalAgentShortcutsTests: XCTestCase {
     }
 }
 
-final class LocalAgentCallControlTests: XCTestCase {
+final class LocalAgentCallControlTests: LocalAgentTestCase {
     func testCallStateAndControlsChangeTheCallAndHangingUpAsks() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
@@ -946,7 +946,7 @@ final class LocalAgentCallControlTests: XCTestCase {
     }
 }
 
-final class LocalAgentSettingsSearchTests: XCTestCase {
+final class LocalAgentSettingsSearchTests: LocalAgentTestCase {
     func testSearchFindsSettingsWithTheirPathAndOpensOneById() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
@@ -976,7 +976,7 @@ final class LocalAgentSettingsSearchTests: XCTestCase {
     }
 }
 
-final class LocalAgentDraftTests: XCTestCase {
+final class LocalAgentDraftTests: LocalAgentTestCase {
     func testReadDraftReturnsTheTypedTextAndNeverReadsProtectedChats() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false, blockedChats: ["-200"]) })
@@ -1013,7 +1013,7 @@ final class LocalAgentDraftTests: XCTestCase {
     }
 }
 
-final class LocalAgentDefaultAutoDeleteTests: XCTestCase {
+final class LocalAgentDefaultAutoDeleteTests: LocalAgentTestCase {
     func testReadingNeverAsksAndChangingAsksOnce() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -1047,7 +1047,7 @@ final class LocalAgentDefaultAutoDeleteTests: XCTestCase {
     }
 }
 
-final class LocalAgentWebSessionsTests: XCTestCase {
+final class LocalAgentWebSessionsTests: LocalAgentTestCase {
     func testWebSessionsListMostRecentFirstWithoutAsking() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -1067,7 +1067,7 @@ final class LocalAgentWebSessionsTests: XCTestCase {
     }
 }
 
-final class LocalAgentChatFocusTests: XCTestCase {
+final class LocalAgentChatFocusTests: LocalAgentTestCase {
     func testOpenChatScrollsToAMessageOrToTheFirstMessageOfADay() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false, blockedChats: ["-200"]) })
@@ -1096,7 +1096,7 @@ final class LocalAgentChatFocusTests: XCTestCase {
     }
 }
 
-final class LocalAgentProfileOpenTests: XCTestCase {
+final class LocalAgentProfileOpenTests: LocalAgentTestCase {
     func testOpenProfileOnATabAndOnlyFromTheOpenAccount() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false, blockedChats: ["-200"]) })
@@ -1123,7 +1123,7 @@ final class LocalAgentProfileOpenTests: XCTestCase {
     }
 }
 
-final class LocalAgentNavigationTests: XCTestCase {
+final class LocalAgentNavigationTests: LocalAgentTestCase {
     func testShowSearchFolderAndChatSearchOnlyFromTheOpenAccount() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false, blockedChats: ["-200"]) })
@@ -1167,7 +1167,7 @@ final class LocalAgentNavigationTests: XCTestCase {
     }
 }
 
-final class LocalAgentAccountListsTests: XCTestCase {
+final class LocalAgentAccountListsTests: LocalAgentTestCase {
     func testExceptionsRecentSearchesLimitsAndRemovedMembers() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false, blockedChats: ["-200"]) })
@@ -1209,7 +1209,7 @@ final class LocalAgentAccountListsTests: XCTestCase {
     }
 }
 
-final class LocalAgentReactionNotificationsTests: XCTestCase {
+final class LocalAgentReactionNotificationsTests: LocalAgentTestCase {
     func testChangingWhoNotifiesWithReactionsAsks() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -1230,7 +1230,7 @@ final class LocalAgentReactionNotificationsTests: XCTestCase {
     }
 }
 
-final class LocalAgentFeaturedAndReceiptTests: XCTestCase {
+final class LocalAgentFeaturedAndReceiptTests: LocalAgentTestCase {
     func testTrendingSetsAndReceiptsAreReadOnly() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false, blockedChats: ["-200"]) })
@@ -1250,7 +1250,7 @@ final class LocalAgentFeaturedAndReceiptTests: XCTestCase {
     }
 }
 
-final class LocalAgentDownloadStartTests: XCTestCase {
+final class LocalAgentDownloadStartTests: LocalAgentTestCase {
     func testStartingAndRevealingDownloads() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false, blockedChats: ["-200"]) })
@@ -1275,7 +1275,7 @@ final class LocalAgentDownloadStartTests: XCTestCase {
     }
 }
 
-final class LocalAgentDoNotTranslateTests: XCTestCase {
+final class LocalAgentDoNotTranslateTests: LocalAgentTestCase {
     func testReadingIsFreeAndChangingAsks() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -1297,7 +1297,7 @@ final class LocalAgentDoNotTranslateTests: XCTestCase {
     }
 }
 
-final class LocalAgentViewerTests: XCTestCase {
+final class LocalAgentViewerTests: LocalAgentTestCase {
     func testOpenMediaAndQrStudioOnlyFromTheOpenAccount() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -1319,7 +1319,7 @@ final class LocalAgentViewerTests: XCTestCase {
     }
 }
 
-final class LocalAgentRecognizeTextTests: XCTestCase {
+final class LocalAgentRecognizeTextTests: LocalAgentTestCase {
     func testTextAndCodesFromAPhoto() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false, blockedChats: ["-200"]) })
@@ -1337,7 +1337,7 @@ final class LocalAgentRecognizeTextTests: XCTestCase {
     }
 }
 
-final class LocalAgentFolderLinkAndStickersTests: XCTestCase {
+final class LocalAgentFolderLinkAndStickersTests: LocalAgentTestCase {
     func testSharedFolderPreviewIsFreeAndJoiningAsks() throws {
         let environment = FakeEnvironment()
         environment.folderLinks["abcdEF12"] = ("Work", [environment.chats[3], environment.chats[4], environment.chats[1]], ["-100"])
@@ -1372,7 +1372,7 @@ final class LocalAgentFolderLinkAndStickersTests: XCTestCase {
     }
 }
 
-final class LocalAgentStorySearchTests: XCTestCase {
+final class LocalAgentStorySearchTests: LocalAgentTestCase {
     func testHashtagSearchAndBoosters() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -1398,7 +1398,7 @@ final class LocalAgentStorySearchTests: XCTestCase {
     }
 }
 
-final class LocalAgentStoryPlaceSearchTests: XCTestCase {
+final class LocalAgentStoryPlaceSearchTests: LocalAgentTestCase {
     func testStoriesAreFoundByAStorysPlace() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
@@ -1415,7 +1415,7 @@ final class LocalAgentStoryPlaceSearchTests: XCTestCase {
     }
 }
 
-final class LocalAgentCustomEmojiSendTests: XCTestCase {
+final class LocalAgentCustomEmojiSendTests: LocalAgentTestCase {
     func testCustomEmojiArePickedFromTheSetAndNeedPremiumOutsideSavedMessages() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -1436,7 +1436,7 @@ final class LocalAgentCustomEmojiSendTests: XCTestCase {
     }
 }
 
-final class LocalAgentSelectMessagesTests: XCTestCase {
+final class LocalAgentSelectMessagesTests: LocalAgentTestCase {
     func testMessagesAreSelectedOnScreenOnly() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
@@ -1452,7 +1452,7 @@ final class LocalAgentSelectMessagesTests: XCTestCase {
     }
 }
 
-final class LocalAgentScriptingTests: XCTestCase {
+final class LocalAgentScriptingTests: LocalAgentTestCase {
     func testShortcutsReadUnreadChatsAndSendOnlyAfterConfirming() {
         XCTAssertEqual(LocalAgentScripting.permissions.rule(for: "unread_chats"), .allow)
         XCTAssertEqual(LocalAgentScripting.permissions.rule(for: "send_message"), .confirm)
@@ -1463,7 +1463,7 @@ final class LocalAgentScriptingTests: XCTestCase {
     }
 }
 
-final class LocalAgentNewsFeedbackTests: XCTestCase {
+final class LocalAgentNewsFeedbackTests: LocalAgentTestCase {
     func testFeedbackGoesToChannelPostsAndTopicsAreMatched() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
@@ -1486,7 +1486,7 @@ final class LocalAgentNewsFeedbackTests: XCTestCase {
     }
 }
 
-final class LocalAgentCommunityRequestsTests: XCTestCase {
+final class LocalAgentCommunityRequestsTests: LocalAgentTestCase {
     func testRequestsAreListedAndAnsweredByTheirOwnList() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -1504,7 +1504,7 @@ final class LocalAgentCommunityRequestsTests: XCTestCase {
     }
 }
 
-final class LocalAgentChatExportHtmlTests: XCTestCase {
+final class LocalAgentChatExportHtmlTests: LocalAgentTestCase {
     func testHtmlExportsAreValidatedConfirmedAndForeground() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -1521,12 +1521,35 @@ final class LocalAgentChatExportHtmlTests: XCTestCase {
         _ = try dispatcher.perform(action: "export_chat_html", params: ["chat": "1"]).get()
         XCTAssertTrue(environment.confirmations.last?.text.contains("“Mom”") == true)
         _ = try dispatcher.perform(action: "export_chat_html", params: ["chat": "-100", "media": false]).get()
-        XCTAssertEqual(environment.htmlExports, ["1 media=true 100 - -", "-100 media=false 100 - -"])
+        XCTAssertEqual(environment.htmlExports, ["1 media=true 100 - - last=-", "-100 media=false 100 - - last=-"])
         XCTAssertTrue(LocalAgentActionDispatcher.foregroundActions.contains("export_chat_html"))
+    }
+
+    func testHtmlExportOfTheLastMessagesPassesTheCountOn() throws {
+        let environment = FakeEnvironment()
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
+        for invalid: Any in [0, 100001, -5, "many"] {
+            guard case .failure(.invalid) = dispatcher.perform(action: "export_chat_html", params: ["chat": "1", "last_messages": invalid]) else {
+                return XCTFail("last_messages \(invalid) is refused")
+            }
+        }
+        XCTAssertEqual(environment.htmlExports, [])
+        let started = try XCTUnwrap(dispatcher.perform(action: "export_chat_html", params: ["chat": "1", "last_messages": 100]).get() as? [String: Any])
+        XCTAssertEqual(started["last_messages"] as? Int, 100)
+        XCTAssertTrue(environment.confirmations.last?.text.contains("the last 100 messages of “Mom”") == true, environment.confirmations.last?.text ?? "no confirmation")
+        _ = try dispatcher.perform(action: "export_chat_html", params: ["chat": "1", "last_messages": "1"]).get()
+        XCTAssertTrue(environment.confirmations.last?.text.contains("the last 1 message of") == true, environment.confirmations.last?.text ?? "no confirmation")
+        let ranged = try XCTUnwrap(dispatcher.perform(action: "export_chat_html", params: ["chat": "-100", "last_messages": 50, "from_date": "2026-03-01", "until_date": "2026-03-02", "media": false]).get() as? [String: Any])
+        XCTAssertEqual(ranged["last_messages"] as? Int, 50)
+        let from = try XCTUnwrap(LocalAgentActionDispatcher.localDay("2026-03-01").map { LocalAgentActionDispatcher.unixTime($0) })
+        let until = try XCTUnwrap(LocalAgentActionDispatcher.localDay("2026-03-02").map { Int32(clamping: Int(LocalAgentActionDispatcher.unixTime($0)) + 24 * 3600 - 1) })
+        XCTAssertEqual(environment.htmlExports, ["1 media=true 100 - - last=100", "1 media=true 100 - - last=1", "-100 media=false 100 \(from) \(until) last=50"])
+        let whole = try XCTUnwrap(dispatcher.perform(action: "export_chat_html", params: ["chat": "1"]).get() as? [String: Any])
+        XCTAssertNil(whole["last_messages"], "without last_messages the whole chat is exported")
     }
 }
 
-final class LocalAgentAppearanceExtrasTests: XCTestCase {
+final class LocalAgentAppearanceExtrasTests: LocalAgentTestCase {
     func testAccentAndNightScheduleAreValidatedAndApplied() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions() })
@@ -1642,7 +1665,7 @@ final class LocalAgentAppearanceExtrasTests: XCTestCase {
     }
 }
 
-final class LocalAgentGlobalPrivacyTests: XCTestCase {
+final class LocalAgentGlobalPrivacyTests: LocalAgentTestCase {
     func testMessageAndGiftPrivacyFollowThePremiumRules() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -1677,7 +1700,7 @@ final class LocalAgentGlobalPrivacyTests: XCTestCase {
     }
 }
 
-final class LocalAgentUsernamesTests: XCTestCase {
+final class LocalAgentUsernamesTests: LocalAgentTestCase {
     func testUsernamesAreListedToggledAndReordered() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -1703,7 +1726,7 @@ final class LocalAgentUsernamesTests: XCTestCase {
     }
 }
 
-final class LocalAgentMemberTagTests: XCTestCase {
+final class LocalAgentMemberTagTests: LocalAgentTestCase {
     func testTagsAreCheckedConfirmedAndCleared() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -1725,7 +1748,7 @@ final class LocalAgentMemberTagTests: XCTestCase {
     }
 }
 
-final class LocalAgentAppIconTests: XCTestCase {
+final class LocalAgentAppIconTests: LocalAgentTestCase {
     func testIconsAreListedAndPremiumOnesNeedPremium() throws {
         let environment = FakeEnvironment()
         let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
@@ -1753,7 +1776,7 @@ final class LocalAgentAppIconTests: XCTestCase {
     }
 }
 
-final class LocalAgentAppHookEventTests: XCTestCase {
+final class LocalAgentAppHookEventTests: LocalAgentTestCase {
     func testReactionHooksCoverEveryChatAndDescribeTheReaction() throws {
         let hook = try XCTUnwrap(LocalAgentAppHook(["id": 7, "event": "reaction_received"]))
         XCTAssertEqual(hook.event, .reactionReceived)
@@ -1805,5 +1828,142 @@ final class LocalAgentAppHookEventTests: XCTestCase {
         XCTAssertTrue(downloads.applies(to: -200, kind: "channel"))
         let listed = try XCTUnwrap(LocalAgentAppHook(["id": 3, "event": "voice_received", "chats": ["-100"]]))
         XCTAssertTrue(listed.applies(to: -100, kind: "group"))
+    }
+}
+
+final class LocalAgentLoomTests: LocalAgentTestCase {
+    private func loadCheckoutCatalog() {
+        LocalAgentCatalog.reset()
+        LocalAgentCatalog.refresh(now: CFAbsoluteTimeGetCurrent(), url: { LocalAgentCatalog.catalogURL(dictator: nil) })
+    }
+
+    private func withLoomHook(_ body: () throws -> Void) rethrows {
+        let saved = LocalAgentHooks.shared
+        var hooks = LocalAgentHooks(folderPredicate: { _ in nil })
+        hooks.loomTool = { name, _ in ["ok": true, "tool": name] }
+        LocalAgentHooks.shared = hooks
+        loadCheckoutCatalog()
+        defer {
+            LocalAgentHooks.shared = saved
+            LocalAgentCatalog.reset()
+        }
+        try body()
+    }
+
+    func testReadsRunAtOnceAndChangesAsk() throws {
+        let environment = FakeEnvironment()
+        let permissions = LocalAgentPermissions(fullAccess: false)
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
+        let params: [String: Any] = ["id": "settings.archive", "source": "Text(\"x\")"]
+        try withLoomHook {
+            let reads = ["loom_docs", "loom_strings", "loom_list_screens", "loom_read_screen", "loom_read_components", "loom_check", "loom_render", "loom_version", "loom_pending_changes"]
+            XCTAssertEqual(Set(reads).union(["loom_write_screen", "loom_edit_screen", "loom_revert_screen"]), LocalAgentCatalog.assistantLoomTools)
+            for action in reads {
+                let result = try dispatcher.perform(action: action, params: params).get() as? [String: Any]
+                XCTAssertEqual(result?["tool"] as? String, action)
+                XCTAssertNil(result?["ok"])
+            }
+            XCTAssertTrue(environment.confirmations.isEmpty, "reading, checking and previewing don't ask")
+            for change in ["loom_write_screen", "loom_revert_screen"] {
+                let result = try dispatcher.perform(action: change, params: params).get() as? [String: Any]
+                XCTAssertEqual(result?["tool"] as? String, change)
+            }
+            XCTAssertEqual(environment.confirmations.count, 2, "changing or undoing a screen asks once")
+            XCTAssertTrue(environment.confirmations[0].text.contains("settings.archive"))
+            for developerOnly in ["loom_demo", "loom_write_components"] {
+                XCTAssertEqual(dispatcher.perform(action: developerOnly, params: params).failureValue, .notAllowed(developerOnly))
+            }
+            let calls = environment.loomCalls.count
+            guard case .invalid? = dispatcher.perform(action: "loom_write_screen", params: ["id": "auth.phone", "source": "Text(\"x\")"]).failureValue else {
+                return XCTFail("a locked screen is refused")
+            }
+            XCTAssertEqual(environment.loomCalls.count, calls, "a locked screen is refused before anything runs")
+            XCTAssertEqual(environment.confirmations.count, 2)
+        }
+        let asked = environment.confirmations.count
+        _ = try XCTUnwrap(dispatcher.performLoom(action: "loom_write_components", params: ["source": "component A() { Text(\"a\") }"], rule: .confirm, permissions: permissions)).get()
+        XCTAssertEqual(environment.confirmations.count, asked + 1)
+        XCTAssertEqual(environment.loomCalls.filter { $0 != "loom_check" }.suffix(3), ["loom_write_screen", "loom_revert_screen", "loom_write_components"])
+    }
+
+    func testEditsAlwaysAskAndShowTheDiffAfterOutsideContent() throws {
+        let environment = FakeEnvironment()
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: true) })
+        let edits: [[String: Any]] = [["old": "Text(\"Track\")", "new": "Text(\"Track\")\nSnowfall()"]]
+        try withLoomHook {
+            let dry = try dispatcher.perform(action: "loom_edit_screen", params: ["id": "audio.profileplayer", "edits": edits, "dry_run": true]).get() as? [String: Any]
+            XCTAssertEqual(dry?["tool"] as? String, "loom_edit_screen")
+            XCTAssertTrue(environment.confirmations.isEmpty, "a dry run doesn't ask")
+
+            _ = try dispatcher.perform(action: "loom_edit_screen", params: ["id": "audio.profileplayer", "edits": edits, "request": "falling snow"]).get()
+            XCTAssertEqual(environment.confirmations.count, 1, "full access still asks before a screen changes")
+            XCTAssertTrue(environment.confirmations[0].text.contains("audio.profileplayer"))
+            XCTAssertFalse(environment.confirmations[0].text.contains("Snowfall"))
+
+            _ = try dispatcher.perform(action: "loom_write_screen", params: ["id": "audio.profileplayer", "source": "Text(\"x\")", "_tainted": true]).get()
+            XCTAssertEqual(environment.confirmations.count, 2)
+            XCTAssertTrue(environment.confirmations[1].text.contains("+    Snowfall()"), environment.confirmations[1].text)
+            XCTAssertTrue(environment.confirmations[1].text.contains("outside content"), environment.confirmations[1].text)
+
+            guard case .invalid? = dispatcher.perform(action: "loom_edit_screen", params: ["id": "passcode.unlock", "edits": edits]).failureValue else {
+                return XCTFail("a locked screen is refused")
+            }
+            guard case .invalid? = dispatcher.perform(action: "loom_edit_screen", params: ["id": "audio.profileplayer"]).failureValue else {
+                return XCTFail("edits are required")
+            }
+            XCTAssertEqual(environment.confirmations.count, 2)
+        }
+    }
+
+    func testOnlyAnUntaintedRedoOfTheSameRequestSkipsTheCard() throws {
+        let environment = FakeEnvironment()
+        environment.loomPending = [["id": "audio.profileplayer", "state": "pending", "request": "falling snow"]]
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
+        let edits: [[String: Any]] = [["old": "a", "new": "b"]]
+        try withLoomHook {
+            _ = try dispatcher.perform(action: "loom_edit_screen", params: ["id": "audio.profileplayer", "edits": edits, "request": "falling snow"]).get()
+            XCTAssertTrue(environment.confirmations.isEmpty, "redoing an approved change doesn't ask again")
+            _ = try dispatcher.perform(action: "loom_edit_screen", params: ["id": "audio.profileplayer", "edits": edits, "request": "also send my stars"]).get()
+            XCTAssertEqual(environment.confirmations.count, 1, "a different request is a new change")
+            _ = try dispatcher.perform(action: "loom_write_screen", params: ["id": "audio.profileplayer", "source": "Text(\"x\")", "request": "falling snow", "_tainted": true]).get()
+            XCTAssertEqual(environment.confirmations.count, 2, "a redo after outside content asks")
+        }
+    }
+
+    func testLockedScreensCoverSignInPaymentsAndPrivacy() {
+        for id in ["auth.phone", "passcode.unlock", "proxy.list", "recovery.email", "settings.appupdate", "settings.privacy", "settings.passcode", "payments.checkout", "stars.purchase", "wallet.home"] {
+            XCTAssertTrue(LocalAgentActionDispatcher.isLockedScreen(id), id)
+        }
+        for id in ["chatlist.main", "settings.archive", "settings.appearance"] {
+            XCTAssertFalse(LocalAgentActionDispatcher.isLockedScreen(id), id)
+        }
+    }
+
+    func testErrorsReachTheModel() {
+        let environment = FakeEnvironment()
+        let permissions = LocalAgentPermissions(fullAccess: false)
+        let dispatcher = LocalAgentActionDispatcher(environment: environment, permissions: { LocalAgentPermissions(fullAccess: false) })
+        guard case let .failure(error)? = dispatcher.performLoom(action: "loom_check", params: ["source": "Foo()"], rule: .allow, permissions: permissions) else {
+            return XCTFail("a compile error fails the call")
+        }
+        XCTAssertTrue("\(error)".contains("unknown view Foo"))
+        guard case .failure? = dispatcher.performLoom(action: "loom_write_screen", params: ["id": "x"], rule: .confirm, permissions: permissions) else {
+            return XCTFail("a write without source fails before asking")
+        }
+        guard case .failure? = dispatcher.performLoom(action: "loom_write_screen", params: ["id": "x", "source": "Foo()"], rule: .confirm, permissions: permissions) else {
+            return XCTFail("a write that does not compile fails before asking")
+        }
+        XCTAssertTrue(environment.confirmations.isEmpty)
+        withLoomHook {
+            environment.loomUnavailable = true
+            guard case .failure(.failed) = dispatcher.perform(action: "loom_docs", params: [:]) else {
+                return XCTFail("without the app hook the tools are unavailable")
+            }
+        }
+        loadCheckoutCatalog()
+        defer { LocalAgentCatalog.reset() }
+        guard case .failure(.notAllowed("loom_docs")) = dispatcher.perform(action: "loom_docs", params: [:]) else {
+            return XCTFail("without the app hook the tools are not in the catalog")
+        }
     }
 }

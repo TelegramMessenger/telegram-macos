@@ -1,0 +1,212 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import ui
+
+state rows = []
+state selected = ""
+state contextMenuRow = ""
+state smoothText = false
+
+on update(nextRows, nextSelected) {
+    rows = nextRows
+    selected = nextSelected
+}
+on select(id) { selected = id }
+on setSmoothText(v) { smoothText = v }
+on setContextMenuRow(id) { contextMenuRow = id }
+on rowMenuItems(items) { ui.menu("rowMenuPick", items, "rowMenuHover") }
+on rowMenuPick(id) { emit("rowMenuPick", id) }
+on rowMenuHover(id) { emit("rowMenuHover", id) }
+
+component ForumCountBadge(text, fill, ink = "card") {
+    HStack(spacing: 0) {
+        Text(text).font(size: 11, weight: .medium).smoothFonts(smoothText).color(ink).lineLimit(1).padding(h: 5)
+    }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).background(fill).cornerRadius(10, curve: "drawn").accessibility(role: "none")
+}
+
+func forumTitleGap(chat) = max(0, 3 + (chat.titleGap ?? 0) + (chat.titleAdornmentGap ?? 0) + (chat.titleDateGap ?? 0))
+
+component ForumTitleLine(chat, active) {
+    HStack(spacing: 0, alignment: .center) {
+        if chat.secret { Image(active ? "icon.chatListSecretActive" : "icon.chatListSecret").margin(trailing: 2) }
+        Text(chat.title).font(size: 14, weight: .medium).color(active ? "listSelectionText" : (chat.secret ? "green" : "text")).lineLimit(1)
+        if chat.status != "" { Media(active ? chat.status + ":selected" : chat.status).frame(width: chat.statusWidth, height: 16).margin(leading: 3) }
+        else if chat.mark != "" { Image(active ? chat.mark + "Active" : chat.mark).margin(leading: 3).offset(x: chat.mark == "icon.peerVerified" ? -1 : 0) }
+        if chat.muted { Image(active ? "icon.chatListMutedActive" : "icon.chatListMuted").margin(leading: 4) }
+        if chat.monoforum {
+            ZStack {
+                Text(l10n("ChatList.Monoforum.Holder")).font(size: 11).color(active ? "chatHolderSelectedText" : "secondary").lineLimit(1)
+            }.padding(2).background(active ? "chatHolderSelected" : color("secondary", 0.15)).cornerRadius(5)
+                .margin(leading: chat.muted ? 2 : 4).offset(y: 2)
+        }
+        Spacer()
+        if forumTitleGap(chat) > 0 { Spacer().frame(width: forumTitleGap(chat)) }
+        if chat.closed { Image(active ? "icon.chatListTopicClosedActive" : "icon.chatListTopicClosed").margin(trailing: 4).offset(y: -1) }
+        if chat.state != "" { Image(active ? chat.state + "Active" : chat.state).margin(trailing: chat.state == "icon.chatListRead" ? 2 : 4).offset(x: chat.state == "icon.chatListSent" ? 2 : 0) }
+        Text(chat.date).font(size: 12).color(active ? "listSelectionGray" : "secondary").lineLimit(1).priority(1)
+    }.pixelCenter("round").padding(trailing: 2).frame(height: 17).fillWidth()
+}
+
+component ForumSenderLine(chat, active) {
+    if chat.topic != "" {
+        HStack(spacing: 0, alignment: .top) {
+            Text(spans: chat.sender).font(size: 13).smoothFonts(smoothText).color(active ? "listSelectionGray" : "text").lineLimit(1).frame(maxWidth: chat.senderMax)
+            ZStack(alignment: .leading) { Image(active ? "icon.chatListTopicArrowActive" : "icon.chatListTopicArrow") }.frame(width: 8, height: 18).margin(leading: 2, trailing: 2).accessibility(role: "none")
+            Text(chat.topic).font(size: 13).color(active ? "listSelectionGray" : "text").lineLimit(1).frame(maxWidth: chat.topicMax)
+        }
+    } else {
+        Text(spans: chat.sender).font(size: 13).smoothFonts(smoothText).color(active ? "listSelectionGray" : "text").lineLimit(1)
+    }
+}
+
+component ForumPreviewThumbnail(media) {
+    ZStack {
+        Rect().fillWidth().fillHeight()
+            .gradient(type: "shimmer", colors: [color("secondary", opacity: 0.2), color("secondary", opacity: 0.35), "clear"])
+        Image(media.image).frame(width: 16, height: 16).cornerRadius(media.spoiler ? 0 : 2).preventsCapture(media.protected)
+        if media.spoiler {
+            Rect().fillWidth().fillHeight().particles(style: "spoiler", revealed: false)
+        }
+        if media.play { Image("icon.chatListPreviewPlay") }
+    }.frame(width: 16, height: 16).cornerRadius(media.spoiler ? 4 : 2).clip().disabled(true).accessibility(role: "none")
+}
+
+component ForumPreviewMessage(chat, active, lines) {
+    let media = chat.mediaPreviews ?? []
+    let mediaCount = min(3, count(media))
+    let indent = (chat.storyReply ? 20 : 0) + (mediaCount > 0 ? mediaCount * 18 + 3 : 0)
+    ZStack(alignment: .topLeading) {
+        if count(chat.text) > 0 {
+            Text(spans: chat.text).font(size: 13).smoothFonts(smoothText).color(active ? "listSelectionGray" : "secondary")
+                .firstLineIndent(indent).lineLimit(lines)
+        }
+        if indent > 0 {
+            HStack(spacing: 2, alignment: .top) {
+                if chat.storyReply {
+                    Image(active ? "icon.chatListStoryReplyActive" : "icon.chatListStoryReply").accessibility(role: "none")
+                }
+                for item in slice(media, 0, 3) key item.image {
+                    ForumPreviewThumbnail(media: item)
+                }
+            }.margin(top: 1)
+        }
+    }
+}
+
+component ForumPreview(chat, active) {
+    if chat.typing != "" {
+        let width = chat.activity.width ?? 26
+        HStack(spacing: 0, alignment: .top) {
+            Media("chatlist-activity:" + chat.id + "#" + chat.typing + (active ? ":1" : ":0"))
+                .value(chat.activity.kind ?? 1).frame(width: width, height: chat.activity.height ?? 20)
+                .offset(y: chat.activity.top ?? -4).disabled(true).accessibility(role: "none")
+            Text(chat.activity.text).font(size: 13).smoothFonts(smoothText)
+                .color(active ? "listSelectionGray" : "grayIcon").lineLimit(1).grow()
+                .margin(trailing: 30 - width)
+        }.margin(top: 2).fillWidth()
+    } else {
+        VStack(spacing: 0, alignment: .leading) {
+            if count(chat.sender) > 0 { ZStack(alignment: .topLeading) { ForumSenderLine(chat: chat, active: active) }.frame(height: 17).margin(top: 1) }
+            ForumPreviewMessage(chat: chat, active: active, lines: count(chat.sender) > 0 ? 1 : 2)
+        }.fillWidth()
+    }
+}
+
+func forumHasUnreadMarks(chat) = chat.badge != "" || chat.mention || chat.gram || chat.reaction || chat.poll || chat.assistant
+func forumPreviewReserve(chat) =
+    (chat.badge != "" ? (chat.badgeWidth ?? 20) + 5 : (chat.pinned ? 20 : 0)) +
+    (chat.mention || chat.gram ? 24 : 0) + (chat.reaction ? 24 : 0) +
+    (chat.poll ? 24 : 0) + (chat.assistant ? 24 : 0)
+
+component ForumBadges(chat, active) {
+    HStack(spacing: 4, alignment: .center) {
+        if chat.assistant { Image(active ? "icon.chatListAssistantActive" : "icon.chatListAssistant") }
+        if chat.poll { Image(active ? "icon.chatListPollActive" : "icon.chatListPoll") }
+        if chat.reaction { Image(active ? "icon.chatListReactionActive" : "icon.chatListReaction") }
+        if chat.gram { Image(active ? "icon.chatListGramActive" : (chat.badgeMuted ? "icon.chatListGramMuted" : "icon.chatListGram")) }
+        else if chat.mention { Image(active ? "icon.chatListMentionActive" : "icon.chatListMention").offset(x: chat.badge != "" && !chat.reaction ? -5 : 0) }
+        if chat.badge != "" {
+            ForumCountBadge(
+                text: chat.badge,
+                fill: active ? "chatBadgeSelected" : (chat.badgeMuted ? "chatBadgeMuted" : "chatBadge"),
+                ink: active ? "chatBadgeSelectedText" : "card"
+            )
+        }
+        if !forumHasUnreadMarks(chat) && chat.pinned { Image(active ? "icon.chatListPinnedActive" : "icon.chatListPinned") }
+    }
+}
+
+component ForumRingAvatar(chat) {
+    ZStack(alignment: .topLeading) {
+        Media(chat.ring).frame(width: 50, height: 50).disabled(true).accessibility(role: "none")
+        Image(chat.avatar).frame(width: 44, height: 44).margin(leading: 3, top: 3).accessibility(role: "none")
+    }.frame(width: 50, height: 50).id("avatar-" + chat.id)
+}
+
+component ForumTopicIcon(chat, active) {
+    Media("chatlist-topic:" + (active ? "1" : "0") + chat.topicIcon).frame(width: 30, height: 30).disabled(true).accessibility(role: "none")
+}
+
+component ForumAvatarMarks(chat, active) {
+    if chat.live { ZStack(alignment: .top) { Image(active ? "icon.chatListLiveActive" : "icon.chatListLive") }.frame(width: 50).margin(leading: 10, top: chat.liveTop).accessibility(role: "none") }
+    if chat.timer != "" && !chat.online && !chat.call {
+        Image("chatlist-timer:" + chat.peerId + ":" + chat.timer).frame(width: 21, height: 21).margin(leading: 42, top: 39).accessibility(role: "none")
+    }
+    if chat.star { ZStack(alignment: .bottomTrailing) { Image(active ? "icon.chatListStarActive" : "icon.chatListStar") }.frame(width: 54, height: 50).margin(leading: 10, top: 10).accessibility(role: "none") }
+    if chat.call {
+        Media("chatlist-call:normal").value(active ? 1 : 0).frame(width: 20, height: 20).margin(leading: 43, top: 42).disabled(true).accessibility(role: "none")
+    }
+}
+
+component ForumSidebarRow(chat, active, edge = false) {
+    let menuLit = contextMenuRow == chat.id
+    let basePreview = chat.typing == "" && count(chat.sender) == 0
+    let showBadges = forumHasUnreadMarks(chat) || chat.pinned
+    ZStack(alignment: .topLeading) {
+        if active || menuLit {
+            HStack(spacing: 0) { Spacer() }.frame(height: 64).fillWidth()
+                .background(active ? "listSelection" : "highlight")
+                .cornerRadius(14, curve: "continuous").margin(leading: 3, top: 3, trailing: 4).transition("none")
+        }
+        if chat.topicIcon != "" {
+            ForumTopicIcon(chat: chat, active: active).margin(leading: 12, top: 15)
+        } else if chat.ring != "" {
+            ForumRingAvatar(chat: chat).margin(leading: 10, top: 10)
+        } else {
+            Image(chat.avatar).frame(width: 50, height: 50).margin(leading: 10, top: 10).accessibility(role: "none")
+        }
+        if chat.online {
+            Image(active ? "icon.chatListOnlineActive" : "icon.chatListOnline").margin(leading: 45, top: 48).accessibility(role: "none")
+        }
+        ForumAvatarMarks(chat: chat, active: active)
+        VStack(spacing: 2, alignment: .leading) {
+            ForumTitleLine(chat: chat, active: active)
+            HStack(spacing: basePreview ? 0 : 3, alignment: .top) {
+                VStack(spacing: 0, alignment: .leading) {
+                    ForumPreview(chat: chat, active: active)
+                }.grow()
+                if showBadges || !basePreview {
+                    VStack(spacing: 0, alignment: .trailing) {
+                        Spacer()
+                        ForumBadges(chat: chat, active: active).margin(leading: basePreview && !forumHasUnreadMarks(chat) ? -3 : 0, bottom: -1)
+                    }.padding(trailing: 3).frame(minWidth: basePreview ? forumPreviewReserve(chat) : nil).fillHeight()
+                }
+            }.frame(height: 32).fillWidth()
+        }.padding(leading: chat.inset, top: 8, trailing: 7).fillWidth()
+        if !active && !menuLit && !edge {
+            VStack(spacing: 0) { Spacer(); Divider() }.padding(leading: chat.inset, trailing: 1).fillWidth().fillHeight().transition("none")
+        }
+    }.frame(height: 70).fillWidth()
+        .pressOpacity(1).tapOnPress().onTap { emit("open", chat.id) }.onMenu { emit("menu", chat.id) }.id(chat.id)
+        .accessibility(chat.label, role: "button")
+}
+
+ScrollView {
+    List(spacing: 0) {
+        for row in rows key row.id {
+            ForumSidebarRow(chat: row, active: row.id == selected, edge: row.next != "" && (row.next == selected || row.next == contextMenuRow))
+        }
+    }
+}.fillWidth().fillHeight().id("forum.sidebar.rows.list")

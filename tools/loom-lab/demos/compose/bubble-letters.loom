@@ -1,0 +1,30 @@
+title "Bubble letters"
+import p2d
+
+state messages = [["id": "m1", "out": false, "t": "Hey! Did you see the new Loom letters?"], ["id": "m2", "out": true, "t": "Hover a bubble and its letters jump 🎉"], ["id": "m3", "out": false, "t": "Kerning, ligatures (fi, ffl), emoji 👍🏽 and שלום stay whole"], ["id": "m4", "out": true, "t": "They spin, fall back on springs and land exactly where the text was."]]
+state jumps = 0
+
+on settle() { jumps += 1 }
+
+Physics(gravity: [0, 1500], bounds: false) {
+    VStack(spacing: 8) {
+        for m in messages key m.id {
+            HStack {
+                if m.out { Spacer() }
+                Text(m.t).font(size: 15).color(m.out ? "#ffffff" : "#000000").lineLimit(4)
+                    .padding(h: 12, v: 8)
+                    .letters()
+                    .id(m.id)
+                    .background(m.out ? "#3a8ef6" : "#ffffff")
+                    .cornerRadius(18)
+                    .frame(maxWidth: 260)
+                    .onHover { if hovering { p2d.jump(m.id) } }
+                if !m.out { Spacer() }
+            }
+        }
+        Text("settled \(jumps) times").font(size: 11).color("#8e8e93").padding(top: 6)
+    }
+    .padding(16)
+}
+.frame(width: 380, height: 420)
+.background("#dfe7ee")

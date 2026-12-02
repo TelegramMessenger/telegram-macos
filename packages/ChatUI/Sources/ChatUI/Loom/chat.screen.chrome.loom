@@ -1,0 +1,234 @@
+import chatScreenChrome
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state g = ["w": 0, "h": 0, "tint": [1, 1, 1, 0.3], "appearance": ""]
+state input = []
+state nav = []
+state p = ["on": false, "x": 0, "y": 0, "blur": false, "fill": "#00000000", "tint": "#00000000", "color": "#FFFFFFFF", "d": 0.2, "tr": "|fade"]
+state edges = []
+state toasts = []
+state stars = []
+state videos = []
+
+on update(gv, iv, nv, pv) {
+    g = gv
+    input = iv
+    nav = nv
+    p = pv
+}
+
+on glass(gv) {
+    g = gv
+}
+
+on inputGlass(iv) {
+    input = iv
+}
+
+on paintEdges(ev) {
+    edges = ev
+}
+
+on overlays(tv, sv, vv) {
+    toasts = tv
+    stars = sv
+    videos = vv
+}
+
+component ScreenText(r) {
+    if r.center {
+        Text(r.t).font(size: r.s, weight: r.w).color(r.c).lineLimit(r.n > 0 ? r.n : 1000).textAlign(.center).frame(width: r.tw, height: r.th).margin(leading: r.x, top: r.y)
+    } else {
+        Text(r.t).font(size: r.s, weight: r.w).color(r.c).lineLimit(r.n > 0 ? r.n : 1000).frame(width: r.tw, height: r.th).margin(leading: r.x, top: r.y)
+    }
+}
+
+component EdgeFill(e) {
+    ZStack(alignment: .topLeading) {
+        ZStack {}
+            .frame(width: e.w, height: max(0, e.h - e.fh))
+            .margin(top: e.sy == 0 ? 0 : e.fh)
+            .background(e.solid)
+            .animation(duration: e.d, curve: e.c)
+        ZStack {}
+            .frame(width: e.w, height: e.fh)
+            .margin(top: e.sy == 0 ? max(0, e.h - e.fh) : 0)
+            .gradient(colors: e.colors, stops: e.stops, start: [0.5, e.sy], end: [0.5, e.ey])
+            .animation(duration: e.d, curve: e.c)
+    }
+        .frame(width: e.w, height: e.h)
+        .animation(duration: e.d, curve: e.c)
+}
+
+component EdgeEffect(e) {
+    ZStack(alignment: .topLeading) {
+        if e.blur {
+            ZStack {}
+                .frame(width: e.bw, height: e.bh)
+                .margin(leading: e.bx, top: e.by)
+                .backdrop(material: "variableBlur", blur: e.br, fade: e.fade, edgeSize: e.be)
+                .animation(duration: e.d, curve: e.c)
+        }
+        if e.hfade {
+            EdgeFill(e: e)
+                .mask {
+                    ZStack {}.frame(width: e.w, height: e.h).gradient(colors: e.hcolors, stops: e.hstops, start: [0, 0.5], end: [1, 0.5])
+                }
+        } else {
+            EdgeFill(e: e)
+        }
+    }
+        .frame(width: e.w, height: e.h)
+        .margin(leading: e.x, top: e.y)
+        .animation(duration: e.d, curve: e.c)
+        .accessibility(role: "none")
+        .id("edge." + e.id)
+}
+
+func navTransition(b) = (b.fade ? "fade" : "") + "|" + (b.exits ? (b.id == "scroller" ? "fade" : "shrink@0.01") : "")
+
+component Badge(b) {
+    HStack(spacing: 0) {
+        HStack(spacing: 0) {
+            Text(b.badge).font(size: 11, weight: .bold).color("accentText").lineLimit(1).padding(h: 4)
+        }.justify(.center).pixelCenter("round").frame(minWidth: b.bh, height: b.bh).background(.accent).cornerRadius(b.bh / 2, curve: "drawn")
+    }.margin(leading: b.bx - 12, top: -12)
+}
+
+component NavButton(b) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Image(b.icon).pressImage(b.active).frame(width: b.iw, height: b.ih).margin(leading: (40 - b.iw) / 2, top: (40 - b.ih) / 2)
+            if b.badge != "" {
+                Badge(b: b)
+            }
+        }
+            .frame(width: 40, height: 40)
+            .glass(radius: 999, tint: g.tint, appearance: g.appearance, shadow: true, border: true, interactive: true, ancestorPress: true, fadesOut: true)
+            .margin(leading: 12, top: 12)
+            .id("glass." + b.id)
+    }
+        .frame(width: 64, height: 64)
+        .onTap { chatScreenChrome.tap(b.id) }
+        .onLongPress { chatScreenChrome.longPress(b.id) }
+        .accessibility(b.label, role: "button", value: b.value)
+        .margin(leading: b.x, top: b.y)
+        .animation(duration: b.d, curve: b.c)
+        .transition(navTransition(b))
+        .id("nav." + b.id)
+}
+
+ZStack(alignment: .topLeading) {
+    for e in edges key e.id {
+        EdgeEffect(e: e)
+    }
+    ZStack(alignment: .topLeading) {
+        for m in input key m.id {
+            ZStack {}
+                .frame(width: m.w, height: m.h)
+                .glass(radius: m.r, tint: m.defaultTint == true ? null : m.tint ?? g.tint, appearance: g.appearance, shadow: true, border: true, interactive: true, fadesOut: m.fadesOut == true)
+                .margin(leading: m.x, top: m.y)
+                .animation(duration: m.d, curve: m.c)
+                .transition(m.tr ?? "|")
+                .id(m.id)
+        }
+    }
+        .frame(width: max(0, g.w), height: max(0, g.h))
+        .glassGroup(spacing: 5)
+        .id("glass.group")
+    for b in nav key b.id {
+        NavButton(b: b)
+    }
+    if p.on {
+        ZStack(alignment: .topLeading) {
+            if p.blur {
+                ZStack(alignment: .topLeading) {
+                    Spinner().color(p.color).frame(width: 24, height: 24).margin(leading: 3, top: 3)
+                }
+                    .frame(width: 30, height: 30)
+                    .backdrop(material: "window", tint: p.tint)
+                    .cornerRadius(15)
+            } else {
+                ZStack(alignment: .topLeading) {
+                    Spinner().color(p.color).frame(width: 24, height: 24).margin(leading: 3, top: 3)
+                }
+                    .frame(width: 30, height: 30)
+                    .background(p.fill)
+                    .cornerRadius(15)
+            }
+        }
+            .frame(width: 30, height: 30)
+            .margin(leading: p.x, top: p.y)
+            .animation(duration: p.d, curve: "easeOut")
+            .transition(p.tr)
+            .accessibility(role: "none")
+            .id("progress")
+    }
+    for t in toasts key t.id {
+        ZStack(alignment: .topLeading) {
+            ScreenText(r: t.text)
+        }
+            .frame(width: t.w, height: t.h)
+            .glass(radius: 999, tintAlpha: 0, shadow: true, border: true)
+            .onTap { chatScreenChrome.tapOverlay("toast") }
+            .margin(leading: t.x, top: t.y)
+            .animation(duration: t.d, curve: t.c)
+            .transition(t.tr)
+            .id("toast")
+    }
+    for s in stars key "star" {
+        ZStack(alignment: .topLeading) {
+            Media("lottie:star_currency_new").frame(width: 30, height: 30).margin(leading: 10, top: 7)
+            ScreenText(r: s.title)
+            ScreenText(r: s.info)
+            ScreenText(r: s.undo)
+            for c in [s.countdown] key c {
+                Media("lottie:countdown5s:once").color(s.accent).frame(width: 30, height: 30).margin(leading: s.w - 40, top: 7)
+            }
+        }
+            .frame(width: s.w, height: s.h)
+            .backdrop(material: "ultraDark")
+            .cornerRadius(10)
+            .pressScale(1.03)
+            .onTap { chatScreenChrome.tapOverlay("star") }
+            .margin(leading: s.x, top: s.y)
+            .animation(duration: s.d, curve: s.c)
+            .transition("springGrow@0.1/0.2|fade/0.2")
+            .id("star")
+    }
+    for v in videos key v.id {
+        ZStack(alignment: .topLeading) {
+            if v.published {
+                Media("screen:videoThumb").frame(width: 30, height: 30).margin(leading: 10, top: round((v.h - 30) / 2))
+            } else {
+                Media("lottie:improving_video:tint").color("#FFFFFFFF").frame(width: 30, height: 30).margin(leading: 10, top: round((v.h - 30) / 2))
+            }
+            ScreenText(r: v.title)
+            if v.hasInfo {
+                ScreenText(r: v.info)
+            }
+            if v.hasAction {
+                ZStack(alignment: .topLeading) {
+                    ScreenText(r: v.action)
+                }
+                    .frame(width: v.aw, height: v.ah)
+                    .pressScale(1.03)
+                    .onTap { chatScreenChrome.tapOverlay("videoAction") }
+                    .margin(leading: v.ax, top: v.ay)
+            }
+        }
+            .frame(width: v.w, height: v.h)
+            .backdrop(material: "ultraDark")
+            .cornerRadius(10)
+            .pressScale(1.03)
+            .onTap { chatScreenChrome.tapOverlay("video") }
+            .margin(leading: v.x, top: v.y)
+            .animation(duration: v.d, curve: v.c)
+            .transition("springGrow@0.1/0.2|fade/0.2")
+            .id("video")
+    }
+}
+    .frame(width: max(0, g.w), height: max(0, g.h))

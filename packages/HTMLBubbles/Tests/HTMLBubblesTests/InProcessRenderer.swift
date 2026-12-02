@@ -21,12 +21,6 @@ extension LiteHTMLWidgetRenderer: TwidgetRendering {
         set {}
     }
 
-    public var resizeHint: TwidgetResizeHint? {
-        return lastResizeDiff.map {
-            TwidgetResizeHint(oldHeight: $0.oldHeight, newHeight: $0.newHeight, resize: HTMLTwidgetResize(unchangedTop: $0.unchangedTop, unchangedBottom: $0.unchangedBottom, pointerFrom: $0.pointerFrom, pointerTo: $0.pointerTo, keepsBottom: $0.keepsBottom))
-        }
-    }
-
     public var stats: (frames: Int, update: Double, draw: Double, composited: Int) {
         return (layoutCount, layoutMilliseconds, drawMilliseconds, compositedCount)
     }

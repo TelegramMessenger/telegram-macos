@@ -36,7 +36,7 @@ public struct ChatHistoryModelHooks {
     public let getChatInterfaceTempState: ((any AccountContextProtocol)?, PeerId?) -> ChatInterfaceTempState?
     public let isLite: (LiteModeKey) -> Bool
     public let textInputStateContextQueryRange: (ChatTextInputState, Bool) -> (Range<String.Index>, ChatInputContextQueryTypes, Range<String.Index>?)?
-    public let makeEmojiPicker: (any AccountContextProtocol, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, @escaping (String, CGRect?) -> Void) -> ViewController
+    public let makeEmojiPicker: (any AccountContextProtocol, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, @escaping (String, CGRect?) -> Void) -> ViewController?
     public let peerNameColor: (Int) -> NSColor
     public let peerIsForum: (Peer) -> Bool
     public let verifyAlert: (Window, String, String, @escaping () -> Void) -> Void
@@ -46,7 +46,7 @@ public struct ChatHistoryModelHooks {
                 getChatInterfaceTempState: @escaping ((any AccountContextProtocol)?, PeerId?) -> ChatInterfaceTempState?,
                 isLite: @escaping (LiteModeKey) -> Bool,
                 textInputStateContextQueryRange: @escaping (ChatTextInputState, Bool) -> (Range<String.Index>, ChatInputContextQueryTypes, Range<String.Index>?)?,
-                makeEmojiPicker: @escaping (any AccountContextProtocol, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, @escaping (String, CGRect?) -> Void) -> ViewController,
+                makeEmojiPicker: @escaping (any AccountContextProtocol, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, @escaping (String, CGRect?) -> Void) -> ViewController?,
                 peerNameColor: @escaping (Int) -> NSColor,
                 peerIsForum: @escaping (Peer) -> Bool,
                 verifyAlert: @escaping (Window, String, String, @escaping () -> Void) -> Void) {
@@ -90,7 +90,7 @@ public struct ChatHistoryModelHooks {
     }, textInputStateContextQueryRange: { _, _ in
         nil
     }, makeEmojiPicker: { _, _, _ in
-        ViewController()
+        nil
     }, peerNameColor: { _ in
         NSColor.black
     }, peerIsForum: { _ in

@@ -50,7 +50,7 @@ extension LocalAgentActionDispatcher {
                     guard user.kind == .user || user.kind == .bot || user.kind == .saved else {
                         return .failure(.invalid("user is a person or bot in \(chat.title)"))
                     }
-                    return self.confirmIfNeeded(rule, self.request("see what “\(chat.title)” shows about \(user.title)'s membership")).flatMap { //TODOLANG
+                    return self.confirmIfNeeded(rule, self.request(L.account.actionsSeeMembership(chat.title, user.title))).flatMap {
                         self.environment.memberInfo(user, in: chat).map { found -> Any in
                             var facts = found
                             if !facts.viewerIsAdmin {
@@ -73,7 +73,7 @@ extension LocalAgentActionDispatcher {
                 guard peer.kind != .saved else {
                     return .failure(.invalid("peer_trust_info looks at someone else's account; my_profile shows the user's own"))
                 }
-                return self.confirmIfNeeded(rule, self.request("see what Telegram shows about \(peer.title)'s account")).flatMap { //TODOLANG
+                return self.confirmIfNeeded(rule, self.request(L.account.actionsSeeAccountInfo(peer.title))).flatMap {
                     self.environment.trustInfo(peer).map { facts -> Any in
                         var result = LocalAgentActionDispatcher.factsJSON(facts, permissions: permissions)
                         if let count = facts.commonGroupCount {

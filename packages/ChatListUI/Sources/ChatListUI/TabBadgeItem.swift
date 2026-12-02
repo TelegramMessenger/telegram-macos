@@ -3,18 +3,16 @@ import TGUIKit
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import Localization
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import GeneralRows
 import AvatarUI
 import HiddenChats
 import TelegramMedia
 import LocalAnimations
 
 
-private func hiddenChatsTabImage(side: CGFloat) -> CGImage? {
+func hiddenChatsTabImage(side: CGFloat) -> CGImage? {
     return generateImage(NSMakeSize(side, side), contextGenerator: { size, ctx in
         ctx.clear(CGRect(origin: CGPoint(), size: size))
         ctx.setFillColor(NSColor(red: 0x58 / 255.0, green: 0x56 / 255.0, blue: 0xD6 / 255.0, alpha: 1).cgColor)
@@ -113,14 +111,6 @@ final class AvatarTabContainer : View {
         self.selected = selected
         circle.change(opacity: selected ? 1 : 0, animated: animated, duration: 0.4, timingFunction: .spring)
         updateSelectionScales(animated: animated)
-    }
-
-    func lensContentSources(tintColor: NSColor) -> [LiquidGlassLensContentSource] {
-        updateGeometry()
-        return [
-            LiquidGlassLensContentSource(view: circle, lensedTintColor: tintColor, unlensedTintColor: .clear),
-            LiquidGlassLensContentSource(view: isHiddenMode ? hiddenBadge : avatar, lensedScale: bounds.height > 0 ? 24 / bounds.height : 1),
-        ]
     }
 
     private func updateGeometry() {
@@ -244,17 +234,6 @@ public class TabAnimatedItem: TabItem {
         return TabAnimatedIconView(sticker: sticker)
     }
 
-    public override func supportsLensTint(for view: NSView) -> Bool {
-        return view is TabAnimatedIconView
-    }
-
-    public override func lensContentSources(for view: NSView, lensedTintColor: NSColor, unlensedTintColor: NSColor) -> [LiquidGlassLensContentSource] {
-        if let avatar = view as? AvatarTabContainer {
-            return avatar.lensContentSources(tintColor: lensedTintColor)
-        }
-        return super.lensContentSources(for: view, lensedTintColor: lensedTintColor, unlensedTintColor: unlensedTintColor)
-    }
-
     public override func setSelected(_ selected: Bool, for view: NSView, animated: Bool) {
         if let view = view as? TabAnimatedIconView {
             view.setSelected(selected, animated: animated)
@@ -268,7 +247,7 @@ public class TabBadgeItem: TabAnimatedItem {
     private let context:any AccountContextProtocol
     public init(_ context: any AccountContextProtocol, controller:ViewController, image: CGImage, selectedImage: CGImage, longHoverHandler:((Control)->Void)? = nil, subNode: Node? = nil) {
         self.context = context
-        super.init(.tab_chats, image: image, selectedImage: selectedImage, controller: controller, subNode: subNode ?? ChatListUIHooks.shared.makeTabBadgeNode(context), longHoverHandler: longHoverHandler)
+        super.init(.tab_chats, image: image, selectedImage: selectedImage, controller: controller, subNode: subNode ?? AppActions.perform(.chatListMakeTabBadgeNode, context, ()) ?? Node(), longHoverHandler: longHoverHandler)
     }
     public override func withUpdatedImages(_ image: CGImage, _ selectedImage: CGImage) -> TabItem {
         let item = TabBadgeItem(context, controller: self.controller, image: image, selectedImage: selectedImage, longHoverHandler: self.longHoverHandler, subNode: subNode)
@@ -278,9 +257,31 @@ public class TabBadgeItem: TabAnimatedItem {
 }
 public class TabAllBadgeItem: TabAnimatedItem {
     private let context:any AccountContextProtocol
+    private let accountsDisposable = MetaDisposable()
+    public private(set) var hasMultipleAccounts = false
+    public var multipleAccountsChanged: ((Bool) -> Void)?
+
     public init(_ context: any AccountContextProtocol, image: CGImage, selectedImage: CGImage, controller:ViewController, subNode:Node? = nil, longHoverHandler:((Control)->Void)? = nil) {
         self.context = context
-        super.init(.tab_settings, image: image, selectedImage: selectedImage, controller: controller, subNode: subNode ?? ChatListUIHooks.shared.makeTabAllBadgeNode(context), longHoverHandler: longHoverHandler)
+        super.init(.tab_settings, image: image, selectedImage: selectedImage, controller: controller, subNode: subNode ?? AppActions.perform(.chatListMakeTabAllBadgeNode, context, ()) ?? Node(), longHoverHandler: longHoverHandler)
+        let multiple = context.sharedContext.activeAccounts |> map { $0.accounts.count > 1 } |> distinctUntilChanged
+        accountsDisposable.set(multiple.start(next: { [weak self] value in
+            if Thread.isMainThread {
+                self?.updateMultipleAccounts(value)
+            } else {
+                DispatchQueue.main.async { self?.updateMultipleAccounts(value) }
+            }
+        }))
+    }
+
+    deinit {
+        accountsDisposable.dispose()
+    }
+
+    private func updateMultipleAccounts(_ value: Bool) {
+        guard value != hasMultipleAccounts else { return }
+        hasMultipleAccounts = value
+        multipleAccountsChanged?(value)
     }
     
     public override func withUpdatedImages(_ image: CGImage, _ selectedImage: CGImage) -> TabItem {
@@ -290,18 +291,7 @@ public class TabAllBadgeItem: TabAnimatedItem {
     }
     
     public override func makeView() -> NSView {
-        let context = self.context
-        
-        let semaphore = DispatchSemaphore(value: 0)
-        var isMultiple = true
-        _ = (context.sharedContext.activeAccounts |> take(1)).start(next: { accounts in
-            isMultiple = accounts.accounts.count > 1
-            semaphore.signal()
-        })
-
-        semaphore.wait()
-        
-        if !isMultiple {
+        if !hasMultipleAccounts {
             return super.makeView()
         }
         

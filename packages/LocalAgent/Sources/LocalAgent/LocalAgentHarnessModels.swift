@@ -94,16 +94,16 @@ public struct LocalAgentAutomation: Equatable {
 
     public var schedule: String {
         if paused {
-            return strings().localAgentHarnessModelsPaused
+            return L.localAgent.harnessModelsPaused
         }
         if everyMinutes > 0 {
             if everyMinutes % 1440 == 0 {
-                return everyMinutes == 1440 ? strings().localAgentHarnessModelsDaily : strings().localAgentHarnessModelsEveryDaysOther(everyMinutes / 1440)
+                return everyMinutes == 1440 ? L.localAgent.harnessModelsDaily : L.localAgent.harnessModelsEveryDays(everyMinutes / 1440)
             }
             if everyMinutes % 60 == 0 {
-                return strings().localAgentHarnessModelsEveryHoursOther(everyMinutes / 60)
+                return L.localAgent.harnessModelsEveryHours(everyMinutes / 60)
             }
-            return strings().localAgentHarnessModelsEveryMinutesOther(everyMinutes)
+            return L.localAgent.harnessModelsEveryMinutes(everyMinutes)
         }
         guard let nextRun else {
             return ""

@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 
-APPS = ("telegram", "dictator")
+APPS = ("telegram", "dictator", "loom")
 BUILD = 0
 SKIP = 10
 REFUSED = 2
@@ -17,13 +17,13 @@ BUNDLE_PLISTS = ("Telegram-Mac/Info.plist", "TelegramShare/Info.plist")
 TELEGRAM_VERSION_PLIST = "Telegram-Mac/Info.plist"
 TELEGRAM_IGNORED = re.compile(r"""^(?:
       tools/(?:agent-harness|perflab|mascot-lab|duck-lab|duck-sprites|networklab|robustness|tests|voxel-clash|widget-serverless-demo)/
-    | third-party/agent-desktop$
+    | tools/agent-harness$
     | (?:docs|\.claude|\.github|images)/
     | [^/]+\.md$
     | LICENSE$
     | \.gitlab-ci\.yml$
     | packages/[^/]+/Tests/
-    | buildbox/(?:test_[^/]+\.py|harness[^/]*\.sh|teleharness-appcast\.py|ship-gate\.py|beta-notes\.py|symbols\.sh)$
+    | buildbox/(?:test_[^/]+\.py|harness[^/]*\.sh|teleharness-appcast\.py|ship-gate\.py|beta-notes\.py|symbols\.sh|loom-publish\.sh|loom-update\.sh)$
 )""", re.X)
 
 DICTATOR_ROOT = "tools/agent-harness"
@@ -38,10 +38,13 @@ DICTATOR_FILES = (
 )
 DICTATOR_PREFIXES = ("Resources/keys/",)
 DICTATOR_SUBMODULES = {
-    "third-party/agent-desktop": ("",),
+    DICTATOR_ROOT: ("",),
     "third-party/widget-sandbox": ("docs/", "corpus/"),
 }
-DICTATOR_IGNORED = re.compile(r"^(?:tools/agent-harness/(?:Tests/|[^/]+\.md$)|packages/[^/]+/Tests/)")
+DICTATOR_IGNORED = re.compile(r"^packages/[^/]+/Tests/")
+SUBMODULE_IGNORED = re.compile(r"(?:^|/)Tests/|^\.github/")
+DICTATOR_INSIDE_IGNORED = re.compile(r"(?:^|/)Tests/|^\.github/|^[^/]+\.md$")
+LOOM_CONTENT = re.compile(r"^(?:packages/[^/]+/Sources/(?:[^/]+/)?Loom/[^/]+\.loom|packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude\.loom)$")
 
 TRAILER = re.compile(r"^(deploy|skip-deploy)[ \t]*:[ \t]*(.*?)[ \t]*$", re.I | re.M)
 MAX_RANGE = 500
@@ -85,9 +88,9 @@ def parse_apps(value, source, strict):
         elif token in APPS:
             apps.add(token)
         elif strict:
-            raise GateError("%s names %r; use telegram, dictator or all" % (source, token))
+            raise GateError("%s names %r; use telegram, dictator, loom or all" % (source, token))
         else:
-            sys.stderr.write("ship-gate: ignoring the line %s: %s (only telegram, dictator or all)\n" % (source, value))
+            sys.stderr.write("ship-gate: ignoring the line %s: %s (only telegram, dictator, loom or all)\n" % (source, value))
             return set()
     return apps
 
@@ -99,8 +102,11 @@ def trailers(message):
     return found
 
 
-def raw_diff(repository, base, head):
-    output = git(repository, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, head)
+def raw_diff(repository, base, head, paths=()):
+    arguments = ["diff", "--raw", "-z", "--no-renames", "--no-abbrev", "--ignore-submodules=none", base, head]
+    if paths:
+        arguments += ["--"] + list(paths)
+    output = git(repository, *arguments)
     fields = output.decode(errors="surrogateescape").split("\0")
     changes = []
     index = 0
@@ -117,6 +123,11 @@ def raw_diff(repository, base, head):
 
 def is_gitlink(change):
     return change["old_mode"] == "160000" or change["new_mode"] == "160000"
+
+
+def is_loom_edit(change):
+    return (LOOM_CONTENT.match(change["path"]) is not None and change["old_mode"] == change["new_mode"] == "100644"
+            and not ZERO.match(change["old"]) and not ZERO.match(change["new"]))
 
 
 def plist_without_build(data):
@@ -148,27 +159,34 @@ def submodule_paths(repository, revision):
     return found
 
 
-def submodule_diff(repository, submodule, old, new, prefixes):
+def submodule_diff(repository, submodule, old, new, prefixes, label=None):
+    label = label or submodule
     if ZERO.match(old) or ZERO.match(new):
-        return "submodule %s added or removed" % submodule
+        return ["submodule %s added or removed" % label]
     checkout = os.path.join(repository, submodule)
     if not os.path.exists(os.path.join(checkout, ".git")):
-        return "submodule %s is not checked out" % submodule
+        return ["submodule %s is not checked out" % label]
     for sha in (old, new):
         if resolve(checkout, sha) is None:
-            return "submodule %s has no commit %s" % (submodule, sha[:10])
+            return ["submodule %s has no commit %s" % (label, sha[:10])]
     selected = [prefix.rstrip("/") for prefix in prefixes if prefix]
-    arguments = ["diff", "--name-only", "-z", "--no-renames", old, new]
-    if selected and "" not in prefixes:
-        arguments += ["--"] + selected
-    output = git(checkout, *arguments, check=False)
-    if output is None:
-        return "submodule %s could not be compared" % submodule
-    names = [name for name in output.decode(errors="surrogateescape").split("\0") if name]
-    names = [name for name in names if not re.search(r"(?:^|/)Tests/|^\.github/", name)]
-    if not names:
-        return None
-    return "%s: %s" % (submodule, ", ".join(names[:3]) + (" (+%d)" % (len(names) - 3) if len(names) > 3 else ""))
+    try:
+        changes = raw_diff(checkout, old, new, selected if selected and "" not in prefixes else ())
+    except GateError:
+        return ["submodule %s could not be compared" % label]
+    ignored = DICTATOR_INSIDE_IGNORED if label == DICTATOR_ROOT else SUBMODULE_IGNORED
+    names = []
+    nested = []
+    for change in changes:
+        if ignored.search(change["path"]):
+            continue
+        if change["new_mode"] == "160000" or change["old_mode"] == "160000":
+            nested += submodule_diff(checkout, change["path"], change["old"], change["new"], ("",), "%s/%s" % (label, change["path"]))
+        else:
+            names.append(change["path"])
+    if names:
+        nested.insert(0, "%s: %s" % (label, ", ".join(names[:3]) + (" (+%d)" % (len(names) - 3) if len(names) > 3 else "")))
+    return nested
 
 
 def manifest_references(text):
@@ -221,25 +239,48 @@ def telegram_reasons(repository, base, head, changes):
     return reasons
 
 
+def dictator_manifest_missing(repository, revision):
+    pinned = submodule_paths(repository, revision).get(DICTATOR_ROOT)
+    if pinned is None:
+        return None
+    checkout = os.path.join(repository, DICTATOR_ROOT)
+    if os.path.exists(os.path.join(checkout, ".git")) and show(checkout, pinned, "Package.swift") is not None:
+        return None
+    return "submodule %s has no commit %s checked out, so the packages Dictator is built from are unknown" % (DICTATOR_ROOT, pinned[:10])
+
+
 def dictator_reasons(repository, base, head, changes):
     directories, inner = package_closure(repository, head, DICTATOR_ROOT)
     submodules = {path: set(prefixes) for path, prefixes in DICTATOR_SUBMODULES.items()}
     for path, prefixes in inner.items():
         submodules.setdefault(path, set()).update(prefixes)
     reasons = []
+    missing = dictator_manifest_missing(repository, head)
+    if missing:
+        reasons.append(missing)
     for change in changes:
         path = change["path"]
         if is_gitlink(change):
             if path in submodules:
-                reason = submodule_diff(repository, path, change["old"], change["new"], submodules[path])
-                if reason:
-                    reasons.append(reason)
+                for reason in submodule_diff(repository, path, change["old"], change["new"], submodules[path]):
+                    if reason not in reasons:
+                        reasons.append(reason)
             continue
         if DICTATOR_IGNORED.match(path):
             continue
         if path in DICTATOR_FILES or path.startswith(DICTATOR_PREFIXES) or any(path.startswith(directory) for directory in directories):
             reasons.append(path)
     return reasons
+
+
+def loom_only(repository, base, head, changes):
+    edits = [change for change in changes if is_loom_edit(change)]
+    if not edits or bundle_build(repository, base) != bundle_build(repository, head):
+        return None
+    edited = set(change["path"] for change in edits)
+    if any(reason not in edited for reason in telegram_reasons(repository, base, head, changes)):
+        return None
+    return sorted(edited)
 
 
 def bundle_build(repository, revision):
@@ -300,14 +341,27 @@ def decide(app, repository, head, state, environment):
             if app in parse_apps(value, "Deploy", False):
                 return finish("build", "Deploy trailer: %s" % value)
 
+    if app == "loom" and not base:
+        return finish("skip", "no app build of this branch has published its Loom screens yet; a Telegram build publishes them")
     if not base:
         return finish("build", "no record of an earlier %s publish" % app)
     if base_sha is None:
-        return finish("build", "the last published commit %s is not in this checkout" % base[:10])
+        return finish(("skip" if app == "loom" else "build"), "the last published commit %s is not in this checkout" % base[:10])
 
     changes = raw_diff(repository, base_sha, head_sha)
+    if app == "loom":
+        edits = loom_only(repository, base_sha, head_sha, changes)
+        if edits:
+            return finish("build", "%d Loom screen file(s) changed since %s and nothing else the app is built from" % (len(edits), base_sha[:10]), edits)
+        reasons = telegram_reasons(repository, base_sha, head_sha, changes)
+        if reasons:
+            return finish("skip", "%d change(s) since %s need a Telegram build, not a Loom update" % (len(reasons), base_sha[:10]), reasons)
+        return finish("skip", "no Loom screen changed since %s" % base_sha[:10])
     if app == "telegram":
         reasons = telegram_reasons(repository, base_sha, head_sha, changes)
+        edits = loom_only(repository, base_sha, head_sha, changes)
+        if edits:
+            return finish("skip", "only Loom screens changed since %s (%d file(s)) and the build number did not, so they ship as a Loom update; bump the build number or add Deploy: telegram to build the app" % (base_sha[:10], len(edits)), edits)
     else:
         reasons = dictator_reasons(repository, base_sha, head_sha, changes)
     if reasons:

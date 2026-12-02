@@ -1,0 +1,170 @@
+title "LoginEmail.Title"
+meta presentation = "modal"
+meta headerContentInset = 56
+meta button = "Login.Next"
+meta buttonState = "button"
+meta titleState = "titleKey"
+meta closeButton = true
+meta returnKey = "primary"
+meta analytics = "settings.privacy.login_email"
+
+import loginEmail
+import ui
+
+state hasPattern = false
+state stage = "email"
+state email = ""
+state sentEmail = ""
+state codeLength = 6
+state error = ""
+state closed = false
+state nextAttempt = 0
+state activeSend = 0
+state sendEmail = ""
+state activeVerify = 0
+state sendResult = nil from loginEmail.sendCode(activeSend, sendEmail)
+state verifyResult = nil from loginEmail.verifyCode(activeVerify)
+state button = ["title": "Login.Next", "enabled": true, "destructive": false]
+state titleKey = "LoginEmail.Title"
+
+func titleFor() = stage == "code" ? "Login.Header.Code" : (hasPattern ? "Login.EnterNewEmailTitle" : "LoginEmail.Title")
+func buttonFor() = stage == "code"
+    ? ["title": "Modal.Cancel", "enabled": true, "destructive": true]
+    : ["title": "Login.Next", "enabled": activeSend == 0, "destructive": false]
+
+func sendErrorText(status) = status == "limitExceeded" ? l10n("Login.FloodWait")
+    : status == "timeout" ? l10n("Email.NetworkError")
+    : status == "invalidEmail" ? l10n("Email.InvalidEmailError")
+    : status == "emailNotAllowed" ? l10n("Email.EmailNotAllowedError")
+    : l10n("UnknownError")
+
+func verifyErrorText(status) = status == "limitExceeded" ? l10n("Email.CodeFloodError")
+    : status == "invalidCode" ? l10n("Email.InvalidCodeError")
+    : status == "codeExpired" ? l10n("PHONE_CODE_EXPIRED")
+    : status == "timeout" ? l10n("Email.NetworkError")
+    : status == "invalidEmailToken" ? l10n("Email.InvalidEmailTokenError")
+    : status == "emailNotAllowed" ? l10n("Email.EmailNotAllowedError")
+    : l10n("Email.UnknownError")
+
+on appear() {
+    button = buttonFor()
+    titleKey = titleFor()
+}
+
+on input(id, raw) {
+    if !closed && id == "email" {
+        error = ""
+    }
+}
+
+on submit(id) {
+    if id == "email" {
+        emit("primary")
+    }
+}
+
+on codeInput(event) {
+    if !closed && stage == "code" {
+        if event.kind == "edit" {
+            error = ""
+        } else if event.kind == "submit" && activeVerify == 0 {
+            nextAttempt += 1
+            activeVerify = nextAttempt
+            error = ""
+        }
+    }
+}
+
+on primary() {
+    if !closed {
+        if stage == "email" {
+            if activeSend == 0 {
+                if loginEmail.isValid(email) {
+                    nextAttempt += 1
+                    activeSend = nextAttempt
+                    sendEmail = email
+                    error = ""
+                    button = buttonFor()
+                } else {
+                    error = l10n("Email.InvalidEmailError")
+                    ui.shake("email")
+                }
+            }
+        } else {
+            activeVerify = 0
+            stage = "email"
+            error = ""
+            button = buttonFor()
+            titleKey = titleFor()
+        }
+    }
+}
+
+on change(slot) {
+    if !closed {
+        if slot == "sendResult" && sendResult != nil && sendResult.attempt == activeSend && stage == "email" {
+            activeSend = 0
+            sendEmail = ""
+            if sendResult.status == "sent" {
+                stage = "code"
+                sentEmail = sendResult.email
+                codeLength = sendResult.length
+                error = ""
+                loginEmail.trackCodeScreen()
+                ui.focus("code")
+            } else if sendResult.status != "cancelled" {
+                ui.toast(sendErrorText(sendResult.status))
+            }
+            button = buttonFor()
+            titleKey = titleFor()
+        }
+        if slot == "verifyResult" && verifyResult != nil && verifyResult.attempt == activeVerify && stage == "code" {
+            activeVerify = 0
+            if verifyResult.status == "verified" {
+                ui.toast(l10n("Login.EmailChanged"))
+                ui.done()
+            } else if verifyResult.status != "cancelled" {
+                error = verifyErrorText(verifyResult.status)
+                ui.shake("code")
+            }
+            button = buttonFor()
+            titleKey = titleFor()
+        }
+    }
+}
+
+on close() {
+    closed = true
+    activeSend = 0
+    sendEmail = ""
+    activeVerify = 0
+    ui.done()
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    if stage == "email" {
+        Card {
+            InputRow(text: $email, id: "email", placeholder: l10n("Email.Enter.Placeholder"), limit: 255, counter: true)
+        }
+        if error != "" {
+            InputError(text: error).padding(leading: 34, top: 2, bottom: 2, trailing: 6)
+        }
+        Footer(text: l10n("LoginEmail.Description")).markdown(false)
+    } else {
+        VStack(spacing: 0) {
+            CodeField(count: codeLength).secretField("loginEmail.code")
+                .frame(height: 50)
+                .fillWidth()
+                .disabled(activeVerify > 0)
+                .id("code")
+                .accessibility(l10n("Login.codePlaceholder"))
+                .onChange { if newValue.kind != "delete" { emit("codeInput", ["kind": "edit"]) } }
+                .onTap { emit("codeInput", ["kind": "submit"]) }
+        }.padding(h: 20).fillWidth()
+        if error != "" {
+            Text(error).font(.caption).color(.red).textAlign(.center).padding(h: 27, top: 6, bottom: 5).fillWidth()
+        }
+        Text(l10n("Login.EnterCodeNewEmailText", sentEmail)).font(.caption).color(.listGray).textAlign(.center).padding(h: 27, top: 6, bottom: 5).fillWidth()
+    }
+}

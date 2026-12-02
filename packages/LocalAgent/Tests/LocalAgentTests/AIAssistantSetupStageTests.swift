@@ -2,7 +2,7 @@ import XCTest
 import SwiftSignalKit
 @testable import LocalAgent
 
-final class AIAssistantSetupStageTests: XCTestCase {
+final class AIAssistantSetupStageTests: LocalAgentTestCase {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func connected(_ phase: LocalAgentStatus.Phase, detail: String = "", progress: Double? = nil, ready: Bool = false, paired: Bool = true, pairingRequested: Bool = false, hasKey: Bool = true) -> AIAssistantConnection {
@@ -15,6 +15,13 @@ final class AIAssistantSetupStageTests: XCTestCase {
 
     func testAReadyAgentShowsNoPanel() {
         XCTAssertNil(stage(connected(.ready, ready: true)))
+    }
+
+    func testAssistantTabReplacesContactsOnlyWhileEnabledAndRunning() {
+        XCTAssertFalse(AIAssistantService.showsAssistantTab(enabled: false, connection: connected(.ready, ready: true)))
+        XCTAssertFalse(AIAssistantService.showsAssistantTab(enabled: true, connection: .notRunning))
+        XCTAssertTrue(AIAssistantService.showsAssistantTab(enabled: true, connection: connected(.ready, ready: true)))
+        XCTAssertTrue(AIAssistantService.showsAssistantTab(enabled: true, connection: .unreachable("timed out")))
     }
 
     func testEachSetupPhaseHasItsOwnStage() {

@@ -1,5 +1,5 @@
 import Foundation
-import TGUIKit
+import LoomNative
 import SwiftSignalKit
 import AppKit
 import TelegramCore
@@ -42,15 +42,15 @@ public struct MenuRemoteAnimation {
 
 public final class AppMenuAnimatedImage : LottiePlayerView, AppMenuItemImageDrawable {
     
-    private let sticker: LocalAnimatedSticker
+    public let sticker: LocalAnimatedSticker
     private let item: ContextMenuItem
     private let imageView = ImageView(frame: NSMakeRect(0, 0, 18, 18))
     
     
     private let disposable = MetaDisposable()
 
-    public var indicatesChecked: Bool {
-        return sticker == .menu_check_selected
+    public var localSticker: LocalAnimatedSticker {
+        return sticker
     }
 
     public init(_ sticker: LocalAnimatedSticker, _ color: NSColor?, _ item: ContextMenuItem) {

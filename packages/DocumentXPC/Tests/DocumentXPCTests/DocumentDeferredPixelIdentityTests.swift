@@ -104,7 +104,7 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
         var maximumChunk = 0
         let value = DocumentClient.pixelDigest(image: image, prefix: "vision:6000:3375", didHashBytes: { maximumChunk = max(maximumChunk, $0) })
         XCTAssertEqual(value, try digest(prefix: "vision:6000:3375", context: canonical))
-        XCTAssertLessThanOrEqual(maximumChunk, 6000 * 4 * 64)
+        XCTAssertLessThanOrEqual(maximumChunk, canonical.bytesPerRow * 64)
     }
 
     func testReservedScratchCanRecoverIdentityWithoutReplacingItsStorage() throws {

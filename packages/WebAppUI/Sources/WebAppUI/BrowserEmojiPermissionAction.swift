@@ -4,7 +4,8 @@ import TelegramContext
 import TelegramCore
 import TelegramUtils
 import Postbox
-import AlertsUI
+import InputDataUI
+import LoomCore
 import Localization
 import TGUIKit
 
@@ -73,9 +74,9 @@ final class BrowserEmojiPermissionAction {
                 return
             }
             if newlyAllowed {
-                showModalText(for: window, text: strings().webappEmojiStatusAllowed(self.bot.displayTitle))
+                showModalText(for: window, text: L.webapp.emojiStatusAllowed(self.bot.displayTitle))
             } else if openPremium {
-                BrowserHooks.shared.openPremiumBoarding(self.context, window)
+                AppActions.perform(.browserOpenPremiumBoarding, self.context, window)
             }
             guard !self.cancelled, self.canPresent() else {
                 return
@@ -121,26 +122,34 @@ final class BrowserEmojiPermissionAction {
                 return
             }
             self.phase = .prompt
-            let context = self.context
-            let data = ModalAlertData(title: nil, info: strings().webappEmojiStatusRequested(self.bot.displayTitle, self.bot.displayTitle), description: nil, ok: strings().webappEmojiStatusRequestedAllow, options: [], mode: .confirm(text: strings().webappEmojiStatusRequestedDecline, isThird: false), header: .init(id: "header", value: { initialSize, stableId, presentation in
-                BotEmojiStatusPermissionRowItem(initialSize, stableId: stableId, peer: .init(accountPeer), context: context)
-            }))
-            let dismiss = showDismissableModalAlert(for: window, data: data, completion: { [weak self] _ in
-                self?.choose(true)
-            }, cancel: { [weak self] in
-                self?.choose(false)
-            }, onDeinit: { [weak self] in
-                Queue.mainQueue().justDispatch { [weak self] in
-                    guard let self, self.isCurrent(.prompt) else {
-                        return
-                    }
-                    self.finish("cancelled")
-                }
-            })
+            guard let environment = (self.context as? LoomUIContextProviding)?.loomUI,
+                  let controller = LoomScreens.modal("webapp.emojistatus_permission", environment: environment, account: self.context, native: [
+                      "bot": EnginePeer(self.bot),
+                      "account": EnginePeer(accountPeer),
+                  ], onResult: { [weak self] value in
+                      if value == .string("allow") {
+                          self?.choose(true)
+                      } else if value == .string("decline") {
+                          self?.choose(false)
+                      }
+                  }, onClose: { [weak self] in
+                      Queue.mainQueue().justDispatch { [weak self] in
+                          guard let self, self.isCurrent(.prompt) else {
+                              return
+                          }
+                          self.finish("cancelled")
+                      }
+                  }) else {
+                self.finish("cancelled")
+                return
+            }
+            showModal(with: controller, for: window, animationType: .scaleCenter)
             if self.phase == .prompt && !self.cancelled {
-                self.dismissPrompt = dismiss
+                self.dismissPrompt = { [weak controller] in
+                    controller?.close()
+                }
             } else {
-                dismiss()
+                controller.close()
             }
         }
 

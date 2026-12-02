@@ -9,14 +9,18 @@ versions_channel_id="$5"
 title="$6"
 versions_channel_name="${7:-}"
 here="$(cd "$(dirname "$0")" && pwd)"
+skip_status=0
+if [ "${HARNESS_FEED:-}" = stable ]; then
+    skip_status=1
+fi
 
 if [ -z "${bot_id:-}" ] || [ -z "${bot_token:-}" ] || [ -z "${harness_files_channel_id:-}" ] || [ -z "${harness_files_channel_name:-}" ] || [ -z "$versions_channel_id" ]; then
     echo "$title $build is not published as an update: deploy/variables.sh needs harness_files_channel_id, harness_files_channel_name and the versions channel id for $title"
-    exit 0
+    exit "$skip_status"
 fi
 if [ ! -f "$key" ]; then
     echo "$title $build is not published as an update: no DSA key at $key"
-    exit 0
+    exit "$skip_status"
 fi
 
 version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")
@@ -52,10 +56,13 @@ if [ -f "$ed_public" ]; then
 fi
 
 api="${TELEHARNESS_BOT_API:-http://localhost:8081}"
+if [ "${HARNESS_FEED:-}" = stable ] && [ "$api" = http://localhost:8081 ] && ! curl -s -o /dev/null "$api"; then
+    bash "$here/../../deploy/crash-service/ensure.sh"
+fi
 if ! curl -s -o /dev/null "$api"; then
     if [ "$(stat -f %z "$archive")" -gt 50000000 ]; then
         echo "$title $build is not published as an update: the local Bot API server isn't running and the archive is over 50 MB"
-        exit 0
+        exit "$skip_status"
     fi
     api="https://api.telegram.org"
 fi
@@ -106,14 +113,28 @@ resolve_chat() {
     printf '%s' "$id"
 }
 
-files_chat=$(resolve_chat "$harness_files_channel_id" "$harness_files_channel_name")
+if [ "${HARNESS_FEED:-}" = stable ]; then
+    versions_chat=$(bot_call getChat --data-urlencode "chat_id=@${versions_channel_name#@}" | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
+    if [ "$versions_chat" != "$versions_channel_id" ]; then
+        echo "$title $build is not published: the Stable versions channel name and ID identify different chats"
+        exit 1
+    fi
+else
+    versions_chat=$(resolve_chat "$versions_channel_id" "$versions_channel_name")
+fi
+if [ "${HARNESS_FEED:-}" = stable ]; then
+    files_chat="$versions_chat"
+    files_name="${versions_channel_name#@}"
+else
+    files_chat=$(resolve_chat "$harness_files_channel_id" "$harness_files_channel_name")
+    files_name="${harness_files_channel_name#@}"
+fi
 zip_message=$(bot_call sendDocument -F chat_id="$files_chat" -F document="@$archive")
 zip_message_id=$(printf '%s' "$zip_message" | python3 -c 'import json, sys; print(json.load(sys.stdin)["message_id"])')
-internal_url="https://t.me/${harness_files_channel_name#@}/$zip_message_id"
+internal_url="https://t.me/$files_name/$zip_message_id"
 
 xml="$digest_dir/$(printf '%s' "$title" | tr -c 'A-Za-z0-9\n' '_')_updates.xml"
 python3 "$here/teleharness-appcast.py" --title "$title" --build "$build" --version "$version" --signature "$signature" --ed-signature "$ed_signature" --archive "$archive" --internal-url "$internal_url" --minimum-system "$minimum" --notes "${TELEHARNESS_NOTES:-$here/../tools/agent-harness/release-notes.txt}" > "$xml"
-versions_chat=$(resolve_chat "$versions_channel_id" "$versions_channel_name")
 bot_call sendDocument -F chat_id="$versions_chat" -F document="@$xml" > /dev/null
 echo "$title $version ($build) is published as an update: $internal_url"
 if [ -n "${HARNESS_PUBLISHED_FILE:-}" ]; then

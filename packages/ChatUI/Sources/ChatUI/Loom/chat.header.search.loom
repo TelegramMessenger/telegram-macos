@@ -1,0 +1,12 @@
+import chatHeader
+import "./chat.header.part.search.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+
+state width = 380
+state panel = ["searchWidth": 0, "buttons": [], "count": "", "countWidth": 0, "countX": 0, "countY": 0, "countShown": false, "tokens": []] from chatHeader.panel()
+
+HeaderSearchRow(p: panel, width: width, ns: "")

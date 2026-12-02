@@ -69,6 +69,17 @@ public final class GroupVideoView: LayerBackedView {
         }
     }
 
+    static func coversLocalScreencast(isLocalScreencast: Bool, sourceDeviceId: String?) -> Bool {
+        isLocalScreencast && sourceDeviceId?.hasPrefix("desktop_capturer_window") != true
+    }
+
+    func updateScreencastCoverage(isMainVideo: Bool, isLocalScreencast: Bool, sourceDeviceId: String?) {
+        isCovered = isMainVideo && Self.coversLocalScreencast(
+            isLocalScreencast: isLocalScreencast,
+            sourceDeviceId: sourceDeviceId
+        )
+    }
+
     deinit {
         occlusionDisposable.dispose()
     }
@@ -166,12 +177,4 @@ public final class GroupVideoView: LayerBackedView {
         }
 
     }
-    
-    public override func viewDidMoveToSuperview() {
-        if superview == nil {
-            didRemoveFromSuperview?()
-        } 
-    }
-    
-    public var didRemoveFromSuperview: (()->Void)? = nil
 }

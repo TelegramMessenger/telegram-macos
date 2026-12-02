@@ -1,22 +1,27 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
+import Foundation
 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
+    ("HostedRows", "../HostedRows"),
     ("HiddenChats", "../HiddenChats"),
     ("ComponentsUI", "../ComponentsUI"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
+    ("DiceCache", "../DiceCache"),
+    ("InlineStickers", "../InlineStickers"),
+    ("Reactions", "../Reactions"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramLinks", "../TelegramLinks"),
     ("TelegramMedia", "../TelegramMedia"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("GeneralRows", "../GeneralRows"),
     ("LocalAnimations", "../LocalAnimations"),
     ("AvatarUI", "../AvatarUI"),
     ("ShortPeerRow", "../ShortPeerRow"),
     ("InputDataUI", "../InputDataUI"),
+    ("InputTextView", "../InputTextView"),
     ("AlertsUI", "../AlertsUI"),
     ("LockdownMode", "../LockdownMode"),
     ("MessageUtils", "../MessageUtils"),
@@ -32,7 +37,6 @@ let deps: [(String, String)] = [
     ("HTMLBubbles", "../HTMLBubbles"),
     ("WidgetSandbox", "../../third-party/widget-sandbox"),
     ("Translate", "../Translate"),
-    ("ProxyUI", "../ProxyUI"),
     ("AudioPlayerCore", "../AudioPlayerCore"),
     ("GalleryUI", "../GalleryUI"),
     ("EntertainmentUI", "../EntertainmentUI"),
@@ -44,26 +48,19 @@ let deps: [(String, String)] = [
     ("PremiumUI", "../PremiumUI"),
     ("PremiumStatusUI", "../PremiumStatusUI"),
     ("StarsUI", "../StarsUI"),
-    ("AffiliateUI", "../AffiliateUI"),
     ("BoostUI", "../BoostUI"),
-    ("StatisticsUI", "../StatisticsUI"),
-    ("LocationUI", "../LocationUI"),
-    ("CalendarUI", "../CalendarUI"),
     ("CommunityUI", "../CommunityUI"),
     ("ReportUI", "../ReportUI"),
     ("WebAppUI", "../WebAppUI"),
     ("CallsUI", "../CallsUI"),
     ("GroupCallScreenUI", "../GroupCallScreenUI"),
     ("ChannelAdminUI", "../ChannelAdminUI"),
-    ("InviteLinksUI", "../InviteLinksUI"),
-    ("InactiveChannelsUI", "../InactiveChannelsUI"),
-    ("LokiRng", "../../submodules/telegram-ios/submodules/Utils/LokiRng"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("UniqueGiftBackground", "../UniqueGiftBackground"),
-    ("InlineMediaGrid", "../InlineMediaGrid"),
-    ("PerfLab", "../PerfLab"),
     ("AppAnalytics", "../AppAnalytics"),
 ]
+
+let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BENCH"] == "1" ? [.define("LOOM_BENCH")] : []
 
 let package = Package(
     name: "PeerInfoUI",
@@ -73,23 +70,36 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "PeerInfoUI",
             dependencies: [
                 .product(name: "ProfileMusicAnalysis", package: "TelegramMedia"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/PeerInfoUI"),
+            path: "Sources/PeerInfoUI",
+            exclude: ["Loom"],
+            swiftSettings: benchSettings, plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "PeerInfoUITests",
             dependencies: [
                 "PeerInfoUI",
+                .product(name: "HostedRows", package: "HostedRows"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "AppAnalytics", package: "AppAnalytics"),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
-                .product(name: "GeneralRows", package: "GeneralRows"),
                 .product(name: "PeerMediaUI", package: "PeerMediaUI"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),

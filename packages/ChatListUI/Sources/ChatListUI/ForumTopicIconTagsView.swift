@@ -4,6 +4,7 @@ import InlineStickerLayer
 import Postbox
 import SwiftSignalKit
 import TelegramContext
+import InlineStickers
 import TelegramTheme
 import TelegramUtils
 import TGUIKit

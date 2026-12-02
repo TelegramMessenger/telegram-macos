@@ -1,7 +1,6 @@
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import GeneralRows
 import InputDataUI
 import Localization
 import Postbox
@@ -16,35 +15,35 @@ import AppAnalytics
 public func walletAuthorizationErrorMessage(_ error: WalletContext.WalletError) -> (title: String, text: String)? {
     switch error {
     case .recoveryPhraseOutdated:
-        return (strings().walletAuthorizedOperationPhraseChangedTitle, strings().walletAuthorizedOperationPhraseChangedInfo)
+        return (L.wallet.authorizedOperationPhraseChangedTitle, L.wallet.authorizedOperationPhraseChangedInfo)
     case .twoStepAuthMissing:
-        return (strings().walletAuthorizedOperationTwoStepRequiredTitle, strings().walletAuthorizedOperationTwoStepRequiredInfo)
+        return (L.wallet.authorizedOperationTwoStepRequiredTitle, L.wallet.authorizedOperationTwoStepRequiredInfo)
     case let .passwordTooFresh(timeout):
-        return (strings().walletAuthorizedOperationPasswordTooNewTitle, strings().walletAuthorizedOperationPasswordTooNewInfo(timeIntervalString(Int(timeout))))
+        return (L.wallet.authorizedOperationPasswordTooNewTitle, L.wallet.authorizedOperationPasswordTooNewInfo(timeIntervalString(Int(timeout))))
     case let .sessionTooFresh(timeout):
-        return (strings().walletAuthorizedOperationSessionTooNewTitle, strings().walletAuthorizedOperationSessionTooNewInfo(timeIntervalString(Int(timeout))))
+        return (L.wallet.authorizedOperationSessionTooNewTitle, L.wallet.authorizedOperationSessionTooNewInfo(timeIntervalString(Int(timeout))))
     case .backupDisabled:
-        return (strings().walletAuthorizedOperationBackupDisabledTitle, strings().walletAuthorizedOperationBackupDisabledInfo)
+        return (L.wallet.authorizedOperationBackupDisabledTitle, L.wallet.authorizedOperationBackupDisabledInfo)
     case .backupNotAvailable:
-        return (strings().walletAuthorizedOperationBackupUnavailableTitle, strings().walletAuthorizedOperationBackupUnavailableInfo)
+        return (L.wallet.authorizedOperationBackupUnavailableTitle, L.wallet.authorizedOperationBackupUnavailableInfo)
     case .keyRotationFailed:
-        return (strings().walletAuthorizedOperationKeyRotationFailedTitle, strings().walletAuthorizedOperationKeyRotationFailedInfo)
+        return (L.wallet.authorizedOperationKeyRotationFailedTitle, L.wallet.authorizedOperationKeyRotationFailedInfo)
     case .proofInvalid:
-        return (strings().walletAuthorizedOperationProofInvalidTitle, strings().walletAuthorizedOperationProofInvalidInfo)
+        return (L.wallet.authorizedOperationProofInvalidTitle, L.wallet.authorizedOperationProofInvalidInfo)
     case .proofExpired:
-        return (strings().walletAuthorizedOperationProofExpiredTitle, strings().walletAuthorizedOperationProofExpiredInfo)
+        return (L.wallet.authorizedOperationProofExpiredTitle, L.wallet.authorizedOperationProofExpiredInfo)
     case .rotationNotFound:
-        return (strings().walletAuthorizedOperationRotationPendingTitle, strings().walletAuthorizedOperationRotationPendingInfo)
+        return (L.wallet.authorizedOperationRotationPendingTitle, L.wallet.authorizedOperationRotationPendingInfo)
     case .commentTooLong:
-        return (strings().walletAuthorizedOperationCommentTooLongTitle, strings().walletAuthorizedOperationCommentTooLongInfo)
+        return (L.wallet.authorizedOperationCommentTooLongTitle, L.wallet.authorizedOperationCommentTooLongInfo)
     case .commentEncryptionRecipientUnavailable:
-        return (strings().walletAuthorizedOperationEncryptFailedTitle, strings().walletAuthorizedOperationEncryptRecipientUnavailableInfo)
+        return (L.wallet.authorizedOperationEncryptFailedTitle, L.wallet.authorizedOperationEncryptRecipientUnavailableInfo)
     case .commentEncryptionFailed:
-        return (strings().walletAuthorizedOperationEncryptFailedTitle, strings().walletAuthorizedOperationEncryptFailedInfo)
+        return (L.wallet.authorizedOperationEncryptFailedTitle, L.wallet.authorizedOperationEncryptFailedInfo)
     case .commentDecryptionFailed:
-        return (strings().walletAuthorizedOperationDecryptFailedTitle, strings().walletAuthorizedOperationDecryptFailedInfo)
+        return (L.wallet.authorizedOperationDecryptFailedTitle, L.wallet.authorizedOperationDecryptFailedInfo)
     case .walletKeyMismatch:
-        return (strings().walletAuthorizedOperationWalletKeyChangedTitle, strings().walletAuthorizedOperationWalletKeyChangedInfo)
+        return (L.wallet.authorizedOperationWalletKeyChangedTitle, L.wallet.authorizedOperationWalletKeyChangedInfo)
     default:
         return nil
     }
@@ -63,17 +62,17 @@ public func presentWalletAuthorizationError(environment: WalletUIEnvironment, _ 
 func walletBackupEnableErrorMessage(_ error: WalletContext.WalletError) -> (title: String, text: String) {
     switch error {
     case .walletKeyMismatch, .recoveryPhraseOutdated, .storage(.identityMismatch), .proofInvalid:
-        return (strings().walletAuthorizedOperationBackupVerifyFailedTitle, strings().walletAuthorizedOperationBackupVerifyFailedInfo)
+        return (L.wallet.authorizedOperationBackupVerifyFailedTitle, L.wallet.authorizedOperationBackupVerifyFailedInfo)
     case .rotationNotFound:
-        return (strings().walletAuthorizedOperationRotationPendingTitle, strings().walletAuthorizedOperationBackupRotationPendingInfo)
+        return (L.wallet.authorizedOperationRotationPendingTitle, L.wallet.authorizedOperationBackupRotationPendingInfo)
     case .proofExpired:
-        return (strings().walletAuthorizedOperationProofExpiredTitle, strings().walletAuthorizedOperationBackupProofExpiredInfo)
+        return (L.wallet.authorizedOperationProofExpiredTitle, L.wallet.authorizedOperationBackupProofExpiredInfo)
     case .invalidMnemonic:
-        return (strings().walletAuthorizedOperationInvalidPhraseTitle, strings().walletAuthorizedOperationInvalidPhraseInfo)
+        return (L.wallet.authorizedOperationInvalidPhraseTitle, L.wallet.authorizedOperationInvalidPhraseInfo)
     case .unavailable:
-        return (strings().walletAuthorizedOperationWalletChangedTitle, strings().walletAuthorizedOperationWalletChangedInfo)
+        return (L.wallet.authorizedOperationWalletChangedTitle, L.wallet.authorizedOperationWalletChangedInfo)
     default:
-        return walletAuthorizationErrorMessage(error) ?? (strings().walletAuthorizedOperationEnableBackupFailedTitle, strings().walletAuthorizedOperationCheckNetworkInfo)
+        return walletAuthorizationErrorMessage(error) ?? (L.wallet.authorizedOperationEnableBackupFailedTitle, L.wallet.authorizedOperationCheckNetworkInfo)
     }
 }
 
@@ -85,60 +84,16 @@ func presentWalletBackupEnableError(environment: WalletUIEnvironment, _ error: W
     let message = walletBackupEnableErrorMessage(error)
     switch error {
     case .walletKeyMismatch, .storage(.identityMismatch), .proofInvalid, .invalidMnemonic, .rotationNotFound:
-        environment.verifyAlert(for: window, header: message.title, information: message.text, ok: strings().walletAuthorizedOperationEnterCurrentPhrase, cancel: strings().walletAuthorizedOperationCancel, successHandler: { _ in
+        environment.verifyAlert(for: window, header: message.title, information: message.text, ok: L.wallet.authorizedOperationEnterCurrentPhrase, cancel: L.wallet.authorizedOperationCancel, successHandler: { _ in
             enterSecretPhrase()
         })
     case .proofExpired, .network:
-        environment.verifyAlert(for: window, header: message.title, information: message.text, ok: strings().walletAuthorizedOperationRetry, cancel: strings().walletAuthorizedOperationCancel, successHandler: { _ in
+        environment.verifyAlert(for: window, header: message.title, information: message.text, ok: L.wallet.authorizedOperationRetry, cancel: L.wallet.authorizedOperationCancel, successHandler: { _ in
             retry()
         })
     default:
         environment.alert(for: window, header: message.title, info: message.text)
     }
-}
-
-private let _id_wallet_password = InputDataIdentifier("_id_wallet_password")
-
-private struct WalletPasswordPromptState: Equatable {
-    let value: InputDataValue
-    let error: InputDataValueError?
-    let isLoading: Bool
-
-    init(value: InputDataValue, error: InputDataValueError?, isLoading: Bool) {
-        self.value = value
-        self.error = error
-        self.isLoading = isLoading
-    }
-
-    func withUpdatedValue(_ value: InputDataValue) -> WalletPasswordPromptState {
-        return WalletPasswordPromptState(value: value, error: self.error, isLoading: self.isLoading)
-    }
-    func withUpdatedError(_ error: InputDataValueError?) -> WalletPasswordPromptState {
-        return WalletPasswordPromptState(value: self.value, error: error, isLoading: self.isLoading)
-    }
-    func withUpdatedLoading(_ isLoading: Bool) -> WalletPasswordPromptState {
-        return WalletPasswordPromptState(value: self.value, error: self.error, isLoading: isLoading)
-    }
-}
-
-private func walletPasswordPromptEntries(state: WalletPasswordPromptState) -> [InputDataEntry] {
-    var entries: [InputDataEntry] = []
-    var sectionId: Int32 = 0
-    var index: Int32 = 0
-
-    entries.append(.sectionId(sectionId, type: .customModern(10)))
-    sectionId += 1
-
-    entries.append(.input(sectionId: sectionId, index: index, value: state.value, error: state.error, identifier: _id_wallet_password, mode: .secure, data: InputDataRowData(viewType: .singleItem), placeholder: nil, inputPlaceholder: strings().walletAuthorizedOperationPasswordPlaceholder, filter: { $0 }, limit: 255))
-    index += 1
-
-    entries.append(.desc(sectionId: sectionId, index: index, text: .plain(strings().walletAuthorizedOperationPasswordInfo), data: InputDataGeneralTextData(detectBold: false, viewType: .textBottomItem)))
-    index += 1
-
-    entries.append(.sectionId(sectionId, type: .customModern(20)))
-    sectionId += 1
-
-    return entries
 }
 
 final class WalletAuthorizedOperationHandle {
@@ -160,12 +115,17 @@ final class WalletAuthorizedOperationHandle {
         }
     }
 
+    func isPromptActive(_ prompt: Int) -> Bool {
+        return activePrompt == prompt && !finished
+    }
+
     func promptDisappeared(_ prompt: Int) -> Bool {
-        guard activePrompt == prompt, !finished else {
+        guard isPromptActive(prompt) else {
             return false
         }
         activePrompt = 0
         finished = true
+        operationDisposable.set(nil)
         return true
     }
 
@@ -177,103 +137,6 @@ final class WalletAuthorizedOperationHandle {
             self.dismissPrompt = nil
         }
     }
-}
-
-@available(macOS 10.15, *)
-private func walletPasswordPromptController<Value>(
-    environment: WalletUIEnvironment,
-    window: Window,
-    handle: WalletAuthorizedOperationHandle,
-    operation: @escaping (String?) -> Signal<Value, WalletContext.WalletError>,
-    next: @escaping (Value) -> Void,
-    failed: @escaping (WalletContext.WalletError) -> Void,
-    passwordRemoved: @escaping () -> Void
-) -> InputDataModalController {
-    let initialState = WalletPasswordPromptState(value: .string(nil), error: nil, isLoading: false)
-    let stateValue = Atomic(value: initialState)
-    let statePromise = ValuePromise(initialState, ignoreRepeated: true)
-    let updateState: ((WalletPasswordPromptState) -> WalletPasswordPromptState) -> Void = { f in
-        statePromise.set(stateValue.modify(f))
-    }
-
-    let dataSignal = statePromise.get() |> map { state in
-        return InputDataSignalValue(entries: walletPasswordPromptEntries(state: state))
-    }
-
-    var dismiss: (() -> Void)?
-    let prompt = handle.beginPrompt()
-
-    let controller = InputDataController(dataSignal: dataSignal, title: strings().walletAuthorizedOperationPasswordTitle, validateData: { data in
-        return .fail(.doSomething { f in
-            guard !stateValue.with({ $0.isLoading }) else {
-                return
-            }
-            guard let password = data[_id_wallet_password]?.stringValue, !password.isEmpty else {
-                f(.fail(.fields([_id_wallet_password : .shake])))
-                return
-            }
-            updateState {
-                $0.withUpdatedLoading(true).withUpdatedError(nil)
-            }
-            handle.operationDisposable.set((walletModalProgress(signal: operation(password), for: window)
-            |> deliverOnMainQueue).start(next: { value in
-                updateState {
-                    $0.withUpdatedLoading(false)
-                }
-                handle.finished = true
-                dismiss?()
-                next(value)
-            }, error: { error in
-                switch error {
-                case .requestPassword, .invalidPassword:
-                    updateState {
-                        $0.withUpdatedLoading(false).withUpdatedError(InputDataValueError(description: strings().walletAuthorizedOperationInvalidPassword, target: .data))
-                    }
-                    f(.fail(.fields([_id_wallet_password : .shake])))
-                case .twoStepAuthMissing:
-                    updateState {
-                        $0.withUpdatedLoading(false)
-                    }
-                    handle.finished = true
-                    handle.releasePrompt(prompt)
-                    dismiss?()
-                    passwordRemoved()
-                default:
-                    updateState {
-                        $0.withUpdatedLoading(false)
-                    }
-                    handle.finished = true
-                    dismiss?()
-                    failed(error)
-                }
-            }))
-        })
-    }, updateDatas: { data in
-        updateState {
-            $0.withUpdatedValue(data[_id_wallet_password] ?? .string(nil)).withUpdatedError(nil)
-        }
-        return .fail(.none)
-    }, afterDisappear: {
-        if handle.promptDisappeared(prompt) {
-            failed(.authorizationCancelled)
-        }
-    }, hasDone: true)
-    controller.analyticsScreen = .walletPassword
-
-    controller.autoInputAction = true
-
-    let interactions = ModalInteractions(acceptTitle: strings().walletAuthorizedOperationContinue, accept: { [weak controller] in
-        controller?.validateInputValues()
-    }, singleButton: true, customTheme: { walletModalTheme })
-
-    let modalController = WalletModalController(controller, modalInteractions: interactions, size: NSMakeSize(300, 300))
-    controller.leftModalHeader = ModalHeaderData(image: theme.icons.modalClose, handler: { [weak modalController] in
-        modalController?.close()
-    })
-    dismiss = { [weak modalController] in
-        modalController?.close()
-    }
-    return modalController
 }
 
 @discardableResult
@@ -291,7 +154,8 @@ public func performWalletAuthorizedOperation<Value>(
     var runWithoutPassword: (() -> Void)?
 
     let presentPrompt: () -> Void = {
-        let modalController = walletPasswordPromptController(environment: environment, window: window, handle: handle, operation: operation, next: next, failed: failed, passwordRemoved: {
+        let prompt = handle.beginPrompt()
+        let library = walletPasswordLoomLibrary(handle: handle, prompt: prompt, window: window, operation: operation, next: next, failed: failed, passwordRemoved: {
             guard retryState.consumeRemovedPasswordRetry() else {
                 failed(.twoStepAuthMissing)
                 return
@@ -299,8 +163,18 @@ public func performWalletAuthorizedOperation<Value>(
             handle.finished = false
             runWithoutPassword?()
         })
+        guard let modalController = WalletPasswordPrompt(context: context, library: library, onClose: {
+            if handle.promptDisappeared(prompt) {
+                failed(.authorizationCancelled)
+            }
+        }) else {
+            handle.releasePrompt(prompt)
+            handle.finished = true
+            failed(.authorizationCancelled)
+            return
+        }
         handle.dismissPrompt = { [weak modalController] in
-            modalController?.close()
+            modalController?.closeDirectly()
         }
         showModal(with: modalController, for: window)
     }

@@ -1,0 +1,45 @@
+component OverviewPill(tile) {
+    HStack(spacing: 0) {
+        Text(tile.detail).font(size: 11, weight: "semibold").monospaced("digits").color(tile.tint == "" ? "secondary" : tile.tint).lineLimit(1).contentTransition("textMorph")
+    }.padding(h: tile.tint == "" ? 0 : 7).frame(height: 18)
+        .background(tile.tint == "" ? "clear" : color(light: tile.tint + "@0.13", dark: tile.tint + "@0.2"))
+        .cornerRadius(9)
+        .offset(y: 1)
+        .transition("softGrow@0.7|fade").animation(duration: 0.3, curve: "easeInOut")
+}
+
+component OverviewTile(tile, skeleton) {
+    ZStack(alignment: .topLeading) {
+        VStack(spacing: 3, alignment: .leading) {
+            Text(tile.title).font(size: 12).color(.secondary).lineLimit(1)
+            Wrap(spacing: 8) {
+                Text(tile.value).font(size: 20, weight: "semibold").monospaced("digits").color(.text).lineLimit(1).contentTransition("textMorph")
+                if tile.detail != "" {
+                    ZStack { OverviewPill(tile: tile) }.frame(minHeight: 25)
+                }
+            }.frame(minHeight: 18)
+        }.padding(top: 11, leading: 14, bottom: 12, trailing: 14)
+            .opacity(skeleton ? 0 : 1).animation(duration: 0.3, curve: "easeOut")
+        if skeleton {
+            VStack(spacing: 0, alignment: .leading) {
+                ShimmerBlock(radius: 5, color: color(light: "#0000000f", dark: "#ffffff12"), shine: color(light: "#ffffffbf", dark: "#ffffff29")).frame(width: 84, height: 10)
+                ShimmerBlock(radius: 7, color: color(light: "#0000000f", dark: "#ffffff12"), shine: color(light: "#ffffffbf", dark: "#ffffff29")).frame(width: 118, height: 18).margin(top: 9)
+            }.padding(top: 14, leading: 14).transition(.fade).animation(duration: 0.22, curve: "easeOut")
+        }
+    }.fillWidth().background(.card).cornerRadius(20).accessibility(role: "none").id("overviewTile" + str(tile.id))
+}
+
+component StatisticsOverview(overview) {
+    VStack(spacing: 0) {
+        VStack(spacing: 8) {
+            for row in overview.rows key row.id {
+                HStack(spacing: 8, alignment: .top) {
+                    for tile in row.tiles key tile.id {
+                        OverviewTile(tile: tile, skeleton: overview.state == "skeleton").fillWidth()
+                    }
+                    if count(row.tiles) == 1 { Spacer().fillWidth() }
+                }.fillWidth()
+            }
+        }.frame(maxWidth: 600)
+    }.padding(h: 20).fillWidth().accessibility(overview.label, value: overview.spoken)
+}

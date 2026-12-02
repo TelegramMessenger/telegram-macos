@@ -711,14 +711,6 @@ final class DocumentCanvasView: NSView {
         needsDisplay = true; notifySelectionChanged()
     }
 
-    /// Moves the selection anchor (keeps the head).
-    func setSelectionAnchor(global pos: Int) {
-        clearTableSelection()
-        pendingFormatToggles.removeAll()
-        anchor = pos
-        needsDisplay = true; notifySelectionChanged()
-    }
-
     // MARK: - Caret blink lifecycle + selection-change notification
 
     /// Replaces the old UITextInputDelegate bracketing. NSTextInputClient wants character-coordinate
@@ -764,26 +756,6 @@ final class DocumentCanvasView: NSView {
         stopCaretBlink(); clearTableSelection(); draggingEndpoint = nil; draggingTableKnob = nil
         breakUndoCoalescing()   // losing focus ends any open typing/deleting run (matches native)
         return super.resignFirstResponder()
-    }
-
-    /// Demo helper: set a selection spanning the middle of two blocks by index.
-    func selectAcrossBlocks(firstIndex: Int, secondIndex: Int) {
-        guard boxes.indices.contains(firstIndex), boxes.indices.contains(secondIndex) else { return }
-        anchor = boxes[firstIndex].textStart + boxes[firstIndex].textLength / 2
-        head = boxes[secondIndex].textStart + boxes[secondIndex].textLength / 2
-        window?.makeFirstResponder(self)
-        needsDisplay = true; notifySelectionChanged()
-    }
-
-    /// Demo helper: set a selection spanning mid-way through two leaf regions by document-order index.
-    func selectAcrossLeafRegions(firstLeaf: Int, secondLeaf: Int) {
-        let regions = allLeafRegions()
-        guard regions.indices.contains(firstLeaf), regions.indices.contains(secondLeaf) else { return }
-        let r1 = regions[firstLeaf], r2 = regions[secondLeaf]
-        anchor = r1.globalStart + max(1, r1.length / 2)
-        head   = r2.globalStart + max(1, r2.length / 2)
-        window?.makeFirstResponder(self)
-        needsDisplay = true; notifySelectionChanged()
     }
 }
 #endif

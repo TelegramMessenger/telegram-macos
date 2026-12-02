@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 final class ImageAlphaAnalysisTests: XCTestCase {
     private func image(subject: NSColor?, transparentBorder: Bool) throws -> CGImage {

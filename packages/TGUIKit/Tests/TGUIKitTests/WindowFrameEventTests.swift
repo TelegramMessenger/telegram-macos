@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TGUIKit
+@testable import LoomAppKit
 
 final class WindowFrameEventTests: XCTestCase {
     func testFrameGestureBypassesHandlersAndContentGestureKeepsThemAcrossTheFrame() throws {

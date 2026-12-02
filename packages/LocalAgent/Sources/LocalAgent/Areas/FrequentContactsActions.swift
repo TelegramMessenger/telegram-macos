@@ -30,12 +30,12 @@ extension LocalAgentActionDispatcher {
             return nil
         }
         guard let current = environment.frequentContacts() else {
-            return .failure(.failed(L10n.frequentContactsActionsFrequentContactsLoadFailed))
+            return .failure(.failed(L.frequentContacts.actionsFrequentContactsLoadFailed))
         }
         if let enabled = params["enabled"] as? Bool, enabled != (current != nil) {
-            let text = enabled ? L10n.frequentContactsActionsEnableFrequentContacts : L10n.frequentContactsActionsDisableFrequentContacts
-            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.frequentContactsActionsFrequentContacts, text: L10n.frequentContactsActionsChangeConfirmation(text), actionTitle: enabled ? L10n.frequentContactsActionsTurnOn : L10n.frequentContactsActionsTurnOff)).flatMap { () -> Result<Any, LocalAgentActionError> in
-                self.environment.setFrequentContactsEnabled(enabled) ? .success(["enabled": enabled]) : .failure(.failed(L10n.frequentContactsActionsChangeFrequentContactsFailed))
+            let text = enabled ? L.frequentContacts.actionsEnableFrequentContacts : L.frequentContacts.actionsDisableFrequentContacts
+            return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.frequentContacts.actionsFrequentContacts, text: L.frequentContacts.actionsChangeConfirmation(text), actionTitle: enabled ? L.frequentContacts.actionsTurnOn : L.frequentContacts.actionsTurnOff)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                self.environment.setFrequentContactsEnabled(enabled) ? .success(["enabled": enabled]) : .failure(.failed(L.frequentContacts.actionsChangeFrequentContactsFailed))
             }
         }
         guard let people = current else {
@@ -44,10 +44,10 @@ extension LocalAgentActionDispatcher {
         if params["remove"] != nil {
             return chat(params, key: "remove", permissions: permissions).flatMap { chat -> Result<Any, LocalAgentActionError> in
                 guard people.contains(where: { $0.id == chat.id }) else {
-                    return .failure(.invalid(L10n.frequentContactsActionsContactNotFrequent(chat.title)))
+                    return .failure(.invalid(L.frequentContacts.actionsContactNotFrequent(chat.title)))
                 }
-                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.frequentContactsActionsFrequentContacts, text: L10n.frequentContactsActionsRemoveContactConfirmation(chat.title), actionTitle: L10n.frequentContactsActionsRemove)).flatMap { () -> Result<Any, LocalAgentActionError> in
-                    self.environment.removeFrequentContact(chat) ? .success(["removed": chat.json]) : .failure(.failed(L10n.frequentContactsActionsRemoveContactFailed(chat.title)))
+                return self.confirmIfNeeded(rule, LocalAgentConfirmation(title: L.frequentContacts.actionsFrequentContacts, text: L.frequentContacts.actionsRemoveContactConfirmation(chat.title), actionTitle: L.frequentContacts.actionsRemove)).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    self.environment.removeFrequentContact(chat) ? .success(["removed": chat.json]) : .failure(.failed(L.frequentContacts.actionsRemoveContactFailed(chat.title)))
                 }
             }
         }

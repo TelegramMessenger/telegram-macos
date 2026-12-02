@@ -31,7 +31,7 @@ struct ModelPreviewFailurePolicy {
         var bytes = Data(count: Int(info.st_size))
         let count = bytes.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, $0.count) }
         guard count == bytes.count, let decoded = try? JSONDecoder().decode([Record].self, from: bytes) else { return }
-        records = Array(decoded.filter { $0.digest.count == Int(CC_SHA256_DIGEST_LENGTH) && $0.size > 0 && $0.size <= ModelPreviewLimits.standard.maxFileSize && ModelPreviewFormat.supportedExtensions.contains($0.format) }.suffix(Self.maximumRecords))
+        records = Array(decoded.filter { $0.digest.count == Int(CC_SHA256_DIGEST_LENGTH) && $0.size > 0 && $0.size <= ModelPreviewLimits.standard.maxFileSize && ModelPreviewFormat.importExtensions.contains($0.format) }.suffix(Self.maximumRecords))
     }
 
     static func resetForBuild(_ file: URL, build: String) {

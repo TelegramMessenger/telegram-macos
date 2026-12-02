@@ -59,11 +59,11 @@ Destructive actions and assistant retain Ask because both actually had Lockdown 
 | BASELINE | Message rich text, inline/reply markup URL and auth buttons, context menus, accessibility dispatch | `ChatInterfaceInteraction`, `ChatRichTextRowItem`, `InAppLinks` -> global executor |
 | BASELINE | Peer links, Instant View article/context-menu/window links, automatic Instant View fallback | `PeerMediaWebpageRowContent`, `InstantPageViewController`, `InstantPageSelectText`, `InstantViewWindow`, `ChatInteractionPermissions` -> global executor |
 | BASELINE | TON link executed through the app link dispatcher | `InAppLinks` calls `BrowserStateContext.open(... scope: .baseline)` once |
-| BASELINE | Browser activated page links and TON popup link handling | `WebsiteController` navigation delegate |
+| BASELINE | Browser activated page links and TON popup link handling | `WebsiteSession` navigation delegate (`WebsiteLoomLibrary`) |
 | BASELINE | Mini-app same-origin clicked links / open_link bridge | `WebpageModalController` or global executor |
 | EXTENDED | Direct Instant View / TON browser opens, public add and popup/tab manager routes | `BrowserState`, `WebappBrowser`; internal confirmed insertion does not prompt again |
-| EXTENDED | Browser typed address / origin navigation | `WebsiteController.navigateTo(address:)` |
-| EXTENDED | Game clicked links; embedded-page clicked links; payment-web clicked links | `WebGameViewController`, `instantPageWebEmbedView`, `PaymentWebInteractionController` |
+| EXTENDED | Browser typed address / origin navigation | `WebsiteSession.navigate("address")` (`WebsiteLoomLibrary`) |
+| EXTENDED | Game clicked links; embedded-page clicked links; payment-web clicked links | `WebGameSession` (WebGameLoomLibrary), `instantPageWebEmbedView`, `PaymentWebControl` (PaymentWebLoomLibrary) |
 | EXTENDED | Chat HTML/widget and profile-widget external links, t.me/@id targets | `ChatHTMLRowItem`, `BotProfileWidgetRowItem`; base button confirmation remains at default, scoped rule rechecked after it |
 | EXTENDED | Profile-widget privacy-policy URL menu | `PeerInfoController+BotProfileWidget`; original `NSWorkspace.open` at default/OFF |
 | EXTENDED | Assistant provider URLs; crash website/App Store buttons | `AIAssistantSettingsController`, `CrashRecovery`; original `NSWorkspace.open` path at default/OFF |
@@ -86,15 +86,15 @@ Browser back, forward, reload and already-loaded history selection have no categ
 | EXTENDED | Browser share-message widget preview | `BrowserHooksInstall` |
 | EXTENDED | Public direct mini-app/game add and popup/tab manager routes | `BrowserLinkManager.open`, `WebappBrowserController.add`; original insertion path at default/OFF |
 | EXTENDED | Already-open mini-app JS bridge, navigation and late download-publication checks | `WebpageModalController`, miniApps rechecks; original riskyFiles download confirmation stays BASELINE |
-| EXTENDED | New agent mini-app execution/control metadata and game-script admission | `LocalAgent` mini-app areas/permissions; `WebGameViewController` |
+| EXTENDED | New agent mini-app execution/control metadata and game-script admission | `LocalAgent` mini-app areas/permissions; `WebGameSession` (WebGameLoomLibrary) |
 
 ## Web and images
 
 | Class | Entry points | Boundary / source |
 | --- | --- | --- |
 | EXTENDED | Instant View embed creation and navigation block | `instantPageWebEmbedView`, webEmbeds (default Allow) |
-| BASELINE | Payment-method / external-verification initial page loading | `PaymentWebInteractionController` initializer, webPayments |
-| EXTENDED | Payment JS submission and navigation verification callbacks | `PaymentWebInteractionController.handleScriptMessage` and navigation delegate, webPayments |
+| BASELINE | Payment-method / external-verification initial page loading | `PaymentWebLoomLibrary.make` (screen state) and `PaymentWebControl` init (no WKWebView under Never), webPayments |
+| EXTENDED | Payment JS submission and navigation verification callbacks | `PaymentWebControl.handleScriptMessage` and navigation delegate, webPayments |
 | BASELINE | Native browser, mini-app, game, local-agent web-widget, embed and payment WebKit configurations | `LockdownMode.applyWebLockdown`, advancedWebFeatures |
 | BASELINE | Startup/settings ImageIO allowlist and image service propagation | `LockdownImageIO`, `main.swift`, `LockdownSettingsController`, `ImageDecodeProtocol` / server |
 
@@ -136,17 +136,17 @@ The native image allowlist is process-sticky as in the base; changing to Allow a
 | BASELINE | Ordinary cloud-message deletion: menu, selection, keyboard, editing-message deletion | `ChatController` normal deletion boundary -> `confirmLockdownDestructiveAction(scope: .baseline)` |
 | BASELINE | Header/chat-list Clear History | `PeerHistoryAlerts.clearHistory` |
 | EXTENDED | Admin delete/clear-author-history and community-ban warning | `DeleteGroupMessagesController`; `commit` rechecks current Never before subscribing or mutating; request signals are constructed earlier |
-| EXTENDED | Gallery album/message deletion; shared-media selection/admin deletion and row/grid callers | `GalleryViewer`, `PeerMediaController`, `PeerMediaRowContent`, `PeerPhotosMonthItem` |
+| EXTENDED | Gallery album/message deletion; shared-media selection/admin deletion and row/grid callers | `GalleryViewer`, `PeerMediaLoomLibrary`, `PeerMediaRowContent` |
 | EXTENDED | Clear Scheduled Messages in chat/thread | `ChatController` |
 | EXTENDED | Auto-remove settings Clear History | `AutoremoMessagesController` |
 | EXTENDED | Chat-list/peer-info delete/leave and forum/saved-topic deletion | `LeaveChatActions`, including owner-leave continuation |
 | EXTENDED | Block+Delete, Remove and Close, Report Spam and Close | `ChatController`; block/report without deletion retains base behavior |
-| EXTENDED | Bulk inactive-channel leave, News/Chats removal | `InactiveChannelsController`, `NewsController`, `ChatInputStateContainers` |
+| EXTENDED | Bulk inactive-channel leave, News/Chats removal | `InactiveChannelsController`, `NewsFeedModel` (`NewsFeedModel+Arguments` `makeArguments`), `ChatInputStateContainers` |
 | EXTENDED | Agent destructive-tool/category metadata, delete/cancel subcommands and pending approvals | `LocalAgentPermissions`, `LocalAgentActions`, dispatcher params, groups/housekeeping actions; installed hook checks category scope plus assistant baseline once |
 | BASELINE | Assistant tool permissions, batches, drafts, ordinary action confirmation, quiet/UI-control refusal | `LocalAgentPermissions`, dispatcher and `LocalAgentHooksInstall` |
 | BASELINE | Assistant autonomous hooks, harness restriction sync and reply/widget/remote-image sanitization | `AIAssistantService`, `LocalAgentMessageHooks`, `AIAssistantLockdown` |
 
-Calendar entries/message-range operations, recent-call history, assistant local-history clearing/deletion and other custom-chat local contents, local failed/unsent-message deletion and upload cancellation (`ChatRowItem`, `ChatMediaContentView`, `PeerMediaFileRowContent`, `PeerMediaVoiceRowItem`), agent `clear_call_history`, already-open-chat navigation and automatic cache/temporary-resource cleanup have no newly added destructive/chat gates.
+Calendar entries/message-range operations, recent-call history, assistant local-history clearing/deletion and other custom-chat local contents, local failed/unsent-message deletion and upload cancellation (`ChatRowItem`, `ChatMediaContentView`, `PeerMediaFileRowContent`), agent `clear_call_history`, already-open-chat navigation and automatic cache/temporary-resource cleanup have no newly added destructive/chat gates.
 
 ## Verification
 
@@ -156,8 +156,6 @@ The supplied `tc.sh` / `TC_DERIVED` invocation is used for every changed package
 | --- | --- |
 | LockdownMode Swift tests | 15 passed: defaults, every supported rule, baseline/extended strictness, invalid/missing storage, OFF and pending-policy changes |
 | `tools/tests/lockdown-files/run.py` | 18 passed: default/OFF export behavior, strict Never, pending changes, MIME disguise, actual Quick Look content-mismatch/Finder authorization and real drag publication |
-| `tools/tests/gallery-delete-confirm/run.py` | 165 assertions passed: actual gallery deletion, scope preservation, cancellation and strict Never |
-| `tools/tests/delete-actions-context/run.py` | 18 passed: deletion lifetimes/analytics and pending community-warning commit denial |
 | `tools/tests/audio-playback-session/run.py` | 39 passed: default/OFF decoder and preload behavior, strict Never, resume and stale approval ownership |
 | `tools/tests/local-agent-passcode/run.py` | 24 passed in both debug and release: passcode and category/pending-policy boundaries |
 | `tools/tests/lockdown-categories/run.py` | 15 passed: assistant/mini-app metadata, browser controls/defaults, single authorization and actual provider-link OFF/default/strict behavior |

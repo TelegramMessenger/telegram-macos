@@ -80,6 +80,9 @@ public final class WidgetValidatorSession: NSObject, WidgetValidatorServiceXPC {
         }
         let thread = shared ? TrustedValidator.sharedThreadForNextValidator() : JSThread(name: "widget.validator.service")
         thread.operationWatchdog = { WidgetNativeWatchdog.shared.begin() }
+        #if DEBUG
+        thread.async { WidgetParseProbe.markServiceThread() }
+        #endif
         let made = TrustedValidator.background(theme: String(theme.prefix(16)), resources: resources, thread: thread) { [weak self] kind, detail in
             self?.record(kind, detail)
         }
@@ -149,6 +152,8 @@ public final class WidgetValidatorSession: NSObject, WidgetValidatorServiceXPC {
             answer = Self.reply(validator.processBinary(payload, canvas: canvas, typed: request.flag == true), canvas: canvas, strict: isStrict)
         case .query:
             answer.text = validator.validateQuery(request.text ?? "")
+        case .queryForRenderer:
+            answer.text = validator.validateQueryForRenderer(request.text ?? "")
         case .rewriteMediaQuery:
             answer.text = validator.rewriteMediaQuery(request.text ?? "")
         case .listen:

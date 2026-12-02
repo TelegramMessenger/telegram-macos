@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+package="$root/packages/LoomTelegram"
+build="$package/.build/devtools"
+if [ "$#" -eq 0 ]; then set -- help; fi
+export LOOM_DEVELOPER_CLI=1
+if [ -n "${LOOM_BIN:-}" ]; then exec "$LOOM_BIN" "$@"; fi
+sh "$root/tools/loom/require-engine.sh" "$root"
+mkdir -p "$build/module-cache" "$build/cache" "$build/config" "$build/security"
+export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$build/module-cache}"
+export SWIFT_MODULE_CACHE_PATH="${SWIFT_MODULE_CACHE_PATH:-$build/module-cache}"
+build_args=(--package-path "$package" --scratch-path "$build" -c release
+    --cache-path "$build/cache" --config-path "$build/config" --security-path "$build/security")
+if [ "${LOOM_SWIFTPM_NATIVE:-0}" = 1 ]; then
+    build_args+=(--build-system native --disable-sandbox)
+fi
+compile_log="$(mktemp "$build/loom-build.XXXXXXXX")"
+trap 'rm -f "$compile_log"' EXIT
+if ! nice -n 10 swift build -j 4 "${build_args[@]}" --product loomc-telegram -Xswiftc -num-threads -Xswiftc 4 -Xswiftc -DLOOM_DIAGNOSTICS >"$compile_log" 2>&1 ||
+   ! bin="$(swift build "${build_args[@]}" --show-bin-path 2>>"$compile_log")"; then
+    cat "$compile_log" >&2
+    if [[ " $* " == *" --json "* ]]; then
+        printf '%s\n' '{"ok":false,"error":"Loom CLI build failed; see stderr"}'
+    fi
+    exit 1
+fi
+rm -f "$compile_log"
+trap - EXIT
+exec "$bin/loomc-telegram" "$@"

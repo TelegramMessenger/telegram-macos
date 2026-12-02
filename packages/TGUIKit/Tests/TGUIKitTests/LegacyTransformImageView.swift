@@ -1,4 +1,5 @@
 @testable import TGUIKit
+@testable import LoomNative
 import Cocoa
 import AVFoundation
 import SwiftSignalKit

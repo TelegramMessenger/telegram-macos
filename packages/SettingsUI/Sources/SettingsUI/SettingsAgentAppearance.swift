@@ -133,7 +133,7 @@ extension SettingsAgentAppearance {
     }
 
     private static func cloudThemeList<Context: AccountContextProtocol>(context: Context) -> Signal<[TelegramTheme], NoError> {
-        return SettingsHooks.shared.cloudThemes(context) |> take(1) |> map { $0.themes } |> timeout(10, queue: .mainQueue(), alternate: .single([]))
+        return (AppActions.perform(.settingsCloudThemes, context) ?? .single(CloudThemesCachedData(themes: []))) |> take(1) |> map { $0.themes } |> timeout(10, queue: .mainQueue(), alternate: .single([]))
     }
 
     public static func themes<Context: AccountContextProtocol>(context: Context) -> Signal<[SettingsAgentTheme], NoError> {
@@ -243,7 +243,7 @@ extension SettingsAgentAppearance {
                 settingsBase = nil
             }
             return turnOffAutoNight(accountManager) |> deliverOnMainQueue |> mapToSignal { off in
-                let apply: Signal<String?, NoError> = SettingsHooks.shared.downloadAndApplyCloudTheme(context, cloud, settingsBase, true) |> map { _ -> String? in nil } |> `catch` { _ -> Signal<String?, NoError> in .single("The theme didn't download. Try again.") } //TODOLANG
+                let apply: Signal<String?, NoError> = (AppActions.perform(.settingsDownloadAndApplyCloudTheme, context, (cloud, settingsBase, true)) ?? .complete()) |> map { _ -> String? in nil } |> `catch` { _ -> Signal<String?, NoError> in .single("The theme didn't download. Try again.") } //TODOLANG
                 return (apply |> then(.single(nil)) |> take(1) |> timeout(45, queue: .mainQueue(), alternate: .single("The theme didn't download in time. Try again."))) //TODOLANG
                     |> mapToSignal { error -> Signal<(error: String?, autoNightOff: Bool), NoError> in
                         guard error == nil else {

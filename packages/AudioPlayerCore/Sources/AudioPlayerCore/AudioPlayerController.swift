@@ -1,12 +1,12 @@
 import ImageDecodeXPC
 import Cocoa
 import Foundation
-import TGUIKit
+import LoomNative
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import Localization
-import TelegramTheme
+import FoundationUtils
 import TelegramContext
 import TelegramUtils
 import TelegramMediaUtils
@@ -173,9 +173,9 @@ public class APSongItem : APItem {
                     songName = ""
                 }
                 if file.isVoice {
-                    performerName = strings().audioControllerVoiceMessage
+                    performerName = L.audioController.voiceMessage
                 } else {
-                    performerName = strings().audioControllerVideoMessage
+                    performerName = L.audioController.videoMessage
                 }
             }  else {
                 var t:String?
@@ -191,12 +191,12 @@ public class APSongItem : APItem {
                 if let t = t {
                     songName = t
                 } else {
-                    songName = p != nil ? strings().audioUntitledSong : ""
+                    songName = p != nil ? L.audio.untitledSong : ""
                 }
                 if let p = p {
                     performerName = p
                 } else {
-                    performerName = file.fileName ?? strings().audioUnknownArtist
+                    performerName = file.fileName ?? L.audio.unknownArtist
                 }
             }
 
@@ -245,12 +245,12 @@ public class APSongItem : APItem {
             if let t = t {
                 songName = t
             } else {
-                songName = p != nil ? strings().audioUntitledSong : ""
+                songName = p != nil ? L.audio.untitledSong : ""
             }
             if let p = p {
                 performerName = p
             } else {
-                performerName = file.fileName ?? strings().audioUnknownArtist
+                performerName = file.fileName ?? L.audio.unknownArtist
             }
         } else {
             fatalError("🤔")
@@ -311,7 +311,7 @@ public class APSongItem : APItem {
     
     public var coverFileMediaReference: FileMediaReference? {
         if let coverResource = coverResource {
-            let previewRepresentations = [TelegramMediaImageRepresentation(dimensions: PixelDimensions(PeerMediaIconSize), resource: coverResource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)]
+            let previewRepresentations = [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: Int32(PeerMediaIconSize.width), height: Int32(PeerMediaIconSize.height)), resource: coverResource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)]
             let coverFile = TelegramMediaFile(fileId: MediaId(namespace: 0, id: arc4random64()), partialReference: nil, resource: resource, previewRepresentations: previewRepresentations, videoThumbnails: [], immediateThumbnailData: nil, mimeType: ext, size: nil, attributes: [], alternativeRepresentations: [])
 
             switch self.entry {
@@ -895,7 +895,6 @@ public class APController : NSResponder {
     private let controlCenter: MediaPlaybackControlCenter
    
     private let statusDisposable = MetaDisposable()
-    private let readyDisposable = MetaDisposable()
 
 
     private let statePromise = ValuePromise(State.default, ignoreRepeated: true)
@@ -912,7 +911,9 @@ public class APController : NSResponder {
                 if oldValue.volume != state.volume {
                     mediaPlayer?.setVolume(state.volume)
                 }
-                notifyGlobalStateChanged(animated: true)
+                if oldValue.status == state.status || state.status != .stopped || completingPlaylistGeneration != playlistGeneration {
+                    notifyGlobalStateChanged(animated: true)
+                }
                 
 
             }
@@ -1069,10 +1070,10 @@ public class APController : NSResponder {
         }
     }
 
-    public func notifyCompleteQueue(animated: Bool) {
+    private func notifyCompleteQueue(animated: Bool) {
         let generation = self.playlistGeneration
         for listener in self.listeners {
-            guard self.playlistGeneration == generation else { return }
+            guard self.playlistGeneration == generation, self.mediaPlayer == nil, self.state.status == .stopped else { return }
             if let value = listener.value as? APDelegate {
                 value.audioDidCompleteQueue(for: self, animated: animated)
             }
@@ -1247,6 +1248,7 @@ public class APController : NSResponder {
     }
     
     public func nextOrderState() {
+        played.removeAll()
         switch self.state.orderState {
         case .normal:
             self.state.orderState = .reversed
@@ -1255,6 +1257,10 @@ public class APController : NSResponder {
         case .random:
             self.state.orderState = .normal
         }
+    }
+    public func toggleShuffle() {
+        played.removeAll()
+        state.orderState = state.orderState == .random ? .normal : .random
     }
     public func nextRepeatState() {
         switch self.state.repeatState {
@@ -1268,9 +1274,6 @@ public class APController : NSResponder {
     }
     
     public var canMakeRepeat: Bool {
-        return false
-    }
-    public var canMakeOrder: Bool {
         return false
     }
 
@@ -1296,9 +1299,16 @@ public class APController : NSResponder {
         return playOrPause(pullItems.firstIndex(where: { $0.entry.isEqual(to: id) }))
     }
 
+    public func playOrPause(profileFileId: MediaId) -> Bool {
+        return playOrPause(pullItems.firstIndex {
+            guard case let .savedMusic(reference, _) = $0.entry else { return false }
+            return reference.media.fileId == profileFileId
+        })
+    }
+
     private func playOrPause(_ index: Int?) -> Bool {
         if let index = index {
-            if index != self.current, current != -1 {
+            if index != self.current || song == nil {
                 self.current = index
                 dequeueCurrent()
             } else {
@@ -1353,8 +1363,12 @@ public class APController : NSResponder {
                 current += 1
             }
         case .random:
-            played.append(current)
-            current = Int.random(in: 0 ..< pullItems.count)
+            let remaining = pullItems.indices.filter { $0 != current && !played.contains($0) }
+            let alternatives = pullItems.indices.filter { $0 != current }
+            if remaining.isEmpty { played.removeAll() }
+            guard let candidate = (remaining.isEmpty ? alternatives : remaining).randomElement() else { return false }
+            if current >= 0 { played.append(current) }
+            current = candidate
         }
         
         dequeueCurrent()
@@ -1382,7 +1396,8 @@ public class APController : NSResponder {
             if !played.isEmpty {
                 current = played.removeLast()
             } else {
-                current = Int.random(in: 0 ..< pullItems.count)
+                let candidate = Int.random(in: 0 ..< (pullItems.count - 1))
+                current = candidate < current ? candidate : candidate + 1
             }
         }
         
@@ -1413,11 +1428,15 @@ public class APController : NSResponder {
                 self.completingPlaylistGeneration = nil
             }
         }
-        self.notifyCompleteQueue(animated: true)
-        guard self.playlistGeneration == generation else { return }
+        let stoppedPlaybackGeneration = self.playbackGeneration &+ 1
+        self.stop(notifyListeners: false)
+        guard self.playlistGeneration == generation, self.playbackGeneration == stoppedPlaybackGeneration else { return }
         self.state.status = .stopped
-        guard self.playlistGeneration == generation else { return }
-        self.cleanup()
+        guard self.playlistGeneration == generation, self.playbackGeneration == stoppedPlaybackGeneration else { return }
+        self.notifyCompleteQueue(animated: true)
+        guard self.playlistGeneration == generation, self.mediaPlayer == nil, self.state.status == .stopped else { return }
+        self.listeners.removeAll()
+        self.controlCenter.clearNowPlaying()
     }
 
     public var currentSong:APSongItem? {
@@ -1453,7 +1472,7 @@ public class APController : NSResponder {
         }
         let generation = self.playlistGeneration
         let playbackGeneration = self.playbackGeneration
-        confirmLockdownFileAction(file, for: context.window, scope: .extended, title: "Play Risky File?", information: "This audio file may contain unsafe content. Play it only if you trust the sender.", action: "Play File") { [weak self, weak item] confirmed in //TODOLANG
+        confirmLockdownFileAction(file, for: context.window, scope: .extended, title: L.lockdown.fileActionsPlayRiskyFileTitle, information: L.lockdown.fileActionsPlayRiskyFileInfo, action: L.lockdown.fileActionsPlayFile) { [weak self, weak item] confirmed in
             guard let self, let item, self.playlistGeneration == generation, self.playbackGeneration == playbackGeneration, self.song === item, self.currentSong === item else { return }
             if confirmed {
                 completion()
@@ -1575,6 +1594,19 @@ public class APController : NSResponder {
     }
 
     public func audioPlayerDidFinishPlaying() {
+        let isAtEnd: Bool
+        switch state.orderState {
+        case .normal:
+            isAtEnd = current == 0
+        case .reversed:
+            isAtEnd = current == pullItems.count - 1
+        case .random:
+            isAtEnd = played.count >= pullItems.count - 1
+        }
+        if self is APProfileSavedController, state.repeatState == .none, isAtEnd || !nextEnabled {
+            state.status = .paused
+            return
+        }
         let generation = self.playlistGeneration
         let playbackGeneration = self.playbackGeneration &+ 1
         self.stop()
@@ -1584,15 +1616,6 @@ public class APController : NSResponder {
         case .one:
             self.dequeueCurrent()
         case .none:
-            let isAtEnd: Bool
-            switch self.state.orderState {
-            case .normal:
-                isAtEnd = self.current == 0
-            case .reversed:
-                isAtEnd = self.current == self.pullItems.count - 1
-            case .random:
-                isAtEnd = false
-            }
             if isAtEnd {
                 self.complete()
             } else if needNext && self.nextEnabled {
@@ -1616,6 +1639,13 @@ public class APController : NSResponder {
     }
 
     public func stop() {
+        if self.completingPlaylistGeneration == self.playlistGeneration, self.state.status == .stopped, self.mediaPlayer == nil {
+            return
+        }
+        self.stop(notifyListeners: true)
+    }
+
+    private func stop(notifyListeners: Bool) {
         self.playbackGeneration &+= 1
         let generation = self.playbackGeneration
         let item = self.song
@@ -1623,6 +1653,7 @@ public class APController : NSResponder {
         self.mediaPlayer = nil
         player?.actionAtEnd = .stop
         player?.pause()
+        guard self.playbackGeneration == generation else { return }
         self.statusDisposable.set(nil)
         self.timebaseDisposable.set(nil)
         self.itemDisposable.set(nil)
@@ -1634,7 +1665,7 @@ public class APController : NSResponder {
         guard self.playbackGeneration == generation else { return }
         item?.state = .stoped
         guard self.playbackGeneration == generation else { return }
-        if let item {
+        if notifyListeners, let item {
             self.notifySongDidStopPlaying(item: item, animated: false)
         }
     }
@@ -1700,7 +1731,6 @@ public class APController : NSResponder {
         itemDisposable.dispose()
         songStateDisposable.dispose()
         prevNextDisposable.dispose()
-        readyDisposable.dispose()
         statusDisposable.dispose()
         timebaseDisposable.dispose()
     }
@@ -1845,9 +1875,6 @@ public class APChatMusicController : APChatController {
     public override var canMakeRepeat: Bool {
         return true
     }
-    public override var canMakeOrder: Bool {
-        return true
-    }
 }
 
 public class APChatVoiceController : APChatController {
@@ -1916,12 +1943,15 @@ public class APSingleResourceController : APController {
 public class APProfileSavedController : APController {
     public let profileMusicContext: ProfileSavedMusicContext
     public let peer: EnginePeer
+    private let selectedFile: TelegramMediaFile?
+    private var started = false
     
     public private(set) var currentState: ProfileSavedMusicContext.State?
     
-    public init(context: (any AccountContextProtocol), peer: EnginePeer, profileMusicContext: ProfileSavedMusicContext, baseRate: Double = 1.0, volume: Float = 1.0) {
+    public init(context: (any AccountContextProtocol), peer: EnginePeer, profileMusicContext: ProfileSavedMusicContext, selectedFile: TelegramMediaFile? = nil, baseRate: Double = 1.0, volume: Float = 1.0) {
         self.peer = peer
         self.profileMusicContext = profileMusicContext
+        self.selectedFile = selectedFile
         super.init(context: context, streamable: true, baseRate: baseRate, volume: volume)
     }
 
@@ -1930,47 +1960,48 @@ public class APProfileSavedController : APController {
     }
 
     public override func start() {
+        guard !started else { return }
+        started = true
         super.start()
-        let signal = self.profileMusicContext.state
         let context = self.context
-        
-        let current: Atomic<[APEntry]> = Atomic(value: [])
-        
-        let apply: Signal<(APTransition, ProfileSavedMusicContext.State), NoError> = signal |> mapToSignal { state in
-            var entries:[APEntry] = []
-            for (i, file) in state.files.enumerated() {
-                entries.append(APEntry.savedMusic(FileMediaReference.savedGif(media: file), Int32(i)))
+        let peerReference = PeerReference(peer)
+        let selectedFile = self.selectedFile
+        let previous = Atomic<[APEntry]>(value: [])
+        var awaitingFirstTrack = true
+
+        let apply = profileMusicContext.state |> mapToQueue { state -> Signal<(APTransition, ProfileSavedMusicContext.State), NoError> in
+            let files: [TelegramMediaFile]
+            if state.files.isEmpty, state.count == nil, let selectedFile {
+                files = [selectedFile]
+            } else {
+                files = state.files
             }
-            return prepareItems(from: current.swap(entries), to: entries, account: context.account) |> map {
+            let entries: [APEntry] = files.enumerated().map { index, file in
+                let reference: FileMediaReference = peerReference.map { .savedMusic(peer: $0, media: file) } ?? .standalone(media: file)
+                return .savedMusic(reference, Int32(index))
+            }
+            return prepareItems(from: previous.swap(entries), to: entries, account: context.account) |> map {
                 return ($0, state)
             }
         } |> deliverOnMainQueue
-        let first:Atomic<Bool> = Atomic(value:true)
 
         disposable.set(apply.start(next: { [weak self] (transition, state) in
-            guard let self else {
-                return
-            }
+            guard let self else { return }
+            self.currentState = state
             self.merge(with: transition)
-           
-            if !self.pullItems.isEmpty, first.swap(false) {
-                if self.song == nil {
-                    self.current = self.pullItems.count - 1
-                }
+            if awaitingFirstTrack, !self.pullItems.isEmpty {
+                awaitingFirstTrack = false
+                self.current = selectedFile.flatMap { selected in
+                    self.pullItems.firstIndex { $0.entry.isEqual(to: selected) }
+                } ?? (self.pullItems.count - 1)
                 self.dequeueCurrent()
             }
-            self.currentState = state
-            
-            
             self.ready.set(.single(true))
         }))
     }
     
     public override var canMakeRepeat: Bool {
         return true
-    }
-    
-    deinit {
     }
 
 }

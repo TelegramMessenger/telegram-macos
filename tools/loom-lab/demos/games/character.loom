@@ -1,0 +1,125 @@
+title "Animated Character"
+import g3d
+
+state x = 0.0
+state z = 0.0
+state yaw = 0.0
+state up = false
+state down = false
+state left = false
+state right = false
+state sprint = false
+state jumping = false
+state jumpTimer = 0.0
+state clip = "idle"
+state looping = true
+state speed = 1.0
+state steps = 0
+state jumps = 0
+state lastEvent = "ready"
+
+func targetClip(moving, sprinting, inAir) = inAir ? "jump" : (moving ? (sprinting ? "run" : "walk") : "idle")
+
+on key(code, pressed) {
+    if code == "w" || code == "up" { up = pressed }
+    if code == "s" || code == "down" { down = pressed }
+    if code == "a" || code == "left" { left = pressed }
+    if code == "d" || code == "right" { right = pressed }
+    if pressed && code == "r" { sprint = !sprint }
+    if pressed && code == "space" && !jumping {
+        jumping = true
+        jumpTimer = 0.75
+        jumps = jumps + 1
+        clip = "jump"
+        looping = false
+    }
+    if pressed && code == "1" { jumping = false; sprint = false; up = false; down = false; left = false; right = false; clip = "idle"; looping = true }
+    if pressed && code == "2" { jumping = false; sprint = false; clip = "walk"; looping = true }
+    if pressed && code == "3" { jumping = false; sprint = true; clip = "run"; looping = true }
+}
+
+on tick(dt) {
+    let dx = (right ? 1.0 : 0.0) - (left ? 1.0 : 0.0)
+    let dz = (down ? 1.0 : 0.0) - (up ? 1.0 : 0.0)
+    let moving = dx != 0 || dz != 0
+    if moving {
+        let rate = (sprint ? 4.8 : 2.3) * dt
+        let inv = (dx != 0 && dz != 0) ? 0.7071 : 1.0
+        x = max(-8.0, min(8.0, x + dx * inv * rate))
+        z = max(-8.0, min(8.0, z + dz * inv * rate))
+        yaw = atan2(dx, dz) * 180.0 / 3.14159265
+    }
+    if jumping {
+        jumpTimer = jumpTimer - dt
+        if jumpTimer <= 0 {
+            jumping = false
+            jumpTimer = 0
+        }
+    }
+    let next = targetClip(moving, sprint, jumping)
+    if next != clip {
+        clip = next
+        looping = !jumping
+    }
+}
+
+on animationEvent(name) {
+    lastEvent = name
+    if name == "footstep_left" || name == "footstep_right" {
+        steps = steps + 1
+    }
+}
+
+ZStack(alignment: .bottomLeading) {
+    Scene3D(camera: .follow("hero", offset: [0, 3.4, 7.0], smoothing: 0.14), background: "#141925", fog: [16, 42], fogColor: "#141925") {
+        Light(.ambient, color: "#cfd8ff", intensity: 0.52)
+        Light(.directional, color: "#fff4e0", intensity: 0.92, direction: [-0.4, -1, -0.5])
+        Light(.point, color: "#55aaff", intensity: 0.65, range: 10).position([-3, 3, 2])
+        Mesh(.plane).size([36, 1, 36]).color("#2b3648")
+        for i in range(9) key i {
+            Mesh(.box).size([0.6, 0.04, 18]).position([i * 2 - 8, 0.02, 0]).color("#344156").castShadow(false)
+        }
+        for i in range(6) key i {
+            let px = (i % 3) * 5 - 5
+            let pz = floor(i / 3) * 8 - 4
+            Mesh(.cylinder).size([0.55, 2.2, 0.55]).position([px, 1.1, pz]).material(.pbr("#4c5d78", roughness: 0.4, metalness: 0.2))
+        }
+        Model("hero.usdz") {
+            Group {
+                Mesh(.box).size([0.07, 0.72, 0.04]).position([0, 0.36, 0.08]).material(.pbr("#d8e6ff", roughness: 0.25, metalness: 0.75))
+                Mesh(.box).size([0.24, 0.05, 0.08]).position([0, 0.04, 0.08]).material(.pbr("#f5b841", roughness: 0.3, metalness: 0.6))
+            }.rotation([65, 0, 0]).attach("rightHand")
+            Panel3D(.texture, width: 1.5, depth: .front) {
+                HStack(spacing: 6) {
+                    Text(clip).font(size: 13, weight: "bold").color("#ffffff")
+                    Text("· \(steps)").font(size: 12).color("#9ecbff")
+                }.padding(h: 10, v: 4).background("#101726cc").cornerRadius(8)
+            }.position([0, 0.52, 0]).attach("head")
+        }
+        .position([x, 0, z])
+        .rotation([0, yaw, 0])
+        .play(clip, loop: looping, blend: 0.2)
+        .speed(speed)
+        .id("hero")
+    }.fillWidth().fillHeight()
+
+    VStack(spacing: 6, alignment: .leading) {
+        HStack(spacing: 8) {
+            Text("Animated 3D Character").font(.headline).color("#ffffff")
+            Text(clip).font(.caption).color("#7cc4ff").padding(h: 7, v: 2).background("#1f2b42").cornerRadius(6)
+            if sprint { Text("RUN").font(.caption).color("#ffd166").padding(h: 6, v: 2).background("#3a2f16").cornerRadius(6) }
+        }
+        Text("WASD / Arrows: walk · R: toggle run · Space: jump · 1/2/3: poses").font(.caption).color("#b8c4d9")
+        HStack(spacing: 12) {
+            Text("Steps: \(steps)").font(.caption).color("#e2eaf7").monospaced("digits")
+            Text("Jumps: \(jumps)").font(.caption).color("#e2eaf7").monospaced("digits")
+            Text("Event: \(lastEvent)").font(.caption).color("#80ed99")
+        }
+        HStack(spacing: 6) {
+            Button("Idle") { jumping = false; up = false; down = false; left = false; right = false; clip = "idle"; looping = true }
+            Button("Walk") { jumping = false; sprint = false; clip = "walk"; looping = true }
+            Button("Run") { jumping = false; sprint = true; clip = "run"; looping = true }
+            Button("Jump") { jumping = true; jumpTimer = 0.75; jumps = jumps + 1; clip = "jump"; looping = false }
+        }
+    }.padding(12).background("#0f1522cc").cornerRadius(12).padding(14)
+}

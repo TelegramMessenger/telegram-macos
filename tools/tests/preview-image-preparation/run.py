@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-source = (root / 'packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderController.swift').read_text()
+source = (root / 'packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderLoomLibrary.swift').read_text()
 start = source.index('    private func senderOptionsKey(')
 end = source.index('    var getMedias:', start)
 fixture = Path(__file__).with_name('PreparationTests.swift').read_text().replace('__PREPARATION__', source[start:end].replace('private func', 'func'))

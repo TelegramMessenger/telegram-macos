@@ -1,0 +1,10 @@
+state header = [
+    "title": "", "bold": false, "label": "", "height": 120,
+    "artwork": 60, "stickerSize": 50, "radius": 10, "rowHeight": 70, "rowWidth": 165, "giftOnly": false,
+    "backdrop": "", "sticker": "", "ribbon": false, "ribbonArt": "", "ribbonText": "", "ribbonGlass": false,
+    "chevron": "", "avatar": "",
+    "onlyTon": "", "buy": false, "buyTon": "", "buyStars": "", "starsSelected": true,
+    "close": false
+]
+
+GiftTransferHeader(h: header)

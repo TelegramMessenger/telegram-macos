@@ -1,0 +1,57 @@
+title "PersonalChannel.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta subtitle = "PersonalChannel.Info"
+meta analytics = "settings.account.personal_channel"
+meta ready = "data"
+
+import account
+import format
+import navigate
+import ui
+
+state data = ["ready": false, "channels": [], "selected": ""] from account.personalChannels()
+
+func replaceAt(s, i, a, b) = i < 0 ? s : substring(s, 0, i) + b + substring(s, i + count(a))
+func replaceFirst(s, a, b) = replaceAt(s, findIndex(range(count(s)), i => substring(s, i, i + count(a)) == a), a, b)
+func status(c) = c.subscribers == nil ? l10n("Peer.Status.channel") : replaceFirst(l10n("Peer.Status.Subscribers_other", c.subscribers), str(c.subscribers), format.number(c.subscribers))
+
+on pick(id) {
+    account.setPersonalChannel(id)
+    ui.toast(l10n("PersonalChannel.Tooltip.Updated"))
+    ui.done()
+}
+
+on create() {
+    navigate.createChannel()
+    ui.done()
+}
+
+Screen {
+    if data.ready {
+        let channels = sortBy(data.channels, c => c.id == data.selected ? 0 : 1)
+        SectionGap().frame(height: 10)
+        if data.selected != "" || count(channels) > 0 {
+            Card {
+                if data.selected != "" {
+                    Row(id: "hide") {
+                        ZStack(alignment: .leading) { Image("icon.personalChannelOff").padding(leading: 4, top: 2) }.frame(width: 41)
+                        RowTitle(text: l10n("PersonalChannel.Hide"), color: "accent")
+                        Spacer()
+                    }.onTap { emit("pick", "") }
+                    if count(channels) > 0 { RowSeparator(inset: 41) }
+                }
+                for c, i in channels {
+                    if i > 0 { RowSeparator(inset: 40) }
+                    PeerRow(id: c.id, avatar: c.avatar, title: c.title, status: status(c), selectable: true, checked: c.id == data.selected, height: 44, photo: 30).onTap { emit("pick", c.id) }
+                }
+            }
+        }
+        if count(channels) == 0 {
+            VStack(spacing: 0, alignment: .center) {
+                Media("lottie:duck_empty").frame(width: 150, height: 150)
+                Text(l10n("PersonalChannel.Empty")).font(.body).color(.listGray).markdown().onLink { emit("create") }.textAlign(.center).padding(top: 20)
+            }.padding(h: 40, top: 30, bottom: 50).fillWidth()
+        }
+    }
+}

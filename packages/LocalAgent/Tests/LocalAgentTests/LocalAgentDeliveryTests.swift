@@ -2,6 +2,48 @@ import XCTest
 import Security
 @testable import LocalAgent
 
+func readMockHTTPRequest(from fd: Int32) -> String {
+    var data = Data()
+    var buffer = [UInt8](repeating: 0, count: 65536)
+    let separator = Data("\r\n\r\n".utf8)
+    var expectedLength: Int?
+    while true {
+        var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        let ready = poll(&descriptor, 1, 2000)
+        if ready < 0 && errno == EINTR {
+            continue
+        }
+        guard ready > 0 else {
+            break
+        }
+        let count = read(fd, &buffer, buffer.count)
+        if count < 0 && errno == EINTR {
+            continue
+        }
+        guard count > 0 else {
+            break
+        }
+        data.append(buffer, count: count)
+        if expectedLength == nil, let range = data.range(of: separator) {
+            let headerText = String(decoding: data[data.startIndex..<range.lowerBound], as: UTF8.self)
+            var contentLength = 0
+            for line in headerText.split(separator: "\r\n") {
+                let parts = line.split(separator: ":", maxSplits: 1)
+                if parts.count == 2 && parts[0].trimmingCharacters(in: .whitespaces).lowercased() == "content-length",
+                   let parsed = Int(parts[1].trimmingCharacters(in: .whitespaces)) {
+                    contentLength = max(0, parsed)
+                    break
+                }
+            }
+            expectedLength = range.upperBound + contentLength
+        }
+        if let expectedLength, data.count >= expectedLength {
+            break
+        }
+    }
+    return String(decoding: data, as: UTF8.self)
+}
+
 private final class ScriptedAgentServer {
     enum Step {
         case close
@@ -84,10 +126,9 @@ private final class ScriptedAgentServer {
                     close(fd)
                     continue
                 }
-                var buffer = [UInt8](repeating: 0, count: 65536)
-                let count = read(fd, &buffer, buffer.count)
+                let request = readMockHTTPRequest(from: fd)
                 lock.lock()
-                received.append(String(decoding: buffer.prefix(max(0, count)), as: UTF8.self))
+                received.append(request)
                 lock.unlock()
                 onRequest?(index)
                 let reply: String
@@ -119,7 +160,7 @@ private final class ScriptedAgentServer {
     }
 }
 
-final class LocalAgentResultDeliveryTests: XCTestCase {
+final class LocalAgentResultDeliveryTests: LocalAgentTestCase {
     func testLockInterruptsWaitingForTheAgentResponse() {
         let server = ScriptedAgentServer("passcode-wait")
         let releaseResponse = DispatchSemaphore(value: 0)
@@ -300,7 +341,7 @@ final class LocalAgentResultDeliveryTests: XCTestCase {
     }
 }
 
-final class LocalAgentReattachTests: XCTestCase {
+final class LocalAgentReattachTests: LocalAgentTestCase {
     private func stream(deltas: @escaping (String) -> Void) -> LocalAgentTurnStream {
         return LocalAgentTurnStream(sink: nil, onTranscript: { _ in }, onProgress: { _ in }, onDelta: deltas)
     }
@@ -348,7 +389,7 @@ final class LocalAgentReattachTests: XCTestCase {
     }
 }
 
-final class LocalAgentScopeCacheTests: XCTestCase {
+final class LocalAgentScopeCacheTests: LocalAgentTestCase {
     func testTheFolderScopeCacheDropsExpiredEntriesWhenANewOneIsStored() {
         var cache = LocalAgentScopeCache()
         let start = Date(timeIntervalSince1970: 1_700_000_000)
@@ -418,7 +459,7 @@ final class LocalAgentScopeCacheTests: XCTestCase {
     }
 }
 
-final class LocalAgentReconnectBackoffTests: XCTestCase {
+final class LocalAgentReconnectBackoffTests: LocalAgentTestCase {
     func testReconnectPausesDoubleFromAFifthOfASecondUpToTwoSeconds() {
         var backoff = LocalAgentReconnectBackoff()
         let pauses = (0 ..< 7).map { _ in backoff.failed() }

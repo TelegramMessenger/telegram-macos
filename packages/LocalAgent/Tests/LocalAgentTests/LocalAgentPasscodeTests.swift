@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentPasscodeTests: XCTestCase {
+final class LocalAgentPasscodeTests: LocalAgentTestCase {
     private func failure(_ result: Result<Any, LocalAgentActionError>) -> LocalAgentActionError? {
         if case let .failure(error) = result {
             return error

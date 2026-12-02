@@ -1,6 +1,6 @@
 import Cocoa
 import TelegramUtils
-import TGUIKit
+import LoomNative
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -100,7 +100,7 @@ private extension TelegramMediaFile {
             return nil
         }
         if name.hasPrefix("star_currency") {
-            return strings().voiceOverCommonStars
+            return L.voiceOver.commonStars
         }
         if name.hasPrefix("ton_logo") {
             return TON

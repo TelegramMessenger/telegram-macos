@@ -1,0 +1,43 @@
+import chatKeyboard
+
+func chatInputKbSingle(kb, n) = n > 0 ? floor((kb.width - 2 * (n - 1)) / n * kb.scale) / kb.scale : 0
+func chatInputKbButtonWidth(kb, row, j) = j == count(row) - 1 ? max(0, kb.width - j * (chatInputKbSingle(kb, count(row)) + 2)) : chatInputKbSingle(kb, count(row))
+func chatInputKbOuter(kb, r, j, row, corner) = corner == "tl" ? (r == 0 && j == 0) : corner == "tr" ? (r == 0 && j == count(row) - 1) : corner == "bl" ? (r == count(kb.rows) - 1 && j == 0) : (r == count(kb.rows) - 1 && j == count(row) - 1)
+func chatInputKbRadius(kb, r, j, row, corner) = chatInputKbOuter(kb, r, j, row, corner) ? kb.radius : 0
+
+component ChatInputKeyboardPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let kb = st.kb
+    let motion = st.motion
+    let revision = kb.revision ?? ""
+    VStack(alignment: .leading, spacing: 2) {
+        for entry, r in map(kb.rows, buttons => ["buttons": buttons, "revision": revision]) key "\(entry.revision):\(r)" {
+            let row = entry.buttons
+            HStack(spacing: 2) {
+                for b, j in row key j {
+                    ZStack(alignment: .topTrailing) {
+                        HStack(spacing: 0) {
+                            if b.emoji != "" {
+                                Text(spans: b.spans).font(size: 12, weight: .semibold).color(b.fg).textAlign(.center).lineLimit(1).lineBreak(.middle).frame(maxWidth: max(0, chatInputKbButtonWidth(kb, row, j) - 8))
+                            } else {
+                                Text(b.title).font(size: 12, weight: .semibold).color(b.fg).textAlign(.center).lineLimit(1).lineBreak(.middle).frame(maxWidth: max(0, chatInputKbButtonWidth(kb, row, j) - 8))
+                            }
+                        }.frame(width: chatInputKbButtonWidth(kb, row, j), height: 34).pixelCenter("round")
+                        if b.icon != "" {
+                            Image(b.icon).frame(width: b.iconWidth, height: b.iconHeight).margin(top: 5, trailing: 5).animation(motion)
+                        }
+                    }
+                    .id(idp + "b\(r)_\(j)")
+                    .frame(width: chatInputKbButtonWidth(kb, row, j), height: 34)
+                    .animation(motion)
+                    .background(b.bg)
+                    .cornerRadius(topLeading: chatInputKbRadius(kb, r, j, row, "tl"), topTrailing: chatInputKbRadius(kb, r, j, row, "tr"), bottomLeading: chatInputKbRadius(kb, r, j, row, "bl"), bottomTrailing: chatInputKbRadius(kb, r, j, row, "br"), curve: "continuous")
+                    .clip()
+                    .pressScale(0.97)
+                    .accessibility(b.title, role: "button")
+                    .onTap { chatKeyboard.press(r, j, entry.revision) }
+                }
+            }
+        }
+    }.frame(width: kb.width)
+}

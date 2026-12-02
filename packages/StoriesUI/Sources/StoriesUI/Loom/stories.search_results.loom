@@ -1,0 +1,147 @@
+title "Story.Location.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 350
+meta height = 300
+meta background = "card"
+meta modalBackground = "card"
+meta ready = "results"
+meta rightButton = "share"
+meta subtitleState = "subtitle"
+
+import format
+import navigate
+import storySearch
+import ui
+
+state coordinate = nil
+state venue = nil from storySearch.venueDetails()
+state results = ["ready": false, "loading": true, "hasCache": false, "hasMore": false, "totalCount": 0, "items": []] from storySearch.results()
+state share = ["image": "icon.storySearchShare", "label": "VoiceOver.Common.Share", "hidden": true]
+state subtitle = ""
+
+on appear() {
+    share["hidden"] = coordinate == nil
+    storySearch.loadMore()
+}
+
+on change(name) {
+    if name == "results" && results.ready { subtitle = l10n("StorySearch.Subtitle_other", results.totalCount) }
+}
+
+on scrollEnd() {
+    if results.hasMore && !results.loading { storySearch.loadMore() }
+}
+
+on rightButton() {
+    if coordinate != nil {
+        ui.confirm("openMaps", nil, l10n("LocationPreview.OpenInMaps"), l10n("InAppLinks.Confirm.OpenExternal.OK"), false)
+    }
+}
+
+on openMaps() {
+    if coordinate != nil {
+        navigate.link("https://maps.google.com/maps?q=\(fixed(coordinate.latitude, 6)),\(fixed(coordinate.longitude, 6))")
+    }
+}
+
+component StoryTile(story) {
+    ZStack(alignment: .topLeading) {
+        if story.thumbnail != nil {
+            Image(story.thumbnail).fillWidth().fillHeight().margin(trailing: 1).contentMode("stretch").alignSelf(.topLeading)
+
+            EdgeShadow(color: "black@0.6", edge: "top").frame(height: 25).fillWidth().alignSelf(.topLeading)
+            HStack(spacing: 5) {
+                Image(story.avatar).frame(width: 15, height: 15).cornerRadius(7.5).clip()
+                Text(story.author).font(size: 11, weight: .medium).lineLimit(1).color(.white)
+            }.padding(leading: 5, trailing: 10).frame(height: 25).pixelCenter("round").alignSelf(.topLeading)
+
+            if story.privacy != nil {
+                EdgeShadow(color: "black@0.25", edge: "top").frame(height: 20).fillWidth().alignSelf(.topLeading)
+                HStack {
+                    Image(story.privacy)
+                }.frame(height: 20).padding(trailing: 5).pixelCenter("round").alignSelf(.topTrailing)
+            }
+
+            if story.views != nil {
+                EdgeShadow(color: "black@0.25", edge: "bottom").frame(height: 20).fillWidth().alignSelf(.bottomLeading)
+                HStack(spacing: 5) {
+                    Image("icon.storySearchViews")
+                    Text(story.viewsText).font(size: 11).color(.white)
+                }.padding(leading: 10).frame(height: 20).pixelCenter("round").alignSelf(.bottomLeading)
+            }
+
+            if story.duration != nil {
+                Text(padStart(format.duration(story.duration), 5, "0")).font(size: 10).color(.white)
+                    .padding(h: 6, top: 4, bottom: 2).background(.black, opacity: 0.6)
+                    .cornerRadius(story.streamable ? 8 : 10, curve: "continuous").margin(leading: 5, top: 5)
+            } else if story.livePhoto {
+                Image("icon.storySearchLivePhoto").margin(leading: 5, top: 5)
+            }
+        } else {
+            Text(l10n("MediaCell.Unsupported")).font(size: 12, weight: .italic).color(.listGray).alignSelf(.center)
+        }
+    }.frame(width: 33.45%).aspect(117 / 158.0).id(story.id).pressOpacity(1)
+        .accessibility(l10n("VoiceOver.Common.Story") + ", " + story.date, role: "button",
+            value: join(filter([story.durationSpeech, story.views == nil ? "" : l10n("Story.MyInput.Views_other", story.views)], x => x != ""), ", "))
+        .onTap { storySearch.open(story.id) }
+}
+
+component StoryResultsFooter(height, loading, message, action) {
+    if loading {
+        LoadingState().frame(height: height).id("loading").accessibility(l10n("VoiceOver.Common.Loading"))
+    } else {
+        VStack(spacing: 0) {
+            if action != "" { Spacer().frame(height: message != "" ? 53 : 55) }
+            if message != "" {
+                Text(message).font(.row).color(.secondary).textAlign(.center)
+                    .padding(h: 30, top: 2, bottom: 2).fillWidth().id("status")
+            }
+            if action != "" {
+                Spacer().frame(height: message != "" ? 13 : 15)
+                TextButton(title: action, color: "accentText", background: "accent", radius: 10, width: 260, height: 40, scale: 1.03)
+                    .id("loadMore").onTap { storySearch.loadMore() }
+            }
+        }.justify(.center).frame(height: height).fillWidth().pixelCenter("round")
+    }
+}
+
+FillScreen(bottom: 0) {
+    if coordinate != nil {
+        Media("stories-search:map").frame(height: 200).fillWidth().id("map")
+            .accessibility(l10n("LocationPreview.Location"), role: "image")
+        let distance = venue.distance != nil ? l10n("LocationPreview.DistanceAway", venue.distance) : "\(coordinate.latitude), \(coordinate.longitude)"
+        HStack(spacing: 10) {
+            Image("icon.storySearchPin")
+            ZStack(alignment: .topLeading) {
+                Text(venue.city ?? l10n("LocationPreview.Location")).font(size: 13, weight: .medium).lineLimit(1).padding(top: 12)
+                Text(venue.street != nil ? "\(venue.street) \(l10n("bullet")) \(distance)" : distance)
+                    .font(.body).color(.secondary).lineLimit(1).padding(bottom: 12).alignSelf(.bottomLeading)
+            }.frame(height: 60).fillWidth()
+        }.padding(h: 10).frame(height: 60).fillWidth().pixelCenter("round")
+            .accessibility(venue.city ?? l10n("LocationPreview.Location"), role: "staticText", value: venue.street)
+        if results.ready {
+            Text(results.totalCount == 0 ? l10n("Stories.FoundList.FromLocation_ZeroValueHolder") : l10n("Stories.FoundList.FromLocation_other", results.totalCount))
+                .font(size: 12).color(.secondary).lineLimit(1).padding(leading: 10).offsetY(-1)
+                .frame(height: 20).fillWidth().background(.surface).id("locationCount")
+        }
+    }
+
+    if results.ready {
+        List(spacing: 0) {
+            for row in range(ceil(count(results.items) / 3.0)) key results.items[row * 3].id {
+                HStack(spacing: 0) {
+                    for story in slice(results.items, row * 3, row * 3 + 3) key story.id {
+                        StoryTile(story: story)
+                    }
+                }.justify(.start).align(.top).padding(bottom: 1).id("row:\(row)")
+            }
+            let empty = count(results.items) == 0
+            if empty || results.loading || results.hasMore {
+                let message = !results.hasCache && !results.loading ? l10n("UnknownError") : (empty && !results.hasMore ? l10n("Stories.FoundList.NotFound") : "")
+                let action = !results.loading && results.hasMore ? (results.hasCache ? l10n("Chat.RichText.ShowMore") : l10n("VoiceOver.Common.Retry")) : ""
+                StoryResultsFooter(height: empty ? 160 : 120, loading: results.loading, message: message, action: action)
+            }
+        }
+    }
+}.background(.card)

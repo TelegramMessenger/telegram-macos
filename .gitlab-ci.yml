@@ -11,6 +11,8 @@ default:
             - .ci-build-logs/
 
 stages:
+    - verify
+    - predeploy
     - deploy
     - auxiliary
 
@@ -21,10 +23,62 @@ variables:
     GIT_STRATEGY: fetch
     DEPLOY_APPS:
         value: ""
-        description: "Beta: build and publish these apps even if nothing they are built from changed (telegram, dictator or all)"
+        description: "Beta: build and publish these apps even if nothing they are built from changed (telegram, dictator, loom or all)"
     SKIP_APPS:
         value: ""
-        description: "Beta: don't build or publish these apps in this pipeline (telegram, dictator or all)"
+        description: "Beta: don't build or publish these apps in this pipeline (telegram, dictator, loom or all)"
+
+localization:
+    stage: verify
+    resource_group: telegram-mac-build
+    tags:
+        - beta
+    before_script: []
+    after_script: []
+    variables:
+        GIT_SUBMODULE_STRATEGY: none
+    rules:
+        - if: '$CI_COMMIT_BRANCH'
+          changes:
+              - '**/*.swift'
+              - '**/*.loom'
+              - 'Telegram-Mac/*.lproj/Localizable.strings'
+              - 'TelegramShare/*.lproj/Localizable.strings'
+              - Telegram.xcodeproj/project.pbxproj
+              - 'tools/l10n*'
+              - 'tools/tests/test_l10n*.py'
+              - tools/swiftgen.sh
+              - .githooks/pre-commit
+              - .gitlab-ci.yml
+    script:
+        - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_l10n*.py'
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/l10n gen --check --check-translations
+
+package-deps:
+    stage: verify
+    resource_group: telegram-mac-build
+    tags:
+        - beta
+    before_script: []
+    after_script: []
+    variables:
+        GIT_SUBMODULE_STRATEGY: normal
+        GIT_SUBMODULE_PATHS: packages/Loom
+    rules:
+        - if: '$CI_COMMIT_BRANCH'
+          changes:
+              - 'packages/**/*.swift'
+              - 'packages/**/*.loom'
+              - 'packages/**/module.modulemap'
+              - packages/Loom
+              - Telegram.xcodeproj/project.pbxproj
+              - 'tools/lint-deps*'
+              - 'tools/lint_deps*.py'
+              - 'tools/tests/test_lint_deps.py'
+              - .gitlab-ci.yml
+    script:
+        - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_lint_deps*.py'
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-deps --ci
 
 
 beta:
@@ -47,6 +101,29 @@ beta:
             - .ci-build-logs/
     environment:
         name: beta
+
+loom:
+    resource_group: telegram-mac-build
+    interruptible: true
+    tags:
+        - beta
+    stage: deploy
+    only:
+        - loom
+    except:
+        - tags
+    variables:
+        TELEGRAM_NO_PUBLISH: "1"
+        TELEGRAM_CACHE_NAMESPACE: Loom
+    script:
+        - export TELEGRAM_BUILD_ROOT="$HOME/loom-ci"
+        - mkdir -p "$TELEGRAM_BUILD_ROOT"
+        - bash ./buildbox/ci-log.sh bash ./buildbox/internal.sh Beta
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
 
 sparkle2-test:
     resource_group: telegram-mac-build
@@ -113,6 +190,83 @@ dictator:
         paths:
             - .ci-build-logs/
             - harness-artifacts/
+
+dictator-release:
+    resource_group: telegram-mac-build
+    tags:
+        - release
+    stage: predeploy
+    dependencies: []
+    only:
+        - release
+    except:
+        - tags
+    variables:
+        HARNESS_DICTATOR_ONLY: "1"
+        HARNESS_FEED: stable
+        SHIP_GATE: dictator
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/harness.sh
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
+            - harness-artifacts/
+
+.loom-update:
+    resource_group: telegram-mac-build
+    stage: auxiliary
+    dependencies: []
+    except:
+        - tags
+    variables:
+        SHIP_GATE: loom
+        GIT_SUBMODULE_STRATEGY: normal
+        GIT_SUBMODULE_PATHS: packages/Loom
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/loom-update.sh "$LOOM_FLAVOUR"
+    artifacts:
+        when: always
+        expire_in: 7 days
+        paths:
+            - .ci-build-logs/
+
+beta-loom:
+    extends: .loom-update
+    tags:
+        - beta
+    only:
+        - beta
+    variables:
+        LOOM_FLAVOUR: Beta
+
+release-loom:
+    extends: .loom-update
+    tags:
+        - release
+    only:
+        - release
+    variables:
+        LOOM_FLAVOUR: Stable
+
+alpha-loom:
+    extends: .loom-update
+    tags:
+        - alpha
+    only:
+        - alpha
+    variables:
+        LOOM_FLAVOUR: Alpha
+
+appstore-loom:
+    extends: .loom-update
+    tags:
+        - appstore
+    only:
+        - appstore
+    variables:
+        LOOM_FLAVOUR: Appstore
 
 harness:
     resource_group: telegram-mac-build

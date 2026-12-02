@@ -1,0 +1,129 @@
+title ""
+meta presentation = "modal"
+meta analytics = "passcode.lock"
+meta width = 350
+meta height = 350
+meta header = false
+meta size = "fixed"
+meta closable = false
+
+import coldStartLock
+import ui
+
+state lock = ["entry": true, "logout": false, "touchId": false, "verifying": false, "recovery": "", "retry": "", "actions": []] from coldStartLock.state()
+state look = ["bubbled": false, "serviceLink": true] from coldStartLock.appearance()
+
+on lockRejected() {
+    ui.shake("passcode")
+}
+
+on lockFocus() {
+    ui.focus("passcode")
+}
+
+on lockUnlocked() {
+    ui.done(true)
+}
+
+on link(url) {
+    coldStartLock.logOut()
+}
+
+component SubmitButton(verifying) {
+    Button {
+        if verifying {
+            Spinner().frame(width: 18, height: 18).color(.accentIcon)
+        } else {
+            Image("icon.passcodeLogin")
+        }
+    }.spacing(0).justify(.center).pixelCenter().frame(width: 26, height: 26).background(verifying ? "#00000000" : "accentIcon").cornerRadius(13).pressScale(1.03).pressOpacity(1).disabled(verifying).id("submit")
+        .accessibility(l10n(verifying ? "Passcode.LockController.CheckingPasscode" : "VoiceOver.Common.Unlock"))
+        .onTap { coldStartLock.submit() }
+}
+
+component PasscodeEntry(verifying) {
+    HStack(spacing: 8) {
+        TextField(l10n("Passcode.EnterPasscodePlaceholder")).secure(true).secretField("coldStartLock.passcode").font(size: 14).background("#00000000").fillWidth().id("passcode")
+            .accessibility(l10n("Passcode.EnterPasscodePlaceholder"))
+        SubmitButton(verifying: verifying)
+    }.padding(leading: 14, trailing: 5).frame(width: 240, height: 36).glass(radius: 18)
+}
+
+component LogoutLink(bubbled, serviceLink) {
+    if serviceLink {
+        Text { Span(l10n("Passcode.Lost.Description")).color(.emptyChatServiceText) }.font(size: 13).markdown(["weight": "links", "link": "bold"]).textAlign(.center)
+            .padding(leading: 10, top: 2, bottom: 3, trailing: 10).background(bubbled ? "emptyChatService" : "#00000000").cornerRadius(10.5)
+            .onLink { emit("link", url) }.margin(h: 10, bottom: 10).id("logout")
+    } else {
+        Text(l10n("Passcode.Lost.Description")).font(size: 13).color(.emptyChatServiceText).markdown(["weight": "links", "link": "bold"]).textAlign(.center)
+            .padding(leading: 10, top: 2, bottom: 3, trailing: 10).background(bubbled ? "emptyChatService" : "#00000000").cornerRadius(10.5)
+            .onLink { emit("link", url) }.margin(h: 10, bottom: 10).id("logout")
+    }
+}
+
+component TouchIdBlock() {
+    VStack(spacing: 0, alignment: .center) {
+        HStack(spacing: 10, alignment: .center) {
+            VStack { Divider().color(.secondary) }.grow().id("orLeading")
+            Text(l10n("Passcode.Or")).font(size: 14).color(.secondary).lineLimit(1)
+            VStack { Divider().color(.secondary) }.grow().id("orTrailing")
+        }.pixelCenter().fillWidth()
+        Spacer()
+        Button {
+            Image("icon.passcodeTouchId")
+            Text(l10n("Passcode.UseTouchId")).font(size: 14, weight: .medium).color(.accentText).lineLimit(1)
+        }.justify(.center).pixelCenter("round").padding(h: 16).frame(height: 36).background(.accent)
+            .cornerRadius(18).pressScale(1.03).pressOpacity(1).id("touchId")
+            .onTap { coldStartLock.touchId() }
+    }.frame(width: 240, height: 76).margin(top: 10)
+}
+
+component RecoveryPanel(text, retry, actions) {
+    VStack(spacing: 0, alignment: .center) {
+        Text(text).font(size: 13).color(.secondary).textAlign(.center).frame(maxWidth: 360).padding(h: 20).id("recovery")
+        if retry != "" {
+            Button {
+                Text(retry).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center)
+            }.spacing(0).justify(.center).pixelCenter("round").padding(h: 16).frame(height: 36).background(.accent)
+                .cornerRadius(18).pressScale(1.03).pressOpacity(1).margin(top: 16).id("retry")
+                .onTap { coldStartLock.retry() }
+        }
+        for title, index in actions key title {
+            TextButton(title: title, size: 13, color: "accent", padH: 8, height: 28, scale: 1.03).id("action\(index)").margin(top: index == 0 ? 12 : 4)
+                .onTap { coldStartLock.action(index) }
+        }
+    }.pixelCenter()
+}
+
+ZStack {
+    if look.bubbled {
+        Wallpaper(phase: 0).id("wallpaper").fillWidth().fillHeight().accessibility(role: "none")
+    } else {
+        Rect().background(.emptyChatBackground).id("background").fillWidth().fillHeight().accessibility(role: "none")
+    }
+    if lock.entry {
+        VStack(spacing: 0, alignment: .center) {
+            Spacer()
+            if lock.touchId {
+                Spacer().frame(height: 86)
+            }
+            PasscodeEntry(verifying: lock.verifying)
+            if lock.touchId {
+                TouchIdBlock()
+            }
+            Spacer()
+            if lock.logout {
+                LogoutLink(bubbled: look.bubbled, serviceLink: look.serviceLink)
+            }
+        }.fillWidth().fillHeight()
+    } else {
+        VStack(spacing: 0, alignment: .center) {
+            Spacer()
+            RecoveryPanel(text: lock.recovery, retry: lock.retry, actions: lock.actions)
+            Spacer()
+            if lock.logout {
+                LogoutLink(bubbled: look.bubbled, serviceLink: look.serviceLink)
+            }
+        }.fillWidth().fillHeight()
+    }
+}.fillWidth().fillHeight()

@@ -1,82 +1,16 @@
 import Cocoa
+import ChatHistoryModel
 import TGUIKit
 import TelegramCore
 import ColorPalette
-import SwiftSignalKit
 import Postbox
-import TelegramIconsTheme
-import TelegramMediaUtils
+import TelegramContext
 import TelegramTheme
 import TelegramUtils
 
 extension TelegramChatColors {
-    public func channelViewsIcon(_ item: ChatRowItem) -> CGImage {
-        return item.isStateOverlayLayout ? !item.isInteractiveMedia ? item.presentation.chatChannelViewsOverlayServiceBubble : item.presentation.icons.chatChannelViewsOverlayBubble : item.hasBubble ? item.isIncoming ? item.presentation.icons.chatChannelViewsInBubble_incoming : item.presentation.icons.chatChannelViewsInBubble_outgoing : item.presentation.icons.chatChannelViewsOutBubble
-    }
-    
-    public func paidMessageIcon(_ item: ChatRowItem) -> CGImage {
-        return item.isStateOverlayLayout ? !item.isInteractiveMedia ? item.presentation.chatPaidMessageOverlayServiceBubble : item.presentation.icons.chatPaidMessageOverlayBubble : item.hasBubble ? item.isIncoming ? item.presentation.icons.chatPaidMessageInBubble_incoming : item.presentation.icons.chatPaidMessageInBubble_outgoing : item.presentation.icons.chatPaidMessageOutBubble
-    }
-
-    public func diceStakeIcon(_ item: ChatRowItem) -> CGImage {
-        return item.isStateOverlayLayout ? !item.isInteractiveMedia ? item.presentation.chatDiceStakeOverlayServiceBubble : item.presentation.icons.chatDiceStakeOverlayBubble : item.hasBubble ? item.isIncoming ? item.presentation.icons.chatDiceStakeInBubble_incoming : item.presentation.icons.chatDiceStakeInBubble_outgoing : item.presentation.icons.chatDiceStakeOutBubble
-    }
-
-    public func messagePinnedIcon(_ item: ChatRowItem) -> CGImage {
-        if item.isStateOverlayLayout {
-            if !item.isInteractiveMedia {
-                return item.presentation.chat_pinned_message_overlay_service_bubble
-            } else {
-                return item.presentation.icons.chat_pinned_message_overlay_bubble
-            }
-        } else {
-            return item.hasBubble ? item.isIncoming ? item.presentation.icons.chat_pinned_message_bubble_incoming : item.presentation.icons.chat_pinned_message_bubble_outgoing : item.presentation.icons.chat_pinned_message
-        }
-    }
-    
-    public func repliesCountIcon(_ item: ChatRowItem) -> CGImage {
-        return item.isStateOverlayLayout ? !item.isInteractiveMedia ? item.presentation.chat_reply_count_overlay_service_bubble : item.presentation.icons.chat_reply_count_overlay : item.hasBubble ? item.isIncoming ? item.presentation.icons.chat_reply_count_bubble_incoming : item.presentation.icons.chat_reply_count_bubble_outgoing : item.presentation.icons.chat_reply_count
-    }
-
-    public func stateStateIcon(_ item: ChatRowItem) -> CGImage {
-        return item.isFailed ? item.presentation.icons.sentFailed : (item.isStateOverlayLayout ? !item.isInteractiveMedia ? item.presentation.chatReadMarkServiceOverlayBubble1 :  theme.icons.chatReadMarkOverlayBubble1 : item.hasBubble ? item.isIncoming ? item.presentation.icons.chatReadMarkInBubble1_incoming : item.presentation.icons.chatReadMarkInBubble1_outgoing : item.presentation.icons.chatReadMarkOutBubble1)
-    }
-    public func readStateIcon(_ item: ChatRowItem) -> CGImage {
-        return item.isStateOverlayLayout ? !item.isInteractiveMedia ? item.presentation.chatReadMarkServiceOverlayBubble2 : item.presentation.icons.chatReadMarkOverlayBubble2 : item.hasBubble ? item.isIncoming ? item.presentation.icons.chatReadMarkInBubble2_incoming : item.presentation.icons.chatReadMarkInBubble2_outgoing : item.presentation.icons.chatReadMarkOutBubble2
-    }
-    
-    public func quizSolution(_ item: ChatRowItem) -> CGImage {
-        return item.hasBubble ? item.isIncoming ? item.presentation.icons.chat_quiz_explanation_bubble_incoming : item.presentation.icons.chat_quiz_explanation_bubble_outgoing : item.presentation.icons.chat_quiz_explanation
-    }
-    
     public func instantPageIcon(_ incoming: Bool, _ bubbled: Bool, presentation: TelegramPresentationTheme) -> CGImage {
         return bubbled ? incoming ? presentation.icons.chatInstantViewBubble_incoming : presentation.icons.chatInstantViewBubble_outgoing : presentation.icons.chatInstantView
-    }
-    
-    public func sendingFrameIcon(_ item: ChatRowItem) -> CGImage {
-        return item.isStateOverlayLayout ? !item.isInteractiveMedia ? item.presentation.chatSendingOverlayServiceFrame : item.presentation.icons.chatSendingOverlayFrame : item.hasBubble ? item.isIncoming ? item.presentation.icons.chatSendingInFrame_incoming : item.presentation.icons.chatSendingInFrame_outgoing : item.presentation.icons.chatSendingOutFrame
-    }
-    public func sendingHourIcon(_ item: ChatRowItem) -> CGImage {
-        return item.isStateOverlayLayout ? !item.isInteractiveMedia ? item.presentation.chatSendingOverlayServiceHour : item.presentation.icons.chatSendingOverlayHour : item.hasBubble ? item.isIncoming ? item.presentation.icons.chatSendingInHour_incoming : item.presentation.icons.chatSendingInHour_outgoing : item.presentation.icons.chatSendingOutHour
-    }
-    public func sendingMinIcon(_ item: ChatRowItem) -> CGImage {
-        return item.isStateOverlayLayout ? !item.isInteractiveMedia ? item.presentation.chatSendingOverlayServiceMin : item.presentation.icons.chatSendingOverlayMin : item.hasBubble ? item.isIncoming ? item.presentation.icons.chatSendingInMin_incoming : item.presentation.icons.chatSendingInMin_outgoing : item.presentation.icons.chatSendingOutMin
-    }
-    
-    public func chatCallIcon(_ item: ChatCallRowItem) -> CGImage {
-        if item.hasBubble {
-            return !item.isIncoming ? (item.failed ? item.presentation.icons.chatFailedCallBubble_outgoing : item.presentation.icons.chatCallBubble_outgoing) : (item.failed ? item.presentation.icons.chatFailedCallBubble_incoming : item.presentation.icons.chatCallBubble_outgoing)
-        } else {
-            return !item.isIncoming ? (item.failed ? item.presentation.icons.chatFailedCall_outgoing : item.presentation.icons.chatCall_outgoing) : (item.failed ? item.presentation.icons.chatFailedCall_incoming : item.presentation.icons.chatCall_outgoing)
-        }
-    }
-    
-    public func chatCallFallbackIcon(_ item: ChatCallRowItem) -> CGImage {
-        if item.isVideo {
-            return item.hasBubble ? item.isIncoming ? item.presentation.icons.chatFallbackVideoCallBubble_incoming : item.presentation.icons.chatFallbackVideoCallBubble_outgoing : item.presentation.icons.chatFallbackVideoCall
-        } else {
-            return item.hasBubble ? item.isIncoming ? item.presentation.icons.chatFallbackCallBubble_incoming : item.presentation.icons.chatFallbackCallBubble_outgoing : item.presentation.icons.chatFallbackCall
-        }
     }
     
     public func peerName(_ index: Int) -> NSColor {
@@ -91,23 +25,27 @@ extension TelegramChatColors {
         return array[index]
     }
     
-    public func replyTitle(_ item: ChatRowItem) -> PeerNameColors.Colors {
+    func replyTitle(message: Message?, incoming: Bool, bubbled: Bool, hasBubble: Bool, context: any AccountContextProtocol, presentation: TelegramPresentationTheme) -> PeerNameColors.Colors {
+        replyTitle(message, context: context, app: presentation, incoming: incoming, bubbled: bubbled, hasBubble: hasBubble)
+    }
+
+    private func replyTitle(_ message: Message?, context: any AccountContextProtocol, app: TelegramPresentationTheme, incoming: Bool, bubbled: Bool, hasBubble: Bool) -> PeerNameColors.Colors {
         
         var hasSecondary: Bool = false
         var hasTertiary: Bool = false
         
-        if let message = item.message, let replyAttr = message.replyAttribute, let replyMessage = message.associatedMessages[replyAttr.messageId], let author = replyMessage.effectiveAuthor {
-            let accept = item.isIncoming || item.renderType == .list
+        if let message, let replyAttr = message.replyAttribute, let replyMessage = message.associatedMessages[replyAttr.messageId], let author = replyMessage.effectiveAuthor {
+            let accept = incoming || !bubbled
             if let nameColor = author.nameColor {
-                let color = nameColor.nameColors(item.context)
-                if accept && !item.presentation.colors.parent.isMonochrome {
+                let color = nameColor.nameColors(context)
+                if accept && !app.colors.parent.isMonochrome {
                     return color
                 }
                 hasSecondary = color.secondary != nil
                 hasTertiary = color.tertiary != nil
             }
         }
-        let color = item.hasBubble ? (item.isIncoming ? item.presentation.colors.chatReplyTitleBubble_incoming : item.presentation.colors.chatReplyTitleBubble_outgoing) : item.presentation.colors.chatReplyTitle
+        let color = hasBubble ? (incoming ? app.colors.chatReplyTitleBubble_incoming : app.colors.chatReplyTitleBubble_outgoing) : app.colors.chatReplyTitle
         
         let secondary = hasSecondary ? color : nil
         let tertiary = hasTertiary ? color : nil
@@ -144,10 +82,6 @@ extension TelegramChatColors {
     }
     
     
-    public func replyPattern(_ item: ChatRowItem) -> Int64? {
-        return replyPattern(item.message)
-    }
-    
     public func replyPattern(_ message: Message?) -> Int64? {
         if let message = message, let replyAttr = message.replyAttribute, let replyMessage = message.associatedMessages[replyAttr.messageId], let author = replyMessage.effectiveAuthor {
             if let name = author.nameColor {
@@ -161,10 +95,6 @@ extension TelegramChatColors {
             return author.backgroundEmojiId
         }
         return nil
-    }
-    
-    public func replyGiftEmojiId(_ item: ChatRowItem) -> Int64? {
-        return replyGiftEmojiId(item.message)
     }
     
     public func replyGiftEmojiId(_ message: Message?) -> Int64? {
@@ -197,24 +127,27 @@ extension TelegramChatColors {
     
     private static let quoteBaseImage: NSImage = TelegramThemeHooks.shared.image(.iconQuote)
 
-    public func replyQuote(_ item: ChatRowItem) -> CGImage {
-        if !item.presentation.colors.parent.isMonochrome, let message = item.message, let replyAttr = message.replyAttribute, let replyMessage = message.associatedMessages[replyAttr.messageId], let author = replyMessage.effectiveAuthor {
-            if item.isIncoming || item.renderType == .list {
+    private func replyQuote(_ message: Message?, context: any AccountContextProtocol, app: TelegramPresentationTheme, incoming: Bool, bubbled: Bool, hasBubble: Bool) -> CGImage {
+        if !app.colors.parent.isMonochrome, let message, let replyAttr = message.replyAttribute, let replyMessage = message.associatedMessages[replyAttr.messageId], let author = replyMessage.effectiveAuthor {
+            if incoming || !bubbled {
                 if let nameColor = author.namePeerColor {
-                    let color = item.context.peerNameColors.get(nameColor).main
-                    return item.presentation.resourceCache.image(Int32(bitPattern: color.rgb), {
+                    let color = context.peerNameColors.get(nameColor).main
+                    return app.resourceCache.image(Int32(bitPattern: color.rgb), {
                         Self.quoteBaseImage.precomposed(color)
                     })
                 }
             }
         }
-        return item.hasBubble ? (item.isIncoming ? item.presentation.icons.message_quote_bubble_incoming : item.presentation.icons.message_quote_bubble_outgoing) : item.presentation.icons.message_quote_accent
+        return hasBubble ? (incoming ? app.icons.message_quote_bubble_incoming : app.icons.message_quote_bubble_outgoing) : app.icons.message_quote_accent
     }
     
-    public func replyText(_ item: ChatRowItem) -> NSColor {
-        return item.hasBubble ? (item.isIncoming ? item.presentation.colors.chatReplyTextEnabledBubble_incoming : item.presentation.colors.chatReplyTextEnabledBubble_outgoing) : item.presentation.colors.chatReplyTextEnabled
-    }
-    public func replyDisabledText(_ item: ChatRowItem) -> NSColor {
-        return replyTitle(item).main
+    func historyReplyPresentation(message: Message, context: any AccountContextProtocol, app: TelegramPresentationTheme,
+                                  incoming: Bool, bubbled: Bool, hasBubble: Bool, background: NSColor? = nil) -> ChatAccessoryPresentation {
+        let colors = replyTitle(message, context: context, app: app, incoming: incoming, bubbled: bubbled, hasBubble: hasBubble)
+        let background = background ?? (hasBubble ? backgroundColor(incoming, bubbled) : bubbled ? app.colors.grayForeground : app.colors.background)
+        let text = hasBubble ? (incoming ? app.colors.chatReplyTextEnabledBubble_incoming : app.colors.chatReplyTextEnabledBubble_outgoing) : app.colors.chatReplyTextEnabled
+        return ChatAccessoryPresentation(background: background, colors: colors, enabledText: text, disabledText: colors.main,
+                                         quoteIcon: replyQuote(message, context: context, app: app, incoming: incoming, bubbled: bubbled, hasBubble: hasBubble),
+                                         pattern: replyPattern(message), giftEmojiFileId: replyGiftEmojiId(message), app: app)
     }
 }

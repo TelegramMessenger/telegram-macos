@@ -1,0 +1,48 @@
+// swift-tools-version: 5.9
+import PackageDescription
+
+let package = Package(
+    name: "LoomPlugins",
+    platforms: [.macOS(.v10_13)],
+    products: [
+        .library(name: "LoomPlugins", targets: ["LoomPlugins"]),
+        .executable(name: "loom-plugin", targets: ["LoomPluginLab"])
+    ],
+    dependencies: [.package(path: "../Loom"), .package(path: "../LoomTelegram"), .package(path: "../LoomCompilerXPC"), .package(path: "../LoomStore"), .package(path: "../LoomTelegramAPI")],
+    targets: [
+        .target(name: "LoomPlugins", dependencies: [
+            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomAssetClient", package: "Loom"),
+            .product(name: "LoomAssetWire", package: "Loom"),
+            .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
+            .product(name: "LoomCompiler", package: "Loom"),
+            .product(name: "LoomTelegram", package: "LoomTelegram"),
+            .product(name: "LoomUI", package: "Loom"),
+            .product(name: "LoomModelPayload", package: "Loom"),
+            .product(name: "LoomAudioPayload", package: "Loom"),
+            .product(name: "LoomStore", package: "LoomStore"),
+            .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")
+        ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .executableTarget(name: "LoomPluginLab", dependencies: [
+            "LoomPlugins", .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomAssetServer", package: "Loom"),
+            .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
+            .product(name: "LoomCompiler", package: "Loom"),
+            .product(name: "LoomTelegram", package: "LoomTelegram"),
+            .product(name: "LoomUI", package: "Loom"),
+            .product(name: "LoomStore", package: "LoomStore"),
+            .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")
+        ]),
+        .testTarget(name: "LoomPluginsTests", dependencies: [
+            "LoomPlugins",
+            .product(name: "LoomCMSVerifierServer", package: "Loom"),
+            .product(name: "LoomAssetServer", package: "Loom"),
+            .product(name: "LoomAssetWire", package: "Loom"),
+            .product(name: "LoomAssetClient", package: "Loom"),
+            .product(name: "LoomModelPayload", package: "Loom"),
+            .product(name: "LoomAudioPayload", package: "Loom"),
+            .product(name: "LoomAudio", package: "Loom"),
+            .product(name: "Loom3D", package: "Loom")
+        ])
+    ]
+)

@@ -40,6 +40,7 @@ private final class ColdStartControllerFixture: ControllerBase {
     func dismissResetConfirmation() { dismissals += 1 }
     func confirmErase(_ erase: @escaping () -> Void) { recheckBeforeErase(erase) }
     func firstResponder() -> ControllerInput? { genericView.input }
+    func focus() { if let window, let responder = firstResponder() { window.makeFirstResponder(responder) } }
     func start(_ status: AppEncryptionStatus = .deviceKeyUnavailable) { apply(status) }
     func retryNow() { performRetry() }
     deinit { deviceKeyRecovery.cancel(); verification.cancel() }
@@ -283,7 +284,7 @@ final class ActualColdStartControllerTests: XCTestCase {
         controller.start()
         controller.clock.advance(12)
         controller.retryNow()
-        controller.viewWillDisappear(false)
+        controller.disappear()
         drain(controller)
         XCTAssertTrue(controller.genericView.isShowingRecovery)
         XCTAssertEqual(controller.window?.focused, false)

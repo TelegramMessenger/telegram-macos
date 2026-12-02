@@ -1,4 +1,5 @@
 import Cocoa
+import FoundationUtils
 import TelegramCore
 import Localization
 import Postbox
@@ -19,10 +20,6 @@ public final class Appearance : Equatable {
     
     public var locale: Locale {
         return Locale(identifier: appAppearance.language.languageCode)
-    }
-    
-    public var newAllocation: Appearance {
-        return Appearance(language: language, presentation: presentation)
     }
 }
 

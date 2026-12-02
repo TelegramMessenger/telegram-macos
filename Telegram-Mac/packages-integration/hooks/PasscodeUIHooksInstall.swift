@@ -267,7 +267,7 @@ func installPasscodeUIHooks() {
         passcodeCredentialOperation(completion) {
             let session = try passcodeSettingsSession(code: code)
             let laContext = LAContext()
-            laContext.localizedReason = strings().walletBiometricsEnableReason
+            laContext.localizedReason = L.wallet.biometricsEnableReason
             laContext.localizedFallbackTitle = ""
             laContext.touchIDAuthenticationAllowableReuseDuration = 0
             defer {

@@ -3,40 +3,13 @@ import SwiftSignalKit
 import AVFoundation
 import AppKit
 
-public enum TableSeparator {
-    case bottom;
-    case top;
-    case right;
-    case left;
-    case none;
-}
-
-struct RevealAction {
-    
-    
-}
-
 private let duration: Double = 0.2
 
 public class RowAnimateView: View {
     public var stableId:AnyHashable?
 }
 
-public final class RevealTableItemController : ViewController  {
-    public let item: TableRowItem
-    public init(item: TableRowItem)  {
-        self.item = item
-        super.init()
-    }
-}
-
 public protocol RevealTableView {
-    var additionalRevealDelta: CGFloat { get }
-    var containerX: CGFloat { get }
-    var rightRevealWidth: CGFloat { get }
-    var leftRevealWidth: CGFloat { get }
-    var endRevealState:SwipeDirection? { get set }
-    
     var width: CGFloat { get }
     
     func initRevealState()
@@ -44,75 +17,6 @@ public protocol RevealTableView {
     func moveReveal(delta: CGFloat)
     func completeReveal(direction: SwipeDirection)
 }
-
-public enum TableBackgroundMode: Equatable {
-    case plain
-    case color(color: NSColor)
-    case gradient(colors: [NSColor], rotation: Int32?)
-    case background(image: NSImage, intensity: Int32?, colors: [NSColor]?, rotation: Int32?, metadata: SVG_SlotsMetadata?)
-    case tiled(image: NSImage)
-    public var hasWallpaper: Bool {
-        switch self {
-        case .plain:
-            return false
-        case .color:
-            return false
-        default:
-            return true
-        }
-    }
-}
-
-public class TableResortController {
-    fileprivate let startTimeout: Double
-    public var completeDelay: Double = 0.4
-    public fileprivate(set) var resortRow: Int?
-    internal fileprivate(set) var resortView: TableRowView? {
-        didSet {
-            if resortView == nil {
-                oldValue?.isResorting = false
-            } else {
-                resortView?.isResorting = true
-            }
-        }
-    }
-    fileprivate var startLocation: NSPoint = NSZeroPoint
-    fileprivate var startRowLocation: NSPoint = NSZeroPoint
-    
-    public fileprivate(set) var currentHoleIndex: Int?
-    fileprivate var prevHoleIndex: Int?
-    
-    public var resortRange: NSRange
-    fileprivate let start:(Int)->Void
-    fileprivate let resort:(Int)->Void
-    fileprivate let complete:(Int, Int)->Void
-    fileprivate let updateItems:(TableRowView?, [TableRowItem])->Void
-    public init(resortRange: NSRange, startTimeout: Double = 0.3, start:@escaping(Int)->Void, resort:@escaping(Int)->Void, complete:@escaping(Int, Int)->Void, updateItems:@escaping(TableRowView?, [TableRowItem])->Void = { _, _ in }) {
-        self.resortRange = resortRange
-        self.startTimeout = startTimeout
-        self.start = start
-        self.resort = resort
-        self.complete = complete
-        self.updateItems = updateItems
-    }
-    
-    func clear() {
-        resortView = nil
-        resortRow = nil
-        startLocation = NSZeroPoint
-        startRowLocation = NSZeroPoint
-    }
-    
-    var isResorting: Bool {
-        return resortView != nil
-    }
-    
-    func canResort(_ row: Int) -> Bool {
-        return resortRange.indexIn(row)
-    }
-}
-
-
 
 public class UpdateTransition<T> {
     public let inserted:[(Int,T)]
@@ -139,64 +43,21 @@ public class UpdateTransition<T> {
         return "inserted: \(inserted.count), updated:\(updated.count), deleted:\(deleted.count)"
     }
 }
-public struct TableSearchVisibleData {
-    let cancelImage: CGImage?
-    let cancel:()->Void
-    let updateState: (SearchState?)->Void
-    public init(cancelImage: CGImage? = nil, cancel: @escaping()->Void, updateState: @escaping(SearchState?)->Void) {
-        self.cancelImage = cancelImage
-        self.cancel = cancel
-        self.updateState = updateState
-    }
-}
-
-public enum TableSearchViewState : Equatable {
-    case none((SearchState?)->Void)
-    case visible(TableSearchVisibleData)
-    
-    public static func ==(lhs: TableSearchViewState, rhs: TableSearchViewState) -> Bool {
-        switch lhs {
-        case .none:
-            if case .none = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .visible:
-            if case .visible = rhs {
-                return true
-            } else {
-                return false
-            }
-        }
-    }
-}
-
 public class TableUpdateTransition : UpdateTransition<TableRowItem> {
     public let state:TableScrollState
     public let animated:Bool
     public let grouping:Bool
-    public let searchState: TableSearchViewState?
     public let isPartOfTransition: Bool
-    public let isOnMainQueue: Bool
     fileprivate let uniqueId = arc4random64()
-    public let groupInOne: Bool
-    public init(deleted:[Int], inserted:[(Int,TableRowItem)], updated:[(Int,TableRowItem)], animated:Bool = false, state:TableScrollState = .none(nil), grouping:Bool = true, animateVisibleOnly: Bool = false, searchState: TableSearchViewState? = nil, isPartOfTransition: Bool = false, groupInOne: Bool = false) {
+    public init(deleted:[Int], inserted:[(Int,TableRowItem)], updated:[(Int,TableRowItem)], animated:Bool = false, state:TableScrollState = .none(nil), grouping:Bool = true, animateVisibleOnly: Bool = false, isPartOfTransition: Bool = false) {
         self.animated = animated
         self.state = state
         self.grouping = grouping
-        self.searchState = searchState
         self.isPartOfTransition = isPartOfTransition
-        self.isOnMainQueue = Queue.mainQueue().isCurrent()
-        self.groupInOne = groupInOne
         super.init(deleted: deleted, inserted: inserted, updated: updated, animateVisibleOnly: animateVisibleOnly)
     }
     public override var description: String {
         return "inserted: \(inserted.count), updated:\(updated.count), deleted:\(deleted.count), state: \(state), animated: \(animated)"
-    }
-    
-    public func withUpdatedState(_ state: TableScrollState) -> TableUpdateTransition {
-        return .init(deleted: self.deleted, inserted: self.inserted, updated: self.updated, animated: self.animated, state: state, grouping: self.grouping, animateVisibleOnly: self.animateVisibleOnly, searchState: self.searchState)
     }
     
     public static var Empty: TableUpdateTransition {
@@ -208,14 +69,6 @@ public class TableUpdateTransition : UpdateTransition<TableRowItem> {
     }
 }
 
-public final class TableEntriesTransition<T> : TableUpdateTransition {
-    public let entries:T
-    public init(deleted:[Int], inserted:[(Int,TableRowItem)], updated:[(Int,TableRowItem)], entries:T, animated:Bool = false, state:TableScrollState = .none(nil), grouping:Bool = true) {
-        self.entries = entries
-        super.init(deleted: deleted, inserted: inserted, updated: updated, animated:animated, state: state, grouping:grouping)
-    }
-}
-
 public protocol TableViewDelegate : AnyObject {
     
     func selectionDidChange(row:Int, item:TableRowItem, byClick:Bool, isNew:Bool) -> Void;
@@ -223,16 +76,11 @@ public protocol TableViewDelegate : AnyObject {
     func isSelectable(row:Int, item:TableRowItem) -> Bool;
     
     func findGroupStableId(for stableId: AnyHashable) -> AnyHashable?
-    
-    func longSelect(row:Int, item:TableRowItem) -> Void
 }
 
 public extension TableViewDelegate {
     func findGroupStableId(for stableId: AnyHashable) -> AnyHashable? {
         return nil
-    }
-    func longSelect(row:Int, item:TableRowItem) -> Void {
-        
     }
 }
 
@@ -269,11 +117,11 @@ public struct TableScrollFocus : Equatable {
     public static func == (lhs: TableScrollFocus, rhs: TableScrollFocus) -> Bool {
         return lhs.focus == rhs.focus
     }
-    let focus:Bool
-    let string: String?
-    let range: NSRange?
-    let innerId: AnyHashable?
-    let action:((NSView)->Void)?
+    public let focus:Bool
+    public let string: String?
+    public let range: NSRange?
+    public let innerId: AnyHashable?
+    public let action:((NSView)->Void)?
     public var isWholeRow: Bool {
         return innerId == nil && string == nil
     }
@@ -289,9 +137,9 @@ public struct TableScrollFocus : Equatable {
 }
 
 public enum TableScrollState :Equatable {
-    case top(id: AnyHashable, innerId: AnyHashable?, animated: Bool, focus: TableScrollFocus, inset: CGFloat); // stableId, animated, focus, inset
-    case bottom(id: AnyHashable, innerId: AnyHashable?, animated: Bool, focus: TableScrollFocus, inset: CGFloat); //  stableId, animated, focus, inset
-    case center(id: AnyHashable, innerId: AnyHashable?, animated: Bool, focus: TableScrollFocus, inset: CGFloat); //  stableId, animated, focus, inset
+    case top(id: AnyHashable, innerId: AnyHashable?, animated: Bool, focus: TableScrollFocus, inset: CGFloat)
+    case bottom(id: AnyHashable, innerId: AnyHashable?, animated: Bool, focus: TableScrollFocus, inset: CGFloat)
+    case center(id: AnyHashable, innerId: AnyHashable?, animated: Bool, focus: TableScrollFocus, inset: CGFloat)
     case saveVisible(TableSavingSide, Bool)
     case none(TableAnimationInterface?);
     case down(Bool);
@@ -411,82 +259,19 @@ public extension TableScrollState {
     }
 }
 
-
 protocol SelectDelegate : AnyObject {
     func selectRow(index:Int) -> Void;
-    func longAction(index:Int) -> Void;
-}
-
-private final class TableSearchView : View {
-    let searchView = SearchView(frame: NSZeroRect)
-    private var cancelButton:ImageButton?
-    required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(searchView)
-        background = presentation.colors.background
-        border = [.Bottom]
-        searchView.frame = NSMakeRect(10, 10, frame.width - 20, frame.height - 20)
-    }
-    
-    func applySearchResponder() {
-        // _ = window?.makeFirstResponder(searchView.input)
-        searchView.layout()
-        _ = window?.makeFirstResponder(searchView.input)
-        searchView.change(state: .Focus, false)
-    }
-    
-    func updateDatas(_ datas: TableSearchVisibleData) {
-        if let cancelImage = datas.cancelImage {
-            if self.cancelButton == nil {
-                self.cancelButton = ImageButton()
-                self.addSubview(cancelButton!)
-            }
-            cancelButton!.removeAllHandlers()
-            cancelButton!.set(image: cancelImage, for: .Normal)
-            cancelButton!.set(handler: { _ in
-                datas.cancel()
-            }, for: .Click)
-            _ = cancelButton!.sizeToFit()
-        } else {
-            cancelButton?.removeFromSuperview()
-            cancelButton = nil
-        }
-       
-        
-        searchView.searchInteractions = SearchInteractions({ state, _ in
-            datas.updateState(state)
-        }, { state in
-            datas.updateState(state)
-        })
-        needsLayout = true
-    }
-    
-    override func layout() {
-        super.layout()
-        if let cancelButton = self.cancelButton {
-            cancelButton.centerY(x: frame.width - 10 - cancelButton.frame.width)
-            searchView.frame = NSMakeRect(10, 10, frame.width - cancelButton.frame.width - 30, frame.height - 20)
-        } else {
-            searchView.frame = NSMakeRect(10, 10, frame.width - 20, frame.height - 20)
-        }
-    }
-    
-    
-    required public convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
 }
 
 class TGFlipableTableView : NSTableView, CALayerDelegate {
     
     var bottomInset:CGFloat = 0
-    private let longDisposable = MetaDisposable()
     public var flip:Bool = true
     
     public weak var sdelegate:SelectDelegate?
     weak var table:TableView?
     var border:BorderType?
-    
+
     
     
     override init(frame frameRect: NSRect) {
@@ -524,9 +309,6 @@ class TGFlipableTableView : NSTableView, CALayerDelegate {
         }
         if let keep = self.table?.resizeKeepRect {
             result = result.union(keep)
-        }
-        if let rows = self.table?.presentationKeepRows, rows.length > 0, rows.location < numberOfRows {
-            result = result.union(self.rect(ofRow: rows.location)).union(self.rect(ofRow: min(numberOfRows - 1, NSMaxRange(rows) - 1)))
         }
         return result == rect ? rect : result.intersection(self.bounds)
     }
@@ -708,14 +490,7 @@ class TGFlipableTableView : NSTableView, CALayerDelegate {
         return flip
     }
     
-//    override func draw(_ dirtyRect: NSRect) {
-//
-//    }
 
-    // NSTableView draws its background in draw(_:), which makes AppKit keep a
-    // tiled bitmap backing store for the whole visible document (1600px tiles,
-    // ~10 MB each at 2x). Rows are separate layers and the background is clear,
-    // so nothing needs to be drawn here; the updateLayer path skips the store.
     override var wantsUpdateLayer: Bool {
         return true
     }
@@ -731,19 +506,6 @@ class TGFlipableTableView : NSTableView, CALayerDelegate {
     
     override func hitTest(_ point: NSPoint) -> NSView? {
         return super.hitTest(point)
-    }
-    
-    var keepsAboveRows: ((NSView) -> Bool)?
-    private var isPositioningSubview: Bool = false
-    
-    override func addSubview(_ view: NSView) {
-        if !self.isPositioningSubview, let keepsAboveRows = self.keepsAboveRows, !keepsAboveRows(view), let anchor = self.subviews.first(where: keepsAboveRows) {
-            self.isPositioningSubview = true
-            super.addSubview(view, positioned: .below, relativeTo: anchor)
-            self.isPositioningSubview = false
-        } else {
-            super.addSubview(view)
-        }
     }
     
     override func setFrameSize(_ newSize: NSSize) {
@@ -776,85 +538,28 @@ class TGFlipableTableView : NSTableView, CALayerDelegate {
     }
 
     private var beforeRange: NSRange = NSMakeRange(NSNotFound, 0)
-    private var offsetOfStartItem: NSPoint = .zero
     private var mouseDown: Bool = false
-    override func mouseDragged(with event: NSEvent) {
-        super.mouseDragged(with: event)
-        
-        if let resortController = table?.resortController, beforeRange.length > 0, mouseDown {
-            if resortController.resortRange.indexIn(beforeRange.location) {
-                let point = self.convert(event.locationInWindow, from: nil)
-                let afterRange = self.rows(in: NSMakeRect(point.x, point.y, 1, 1))
-                if afterRange != beforeRange {
-                    self.table?.startResorting(beforeRange, point.offsetBy(dx: -offsetOfStartItem.x, dy: -offsetOfStartItem.y))
-                }
-            }
-        }
-    }
-    
+
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 1 {
             mouseDown = true
             let point = self.convert(event.locationInWindow, from: nil)
             let beforeRange = self.rows(in: NSMakeRect(point.x, point.y, 1, 1))
             self.beforeRange = beforeRange
-            if beforeRange.length > 0 {
-                if let resortController = table?.resortController{
-                    if resortController.resortRange.indexIn(beforeRange.location) {
-                        self.offsetOfStartItem = point
-                    } else if let table = table, !table.alwaysOpenRowsOnMouseUp {
-                        sdelegate?.selectRow(index: beforeRange.location)
-                    }
-                } else if let table = table, !table.alwaysOpenRowsOnMouseUp {
-                    sdelegate?.selectRow(index: beforeRange.location)
-                }
-                
-                let signal: Signal<Void, NoError> = .complete() |> delay(0.5, queue: .mainQueue())
-                longDisposable.set(signal.start(completed: { [weak self] in
-                    guard let `self` = self, let window = self.window else {
-                        return
-                    }
-                    let point = self.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-                    let afterRange = self.rows(in: NSMakeRect(point.x, point.y, 1, 1))
-                    
-                    if afterRange == beforeRange {
-                        self.sdelegate?.longAction(index: afterRange.location)
-                    }
-                }))
-                
-            }
         }
     }
     
     override func mouseUp(with event: NSEvent) {
-        longDisposable.set(nil)
         let point = self.convert(event.locationInWindow, from: nil)
         let range = self.rows(in: NSMakeRect(point.x, point.y, 1, 1));
-        if range.length > 0, let table = table, mouseDown {
+        if range.length > 0, table != nil, mouseDown {
             mouseDown = false
-            if let controller = self.table?.resortController {
-                if !controller.resortRange.indexIn(range.location) {
-                    if controller.resortRow == nil, beforeRange.location == range.location && table.alwaysOpenRowsOnMouseUp {
-                        sdelegate?.selectRow(index: range.location)
-                    }
-                    return
-                }
-                if range.length > 0, beforeRange.location == range.location {
-                    sdelegate?.selectRow(index: range.location)
-                }
-            } else if table.alwaysOpenRowsOnMouseUp, beforeRange.location == range.location {
+            if beforeRange.location == range.location {
                 sdelegate?.selectRow(index: range.location)
             }
         }
         mouseDown = false
     }
-    
-    
-    deinit {
-        longDisposable.dispose()
-    }
-    
-    
     
     var liveWidth:CGFloat = 0
     
@@ -881,19 +586,10 @@ class TGFlipableTableView : NSTableView, CALayerDelegate {
 
 }
 
-public protocol InteractionContentViewProtocol : AnyObject {
-    func contentInteractionView(for stableId: AnyHashable, animateIn: Bool) -> NSView?
-    func interactionControllerDidFinishAnimation(interactive: Bool, for stableId: AnyHashable)
-    func addAccesoryOnCopiedView(for stableId: AnyHashable, view: NSView)
-    func videoTimebase(for stableId: AnyHashable) -> CMTimebase?
-    func applyTimebase(for stableId: AnyHashable, timebase: CMTimebase?)
-
-}
-
 public class TableScrollListener : NSObject {
     fileprivate let uniqueId:UInt32 = arc4random()
     public var handler:(ScrollPosition)->Void
-    fileprivate let dispatchWhenVisibleRangeUpdated: Bool
+    public let dispatchWhenVisibleRangeUpdated: Bool
     fileprivate var first: Bool = true
     fileprivate var dispatchRange: NSRange = NSMakeRange(NSNotFound, 0)
     public init(dispatchWhenVisibleRangeUpdated: Bool = true, _ handler:@escaping(ScrollPosition)->Void) {
@@ -903,22 +599,9 @@ public class TableScrollListener : NSObject {
     
 }
 
-public struct TableAutohide {
-    public private(set) weak var item: TableRowItem?
-    let hideUntilOverscroll: Bool
-    let hideHandler:(Bool)->Void
-    public init(item: TableRowItem?, hideUntilOverscroll: Bool = false, hideHandler:@escaping(Bool)->Void = { _ in }) {
-        self.item = item
-        self.hideUntilOverscroll = hideUntilOverscroll
-        self.hideHandler = hideHandler
-    }
-}
-
 open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,SelectDelegate,InteractionContentViewProtocol, AppearanceViewProtocol {
     
-    private var searchView: TableSearchView?
     private var rightBorder: View? = nil
-    public var separator:TableSeparator = .none
     public var accessibilityListRole: NSAccessibility.Role = .list
     public var accessibilityCancel: (() -> Bool)?
     
@@ -935,110 +618,9 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     
     public var supplyment: InteractionContentViewProtocol? = nil
 
-    var list:[TableRowItem] = [TableRowItem]() {
-        didSet {
-            stickRowsVersion &+= 1
-            primaryStickRows = nil
-            secondaryStickRows = nil
-        }
-    }
-    private var stickRowsVersion: UInt = 0
-    private var primaryStickRows: [Int]?
-    private var secondaryStickRows: [Int]?
-
-    private func stickRows(_ cls: AnyClass, primary: Bool) -> [Int] {
-        if primary, let rows = primaryStickRows {
-            return rows
-        }
-        if !primary, let rows = secondaryStickRows {
-            return rows
-        }
-        var rows: [Int] = []
-        for (i, item) in list.enumerated() where item.isKind(of: cls) {
-            rows.append(i)
-        }
-        if primary {
-            primaryStickRows = rows
-        } else {
-            secondaryStickRows = rows
-        }
-        return rows
-    }
-
-    private static func firstRow(_ rows: [Int], atLeast value: Int) -> Int? {
-        var lo = 0, hi = rows.count
-        while lo < hi {
-            let mid = (lo + hi) / 2
-            if rows[mid] < value { lo = mid + 1 } else { hi = mid }
-        }
-        return lo < rows.count ? rows[lo] : nil
-    }
-
-    private static func lastRow(_ rows: [Int], atMost value: Int) -> Int? {
-        var lo = 0, hi = rows.count
-        while lo < hi {
-            let mid = (lo + hi) / 2
-            if rows[mid] <= value { lo = mid + 1 } else { hi = mid }
-        }
-        return lo > 0 ? rows[lo - 1] : nil
-    }
-
-    private func findStick(_ cls: AnyClass, primary: Bool, range: NSRange, flipped: Bool) -> (TableRowItem?, Int) {
-        let rows = stickRows(cls, primary: primary)
-        var index:Int = flipped ? range.location : range.location + range.length - 1
-        var item: TableRowItem? = nil
-        if index >= 0 && index < count {
-            if flipped {
-                if let s = TableView.lastRow(rows, atMost: index) {
-                    item = list[s]
-                    index = s
-                } else {
-                    index = -1
-                }
-            } else {
-                if let s = TableView.firstRow(rows, atLeast: index) {
-                    item = list[s]
-                    index = s
-                } else {
-                    index = count
-                }
-            }
-        }
-        if item == nil && !flipped {
-            index = range.location + range.length
-            if index < count {
-                if let s = TableView.firstRow(rows, atLeast: index) {
-                    item = list[s]
-                    index = s + 1
-                } else {
-                    index = count
-                }
-            }
-        }
-        return (item, index)
-    }
-
-    private func adjacentStick(_ cls: AnyClass, primary: Bool, from itemIndex: Int, flipped: Bool) -> TableStickItem? {
-        let rows = stickRows(cls, primary: primary)
-        if !flipped {
-            if itemIndex - 1 < 0 {
-                return nil
-            }
-            return TableView.lastRow(rows, atMost: itemIndex - 1).flatMap { list[$0] as? TableStickItem }
-        } else {
-            return TableView.firstRow(rows, atLeast: itemIndex + 1).flatMap { list[$0] as? TableStickItem }
-        }
-    }
+    var list:[TableRowItem] = [TableRowItem]()
 
     public func enumerateExistingItemViews(with callback:(TableRowItem, TableRowView)->Void) {
-        if resortController?.resortView != nil {
-            for item in list {
-                if let view = viewNecessary(at: item.index) {
-                    callback(item, view)
-                }
-            }
-            return
-        }
         let count = self.count
         var pairs: [(TableRowItem, TableRowView)] = []
         var hasStaleIndex = false
@@ -1066,13 +648,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     }
 
     private func enumerateExistingViews(with callback:(TableRowView)->Void) {
-        if resortController?.resortView != nil {
-            self.enumerateViews(with: { view in
-                callback(view)
-                return true
-            })
-            return
-        }
         let count = self.count
         self.tableView.enumerateAvailableRowViews({ rowView, row in
             if row >= 0 && row < count, let view = rowView as? TableRowView {
@@ -1097,25 +672,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     private let mergePromise:Promise<TableUpdateTransition> = Promise()
     private let mergeDisposable:MetaDisposable = MetaDisposable()
     
-    private var unresortedList: [TableRowItem]?
-    private var unresortedListCarried: Bool = false
-
-    public var resortController: TableResortController? {
-        didSet {
-            if oldValue != nil {
-//                resortController?.resortView = oldValue.resortView
-//                resortController?.resortRow = oldValue.resortRow
-//                
-//                resortController?.startLocation = oldValue.startLocation
-//                resortController?.startRowLocation = oldValue.startRowLocation
-//                
-//                resortController?.currentHoleIndex = oldValue.currentHoleIndex
-//                resortController?.prevHoleIndex = oldValue.prevHoleIndex
-            }
-          
-        }
-    }
-   
     public var selectedhash:AnyHashable? = nil
     public var highlitedHash:AnyHashable? = nil
 
@@ -1130,10 +686,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     
     private var scrollListeners:[TableScrollListener] = []
     
-    public var alwaysOpenRowsOnMouseUp: Bool = true
-    
-    public var autohide: TableAutohide?
-    
     public var emptyChecker: (([TableRowItem]) -> Bool)? = nil
     
     public var updatedItems:(([TableRowItem])->Void)? {
@@ -1142,12 +694,9 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         }
     }
     
-    public var resolveRowAppearance: ((TableRowItem) -> TableRowItem)?
-    public var beforeSetupItem:((TableRowView, TableRowItem)->Void)?
+    public private(set) var mergingTransition: TableUpdateTransition?
     public var afterSetupItem:((TableRowView, TableRowItem)->Void)?
     
-    private var nextScrollEventIsAnimated: Bool = false
-
     public var emptyItem:TableRowItem? {
         didSet {
             emptyItem?.table = self
@@ -1184,16 +733,8 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         if super.layer?.backgroundColor != .clear {
             super.layer?.backgroundColor = self.getBackgroundColor().cgColor
         }
-        stickView?.updateColors()
-        for view in stackedStickViews.values {
-            view.updateColors()
-        }
         rightBorder?.backgroundColor = theme.colors.border
-        //tableView.background = .clear
-      //  super.layer?.backgroundColor = .clear
         self.needsDisplay = true
-      //  tableView.needsDisplay = true
-      //  clipView.needsDisplay = true
     }
     
     
@@ -1220,9 +761,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         }
     }
     
-//    open override func setNeedsDisplay(_ invalidRect: NSRect) {
-//
-//    }
 
     open override var isFlipped: Bool {
         return true
@@ -1279,11 +817,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     
     open override var backgroundColor: NSColor {
         didSet {
-//            documentView?.background = backgroundColor
-//            contentView.background = backgroundColor
-//            self.clipView.backgroundColor = backgroundColor
-//            self.clipView.needsDisplay = true
-//            documentView?.needsDisplay = true
         }
     }
     
@@ -1293,14 +826,12 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     
     public func updateAfterInitialize(isFlipped:Bool = true, bottomInset:CGFloat = 0, drawBorder: Bool = false) {
 
-//        self.tableView.setFrameSize(NSMakeSize(frame.width, self.tableView.frame.height))
         
         self.tableView.flip = isFlipped
         if #available(macOS 11.0, *) {
             self.tableView.style = .fullWidth
         }
         self.automaticallyAdjustsContentInsets = false
-       // tableView.translatesAutoresizingMaskIntoConstraints = false
 
         clipView.autoresizingMask = []
         clipView.autoresizesSubviews = false
@@ -1308,14 +839,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         self.tableView.autoresizingMask = []
         self.tableView.rowSizeStyle = .custom
 
-        
-        self.clipView.scrollDidComplete = { [weak self] _ in
-            self?.enqueueAwaitingIfNeeded()
-        }
-        
-       // self.scrollsDynamically = true
-       // self.verticalLineScroll = 0
-        //self.verticalScrollElasticity = .none
         self.autoresizesSubviews = false
 
         self.tableView.table = self
@@ -1331,8 +854,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         self.hasVerticalScroller = true;
 
         self.documentView = self.tableView;
-//        self.tableView.autoresizingMask = [.height]
-//        self.autoresizingMask = [.width, .height]
         
 
         
@@ -1343,10 +864,7 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         self.tableView.headerView = nil;
         self.tableView.intercellSpacing = NSMakeSize(0, 0)
         self.tableView.columnAutoresizingStyle = .noColumnAutoresizing
-//        let tableColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(rawValue: "column"))
-//        tableColumn.width = frame.width
 
-//        self.tableView.addTableColumn(tableColumn)
        
         
         mergeDisposable.set(mergePromise.get().start(next: { [weak self] (transition) in
@@ -1355,56 +873,21 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         
     }
     
-    private func findBackgroundControllerView(view: NSView) -> BackgroundView? {
-        if let superview = view.superview {
-            for subview in superview.subviews {
-                if let subview = subview as? BackgroundView {
-                    return subview
-                } else {
-                    if let superview = subview.superview {
-                        if let result = findBackgroundControllerView(view: superview) {
-                            return result
-                        }
-                    }
-                }
-            }
-        }
-        return nil
-    }
-    
-    private var findBackgroundControllerView: BackgroundView? {
-        return self.findBackgroundControllerView(view: self)
-    }
-    
     
     
     
     open override func layout() {
         super.layout()
         
-        let primaryStickRows = self.primaryStickRows
-        let secondaryStickRows = self.secondaryStickRows
-        let stickRowsVersion = self.stickRowsVersion
         self.beginTableUpdates()
         let item = TableRowItem(.zero, stableId: arc4random64())
         let _ = self.addItem(item: item)
         self.remove(at: self.count - 1)
         self.endTableUpdates()
-        if self.stickRowsVersion == stickRowsVersion &+ 2 {
-            if let primaryStickRows {
-                self.primaryStickRows = primaryStickRows
-            }
-            if let secondaryStickRows {
-                self.secondaryStickRows = secondaryStickRows
-            }
-        }
         
         if let emptyView = emptyView, let superview = superview {
             emptyView.frame = bounds
             emptyView.centerX(y: superview.frame.height - emptyView.frame.height)
-        }
-        if let searchView = searchView {
-            searchView.setFrameSize(NSMakeSize(frame.width, searchView.frame.height))
         }
        
         if needsLayouItemsOnNextTransition {
@@ -1412,12 +895,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         }
         if let rightBorder = rightBorder {
             rightBorder.frame = NSMakeRect(frame.width - .borderSize, 0, .borderSize, frame.height)
-        }
-        
-        if stickClass != nil, secondaryStickClass != nil {
-            updateStickAfterScroll(false)
-        } else if let stickView = stickView {
-            stickView.frame = NSMakeRect(stickView.frame.minX, stickView.frame.minY, frame.width, stickView.frame.height)
         }
     }
     
@@ -1451,9 +928,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         }
     }
     
-    private var liveScrollStartPosition: NSPoint?
-    
-    
     public var _scrollWillStartLiveScrolling:(()->Void)?
     public var _scrollDidLiveScrolling:(()->Void)?
     public var _scrollDidEndLiveScrolling:(()->Void)?
@@ -1462,48 +936,24 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
 
     open func scrollWillStartLiveScrolling() {
         self.clipView.cancelScrolling()
-        liveScrollStartPosition = documentOffset
         _scrollWillStartLiveScrolling?()
         liveScrolling = true
     }
-    private var liveScrollMaxOffset: CGFloat?
+
     open func scrollDidLiveScrolling() {
-        
-        liveScrollMaxOffset = max(liveScrollMaxOffset ?? documentOffset.y, documentOffset.y)
-        if documentOffset.y < -10, let liveScrollStartPosition = liveScrollStartPosition, let autohide = self.autohide, let item = autohide.item {
-           
-            if liveScrollStartPosition.y <= 0 && liveScrollMaxOffset ?? 0 <= item.height / 2 {
-                if item.isAutohidden {
-                    item.unhideItem(animated: true)
-                    autohide.hideHandler(false)
-                    liveScrollMaxOffset = nil
-                }
-            }
-        }
         _scrollDidLiveScrolling?()
     }
     
     
     public var updateScrollPoint:((NSPoint)->NSPoint)? = nil
     private var beginPendingTime:CFAbsoluteTime?
-    private var dispatchRange: NSRange = NSMakeRange(NSNotFound, 0)
     
     public var scrollDidUpdate: ((ScrollPosition)->Void)? = nil
     
-    public var documentSubviewKeptAboveRows: ((NSView) -> Bool)? {
-        get {
-            return self.tableView.keepsAboveRows
-        }
-        set {
-            self.tableView.keepsAboveRows = newValue
-        }
-    }
-
     
     private var scrollUpdateScheduled: Bool = false
 
     private func updateScroll() {
-
 
         self.scrollDidChangedBounds()
 
@@ -1522,8 +972,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         
         let reqCount = self.count / 6
         
-        self.updateStickAfterScroll(self.nextScrollEventIsAnimated)
-        self.nextScrollEventIsAnimated = false
         let scroll = self.scrollPosition(self.visibleRows())
         
         if (!self.updating && !self.clipView.isAnimateScrolling) {
@@ -1580,21 +1028,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     }
     
     open func scrollDidChangedBounds() {
-        
-        if let autohide = autohide, let item = autohide.item, autohide.hideUntilOverscroll, let _ = liveScrollStartPosition {
-            let rect = self.rectOf(item: item)
-            
-            if !item.isAutohidden, documentOffset.y >= rect.maxY {
-                item.hideItem(animated: false, reload: false)
-                
-                liveScrollStartPosition = nil
-                liveScrollMaxOffset = nil
-                self.merge(with: TableUpdateTransition(deleted: [item.index], inserted: [(item.index, item)], updated: [], animated: false, state: .saveVisible(.upper, false)))
-                
-                autohide.hideHandler(true)
-            }
-        }
-        
         self.scrollDidLiveScrolling()
         
         
@@ -1612,31 +1045,21 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     
     open func scrollDidEndLiveScrolling() {
         liveScrolling = false
-        if let autohide = self.autohide {
-            if let autohideItem = autohide.item {
-                let rect = self.rectOf(item: autohideItem)
-                if (documentOffset.y > (rect.minY + (rect.height / 2))) && documentOffset.y < rect.maxY {
-//                    scroll(to: .top(id: autohideItem.stableId, innerId: nil, animated: true, focus: .init(focus: false), inset: autohideItem.height), completion: { [weak self] _ in
-//                        self?.liveScrollStartPosition = nil
-//                    })
-                } else if documentOffset.y > 0 && documentOffset.y < rect.maxY {
-//                    scroll(to: .top(id: autohideItem.stableId, innerId: nil, animated: true, focus: .init(focus: false), inset: 0), completion: { [weak self] _ in
-//                        self?.liveScrollStartPosition = nil
-//                    })
-                } else {
-                    liveScrollStartPosition = nil
-                }
-            } else {
-                liveScrollStartPosition = nil
-            }
-        } else {
-            liveScrollStartPosition = nil
-        }
-        liveScrollMaxOffset = nil
         _scrollDidEndLiveScrolling?()
     }
     
     private var scrollObservers: [NSObjectProtocol] = []
+
+    private func clipBoundsChanged() {
+        if self.scrollUpdateScheduled {
+            return
+        }
+        self.scrollUpdateScheduled = true
+        DispatchQueue.main.async {
+            self.scrollUpdateScheduled = false
+            self.updateScroll()
+        }
+    }
     
     private func removeScrollObservers() {
         for observer in scrollObservers {
@@ -1667,22 +1090,7 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
                 guard let self = self, self.superview != nil else {
                     return
                 }
-                if self.stickClass != nil, self.secondaryStickClass != nil {
-                    self.updateStickAfterScroll(false)
-                }
-                // Coalesce a burst of bounds changes (a trackpad fling fires these
-                // at up to 120 Hz) into a single `updateScroll` per runloop turn.
-                // `updateScroll` reads the clip view's live position at execution
-                // time, so the collapsed call still observes the latest offset and
-                // never misses the final resting position.
-                if self.scrollUpdateScheduled {
-                    return
-                }
-                self.scrollUpdateScheduled = true
-                DispatchQueue.main.async {
-                    self.scrollUpdateScheduled = false
-                    self.updateScroll()
-                }
+                self.clipBoundsChanged()
             }))
             
         } else {
@@ -1690,702 +1098,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         }
     }
     
-    
-    // Primary stick item properties
-    private var stickClass:AnyClass?
-    private var stickView:TableStickView?
-    
-    private var stickItem:TableStickItem? {
-        didSet {
-            if stickItem != oldValue {
-                if let stickHandler = stickHandler {
-                    stickHandler(stickItem)
-                }
-            }
-        }
-    }
-    private var stickHandler:((TableStickItem?)->Void)?
-    private var firstTime: Bool = false
-    
-    // Secondary stick item properties
-    private var secondaryStickClass:AnyClass?
-    private var secondaryStickView:TableStickView?
-    
-    private var secondaryStickItem:TableStickItem? {
-        didSet {
-            if secondaryStickItem != oldValue {
-                if let secondaryStickHandler = secondaryStickHandler {
-                    secondaryStickHandler(secondaryStickItem)
-                }
-            }
-        }
-    }
-    private var secondaryStickHandler:((TableStickItem?)->Void)?
-    private var secondaryFirstTime: Bool = false
-
-    private struct StackedStickKey: Hashable {
-        let primary: Bool
-        let id: AnyHashable
-    }
-
-    private var stackedStickViews: [StackedStickKey: TableStickView] = [:]
-    private var stackedStickPartners: [StackedStickKey: AnyHashable] = [:]
-    private var stackedStickFollowed: [StackedStickKey: [String: CAAnimation]] = [:]
-    private var stackedStickOffset: NSPoint?
-    private var stackedStickFlashing = false
-    
-    // Primary stick item setup
-    public func set(stickClass:AnyClass?, visible: Bool = true, handler:@escaping(TableStickItem?)->Void) {
-        self.stickClass = stickClass
-        self.primaryStickRows = nil
-        self.stickRowsVersion &+= 1
-        self.stickHandler = handler
-        self.firstTime = true
-        if let stickClass = stickClass as? TableStickItem.Type {
-            if stickView == nil {
-                let stickItem:TableStickItem = stickClass.init(frame.size)
-                stickItem.table = self
-                self.stickItem = stickItem
-                if visible {
-                    let vz = stickItem.viewClass() as! TableStickView.Type
-                    stickView = vz.init(frame:NSMakeRect(0, 0, NSWidth(self.frame), stickItem.heightValue))
-                    stickView!.header = true
-                    stickView!.set(item: stickItem, animated: false)
-                    stickView!.updateLayout(size: stickView!.frame.size, transition: .immediate)
-                }
-            }
-            
-            updateStickAfterScroll(false)
-            
-        } else {
-            stickView?.removeFromSuperview()
-            stickView = nil
-            stickItem = nil
-        }
-    }
-    
-    // Secondary stick item setup
-    public func setSecondary(stickClass:AnyClass?, visible: Bool = true, handler:@escaping(TableStickItem?)->Void) {
-        self.secondaryStickClass = stickClass
-        self.secondaryStickRows = nil
-        self.stickRowsVersion &+= 1
-        self.secondaryStickHandler = handler
-        self.secondaryFirstTime = true
-        if let stickClass = stickClass as? TableStickItem.Type {
-            if secondaryStickView == nil {
-                let stickItem:TableStickItem = stickClass.init(frame.size)
-                stickItem.table = self
-                self.secondaryStickItem = stickItem
-                if visible {
-                    let vz = stickItem.viewClass() as! TableStickView.Type
-                    secondaryStickView = vz.init(frame:NSMakeRect(0, 0, NSWidth(self.frame), stickItem.heightValue))
-                    secondaryStickView!.header = true
-                    secondaryStickView!.set(item: stickItem, animated: false)
-                    secondaryStickView!.updateLayout(size: secondaryStickView!.frame.size, transition: .immediate)
-                }
-            }
-            
-            updateStickAfterScroll(false)
-            
-        } else {
-            secondaryStickView?.removeFromSuperview()
-            secondaryStickView = nil
-            secondaryStickItem = nil
-        }
-    }
-    
-    public func updateStickAfterScroll(_ animated: Bool) -> Void {
-        if let stickClass, let secondaryStickClass {
-            if !updating {
-                updateStackedSticks(primaryClass: stickClass, secondaryClass: secondaryStickClass)
-            }
-            return
-        }
-        if !stackedStickViews.isEmpty {
-            for view in stackedStickViews.values {
-                view.removeFromSuperview()
-            }
-            stackedStickViews.removeAll()
-            stackedStickPartners.removeAll()
-            stackedStickFollowed.removeAll()
-            enumerateExistingViews { view in
-                (view as? TableStickView)?.updateIsVisible(true, animated: false)
-            }
-        }
-        updateSecondaryStickAfterScroll(animated: animated)
-        updatePrimaryStickAfterScroll(animated: animated)
-    }
-
-    private func stackedStickLayouts(_ cls: AnyClass, primary: Bool) -> [(TableStickItem, TableStickyHeaderLayout)] {
-        let rows = stickRows(cls, primary: primary)
-        let orderedRows = tableView.isFlipped ? rows : Array(rows.reversed())
-        let documentFrame = convert(tableView.bounds, from: tableView)
-        var result: [(TableStickItem, TableStickyHeaderLayout)] = []
-        var lower = 0
-        var upper = orderedRows.count
-        while lower < upper {
-            let middle = (lower + upper) / 2
-            let y = convert(tableView.rect(ofRow: orderedRows[middle]), from: tableView).minY
-            if y <= bounds.minY {
-                lower = middle + 1
-            } else {
-                upper = middle
-            }
-        }
-        for index in max(0, lower - 1) ..< orderedRows.count {
-            let row = orderedRows[index]
-            guard let item = list[row] as? TableStickItem else {
-                continue
-            }
-            let naturalY = convert(tableView.rect(ofRow: row), from: tableView).minY
-            if naturalY >= bounds.maxY {
-                break
-            }
-            let sectionEnd: CGFloat
-            if index + 1 < orderedRows.count {
-                sectionEnd = convert(tableView.rect(ofRow: orderedRows[index + 1]), from: tableView).minY
-            } else {
-                sectionEnd = documentFrame.maxY
-            }
-            if naturalY < bounds.maxY, sectionEnd > bounds.minY {
-                result.append((item, TableStickyHeaderLayout(id: item.stableId, naturalY: naturalY, sectionEnd: sectionEnd, height: item.heightValue, inset: stickTopInset)))
-            }
-        }
-        return result
-    }
-
-    private func updateStackedSticks(primaryClass: AnyClass, secondaryClass: AnyClass) {
-        stickView?.removeFromSuperview()
-        secondaryStickView?.removeFromSuperview()
-
-        let primary = stackedStickLayouts(primaryClass, primary: true)
-        var secondary = stackedStickLayouts(secondaryClass, primary: false)
-        let primaryLayouts = primary.map { $0.1 }
-        for index in secondary.indices {
-            secondary[index].1.end(beforeLeading: primaryLayouts)
-            secondary[index].1.yield(to: primaryLayouts)
-        }
-
-        stickItem = primary.first(where: { $0.1.naturalY <= stickTopInset && $0.1.sectionEnd > stickTopInset })?.0
-        secondaryStickItem = secondary.first(where: { $0.1.naturalY <= stickTopInset && $0.1.sectionEnd > stickTopInset })?.0
-
-        if let previous = stackedStickOffset, previous != liveDocumentOffset {
-            stackedStickFlashing = true
-        }
-        stackedStickOffset = liveDocumentOffset
-
-        var visibleKeys = Set<StackedStickKey>()
-        for (isPrimary, layouts) in [(false, secondary), (true, primary)] {
-            for (item, layout) in layouts where layout.y + layout.height > bounds.minY {
-                let key = StackedStickKey(primary: isPrimary, id: layout.id)
-                visibleKeys.insert(key)
-                let view: TableStickView
-                if let current = stackedStickViews[key] {
-                    view = current
-                } else {
-                    let viewClass = item.viewClass() as! TableStickView.Type
-                    view = viewClass.init(frame: NSRect(x: 0, y: layout.y, width: frame.width, height: layout.height))
-                    stackedStickViews[key] = view
-                }
-                let previousY = view.layer?.presentation()?.frame.minY ?? view.frame.minY
-                let previousPartner = stackedStickPartners[key]
-                let sizeChanged = view.frame.size != NSSize(width: frame.width, height: layout.height)
-                view.frame = NSRect(x: 0, y: layout.y, width: frame.width, height: layout.height)
-                let floating = abs(layout.y - layout.naturalY) > 0.5
-                if view.header != floating {
-                    view.header = floating
-                }
-                let partnerChanged: Bool
-                if let previousPartner, let partner = layout.offsetBy, previousPartner != partner {
-                    view.layer?.animatePosition(from: NSPoint(x: 0, y: previousY - layout.y), to: .zero, duration: 0.35, timingFunction: .spring, additive: true)
-                    partnerChanged = true
-                } else {
-                    partnerChanged = false
-                }
-                stackedStickPartners[key] = layout.offsetBy
-                if view.item !== item {
-                    view.set(item: item, animated: false)
-                    view.updateLayout(size: view.frame.size, transition: .immediate)
-                } else if sizeChanged {
-                    view.updateLayout(size: view.frame.size, transition: .immediate)
-                }
-                view.updateIsVisible(!isPrimary || stackedStickFlashing || layout.y - layout.naturalY < layout.height * 0.5, animated: false)
-                if view.superview == nil {
-                    let primaryView = isPrimary ? nil : subviews.first(where: { candidate in
-                        stackedStickViews.contains(where: { $0.key.primary && $0.value === candidate })
-                    })
-                    if let primaryView {
-                        addSubview(view, positioned: .below, relativeTo: primaryView)
-                    } else if let scroller = subviews.first(where: { $0 is NSScroller }) {
-                        addSubview(view, positioned: .below, relativeTo: scroller)
-                    } else {
-                        addSubview(view, positioned: .above, relativeTo: contentView)
-                    }
-                }
-                if partnerChanged || !floating {
-                    followRowMotion(of: item, overlay: view, key: key, apply: !partnerChanged)
-                }
-            }
-        }
-
-        for key in Set(stackedStickViews.keys).subtracting(visibleKeys) {
-            stackedStickViews.removeValue(forKey: key)?.removeFromSuperview()
-            stackedStickPartners.removeValue(forKey: key)
-            stackedStickFollowed.removeValue(forKey: key)
-        }
-
-        enumerateExistingViews { view in
-            guard let view = view as? TableStickView, let item = view.item else {
-                return
-            }
-            let primary = item.isKind(of: primaryClass)
-            guard primary || item.isKind(of: secondaryClass) else {
-                return
-            }
-            view.updateIsVisible(false, animated: false)
-        }
-
-        if stackedStickFlashing {
-            scheduleStickTimeout { [weak self] in
-                guard let self else {
-                    return
-                }
-                self.stackedStickFlashing = false
-                for (key, view) in self.stackedStickViews where key.primary {
-                    guard let item = view.item else {
-                        continue
-                    }
-                    let naturalY = self.convert(self.tableView.rect(ofRow: item.index), from: self.tableView).minY
-                    view.updateIsVisible(view.frame.minY - naturalY < view.frame.height * 0.5, animated: true)
-                }
-            }
-        }
-    }
-    
-    private func followRowMotion(of item: TableRowItem, overlay: TableStickView, key: StackedStickKey, apply: Bool) {
-        guard let source = item.view?.layer, let target = overlay.layer, let keys = source.animationKeys(), !keys.isEmpty else {
-            stackedStickFollowed.removeValue(forKey: key)
-            return
-        }
-        let up = convert(NSPoint(x: 0, y: 1), from: tableView).y - convert(NSPoint.zero, from: tableView).y
-        let sign: CGFloat = up < 0 ? -1 : 1
-        let previous = stackedStickFollowed[key] ?? [:]
-        var followed: [String: CAAnimation] = [:]
-        for animationKey in keys {
-            guard let animation = source.animation(forKey: animationKey) as? CABasicAnimation, animation.keyPath == "position", let from = (animation.fromValue as? NSValue)?.pointValue else {
-                continue
-            }
-            followed[animationKey] = animation
-            let base = animation.isAdditive ? .zero : source.position
-            let to = (animation.toValue as? NSValue)?.pointValue ?? base
-            let fromOffset = from.y - base.y
-            let toOffset = to.y - base.y
-            guard apply, previous[animationKey] !== animation, abs(fromOffset - toOffset) > 0.25, let copy = animation.copy() as? CABasicAnimation else {
-                continue
-            }
-            copy.isAdditive = true
-            copy.fromValue = NSValue(point: NSPoint(x: 0, y: fromOffset * sign))
-            copy.toValue = NSValue(point: NSPoint(x: 0, y: toOffset * sign))
-            copy.byValue = nil
-            copy.delegate = nil
-            if animation.beginTime != 0 {
-                copy.beginTime = target.convertTime(source.convertTime(animation.beginTime, to: nil), from: nil)
-            }
-            target.add(copy, forKey: "stickFollow." + animationKey)
-        }
-        stackedStickFollowed[key] = followed.isEmpty ? nil : followed
-    }
-
-    private func updatePrimaryStickAfterScroll(animated: Bool) {
-        if let stickClass = stickClass, !updating {
-            let visibleRect = self.tableView.realVisibleRect
-
-            var secondaryOffset: CGFloat = 0
-            if let secondaryStickView = secondaryStickView, !secondaryStickView.isHidden {
-                secondaryOffset = secondaryStickView.frame.height
-            }
-
-
-            let range = stickRange(visibleRect, bottomOffset: secondaryOffset)
-
-
-            let flipped = tableView.isFlipped
-            
-            let scrollInset = stickScrollInset
-            let (item, index) = findStick(stickClass, primary: true, range: range, flipped: flipped)
-            
-            if let someItem = item as? TableStickItem {
-                var currentStick:TableStickItem? = adjacentStick(stickClass, primary: true, from: someItem.index, flipped: flipped)
-                
-                if someItem.singletonItem {
-                    currentStick = someItem
-                }
-                
-                if stickView?.item != item {
-                    stickView?.set(item: someItem, animated: animated)
-                    stickView?.updateIsVisible(!firstTime, animated: animated)
-                }
-                
-                if let item = stickItem {
-                    if let view = (viewNecessary(at: item.index) as? TableStickView) {
-                        view.updateIsVisible((!firstTime || !view.header), animated: animated)
-                    }
-                }
-                
-                stickItem = currentStick ?? someItem
-                
-             
-                
-                stickView?.setFrameSize(frame.width, someItem.heightValue)
-                let itemRect:NSRect = someItem.view?.visibleRect ?? NSZeroRect
-                
-                
-                
-                if let item = stickItem, item.isKind(of: stickClass), let stickView = stickView {
-                    let rect:NSRect = self.rectOf(item: item)
-                    let dif:CGFloat
-                    if currentStick != nil {
-                        dif = min(scrollInset - rect.maxY, item.heightValue)
-                    } else {
-                        dif = item.heightValue
-                    }
-                    var yTopOffset:CGFloat
-                    if !flipped {
-                        yTopOffset = min((scrollInset - rect.maxY - secondaryOffset) - rect.height, 0)
-                    } else {
-                        yTopOffset = min(-(rect.height + (scrollInset - rect.minY - secondaryOffset)), 0)
-                    }
-                    if yTopOffset <= -rect.height || item.isFixed {
-                        yTopOffset = 0
-                    }
-                    if scrollInset <= 0, item.singletonItem {
-                        yTopOffset = abs(scrollInset)
-                    }
-                                        
-                    let updatedPoint = NSMakePoint(0, yTopOffset + stickTopInset + secondaryOffset)
-                    
-                    
-                    var maybeAnimated: Bool = someItem.index == list.count - 1 && updatedPoint.y == secondaryOffset && stickView.frame.minY == 0
-                     
-                    if someItem.index == list.count - 1, secondaryOffset == 0 {
-                        maybeAnimated = true
-                    }
-                    
-                    do {
-                        let maybeIndex: Int?
-                        
-                        if maybeAnimated {
-                            maybeIndex = nil
-                        } else {
-                            maybeIndex = secondaryStickView.flatMap { secondary in subviews.firstIndex(where: { object_getClass($0) == object_getClass(secondary) }) }
-                        }
-
-                        let scrollerIndex = maybeIndex ?? subviews.firstIndex(where: { $0 is NSScroller })
-                        
-                        let stickViewIndex = subviews.firstIndex(where: { $0 === stickView })
-                        if let scrollerIndex = scrollerIndex, stickViewIndex == nil || stickViewIndex! > scrollerIndex {
-                            addSubview(stickView, positioned: .below, relativeTo: subviews[scrollerIndex])
-                        }
-                    }
-
-                    if stickView.frame.origin != updatedPoint {
-                        stickView._change(pos: updatedPoint, animated: animated || maybeAnimated)
-                    }
-                    stickView.header = abs(dif) <= item.heightValue
-                    
-                    if !firstTime {
-                        let rows:[Int] = [tableView.row(at: NSMakePoint(0, min(scrollInset - stickView.frame.height, documentSize.height - stickView.frame.height))), tableView.row(at: NSMakePoint(0, scrollInset))]
-                        var applied: Bool = false
-                        for row in rows {
-                            let row = min(max(0, row), list.count - 1)
-                            if let dateItem = self.item(at: row) as? TableStickItem, let view = dateItem.view as? TableStickView, dateItem.isMember(of: stickClass) {
-                                if documentOffset.y > (documentSize.height - frame.height) && !tableView.isFlipped {
-                                    yTopOffset = -1
-                                }
-                                view.updateIsVisible(yTopOffset < 0 , animated: false)
-                                applied = true
-                            }
-                        }
-                        if !applied {
-                            let stickViewClass: AnyClass? = object_getClass(stickView)
-                            self.enumerateVisibleViews(with: { view in
-                                if object_getClass(view) == stickViewClass {
-                                    (view as? TableStickView)?.updateIsVisible(true, animated: false)
-                                }
-                            })
-                        }
-                        
-                    }
-                    
-                    if previousStickMinY == nil {
-                        previousStickMinY = documentOffset.y
-                    }
-                    
-                    if previousStickMinY != documentOffset.y {
-                        stickView.isHidden = false
-                        previousStickMinY = documentOffset.y
-                        if !animated || stickView.layer?.opacity != 0 {
-                            stickView.updateIsVisible(true, animated: true)
-                            firstTime = false
-                        }
-                    }
-                    if tableView.isFlipped {
-                        stickView.isHidden = (documentOffset.y + stickTopInset <= 0 && !item.singletonItem)
-                    } else {
-                        stickView.isHidden = documentSize.height <= frame.height || documentOffset.y > (documentSize.height - frame.height)
-                    }
-                    
-                    scheduleStickTimeout({ [weak stickView] in
-                        if itemRect.height == 0, let stickView = stickView {
-                            stickView.updateIsVisible(false, animated: true)
-                        }
-                    })
-                    
-                }
-                
-            } else {
-                if index == -1 {
-                    if animated, let stickView = self.stickView {
-                        stickView._change(pos: NSMakePoint(0, -stickView.frame.height), animated: animated, removeOnCompletion: false, completion: { [weak stickView] _ in
-                            stickView?.removeFromSuperview()
-                        })
-                    } else {
-                        stickView?.removeFromSuperview()
-                    }
-                } else {
-                    stickView?.setFrameOrigin(0, 0)
-                    stickView?.header = true
-                    stickView?.isHidden = true
-                }
-                
-                let stickViewClass: AnyClass? = stickView.flatMap { object_getClass($0) }
-                self.enumerateExistingViews(with: { view in
-                    if stickViewClass != nil, object_getClass(view) == stickViewClass {
-                        (view as? TableStickView)?.updateIsVisible(true, animated: false)
-                    }
-                })
-            }
-        }
-    }
-    
-    private func updateSecondaryStickAfterScroll(animated: Bool) {
-        if let secondaryStickClass = secondaryStickClass, !updating {
-            let visibleRect = self.tableView.realVisibleRect
-            let range = stickRange(visibleRect, bottomOffset: 0)
-
-            let flipped = tableView.isFlipped
-            
-            let scrollInset = stickScrollInset
-            let (item, index) = findStick(secondaryStickClass, primary: false, range: range, flipped: flipped)
-            
-            if let someItem = item as? TableStickItem {
-                var currentStick:TableStickItem? = adjacentStick(secondaryStickClass, primary: false, from: someItem.index, flipped: flipped)
-                
-                if someItem.singletonItem {
-                    currentStick = someItem
-                }
-                
-                if secondaryStickView?.item != item {
-                    secondaryStickView?.set(item: someItem, animated: animated)
-                    secondaryStickView?.updateIsVisible(!secondaryFirstTime, animated: animated)
-                }
-                
-                if let item = secondaryStickItem {
-                    if let view = (viewNecessary(at: item.index) as? TableStickView) {
-                        view.updateIsVisible((!secondaryFirstTime || !view.header), animated: animated)
-                    }
-                }
-                
-                secondaryStickItem = currentStick ?? someItem
-                
-                if let secondaryStickView = secondaryStickView {
-                    let scrollerIndex = subviews.firstIndex(where: { $0 is NSScroller })
-                    let stickViewIndex = subviews.firstIndex(where: { $0 === secondaryStickView })
-                    if let scrollerIndex = scrollerIndex, stickViewIndex == nil || stickViewIndex! > scrollerIndex {
-                        addSubview(secondaryStickView, positioned: .below, relativeTo: subviews[scrollerIndex])
-                    }
-                }
-                
-                secondaryStickView?.setFrameSize(frame.width, someItem.heightValue)
-                let _:NSRect = someItem.view?.visibleRect ?? NSZeroRect
-                
-                if let item = secondaryStickItem, item.isKind(of: secondaryStickClass), let secondaryStickView = secondaryStickView {
-                    let rect:NSRect = self.rectOf(item: item)
-                    let dif:CGFloat
-                    if currentStick != nil {
-                        dif = min(scrollInset - rect.maxY, item.heightValue)
-                    } else {
-                        dif = item.heightValue
-                    }
-                    var yTopOffset:CGFloat
-                    if !flipped {
-                        yTopOffset = min((scrollInset - rect.maxY) - rect.height, 0)
-                    } else {
-                        yTopOffset = min(-(rect.height + (scrollInset - rect.minY)), 0)
-                    }
-                    if yTopOffset <= -rect.height {
-                        yTopOffset = 0
-                    }
-                    if scrollInset <= 0, item.singletonItem {
-                        yTopOffset = abs(scrollInset)
-                    }
-                                        
-                    // Position secondary stick view at the top
-                    let updatedPoint = NSMakePoint(0, yTopOffset + stickTopInset)
-                    if secondaryStickView.frame.origin != updatedPoint {
-                        secondaryStickView._change(pos: updatedPoint, animated: animated)
-                    }
-                    secondaryStickView.header = abs(dif) <= item.heightValue
-                    
-                    if !secondaryFirstTime {
-                        let rows:[Int] = [tableView.row(at: NSMakePoint(0, min(scrollInset - secondaryStickView.frame.height, documentSize.height - secondaryStickView.frame.height))), tableView.row(at: NSMakePoint(0, scrollInset))]
-                        var applied: Bool = false
-                        for row in rows {
-                            let row = min(max(0, row), list.count - 1)
-                            if let dateItem = self.item(at: row) as? TableStickItem, let view = dateItem.view as? TableStickView, dateItem.isMember(of: secondaryStickClass) {
-                                if documentOffset.y > (documentSize.height - frame.height) && !tableView.isFlipped {
-                                    yTopOffset = -1
-                                }
-                                view.updateIsVisible(yTopOffset < 0 , animated: false)
-                                applied = true
-                            }
-                        }
-                        if !applied {
-                            let secondaryViewClass: AnyClass? = object_getClass(secondaryStickView)
-                            self.enumerateVisibleViews(with: { view in
-                                if object_getClass(view) == secondaryViewClass {
-                                    (view as? TableStickView)?.updateIsVisible(true, animated: false)
-                                }
-                            })
-                        }
-                    }
-                    
-                    if secondaryPreviousStickMinY == nil {
-                        secondaryPreviousStickMinY = documentOffset.y
-                    }
-                                        
-                    if secondaryPreviousStickMinY != documentOffset.y {
-                        secondaryStickView.isHidden = false
-                        secondaryPreviousStickMinY = documentOffset.y
-                        if !animated || secondaryStickView.layer?.opacity != 0 {
-                            secondaryStickView.updateIsVisible(true, animated: true)
-                            secondaryFirstTime = false
-                        }
-                    }
-                    if tableView.isFlipped {
-                        secondaryStickView.isHidden = (documentOffset.y + stickTopInset <= 0 && !item.singletonItem)
-                    } else {
-                        secondaryStickView.isHidden = documentSize.height <= frame.height || documentOffset.y > (documentSize.height - frame.height)
-                    }
-                    
-                    // Ensure primary stick is always positioned below secondary
-                    if let stickView = stickView, !stickView.isHidden {
-                        let primaryYPos = stickView.frame.origin.y
-                        let secondaryYMaxPos = secondaryStickView.frame.origin.y + secondaryStickView.frame.height
-                        
-                        if primaryYPos < secondaryYMaxPos {
-                          //  stickView._change(pos: NSMakePoint(0, secondaryYMaxPos), animated: animated)
-                        }
-                    }
-                    
-//                    // Set timeout for secondary stick
-//                    secondaryStickTimeoutDisposable.set((Signal<Void, NoError>.single(Void()) |> delay(2.0, queue: Queue.mainQueue())).start(next: { [weak secondaryStickView] in
-//                        if itemRect.height == 0, let secondaryStickView = secondaryStickView {
-//                            secondaryStickView.updateIsVisible(false, animated: true)
-//                        }
-//                    }))
-                }
-                
-            } else {
-                if index == -1 {
-                    if animated, let secondaryStickView = self.secondaryStickView {
-                        secondaryStickView._change(pos: NSMakePoint(0, -secondaryStickView.frame.height), animated: animated, removeOnCompletion: false, completion: { [weak secondaryStickView] _ in
-                            secondaryStickView?.removeFromSuperview()
-                        })
-                    } else {
-                        secondaryStickView?.removeFromSuperview()
-                    }
-                } else {
-                    secondaryStickView?.setFrameOrigin(0, 0)
-                    secondaryStickView?.header = true
-                    secondaryStickView?.isHidden = true
-                }
-                
-                let secondaryViewClass: AnyClass? = secondaryStickView.flatMap { object_getClass($0) }
-                self.enumerateExistingViews(with: { view in
-                    if secondaryViewClass != nil, object_getClass(view) == secondaryViewClass {
-                        (view as? TableStickView)?.updateIsVisible(true, animated: false)
-                    }
-                })
-            }
-        }
-    }
-    
-    private let stickTimeoutDisposable = MetaDisposable()
-    private var stickTimeoutDeadline: CFTimeInterval = 0
-    private var stickTimeoutAction: (() -> Void)?
-    private var stickTimeoutTimer: SwiftSignalKit.Timer?
-
-    private func scheduleStickTimeout(_ action: @escaping () -> Void) {
-        stickTimeoutAction = action
-        stickTimeoutDeadline = CACurrentMediaTime() + 2.0
-        if stickTimeoutTimer == nil {
-            armStickTimeout(2.0)
-        }
-    }
-
-    private func armStickTimeout(_ timeout: Double) {
-        let timer = SwiftSignalKit.Timer(timeout: timeout, repeat: false, completion: { [weak self] in
-            guard let self = self else {
-                return
-            }
-            self.stickTimeoutTimer = nil
-            let remaining = self.stickTimeoutDeadline - CACurrentMediaTime()
-            if remaining > 0 {
-                self.armStickTimeout(remaining)
-            } else {
-                let action = self.stickTimeoutAction
-                self.stickTimeoutAction = nil
-                action?()
-            }
-        }, queue: Queue.mainQueue())
-        stickTimeoutTimer = timer
-        timer.start()
-    }
-    private var secondaryStickTimeoutDisposable = MetaDisposable()
-    
-    private var previousStickMinY: CGFloat? = nil
-    private var secondaryPreviousStickMinY: CGFloat? = nil
-    
-    private var stickTopInset: CGFloat = 0
-    public func updateStickInset(_ inset: CGFloat, animated: Bool) {
-        if stickTopInset != inset {
-            stickTopInset = inset
-            updateStickAfterScroll(animated)
-        }
-    }
-
-    private var stickScrollInset: CGFloat {
-        if tableView.isFlipped {
-            return documentOffset.y + stickTopInset
-        } else {
-            return documentOffset.y - stickTopInset + frame.height
-        }
-    }
-
-    private func stickRange(_ visibleRect: NSRect, bottomOffset: CGFloat) -> NSRange {
-        if tableView.isFlipped, stickTopInset > 0 {
-            let minY = max(visibleRect.minY, liveDocumentOffset.y + stickTopInset)
-            return self.tableView.rows(in: NSMakeRect(visibleRect.minX, minY, visibleRect.width, visibleRect.maxY - minY - bottomOffset))
-        } else {
-            return self.tableView.rows(in: NSMakeRect(visibleRect.minX, visibleRect.minY, visibleRect.width, visibleRect.height - stickTopInset - bottomOffset))
-        }
-    }
-    
-    
-    // Add a disposable for the secondary stick view timeout
-    
-
     
     @inline(__always)
     public func optionalItem(at: Int) -> TableRowItem? {
@@ -2426,7 +1138,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     }
     
     public func saveScrollState(_ visibleItems: [(TableRowItem,CGFloat,CGFloat)]) -> Void {
-        //
         if !visibleItems.isEmpty {
             var nrect:NSRect = NSZeroRect
             
@@ -2452,8 +1163,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
                     }
                     
                     self.clipView.updateBounds(to: NSMakePoint(0, y))
-                   // reflectScrolledClipView(clipView)
-                   // flashScrollers()
                     break
                 }
             }
@@ -2474,7 +1183,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         self.clipView.scroll(to: NSMakePoint(0, min(baseY + offset, clipView.bounds.maxY)), animated: true, timingFunction: .linear, duration: 0.35)
         self.reflectScrolledClipView(clipView)
     }
-
 
     public func scrollDown(offset: CGFloat = 30.0) {
         let baseY = clipView.destination?.y ?? clipView.bounds.minY
@@ -2498,15 +1206,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         }
     }
     
-    public var bottomVisibleRow:Int? {
-        let visible = visibleItems()
-        if isFlipped {
-            return visible.first?.0.index
-        } else {
-            return visible.last?.0.index
-        }
-    }
-    
     open override func setFrameOrigin(_ newOrigin: NSPoint) {
         super.setFrameOrigin(newOrigin);
         self.updateTrackingAreas();
@@ -2516,30 +1215,8 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         fatalError("init(coder:) has not been implemented")
     }
     
-    public func selectedItem() -> TableRowItem? {
-        
-        let hash = selectedhash
-        if let hash = hash {
-            return self.item(stableId:hash)
-        }
-        return nil
-    }
-    
     public func isSelected(_ item:TableRowItem) ->Bool {
         return selectedhash == item.stableId
-    }
-    
-    public func highlightedItem() -> TableRowItem? {
-        
-        let hash = highlitedHash
-        if let hash = hash {
-            return self.item(stableId: hash)
-        }
-        return nil
-    }
-    
-    public func isHighlighted(_ item:TableRowItem) ->Bool {
-        return highlitedHash == item.stableId
     }
     
     public func item(stableId:AnyHashable) -> TableRowItem? {
@@ -2553,393 +1230,11 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         return nil
     }
     
-    public func index(hash:AnyHashable) -> Int? {
-        
-        if let it = self.listhash[hash] {
-            return it.index
-        }
-        
-        return nil
-    }
-    
-    public func accessibilityMoveItem(_ item: TableRowItem, by offset: Int) -> Bool {
-        guard let controller = resortController, !controller.isResorting, let from = index(of: item) else {
-            return false
-        }
-        let to = from + offset
-        guard to >= 0, to < list.count, controller.canResort(from), controller.canResort(to) else {
-            return false
-        }
-        controller.start(from)
-        if unresortedList == nil || unresortedListCarried {
-            unresortedList = list
-            unresortedListCarried = false
-        }
-        beginTableUpdates()
-        moveItem(from: from, to: to, redraw: false, animation: .none)
-        tableView.removeRows(at: IndexSet(integer: from), withAnimation: .none)
-        tableView.insertRows(at: IndexSet(integer: to), withAnimation: .none)
-        endTableUpdates()
-        controller.complete(from, to)
-        NSAccessibility.post(element: tableView, notification: .rowCountChanged)
-        return true
-    }
-
-    func accessibilityMoveActions(for item: TableRowItem) -> [NSAccessibilityCustomAction] {
-        guard let controller = resortController, let index = index(of: item), controller.canResort(index) else {
-            return []
-        }
-        var result: [NSAccessibilityCustomAction] = []
-        if controller.canResort(index - 1) {
-            result.append(NSAccessibilityCustomAction(name: localizedString("VoiceOver.Common.MoveUp"), handler: { [weak self, weak item] in
-                guard let self, let item else {
-                    return false
-                }
-                return self.accessibilityMoveItem(item, by: -1)
-            }))
-        }
-        if controller.canResort(index + 1), index + 1 < list.count {
-            result.append(NSAccessibilityCustomAction(name: localizedString("VoiceOver.Common.MoveDown"), handler: { [weak self, weak item] in
-                guard let self, let item else {
-                    return false
-                }
-                return self.accessibilityMoveItem(item, by: 1)
-            }))
-        }
-        return result
-    }
-
-    fileprivate func startResorting(_ range: NSRange, _ offset: CGPoint) {
-        guard let window = _window else {return}
-        
-        let point = tableView.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        if range.length > 0, let controller = resortController, controller.canResort(range.location), let view = viewNecessary(at: range.location) {
-            controller.resortRow = range.location
-            controller.currentHoleIndex = range.location
-            controller.resortView = view
-            controller.startLocation = NSMakePoint(round(point.y), round(point.y))
-            controller.startRowLocation = view.frame.origin.offsetBy(dx: 0, dy: round(offset.y))
-            controller.start(range.location)
-   
-            view.frame = convert(view.frame, from: view.superview)
-            
-            
-            
-            addSubview(view)
-            view.isHidden = false
-            window.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
-                guard let controller = self?.resortController, controller.isResorting else {return .rejected}
-                self?.stopResorting()
-                return .invoked
-            }, with: self, for: .leftMouseUp, priority: .modal)
-            
-            var first: Bool = true
-            
-            window.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
-                if let controller = self?.resortController, let view = controller.resortView, let `self` = self {
-                    
-                    self.contentView.autoscroll(with: event)
-                    
-                    var point = self.tableView.convert(event.locationInWindow, from: nil)
-                    point.x = 0
-                    let difference = (controller.startLocation.y - point.y)
-                
-                    
-                    if view.superview != self {
-                        view.frame = self.convert(view.frame, from: view.superview)
-                        let item = self.item(at: range.location)
-                        view.set(item: item, animated: false)
-                        view.updateLayout(size: view.frame.size, transition: .immediate)
-                        controller.resortView = view
-                        self.addSubview(view)
-                    }
-                    view.isHidden = false
-                    
-                    var newPoint = NSMakePoint(view.frame.minX, max(controller.startRowLocation.y - difference, 0))
-                    newPoint.y -= self.documentOffset.y //self.convert(newPoint, from: self.tableView)
-                    newPoint = NSMakePoint(round(newPoint.x), round(newPoint.y))
-                    if first {
-                        view.layer?.animatePosition(from: NSMakePoint(0, view.frame.minY - newPoint.y), to: .zero, duration: duration, timingFunction: .spring, removeOnCompletion: true, additive: true)
-                    }
-                    view.setFrameOrigin(newPoint)
-                    first = false
-                    self.updateMovableItem(point)
-                    return .invoked
-                } else {
-                    return .rejected
-                }
-            }, with: self, for: .leftMouseDragged, priority: .modal)
-            
-            
-        }
-    }
-    
-    
-    fileprivate func stopResorting() {
-        if let controller = resortController, let current = controller.currentHoleIndex, let start = controller.resortRow {
-            
-            
-            NSAnimationContext.runAnimationGroup({ ctx in
-                if self.isResortRangeValid(controller) {
-                    var y: CGFloat = 0
-                    for i in 0 ..< controller.resortRange.location {
-                        y += self.list[i].heightValue
-                    }
-                    for i in controller.resortRange.location ..< controller.resortRange.max  {
-                        if let resortView = controller.resortView {
-                            if i == current {
-                                if current > start {
-                                    y -= (resortView.frame.height - item(at: i).heightValue)
-                                }
-                                y -= self.documentOffset.y
-                                let point = NSMakePoint(resortView.frame.minX, y)
-                                //convert(, from: tableView)
-                                resortView.animator().setFrameOrigin(point)
-                                y = 0
-                                break
-                            }
-                            y += item(at: i).heightValue
-                        }
-                    }
-                }
-            }, completionHandler: {
-                
-                CATransaction.begin()
-                
-                let view = controller.resortView
-                controller.clear()
-                if let view = view {
-                    view.frame = self.tableView.convert(view.frame, from: view.superview)
-                    self.tableView.addSubview(view)
-                }
-                
-                let isValidDrop = controller.canResort(start) && controller.canResort(current) && start < self.list.count && current < self.list.count
-
-                self.beginTableUpdates()
-
-                if isValidDrop {
-                    if start != current, self.unresortedList == nil || self.unresortedListCarried {
-                        self.unresortedList = self.list
-                        self.unresortedListCarried = false
-                    }
-                    self.moveItem(from: start, to: current, redraw: false, animation: .none)
-                    self.tableView.removeRows(at: IndexSet(integer: start), withAnimation: .none)
-                    self.tableView.insertRows(at: IndexSet(integer: current), withAnimation: .none)
-                } else {
-                    view?.removeFromSuperview()
-                    if let item = view?.item, let index = self.list.firstIndex(where: { $0 === item }) {
-                        self.tableView.removeRows(at: IndexSet(integer: index), withAnimation: .none)
-                        self.tableView.insertRows(at: IndexSet(integer: index), withAnimation: .none)
-                    }
-                }
-                self.endTableUpdates()
-
-                CATransaction.commit()
-
-                if isValidDrop {
-                    if controller.completeDelay > 0 {
-                        delay(controller.completeDelay, closure: {
-                            controller.complete(start, current)
-                        })
-                    } else {
-                        controller.complete(start, current)
-                    }
-                }
-                
-            })
-            
-            
-            _window?.remove(object: self, for: .leftMouseUp)
-            _window?.remove(object: self, for: .leftMouseDragged)
-        }
-    }
-    
-
-    
-
-    private func isResortRangeValid(_ controller: TableResortController) -> Bool {
-        return controller.resortRange.location != NSNotFound && controller.resortRange.max <= self.list.count
-    }
-
-    private func listAfterMerge(_ items: [TableRowItem], deleted: [Int], inserted: [(Int, TableRowItem)], updated: [(Int, TableRowItem)]) -> [TableRowItem]? {
-        guard Set(updated.map { $0.0 }).count == updated.count else {
-            return nil
-        }
-        var items = items
-        for index in deleted.reversed() {
-            guard index >= 0 else {
-                return nil
-            }
-            if index < items.count {
-                items.remove(at: index)
-            }
-        }
-        for (index, item) in inserted {
-            guard index >= 0 else {
-                return nil
-            }
-            items.insert(item, at: min(index, items.count))
-        }
-        for (index, item) in updated {
-            guard index >= 0 else {
-                return nil
-            }
-            if index < items.count {
-                items[index] = item
-            }
-        }
-        return items
-    }
-
-    private func hasUniqueStableIds(_ items: [TableRowItem]) -> Bool {
-        return Set(items.map { $0.stableId }).count == items.count
-    }
-
-    private func hasSameRows(_ lhs: [TableRowItem], _ rhs: [TableRowItem]) -> Bool {
-        let lhsIds = Set(lhs.map { ObjectIdentifier($0) })
-        return lhs.count == rhs.count && lhsIds.count == lhs.count && lhsIds == Set(rhs.map { ObjectIdentifier($0) })
-    }
-
-    private func adjustedForResort(_ transition: TableUpdateTransition) -> (deleted: [Int], updated: [(Int, TableRowItem)], settlesResort: Bool) {
-        let unchanged = (transition.deleted, transition.updated, false)
-        guard let unresorted = self.unresortedList else {
-            return unchanged
-        }
-        self.unresortedList = nil
-        self.unresortedListCarried = false
-
-        guard hasSameRows(unresorted, self.list) else {
-            return unchanged
-        }
-        guard let expected = listAfterMerge(unresorted, deleted: transition.deleted, inserted: transition.inserted, updated: transition.updated), let current = listAfterMerge(self.list, deleted: transition.deleted, inserted: transition.inserted, updated: transition.updated) else {
-            return unchanged
-        }
-        if current.elementsEqual(expected, by: { $0 === $1 }) {
-            return (transition.deleted, transition.updated, true)
-        }
-        if hasUniqueStableIds(current) {
-            if hasSameRows(current, expected) {
-                self.unresortedList = expected
-                self.unresortedListCarried = true
-            }
-            return unchanged
-        }
-
-        var listIndices: [ObjectIdentifier: Int] = [:]
-        for (index, item) in self.list.enumerated() {
-            listIndices[ObjectIdentifier(item)] = index
-        }
-        var deleted: [Int] = []
-        for index in transition.deleted {
-            guard index >= 0, index < unresorted.count, let listIndex = listIndices[ObjectIdentifier(unresorted[index])] else {
-                return unchanged
-            }
-            deleted.append(listIndex)
-        }
-        deleted.sort()
-
-        guard let expectedBeforeUpdates = listAfterMerge(unresorted, deleted: transition.deleted, inserted: transition.inserted, updated: []), let currentBeforeUpdates = listAfterMerge(self.list, deleted: deleted, inserted: transition.inserted, updated: []) else {
-            return unchanged
-        }
-        var currentIndices: [ObjectIdentifier: Int] = [:]
-        for (index, item) in currentBeforeUpdates.enumerated() {
-            currentIndices[ObjectIdentifier(item)] = index
-        }
-        var updated: [(Int, TableRowItem)] = []
-        for (index, item) in transition.updated {
-            guard index >= 0, index < expectedBeforeUpdates.count, let currentIndex = currentIndices[ObjectIdentifier(expectedBeforeUpdates[index])] else {
-                return unchanged
-            }
-            updated.append((currentIndex, item))
-        }
-
-        guard let adjusted = listAfterMerge(self.list, deleted: deleted, inserted: transition.inserted, updated: updated), hasUniqueStableIds(adjusted), hasSameRows(adjusted, expected) else {
-            return unchanged
-        }
-        if adjusted.elementsEqual(expected, by: { $0 === $1 }) {
-            return (deleted, updated, true)
-        }
-        self.unresortedList = expected
-        self.unresortedListCarried = true
-        return (deleted, updated, false)
-    }
-
-    private var maxResortHeight: CGFloat {
-        guard let controller = resortController else {return 0}
-        var height: CGFloat = 0
-        for i in 0 ..< controller.resortRange.max {
-            height += item(at: i).heightValue
-        }
-        return height
-    }
-    
-    
-    private func moveHole(at fromIndex: Int, to toIndex: Int, animated: Bool) {
-        var y: CGFloat = 0
-                
-        guard let controller = resortController, let resortRow = controller.resortRow, let resortView = controller.resortView else {return}
-        if !isResortRangeValid(controller) {
-            self.stopResorting()
-            return
-        }
-        for i in 0 ..< controller.resortRange.location {
-            y += self.list[i].heightValue
-        }
-        
-        if toIndex > resortRow {
-            
-            y = maxResortHeight
-            
-            for i in stride(from: controller.resortRange.max - 1, to: -1, by: -1) {
-                let view = viewNecessary(at: i, makeIfNecessary: false)
-                if i == toIndex {
-                    y -= resortView.frame.height// view.frame.height
-                }
-                if view != controller.resortView {
-                    y -= self.item(at: i).heightValue
-                    view?.animator().setFrameOrigin(0, y)
-                }
-            }
-        } else {
-            for i in controller.resortRange.location ..< controller.resortRange.max {
-                let view = viewNecessary(at: i, makeIfNecessary: false)
-                if i == toIndex {
-                    y += resortView.frame.height
-                }
-                if view != controller.resortView {
-                    view?.animator().setFrameOrigin(0, y)
-                    y += self.item(at: i).heightValue
-                }
-            }
-        }
-        
-        
-    }
-    
-    private func updateMovableItem(_ point: NSPoint) {
-        
-        
-        guard let controller = resortController else {return}
-        
-        let row = tableView.row(at: point)
-        if row != -1 {
-            let row = min(max(tableView.row(at: point), controller.resortRange.location), controller.resortRange.max - 1)
-            controller.prevHoleIndex = controller.currentHoleIndex
-            controller.currentHoleIndex = row
-            if controller.prevHoleIndex != controller.currentHoleIndex {
-                moveHole(at: controller.prevHoleIndex!, to: controller.currentHoleIndex!, animated: true)
-                controller.updateItems(controller.resortView, self.list.filter { controller.canResort($0.index) })
-            }
-        }
-    }
-
-
     private var _window:Window? {
         return window as? Window
     }
     
     public func insert(item:TableRowItem, at:Int = 0, redraw:Bool = true, animation:NSTableView.AnimationOptions = .none) -> Bool {
-       // assert(self.item(stableId:item.stableId) == nil, "inserting existing row inTable: \(self.item(stableId:item.stableId)!.className), new: \(item.className), stableId: \(item.stableId)")
         self.listhash[item.stableId] = item;
         let at = min(at, list.count)
         self.list.insert(item, at: at);
@@ -2957,7 +1252,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         NSAnimationContext.current.timingFunction = animation == .none ? nil : CAMediaTimingFunction(name: .easeOut)
         if(redraw) {
             self.tableView.insertRows(at: IndexSet(integer: at), withAnimation: animation)
-          //  self.tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integer: at))
         }
         
         return true;
@@ -3057,9 +1351,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         
         let transition: ContainedViewLayoutTransition = animated ? .animated(duration: duration, curve: .easeOut) : .immediate
         if let view = item.view {
-            if instantRowGeometry {
-                rowContentChanges[item.stableId] = animated
-            }
             view.set(item: item, animated: animated)
             view.updateLayout(size: NSMakeSize(frame.width, height), transition: transition)
             (geometryAnimated ? transition : .immediate).updateFrame(view: view, frame: CGRect(origin: view.frame.origin, size: NSMakeSize(frame.width, height)))
@@ -3070,20 +1361,17 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     
     public func reloadData(row:Int, animated:Bool = false, options: NSTableView.AnimationOptions = .effectFade, presentAsNew: Bool = false, animateIfAlreadyAnimating: Bool = true) -> Void {
         if let view = self.viewNecessary(at: row) {
-            let item = self.itemWithCurrentAppearance(at: row)
+            let item = self.item(at: row)
 
             if view.isKind(of: item.viewClass()) && !presentAsNew {
                 
                 let height:CGFloat = item.heightValue
-                let width:CGFloat = self is HorizontalTableView ? item.width : frame.width
+                let width:CGFloat = frame.width
 
                 let rect = CGRect(origin: view.frame.origin, size: CGSize(width: width, height: height))
                 
                 let animated = (animated || (animateIfAlreadyAnimating && view.layer?.animation(forKey: "position") != nil)) && view.canAnimateUpdate(item)
                 let geometryAnimated = animated && !instantRowGeometry
-                if instantRowGeometry {
-                    rowContentChanges[item.stableId] = animated
-                }
 
                 
                 let transition: ContainedViewLayoutTransition = animated ? .animated(duration: duration, curve: .easeOut) : .immediate
@@ -3126,25 +1414,11 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         endTableUpdates()
     }
     
-    public func fitToSize() {
-    }
-    
-    
-    public func moveItem(from:Int, to:Int, changeItem:TableRowItem? = nil, redraw:Bool = true, animation:NSTableView.AnimationOptions = .none) -> Void {
-        
-        
-        var item:TableRowItem = self.item(at:from);
+    public func moveItem(from:Int, to:Int, redraw:Bool = true, animation:NSTableView.AnimationOptions = .none) -> Void {
+        let item:TableRowItem = self.item(at:from);
         let animation: NSTableView.AnimationOptions = animation != .none ? item.animatable ? animation : .none : .none
         NSAnimationContext.current.duration = animation != .none ? duration : 0.0
         NSAnimationContext.current.timingFunction = animation != .none ? CAMediaTimingFunction(name: .easeOut) : nil
-
-        if let change = changeItem {
-            assert(change.stableId == item.stableId)
-            change.table = self
-            self.listhash.removeValue(forKey: item.stableId)
-            self.listhash[change.stableId] = change
-            item = change
-        }
         
         self.list.remove(at: from);
         
@@ -3193,9 +1467,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     
     public func remove(at:Int, redraw:Bool = true, animation:NSTableView.AnimationOptions = .none) -> Void {
         if at < count {
-            
-            viewNecessary(at: at)?.onRemove(animation)
-            
             let item = self.list.remove(at: at);
             self.listhash.removeValue(forKey: item.stableId)
             
@@ -3212,19 +1483,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         }
     }
     
-    public func remove(range:Range<Int>, redraw:Bool = true, animation:NSTableView.AnimationOptions = .none) -> Void {
-        
-        for i in range.lowerBound ..< range.upperBound {
-            remove(at: i, redraw: false)
-        }
-        
-        if(redraw) {
-            self.tableView.removeRows(at: IndexSet(integersIn:range), withAnimation:  animation != .none ? .effectFade : .none)
-        }
-    }
-    
-
-    
     public func removeAll(redraw:Bool = true, animation:NSTableView.AnimationOptions = .none) -> Void {
         let count:Int = self.count;
        
@@ -3238,198 +1496,7 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         
         var bp = 0
         bp += 1
-        //self.tableView.removeAllSubviews()
     }
-    
-    public func selectNext(_ scroll:Bool = true, _ animated:Bool = false, turnDirection: Bool = true) -> Void {
-        if let hash = selectedhash {
-            let selectedItem = self.item(stableId: hash)
-            if let selectedItem = selectedItem {
-                var selectedIndex = self.index(of: selectedItem)!
-                selectedIndex += 1
-                
-                if selectedIndex == count  {
-                    if turnDirection {
-                        selectedIndex = 0
-                    } else {
-                        selectedIndex = count - 1
-                    }
-                }
-                if let delegate = delegate {
-                    let sIndex = selectedIndex
-                    for i in sIndex ..< list.count {
-                        if delegate.selectionWillChange(row: i, item: item(at: i), byClick: false) {
-                            selectedIndex = i
-                            break
-                        }
-                    }
-                }
-                
-                
-                 _ = select(item: item(at: selectedIndex))
-            }
-            
-            
-        } else {
-            if let delegate = delegate {
-                for item in list {
-                    if delegate.selectionWillChange(row: item.index, item: item, byClick: false) {
-                        _ = self.select(item: item)
-                        break
-                    }
-                }
-            }
-            
-        }
-        if let hash = selectedhash, scroll {
-            self.scroll(to: .top(id: hash, innerId: nil, animated: animated, focus: .init(focus: false), inset: 0), inset: NSEdgeInsets(), toVisible: true)
-        }
-    }
-    
-    public func selectPrev(_ scroll:Bool = true, _ animated:Bool = false, turnDirection: Bool = true) -> Void {
-        if let hash = selectedhash {
-            let selectedItem = self.item(stableId: hash)
-            if let selectedItem = selectedItem {
-
-                var selectedIndex = self.index(of: selectedItem)!
-                selectedIndex -= 1
-                
-                if selectedIndex == -1  {
-                    if turnDirection {
-                        selectedIndex = count - 1
-                    } else {
-                        selectedIndex = 0
-                    }
-                }
-                
-                if let delegate = delegate {
-                    let sIndex = selectedIndex
-                    for i in stride(from: sIndex, to: -1, by: -1) {
-                        if delegate.selectionWillChange(row: i, item: item(at: i), byClick: false) {
-                            selectedIndex = i
-                            break
-                        }
-                    }
-                }
-
-                
-                _ = select(item: item(at: selectedIndex))
-            }
-            
-            
-        } else {
-            if let delegate = delegate {
-                for i in stride(from: list.count - 1, to: -1, by: -1) {
-                    if delegate.selectionWillChange(row: i, item: item(at: i), byClick: false) {
-                        _ = self.select(item: item(at: i))
-                        break
-                    }
-                }
-            }
-
-        }
-        
-        if let hash = selectedhash, scroll {
-            self.scroll(to: .bottom(id: hash, innerId: nil, animated: animated, focus: .init(focus: false), inset: 0), inset: NSEdgeInsets(), toVisible: true)
-        }
-    }
-    
-    public func highlightNext(_ scroll:Bool = true, _ animated:Bool = false, turnDirection: Bool = true) -> Void {
-        var previousInset: CGFloat = 0
-        if let hash = highlitedHash {
-            let highlighteditem = self.item(stableId: hash)
-
-            if let highlighteditem = highlighteditem {
-                previousInset = -highlighteditem.heightValue
-                var selectedIndex = self.index(of: highlighteditem)!
-                selectedIndex += 1
-                
-                if selectedIndex == count  {
-                    if turnDirection {
-                        selectedIndex = 0
-                    } else {
-                        selectedIndex = count - 1
-                    }
-                }
-                if let delegate = delegate {
-                    let sIndex = selectedIndex
-                    for i in sIndex ..< list.count {
-                        if delegate.selectionWillChange(row: i, item: item(at: i), byClick: false), selectedItem()?.index != i {
-                            selectedIndex = i
-                            break
-                        }
-                    }
-                }
-            
-                _ = highlight(item: item(at: selectedIndex))
-            }
-            
-            
-        } else {
-            if let delegate = delegate {
-                for item in list {
-                    if delegate.selectionWillChange(row: item.index, item: item, byClick: false), selectedItem()?.index != item.index {
-                        _ = self.highlight(item: item)
-                        break
-                    }
-                }
-            }
-            
-        }
-        if let hash = highlitedHash, scroll {
-            self.scroll(to: .top(id: hash, innerId: nil, animated: animated, focus: .init(focus: false), inset: previousInset), inset: NSEdgeInsets(), toVisible: true)
-        }
-    }
-    
-    public func highlightPrev(_ scroll:Bool = true, _ animated:Bool = false, turnDirection: Bool = true) -> Void {
-        var previousInset: CGFloat = 0
-
-        if let hash = highlitedHash {
-            let highlightedItem = self.item(stableId: hash)
-            if let highlightedItem = highlightedItem {
-                previousInset = highlightedItem.heightValue
-                var selectedIndex = self.index(of: highlightedItem)!
-                selectedIndex -= 1
-                
-                if selectedIndex == -1  {
-                    if turnDirection {
-                        selectedIndex = count - 1
-                    } else {
-                        selectedIndex = 0
-                    }
-                }
-                
-                if let delegate = delegate {
-                    let sIndex = selectedIndex
-                    for i in stride(from: sIndex, to: -1, by: -1) {
-                        if delegate.selectionWillChange(row: i, item: item(at: i), byClick: false), selectedItem()?.index != i {
-                            selectedIndex = i
-                            break
-                        }
-                    }
-                }
-                
-                _ = highlight(item: item(at: selectedIndex))
-            }
-            
-            
-        } else {
-            if let delegate = delegate {
-                for i in stride(from: list.count - 1, to: -1, by: -1) {
-                    if delegate.selectionWillChange(row: i, item: item(at: i), byClick: false), selectedItem()?.index != i {
-                        _ = self.highlight(item: item(at: i))
-                        break
-                    }
-                }
-            }
-            
-        }
-        
-        if let hash = highlitedHash, scroll {
-            self.scroll(to: .bottom(id: hash, innerId: nil, animated: animated, focus: .init(focus: false), inset: previousInset), inset: NSEdgeInsets(), toVisible: true)
-        }
-    }
-    
     
     public var isEmpty:Bool {
         
@@ -3450,31 +1517,11 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         self.endTableUpdates()
     }
     
-    public func reloadHeight() {
-        self.beginTableUpdates()
-        for index in 0 ..< list.count {
-            NSAnimationContext.current.duration = 0
-            NSAnimationContext.current.timingFunction = nil
-            tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
-        }
-        self.endTableUpdates()
-//        self.tableView.tile()
-    }
-    
     public func item(at:Int) -> TableRowItem {
         return self.list[at]
     }
     
-    public func nextItem(after index:Int) -> TableRowItem? {
-        if index < list.count - 1, index >= 0 {
-            return self.list[index + 1]
-        } else {
-            return nil
-        }
-    }
-    
     public func visibleRows(_ insetHeight:CGFloat = 0) -> NSRange {
-        //self.tableView.visibleRect
         let visibleRect = self.tableView.realVisibleRect
         var rect = NSMakeRect(0, documentOffset.y, visibleRect.width, visibleRect.height).insetBy(dx: 0, dy: -insetHeight)
         if insetHeight == 0, contentInsets.top > 0 {
@@ -3503,23 +1550,8 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
             }
             return nil
         }
-        if let resortView = self.resortController?.resortView {
-            if resortView.item?.stableId == self.item(at: row).stableId {
-                return resortView
-            }
-        }
         return self.tableView.rowView(atRow: row, makeIfNecessary: makeIfNecessary) as? TableRowView
     }
-    
-    public func selectAt(_ index: Int) {
-        guard index >= 0 && index < list.count else {
-            return
-        }
-        let item = self.item(at: index)
-        _ = self.select(item: item)
-        
-    }
-    
     
     public func select(item:TableRowItem, notify:Bool = true, byClick:Bool = false) -> Bool {
 
@@ -3576,19 +1608,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
 
     }
     
-    public func changeSelection(stableId:AnyHashable?) {
-        if let stableId = stableId {
-            if let item = self.item(stableId: stableId) {
-                _ = self.select(item:item, notify:false)
-            } else {
-                cancelSelection()
-                self.selectedhash = stableId
-            }
-        } else {
-            cancelSelection()
-        }
-    }
-    
     public func cancelSelection() -> Void {
         if let hash = selectedhash {
             if let item = self.item(stableId: hash) {
@@ -3621,20 +1640,11 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     func rowView(item:TableRowItem) -> TableRowView {
         let identifier:String = item.identifier
         
-        if let resortView = self.resortController?.resortView {
-            if resortView.item?.stableId == item.stableId {
-                return resortView
-            }
-        }
         
-        var view: NSView? = item.isUniqueView ? nil : self.tableView.makeView(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: identifier), owner: self.tableView)
+        var view: NSView? = self.tableView.makeView(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: identifier), owner: self.tableView)
 
         if(view == nil) {
-            if let item = item as? TableStickItem, item.singletonItem {
-                view = TableRowView(frame: NSMakeRect(0, 0, frame.width, item.heightValue))
-            } else {
-                view = makeView(for: item)
-            }
+            view = makeView(for: item)
             view?.identifier = NSUserInterfaceItemIdentifier(rawValue: identifier)
         }
         if view!.frame.height != item.heightValue {
@@ -3643,12 +1653,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         return view as! TableRowView;
     }
     
-    private func makeView(at index: Int) -> TableRowView {
-        let item = self.item(at: index)
-        let vz = item.viewClass() as! TableRowView.Type
-        let view = vz.init(frame:NSMakeRect(0, 0, frame.width, item.heightValue))
-        return view
-    }
     private func makeView(for item: TableRowItem) -> TableRowView {
         let vz = item.viewClass() as! TableRowView.Type
         let view = vz.init(frame:NSMakeRect(0, 0, frame.width, item.heightValue))
@@ -3674,43 +1678,11 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     
 
   
-    private func itemWithCurrentAppearance(at row: Int) -> TableRowItem {
-        let item = self.item(at: row)
-        guard let replacement = resolveRowAppearance?(item), replacement !== item,
-              !(item is TableStickItem), type(of: replacement) == type(of: item),
-              replacement.stableId == item.stableId, replacement.viewClass() == item.viewClass() else { return item }
-        let width = item.oldWidth > 0 ? item.oldWidth : item.width
-        _ = replacement.makeSize(width, oldWidth: width)
-        replacement.table = self
-        replacement._index = row
-        guard replacement.heightValue == item.heightValue else { return item }
-        let primaryStickRows = self.primaryStickRows
-        let secondaryStickRows = self.secondaryStickRows
-        list[row] = replacement
-        self.primaryStickRows = primaryStickRows
-        self.secondaryStickRows = secondaryStickRows
-        listhash[item.stableId] = replacement
-        return replacement
-    }
-
-    public func refreshVisibleRowAppearance() {
-        enumerateExistingItemViews { item, view in
-            guard view.item?.stableId == item.stableId else { return }
-            let replacement = itemWithCurrentAppearance(at: item.index)
-            if view.item !== replacement {
-                view.set(item: replacement, animated: false)
-                view.updateLayout(size: view.frame.size, transition: .immediate)
-                view.layoutSubtreeIfNeeded()
-            }
-        }
-    }
-
     public func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let item = itemWithCurrentAppearance(at: row)
+        let item = self.item(at: row)
         
         let view: TableRowView = self.rowView(item: item);
         
-        self.beforeSetupItem?(view, item)
         let size = NSMakeSize(item.width, item.height)
         
         if view.frame.size != size {
@@ -3718,9 +1690,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         }
         view.set(item: item, animated: false)
         view.updateLayout(size: NSMakeSize(item.width, item.height), transition: .immediate)
-        if let view = view as? TableStickView, let stickClass, let secondaryStickClass, item.isKind(of: stickClass) || item.isKind(of: secondaryStickClass) {
-            view.updateIsVisible(false, animated: false)
-        }
         self.afterSetupItem?(view, item)
 
         
@@ -3728,7 +1697,7 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     }
 
     
-    public func visibleItems() -> [(TableRowItem,CGFloat,CGFloat)]  { // item, top offset, bottom offset
+    public func visibleItems() -> [(TableRowItem,CGFloat,CGFloat)]  {
         
         var list:[(TableRowItem,CGFloat,CGFloat)] = []
         
@@ -3745,10 +1714,8 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
                 let top = rect.minY - documentOffset.y
                 let bottom = frame.height - (rect.minY - documentOffset.y) - rect.height
                 list.append((item,top,bottom))
-                //fatalError("not supported")
             }
             
-           // list.append(item,)
         }
         
         
@@ -3756,54 +1723,12 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
 
     }
     
-    func itemRects() -> [(TableRowItem, NSRect, Int)] {
-        var ilist:[(TableRowItem,NSRect,Int)] = [(TableRowItem,NSRect,Int)]()
-        
-        for i in 0 ..< self.list.count {
-            ilist.append((item(at: i),self.rectOf(index: i), i))
-            
-        }
-        
-        return ilist;
-        
-    }
-    
-    fileprivate var presentationKeepRows: NSRange?
-    private var presentationKeepToken = 0
-
-    public func preserveRowsDuringPresentationTransition(rows: NSRange, duration: Double) {
-        guard rows.location >= 0, rows.length > 0 else { return }
-        presentationKeepToken &+= 1
-        let token = presentationKeepToken
-        presentationKeepRows = presentationKeepRows.map { NSUnionRange($0, rows) } ?? rows
-        if let range = presentationKeepRows {
-            for index in range.location ..< min(count, NSMaxRange(range)) {
-                _ = viewNecessary(at: index, makeIfNecessary: true)
-            }
-        }
-        let completion = CABasicAnimation(keyPath: "zPosition")
-        completion.fromValue = tableView.layer?.zPosition ?? 0
-        completion.toValue = tableView.layer?.zPosition ?? 0
-        completion.duration = duration
-        completion.completion = { [weak self] _ in
-            guard let self, self.presentationKeepToken == token else { return }
-            self.presentationKeepRows = nil
-            self.tableView.needsLayout = true
-        }
-        tableView.layer?.add(completion, forKey: "tablePresentationRowsLease")
-    }
-
     public func beginTableUpdates() {
         self.tableView.beginUpdates()
     }
     
     public func endTableUpdates() {
         self.tableView.endUpdates()
-    }
-    
-    public func stopMerge() {
-        mergeDisposable.set(nil)
-        mergePromise.set(.single(TableUpdateTransition(deleted: [], inserted: [], updated: [])))
     }
     
     public func merge(with transition:Signal<TableUpdateTransition, NoError>) {
@@ -3822,25 +1747,15 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         return result
     }
     
-//    private var awaitingTransitions: [TableUpdateTransition] = []
     
     private var processedIds: [Int64] = []
     public var mergesSaveVisibleInOneGroup: Bool = false
-    public var rowInsertionAnimation: NSTableView.AnimationOptions = .effectFade
-    public var rowRemovalAnimation: NSTableView.AnimationOptions = .effectFade
     public var instantRowGeometry: Bool = false
     public var changeCoordinator: ((() -> Void) -> Void)?
     private var coordinatingChange = false
-    private var rowContentChanges: [AnyHashable: Bool] = [:]
 
     public static var rowContentDuration: Double {
         return duration
-    }
-
-    public func takeRowContentChanges() -> [AnyHashable: Bool] {
-        let result = rowContentChanges
-        rowContentChanges = [:]
-        return result
     }
 
     private func coordinated(_ change: () -> Void) {
@@ -3853,14 +1768,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         coordinatingChange = false
     }
     private var pendingAnimatedScrollListener: TableScrollListener?
-    private var firstSearchAppear = true
-    private var currentSearchState: SearchState?
-    
-    private func enqueueAwaitingIfNeeded() {
-//        while !awaitingTransitions.isEmpty && !self.clipView.isAnimateScrolling {
-//            self.merge(with: awaitingTransitions.remove(at: 0), forceApply: true, appearAnimated: false)
-//        }
-    }
     
     private var lastAppliedScroll: TableScrollState?
     
@@ -3884,9 +1791,14 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         assertOnMainThread()
         assert(!updating)
 
-        let (deleted, updated, settlesResort) = self.adjustedForResort(transition)
+        let outerMergingTransition = mergingTransition
+        mergingTransition = transition
+        defer { mergingTransition = outerMergingTransition }
 
-        var groupInOne = transition.groupInOne
+        let deleted = transition.deleted
+        let updated = transition.updated
+
+        var groupInOne = false
         var groupedListHeight: CGFloat?
         if !groupInOne, mergesSaveVisibleInOneGroup, !appearAnimated, !transition.animated, case let .saveVisible(side, false) = transition.state {
             switch side {
@@ -3944,12 +1856,12 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         
         for rdx in deleted.reversed() {
             let effect:NSTableView.AnimationOptions
-            if settlesResort || instantRowGeometry {
+            if instantRowGeometry {
                 effect = .none
             } else if case let .none(interface) = transition.state, interface != nil {
-                effect = (visibleRange.indexIn(rdx) || !transition.animateVisibleOnly) ? rowRemovalAnimation : .none
+                effect = (visibleRange.indexIn(rdx) || !transition.animateVisibleOnly) ? .effectFade : .none
             } else {
-                effect = transition.animated && (visibleRange.indexIn(rdx) || !transition.animateVisibleOnly) ? rowRemovalAnimation : .none
+                effect = transition.animated && (visibleRange.indexIn(rdx) || !transition.animateVisibleOnly) ? .effectFade : .none
             }
             if rdx < visibleRange.location {
                 removed.append((rdx, item(at: rdx)))
@@ -3972,12 +1884,12 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         
         for (idx, item) in transition.inserted {
             let effect:NSTableView.AnimationOptions
-            if settlesResort || instantRowGeometry {
+            if instantRowGeometry {
                 effect = .none
             } else if case let .none(interface) = transition.state, interface != nil {
                 effect = .none
             } else {
-                effect = transition.animated && (visibleRange.indexIn(idx) || visibleRange.isNone || !transition.animateVisibleOnly) ? rowInsertionAnimation : .none
+                effect = transition.animated && (visibleRange.indexIn(idx) || visibleRange.isNone || !transition.animateVisibleOnly) ? .effectFade : .none
             }
             _ = self.insert(item: item, at:idx, redraw: true, animation: effect)
 
@@ -4023,8 +1935,8 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
             if case let .none(interface) = transition.state, interface != nil {
                 accept = false
             }
-            inserted.0.view?.onInsert(inserted.1, appearAnimated: appearAnimated && accept && !settlesResort && !deleted.contains(inserted.0.index))
-            if instantRowGeometry, transition.animated, !settlesResort, let layer = inserted.0.view?.layer {
+            inserted.0.view?.onInsert(inserted.1, appearAnimated: appearAnimated && accept && !deleted.contains(inserted.0.index))
+            if instantRowGeometry, transition.animated, let layer = inserted.0.view?.layer {
                 layer.animateAlpha(from: 0, to: 1, duration: duration)
             }
         }
@@ -4133,10 +2045,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         var animatedItems: [(Int, TableRowItem)] = []
         var resizeItems: [(Int, TableRowItem, Bool)] = []
 
-//        var animated: Bool = transition.animated
-//        if case let .none(interface) = transition.state, interface != nil {
-//            animated = true
-//        }
         for (index,item) in updated {
             var animated: Bool
             animated = (visibleRange.indexIn(index) || !transition.animateVisibleOnly)
@@ -4144,9 +2052,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
                 animated = transition.animated
             } else if case .none(nil) = state {
                 animated = transition.animated
-            }
-            if settlesResort {
-                animated = false
             }
             if let resizeAnchor = resizeAnchor, resizeAnchor.stableId == item.stableId {
                 if resizeAnchor.animated {
@@ -4157,7 +2062,7 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
             }
             if let resizeAnchor, !instantRowGeometry {
                 let heightIsChanging = resizeAnchor.presented[item.stableId].map { abs($0.height - item.heightValue) > 0.5 } ?? false
-                resizeItems.append((index, item, resizeAnchor.animated && (animated || (!settlesResort && heightIsChanging))))
+                resizeItems.append((index, item, resizeAnchor.animated && (animated || heightIsChanging)))
             } else if animated {
                 animatedItems.append((index, item))
             } else {
@@ -4193,7 +2098,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
             }
         }
 
-       // self.beginTableUpdates()
         for (index, item) in animatedItems {
             replace(item: item, at: index, animated: true)
         }
@@ -4222,69 +2126,13 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         
         self.updatedItems?(self.list)
         
-//        self.reflectScrolledClipView(self.clipView)
-//        self.tableView.tile()
 
         if oldEmpty != isEmpty || first {
             updateEmpties(animated: !first)
         }
         
-        if let searchState = transition.searchState {
-            
-//            if let scrollView = self.enclosingScrollView {
-//                scrollView.tile()
-//                scrollView.reflectScrolledClipView(scrollView.contentView)
-//            }
-//
-            if self.searchView == nil {
-                self.searchView = TableSearchView(frame: NSMakeRect(0, -50, frame.width, 50))
-                addSubview(self.searchView!)
-            }
-            guard let searchView = self.searchView else {
-                return true
-            }
-            switch searchState {
-            case let .none(updateState):
-                searchView.change(pos: NSMakePoint(0, -searchView.frame.height), animated: true)
-                searchView.searchView.cancel(true)
-                
-                searchView.searchView.searchInteractions = SearchInteractions({ state, _ in
-                    updateState(state)
-                }, { state in
-                    updateState(state)
-                })
-                updateState(nil)
-                currentSearchState = nil
-                firstSearchAppear = true
-            case let .visible(data):
-                searchView.change(pos: NSZeroPoint, animated: true)
-                if firstSearchAppear {
-                    searchView.applySearchResponder()
-                }
-                firstSearchAppear = false
-                searchView.updateDatas(data)
-                
-                searchView.searchView.searchInteractions = SearchInteractions({ state, _ in
-                    data.updateState(state)
-                }, { state in
-                    data.updateState(state)
-                })
-                
-                let searchState: SearchState = .init(state: searchView.searchView.state, request: searchView.searchView.query)
-                
-                if searchState != self.currentSearchState {
-                    self.currentSearchState = searchState
-                    data.updateState(searchState)
-                }
-            }
-        } else {
-            self.searchView?.removeFromSuperview()
-            self.searchView = nil
-        }
-        
         first = false
         performScrollEvent(transition.animated)
-        updateStickAfterScroll(transition.animated || (transition.state.animated || transition.state.isNone))
         return true
     }
     
@@ -4409,9 +2257,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         let transition: ContainedViewLayoutTransition = animated ? .animated(duration: duration, curve: .easeOut) : .immediate
         view.set(item: item, animated: animated)
         view.updateLayout(size: NSMakeSize(frame.width, item.heightValue), transition: transition)
-        if instantRowGeometry {
-            rowContentChanges[item.stableId] = animated
-        }
         NSAnimationContext.current.duration = 0
         NSAnimationContext.current.timingFunction = nil
         tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
@@ -4691,12 +2536,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         }
     }
     
-    func longAction(index: Int) {
-        if self.count > index {
-            _ = self.delegate?.longSelect(row: index, item: self.list[index])
-        }
-    }
-    
     public override func change(size: NSSize, animated: Bool, _ save:Bool = true, removeOnCompletion: Bool = true, duration:Double = 0.2, timingFunction: CAMediaTimingFunctionName = CAMediaTimingFunctionName.easeOut, completion:((Bool)->Void)? = nil) {
         
         
@@ -4716,14 +2555,11 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
                         layer.add(animation, forKey: "height")
                     }
                 }
-                                
-                self.updateStickAfterScroll(animated)
                 return
             }
         }
         
         super.change(size: size, animated: animated, removeOnCompletion: removeOnCompletion, duration: duration, timingFunction: timingFunction, completion: completion)
-        self.updateStickAfterScroll(animated)
     }
         
     public func scroll(to state:TableScrollState, inset:NSEdgeInsets = NSEdgeInsets(), timingFunction: CAMediaTimingFunctionName = .spring, toVisible:Bool = false, ignoreLayerAnimation: Bool = false, previousDocumentOffset: CGPoint? = nil, completion: @escaping(Bool)->Void = { _ in }) {
@@ -4776,7 +2612,7 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
             if !tableView.isFlipped {
                 rowRect.origin = NSZeroPoint
             } else {
-                rowRect.origin = NSMakePoint(0, max(0, documentSize.height - frame.height + (self is HorizontalTableView ? 0 : contentInsets.bottom)))
+                rowRect.origin = NSMakePoint(0, max(0, documentSize.height - frame.height + contentInsets.bottom))
             }
         case let .up(_animate):
             animate = _animate
@@ -4800,8 +2636,8 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
         innerId = innerId ?? focus.innerId.flatMap(AnyHashable.init)
         
         let bottomInset = self.bottomInset != 0 ? (self.bottomInset) : 0
-        let contentBottomInset: CGFloat = tableView.isFlipped && !(self is HorizontalTableView) ? contentInsets.bottom : 0
-        let height:CGFloat = self is HorizontalTableView ? frame.width : max(0, frame.height - contentBottomInset)
+        let contentBottomInset: CGFloat = tableView.isFlipped ? contentInsets.bottom : 0
+        let height:CGFloat = max(0, frame.height - contentBottomInset)
 
         let documentHeight = documentSize.height
         
@@ -4830,7 +2666,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
                     rowRect.origin.y -= (height - rowRect.height) - bottomInset
                 }
             case .top:
-               // break
                 if !tableView.isFlipped {
                     rowRect.origin.y -= (height - rowRect.height) - bottomInset - contentInsets.top
                 }
@@ -4846,7 +2681,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
                     }
                     
 
-                   // fatalError("not implemented")
                 }
     
             default:
@@ -4975,8 +2809,7 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
                 self.reloadHeightItems()
             }
         }
-        
-        //updateStickAfterScroll(false)
+
         if oldWidth != newSize.width, !inLiveResize && newSize.width > 0 && newSize.height > 0 {
             saveScrollState(visible)
         }
@@ -4999,7 +2832,7 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
 
     private func layoutStaleRows() {
         let width = frame.width
-        guard width > 0, !inLiveResize, !(self is HorizontalTableView) else {
+        guard width > 0, !inLiveResize else {
             return
         }
         let stale = list.indices.filter { list[$0].oldWidth > 0 && list[$0].oldWidth != width }
@@ -5086,16 +2919,11 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     }
 
     public func performScrollEvent(_ animated: Bool = false) -> Void {
-        self.nextScrollEventIsAnimated = animated
         self.resetScroll(visibleRows())
-        //NotificationCenter.default.post(name: NSView.boundsDidChangeNotification, object: self.contentView)
     }
     
     deinit {
         mergeDisposable.dispose()
-        stickTimeoutDisposable.dispose()
-        stickTimeoutTimer?.invalidate()
-        secondaryStickTimeoutDisposable.dispose()
         removeScrollObservers()
     }
     
@@ -5152,7 +2980,7 @@ final class TableRowAccessibilityElement: NSAccessibilityElement {
         guard let item else {
             return nil
         }
-        let result = (item.accessibilityCustomActions ?? []) + (item.table?.accessibilityMoveActions(for: item) ?? [])
+        let result = item.accessibilityCustomActions ?? []
         return result.isEmpty ? nil : result
     }
 

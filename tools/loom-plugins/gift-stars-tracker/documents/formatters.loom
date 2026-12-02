@@ -1,0 +1,26 @@
+export type StarSnapshot { ts: int, amount: int }
+export enum TrackerTab { history, ledger, catalog }
+
+let giftFilters = ["all", "unique", "limited", "displayed"]
+
+func defaultSnapshots(currentAmount) = [
+    ["ts": 1794873600, "amount": max(0, currentAmount - 2400)],
+    ["ts": 1794960000, "amount": max(0, currentAmount - 1850)],
+    ["ts": 1795046400, "amount": max(0, currentAmount - 1400)],
+    ["ts": 1795132800, "amount": max(0, currentAmount - 900)],
+    ["ts": 1795219200, "amount": max(0, currentAmount - 450)],
+    ["ts": 1795305600, "amount": max(0, currentAmount - 120)],
+    ["ts": 1795392000, "amount": currentAmount]
+]
+
+func resolvedSnapshots(stored, currentAmount) =
+    stored != nil && count(stored) >= 2 ? stored : defaultSnapshots(currentAmount)
+
+func chartX(snaps) = map(snaps, "ts")
+
+func chartSeries(snaps, label) = [
+    ["id": "stars", "name": label, "color": "#FFAA00", "darkColor": "#FFD60A", "values": map(snaps, "amount")]
+]
+
+func deltaAmount(snaps) =
+    count(snaps) >= 2 ? ((last(snaps).amount ?? 0) - (first(snaps).amount ?? 0)) : 0

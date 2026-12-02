@@ -8,7 +8,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import TelegramMediaUtils
-import InlineMediaGrid
 import ChatModeTypes
 
 public enum EntertainmentStickerPackPreviewSource: Hashable {
@@ -22,28 +21,6 @@ public enum EntertainmentPreviewKind {
     case sticker
 }
 
-public protocol EntertainmentStickerContentView: View {
-    func updateSticker(file: TelegramMediaFile, size: NSSize, context: any AccountContextProtocol, table: TableView?, animated: Bool)
-    func stickerShake()
-    func stickerUpdateMouse()
-    func stickerWillRemove()
-}
-
-public final class EntertainmentMediaArguments {
-    public let sendResult: (ChatContextResultCollection?, ChatContextResult, NSView) -> Void
-    public let menuItems: (TelegramMediaFile, NSView) -> Signal<[ContextMenuItem], NoError>
-    public let openMessage: (Message) -> Void
-    public let messageMenuItems: (Message, NSView) -> Signal<[ContextMenuItem], NoError>
-    public var drag: ((ChatContextResult, NSPoint, Bool) -> Bool)?
-
-    public init(sendResult: @escaping (ChatContextResultCollection?, ChatContextResult, NSView) -> Void = { _, _, _ in }, menuItems: @escaping (TelegramMediaFile, NSView) -> Signal<[ContextMenuItem], NoError> = { _, _ in return .single([]) }, openMessage: @escaping (Message) -> Void = { _ in }, messageMenuItems: @escaping (Message, NSView) -> Signal<[ContextMenuItem], NoError> = { _, _ in return .single([]) }) {
-        self.sendResult = sendResult
-        self.menuItems = menuItems
-        self.openMessage = openMessage
-        self.messageMenuItems = messageMenuItems
-    }
-}
-
 public struct EntertainmentStickerImage {
     public let url: URL
     public let dimensions: PixelDimensions
@@ -54,57 +31,59 @@ public struct EntertainmentStickerImage {
     }
 }
 
-public struct EntertainmentUIHooks {
-    public let makePreviewSender: (TelegramMediaFile, any ChatInteractionProtocol) -> ModalViewController
-    public let shareLink: (any AccountContextProtocol, String) -> Void
-    public var shareLinkWithContext: ((any AccountContextProtocol, String, AnalyticsContext) -> Void)?
-    public func shareLinkObserved(_ context: any AccountContextProtocol, _ link: String, analyticsContext: AnalyticsContext) {
+public extension AppAction where Input == (String, AnalyticsContext), Output == Void {
+    static var entertainmentShareLink: Self { .init("entertainment.shareLink") }
+}
+
+public extension AppAction where Input == PeerId, Output == any ChatInteractionProtocol {
+    static var entertainmentMakeChatInteraction: Self { .init("entertainment.makeChatInteraction") }
+}
+
+public extension AppAction where Input == Void, Output == (any ChatInteractionProtocol)? {
+    static var entertainmentCurrentChatInteraction: Self { .init("entertainment.currentChatInteraction") }
+}
+
+public extension AppAction where Input == Void, Output == InputSources {
+    static var entertainmentInputSource: Self { .init("entertainment.inputSource") }
+}
+
+public extension AppAction where Input == (PeerId?, [EntertainmentStickerPackPreviewSource]), Output == ModalViewController? {
+    static var entertainmentMakeStickerPackPreview: Self { .init("entertainment.makeStickerPackPreview") }
+}
+
+public extension AppAction where Input == (Window, AnalyticsContext, AnalyticsStickerJourney?, ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, (EntertainmentStickerImage) -> Void), Output == Void {
+    static var entertainmentMakeStickerImage: Self { .init("entertainment.makeStickerImage") }
+}
+
+public extension AppAction where Input == AnalyticsContext?, Output == Void {
+    static var entertainmentOpenStickersBot: Self { .init("entertainment.openStickersBot") }
+}
+
+public enum EntertainmentAppActions {
+    public static func shareLinkObserved(_ context: any AccountContextProtocol, _ link: String, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if let shareLinkWithContext {
-            shareLinkWithContext(context, link, origin)
-        } else {
-            shareLink(context, link)
-        }
+        AppActions.perform(.entertainmentShareLink, context, (link, origin))
     }
-    public let makeChatInteraction: (any AccountContextProtocol, PeerId) -> any ChatInteractionProtocol
-    public let currentChatInteraction: (any AccountContextProtocol) -> (any ChatInteractionProtocol)?
+
+    public static func makeStickerImageObserved(_ context: any AccountContextProtocol, _ window: Window, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?, doneMenu: ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, completion: @escaping (EntertainmentStickerImage) -> Void) {
+        AppActions.perform(.entertainmentMakeStickerImage, context, (window, analyticsContext, journey, doneMenu, completion))
+    }
+
+    public static func openStickersBotObserved(_ context: any AccountContextProtocol, analyticsContext: AnalyticsContext) {
+        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
+        let presentation = origin.beginPresentation()
+        defer { presentation.end() }
+        AppActions.perform(.entertainmentOpenStickersBot, context, origin)
+    }
+}
+
+public struct EntertainmentUIHooks {
+    public let makePreviewSender: (TelegramMediaFile, any ChatInteractionProtocol) -> ModalViewController?
     public let makeTopicIconFile: (String, Int32, Bool) -> TelegramMediaFile
-    public let inputSource: (any AccountContextProtocol) -> InputSources
-    public let makeStickerPackPreview: (any AccountContextProtocol, PeerId?, [EntertainmentStickerPackPreviewSource]) -> ModalViewController
     public let previewViewType: (EntertainmentPreviewKind) -> ModalPreviewControllerView.Type
-    public let makeStickerContentView: (Bool, NSRect) -> any EntertainmentStickerContentView
-    public let makeContextMediaRowItem: (NSSize, InputMediaContextRow, Int64, any AccountContextProtocol, EntertainmentMediaArguments, ChatContextResultCollection?, AnyHashable) -> TableRowItem
-    public let launchSendFlight: (any ChatInteractionProtocol, NSView, NSRect, CALayer?) -> Void
-    public let makeStickerImage: (any AccountContextProtocol, Window, ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, @escaping (EntertainmentStickerImage) -> Void) -> Void
-    public var makeStickerImageWithContext: ((any AccountContextProtocol, Window, AnalyticsContext, ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, @escaping (EntertainmentStickerImage) -> Void) -> Void)?
-    public var makeStickerImageWithJourney: ((any AccountContextProtocol, Window, AnalyticsContext, AnalyticsStickerJourney?, ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, @escaping (EntertainmentStickerImage) -> Void) -> Void)?
-
-    public func makeStickerImageObserved(_ context: any AccountContextProtocol, _ window: Window, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?, doneMenu: ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, completion: @escaping (EntertainmentStickerImage) -> Void) {
-        if let makeStickerImageWithJourney {
-            makeStickerImageWithJourney(context, window, analyticsContext, journey, doneMenu, completion)
-        } else {
-            journey?.discard()
-            makeStickerImageObserved(context, window, analyticsContext: analyticsContext, doneMenu: doneMenu, completion: completion)
-        }
-    }
-
-    public func makeStickerImageObserved(_ context: any AccountContextProtocol, _ window: Window, analyticsContext: AnalyticsContext, doneMenu: ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, completion: @escaping (EntertainmentStickerImage) -> Void) {
-        if let makeStickerImageWithContext {
-            makeStickerImageWithContext(context, window, analyticsContext, doneMenu, completion)
-        } else {
-            let presentation = analyticsContext.beginPresentation()
-            let menu: ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])? = doneMenu.map { doneMenu in
-                return { image, close in
-                    withExtendedLifetime(presentation) { doneMenu(image, close) }
-                }
-            }
-            makeStickerImage(context, window, menu, { image in
-                withExtendedLifetime(presentation) { completion(image) }
-            })
-        }
-    }
+    public let launchSendFlight: (any ChatInteractionProtocol, NSView, NSRect, CALayer?, MediaId) -> Void
     public var appendPackEmojiWithContext: ((any ChatInteractionProtocol, NSAttributedString, AnalyticsContext) -> Void)?
     public func appendPackEmojiObserved(_ interaction: any ChatInteractionProtocol, text: NSAttributedString, analyticsContext: AnalyticsContext) {
         var origin = Analytics.shared.captureContext(engine: interaction.interactionContext.engine, peerId: interaction.peerId, inherited: analyticsContext)
@@ -145,45 +124,14 @@ public struct EntertainmentUIHooks {
         }
     }
 
-    public let openStickersBot: (any AccountContextProtocol) -> Void
-    public var openStickersBotWithContext: ((any AccountContextProtocol, AnalyticsContext) -> Void)?
-    public func openStickersBotObserved(_ context: any AccountContextProtocol, analyticsContext: AnalyticsContext) {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        if let openStickersBotWithContext {
-            openStickersBotWithContext(context, origin)
-        } else {
-            openStickersBot(context)
-        }
-    }
-
-    public init(makePreviewSender: @escaping (TelegramMediaFile, any ChatInteractionProtocol) -> ModalViewController,
-                shareLink: @escaping (any AccountContextProtocol, String) -> Void,
-                makeChatInteraction: @escaping (any AccountContextProtocol, PeerId) -> any ChatInteractionProtocol,
-                currentChatInteraction: @escaping (any AccountContextProtocol) -> (any ChatInteractionProtocol)?,
+    public init(makePreviewSender: @escaping (TelegramMediaFile, any ChatInteractionProtocol) -> ModalViewController?,
                 makeTopicIconFile: @escaping (String, Int32, Bool) -> TelegramMediaFile,
-                inputSource: @escaping (any AccountContextProtocol) -> InputSources,
-                makeStickerPackPreview: @escaping (any AccountContextProtocol, PeerId?, [EntertainmentStickerPackPreviewSource]) -> ModalViewController,
                 previewViewType: @escaping (EntertainmentPreviewKind) -> ModalPreviewControllerView.Type,
-                makeStickerContentView: @escaping (Bool, NSRect) -> any EntertainmentStickerContentView,
-                makeContextMediaRowItem: @escaping (NSSize, InputMediaContextRow, Int64, any AccountContextProtocol, EntertainmentMediaArguments, ChatContextResultCollection?, AnyHashable) -> TableRowItem,
-                launchSendFlight: @escaping (any ChatInteractionProtocol, NSView, NSRect, CALayer?) -> Void = { _, _, _, _ in },
-                makeStickerImage: @escaping (any AccountContextProtocol, Window, ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, @escaping (EntertainmentStickerImage) -> Void) -> Void = { _, _, _, _ in },
-                openStickersBot: @escaping (any AccountContextProtocol) -> Void = { _ in }) {
+                launchSendFlight: @escaping (any ChatInteractionProtocol, NSView, NSRect, CALayer?, MediaId) -> Void = { _, _, _, _, _ in }) {
         self.makePreviewSender = makePreviewSender
-        self.shareLink = shareLink
-        self.makeChatInteraction = makeChatInteraction
-        self.currentChatInteraction = currentChatInteraction
         self.makeTopicIconFile = makeTopicIconFile
-        self.inputSource = inputSource
-        self.makeStickerPackPreview = makeStickerPackPreview
         self.previewViewType = previewViewType
-        self.makeStickerContentView = makeStickerContentView
-        self.makeContextMediaRowItem = makeContextMediaRowItem
         self.launchSendFlight = launchSendFlight
-        self.makeStickerImage = makeStickerImage
-        self.openStickersBot = openStickersBot
     }
 
     private static var _shared: EntertainmentUIHooks?

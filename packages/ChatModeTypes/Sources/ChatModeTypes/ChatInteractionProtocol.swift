@@ -1,13 +1,22 @@
 import Foundation
-import TGUIKit
+import SwiftSignalKit
 import TelegramCore
 import Postbox
 import TelegramContext
 import TelegramUtils
 
-public protocol ChatPresentationSnapshot {
-    var snapshotPeer: Peer? { get }
-    var snapshotCachedData: (any CachedPeerData)? { get }
+public struct ChatStickerPresentation {
+    public let hasPeer: Bool
+    public let restriction: String?
+    public let canSchedule: Bool
+    public let animated: Bool
+
+    public init(hasPeer: Bool, restriction: String?, canSchedule: Bool, animated: Bool) {
+        self.hasPeer = hasPeer
+        self.restriction = restriction
+        self.canSchedule = canSchedule
+        self.animated = animated
+    }
 }
 
 public protocol ChatInteractionProtocol: AnyObject {
@@ -27,6 +36,5 @@ public protocol ChatInteractionProtocol: AnyObject {
     func sendFile(_ file: TelegramMediaFile, silent: Bool, query: String?, scheduled: Bool, collectionId: ItemCollectionId?)
     @discardableResult func appendText(_ text: NSAttributedString, selectedRange: Range<Int>?) -> Range<Int>
     func setIsEmojiSection(_ value: Bool)
-    func add(observer: Notifable)
-    func remove(observer: Notifable)
+    var stickerPresentationUpdates: Signal<ChatStickerPresentation, NoError> { get }
 }

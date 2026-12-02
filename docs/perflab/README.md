@@ -7,7 +7,7 @@ PerfLab runs scripted performance scenarios inside the real Debug app, signed in
 | Piece | Where | What it does |
 |---|---|---|
 | `PerfLab` package | `packages/PerfLab` | Frame clock (display link gaps on the main thread), scroll driver (pixel scroll-wheel events at a scripted velocity), process monitor (CPU, main-thread CPU, footprint), report writer |
-| Labs | e.g. `packages/EntertainmentUI/Sources/EntertainmentUI/EmojiPanelLab.swift` | Host a real screen in its own window and run named scenarios |
+| Labs | e.g. `packages/EntertainmentUI/Sources/EntertainmentUI/GifPanelLab.swift` | Host a real screen in its own window and run named scenarios |
 | Hook | `Telegram-Mac/app/AppDelegate.swift` (`#if DEBUG`) | Starts a lab when the app is launched with `-PerfLab <lab>` |
 | Runner | `tools/perflab/run.sh` | Launches the Debug app outside Xcode, samples WindowServer CPU and GPU utilization next to it, waits for the lab to quit, prints a summary |
 
@@ -15,12 +15,12 @@ Rendering happens in WindowServer, not in the app, so a placeholder or animation
 
 ## Running
 
-1. Build the Debug app (`xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug build`).
+1. Build the Debug app (`xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug MACOSX_DEPLOYMENT_TARGET=12.0 -skipPackagePluginValidation build`).
 2. Quit any running Debug Telegram. Do not run a lab under Xcode: queue debugging (backtrace recording) and attached lldb distort every number.
 3. Leave the Mac alone while it runs. Animated content only plays while the lab window is the key window.
 
 ```sh
-tools/perflab/run.sh emoji-panel baseline -PerfLabScenarios shimmer,shimmeridle,warm,idle,cold -PerfLabRuns 3
+tools/perflab/run.sh gif-panel baseline -PerfLabScenarios idle,scroll -PerfLabRuns 3
 ```
 
 Reports go to `~/Library/Group Containers/6N38VWS5BX.ru.keepcoder.Telegram/debug/perf-lab/` and are copied with the system samples and the summary to `tools/perflab/results/` (ignored by git).
@@ -37,22 +37,7 @@ Reports go to `~/Library/Group Containers/6N38VWS5BX.ru.keepcoder.Telegram/debug
 | `-PerfLabStartDelay s` | 4 | Delay after the account context is ready |
 | `-PerfLabSpeed x` | 1 | Scales every scroll velocity |
 
-## Emoji panel lab
-
-Hosts `EmojiesController(mode: .emoji)` in a 360x520 window; `-PerfLabPanel stickers` hosts `NStickersViewController` and `-PerfLabPanel gifs` hosts `GifKeyboardController` instead.
-
-| Scenario | What it measures |
-|---|---|
-| `warm` | Scroll after every visible emoji was loaded |
-| `idle` | 8 s without input, everything loaded (animation cost) |
-| `shimmer` | Scroll with the panel's emoji caches dropped and fetching disabled: placeholders only |
-| `shimmeridle` | 8 s without input on placeholders only |
-| `cold` | Scroll with caches dropped and real fetching, then time until every on-screen emoji loaded (`settle`) |
-| `release` | Scrolls to `-PerfLabReleaseOffset` (1500 pt), then footprint and malloc in use while shown, hidden, and after the hidden panel releases its data (`releaseDataNow`, what the 5-minute timer does); then time from `viewWillAppear` to `ready` and to the first committed frame, main-thread CPU and the scroll offset (`shownOffset` before, `*Offset` after), for the rebuilt (`cold*`), the kept (`warm*`) and the released-then-prepared (`prepared*`, what `prepareForPresentation` does on chat open) panel. Works for all three panels |
-
-`shimmer`, `shimmeridle` and `cold` delete the panel's emoji files from the Debug account's media cache; they download again when needed.
-
-Extra arguments: `-PerfLabPlaceholder shimmer|static|silhouette` selects the placeholder variant, `-PerfLabIdleSeconds`, `-PerfLabWidth`, `-PerfLabHeight`.
+The emoji panel lab hosted the legacy table panel and is gone; the Loom emoji panel is measured by the screen-lab `emojipanel` ListBench set and `screen-lab --emoji-solo-drop`.
 
 ## Metrics
 
@@ -160,8 +145,8 @@ tools/perflab/run.sh gallery-release native -PerfLabPrefer native -PerfLabFootpr
 `-PerfLab session-soak` (`Telegram-Mac/app/SessionSoakLab.swift`) simulates a heavy session on the real account and reports what stays alive after the screens close. Nothing is sent, read or marked: `ChatReadOnlyLab.isEnabled` (ChatUI, DEBUG) turns off read marking, interactive reading of mentions and reactions, view counting and sponsored messages for every chat the lab opens.
 
 1. Picks `-PerfLabChats` (10) chats from the main list with no unread messages, unread mark, unseen mentions, reactions, poll votes or stories, no draft and no sensitive or restricted content; never secret chats, bots, forums, Saved Messages or service chats. Groups and channels with at least 10 local photos/videos come first. `-PerfLabSkipChats n` starts further down the list; a chat that does not open within 20 s is replaced by the next one.
-2. For each chat: opens it the way the chat list does (`navigateToChat`), scrolls up until `-PerfLabScrollMessages` (150) messages were on screen, back to the bottom, opens the profile through `chatInteraction.openInfo`, switches to the Media tab, scrolls into the grid, then goes back to the chat and to the chat list. Then the account's own profile on the Gifts tab (`-PerfLabGifts 0` skips it).
-3. Weak references to every `ChatController`, `ChatInteraction`, `PeerInfoController`, their `TableView`s, `GlassTabsView`s and the media grid tables; `-PerfLabIdleSeconds` (60) idle after returning.
+2. For each chat: opens it the way the chat list does (`navigateToChat`), scrolls up until `-PerfLabScrollMessages` (150) messages were on screen, back to the bottom, opens the profile through `chatInteraction.openInfo`, switches to the Media tab, then goes back to the chat and to the chat list. Then the account's own profile on the Gifts tab (`-PerfLabGifts 0` skips it).
+3. Weak references to every `ChatController`, `ChatInteraction`, `PeerInfoController`, their `GlassTabsView`s and the media grid tables; `-PerfLabIdleSeconds` (60) idle after returning.
 
 Points (`point-*` entries): `baseline` (chat list settled, before any chat), `chat<i>Deep` (in the media grid), `giftsDeep`, `afterReturn` and `afterIdle`, each with footprint, malloc in use and the `footprint -j` categories (`coreAnimationMB`, `ioSurfaceMB`, `cgImageMB`, `ioAcceleratorGraphicsMB`, malloc regions). A 0.25 s sampler records the peak and a `series` of every 4 MB change; a jump of 40 MB over the last 2 s writes a `footprint -j` dump (`spikes`, `graphicsSpikeMB` for Metal driver memory).
 
@@ -325,34 +310,15 @@ The lab's README records the measurements, correctness evidence, and remaining f
 
 Create a `<Name>Lab` next to the screen it measures, parse `PerfLabConfiguration.fromLaunchArguments`, drive the screen with `PerfLabScrollMeasurement` or `PerfLabFrameClock`, record with `PerfLabReport`, and start it from the `#if DEBUG` hook in `AppDelegate`. Put `startUnixTime` and `endUnixTime` in every entry so `merge.py` can attribute the system samples.
 
-## ChatController standalone opening and scrolling lab
-
-`tools/perflab/ChatControllerLab` extracts the current controller selection and scroll-control code into an independent AppKit mini-app, with frozen baselines, randomized transition tests, native table geometry and pixel comparisons, sanitizer runs, and paired text-layout benchmarks. It requires no account or telegram-ios build. See [the lab README](../../tools/perflab/ChatControllerLab/README.md) for commands, measured results, tradeoffs, and remaining full-app validation.
-
 ## Text layout measurement lab
 
 [TextLayoutLab](../../tools/perflab/TextLayoutLab/README.md) extracts the production `TextViewLayout` measurement code into a standalone AppKit/Core Text executable. It compares cold and repeated measurements against a frozen baseline, checks randomized Unicode layouts and glyph pixels, runs both sanitizers, and records rejected wrapping and interval-math experiments. It requires no account or telegram-ios build.
 
-## Row parity lab (`chat-navigation` scenario `parity`)
+## Chat navigation lab (`chat-navigation`)
 
-Proves that a row-rendering migration is pixel-identical on real rows of a real chat. For each loaded `ChatRowItem` (up to `-PerfLabParityRows`, default 80) the lab creates the row view four times in a borderless capture window, with `ChatRowView.usesLegacyRowChrome` set to true (native path), false (layer path), true and false again, waits `-PerfLabParityWait` seconds (default 0.7) for media to load, and captures the window through WindowServer (`CGWindowListCreateImage`, so z-order, blur and media are the real composition). Rows whose two native captures differ are self-animating and counted as `unstable`; for the rest the layer capture must equal the native one byte for byte. Differing rows are saved as `parity<i>-legacy.png` / `parity<i>-layers.png` next to the report. `-PerfLabParityMutate <pt>` shifts the hosted layer by that many points in DEBUG to prove the oracle catches a mistake; `-PerfLabParityMutateEmoji <pt>`, `-PerfLabParityMutateAvatar <pt>` and `-PerfLabParityMutateStatus <pt>` shift only the reaction emoji, the reactor avatar container or the sender status. Each path is captured twice, and rows where one path changes between its two captures are listed in the `playback` note (animations started on one path only). `avatarLayers` / `avatarViews` and `statusLayers` / `statusViews` count the reactor avatars and sender statuses found on each path, so a run shows the slice was actually exercised; `replyNodes` / `replyViews` / `replyNodeThumbnails` / `replyViewThumbnails` / `replyHitOK` / `replyHitTotal` cover reply previews (`-PerfLabParityMutateReply <pt>` shifts the reply node, `-PerfLabParityReplyFallback 1` rejects every layer-hosted reply on its first update to exercise the rebuild as a view), `photoLayers` / `photoViews` count chat photos on `TransformImageLayer` vs `TransformImageView` (`-PerfLabParityMutateMedia <pt>` shifts the photo layer) and `snapshotEqual` / `snapshotDifferent` compare the gallery snapshot (`copy()`) of each photo on both paths, `badgeNodes` / `badgeViews` do the same for admin badges, and `badgeHitOK` / `badgeHitTotal` check that the window's hit test reaches each interactive badge node at its center. `-PerfLabParityMutateBadge <pt>` shifts only the badge and its background. Few chats have badges among their loaded rows, so `-PerfLabParityFakeBadge 1` gives every row with a sender name a green rank badge with background (interactive) and `-PerfLabParityFakeBadge 2` a plain gray one (not interactive), both through the item's real badge fields, restored after the run.
-
-```sh
-tools/perflab/run.sh chat-navigation parity -PerfLabScenarios parity -PerfLabParityRows 60 -PerfLabPeerTitle "Telegram macOS Talk"
-tools/perflab/run.sh chat-navigation parity-saved -PerfLabScenarios parity -PerfLabParityRows 60 -PerfLabSavedMessages 1
-tools/perflab/run.sh chat-navigation mutant -PerfLabScenarios parity -PerfLabParityRows 40 -PerfLabParityMutate 1 -PerfLabPeerTitle "Telegram macOS Talk"
-```
-
-## Floating avatar parity lab (`chat-navigation` scenario `floatparity`)
-
-Proves that the layer-hosted floating avatars (`ChatFloatingAvatarScene` / `ChatFloatingAvatarNode`) look exactly like the `ChatAvatarView` path in the real chat window. At `-PerfLabFloatPositions` evenly spaced scroll offsets of the loaded history (default 12) the lab rebuilds the chat's floating avatars four times (views, nodes, views, nodes; `ChatFloatingAvatar.usesNodes`), waits `-PerfLabParityWait` (default 0.8 s), and captures the main window through WindowServer, cropped to the avatar column (the table's left inset plus 38 pt, full table height). Positions where one path differs between its two captures are `unstable`; the rest must match byte for byte. `-PerfLabFloatMutate <pt>` shifts every node by that many points in DEBUG as the negative control; `-PerfLabParitySaveAll 1` saves every crop. `avatarNodes` / `avatarViewsNodesPath` / `avatarViewsLegacy` count what each path put on screen (story-ring and video avatars stay views on purpose), `avatarHitOK` / `avatarHitTotal` check that the window's hit test reaches each node at its center, and `viewHitOK` / `viewHitTotal` run the same check on the legacy views (misses are avatars whose center is outside the visible table or under the pinned bar / header; `misses` lists them). The `scroll` scenario takes `-PerfLabFloatNodes 0` to run the view path for A/B.
-
-```sh
-tools/perflab/run.sh chat-navigation float -PerfLabScenarios floatparity -PerfLabPeerTitle "Telegram macOS Talk"
-tools/perflab/run.sh chat-navigation floatmut -PerfLabScenarios floatparity -PerfLabFloatMutate 1 -PerfLabPeerTitle "Telegram macOS Talk"
-```
+`-PerfLab chat-navigation` (`packages/ChatUI/Sources/ChatUI/ChatNavigationLab.swift`) opens a real chat and runs scripted scenarios (`open`, `scroll`, `typing`, `resize`, `selection`, `idle`, `contextpopup`, `opentrace`, `viewcount`, `census`, `pinned`, `jump`, `pininfo`). The older legacy `TableView` `parity`, `floatparity` and `rowbacking` scenarios were retired after chat history moved to Loom drawn rows and `HostedRows`.
 
 ## View census drawing metrics
 
-The `census` scenario reports `censusDrawingViews`, `censusDrawingMPixels` (backing pixels of visible views on the drawing path, i.e. views with a bitmap backing store) and `censusDrawingClasses` (kilopixels per class). The `rowbacking` scenario that compared table rows with and without a backing store is parked with its patch in `evidence/2026-10-19-table-row-backing-parked`.
+The `census` scenario reports `censusDrawingViews`, `censusDrawingMPixels` (backing pixels of visible views on the drawing path, i.e. views with a bitmap backing store) and `censusDrawingClasses` (kilopixels per class).
 

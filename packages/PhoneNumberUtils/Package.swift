@@ -20,5 +20,12 @@ let package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
             ],
             path: "Sources/PhoneNumberUtils"),
+        .testTarget(
+            name: "PhoneNumberUtilsTests",
+            dependencies: [
+                "PhoneNumberUtils",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+            ]),
     ]
 )

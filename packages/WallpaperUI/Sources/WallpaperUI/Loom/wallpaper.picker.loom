@@ -1,0 +1,93 @@
+title "Chat.WP.BackgroundTitle"
+meta presentation = "modal"
+meta button = "Chat.WP.SelectFromFile"
+meta closeButton = true
+meta headerContentInset = 56
+meta width = 380
+meta height = 400
+meta ready = "gallery"
+meta analytics = "settings.appearance.wallpaper"
+
+import wallpaperPicker
+import ui
+
+state gallery = ["ready": false, "items": [], "phase": 0] from wallpaperPicker.items()
+
+func canDelete(item) = item.cloud && !item.selected && item.kind != "default" && item.kind != "builtin"
+
+on primary() { wallpaperPicker.importFile("imported") }
+on imported(status) {
+    if status == "invalid" { ui.info(l10n("Appearance.CustomBackground.FileError")) }
+}
+on close() { wallpaperPicker.cancelImport(); ui.done() }
+on deleteWallpaper(id) {
+    let item = find(gallery.items, item => item.id == id)
+    if item != nil && canDelete(item) { wallpaperPicker.delete(id) }
+}
+
+on pickWallpaper(id) {
+    let item = find(gallery.items, item => item.id == id)
+    if item != nil {
+        if item.preview {
+            wallpaperPicker.preview(id)
+        } else {
+            wallpaperPicker.cancelImport()
+            ui.done()
+            wallpaperPicker.apply(id)
+        }
+    }
+}
+
+component WallpaperTile(item, index, phase) {
+    let deletable = canDelete(item)
+    let label = l10n("VoiceOver.Wallpaper.Item", index + 1, item.label)
+    VStack(spacing: 0) {
+        ZStack(alignment: .topTrailing) {
+            if count(item.colors) > 0 {
+                Wallpaper(colors: item.colors, rotation: item.rotation, phase: phase).frame(width: 106, height: 163)
+            } else {
+                Rect().background(.card).frame(width: 106, height: 163)
+            }
+            if item.thumb != "" {
+                Image(item.thumb).frame(width: 106, height: 163)
+            }
+            if item.selected {
+                Image("icon.chatGroupToggleSelected").margin(top: 10, trailing: 10)
+            }
+        }
+            .frame(width: 106, height: 163)
+            .cornerRadius(10)
+            .clip()
+            .border("separator", 1)
+            .accessibility("", role: "none")
+    }
+        .id(item.id)
+        .pressScale(1.03)
+        .accessibility(label, role: "button", value: item.selected ? l10n("VoiceOver.Common.Selected") : "")
+        .accessibilityAction(deletable ? l10n("Message.Context.Delete") : "") { emit("deleteWallpaper", item.id) }
+        .onTap { emit("pickWallpaper", item.id) }
+        .onMenu {
+            if deletable {
+                ui.menu("deleteWallpaper", [["title": l10n("Message.Context.Delete"), "id": item.id, "destructive": true, "icon": "menu_delete"]])
+            }
+        }
+}
+
+FillScreen(bottom: 0) {
+    if gallery.ready {
+        SectionGap().frame(height: 10)
+        List(spacing: 0) {
+            for row in range(ceil(count(gallery.items) / 3)) key gallery.items[row * 3].id {
+                VStack(spacing: 0) {
+                    HStack(spacing: 10, alignment: .top) {
+                        for item, column in slice(gallery.items, row * 3, row * 3 + 3) key item.id {
+                            WallpaperTile(item: item, index: row * 3 + column, phase: gallery.phase)
+                        }
+                        Spacer()
+                    }.padding(h: 20)
+                    SectionGap().frame(height: 10)
+                }
+            }
+        }
+    }
+}

@@ -3,6 +3,7 @@ import Localization
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 
 public protocol LocalAgentViewerEnvironment: AnyObject {
     func openMedia(_ messageId: Int32, in chat: LocalAgentChat) -> Bool?
@@ -25,10 +26,10 @@ extension LocalAgentActionDispatcher {
         case "open_media":
             return chat(params, permissions: permissions).flatMap { chat in
                 self.messageId(params).flatMap { messageId in
-                    self.confirmIfNeeded(rule, self.request(L10n.viewerActionsOpenAPhotoOrVideoFromOnYourScreen(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    self.confirmIfNeeded(rule, self.request(L.viewerActions.openAPhotoOrVideoFromOnYourScreen(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
                         switch self.environment.openMedia(messageId, in: chat) {
                         case nil:
-                            return .failure(.failed(L10n.viewerActionsTheMediaViewerCanTBeOpenedRightNow))
+                            return .failure(.failed(L.viewerActions.theMediaViewerCanTBeOpenedRightNow))
                         case false?:
                             return .failure(.invalid("Message \(messageId) in \(chat.title) has no photo or video."))
                         case true?:
@@ -39,8 +40,8 @@ extension LocalAgentActionDispatcher {
             }
         case "open_qr_studio":
             return chat(params, permissions: permissions).flatMap { chat in
-                self.confirmIfNeeded(rule, self.request(L10n.viewerActionsOpenTheQRCodeOfOnYourScreen(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
-                    self.environment.openQrStudio(chat) ? .success(["opened": true, "chat": chat.json]) : .failure(.failed(L10n.viewerActionsTheQRStudioCanTBeOpenedRightNow))
+                self.confirmIfNeeded(rule, self.request(L.viewerActions.openTheQRCodeOfOnYourScreen(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
+                    self.environment.openQrStudio(chat) ? .success(["opened": true, "chat": chat.json]) : .failure(.failed(L.viewerActions.theQRStudioCanTBeOpenedRightNow))
                 }
             }
         default:
@@ -51,19 +52,19 @@ extension LocalAgentActionDispatcher {
 
 extension TelegramAgentEnvironment {
     func openMedia(_ messageId: Int32, in chat: LocalAgentChat) -> Bool? {
-        guard let hook = LocalAgentHooks.shared?.openMedia, let peerId = peerId(chat) else {
+        guard let peerId = peerId(chat), let signal = AppActions.perform(.localAgentOpenMedia, context, MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: messageId)) else {
             return nil
         }
-        return wait(hook(context, MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: messageId)) |> take(1), timeout: 10)
+        return wait(signal |> take(1), timeout: 10)
     }
 
     func openQrStudio(_ chat: LocalAgentChat) -> Bool {
-        guard let hook = LocalAgentHooks.shared?.openQrStudio, let peerId = peerId(chat) else {
+        guard AppActions.isRegistered(.localAgentOpenQrStudio), let peerId = peerId(chat) else {
             return false
         }
         let context = self.context
         self.onMainAsync {
-            hook(context, peerId)
+            AppActions.perform(.localAgentOpenQrStudio, context, peerId)
         }
         return true
     }

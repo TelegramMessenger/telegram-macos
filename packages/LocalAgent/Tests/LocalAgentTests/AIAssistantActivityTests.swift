@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantActivityTests: XCTestCase {
+final class AIAssistantActivityTests: LocalAgentTestCase {
     private func decode(_ activity: AIAssistantActivity) throws -> [String: Any] {
         return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(activity.data.utf8)) as? [String: Any])
     }
@@ -92,7 +92,7 @@ final class AIAssistantActivityTests: XCTestCase {
     }
 }
 
-final class LocalAgentTaskDetailTests: XCTestCase {
+final class LocalAgentTaskDetailTests: LocalAgentTestCase {
     func testDetailDecodesTheTranscriptWithReadableSteps() throws {
         let object: [String: Any] = [
             "id": 4, "title": "3D capybara", "status": "finished", "seconds": 192, "chat": "42", "result": "Sent capybara.usdz.",
@@ -126,7 +126,7 @@ final class LocalAgentTaskDetailTests: XCTestCase {
     }
 }
 
-final class AIAssistantToolIOTests: XCTestCase {
+final class AIAssistantToolIOTests: LocalAgentTestCase {
     func testToolInputAndOutputAttachToTheirStepByKey() throws {
         let activity = AIAssistantActivity(started: 1000)
         activity.apply(["type": "tool", "id": "call_1", "tool": "terminal", "status": "running"], now: 1001)

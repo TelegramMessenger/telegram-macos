@@ -1,5 +1,4 @@
 import Cocoa
-import OpusBinding
 import Postbox
 import TelegramCore
 import TGUIKit
@@ -12,6 +11,7 @@ import TelegramUtils
 import InAppSettings
 import ChatModeTypes
 import ChatHistoryModel
+import MessageUtils
 import ShortPeerRow
 import TelegramCallsCore
 import MediaRecorderUI
@@ -92,12 +92,6 @@ public struct ChatActiveGroupCallInfo: Equatable {
     public func withUpdatedData(_ data: GroupCallPanelData?) -> ChatActiveGroupCallInfo {
         return ChatActiveGroupCallInfo(activeCall: self.activeCall, data: data, callJoinPeerId: self.callJoinPeerId, joinHash: self.joinHash, isLive: self.isLive)
     }
-    public func withUpdatedActiveCall(_ activeCall: CachedChannelData.ActiveCall) -> ChatActiveGroupCallInfo {
-        return ChatActiveGroupCallInfo(activeCall: activeCall, data: self.data, callJoinPeerId: self.callJoinPeerId, joinHash: self.joinHash, isLive: self.isLive)
-    }
-    public func withUpdatedCallJoinPeerId(_ callJoinPeerId: PeerId?) -> ChatActiveGroupCallInfo {
-        return ChatActiveGroupCallInfo(activeCall: activeCall, data: self.data, callJoinPeerId: callJoinPeerId, joinHash: self.joinHash, isLive: self.isLive)
-    }
     public func withUpdatedJoinHash(_ joinHash: String?) -> ChatActiveGroupCallInfo {
         return ChatActiveGroupCallInfo(activeCall: self.activeCall, data: self.data, callJoinPeerId: self.callJoinPeerId, joinHash: joinHash, isLive: self.isLive)
     }
@@ -171,7 +165,6 @@ public enum ChatState : Equatable {
     case newsChannel(NewsChannelData, right: AdditionAction?, left: AdditionAction?)
     case botStart(String, (ChatInteraction)->Void)
     case setup(ChatCustomSetupPanel)
-    case channelWithDiscussion(discussionGroupId: PeerId?, leftAction: String, rightAction: String)
     case editing
     case recording(ChatRecordingState)
     case restricted(String)
@@ -182,12 +175,6 @@ public func ==(lhs:ChatState, rhs:ChatState) -> Bool {
     switch lhs {
     case .normal:
         if case .normal = rhs {
-            return true
-        } else {
-            return false
-        }
-    case let .channelWithDiscussion(discussionGroupId, leftAction, rightAction):
-        if case .channelWithDiscussion(discussionGroupId, leftAction, rightAction) = rhs {
             return true
         } else {
             return false
@@ -284,7 +271,7 @@ public struct ChatBotManagerData : Equatable {
 }
 
 
-public class ChatPresentationInterfaceState: Equatable {
+public final class ChatPresentationInterfaceState: Equatable {
     
     public struct BotMenu : Equatable {
         public var commands: [BotCommand]
@@ -338,6 +325,9 @@ public class ChatPresentationInterfaceState: Equatable {
                 guard translationEligibility[key] == ChatTranslationSource(message) else {
                     return nil
                 }
+            }
+            if message.hasTranslationAttribute(toLang: to) {
+                return .complete(toLang: to)
             }
             return result[key]
         }
@@ -622,6 +612,10 @@ public class ChatPresentationInterfaceState: Equatable {
         }
     }
     
+    public var isSelecting: Bool {
+        return selectionState != nil
+    }
+
     public var state:ChatState {
         if self.selectionState == nil {
             let hasInteractiveStart: Bool
@@ -641,11 +635,11 @@ public class ChatPresentationInterfaceState: Equatable {
                 isInvitedBotChat: isInvitedBotChat
             ) {
                 if let initialAction = initialAction, case .start = initialAction {
-                    return .botStart(strings().chatInputStartBot, { chatInteraction in
+                    return .botStart(L.chat.inputStartBot, { chatInteraction in
                         chatInteraction.invokeInitialAction()
                     })
                 }
-                return .botStart(strings().chatInputStartBot, { chatInteraction in
+                return .botStart(L.chat.inputStartBot, { chatInteraction in
                     chatInteraction.startBot()
                 })
             }
@@ -672,28 +666,28 @@ public class ChatPresentationInterfaceState: Equatable {
             }
             
             if case .searchHashtag = chatMode.customChatContents?.kind {
-                return .action(strings().navigationClose, { chatInteraction in
+                return .action(L.navigation.close, { chatInteraction in
                     chatInteraction.context.bindings.rootNavigation().back()
                 }, right: nil, left: nil)
             }
             
             
             if self.peer?.restrictionText(contentSettings) != nil {
-                return .action(strings().navigationClose, { chatInteraction in
+                return .action(L.navigation.close, { chatInteraction in
                     chatInteraction.context.bindings.rootNavigation().back()
                 }, right: nil, left: nil)
             }
 
             if let contents = chatMode.customChatContents, let count = self.historyCount, let limit = contents.messageLimit, count >= limit {
                 if contents.kind == .welcomeMessages {
-                    return .block(strings().welcomeMessageLimitReached(limit))
+                    return .block(L.welcomeMessage.limitReached(limit))
                 } else {
-                    return .block(strings().chatQuickReplyMessageLimitReachedTextOther(limit))
+                    return .block(L.chat.quickReplyMessageLimitReachedText(limit))
                 }
             }
             
             if searchMode.tag != nil {
-                return .action(!searchMode.showAll ? strings().chatStateShowOtherMessages : strings().chatStateHideOtherMessages, { chatInteraction in
+                return .action(!searchMode.showAll ? L.chat.stateShowOtherMessages : L.chat.stateHideOtherMessages, { chatInteraction in
                     chatInteraction.update { current in
                         var search = current.searchMode
                         search.showAll = !search.showAll
@@ -725,18 +719,18 @@ public class ChatPresentationInterfaceState: Equatable {
             
             if let peer = peer, peer.maybePremiumRequired {
                 if let cachedData = cachedData as? CachedUserData, cachedData.flags.contains(.premiumRequired), accountPeer?.isPremium == false {
-                    return .block(strings().chatInputPremiumRequiredState(peer.compactDisplayTitle))
+                    return .block(L.chat.inputPremiumRequiredState(peer.compactDisplayTitle))
                 }
             }
             if chatLocation.peerId == repliesPeerId {
-                return .action(notificationSettings?.isRemovedFromTotalUnreadCount(default: mutedByDefault) ?? false ? strings().chatInputUnmute : strings().chatInputMute, { chatInteraction in
+                return .action(notificationSettings?.isRemovedFromTotalUnreadCount(default: mutedByDefault) ?? false ? L.chat.inputUnmute : L.chat.inputMute, { chatInteraction in
                     chatInteraction.toggleNotifications(nil)
                 }, right: nil, left: nil)
             }
 
             if chatMode.isSavedMessagesThread, let threadId64 = chatLocation.threadId {
                 if PeerId(threadId64) != accountPeer?.id {
-                    return .action(strings().chatInputOpenChat, { chatInteraction in
+                    return .action(L.chatInput.openChat, { chatInteraction in
                         chatInteraction.openInfo(PeerId(threadId64), true, nil, nil)
                     }, right: nil, left: nil)
                 }
@@ -744,7 +738,7 @@ public class ChatPresentationInterfaceState: Equatable {
             
             
             if chatMode.isThreadMode, chatLocation.peerId == accountPeer?.id, let threadId64 = chatLocation.threadId {
-                return .action(strings().chatInputOpenChat, { chatInteraction in
+                return .action(L.chatInput.openChat, { chatInteraction in
                     chatInteraction.openInfo(PeerId(threadId64), true, nil, nil)
                 }, right: nil, left: nil)
             }
@@ -752,11 +746,11 @@ public class ChatPresentationInterfaceState: Equatable {
             switch chatMode {
             case .pinned:
                 if canPinMessageInPeer {
-                    return .action(strings().chatPinnedUnpinAllOther(pinnedMessageId?.totalCount ?? 0), { chatInteraction in
+                    return .action(L.chat.pinnedUnpinAll(pinnedMessageId?.totalCount ?? 0), { chatInteraction in
                         chatInteraction.pinnedMessagesOpener?.chatInteraction.unpinAllMessages()
                     }, right: nil, left: nil)
                 } else {
-                    return .action(strings().chatPinnedDontShow, { chatInteraction in
+                    return .action(L.chat.pinnedDontShow, { chatInteraction in
                         chatInteraction.pinnedMessagesOpener?.chatInteraction.unpinAllMessages()
                     }, right: nil, left: nil)
                 }
@@ -770,7 +764,7 @@ public class ChatPresentationInterfaceState: Equatable {
                 if let restrictionInfo = restrictionInfo {
                     for rule in restrictionInfo.rules {
                         if rule.appliesTo(platform: "ios", contentSettings: contentSettings ?? .default) {
-                            return .action(strings().chatInputClose, { chatInteraction in
+                            return .action(L.chat.inputClose, { chatInteraction in
                                 chatInteraction.back()
                             }, right: nil, left: nil)
                         }
@@ -780,18 +774,18 @@ public class ChatPresentationInterfaceState: Equatable {
 
                 if peer.flags.contains(.isGigagroup) {
                     if peer.participationStatus == .left {
-                        return .action(strings().chatInputJoin, { chatInteraction in
+                        return .action(L.chat.inputJoin, { chatInteraction in
                             chatInteraction.joinChannel()
                         }, right: nil, left: nil, accent: true)
                     } else if peer.adminRights == nil && !peer.groupAccess.isCreator {
                         if let notificationSettings = notificationSettings {
-                            return .action(notificationSettings.isRemovedFromTotalUnreadCount(default: mutedByDefault) ? strings().chatInputUnmute : strings().chatInputMute, { chatInteraction in
+                            return .action(notificationSettings.isRemovedFromTotalUnreadCount(default: mutedByDefault) ? L.chat.inputUnmute : L.chat.inputMute, { chatInteraction in
                                 chatInteraction.toggleNotifications(nil)
                             }, right: .init(icon: .gigagroup_info, action: { _, control in
-                                tooltip(for: control, text: strings().chatGigagroupHelp)
+                                tooltip(for: control, text: L.chat.gigagroupHelp)
                             }), left: nil)
                         } else {
-                            return .action(strings().chatInputMute, { chatInteraction in
+                            return .action(L.chat.inputMute, { chatInteraction in
                                 chatInteraction.toggleNotifications(nil)
                             }, right: .init(icon: .gigagroup_info, action: { _, control in
 
@@ -805,21 +799,21 @@ public class ChatPresentationInterfaceState: Equatable {
                 if chatMode.threadMode != nil || isInlineForumTopic,
                    let data = threadInfo, data.isClosed,
                    peer.adminRights == nil, !peer.flags.contains(.isCreator), !data.isOwnedByMe {
-                    return .restricted(strings().chatInputTopicClosed)
+                    return .restricted(L.chat.inputTopicClosed)
                 }
 
                 switch chatMode {
                 case .thread:
                     if peer.participationStatus == .left {
                         if peer.flags.contains(.joinToSend) || chatMode.isTopicMode {
-                            return .action(strings().chatInputJoin, { chatInteraction in
+                            return .action(L.chat.inputJoin, { chatInteraction in
                                 chatInteraction.joinChannel()
                             }, right: nil, left: nil, accent: true)
                         } else {
                             return .normal
                         }
                     } else if peer.participationStatus == .kicked {
-                        return .restricted(strings().chatCommentsKicked)
+                        return .restricted(L.chat.commentsKicked)
                     } else if peer.participationStatus == .member {
                         return .normal
                     }
@@ -829,12 +823,12 @@ public class ChatPresentationInterfaceState: Equatable {
                         let viewForumAsMessages = (cachedData as? CachedChannelData)?.viewForumAsMessages.knownValue
                         if viewForumAsMessages == false || viewForumAsMessages == nil {
                             if interfaceState.replyMessage == nil && chatLocation.threadId == nil {
-                                return .restricted(strings().chatInputReplyToAnswer)
+                                return .restricted(L.chat.inputReplyToAnswer)
                             }
                         }
                     } else if peer.isMonoForum, chatLocation.threadId == nil, peer.isAdmin {
                         if interfaceState.replyMessage == nil {
-                            return .restricted(strings().chatInputReplyToAnswerMonoforumNew)
+                            return .restricted(L.chat.inputReplyToAnswerMonoforumNew)
                         }
                     }
                 default:
@@ -865,7 +859,9 @@ public class ChatPresentationInterfaceState: Equatable {
                 }
                 if let cachedData = cachedData as? CachedChannelData, cachedData.flags.contains(.starGiftsAvailable) {
                     gift = .init(icon: .channel_gift, action: { chatInteraction, control in
-                        showModal(with: GiftingController(context: chatInteraction.context, peerId: peer.id, isBirthday: false), for: chatInteraction.context.window, morphSource: { [weak control] in control })
+                        if let gifting = GiftingController(context: chatInteraction.context, peerId: peer.id, isBirthday: false) {
+                            showModal(with: gifting, for: chatInteraction.context.window, morphSource: { [weak control] in control })
+                        }
                     })
                 }
                
@@ -881,28 +877,28 @@ public class ChatPresentationInterfaceState: Equatable {
                     if isBroadcast {
                         return .newsChannel(.init(peerId: peer.id, title: peer.displayTitle, isMember: false, isMuted: false, isInNews: peer.flags.contains(.isInNews)), right: gift, left: nil)
                     }
-                    return .action(strings().chatInputJoin, { chatInteraction in
+                    return .action(L.chat.inputJoin, { chatInteraction in
                         chatInteraction.joinChannel()
                     }, right: nil, left: nil, accent: true)
                 } else if peer.participationStatus == .kicked {
-                    return .action(strings().chatInputDelete, { chatInteraction in
+                    return .action(L.chat.inputDelete, { chatInteraction in
                         chatInteraction.removeAndCloseChat()
                     }, right: nil, left: nil)
                 } else if !peer.canSendMessage(chatMode.isThreadMode), let notificationSettings = notificationSettings, peer.isChannel {
                     if isBroadcast {
                         return .newsChannel(.init(peerId: peer.id, title: peer.displayTitle, isMember: true, isMuted: notificationSettings.isRemovedFromTotalUnreadCount(default: mutedByDefault), isInNews: peer.flags.contains(.isInNews)), right: gift, left: monoforum)
                     }
-                    return .action(notificationSettings.isRemovedFromTotalUnreadCount(default: mutedByDefault) ? strings().chatInputUnmute : strings().chatInputMute, { chatInteraction in
+                    return .action(notificationSettings.isRemovedFromTotalUnreadCount(default: mutedByDefault) ? L.chat.inputUnmute : L.chat.inputMute, { chatInteraction in
                         chatInteraction.toggleNotifications(nil)
                     }, right: gift, left: monoforum)
                 }
             } else if let peer = peer as? TelegramGroup {
                 if  peer.membership == .Left {
-                    return .action(strings().chatInputReturn,{ chatInteraction in
+                    return .action(L.chat.inputReturn,{ chatInteraction in
                         chatInteraction.returnGroup()
                     }, right: nil, left: nil)
                 } else if peer.membership == .Removed {
-                    return .action(strings().chatInputDelete, { chatInteraction in
+                    return .action(L.chat.inputDelete, { chatInteraction in
                         chatInteraction.removeAndCloseChat()
                     }, right: nil, left: nil)
                 }
@@ -910,18 +906,18 @@ public class ChatPresentationInterfaceState: Equatable {
                 
                 switch peer.embeddedState {
                 case .terminated:
-                    return .action(strings().chatInputDelete, { chatInteraction in
+                    return .action(L.chat.inputDelete, { chatInteraction in
                         chatInteraction.removeAndCloseChat()
                     }, right: nil, left: nil)
                 case .handshake:
-                    return .restricted(strings().chatInputSecretChatWaitingToUserOnline(mainPeer.compactDisplayTitle))
+                    return .restricted(L.chat.inputSecretChatWaitingToUserOnline(mainPeer.compactDisplayTitle))
                 default:
                     break
                 }
             }
             
             if let peer = peer, !peer.canSendMessage(chatMode.isThreadMode), let notificationSettings = notificationSettings, peer.isChannel {
-                return .action(notificationSettings.isRemovedFromTotalUnreadCount(default: mutedByDefault) ? strings().chatInputUnmute : strings().chatInputMute, { chatInteraction in
+                return .action(notificationSettings.isRemovedFromTotalUnreadCount(default: mutedByDefault) ? L.chat.inputUnmute : L.chat.inputMute, { chatInteraction in
                     chatInteraction.toggleNotifications(nil)
                 }, right: nil, left: nil)
             }
@@ -936,7 +932,7 @@ public class ChatPresentationInterfaceState: Equatable {
                     if let cachedData = cachedData as? CachedChannelData, let boostsToRestrict = cachedData.boostsToUnrestrict, !isPersonalRestriction {
                         let appliedBoosts = cachedData.appliedBoosts ?? 0
                         if boostsToRestrict > appliedBoosts {
-                            return .action(strings().boostGroupChatInputAction, { chatInteraction in
+                            return .action(L.boostGroup.chatInputAction, { chatInteraction in
                                 chatInteraction.boostToUnrestrict(.unblockText(boostsToRestrict))
                             }, right: nil, left: nil)
                         }
@@ -947,7 +943,7 @@ public class ChatPresentationInterfaceState: Equatable {
             }
             
             if let blocked = isBlocked, blocked {
-                return .action(strings().chatInputUnblock, { chatInteraction in
+                return .action(L.chat.inputUnblock, { chatInteraction in
                     chatInteraction.unblock()
                 }, right: nil, left: nil)
             }
@@ -979,12 +975,6 @@ public class ChatPresentationInterfaceState: Equatable {
         return false
     }
     
-    public var isShowSidebar: Bool {
-        if let sidebarEnabled = sidebarEnabled, let peer = peer, let sidebarShown = sidebarShown {
-            return sidebarEnabled && peer.canSendMessage(chatMode.isThreadMode) && sidebarShown
-        }
-        return false
-    }
     
     public var slowModeMultipleLocked: Bool {
         if let _ = self.slowMode {
@@ -1015,9 +1005,9 @@ public class ChatPresentationInterfaceState: Equatable {
             return slowMode.errorText
         } else if slowModeMultipleLocked {
             if effectiveInput.inputText.length > 4096 {
-                return strings().slowModeTooLongError
+                return L.slowMode.tooLongError
             }
-            return strings().slowModeForwardCommentError
+            return L.slowMode.forwardCommentError
         } else {
             return nil
         }
@@ -1199,6 +1189,9 @@ public class ChatPresentationInterfaceState: Equatable {
     }
     
     public static func ==(lhs: ChatPresentationInterfaceState, rhs: ChatPresentationInterfaceState) -> Bool {
+        if lhs === rhs {
+            return true
+        }
         if lhs.interfaceState != rhs.interfaceState {
             return false
         }
@@ -1597,6 +1590,12 @@ public class ChatPresentationInterfaceState: Equatable {
         return ChatPresentationInterfaceState(interfaceState: self.interfaceState, peer: self.peer, notificationSettings: self.notificationSettings, mutedByDefault: self.mutedByDefault, inputQueryResult: self.inputQueryResult, keyboardButtonsMessage:self.keyboardButtonsMessage, initialAction:initialAction, historyCount: self.historyCount, searchMode: self.searchMode, recordingState: self.recordingState, isBlocked: self.isBlocked, peerStatus: self.peerStatus, pinnedMessageId: self.pinnedMessageId, urlPreview: self.urlPreview, selectionState: selectionState, sidebarEnabled: self.sidebarEnabled, sidebarShown: self.sidebarShown, layout: self.layout, canAddContact: self.canAddContact, isEmojiSection: self.isEmojiSection, chatLocation: self.chatLocation, chatMode: self.chatMode, canInvokeBasicActions: self.canInvokeBasicActions, isNotAccessible: self.isNotAccessible, restrictionInfo: self.restrictionInfo, mainPeer: self.mainPeer, limitConfiguration: self.limitConfiguration, discussionGroupId: self.discussionGroupId, slowMode: self.slowMode, hasScheduled: self.hasScheduled, failedMessageIds: self.failedMessageIds, hidePinnedMessage: self.hidePinnedMessage, canPinMessage: self.canPinMessage, tempPinnedMaxId: self.tempPinnedMaxId, groupCall: self.groupCall, messageSecretTimeout: self.messageSecretTimeout, reportMode: self.reportMode, botMenu: self.botMenu, inviteRequestsPending: self.inviteRequestsPending, inviteRequestsPendingPeers: self.inviteRequestsPendingPeers, currentSendAsPeerId: self.currentSendAsPeerId, sendAsPeers: self.sendAsPeers, allowedReactions: self.allowedReactions, attachItems: self.attachItems, cachedData: self.cachedData, threadInfo: self.threadInfo, translateState: self.translateState, presence: self.presence, savedMessageTags: self.savedMessageTags, accountPeer: self.accountPeer, displaySavedChatsAsTopics: self.displaySavedChatsAsTopics, shortcuts: self.shortcuts, connectedBot: self.connectedBot, contentSettings: self.contentSettings, playedMessageEffects: self.playedMessageEffects, adMessage: self.adMessage, acknowledgedPaidMessage: self.acknowledgedPaidMessage, alwaysPaidMessage: self.alwaysPaidMessage, starsState: self.starsState, sendPaidMessageStars: self._sendPaidMessageStars, freezeAccount: self.freezeAccount, freezeAccountAppealAddressName: self.freezeAccountAppealAddressName, monoforumState: self.monoforumState, monoforumTopics: self.monoforumTopics, removePaidMessageFeeData: self.removePaidMessageFeeData)
     }
     
+    public func withSelectedMessages(_ ids: [MessageId]) -> ChatPresentationInterfaceState {
+        ids.reduce(self) { current, id in
+            current.isSelectedMessageId(id) ? current : current.withToggledSelectedMessage(id)
+        }
+    }
+
     public func withRemovedSelectedMessage(_ messageId: MessageId) -> ChatPresentationInterfaceState {
         var selectedIds = Set<MessageId>()
         if let selectionState = self.selectionState {

@@ -1,0 +1,138 @@
+import instantView
+import ui
+
+meta background = "clear"
+meta widthState = "width"
+meta heightState = "height"
+meta structuralAnimation = 0
+
+state width = 720
+state height = 600
+state windowed = true
+state reader = ["id": "", "title": "", "canBack": false, "scrolled": false, "progress": 0, "fullScreen": false, "spaceScroll": true] from instantView.reader()
+state pages = [] from instantView.pages()
+state serif = false from instantView.serif()
+state closing = false
+
+func contentWidth() = windowed ? min(width, 720) : width
+func contentHeight() = windowed ? max(0, height - 50) : height
+func gutter() = floor((width - contentWidth()) / 2)
+func pageX(side) = side == 2 ? contentWidth() : (side == 1 ? -round(contentWidth() / 3) : 0)
+
+on fontPicked(id) {
+    if id == "sanFrancisco" { instantView.setSerif(false) }
+    if id == "georgia" { instantView.setSerif(true) }
+}
+
+on openPage(id) {
+    if !closing && id != reader.id { instantView.push(id) }
+}
+
+on dismiss() { ui.done() }
+
+on closeWindow() {
+    if reader.fullScreen {
+        if !closing {
+            closing = true
+            instantView.exitFullScreen()
+        }
+    } else {
+        ui.done()
+    }
+}
+
+on change(slot) {
+    if slot == "reader" && closing && !reader.fullScreen { ui.done() }
+}
+
+on key(name) {
+    if name == "up" || name == "down" {
+        instantView.scroll(name)
+    } else if name == "escape" && !windowed {
+        if reader.canBack { instantView.back() }
+        else { ui.done() }
+    } else if name == "escape" || (!reader.spaceScroll && (name == "space" || name == "shiftSpace")) {
+        if !closing {
+            if reader.fullScreen { instantView.exitFullScreen() }
+            else { ui.done() }
+        }
+    } else if reader.spaceScroll && (name == "space" || name == "shiftSpace") {
+        if !reader.fullScreen { instantView.scroll(name == "space" ? "down" : "up") }
+    } else {
+        ui.pass()
+    }
+}
+
+on browserOpened(id) {
+    if !closing && id == reader.id {
+        if reader.canBack { instantView.back() }
+        else { ui.done() }
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    ZStack(alignment: .topLeading) {
+        for p in slice(pages, 0, 2) key p.key {
+            ZStack(alignment: .topLeading) {
+                Media("instantView:page:\(p.key)").frame(width: contentWidth(), height: contentHeight())
+            }.frame(width: 0, height: 0).offset(x: pageX(p.side))
+                .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.4)
+                .id("page-\(p.key)")
+        }
+    }.frame(width: 0, height: 0).offset(x: windowed ? gutter() : 0, y: windowed ? 50 : 0).id("pages")
+
+    if windowed && width > 720 {
+        Rect().fill(.background).frame(width: gutter(), height: contentHeight())
+            .offset(y: 50).aboveNatives().id("gutterLeading")
+        Rect().fill(.background).frame(width: width - contentWidth() - gutter(), height: contentHeight())
+            .offset(x: gutter() + contentWidth(), y: 50).aboveNatives().id("gutterTrailing")
+    }
+
+    if windowed {
+        ZStack(alignment: .topLeading) {
+            ZStack {
+                Text(reader.title).font(.row).color(.text).textAlign(.center)
+                    .lineLimit(2).frame(maxWidth: width - 280).offset(y: -1)
+                    .contentTransition("fade").id("title")
+
+                HStack(spacing: 0) {
+                    if reader.canBack {
+                        Image("icon.instantViewBack").frame(width: 30, height: 30)
+                            .id("back").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
+                            .onTap { instantView.back() }
+                    }
+                    Spacer()
+                    HStack(spacing: 10) {
+                        Image("icon.instantViewSafari").frame(width: 30, height: 30)
+                            .id("browser").accessibility(l10n("VoiceOver.Common.OpenInSafari"), role: "button")
+                            .onTap { instantView.openInBrowser("browserOpened") }
+                        Image("icon.instantViewShare").frame(width: 30, height: 30)
+                            .id("share").accessibility(l10n("VoiceOver.Common.Share"), role: "button")
+                            .onTap { instantView.share() }
+                        Image("icon.instantViewActions").frame(width: 30, height: 30)
+                            .pressImage("icon.instantViewActionsActive").id("options")
+                            .accessibility(l10n("VoiceOver.Common.Options"), role: "button")
+                            .onTap {
+                                ui.menu("fontPicked", [
+                                    ["id": "sanFrancisco", "title": "San Francisco", "checked": !serif],
+                                    ["id": "georgia", "title": "Georgia", "checked": serif]
+                                ])
+                            }
+                    }
+                }.padding(leading: 86, trailing: 19).fillWidth()
+            }.frame(height: 50).fillWidth().background(.background).pixelCenter("round")
+
+            VStack(spacing: 0) {
+                Spacer()
+                Divider().opacity(reader.scrolled ? 1 : 0).animation(0.2).id("border")
+            }.frame(height: 50).fillWidth()
+
+            if reader.progress > 0 && reader.progress < 1 {
+                ZStack(alignment: .leading) {
+                    Rect().fill(.background).fillWidth().frame(height: 2)
+                    Rect().fill(.text).frame(width: width * reader.progress, height: 2).animation(0.2)
+                }.fillWidth().offset(y: 48).id("progress").transition(.fade).animation(0.2)
+            }
+        }.frame(height: 50).fillWidth()
+    }
+}.fillWidth().fillHeight().background(.background)

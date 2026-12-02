@@ -3,16 +3,16 @@ import LockdownMode
 import SwiftSignalKit
 import TGUIKit
 
-public func confirmLockdownCategory(for window: Window, category: LockdownMode.Category, scope: LockdownMode.Scope = .baseline, title: String, information: String, action: String, blockedInformation: String, completion: @escaping (Bool) -> Void) {
+public func confirmLockdownCategory(for window: Window, category: LockdownMode.Category, scope: LockdownMode.Scope = .baseline, title: String, information: String, action: String, blockedInformation: String, useLoomCaption: Bool = true, completion: @escaping (Bool) -> Void) {
     LockdownMode.authorize(category, scope: scope, confirm: { answer in
-        confirmLockdownAction(for: window, title: title, information: information, action: action, completion: answer)
+        confirmLockdownAction(for: window, title: title, information: information, action: action, useLoomCaption: useLoomCaption, completion: answer)
     }, blocked: {
         alert(for: window, info: blockedInformation)
     }, completion: completion)
 }
 
-public func confirmLockdownDestructiveAction(for window: Window, scope: LockdownMode.Scope = .extended, title: String, information: String, action: String, completion: @escaping (Bool) -> Void) {
-    confirmLockdownCategory(for: window, category: .destructiveActions, scope: scope, title: title, information: information, action: action, blockedInformation: "Destructive actions are blocked by your Lockdown Mode settings.", completion: completion) //TODOLANG
+public func confirmLockdownDestructiveAction(for window: Window, scope: LockdownMode.Scope = .extended, title: String, information: String, action: String, useLoomCaption: Bool = true, completion: @escaping (Bool) -> Void) {
+    confirmLockdownCategory(for: window, category: .destructiveActions, scope: scope, title: title, information: information, action: action, blockedInformation: L.lockdown.blockedDestructiveActions, useLoomCaption: useLoomCaption, completion: completion)
 }
 
 public func confirmLockdownDestructiveActionSignal(for window: Window, scope: LockdownMode.Scope = .extended, title: String, information: String, action: String) -> Signal<Bool, NoError> {

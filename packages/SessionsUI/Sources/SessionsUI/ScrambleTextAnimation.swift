@@ -59,3 +59,39 @@ final class ScrambleTextAnimation {
         return String(result)
     }
 }
+
+final class SessionTitlePresentation {
+    private let animation = ScrambleTextAnimation()
+    private var target: String?
+    private var displayed: String?
+    private var publish: ((String) -> Void)?
+
+    func update(_ title: String, publish: @escaping (String) -> Void) {
+        self.publish = publish
+        guard target != title else {
+            publish(displayed ?? title)
+            return
+        }
+        target = title
+        guard let displayed, !title.isEmpty else {
+            animation.cancel()
+            display(title)
+            return
+        }
+        animation.start(from: displayed, to: title) { [weak self] text in
+            self?.display(text)
+        }
+    }
+
+    func reset() {
+        animation.cancel()
+        target = nil
+        displayed = nil
+        publish = nil
+    }
+
+    private func display(_ title: String) {
+        displayed = title
+        publish?(title)
+    }
+}

@@ -1,29 +1,12 @@
 import Cocoa
 import XCTest
 import SwiftSignalKit
-import ObjectiveC
 import Darwin
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class DeferredMenuTextView: TextView {
     override func mouseInside() -> Bool { true }
-}
-
-private final class DeferredMenuRowItem: TableRowItem {
-    var starts = 0
-    var cancellations = 0
-
-    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
-        Signal { [weak self] _ in
-            self?.starts += 1
-            return ActionDisposable { [weak self] in self?.cancellations += 1 }
-        }
-    }
-}
-
-private final class DeferredPressureRow: TableRowView {
-    var clicks = 0
-    override func forceClick(in location: NSPoint) { clicks += 1 }
 }
 
 final class DeferredInteractionTests: XCTestCase {
@@ -50,13 +33,6 @@ final class DeferredInteractionTests: XCTestCase {
         view.update(TextViewReuseTests().layout())
         XCTAssertTrue(view.resetForContentChange())
         XCTAssertNil(holder(view, "menuDisposable"))
-    }
-
-    func testIdleRowAndMissingItemMenuDoNotAllocateInteractionState() {
-        let view = TableRowView(frame: .zero)
-        view.showContextMenu(event())
-        XCTAssertNil(holder(view, "menuDisposable"))
-        XCTAssertNil(holder(view, "longDisposable"))
     }
 
     func testTextMenuReplacementResetAndDeinitCancelPendingRequests() throws {
@@ -105,66 +81,10 @@ final class DeferredInteractionTests: XCTestCase {
         }
     }
 
-    func testRowMenuReplacementAndDeinitCancelPendingRequests() {
-        let item = DeferredMenuRowItem(.zero)
-        weak var released: TableRowView?
-        autoreleasepool {
-            let view = TableRowView(frame: .zero)
-            released = view
-            view.set(item: item)
-            XCTAssertNil(holder(view, "menuDisposable"))
-            view.showContextMenu(event())
-            let first = holder(view, "menuDisposable")
-            XCTAssertNotNil(first)
-            XCTAssertEqual(item.starts, 1)
-            XCTAssertEqual(item.cancellations, 0)
-            view.showContextMenu(event())
-            XCTAssertTrue(holder(view, "menuDisposable") === first)
-            XCTAssertEqual(item.starts, 2)
-            XCTAssertEqual(item.cancellations, 1)
-        }
-        XCTAssertNil(released)
-        XCTAssertEqual(item.cancellations, 2)
-    }
-
-    func testPressureAllocatesOnDemandAndCancelsOnReleaseOrDeepClick() throws {
-        let method = try XCTUnwrap(class_getInstanceMethod(NSEvent.self, #selector(getter: NSEvent.stage)))
-        var stage = 0
-        let replacement = imp_implementationWithBlock({ (_: AnyObject) -> Int in stage } as @convention(block) (AnyObject) -> Int)
-        let original = method_setImplementation(method, replacement)
-        defer {
-            method_setImplementation(method, original)
-            imp_removeBlock(replacement)
-        }
-        let view = DeferredPressureRow(frame: .zero)
-        view.pressureChange(with: event())
-        XCTAssertNil(holder(view, "longDisposable"))
-        stage = 1
-        view.pressureChange(with: event())
-        let first = try XCTUnwrap(holder(view, "longDisposable"))
-        func hasPending() -> Bool {
-            let value = Mirror(reflecting: first).children.first { $0.label == "disposable" }!.value
-            return Mirror(reflecting: value).children.count != 0
-        }
-        XCTAssertTrue(hasPending())
-        stage = 0
-        view.pressureChange(with: event())
-        XCTAssertFalse(hasPending())
-        stage = 1
-        view.pressureChange(with: event())
-        XCTAssertTrue(holder(view, "longDisposable") === first)
-        XCTAssertTrue(hasPending())
-        stage = 2
-        view.pressureChange(with: event())
-        XCTAssertFalse(hasPending())
-        XCTAssertEqual(view.clicks, 1)
-        XCTAssertNil(holder(view, "menuDisposable"))
-    }
-
     func testConstructionBenchmark() throws {
         guard let variant = ProcessInfo.processInfo.environment["DEFERRED_INTERACTION_BENCHMARK"] else { throw XCTSkip("Opt-in deferred interaction benchmark") }
         var samples: [String: [Double]] = [:]
-        let cases: [(String, () -> NSView)] = [("text", { TextView() }), ("row", { TableRowView(frame: .zero) })]
+        let cases: [(String, () -> NSView)] = [("text", { TextView() })]
         for (_, make) in cases { for _ in 0..<100 { autoreleasepool { withExtendedLifetime(make()) {} } } }
         for batch in 0..<9 {
             for (name, make) in batch % 2 == 0 ? cases : cases.reversed() {

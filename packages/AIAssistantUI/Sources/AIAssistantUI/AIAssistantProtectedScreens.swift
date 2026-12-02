@@ -1,5 +1,6 @@
 import Foundation
 import TGUIKit
+import InputDataUI
 
 public enum AIAssistantProtectedScreens {
     public static let screenName = "AIAssistantUI.AIAssistantProtectedScreen"
@@ -11,6 +12,7 @@ public enum AIAssistantProtectedScreens {
     }
 
     public static func contains(_ controller: ViewController) -> Bool {
-        return controllers.contains(controller)
+        let id = (controller as? LoomScreenController)?.screenId ?? (controller as? LoomModalController)?.screen.screenId
+        return controllers.contains(controller) || id == "ai.connect" || id == "ai.agent.instructions" || id == "ai.access" || id == "ai.agent.edit" || id == "ai.settings"
     }
 }

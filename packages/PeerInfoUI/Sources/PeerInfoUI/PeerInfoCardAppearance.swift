@@ -1,8 +1,18 @@
 import Cocoa
 import QuartzCore
+import HostedRows
 import TGUIKit
-import GeneralRows
 import TelegramTheme
+
+enum PeerInfoAvatarScale {
+    static func transform(_ scale: CGFloat, size: CGSize, anchorPoint: CGPoint) -> CATransform3D {
+        guard scale != 1 else { return CATransform3DIdentity }
+        let dx = (0.5 - anchorPoint.x) * size.width
+        let dy = (0.5 - anchorPoint.y) * size.height
+        let scaled = CATransform3DScale(CATransform3DMakeTranslation(dx, dy, 0), scale, scale, 1)
+        return CATransform3DTranslate(scaled, -dx, -dy, 0)
+    }
+}
 
 struct PeerInfoHeaderStack {
     let statusCenterY: CGFloat
@@ -13,13 +23,32 @@ struct PeerInfoHeaderStack {
 
     static let navigationTitleSpacing: CGFloat = 2
 
+    static let navigationBackdropFadeDistance: CGFloat = 72
+
+    static func giftCollapseFraction(scroll: CGFloat, nameCenterY: CGFloat, navigationHeight: CGFloat) -> CGFloat {
+        let distance = max(1, nameCenterY - navigationHeight / 2)
+        return min(1, max(0, scroll) / distance)
+    }
+
+    private static func pinnedTitleTop(navigation: NSRect, titleHeight: CGFloat, statusHeight: CGFloat, backingScale: CGFloat) -> CGFloat {
+        let stackHeight = titleHeight + (statusHeight > 0 ? statusHeight + navigationTitleSpacing : 0)
+        return navigation.minY + floorToScreenPixels(backingScale, (navigation.height - stackHeight) / 2)
+    }
+
     static func titlePlacement(inlineTop: CGFloat, navigation: NSRect?, titleHeight: CGFloat, statusHeight: CGFloat,
                                backingScale: CGFloat) -> (top: CGFloat, progress: CGFloat, pinned: Bool) {
         guard let navigation, !navigation.isEmpty else { return (inlineTop, 0, false) }
-        let stackHeight = titleHeight + (statusHeight > 0 ? statusHeight + navigationTitleSpacing : 0)
-        let pinnedTop = navigation.minY + floorToScreenPixels(backingScale, (navigation.height - stackHeight) / 2)
+        let pinnedTop = pinnedTitleTop(navigation: navigation, titleHeight: titleHeight, statusHeight: statusHeight, backingScale: backingScale)
         let distance = max(0, inlineTop - pinnedTop)
         return (max(inlineTop, pinnedTop), 1 - min(1, distance / 36), inlineTop <= pinnedTop)
+    }
+
+    static func navigationBackdropAlpha(inlineTop: CGFloat, navigation: NSRect?, titleHeight: CGFloat, statusHeight: CGFloat,
+                                        backingScale: CGFloat) -> CGFloat {
+        guard let navigation, !navigation.isEmpty else { return 0 }
+        let pinnedTop = pinnedTitleTop(navigation: navigation, titleHeight: titleHeight, statusHeight: statusHeight, backingScale: backingScale)
+        let distance = max(0, inlineTop - pinnedTop)
+        return 1 - min(1, distance / navigationBackdropFadeDistance)
     }
 
     init(collapsedStatusCenterY: CGFloat, expandedPhotoHeight: CGFloat?, extraNameHeight: CGFloat, hasMusic: Bool, hasBalance: Bool) {
@@ -45,11 +74,6 @@ extension EdgeEffectView {
         transition.updateFrame(view: self, frame: frame)
         update(color: overPhoto ? .black : color, blur: blur, alpha: opacity, edge: .bottom, edgeSize: 72, rect: frame, transition: transition)
     }
-}
-
-protocol PeerInfoColoredRow: AnyObject {
-    var profileCardContainer: GeneralRowContainerView? { get }
-    func setProfileAppearance(_ appearance: PeerInfoCardAppearance?)
 }
 
 struct PeerInfoCardAppearance: Equatable {
@@ -89,7 +113,7 @@ struct PeerInfoCardAppearance: Equatable {
         return mix(overlay(backdrop, source: 0, amount: 0.12), .black, shade)
     }
 
-    var groupRowTheme: GeneralRowItem.Theme {
+    var groupRowTheme: PeerInfoRowTheme {
         rowTheme()
     }
 
@@ -105,7 +129,7 @@ struct PeerInfoCardAppearance: Equatable {
         return (ink, accent)
     }
 
-    var mediaRowTheme: GeneralRowItem.Theme {
+    var mediaRowTheme: PeerInfoRowTheme {
         let ink = mediaInk
         return rowTheme(
             text: ink.text, accent: ink.accent,
@@ -114,8 +138,8 @@ struct PeerInfoCardAppearance: Equatable {
         )
     }
 
-    private func rowTheme(text: NSColor = .white, accent: NSColor? = nil, unselected: CGImage = theme.icons.chatToggleUnselected, selected: CGImage = theme.icons.chatToggleSelected) -> GeneralRowItem.Theme {
-        GeneralRowItem.Theme(
+    private func rowTheme(text: NSColor = .white, accent: NSColor? = nil, unselected: CGImage = theme.icons.chatToggleUnselected, selected: CGImage = theme.icons.chatToggleSelected) -> PeerInfoRowTheme {
+        PeerInfoRowTheme(
             backgroundColor: fill,
             grayForeground: fill.blended(withFraction: 0.10, of: .white) ?? fill,
             borderColor: separator,
@@ -125,13 +149,6 @@ struct PeerInfoCardAppearance: Equatable {
             unselectedImage: unselected,
             selectedImage: selected
         )
-    }
-
-    func updateCard(_ card: GeneralRowContainerView, screenY: CGFloat, backdropAt: (CGFloat) -> NSColor) {
-        let colors = (0 ..< 8).map { index in
-            fill(over: backdropAt(screenY + card.bounds.height * CGFloat(index) / 7)).cgColor
-        }
-        card.setBackgroundGradient(colors)
     }
 
     static func viewportLayout(size: CGSize, cardInset: CGFloat, headerHeight: CGFloat, navigationOverflow: CGFloat = 0, navigationHeight: CGFloat) -> (background: CGRect, navigation: CGRect, content: CGRect) {
@@ -147,33 +164,34 @@ struct PeerInfoCardAppearance: Equatable {
         return paneTop - scroll <= navigationBottom
     }
 
-    static let cardLayout = GeneralRowItem.Theme.CardLayout(maxWidth: 674, horizontalInset: 20, cornerRadius: 26)
+    static let cardLayout = PeerInfoCardLayout(maxWidth: 674, horizontalInset: 20, cornerRadius: 26)
 
     static func cardWidth(for width: CGFloat) -> CGFloat {
         return cardLayout.width(for: width)
     }
 
-    static func applyCardLayout(to item: TableRowItem) {
-        guard let item = item as? GeneralRowItem, case .modern = item.viewType,
-              item.viewType != .separator, !item.fullSize, item.cardLayout == nil,
+    static func applyCardLayout(to item: HostedRowItem) {
+        guard let item = item as? PeerInfoRowItem, case .modern = item.viewType,
+              item.viewType != .separator, item.cardLayout == nil,
               !(item is BotProfileWidgetRowItem) else {
             return
         }
         item.setCardLayout(cardLayout)
     }
 
-    static func contactEditTheme(edge: NSColor?) -> GeneralRowItem.Theme {
+    static func contactEditTheme(edge: NSColor?, presentation: TelegramPresentationTheme = theme) -> PeerInfoRowTheme {
         let appearance = edge.map(PeerInfoCardAppearance.init(edge:))
-        return GeneralRowItem.Theme(
-            backgroundColor: appearance == nil ? theme.colors.background : .clear,
-            highlightColor: appearance == nil ? theme.colors.grayHighlight : .clear,
-            borderColor: appearance?.separator ?? theme.colors.border,
-            accentColor: appearance == nil ? theme.colors.accent : .white,
-            secondaryColor: appearance?.label ?? theme.colors.grayText,
-            textColor: appearance == nil ? theme.colors.text : .white,
-            grayTextColor: appearance?.label ?? theme.colors.grayText,
-            redColor: appearance == nil ? theme.colors.redUI : .white,
-            indicatorColor: appearance == nil ? theme.colors.indicatorColor : .white,
+        let colors = presentation.colors
+        return PeerInfoRowTheme(
+            backgroundColor: appearance == nil ? colors.background : .clear,
+            highlightColor: appearance == nil ? colors.grayHighlight : .clear,
+            borderColor: appearance?.separator ?? colors.border,
+            accentColor: appearance == nil ? colors.accent : .white,
+            secondaryColor: appearance?.label ?? colors.grayText,
+            textColor: appearance == nil ? colors.text : .white,
+            grayTextColor: appearance?.label ?? colors.grayText,
+            redColor: appearance == nil ? colors.redUI : .white,
+            indicatorColor: appearance == nil ? colors.indicatorColor : .white,
             cardLayout: cardLayout
         )
     }
@@ -218,54 +236,3 @@ struct PeerInfoCardAppearance: Equatable {
     }
 }
 
-final class PeerInfoActionRowItem: GeneralInteractedRowItem {
-    override func viewClass() -> AnyClass {
-        PeerInfoActionRowView.self
-    }
-}
-
-class PeerInfoActionRowView: GeneralInteractedRowView, PeerInfoColoredRow {
-    private var profileAppearance: PeerInfoCardAppearance?
-
-    var profileCardContainer: GeneralRowContainerView? { containerView }
-    override var backdorColor: NSColor { profileAppearance == nil ? super.backdorColor : .clear }
-    override var highlightColor: NSColor { profileAppearance == nil ? super.highlightColor : .clear }
-    override var borderColor: NSColor { profileAppearance?.separator ?? super.borderColor }
-
-    func setProfileAppearance(_ appearance: PeerInfoCardAppearance?) {
-        guard profileAppearance != appearance else { return }
-        profileAppearance = appearance
-        if appearance == nil {
-            containerView.setBackgroundGradient(nil)
-        }
-        if let item {
-            set(item: item, animated: false)
-        }
-    }
-
-    override func set(item: TableRowItem, animated: Bool) {
-        if let item = item as? GeneralInteractedRowItem, item.nameAttributed == nil {
-            let color: NSColor
-            if let profileAppearance {
-                color = item.enabled ? .white : profileAppearance.label
-            } else {
-                color = item.enabled ? item.nameStyle.foregroundColor : theme.colors.grayText
-            }
-            item.nameLayout.setAttributedString(.initialize(string: item.name, color: color, font: item.nameStyle.font))
-            item.nameLayout.measure(width: max(1, item.nameWidth))
-        }
-        super.set(item: item, animated: animated)
-        if let profileAppearance, let item = item as? GeneralInteractedRowItem {
-            if let value = textView?.textLayout {
-                value.setAttributedString(profileAppearance.colorize(value.attributedString, with: profileAppearance.label))
-            }
-            if let description = item.descLayout, let descriptionView {
-                let layout = TextViewLayout(profileAppearance.colorize(description.attributedString, with: profileAppearance.label),
-                                            maximumNumberOfLines: description.maximumNumberOfLines)
-                layout.measure(width: max(1, item.nameWidth))
-                descriptionView.update(layout)
-            }
-        }
-        updateColors()
-    }
-}

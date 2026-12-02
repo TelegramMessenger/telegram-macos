@@ -79,11 +79,4 @@ public extension CGImage {
         
         return thumbnailContext.generateImage()!
     }
-
-    
-    static func loadFromFile(_ path:String) -> CGImage? {
-        
-        guard let data = isolatedImageData(contentsOf: URL(fileURLWithPath: path)) else { return nil }
-        return isolatedCGImage(data: data)
-    }
 }

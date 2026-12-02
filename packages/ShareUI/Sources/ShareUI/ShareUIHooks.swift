@@ -13,24 +13,16 @@ public protocol ShareSelectCallbackObject: ShareObject {
 
 }
 
-public protocol ShareEmojiesController: ViewController {
-    func update(with interactions: EntertainmentInteractions?, chatInteraction: any ChatInteractionProtocol)
+public extension AppAction where Input == (ChatLocation, ChatInitialAction?), Output == ChatInterfaceController {
+    static var shareMakeChatController: Self { .init("share.makeChatController") }
+    static var shareMakeChatAdditionController: Self { .init("share.makeChatAdditionController") }
 }
 
 public struct ShareUIHooks {
     public let chatListFilterId: (ChatListFilter) -> Int32
-    public let makeChatController: (any AccountContextProtocol, ChatLocation, ChatInitialAction?) -> ChatInterfaceController
-    public let makeChatAdditionController: (any AccountContextProtocol, ChatLocation, ChatInitialAction?) -> ChatInterfaceController
-    public let makeEmojies: (any AccountContextProtocol, TelegramPresentationTheme?) -> ShareEmojiesController
 
-    public init(chatListFilterId: @escaping (ChatListFilter) -> Int32,
-                makeChatController: @escaping (any AccountContextProtocol, ChatLocation, ChatInitialAction?) -> ChatInterfaceController,
-                makeChatAdditionController: @escaping (any AccountContextProtocol, ChatLocation, ChatInitialAction?) -> ChatInterfaceController,
-                makeEmojies: @escaping (any AccountContextProtocol, TelegramPresentationTheme?) -> ShareEmojiesController) {
+    public init(chatListFilterId: @escaping (ChatListFilter) -> Int32) {
         self.chatListFilterId = chatListFilterId
-        self.makeChatController = makeChatController
-        self.makeChatAdditionController = makeChatAdditionController
-        self.makeEmojies = makeEmojies
     }
 
     private static var _shared: ShareUIHooks?

@@ -3,23 +3,6 @@ import CalendarUtils
 import TelegramTheme
 
 public struct DateSelectorUtil {
-    
-    public static var timeIntervals:[TimeInterval?]  {
-        var intervals:[TimeInterval?] = []
-        for i in 0 ... 23 {
-            let current = Double(i) * 60.0 * 60
-            intervals.append(current)
-    //        #if DEBUG
-            for i in 1 ... 59 {
-                intervals.append(current + Double(i) * 60.0)
-            }
-            if i < 23 {
-                intervals.append(nil)
-            }
-
-        }
-        return intervals
-    }
 
     public static let dayFormatter: DateFormatter = {
         let dateFormatter = DateFormatter()
@@ -63,15 +46,6 @@ public struct DateSelectorUtil {
         let formatter = DateFormatter()
         formatter.timeZone = NSTimeZone.local
         formatter.dateFormat = "MMM d, yyyy"
-        return formatter
-    }()
-    
-    public static let chatImportedFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .short
-        formatter.timeStyle = .short
-        formatter.timeZone = NSTimeZone.local
-        formatter.doesRelativeDateFormatting = true
         return formatter
     }()
 

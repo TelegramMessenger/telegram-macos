@@ -844,7 +844,7 @@ private func drawEntity(_ entity: EditImageCanvasEntity, in context: CGContext, 
     }
 }
 
-func editImageCanvasEmojiImage(_ emoji: String) -> CGImage? {
+public func editImageCanvasEmojiImage(_ emoji: String) -> CGImage? {
     let size = NSMakeSize(256, 256)
     return generateImage(size, contextGenerator: { size, context in
         context.clear(size.bounds)

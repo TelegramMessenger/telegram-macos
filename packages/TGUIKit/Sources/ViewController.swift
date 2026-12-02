@@ -3,530 +3,17 @@ import SwiftSignalKit
 import AppKit
 import ColorPalette
 
-public final class BackgroundGradientView : View {
-    private static let interpolationStops: Int = 9
-
-    public var values:(top: NSColor?, bottom: NSColor?, rotation: Int32?)? {
-        didSet {
-            updateColors()
-            updatePoints()
-        }
+open class ViewController: LoomController, LoomPopoverController, NativeDragController {
+    public override init() {
+        super.init()
+        installLegacyPresentationAdapters()
     }
 
-    public required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        noWayToRemoveFromSuperview = true
+    public override init(frame: NSRect) {
+        super.init(frame: frame)
+        installLegacyPresentationAdapters()
     }
 
-    required public convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override public func makeBackingLayer() -> CALayer {
-        return CAGradientLayer()
-    }
-
-    override public var isFlipped: Bool {
-        return false
-    }
-
-    override public func layout() {
-        super.layout()
-        updatePoints()
-    }
-
-    private var gradientLayer: CAGradientLayer? {
-        return self.layer as? CAGradientLayer
-    }
-
-    private func updateColors() {
-        guard let gradientLayer = self.gradientLayer else {
-            return
-        }
-        let colors = [values?.bottom, values?.top].compactMap { $0?.cgColor }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer {
-            CATransaction.commit()
-        }
-        guard let first = colors.first, let last = colors.last else {
-            gradientLayer.colors = nil
-            gradientLayer.locations = nil
-            return
-        }
-        let space = CGColorSpaceCreateDeviceRGB()
-        guard let from = first.converted(to: space, intent: .defaultIntent, options: nil)?.components, from.count == 4,
-              let to = last.converted(to: space, intent: .defaultIntent, options: nil)?.components, to.count == 4 else {
-            gradientLayer.colors = [first, last]
-            gradientLayer.locations = nil
-            return
-        }
-        let count = BackgroundGradientView.interpolationStops
-        var stops: [CGColor] = []
-        var locations: [NSNumber] = []
-        for index in 0 ..< count {
-            let fraction = CGFloat(index) / CGFloat(count - 1)
-            var components = (0 ..< 4).map { from[$0] + (to[$0] - from[$0]) * fraction }
-            if let color = CGColor(colorSpace: space, components: &components) {
-                stops.append(color)
-                locations.append(NSNumber(value: Double(fraction)))
-            }
-        }
-        if stops.count == count {
-            gradientLayer.colors = stops
-            gradientLayer.locations = locations
-        } else {
-            gradientLayer.colors = [first, last]
-            gradientLayer.locations = nil
-        }
-    }
-
-    private func updatePoints() {
-        guard let gradientLayer = self.gradientLayer else {
-            return
-        }
-        let size = self.bounds.size
-        guard size.width > 0, size.height > 0 else {
-            return
-        }
-        let angle = CGFloat(values?.rotation ?? 0) * CGFloat.pi / 180.0
-        let x = size.width * sin(angle) / size.height
-        let y = cos(angle)
-        let length = x * x + y * y
-        let dx = x / length / 2.0
-        let dy = y / length / 2.0
-        let start = CGPoint(x: 0.5 - dx, y: 0.5 - dy)
-        let end = CGPoint(x: 0.5 + dx, y: 0.5 + dy)
-        if gradientLayer.startPoint == start, gradientLayer.endPoint == end {
-            return
-        }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        gradientLayer.startPoint = start
-        gradientLayer.endPoint = end
-        CATransaction.commit()
-    }
-}
-
-
-open class BackgroundView: View {
-    
-    private var slotsMetadata: SVG_SlotsMetadata? = nil
-    private var slotOverlays: [NSView] = []
-    
-    public var getBackgroundSlot:((NSRect)->NSView)? = nil
-    
-    private var isTiled: Bool = false
-    private var tileImageSize: CGSize = .zero
-    
-    private func setSlotsMetadata(_ metadata: SVG_SlotsMetadata?) {
-        // Remove old overlays
-        for v in slotOverlays { v.removeFromSuperview() }
-        slotOverlays.removeAll()
-        
-        slotsMetadata = metadata
-        guard metadata != nil else { return }
-        
-        // We don't know tile count yet; update will allocate exactly what it needs.
-        updateSlotOverlaysLayout(size: bounds.size)
-    }
-    
-    private func updateSlotOverlaysLayout(size: NSSize) {
-        guard let md = slotsMetadata else { return }
-
-        // ---- compute tile rects (same as your logic) ----
-        let host = CGRect(origin: .zero, size: CGSize(width: size.width, height: max(500, size.height)))
-        var tileRects: [CGRect] = []
-
-        if isTiled, tileImageSize.width > 0, tileImageSize.height > 0 {
-            let sf = min(host.width / tileImageSize.width, host.height / tileImageSize.height)
-            let tileW = tileImageSize.width * sf
-            let tileH = tileImageSize.height * sf
-
-            if tileW < host.width {
-                var x: CGFloat = 0
-                let y = host.minY + (host.height - tileH) * 0.5
-                while x < host.width {
-                    tileRects.append(CGRect(x: x, y: y, width: tileW, height: tileH))
-                    x += tileW
-                }
-            } else {
-                let sfFill = max(host.width / tileImageSize.width, host.height / tileImageSize.height)
-                let w = tileImageSize.width * sfFill
-                let h = tileImageSize.height * sfFill
-                tileRects = [CGRect(x: host.minX + (host.width - w) * 0.5,
-                                    y: host.minY + (host.height - h) * 0.5,
-                                    width: w, height: h)]
-            }
-        } else {
-            tileRects = [imageView.frame]
-        }
-
-        // ---- only draw the neatSpot slot, one overlay per tile ----
-        guard md.slots.count > 0 else {
-            slotOverlays.forEach { $0.isHidden = true }
-            return
-        }
-        let neat = max(0, min(md.neatSpot, md.slots.count - 1))
-        let slot = md.slots[neat]
-
-        // Ensure exactly tileRects.count overlays exist
-        let needed = tileRects.count
-        
-        
-        let src = md.imageSize.cgSize
-        var spotRects: [NSRect] = []
-        for tile in tileRects {
-
-            let s = tile.width / src.width // tiles are uniform-scaled
-            let r = slot.pixel.cgRect
-
-            let x = floor(tile.minX + r.minX * s)
-            let y = floor(tile.minY + (tile.height - (r.minY + r.height) * s) + 6)
-            let w = floor(r.width  * s)
-            let h = floor(r.height * s)
-
-            spotRects.append(CGRect(x: x, y: y, width: w, height: h).insetBy(dx: -4, dy: -4))
-        }
-        
-        if slotOverlays.count > needed {
-            for _ in needed..<slotOverlays.count { slotOverlays.removeLast().removeFromSuperview() }
-        } else if slotOverlays.count < needed {
-            for _ in slotOverlays.count..<needed {
-                let rect = spotRects[slotOverlays.count]
-                let v = getBackgroundSlot?(rect) ?? NSView(frame: rect)
-                addSubview(v)
-                slotOverlays.append(v)
-            }
-        }
-        for (i, slot) in slotOverlays.enumerated() {
-            slot.frame = spotRects[i]
-        }
-    }
-
-
-    private final class TileControl {
-        private var superlayer: CALayer?
-        private let main: CALayer
-        private var tile: NSImage? = nil
-        private var shouldTile: Bool = false
-        private var tileLayers:[CALayer] = []
-        
-        init(main: CALayer) {
-            self.main = main
-            tileLayers.append(main)
-        }
-        
-        func set(superlayer: CALayer?, tile: NSImage?, shouldTile: Bool) {
-            self.superlayer = superlayer
-            self.shouldTile = shouldTile
-            self.tile = tile
-        }
-        
-        var validLayout: CGRect? = nil
-        
-        func update(frame: NSRect, transition: ContainedViewLayoutTransition) {
-            
-            
-            var rects:[CGRect] = []
-            var frame = frame
-            frame.size.height = max(500, frame.height)
-            
-            if let superlayer = superlayer {
-                if let tile = tile {
-                    let size = tile.size
-                    let tileSize = size.aspectFitted(frame.size)
-                    if shouldTile {
-                        if tileSize.width < frame.width {
-                            while rects.reduce(CGFloat(0), { $0 + $1.width }) < frame.width {
-                                let width = rects.reduce(CGFloat(0), { $0 + $1.width })
-                                rects.append(CGRect(origin: .init(x: width, y: (frame.height - tileSize.height) / 2), size: tileSize))
-                            }
-                        } else {
-                            rects.append(frame.focus(size.aspectFilled(frame.size)))
-                        }
-                    } else {
-                        rects.append(frame.focus(size.aspectFilled(frame.size)))
-                    }
-                    
-                    while self.tileLayers.count > rects.count {
-                        self.tileLayers.removeLast().removeFromSuperlayer()
-                    }
-                    while self.tileLayers.count < rects.count {
-                        let layer = SimpleLayer()
-//                        layer.disableActions()
-                        self.tileLayers.append(layer)
-                    }
-                    
-                    for (i, layer) in tileLayers.enumerated() {
-                        layer.compositingFilter = main.compositingFilter
-                        layer.backgroundColor = main.backgroundColor
-                        layer.contents = main.contents
-                        layer.opacity = main.opacity
-//                        layer.contentsGravity = .resize
-
-                        transition.updateFrame(layer: layer, frame: rects[i])
-                        superlayer.addSublayer(layer)
-                    }
-                } else {
-                    while tileLayers.count > 1 {
-                        tileLayers.removeLast().removeFromSuperlayer()
-                    }
-                    superlayer.addSublayer(main)
-                    transition.updateFrame(layer: main, frame: frame)
-                }
-            } else {
-                while tileLayers.count > 1 {
-                    tileLayers.removeLast().removeFromSuperlayer()
-                }
-                main.removeFromSuperlayer()
-            }
-        }
-    }
-    
-
-    
-    deinit {
-    }
-    
-    private let imageView: SimpleLayer = SimpleLayer()
-    private var backgroundView: NSView?
-    
-    public var useSharedAnimationPhase: Bool = true
-    public var checkDarkPattern: Bool = true
-
-    private let container: View = View()
-    
-    private var tileControl: TileControl
-
-    public required init(frame frameRect: NSRect) {
-        tileControl = TileControl(main: imageView)
-        super.init(frame: frameRect)
-//        imageView.disableActions()
-        imageView.frame = frameRect.size.bounds
-//        container.addSubview(imageView)
-        autoresizesSubviews = false
-        imageView.contentsGravity = .resize
-        self.addSubview(container)
-    }
-    
-
-    var contentViews: [NSView] {
-        return self.subviews
-    }
-
-    
-    open override func change(size: NSSize, animated: Bool, _ save: Bool = true, removeOnCompletion: Bool = true, duration: Double = 0.2, timingFunction: CAMediaTimingFunctionName = CAMediaTimingFunctionName.easeOut, completion: ((Bool) -> Void)? = nil) {
-        super.change(size: size, animated: animated, save, removeOnCompletion: removeOnCompletion, duration: duration, timingFunction: timingFunction, completion: completion)
-        
-    }
-    
-    override init() {
-        fatalError("not supported")
-    }
-    
-    open override func layout() {
-        super.layout()
-        _customHandler?.layout?(self)
-        self.updateLayout(size: frame.size, transition: .immediate)
-    }
-    
-    public func doAction() {
-        if let backgroundView = backgroundView as? AnimatedGradientBackgroundView {
-            backgroundView.animateEvent(transition: .animated(duration: 0.5, curve: .spring))
-        }
-    }
-    
-    open override func viewDidChangeBackingProperties() {
-        super.viewDidChangeBackingProperties()
-    }
-    
-    open override var isFlipped: Bool {
-        return true
-    }
-    
-    required public convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    open var backgroundMode:TableBackgroundMode = .plain {
-        didSet {
-            if oldValue != backgroundMode {
-//                CATransaction.begin()
-//                CATransaction.setDisableActions(true)
-                tileControl.validLayout = nil
-                var backgroundView: NSView? = nil
-                switch backgroundMode {
-                case let .background(image, intensity, colors, rotation, metadata):
-                    imageView.backgroundColor = .clear
-                    imageView.contents = image
-                    let colors = colors?.map { $0.withAlphaComponent(1) }
-
-                    var shouldTile = false
-                    if let colors = colors, !colors.isEmpty {
-                        
-                        shouldTile = colors.count > 1
-                        let intense = Float((abs(intensity ?? 50))) / 100.0
-                        
-                        let invertPattern = presentation.colors.isDark && checkDarkPattern || colors.count == 1
-                        if invertPattern {
-                            self.imageView.compositingFilter = nil
-                            imageView.opacity = 1.0
-                        } else {
-                            self.imageView.compositingFilter = "softLightBlendMode"
-                            imageView.opacity = intense
-                        }
-
-                        if colors.count > 2 {
-                            if let bg = self.backgroundView as? AnimatedGradientBackgroundView {
-                                backgroundView = bg
-                                bg.updateColors(colors: colors)
-                            } else {
-                                backgroundView = AnimatedGradientBackgroundView(colors: colors, useSharedAnimationPhase: useSharedAnimationPhase)
-                                backgroundView?.frame = bounds
-                            }
-                        } else {
-                            if let bg = self.backgroundView as? BackgroundGradientView {
-                                backgroundView = bg
-                            } else {
-                                let bg = BackgroundGradientView(frame: bounds)
-                                backgroundView = bg
-                            }
-                            (backgroundView as? BackgroundGradientView)?.values = (top: colors.first, bottom: colors.last, rotation: rotation)
-                        }
-                    } else {
-                        imageView.opacity = 1
-                        imageView.compositingFilter = nil
-                    }
-                    if let bg = backgroundView as? AnimatedGradientBackgroundView {
-                        tileControl.set(superlayer: bg.contentView.layer, tile: image, shouldTile: shouldTile)
-                    } else if let bg = backgroundView as? BackgroundGradientView {
-                        tileControl.set(superlayer: bg.layer, tile: image, shouldTile: shouldTile)
-                    } else {
-                        tileControl.set(superlayer: container.layer, tile: image, shouldTile: shouldTile)
-                    }
-                    self.isTiled = shouldTile
-                    self.tileImageSize = image.size
-                    
-                    setSlotsMetadata(metadata)
-                case let .color(color):
-                    imageView.backgroundColor = color.withAlphaComponent(1.0).cgColor
-                    imageView.compositingFilter = nil
-                    imageView.contents = nil
-                    imageView.opacity = 1
-                    tileControl.set(superlayer: container.layer!, tile: nil, shouldTile: false)
-                    setSlotsMetadata(nil)
-                case let .gradient(colors, rotation):
-                    let colors = colors.map { $0.withAlphaComponent(1) }
-                    imageView.contents = nil
-                    imageView.backgroundColor = .clear
-                    imageView.opacity = 1
-                    imageView.compositingFilter = nil
-                    imageView.removeFromSuperlayer()
-                    tileControl.set(superlayer: nil, tile: nil, shouldTile: false)
-                    if colors.count > 2 {
-                        if let bg = self.backgroundView as? AnimatedGradientBackgroundView {
-                            backgroundView = bg
-                            bg.updateColors(colors: colors)
-                        } else {
-                            backgroundView = AnimatedGradientBackgroundView(colors: colors, useSharedAnimationPhase: useSharedAnimationPhase)
-                            backgroundView?.frame = bounds
-                        }
-                    } else {
-                        if let bg = self.backgroundView as? BackgroundGradientView {
-                            backgroundView = bg
-                        } else {
-                            let bg = BackgroundGradientView(frame: bounds)
-                            backgroundView = bg
-                        }
-                        (backgroundView as? BackgroundGradientView)?.values = (top: colors.first, bottom: colors.last, rotation: rotation)
-                    }
-                    setSlotsMetadata(nil)
-                default:
-                    imageView.backgroundColor = presentation.colors.background.cgColor
-                    imageView.contents = nil
-                    imageView.compositingFilter = nil
-                    imageView.opacity = 1
-                    imageView.removeFromSuperlayer()
-                    tileControl.set(superlayer: nil, tile: nil, shouldTile: false)
-                    setSlotsMetadata(nil)
-                }
-                
-                tileControl.update(frame: bounds, transition: .immediate)
-                
-                if let backgroundView = backgroundView {
-                    self.backgroundView?.removeFromSuperview()
-                    self.backgroundView = backgroundView
-                    container.addSubview(backgroundView)
-                } else {
-                    self.backgroundView?.removeFromSuperview()
-                    self.backgroundView = nil
-                }
-            }
-//            CATransaction.commit()
-        }
-    }
-    
-    open func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(layer: imageView, frame: size.bounds)
-        transition.updateFrame(view: container, frame: size.bounds)
-        tileControl.update(frame: size.bounds, transition: transition)
-        if let backgroundView = backgroundView {
-            transition.updateFrame(view: backgroundView, frame: size.bounds)
-            if let backgroundView = backgroundView as? AnimatedGradientBackgroundView {
-                backgroundView.updateLayout(size: size, transition: transition)
-            }
-        }
-        updateSlotOverlaysLayout(size: size)
-    }
-
-    open override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        // .plain bakes presentation.colors.background into imageView at the
-        // moment `backgroundMode` was set; re-resolve so a dark/light flip
-        // doesn't leave a stale color behind. Other modes carry their own
-        // pre-resolved image/gradient and don't need a refresh here.
-        switch backgroundMode {
-        case .plain:
-            imageView.backgroundColor = presentation.colors.background.cgColor
-        default:
-            break
-        }
-    }
-    private(set) var isCopy: Bool = false
-    override open func copy() -> Any {
-        let view = BackgroundView(frame: self.frame)
-        view.isCopy = true
-        view.backgroundMode = self.backgroundMode
-        view.useSharedAnimationPhase = true
-        view.updateLayout(size: view.frame.size, transition: .immediate)
-        return view
-    }
-    
-    open func copy(_ backgroundMode: TableBackgroundMode?) -> BackgroundView {
-        let view = BackgroundView(frame: self.frame)
-        view.isCopy = true
-        view.backgroundMode = backgroundMode ?? self.backgroundMode
-        view.useSharedAnimationPhase = true
-        view.updateLayout(size: view.frame.size, transition: .immediate)
-        return view
-    }
-}
-
-
-
-
-public enum ViewControllerLifecycleHooks {
-    public static var willAppear: ((ViewController) -> Void)?
-    public static var didAppear: ((ViewController) -> Void)?
-    public static var didDisappear: ((ViewController) -> Void)?
-    public static var didDeinit: ((ObjectIdentifier) -> Void)?
-}
-
-open class ViewController : NSObject {
-    
-    public var analyticsScreenId: String?
-    public var analyticsPeerType: String?
     
     public struct StakeSettings {
         
@@ -563,16 +50,6 @@ open class ViewController : NSObject {
         }
     }
     
-    public var _window: Window?
-
-    
-    fileprivate var _view:NSView?
-    public var _frameRect:NSRect
-    
-    public var atomicSize:Atomic<NSSize> = Atomic(value:NSZeroSize)
-    
-    public var onDeinit: (()->Void)? = nil
-    
     weak open var navigationController:NavigationViewController? {
         didSet {
             if navigationController != oldValue {
@@ -585,8 +62,6 @@ open class ViewController : NSObject {
         self.navigationController?.swapNavigationBar(leftView: leftView, centerView: centerView, rightView: rightView, animation: animation)
     }
     
-    public var noticeResizeWhenLoaded: Bool = true
-
     public var animationStyle:AnimationStyle = AnimationStyle(duration: 0.4, function:CAMediaTimingFunctionName.spring)
     public var bar:NavigationBarStyle = NavigationBarStyle(height: NavigationBarStyle.defaultHeight)
 
@@ -610,9 +85,11 @@ open class ViewController : NSObject {
     /// that host other controllers (e.g. `NavigationViewController`) use this
     /// to keep their content aligned with the split pane slot while the outer
     /// view spans the full container.
+    private var coalescingSlotInsets = false
+
     public var slotLeadingInset: CGFloat = 0 {
         didSet {
-            if slotLeadingInset != oldValue, isLoaded() {
+            if !coalescingSlotInsets, slotLeadingInset != oldValue, isLoaded() {
                 viewDidResized(view.frame.size)
             }
         }
@@ -620,9 +97,21 @@ open class ViewController : NSObject {
 
     public var slotTrailingInset: CGFloat = 0 {
         didSet {
-            if slotTrailingInset != oldValue, isLoaded() {
+            if !coalescingSlotInsets, slotTrailingInset != oldValue, isLoaded() {
                 viewDidResized(view.frame.size)
             }
+        }
+    }
+
+    public func setSlotInsets(leading: CGFloat, trailing: CGFloat, relayout: Bool = true) {
+        let changed = slotLeadingInset != leading || slotTrailingInset != trailing
+        guard changed else { return }
+        coalescingSlotInsets = true
+        slotLeadingInset = leading
+        slotTrailingInset = trailing
+        coalescingSlotInsets = false
+        if relayout, isLoaded() {
+            viewDidResized(view.frame.size)
         }
     }
 
@@ -654,34 +143,8 @@ open class ViewController : NSObject {
         return navigationButtonStyle
     }
     
-    var widthOnDisappear: CGFloat? = nil
-    
     public var ableToNextController:(ViewController, @escaping(ViewController, Bool)->Void)->Void = { controller, f in
         f(controller, true)
-    }
-    
-    private let _ready = Promise<Bool>()
-    open var ready: Promise<Bool> {
-        return self._ready
-    }
-    public var didSetReady:Bool = false
-    
-    public let isKeyWindow:Promise<Bool> = Promise(false)
-    
-    private let _viewOnState: ValuePromise<Bool> = .init(false, ignoreRepeated: true)
-    public var viewOnStage: Signal<Bool, NoError> {
-        return _viewOnState.get()
-    }
-    
-    open var view:NSView {
-        get {
-            if(_view == nil) {
-                loadView();
-            }
-            
-            return _view!;
-        }
-       
     }
     
     open var redirectUserInterfaceCalls: Bool {
@@ -738,10 +201,6 @@ open class ViewController : NSObject {
         
     }
     
-    open var rightSwipeController: ViewController? {
-        return nil
-    }
-    
     open func navigationWillChangeController() {
         
     }
@@ -756,54 +215,22 @@ open class ViewController : NSObject {
     
     public let internalId:Int = Int(arc4random());
     
-    public override init() {
-        _frameRect = NSZeroRect
-        super.init()
-    }
-    
-    public init(frame frameRect:NSRect) {
-        _frameRect = frameRect;
-    }
-    
-    open func readyOnce() -> Void {
-        if !didSetReady {
-            didSetReady = true
-            ready.set(.single(true))
-        }
-    }
-    
     open func updateLocalizationAndTheme(theme: PresentationTheme) {
         (view as? AppearanceViewProtocol)?.updateLocalizationAndTheme(theme: theme)
       //  self.navigationController?.updateLocalizationAndTheme(theme: theme)
     }
     
-    open func loadView() -> Void {
-        if(_view == nil) {
+    open override func loadView() -> Void {
+        if !isLoaded() {
             
             leftBarView = getLeftBarViewOnce()
             centerBarView = getCenterBarViewOnce()
             rightBarView = getRightBarViewOnce()
             
-            _view = defaultInitializer();
-            _view?.autoresizingMask = [.width,.height]
-            
-            NotificationCenter.default.addObserver(self, selector: #selector(viewFrameChanged(_:)), name: NSView.frameDidChangeNotification, object: _view!)
-            
-            _ = atomicSize.swap(_view!.frame.size)
+            installView(defaultInitializer(), autoresizingMask: [.width, .height])
             viewDidLoad()
         }
     }
-    
-    open func defaultInitializer() -> NSView {
-        let vz = viewClass() as! NSView.Type
-        return vz.init(frame: _frameRect)
-    }
-    
-    open func navigationHeaderDidNoticeAnimation(_ current: CGFloat, _ previous: CGFloat, _ animated: Bool) -> ()->Void  {
-        return {}
-    }
-    
-
     
     open func requestUpdateBackBar() {
         if isLoaded(), let leftBarView = leftBarView as? BackNavigationBar {
@@ -822,7 +249,7 @@ open class ViewController : NSObject {
     }
     
     
-    open func dismiss() {
+    open override func dismiss() {
         if navigationController?.controller === self {
             navigationController?.back()
         } 
@@ -830,11 +257,6 @@ open class ViewController : NSObject {
     
 
     
-    @objc func viewFrameChanged(_ notification:Notification) {
-        if atomicSize.with({ $0 != frame.size}) {
-            viewDidResized(frame.size)
-        }
-    }
     public private(set) var bgMode: TableBackgroundMode?
     
     open func updateBackgroundColor(_ backgroundMode: TableBackgroundMode) {
@@ -852,14 +274,6 @@ open class ViewController : NSObject {
         }
     }
     
-    open func updateController() {
-        
-    }
-    
-    open func viewDidResized(_ size:NSSize) {
-        _ = atomicSize.swap(size)
-    }
-    
     open func draggingExited() {
         
     }
@@ -870,12 +284,6 @@ open class ViewController : NSObject {
     open func focusSearch(animated: Bool, text: String? = nil) {
         
     }
-    
-    open func invokeNavigationBack() -> Bool {
-        return true
-    }
-    
-    
     
     open func updateFrame(_ frame: NSRect, transition: ContainedViewLayoutTransition) {
         if isLoaded() {
@@ -939,8 +347,12 @@ open class ViewController : NSObject {
     open var abolishWhenNavigationSame: Bool {
         return false
     }
+
+    open var navigationIdentity: String {
+        return className
+    }
     
-    open func viewClass() ->AnyClass {
+    open override func viewClass() ->AnyClass {
         return View.self
     }
     
@@ -948,34 +360,11 @@ open class ViewController : NSObject {
         return []
     }
     
-    public func loadViewIfNeeded(_ frame:NSRect = NSZeroRect) -> Void {
-        
-         guard _view != nil else {
-            if !NSIsEmptyRect(frame) {
-                _frameRect = frame
-            }
-            self.loadView()
-            
-            return
-        }
-    }
-    
-    open func viewDidLoad() -> Void {
-        if noticeResizeWhenLoaded {
-            viewDidResized(view.frame.size)
-        }
-    }
-    
-    
-    
-    open func viewWillAppear(_ animated:Bool) -> Void {
-        ViewControllerLifecycleHooks.willAppear?(self)
-        _viewOnState.set(true)
-    }
-
     open func readyToDetach() {
 
     }
+
+    open var restoresFocusAfterNavigation: Bool { true }
     
     open func setToNextController(_ controller: ViewController, style: ViewControllerStyle) {
         
@@ -1000,105 +389,11 @@ open class ViewController : NSObject {
         
     }
     
-    deinit {
-        self.window?.removeObserver(for: self)
-        self.window?.removeAllHandlers(for: self)
-        NotificationCenter.default.removeObserver(self)
-        assertOnMainThread()
-        self.onDeinit?()
-        ViewControllerLifecycleHooks.didDeinit?(ObjectIdentifier(self))
-    }
-    
-    
-    open func viewWillDisappear(_ animated:Bool) -> Void {
-        widthOnDisappear = frame.width
-        //assert(self.window != nil)
-        if canBecomeResponder {
-            self.window?.removeObserver(for: self)
-        }
-        if hasNextResponder {
-            self.window?.remove(object: self, for: .Tab)
-        }
-        NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: window)
-        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: window)
-        isKeyWindow.set(.single(false))
-        _viewOnState.set(false)
-    }
-    
-    public func isLoaded() -> Bool {
-        return _view != nil
-    }
-    
-    open func viewDidAppear(_ animated:Bool) -> Void {
-        ViewControllerLifecycleHooks.didAppear?(self)
-        //assert(self.window != nil)
-        if hasNextResponder {
-            self.window?.set(handler: { [weak self] _ -> KeyHandlerResult in
-                guard let `self` = self else {return .rejected}
-                
-                _ = self.window?.makeFirstResponder(self.nextResponder())
-                
-                return .invoked
-            }, with: self, for: .Tab, priority: responderPriority)
-        }
-        
-        if canBecomeResponder {
-            self.window?.set(responder: {[weak self] () -> NSResponder? in
-                return self?.firstResponder()
-            }, with: self, priority: responderPriority)
-            
-            if let become = becomeFirstResponder(), become == true {
-                self.window?.applyResponderIfNeeded()
-            } else {
-                _ = self.window?.makeFirstResponder(self.window?.firstResponder)
-            }
-        }
-        
-        NotificationCenter.default.addObserver(self, selector: #selector(windowDidBecomeKey), name: NSWindow.didBecomeKeyNotification, object: window)
-        NotificationCenter.default.addObserver(self, selector: #selector(windowDidResignKey), name: NSWindow.didResignKeyNotification, object: window)
-        if let window = window {
-            isKeyWindow.set(.single(window.isKeyWindow))
-        }
-        
-        func findTableView(in view: NSView) -> Void {
-            for subview in view.subviews {
-                if subview is NSTableView {
-                    if !subview.inLiveResize {
-                        subview.viewDidEndLiveResize()
-                    }
-                } else if !subview.subviews.isEmpty {
-                    findTableView(in: subview)
-                }
-            }
-        }
-        if let widthOnDisappear = widthOnDisappear, frame.width != widthOnDisappear {
-            findTableView(in: view)
-        }
-    }
-    
-    
-    
-    @objc open func windowDidBecomeKey() {
-        isKeyWindow.set(.single(true))
-    }
-    
-    @objc open func windowDidResignKey() {
-        isKeyWindow.set(.single(false))
-    }
-    
-    open var canBecomeResponder: Bool {
-        return true
-    }
-    
     open var removeAfterDisapper:Bool {
         return false
     }
     
-    open func escapeKeyAction() -> KeyHandlerResult {
-        return .rejected
-    }
-    
-    open func backKeyAction() -> KeyHandlerResult {
+    open override func backKeyAction() -> KeyHandlerResult {
         if let event = Control.currentInteractionEvent, event.modifierFlags.contains(.shift), let textView = window?.firstResponder as? TextView, let layout = textView.textLayout, layout.selectedRange.range.max != 0 {
             layout.selectPrevChar()
             textView.needsDisplay = true
@@ -1107,7 +402,7 @@ open class ViewController : NSObject {
         return .rejected
     }
     
-    open func nextKeyAction() -> KeyHandlerResult {
+    open override func nextKeyAction() -> KeyHandlerResult {
         if let event = Control.currentInteractionEvent, event.modifierFlags.contains(.shift), let textView = window?.firstResponder as? TextView, let layout = textView.textLayout, layout.selectedRange.range.max != 0 {
             layout.selectNextChar()
             textView.needsDisplay = true
@@ -1116,58 +411,15 @@ open class ViewController : NSObject {
         return .invokeNext
     }
     
-    open func returnKeyAction() -> KeyHandlerResult {
-        return .rejected
-    }
-    
     open func didRemovedFromStack() -> Void {
         
-    }
-    
-    open func viewDidDisappear(_ animated:Bool) -> Void {
-        ViewControllerLifecycleHooks.didDisappear?(self)
     }
     
     open func scrollup(force: Bool = false) {
         
     }
     
-    open func becomeFirstResponder() -> Bool? {
-
-        return false
-    }
-    
-    open var window:Window? {
-        return _window ?? _view?.window as? Window
-    }
-    
-    open func firstResponder() -> NSResponder? {
-        return nil
-    }
-    
-    open func nextResponder() -> NSResponder? {
-        return nil
-    }
-    
-    open var hasNextResponder: Bool {
-        return false
-    }
-    
-    open var responderPriority:HandlerPriority {
-        return .low
-    }
-    
-    
-    
-    public var frame:NSRect {
-        get {
-            return isLoaded() ? self.view.frame : _frameRect
-        }
-        set {
-            self.view.frame = newValue
-        }
-    }
-    public var bounds:NSRect {
+    public override var bounds:NSRect {
         return isLoaded() ? self.view.bounds : NSMakeRect(0, 0, _frameRect.width, _frameRect.height - bar.height)
     }
     
@@ -1182,19 +434,6 @@ open class ViewController : NSObject {
             }
         }
     }
-    
-    public func addSubview(_ subview:NSView) -> Void {
-        self.view.addSubview(subview)
-    }
-    
-    
-    
-    public func removeFromSuperview() ->Void {
-        if isLoaded() {
-            self.view.removeFromSuperview()
-        }
-    }
-    
     
     open func backSettings() -> (String,CGImage?) {
         return (localizedString("Navigation.back"),#imageLiteral(resourceName: "Icon_NavigationBack").precomposed(barPresentation.foregroundColor))
@@ -1242,20 +481,14 @@ open class GenericViewController<T> : ViewController where T:NSView {
     }
     
     override open func loadView() -> Void {
-        if(_view == nil) {
+        if !isLoaded() {
             
             leftBarView = getLeftBarViewOnce()
             centerBarView = getCenterBarViewOnce()
             rightBarView = getRightBarViewOnce()
 
             
-            _view = initializer()
-            _view?.wantsLayer = true
-            _view?.autoresizingMask = [.width,.height]
-            
-            NotificationCenter.default.addObserver(self, selector: #selector(viewFrameChanged(_:)), name: NSView.frameDidChangeNotification, object: _view!)
-            
-            _ = atomicSize.swap(_view!.frame.size)
+            installView(initializer(), wantsLayer: true, autoresizingMask: [.width, .height])
         }
         viewDidLoad()
     }
@@ -1278,22 +511,22 @@ public struct ModalHeaderData {
     public let subtitle: String?
     public let image: CGImage?
     public let handler: (()-> Void)?
-    public let contextMenu:(()->[ContextMenuItem])?
     public let isCloseButton: Bool
-    public let attributedTitle: NSAttributedString?
-    public let titleLinkHandler: ((Any) -> Void)?
     public let accessibilityLabel: String?
-    public init(title: String? = nil, subtitle: String? = nil, image: CGImage? = nil, handler: (()->Void)? = nil, contextMenu:(()->[ContextMenuItem])? = nil, isCloseButton: Bool = true, attributedTitle: NSAttributedString? = nil, titleLinkHandler: ((Any) -> Void)? = nil, accessibilityLabel: String? = nil) {
+    public init(title: String? = nil, subtitle: String? = nil, image: CGImage? = nil, handler: (()->Void)? = nil, isCloseButton: Bool = true, accessibilityLabel: String? = nil) {
         self.accessibilityLabel = accessibilityLabel
         self.title = title
         self.image = image
         self.subtitle = subtitle
         self.handler = handler
-        self.contextMenu = contextMenu
         self.isCloseButton = isCloseButton
-        self.attributedTitle = attributedTitle
-        self.titleLinkHandler = titleLinkHandler
     }
+}
+
+public protocol ModalHeaderCaption: AnyObject {
+    var view: View { get }
+    func update(_ text: NSAttributedString, lineLimit: Int, alignment: NSTextAlignment)
+    func measure(width: CGFloat)
 }
 
 public protocol ModalControllerHelper {
@@ -1356,13 +589,12 @@ open class ModalViewController : ViewController, ModalControllerHelper {
     open var contentBelowBackground: Bool {
         return false
     }
-    
-    open var shouldCloseAllTheSameModals: Bool {
-        return true
+
+    open var headerEdgeOnlyWhenActive: Bool {
+        return false
     }
     
-    
-    open var hasOwnTouchbar: Bool {
+    open var shouldCloseAllTheSameModals: Bool {
         return true
     }
     
@@ -1375,9 +607,6 @@ open class ModalViewController : ViewController, ModalControllerHelper {
     }
     
     open var isVisualEffectBackground: Bool {
-        return false
-    }
-    open var isVisualEffectContainer: Bool {
         return false
     }
     
@@ -1396,12 +625,6 @@ open class ModalViewController : ViewController, ModalControllerHelper {
     open var containerBackground: NSColor {
         return presentation.colors.background
     }
-    open var headerBackground: NSColor {
-        return presentation.colors.background
-    }
-    open var headerBorderColor: NSColor {
-        return presentation.colors.border
-    }
     
     open var dynamicSize:Bool {
         return false
@@ -1413,11 +636,22 @@ open class ModalViewController : ViewController, ModalControllerHelper {
     
  
     
+    open func makeModalPresentationSurface(in parent: NSView, borderColor: NSColor?, inset: CGFloat) -> ModalPresentationSurface? {
+        nil
+    }
+
+    open func makeModalPresentationSurface(in parent: NSView, borderColor: NSColor?, inset: CGFloat, chrome: ModalStandardChrome) -> ModalPresentationSurface? {
+        nil
+    }
+
     open var modalInteractions:ModalInteractions? {
         return nil
     }
     open var modalHeader: (left:ModalHeaderData?, center: ModalHeaderData?, right: ModalHeaderData?)? {
         return nil
+    }
+    open func makeModalHeaderCaption() -> ModalHeaderCaption? {
+        nil
     }
     
     open override var responderPriority: HandlerPriority {
@@ -1445,14 +679,9 @@ open class ModalViewController : ViewController, ModalControllerHelper {
     }
     
     override open func loadView() -> Void {
-        if(_view == nil) {
+        if !isLoaded() {
             
-            _view = initializer()
-            _view?.autoresizingMask = [.width,.height]
-            
-            NotificationCenter.default.addObserver(self, selector: #selector(viewFrameChanged(_:)), name: NSView.frameDidChangeNotification, object: _view!)
-            
-            _ = atomicSize.swap(_view!.frame.size)
+            installView(initializer(), autoresizingMask: [.width, .height])
         }
         viewDidLoad()
     }
@@ -1534,10 +763,7 @@ open class ModalController : ModalViewController {
     
     
     open override func loadView() {
-        self._view = controller.view
-        NotificationCenter.default.addObserver(self, selector: #selector(viewFrameChanged(_:)), name: NSView.frameDidChangeNotification, object: _view!)
-        
-        _ = atomicSize.swap(_view!.frame.size)
+        installView(controller.view)
         viewDidLoad()
     }
 }

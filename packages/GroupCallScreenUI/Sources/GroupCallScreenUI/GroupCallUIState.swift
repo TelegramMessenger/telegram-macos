@@ -11,12 +11,6 @@ import TelegramCallsCore
 import TelegramUtils
 
 public final class GroupCallUIState : Equatable {
-
-    public struct RecentActive : Equatable {
-        public let peerId: PeerId
-        public let timestamp: TimeInterval
-    }
-    
     public struct ControlsTooltip : Hashable {
         public enum `Type` : Int32 {
             case camera
@@ -81,7 +75,6 @@ public final class GroupCallUIState : Equatable {
         public var input: Bool = false
         public var reactions: AvailableReactions?
         public var messages: [GroupCallMessagesContext.Message] = []
-        public var nextMessageAction: NextMessageAction?
     }
 
     public let memberDatas:[PeerGroupCallData]
@@ -219,11 +212,11 @@ public final class GroupCallUIState : Equatable {
     
     public var title: String {
         if state.scheduleTimestamp != nil {
-            return strings().voiceChatTitleScheduled
+            return L.voiceChat.titleScheduled
         } else if let custom = state.title, !custom.isEmpty {
             return custom
         } else {
-            return peer?.displayTitle ?? strings().callGroupCall
+            return peer?.displayTitle ?? L.call.groupCall
         }
     }
     
@@ -344,9 +337,9 @@ extension GroupCallUIState.ControlsTooltip {
     public var text: String {
         switch self.type {
         case .camera:
-            return strings().voiceChatTooltipEnableCamera
+            return L.voiceChat.tooltipEnableCamera
         case .micro:
-            return strings().voiceChatTooltipEnableMicro
+            return L.voiceChat.tooltipEnableMicro
         }
     }
 }

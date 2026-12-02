@@ -18,7 +18,7 @@ for name in ['PanelLayerWindow.swift', 'PanelWindowPlanner.swift', 'PanelSearchS
         link.unlink()
     link.symlink_to(entertainment / name)
 here = Path(__file__).resolve().parent
-for name in ['PanelLayerWindowTests.swift', 'PanelWindowPlannerTests.swift', 'EmojiBlockGeometryTests.swift']:
+for name in ['PanelWindowPlannerTests.swift']:
     link = tests / name
     if link.is_symlink() or link.exists():
         link.unlink()

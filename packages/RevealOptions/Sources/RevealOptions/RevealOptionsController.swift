@@ -18,7 +18,6 @@ public final class RevealOptionsController {
     private var animationCompletion: (() -> Void)?
     private var deliveringAction = false
     private var size: NSSize?
-    private var lastSurface: (progress: CGFloat, opacity: CGFloat) = (0, 0)
     private var translationSamples: [(time: CFTimeInterval, translation: CGFloat)] = []
     private var lastTranslation: CGFloat = 0
 
@@ -26,11 +25,7 @@ public final class RevealOptionsController {
     public private(set) var isActive: Bool = false
 
     public var offsetUpdated: ((CGFloat) -> Void)?
-    public var surfaceUpdated: ((_ progress: CGFloat, _ opacity: CGFloat) -> Void)?
-    public var activeStateUpdated: ((Bool) -> Void)?
     public var optionSelected: ((_ option: RevealOption, _ animated: Bool) -> Void)?
-    public var interactivelyOpened: (() -> Void)?
-    public var interactivelyClosed: (() -> Void)?
 
     public weak var surfaceHost: NSView? {
         didSet {
@@ -68,10 +63,6 @@ public final class RevealOptionsController {
 
     public var isOpen: Bool {
         return self.motion.wantsOpen
-    }
-
-    public var surfaceProgress: CGFloat {
-        return CGFloat(min(1, max(0, self.motion.surface.value)))
     }
 
     public var surfaceOpacity: CGFloat {
@@ -161,7 +152,6 @@ public final class RevealOptionsController {
         self.translationSamples = []
         self.lastTranslation = 0
         self.render()
-        self.interactivelyOpened?()
         self.update(translation: 0)
         return true
     }
@@ -192,8 +182,6 @@ public final class RevealOptionsController {
         self.startAnimation()
         if commit, let option = self.revealDirection > 0 ? self.activeOptions.first : self.activeOptions.last {
             self.deliver(option, animated: true)
-        } else if !self.motion.wantsOpen {
-            self.interactivelyClosed?()
         }
     }
 
@@ -260,7 +248,6 @@ public final class RevealOptionsController {
     }
 
     public func reset(notify: Bool = false) {
-        let wasActive = self.isActive
         self.animator?.invalidate()
         self.animator = nil
         self.previousAnimationTime = 0
@@ -268,9 +255,6 @@ public final class RevealOptionsController {
         self.translationSamples = []
         self.motion.reset()
         self.render()
-        if notify && wasActive {
-            self.interactivelyClosed?()
-        }
     }
 
     private func deliver(_ option: RevealOption, animated: Bool) {
@@ -327,7 +311,6 @@ public final class RevealOptionsController {
     private func updateActive(_ isActive: Bool) {
         if self.isActive != isActive {
             self.isActive = isActive
-            self.activeStateUpdated?(isActive)
         }
     }
 
@@ -352,11 +335,6 @@ public final class RevealOptionsController {
         }
         self.offsetUpdated?(self.revealOffset)
         self.applySurface()
-        let surface = (progress: self.surfaceProgress, opacity: self.surfaceOpacity)
-        if surface != self.lastSurface {
-            self.lastSurface = surface
-            self.surfaceUpdated?(surface.progress, surface.opacity)
-        }
         if self.motion.state == .closed {
             self.removeViews()
         }

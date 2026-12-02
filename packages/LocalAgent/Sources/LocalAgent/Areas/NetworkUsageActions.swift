@@ -60,11 +60,11 @@ extension LocalAgentActionDispatcher {
         }
         guard params["reset"] as? Bool == true else {
             guard let usage = environment.networkUsage() else {
-                return .failure(.failed(L10n.networkUsageActionsUsageLoadFailed))
+                return .failure(.failed(L.networkUsageActions.usageLoadFailed))
             }
             return .success(usage.json)
         }
-        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L10n.networkUsageActionsResetNetworkUsageQuestion, text: L10n.networkUsageActionsResetCountersConfirmation, actionTitle: L10n.networkUsageActionsReset)).flatMap { () -> Result<Any, LocalAgentActionError> in
+        return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.networkUsageActions.resetNetworkUsageQuestion, text: L.networkUsageActions.resetCountersConfirmation, actionTitle: L.networkUsageActions.reset)).flatMap { () -> Result<Any, LocalAgentActionError> in
             if let error = self.environment.resetNetworkUsage() {
                 return .failure(.failed(error))
             }
@@ -100,6 +100,6 @@ extension TelegramAgentEnvironment {
     }
 
     func resetNetworkUsage() -> String? {
-        return networkStats(reset: [.wifi, .cellular]) == nil ? L10n.networkUsageActionsResetTimedOut : nil
+        return networkStats(reset: [.wifi, .cellular]) == nil ? L.networkUsageActions.resetTimedOut : nil
     }
 }

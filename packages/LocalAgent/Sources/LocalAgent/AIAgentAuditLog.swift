@@ -38,7 +38,7 @@ public struct AIAgentAuditEntry: Codable, Equatable {
             outcome = .done
         case let .failure(failure):
             switch failure {
-            case .declined:
+            case .declined, .unanswered:
                 outcome = .declined
             case .notAllowed, .blocked, .disabled, .passcodeLocked:
                 outcome = .blocked

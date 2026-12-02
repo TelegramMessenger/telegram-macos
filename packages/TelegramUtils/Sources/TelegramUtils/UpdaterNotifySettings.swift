@@ -62,15 +62,6 @@ public func addAppUpdateText(_ postbox: Postbox, applyText: String?) -> Signal<N
     } |> ignoreValues
 }
 
-
-
-public func appLaunchSettings(postbox: Postbox) -> Signal<LaunchSettings, NoError> {
-    return postbox.transaction { transaction -> LaunchSettings in
-        return transaction.getPreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings)?.get(LaunchSettings.self) ?? LaunchSettings.defaultSettings
-    }
-}
-
-
 public func applyUpdateTextIfNeeded(_ postbox: Postbox) -> Signal<Never, NoError> {
     return postbox.transaction { transaction -> Void in
         var applyText: String?

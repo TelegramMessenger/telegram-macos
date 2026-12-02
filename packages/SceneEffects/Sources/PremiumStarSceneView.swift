@@ -1,12 +1,8 @@
 import Cocoa
 import Foundation
-import TGUIKit
+import LoomNative
 import SceneKit
 import SwiftSignalKit
-
-private let sceneVersion: Int = 2
-
-
 
 public protocol PremiumSceneView {
     func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition)

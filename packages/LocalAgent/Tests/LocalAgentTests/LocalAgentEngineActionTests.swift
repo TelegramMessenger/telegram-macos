@@ -51,9 +51,9 @@ final class EngineEnvironment: LocalAgentEnvironment {
         return true
     }
 
-    func confirm(_ confirmation: LocalAgentConfirmation) -> Bool {
+    func confirm(_ confirmation: LocalAgentConfirmation) -> LocalAgentPendingConfirmation.Outcome {
         confirmations.append(confirmation)
-        return approve
+        return approve ? .approved : .declined
     }
 
     func channel(internalId: Int64) -> LocalAgentChat? {
@@ -1089,7 +1089,7 @@ final class EngineEnvironment: LocalAgentEnvironment {
     }
 }
 
-final class LocalAgentEngineActionTests: XCTestCase {
+final class LocalAgentEngineActionTests: LocalAgentTestCase {
     private var environment: EngineEnvironment!
     private var dispatcher: LocalAgentActionDispatcher!
 
@@ -1296,7 +1296,7 @@ final class LocalAgentEngineActionTests: XCTestCase {
         XCTAssertNotNil(dispatcher.perform(action: "auto_delete", params: ["chat": "-100"]).failureValue)
         _ = try dispatcher.perform(action: "auto_delete", params: ["chat": "-100", "seconds": 604_800]).get()
         XCTAssertEqual(environment.calls, ["scheduled 9 [2] now", "scheduled 5 [3, 4] cancel", "unread 5", "auto-delete -100 604800"])
-        XCTAssertTrue(environment.confirmations.contains { $0.text.contains("after 1 week(s)") })
+        XCTAssertTrue(environment.confirmations.contains { $0.text.contains("after 1 week") })
         environment.approve = false
         XCTAssertEqual(dispatcher.perform(action: "manage_scheduled", params: ["chat": "me", "message_ids": [2], "action": "cancel"]).failureValue, .declined)
     }

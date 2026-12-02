@@ -29,6 +29,7 @@ class IsolatedEditorImports(unittest.TestCase):
 
     def test_avatar_import(self):
         self.assert_isolated('packages/AvatarEditorUI/Sources/AvatarEditorUI/EditImageModalController.swift')
+        self.assert_isolated('packages/AvatarEditorUI/Sources/AvatarEditorUI/EditImageLoomLibrary.swift')
 
     def test_chat_wallpaper(self):
         self.assert_isolated('packages/WallpaperUI/Sources/WallpaperUI/ChatWallpaperModalController.swift')

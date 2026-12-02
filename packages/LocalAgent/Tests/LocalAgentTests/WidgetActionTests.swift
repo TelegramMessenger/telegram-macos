@@ -16,7 +16,7 @@ extension FakeEnvironment {
     }
 }
 
-final class WidgetActionTests: XCTestCase {
+final class WidgetActionTests: LocalAgentTestCase {
     private func dispatcher(_ permissions: LocalAgentPermissions = LocalAgentPermissions()) -> LocalAgentActionDispatcher {
         return LocalAgentActionDispatcher(environment: FakeEnvironment(), permissions: { permissions })
     }

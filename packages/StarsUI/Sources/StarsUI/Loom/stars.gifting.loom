@@ -1,0 +1,209 @@
+title "Gifting.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta headerContentInset = 56
+meta width = 400
+meta widthState = "width"
+meta ready = "catalog"
+meta titleState = "titleKey"
+meta analytics = "gifts.catalog"
+
+import account
+import gifting
+import navigate
+import ui
+
+state width = 400
+state selfGift = false
+state titleKey = "Gifting.Title"
+state catalog = ["ready": false] from gifting.catalog()
+state premium = false from account.isPremium()
+state filterId = "all"
+state pendingTransfer = ""
+state pendingAuction = ""
+state activeGift = ""
+state closing = false
+
+func tabs() = ["all"] + (count(catalog.collectibles) > 0 && !catalog.noUnique ? ["mine"] : []) + (count(catalog.resale) > 0 ? ["resale"] : [])
+func gift(id) = find(catalog.gifts, g => g.key == id)
+func collectible(id) = find(catalog.collectibles, g => g.key == id)
+func stars(n) = l10n("Star.List.Item.Count_other", n)
+func tabTitle(id) = id == "mine" ? l10n("Gifting.MyGifts") : id == "resale" ? l10n("Gifting.StarGift.Label.Collectibles") : l10n("Gifting.StarGift.All")
+
+on appear() {
+    if selfGift { titleKey = "Gift.Options.GiftSelf.Title" }
+}
+
+on change(name) {
+    if name == "catalog" && catalog.ready && !closing {
+        if catalog.rejectsAll {
+            closing = true
+            ui.done()
+            ui.toast(l10n("Gift.NotAccepting", catalog.peerName))
+        } else if !contains(tabs(), filterId) {
+            filterId = "all"
+        }
+    }
+}
+
+on link(url) {
+    if url == "stars" {
+        gifting.open("stars", "")
+    } else if url == "premium" {
+        navigate.premium()
+    } else {
+        navigate.link(url)
+    }
+}
+
+on gift(id) {
+    if !closing {
+        activeGift = id
+        let owned = collectible(id)
+        if owned != nil {
+            if owned.cost != nil && catalog.balance != nil && catalog.balance < owned.cost {
+                gifting.open("topUp", id)
+            } else {
+                pendingTransfer = id
+                let info = owned.cost > 0 ? l10n("Gift.Transfer.Confirmation.Text", owned.name, catalog.markdownName, stars(owned.cost)) : l10n("Gift.Transfer.Confirmation.TextFree", owned.name, catalog.markdownName)
+                let button = owned.cost > 0 ? l10n("Gift.Transfer.Confirmation.Transfer") + " " + stars(owned.cost) : l10n("Gift.Transfer.Confirmation.TransferFree")
+                gifting.confirmTransfer("transferConfirmed", id, info, button)
+            }
+        } else if any(catalog.products, p => p.key == id) {
+            gifting.open("premiumGift", id)
+        } else if gift(id) != nil {
+            gifting.checkLock(id)
+        }
+    }
+}
+
+on transferConfirmed() {
+    if !closing && pendingTransfer != "" {
+        let id = pendingTransfer
+        pendingTransfer = ""
+        closing = true
+        gifting.transfer(id)
+        ui.done()
+    }
+}
+
+on filterSelected(id) {
+    if contains(tabs(), id) { filterId = id }
+}
+
+on lockChecked(id, status) {
+    let g = gift(id)
+    if g != nil && activeGift == id && !closing {
+        if status == "failed" {
+            ui.info(l10n("UnknownError"))
+        } else if status == "locked" {
+            gifting.open("locked", id)
+        } else if status == "available" {
+            if g.limitReached && !g.resale {
+                ui.toast(l10n("Gift.Send.Error.LimitReached_other", g.limit))
+            } else if g.premiumOnly && !premium && !g.resale {
+                gifting.open("limitedPremium", id)
+            } else if g.auction && !g.resale {
+                gifting.lookupAuction(id)
+            } else if g.limited && (g.unavailable || g.limitReached || catalog.channel) {
+                gifting.open(g.resale ? "marketplace" : "unavailable", id)
+            } else {
+                gifting.open("preview", id)
+            }
+        }
+    }
+}
+
+on auctionLoaded(id, status, fromName) {
+    if activeGift == id && !closing {
+        if status == "missing" {
+            ui.toast(l10n("Auction.Error.NotExists"))
+        } else if status == "changeRecipient" {
+            pendingAuction = id
+            gifting.confirmRecipient("auctionConfirmed", id, l10n("Star.Auction.ChangePeer.Title"), l10n("Star.Auction.ChangePeer.Info", fromName, catalog.markdownName), l10n("Star.Auction.ChangePeer.Ok"))
+        } else if status == "active" {
+            gifting.open("auctionBid", id)
+        } else if status == "inactive" {
+            gifting.open("auctionPreview", id)
+        }
+    }
+}
+
+on auctionConfirmed() {
+    let id = pendingAuction
+    pendingAuction = ""
+    if id != "" { gifting.continueAuction(id) }
+}
+
+on auctionContinue(id) { gifting.continueAuction(id) }
+
+component GiftPortrait(name, size) {
+    ZStack {
+        Image(name).frame(width: size, height: size)
+        Circle().border("background", 2).frame(width: size, height: size)
+    }.frame(width: size, height: size).accessibility(role: "none")
+}
+
+component FilterSegments(options, id) {
+    Segments(titles: map(options, option => ["id": option, "title": tabTitle(option)]), selected: findIndex(options, option => option == filterId), overlapping: true)
+        .onChange { if options[newValue] != nil { emit("filterSelected", options[newValue]) } }
+        .id(id)
+}
+
+component FilterTabs() {
+    let options = tabs()
+    HStack(spacing: 0) {
+        ViewThatFits {
+            FilterSegments(options: options, id: "filterTabs")
+            ScrollView(.horizontal) {
+                FilterSegments(options: options, id: "filterTabs.scroll")
+            }
+        }
+    }.justify(.center).padding(h: 15).fillWidth().accessibility(l10n("VoiceOver.Common.Filter"), role: "groupWithChildren")
+}
+
+component CatalogHeading(title, text) {
+    VStack(spacing: 2) {
+        Text(title).font(size: 15, weight: "medium").lineLimit(1).textAlign(.center)
+        Text(spans: text).font(size: 13).textAlign(.center).onLink { emit("link", url) }
+    }.padding(h: 20).fillWidth().pixelCenter("round")
+}
+
+FillScreen(bottom: 10) {
+    VStack(spacing: 0) {
+        if catalog.ready && !catalog.rejectsAll {
+            ZStack(alignment: .top) {
+                Media("gifting:scene").frame(height: 70).fillWidth().accessibility(role: "none")
+                GiftPortrait(name: catalog.avatar, size: 100).offset(y: -30).aboveNatives().id("hero-avatar")
+            }.fillWidth().frame(height: 70).accessibility(catalog.peerName, role: "image").id("hero")
+
+            if !selfGift && catalog.user && !catalog.noPremium {
+                SectionGap()
+                if count(catalog.products) > 0 {
+                    CatalogHeading(title: l10n("Gifting.Premium.Title"), text: catalog.premiumIntro).aboveNatives().id("premium-heading")
+                    SectionGap()
+                    GiftRow(gifts: catalog.products, width: width, inset: 16, catalog: true)
+                }
+            }
+
+            SectionGap()
+            let info = filterId != "all" ? [["text": l10n("Gifting.StarGift.Info.Collectibles")]] : selfGift ? [["text": l10n("Gift.Options.GiftSelf.Text")]] : catalog.starsIntro
+            CatalogHeading(title: l10n(selfGift ? "Gifting.StarGift.Title.Buy" : "Gifting.StarGift.Title.Send"), text: info).aboveNatives().id("stars-heading")
+            SectionGap().frame(height: 10)
+            FilterTabs()
+
+            let shown = filterId == "mine" ? catalog.collectibles : filterId == "resale" ? catalog.resale : catalog.gifts
+            if count(shown) > 0 {
+                SectionGap().frame(height: 10)
+                let tile = max(0, floor((width - 32 - 20) / 3))
+                LazyGrid(columns: 3, spacing: 10, rowSpacing: 10) {
+                    for g, i in shown key g.id {
+                        let row = slice(shown, floor(i / 3) * 3, floor(i / 3) * 3 + 3)
+                        GiftCard(g: g, width: tile, height: row[0].payment ? (any(row, x => x.starsLine != nil) ? 201 : 178) : 154, catalog: true).transition("bounce")
+                    }
+                }.frame(width: tile * 3 + 20).margin(leading: 16)
+                SectionGap().frame(height: 10)
+            }
+        }
+    }
+}

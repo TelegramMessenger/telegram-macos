@@ -1,0 +1,12 @@
+import chatHeader
+import "./chat.header.part.panels.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+
+state width = 380
+state panel = ["buttons": [], "dismiss": false, "dismissWidth": 0, "dismissY": 0, "areaInset": 0, "height": 35, "fit": false, "status": [], "statusY": 0] from chatHeader.panel()
+
+HeaderActions(p: panel, width: width, ns: "")

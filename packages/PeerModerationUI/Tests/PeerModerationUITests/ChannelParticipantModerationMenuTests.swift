@@ -26,6 +26,7 @@ final class ChannelParticipantModerationMenuTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
         XCTAssertEqual(Self.themeImages.count, 5)
+        PeerModerationTestTheme.install()
     }
 
     private let accountPeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))

@@ -14,7 +14,6 @@ import TelegramContext
 import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
-import GeneralRows
 import LocalAnimations
 import TelegramMediaUtils
 import AvatarUI
@@ -28,7 +27,6 @@ import ObjcUtils
 
 public class MGalleryVideoItem: MGalleryItem {
     public var startTime: TimeInterval = 0
-    private var playAfter:Bool = false
     private let controller: SVideoController
     private let playbackRetention = GalleryPlaybackRetention()
     public var playerState: Signal<AVPlayerState, NoError> {
@@ -167,7 +165,6 @@ public class MGalleryVideoItem: MGalleryItem {
             controller.viewDidDisappear(false)
         }
         updateMagnifyDisposable.set(nil)
-        playAfter = false
         if playbackRetention.disappeared() {
             releasePlayerIfDistant()
         }

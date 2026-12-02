@@ -1,0 +1,56 @@
+meta presentation = "modal"
+meta size = "fixed"
+meta fullScreen = true
+meta backdrop = "blur"
+meta modalBackground = "clear"
+meta background = "clear"
+meta header = false
+
+import viewOnce
+import ui
+
+state voice = true
+state incoming = false
+state exists = true from viewOnce.exists()
+state closing = false
+
+on appear() {
+    viewOnce.consume()
+}
+
+on change(name) {
+    if name == "exists" && !exists {
+        emit("finish", nil)
+    }
+}
+
+on media(value) {
+    if value == "finished" {
+        emit("finish", nil)
+    }
+}
+
+on close() {
+    emit("finish", nil)
+}
+
+on finish() {
+    if !closing {
+        closing = true
+        viewOnce.dust()
+        ui.done()
+    }
+}
+
+ZStack {
+    Media(voice ? "viewOnce:voice" : "viewOnce:video")
+        .frame(width: voice ? 220 : 250, height: voice ? 60 : 250).id("media").onChange { emit("media", newValue) }
+    VStack(spacing: 0) {
+        Spacer()
+        Text(l10n(incoming ? "Chat.Voice.Single.DeleteAndClose" : "Chat.Voice.Single.Close"))
+            .font(size: 13, weight: .medium).color(.text).lineLimit(1)
+            .padding(h: 10, v: 10).background("#00000099").cornerRadius(18).pressScale(1.03)
+            .id("close").accessibility(l10n(incoming ? "Chat.Voice.Single.DeleteAndClose" : "Chat.Voice.Single.Close"), role: "button")
+            .onTap { viewOnce.stop() }
+    }.padding(bottom: 40).fillWidth().fillHeight()
+}.fillWidth().fillHeight()

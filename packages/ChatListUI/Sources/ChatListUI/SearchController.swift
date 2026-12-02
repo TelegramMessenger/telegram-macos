@@ -1,4 +1,5 @@
 import Cocoa
+import FoundationUtils
 import TGUIKit
 import SwiftSignalKit
 import Postbox
@@ -8,7 +9,6 @@ import Localization
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import GeneralRows
 import Strings
 import LocalAnimations
 import AlertsUI
@@ -20,6 +20,10 @@ import ChatUI
 import ChatModeTypes
 import AppAnalytics
 import HiddenChats
+import LoomCore
+import LoomUI
+import InputDataUI
+import StarsUI
 
 extension SearchMessagesLocation {
     public func withUpdatedSouce(_ source: SearchController.MessaagesSourceValue) -> SearchMessagesLocation {
@@ -43,6 +47,31 @@ private func assertUniqueSearchEntries(_ entries: [ChatListSearchEntry]) {
     #endif
 }
 
+
+private func searchUnreadBadges(postbox: Postbox, peers: [(PeerId, Peer?)], requiresMembership: Bool) -> Signal<[PeerId: UnreadSearchBadge], NoError> {
+    guard !peers.isEmpty else { return .single([:]) }
+    let keys = peers.map { PostboxViewKey.peer(peerId: $0.0, components: []) }
+    let items = peers.map { id, peer in
+        UnreadMessageCountsItem.peer(id: id, handleThreads: peer.map(TelegramUtilsHooks.shared.peerIsForum) == true)
+    }
+    let unreadKey = PostboxViewKey.unreadCounts(items: items)
+    return postbox.combinedView(keys: keys + [unreadKey]) |> take(1) |> map { view in
+        guard let counts = view.views[unreadKey] as? UnreadMessageCountsView else { return [:] }
+        var badges: [PeerId: UnreadSearchBadge] = [:]
+        for (key, item) in zip(keys, items) {
+            guard let peerView = view.views[key] as? PeerView else { continue }
+            let peer = peerViewMainPeer(peerView)
+            let unreadItem = UnreadMessageCountsItem.peer(id: peerView.peerId, handleThreads: peer.map(TelegramUtilsHooks.shared.peerIsForum) == true)
+            guard item == unreadItem, let count = counts.count(for: unreadItem), count > 0 else { continue }
+            if requiresMembership {
+                if let channel = peer as? TelegramChannel, channel.participationStatus != .member { continue }
+                if let group = peer as? TelegramGroup, group.membership != .Member { continue }
+            }
+            badges[peerView.peerId] = peerView.isMuted ? .muted(count) : .unmuted(count)
+        }
+        return badges
+    }
+}
 
 public enum UnreadSearchBadge : Equatable {
     case none
@@ -136,12 +165,12 @@ public enum ChatListSearchEntryStableId: Hashable {
     }
 }
 
-private struct SearchSecretChatWrapper : Equatable {
+struct SearchSecretChatWrapper : Equatable {
     let peerId:PeerId
 }
 
 
-fileprivate enum ChatListSearchEntry: Comparable, Identifiable {
+enum ChatListSearchEntry: Comparable, Identifiable {
     case localPeer(RenderedPeer, Int, SearchSecretChatWrapper?, UnreadSearchBadge, Bool, Bool, PeerStoryStats?)
     case topic(EngineChatList.Item, Int, UnreadSearchBadge, Bool, Bool)
     case recentlySearch(RenderedPeer, Int, SearchSecretChatWrapper?, PeerStatusStringResult, UnreadSearchBadge, Bool, PeerStoryStats?, Bool, isGrossingApp: Bool, isRecentApp: Bool)
@@ -310,7 +339,7 @@ fileprivate enum ChatListSearchEntry: Comparable, Identifiable {
                     return false
                 } else {
                     for i in 0 ..< lhsPeers.count {
-                        if !lhsPeers[i].isEqual(lhsPeers[i]) {
+                        if !lhsPeers[i].isEqual(rhsPeers[i]) {
                             return false
                         }
                     }
@@ -343,7 +372,7 @@ fileprivate enum ChatListSearchEntry: Comparable, Identifiable {
 private func peerContextMenuItems(peer: Peer, chatPeerId: PeerId? = nil, arguments: SearchControllerArguments, isRecent: Bool, adPeer: AdPeer? = nil) -> Signal<[ContextMenuItem], NoError> {
     let remove: ContextMenuItem?
     if isRecent {
-        remove = ContextMenuItem(strings().searchRemoveFromRecent, handler: {
+        remove = ContextMenuItem(L.search.removeFromRecent, handler: {
             arguments.removeRecentPeerId(peer.id)
         }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value)
     } else {
@@ -353,7 +382,7 @@ private func peerContextMenuItems(peer: Peer, chatPeerId: PeerId? = nil, argumen
         var items: [ContextMenuItem] = []
         switch arguments.target {
         case .common, .community:
-            items.append(ContextMenuItem(strings().accountOpenInWindow, handler: {
+            items.append(ContextMenuItem(L.account.openInWindow, handler: {
                 let context = arguments.context
                 let openPeerId = chatPeerId ?? peer.id
                 if let adPeer {
@@ -361,7 +390,7 @@ private func peerContextMenuItems(peer: Peer, chatPeerId: PeerId? = nil, argumen
                 }
                 _ = context.engine.peers.addRecentlySearchedPeer(peerId: openPeerId).start()
                 _ = (storedMessageFromSearchPeer(account: context.account, peer: peer) |> deliverOnMainQueue).start(completed: {
-                    ChatListUIHooks.shared.openPeerInNewWindow(context, openPeerId)
+                    AppActions.perform(.chatListOpenPeerInNewWindow, context, openPeerId)
                 })
             }, itemImage: MenuAnimation.menu_open_with.value))
             items.append(ContextSeparatorItem())
@@ -373,202 +402,99 @@ private func peerContextMenuItems(peer: Peer, chatPeerId: PeerId? = nil, argumen
 }
 
 
-fileprivate func prepareEntries(from:[AppearanceWrapperEntry<ChatListSearchEntry>]?, to:[AppearanceWrapperEntry<ChatListSearchEntry>], arguments:SearchControllerArguments, initialSize:NSSize, animated: Bool, target: SearchController.Target) -> TableEntriesTransition<[AppearanceWrapperEntry<ChatListSearchEntry>]> {
-    
-    let (deleted, inserted, updated) = proccessEntriesWithoutReverse(from, right: to, { entry -> TableRowItem in
-        switch entry.entry {
-        case let .message(message, query, combinedState, threadInfo, _):
-            var peer = RenderedPeer(message: message)
-            if let group = message.peers[message.id.peerId] as? TelegramGroup, let migrationReference = group.migrationReference {
-                if let channelPeer = message.peers[migrationReference.peerId] {
-                    peer = RenderedPeer(peer: channelPeer)
-                }
-            }
-            let mode: ChatListRowItem.Mode
-            let titleMode: ChatListRowItem.TitleMode
-            let id: EngineChatList.Item.Id
-            if case .savedMessages = target {
-                let sourcePeerId = message.threadId.map(PeerId.init) ?? message.sourceReference?.messageId.peerId ?? message.forwardInfo?.source?.id ?? message.forwardInfo?.author?.id ?? (message.forwardInfo == nil ? arguments.context.peerId : PeerId(anonymousSavedMessagesId))
-                id = .chatList(sourcePeerId)
-                mode = .savedMessages(sourcePeerId.toInt64())
-                if let sourcePeer = message.peers[sourcePeerId] {
-                    peer = RenderedPeer(peer: sourcePeer)
-                } else if sourcePeerId.isAnonymousSavedMessages {
-                    peer = RenderedPeer(peer: TelegramUser(id: sourcePeerId, accessHash: nil, firstName: nil, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
-                }
-            } else if let data = threadInfo, let threadId = message.replyAttribute?.threadMessageId {
-                let threadId = Int64(threadId.id)
-                mode = .topic(threadId, data)
-                id = .forum(threadId)
-            } else {
-                id = .chatList(message.id.peerId)
-                mode = .chat
-            }
-            switch arguments.target {
-            case .forum, .savedMessages:
-                titleMode = .normal
-            case .common, .community:
-                titleMode = .forumInfo
-            }
-            let item = ChatListMessageRowItem(initialSize, context: arguments.context, message: message, id: id, query: query, renderedPeer: peer, readState: combinedState, mode: mode, titleMode: titleMode)
-            return item
-        case let .globalPeer(foundPeer, badge, _, adPeer):
-            var status: String? = nil
-            if let addressName = foundPeer.peer.addressName {
-                status = "@\(addressName)"
-            }
-            if let subscribers = foundPeer.subscribers, let username = status {
-                if foundPeer.peer._asPeer().isChannel {
-                    status = strings().searchGlobalChannel1Other(username, Int(subscribers))
-                } else if foundPeer.peer._asPeer().isSupergroup || foundPeer.peer._asPeer().isGroup {
-                    status = strings().searchGlobalGroup1Other(username, Int(subscribers))
-                }
-            }
-            return RecentPeerRowItem(initialSize, peer: foundPeer.peer._asPeer(), account: arguments.context.account, context: arguments.context, stableId: entry.stableId, statusStyle:ControlStyle(font:.normal(.text), foregroundColor: theme.colors.grayText, highlightColor:.white), status: status, borderType: [.Right], contextMenuItems: {
-                return peerContextMenuItems(peer: foundPeer.peer._asPeer(), arguments: arguments, isRecent: false, adPeer: adPeer)
-            }, unreadBadge: badge, adPeer: adPeer, removeAd: arguments.removeAd)
-        case let .localPeer(renderedPeer, _, secretChat, badge, drawBorder, canAddAsTag, storyStats):
-            
-            
-            guard let peer = renderedPeer.peer else {
-                return .init(initialSize)
-            }
-            
-            guard let chatOrMonoforum = renderedPeer.chatOrMonoforumMainPeer else {
-                return .init(initialSize)
-            }
-            
-            var customAction: ShortPeerRowItem.CustomAction?
-            if peer.botInfo?.flags.contains(.hasWebApp) == true {
-                customAction = .init(title: strings().chatListOpenMiniApp, callback: {
-                    BrowserStateContext.get(arguments.context).open(tab: .mainapp(bot: .init(peer), source: .generic))
-                    _ = arguments.context.engine.peers.addRecentlySearchedPeer(peerId: peer.id).start()
-                })
-            } else {
-                customAction = nil
-            }
-            
-            return RecentPeerRowItem(initialSize, peer: peer, account: arguments.context.account, context: arguments.context, stableId: entry.stableId, titleStyle: ControlStyle(font: .medium(.text), foregroundColor: secretChat != nil ? theme.colors.accent : theme.colors.text, highlightColor:.white), borderType: [.Right], drawCustomSeparator: drawBorder, isLookSavedMessage: true, drawLastSeparator: true, canRemoveFromRecent: false, controlAction: {
-                arguments.setPeerAsTag(peer)
-            }, contextMenuItems: {
-                return peerContextMenuItems(peer: peer, chatPeerId: secretChat?.peerId ?? renderedPeer.peerId, arguments: arguments, isRecent: false)
-            }, unreadBadge: badge, canAddAsTag: canAddAsTag, storyStats: storyStats, openStory: arguments.openStory, customAction: customAction, monoforumPeer: chatOrMonoforum)
-        case let .topic(item, _, _, _, _):
-            return SearchTopicRowItem(initialSize, stableId: entry.stableId, item: item, context: arguments.context)
-        case let .recentlySearch(renderedPeer, _, secretChat, status, badge, drawBorder, storyStats, canRemoveRecent, isGrossingApp, isRecentApp):
-            
-            guard let peer = renderedPeer.peer else {
-                return .init(initialSize)
-            }
-            
-            guard let chatOrMonoforum = renderedPeer.chatOrMonoforumMainPeer else {
-                return .init(initialSize)
-            }
-            
-            var customAction: ShortPeerRowItem.CustomAction?
-            if peer.botInfo?.flags.contains(.hasWebApp) == true {
-                customAction = .init(title: strings().chatListOpenMiniApp, callback: {
-                    BrowserStateContext.get(arguments.context).open(tab: .mainapp(bot: .init(peer), source: .generic))
-                    _ = arguments.context.engine.peers.addRecentlySearchedPeer(peerId: peer.id).start()
-                })
-            } else {
-                customAction = nil
-            }
-            
-            return RecentPeerRowItem(initialSize, peer: peer, account: arguments.context.account, context: arguments.context, stableId: entry.stableId, photoSize: isGrossingApp ? NSMakeSize(30, 36) : NSMakeSize(36, 36), titleStyle: ControlStyle(font: .medium(.text), foregroundColor: secretChat != nil ? theme.colors.accent : theme.colors.text, highlightColor:.white), statusStyle: ControlStyle(font:.normal(.text), foregroundColor: status.status.attribute(NSAttributedString.Key.foregroundColor, at: 0, effectiveRange: nil) as? NSColor ?? theme.colors.grayText, highlightColor:.white), status: status.status.string, borderType: [.Right], drawCustomSeparator: drawBorder, isLookSavedMessage: true, drawLastSeparator: true, canRemoveFromRecent: canRemoveRecent, controlAction: {
-                if let secretChat = secretChat {
-                    arguments.removeRecentPeerId(secretChat.peerId)
-                } else {
-                    arguments.removeRecentPeerId(peer.id)
-                }
-            }, contextMenuItems: {
-                return peerContextMenuItems(peer: peer, chatPeerId: secretChat?.peerId ?? renderedPeer.peerId, arguments: arguments, isRecent: true)
-            }, unreadBadge: badge, storyStats: storyStats, openStory: arguments.openStory, customAction: customAction, isGrossingApp: isGrossingApp, isRecentApp: isRecentApp, monoforumPeer: chatOrMonoforum)
-        case let .savedMessages(peer):
-            return RecentPeerRowItem(initialSize, peer: peer, account: arguments.context.account, context: arguments.context, stableId: entry.stableId, titleStyle: ControlStyle(font: .medium(.text), foregroundColor: theme.colors.text, highlightColor:.white), borderType: [.Right], drawCustomSeparator: true, isLookSavedMessage: true, contextMenuItems: {
-                return peerContextMenuItems(peer: peer, arguments: arguments, isRecent: false)
-            })
-        case let .separator(text, index, state):
-            let right:String?
-            switch state {
-            case .short:
-                right = strings().separatorShowMore
-            case .all:
-                right = strings().separatorShowLess
-            case .clear:
-                right = strings().separatorClear
-            case let .custom(text, _):
-                right = text
-            case let .dropdown(text, _):
-                right = text
-            default:
-                right = nil
-            }
-            return SeparatorRowItem(initialSize, ChatListSearchEntryStableId.separator(index), string: text.uppercased(), right: right, state: state, border: [.Right], menuItems: {
-                var items: [ContextMenuItem] = []
-                
-                switch state {
-                case let .dropdown(_, _items):
-                    for item in _items {
-                        items.append(ContextMenuItem(item.title, handler: item.action, state: item.selected ? .on : nil))
-                    }
-                default:
-                    break
-                }
-                return items
-            })
-        case .emptySearch:
-            return SearchEmptyRowItem(initialSize, stableId: ChatListSearchEntryStableId.emptySearch)
-        case .loadingPlaceholder:
-            return SearchShimmerRowItem(initialSize, stableId: ChatListSearchEntryStableId.emptySearch)
-        case let .emptyList(listType, postSearchState, isPremium, query):
-            
-            if listType == .globalPosts {
-                return SearchGlobalApproveItem(initialSize, stableId: ChatListSearchEntryStableId.emptySearch, context: arguments.context, query: query, postState: postSearchState, isPremium: isPremium, approve: arguments.approveGlobalSearch)
-            } else {
-                let attr = NSMutableAttributedString()
-                
-                let text1: String
-                let text2: String
-                switch listType {
-                case .bots:
-                    text1 = strings().chatListAppsSearchEmptyTitle
-                    text2 = strings().chatListAppsSearchEmptyInfo
-                case .channels:
-                    text1 = strings().chatListChannelSearchEmptyTitle
-                    text2 = strings().chatListChannelSearchEmptyInfo
-                case .globalPosts:
-                    text1 = "-"
-                    text2 = "-"
-                }
-                
-                attr.append(string: text1, color: theme.colors.darkGrayText, font: .medium(.header))
-                attr.append(string: "\n")
-                attr.append(string: text2, color: theme.colors.darkGrayText, font: .normal(.text))
-                return ChatListUIHooks.shared.makeStickerHeaderItem(initialSize, ChatListSearchEntryStableId.emptySearch, arguments.context, LocalAnimatedSticker.duck_empty, attr, .clear, true)
-            }
-           
-        case let .topPeers(_, articlesEnabled, unreadArticles, selfPeer, peers, unread, online):
-            return PopularPeersRowItem(initialSize, stableId: entry.stableId, context: arguments.context, selfPeer: selfPeer, articlesEnabled: articlesEnabled, unreadArticles: unreadArticles, peers: peers, unread: unread, online: online, action: { type in
-                arguments.openTopPeer(type)
-            })
-        case let .foundStories(state, _, query):
-            return SearchStoryFoundItem(initialSize, stableId: entry.stableId, list: state, context: arguments.context, query: query, action: {
-                arguments.openStorySearch(state)
-            })
-        case let .disclaimer(text):
-            return GeneralTextRowItem(initialSize, stableId: entry.stableId, height: 50, text: .markdown(text, linkHandler: { link in
-                if link == "grossing" {
-                    alert(for: arguments.context.window, header: strings().botGrossingDisclaimerAlertHeader, info: strings().botGrossingDisclaimerAlertText, ok: strings().botGrossingDisclaimerAlertOk)
-                }
-            }), alignment: .center, centerViewAlignment: true)
+func searchMessagePeer(_ message: Message, target: SearchController.Target, accountPeerId: PeerId) -> (RenderedPeer, PeerId?) {
+    var peer = RenderedPeer(message: message)
+    if let group = message.peers[message.id.peerId] as? TelegramGroup, let migrationReference = group.migrationReference {
+        if let channelPeer = message.peers[migrationReference.peerId] {
+            peer = RenderedPeer(peer: channelPeer)
         }
-    })
-    
-    return TableEntriesTransition(deleted: deleted, inserted: inserted, updated:updated, entries: to, animated: animated, state: .none(nil))
-
+    }
+    guard case .savedMessages = target else { return (peer, nil) }
+    let sourcePeerId = message.threadId.map(PeerId.init) ?? message.sourceReference?.messageId.peerId ?? message.forwardInfo?.source?.id ?? message.forwardInfo?.author?.id ?? (message.forwardInfo == nil ? accountPeerId : PeerId(anonymousSavedMessagesId))
+    if let sourcePeer = message.peers[sourcePeerId] {
+        peer = RenderedPeer(peer: sourcePeer)
+    } else if sourcePeerId.isAnonymousSavedMessages {
+        peer = RenderedPeer(peer: TelegramUser(id: sourcePeerId, accessHash: nil, firstName: nil, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
+    }
+    return (peer, sourcePeerId)
 }
 
+func makeSearchMessageRow(_ entry: ChatListSearchEntry, arguments: SearchControllerArguments, initialSize: NSSize) -> ChatListMessageRowItem? {
+    guard case let .message(message, query, combinedState, threadInfo, _) = entry else { return nil }
+    let (peer, savedSource) = searchMessagePeer(message, target: arguments.target, accountPeerId: arguments.context.peerId)
+    let mode: ChatListRowItem.Mode
+    let titleMode: ChatListRowItem.TitleMode
+    let id: EngineChatList.Item.Id
+    if let sourcePeerId = savedSource {
+        id = .chatList(sourcePeerId)
+        mode = .savedMessages(sourcePeerId.toInt64())
+    } else if let data = threadInfo, let threadId = message.replyAttribute?.threadMessageId {
+        let threadId = Int64(threadId.id)
+        mode = .topic(threadId, data)
+        id = .forum(threadId)
+    } else {
+        id = .chatList(message.id.peerId)
+        mode = .chat
+    }
+    switch arguments.target {
+    case .forum, .savedMessages:
+        titleMode = .normal
+    case .common, .community:
+        titleMode = .forumInfo
+    }
+    return ChatListMessageRowItem(initialSize, context: arguments.context, message: message, id: id, query: query, renderedPeer: peer, readState: combinedState, mode: mode, titleMode: titleMode)
+}
+
+extension ChatListSearchEntry {
+    var searchPeer: Peer? {
+        switch self {
+        case let .localPeer(rendered, _, _, _, _, _, _), let .recentlySearch(rendered, _, _, _, _, _, _, _, _, _):
+            guard rendered.chatOrMonoforumMainPeer != nil else { return nil }
+            return rendered.peer
+        case let .globalPeer(found, _, _, _):
+            return found.peer._asPeer()
+        case let .savedMessages(peer):
+            return peer
+        default:
+            return nil
+        }
+    }
+}
+
+func searchEntryMenuItems(_ entry: ChatListSearchEntry, arguments: SearchControllerArguments, initialSize: NSSize) -> Signal<[ContextMenuItem], NoError> {
+    switch entry {
+    case let .localPeer(rendered, _, secretChat, _, _, _, _):
+        guard let peer = entry.searchPeer else { return .single([]) }
+        return peerContextMenuItems(peer: peer, chatPeerId: secretChat?.peerId ?? rendered.peerId, arguments: arguments, isRecent: false)
+    case let .recentlySearch(rendered, _, secretChat, _, _, _, _, _, _, _):
+        guard let peer = entry.searchPeer else { return .single([]) }
+        return peerContextMenuItems(peer: peer, chatPeerId: secretChat?.peerId ?? rendered.peerId, arguments: arguments, isRecent: true)
+    case let .globalPeer(found, _, _, adPeer):
+        return peerContextMenuItems(peer: found.peer._asPeer(), arguments: arguments, isRecent: false, adPeer: adPeer)
+    case let .savedMessages(peer):
+        return peerContextMenuItems(peer: peer, arguments: arguments, isRecent: false)
+    case .message:
+        return makeSearchMessageRow(entry, arguments: arguments, initialSize: initialSize)?.menuItems(in: .zero) ?? .single([])
+    case let .separator(_, _, .dropdown(_, items)):
+        return .single(items.map { ContextMenuItem($0.title, handler: $0.action, state: $0.selected ? .on : nil) })
+    default:
+        return .single([])
+    }
+}
+
+func openSearchMiniApp(_ entry: ChatListSearchEntry, arguments: SearchControllerArguments) {
+    switch entry {
+    case .localPeer, .recentlySearch:
+        guard let peer = entry.searchPeer, peer.botInfo?.flags.contains(.hasWebApp) == true else { return }
+        BrowserStateContext.get(arguments.context).open(tab: .mainapp(bot: .init(peer), source: .generic))
+        _ = arguments.context.engine.peers.addRecentlySearchedPeer(peerId: peer.id).start()
+    case .message:
+        guard let item = makeSearchMessageRow(entry, arguments: arguments, initialSize: .zero), item.miniAppCaption != nil else { return }
+        item.openWebApp()
+    default:
+        break
+    }
+}
 
 public struct AppSearchOptions : OptionSet {
     public var rawValue: UInt32
@@ -653,16 +579,27 @@ public struct SearchTags : Hashable {
     
 }
 
-private struct SearchScope : Equatable {
+struct SearchScope : Equatable {
     let query: String
     let tags: SearchTags?
     let approvedGlobalPostQuery: ApprovedGlobalPostQueryState?
     let messagesSource: SearchControllerMessaagesSourceValue
 }
 
+private struct SearchRenderUpdate {
+    let results: [ChatListSearchLoomResults.Row]
+    let loading: Bool
+    let location: ChatLocation?
+    let messageState: SearchMessagesState?
+    let messageResult: SearchMessagesResult?
+    let scope: SearchScope
+    let revision: Int
+}
+
 private struct SearchMessagesCache : Equatable {
     let scope: SearchScope
     let messages: CachedSearchMessages
+    var pageRequest: Int? = nil
 }
 
 private struct SearchAdState : Equatable {
@@ -691,13 +628,13 @@ public enum SearchControllerMessaagesSourceValue {
     public var string: String {
         switch self {
         case .allChats:
-            return strings().searchFilterAllChats
+            return L.search.filterAllChats
         case .privateChats:
-            return strings().searchFilterPrivateChats
+            return L.search.filterPrivateChats
         case .groupChats:
-            return strings().searchFilterGroupChats
+            return L.search.filterGroupChats
         case .channels:
-            return strings().searchFilterChannels
+            return L.search.filterChannels
         }
     }
     
@@ -747,21 +684,53 @@ public enum SearchControllerTarget {
     }
 }
 
-public class SearchController<Context: AccountContextProtocol>: GenericViewController<TableView>,TableViewDelegate {
+public class SearchController<Context: AccountContextProtocol>: GenericViewController<NSView> {
     public override var defaultBarTitle: String {
         return localizedString("Telegram.SearchController")
     }
     
     
-    public func findGroupStableId(for stableId: AnyHashable) -> AnyHashable? {
-        return nil
-    }
     
-    
-    public var defaultQuery: String? = nil
     
     private let context:Context
+    private let loomSearch: ChatListSearchLoomResults
+    private let loomInput = ValuePromise<ChatListSearchInput>(ignoreRepeated: true)
+    private var revision = 0
+    private var selectedForumIcon: Int64?
+    private var highlightEnabled = true
+    private var requestedPage: SearchMessagesState?
+    private var pendingPage: Int?
+    private var lastPageRequest = 0
+    private let searchMenu = MetaDisposable()
+    private var pendingCachedSearch: (query: String, messages: CachedSearchMessages)?
+
+    weak var owningSearchField: ChatListSearchField?
+    var hasInteractiveLoomResults: Bool { loomSearch.isInteractive }
+
+    private func reviseLoomInput(keepApproval: Bool = false) {
+        revision += 1
+        if !keepApproval { approvedGlobalPostQuery = nil }
+        resultsScope = nil
+        marked = false
+        searchMenu.set(nil)
+        requestedPage = nil
+        pendingPage = nil
+        currentMessagesSearchState = nil
+        _ = searchMessagesStateValue.swap(nil)
+        searchMessagesState.set(nil)
+        loomSearch.invalidate(keepVisible: true)
+        awaitingRows = true
+        pendingReturn = false
+        let scope = searchScope
+        if let cached = pendingCachedSearch, cached.query == scope.query, scope.tags?.publicPosts == true {
+            pendingCachedSearch = nil
+            setCachedMessages(cached.messages)
+        }
+        loomInput.set(.init(revision: revision, scope: scope, forumIcon: selectedForumIcon))
+    }
     private var marked: Bool = false
+    private var awaitingRows = false
+    private var pendingReturn = false
     private var resultsScope: SearchScope?
     private var searchScope: SearchScope {
         return SearchScope(query: query ?? "", tags: searchTags, approvedGlobalPostQuery: approvedGlobalPostQuery, messagesSource: messagesSource)
@@ -776,7 +745,6 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
     private let searchQuery:ValuePromise<String?> = ValuePromise(nil, ignoreRepeated: true)
     private var query: String? = nil
     private let forumTopicIconId = ValuePromise<Int64?>(nil, ignoreRepeated: true)
-    private let openPeerDisposable:MetaDisposable = MetaDisposable()
     private let statePromise:Promise<(SeparatorBlockState,SeparatorBlockState)> = Promise((SeparatorBlockState.short, SeparatorBlockState.short))
     private let disposable:MetaDisposable = MetaDisposable()
     
@@ -816,11 +784,12 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
     public func updateSearchTags(_ globalTags: SearchTags) {
        // self.query = search
         let storySourceChanged = globalTags.peerTag != self.searchTags?.peerTag || globalTags.publicPosts != self.searchTags?.publicPosts
-        self._messagesValue.set(.single((ExternalSearchMessages(), false)))
+        let changed = self.searchTags != globalTags
         self.searchTags = globalTags
         if storySourceChanged {
             self.updateGlobalStorySearch()
         }
+        if changed { reviseLoomInput() }
         self.globalTagsValue.set(globalTags)
         let screen = globalTags.text != nil ? AnalyticsScreen.searchHashtag : AnalyticsScreen.search
         if self.analyticsScreen != screen {
@@ -831,32 +800,44 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
         }
     }
     
-    public func setCachedMessages(_ cached: CachedSearchMessages) {
+    public func setCachedMessages(_ cached: CachedSearchMessages, query: String? = nil) {
+        if let query, query != self.query || searchTags?.publicPosts != true {
+            pendingCachedSearch = (query, cached)
+            return
+        }
         let cache = SearchMessagesCache(scope: self.searchScope, messages: cached)
         self.searchMessagesState.set(cache)
         _ = self.searchMessagesStateValue.modify({ _ in return cache })
     }
     
-    private var _messagesValue:Promise<(ExternalSearchMessages?, Bool)> = Promise()
-    
     public override func viewDidLoad() {
         super.viewDidLoad()
         updateContainerContentInsets(containerContentInsets, transition: .immediate)
-        genericView.delegate = self
-        genericView.needUpdateVisibleAfterScroll = true
-        //genericView.border = [.Right]
+        loomSearch.onAction = { [weak self] action, key, token, detail in
+            self?.handleLoomResult(action, key: key, token: token, detail: detail)
+        }
+        loomSearch.onLeaveEnd = { [weak self] in
+            guard let self, self.pendingPage == nil else { return }
+            self.requestedPage = nil
+        }
+        loomSearch.onAdImpression = { [weak self] id in
+            self?.context.engine.messages.markAdAsSeen(opaqueId: id)
+        }
+        loomSearch.onApprovalUnlock = { [weak self] in
+            guard let self else { return }
+            self.refreshGlobalPostSearchStateDisposable.set(self.context.engine.messages.refreshGlobalPostSearchState().startStrict())
+        }
+        loomSearch.onWindowChanged = { [weak self] old, new in
+            self?.installLoomKeys(from: old, to: new)
+        }
+        loomSearch.mount(in: genericView, arguments: arguments)
         
-        request(with: self.defaultQuery)
+        request(with: nil)
         
         if let type = self.searchTags?.listType, type == .globalPosts {
             refreshGlobalPostSearchStateDisposable.set(context.engine.messages.refreshGlobalPostSearchState().startStrict())
         }
         
-        
-        genericView.getBackgroundColor = {
-            .clear
-        }
-        genericView.documentSubviewKeptAboveRows = { $0 is SearchShimmerView }
         
         let context = self.context
         let options = self.options
@@ -864,11 +845,8 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
         let communityId = self.communityId
 
         let searchMessagesState = self.searchMessagesState
-        let searchMessagesStateValue = self.searchMessagesStateValue
-        
-        let messagesSourceValue = messagesSourceValue.get()
+
         let searchAdState = self.searchAdState.get()
-        let approvedGlobalPostQueryState = self.approvedGlobalPostQueryState.get()
 
 
         let isRevealed = self.isRevealed.get()
@@ -876,17 +854,20 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
 
         let arguments = self.arguments!
         let statePromise = self.statePromise.get()
-        let atomicSize = self.atomicSize
-        let previousSearchItems = Atomic<[AppearanceWrapperEntry<ChatListSearchEntry>]>(value: [])
         let globalStorySearchState = self.globalStorySearchState.get()
+        let loomInput = self.loomInput.get()
 
         
-        let tagsSignal: Signal<SearchTags, NoError> = globalTagsValue.get()
-        let querySignal: Signal<String?, NoError> = searchQuery.get()
+        let pageDidComplete: (Int) -> Void = { [weak self] request in
+            guard let self, self.pendingPage == request else { return }
+            self.pendingPage = nil
+            self.loomSearch.scheduleVisibilityCheck()
+        }
+        let completePage: (Int) -> Void = { request in
+            DispatchQueue.main.async { pageDidComplete(request) }
+        }
         let viewOnStageSignal: Signal<Bool, NoError> = viewOnStage |> filter { $0 } |> distinctUntilChanged
-        let approvedSignal: Signal<ApprovedGlobalPostQueryState?, NoError> = approvedGlobalPostQueryState
-        let combinedInput: Signal<(SearchTags, String?, Bool, ApprovedGlobalPostQueryState?, Int64?), NoError> = combineLatest(tagsSignal, querySignal, viewOnStageSignal, approvedSignal, forumTopicIconId.get())
-        let searchItemsForInput = { (globalTags: SearchTags, query: String?, approveGlobalPostState: ApprovedGlobalPostQueryState?, forumTopicIconId: Int64?) -> Signal<([ChatListSearchEntry], Bool, Bool, SearchMessagesState?, SearchMessagesResult?, SearchScope?), NoError> in
+        let searchItemsForInput = { (globalTags: SearchTags, query: String?, approveGlobalPostState: ApprovedGlobalPostQueryState?, forumTopicIconId: Int64?, messagesSourceValue: Signal<MessaagesSourceValue, NoError>) -> Signal<([ChatListSearchEntry], Bool, Bool, SearchMessagesState?, SearchMessagesResult?, SearchScope?), NoError> in
             let query = query ?? ""
             if case let .forum(peerId) = target, let forumTopicIconId {
                 guard options.contains(.chats) else {
@@ -899,7 +880,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                     if topics.isEmpty {
                         return ([.emptySearch], false, false, nil, nil, nil)
                     }
-                    var entries: [ChatListSearchEntry] = [.separator(text: strings().searchSeparatorTopics, index: 0, state: .none)]
+                    var entries: [ChatListSearchEntry] = [.separator(text: L.search.separatorTopics, index: 0, state: .none)]
                     entries.append(contentsOf: topics.enumerated().map { index, topic in
                         .topic(topic, 1000 + index, .none, true, false)
                     })
@@ -915,11 +896,11 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                 
                 let callback:(PeerId, Bool, MessageId?, ChatInitialAction?)->Void = { peerId, _, _, _ in }
                 
-                let link = ChatListUIHooks.shared.inApp(query, context, nil, callback)
+                let link = AppActions.perform(.chatListInApp, context, (query, nil, callback)) ?? .other
                 
                 switch link {
                 case let .followResolvedName(_, username, _, _, context, _, _):
-                    foundQueryPeers.set(HiddenChatsEntry.shared.cleared(for: query) |> mapToSignal { _ in ChatInterfaceHooks.shared.resolveUsername(username, context) })
+                    foundQueryPeers.set(HiddenChatsEntry.shared.cleared(for: query) |> mapToSignal { _ in AppActions.perform(.chatInterfaceResolveUsername, context, username) ?? .single(nil) })
                 default:
                     foundQueryPeers.set(.single(nil))
                 }
@@ -948,24 +929,9 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                     var seen = Set<PeerId>()
                     return Array(result.joined()).filter { seen.insert($0.peerId).inserted }
                 } |> mapToSignal { peers in
-                    return combineLatest(peers.map { context.account.postbox.peerView(id: $0.peerId) |> take(1) }) |> map { ($0, peers) }
-                } |> mapToSignal { peerViews, peers in
-                    
-                    let items: [UnreadMessageCountsItem] = peers.map { peer in
-                        return .peer(id: peer.peerId, handleThreads: peer.peer.map { TelegramUtilsHooks.shared.peerIsForum($0) } == true)
-                    }
-                    
-                    return context.account.postbox.unreadMessageCountsView(items: items) |> take(1) |> map { values -> ([RenderedPeer], [PeerId: UnreadSearchBadge]) in
-                        var unread:[PeerId: UnreadSearchBadge] = [:]
-                        for peerView in peerViews {
-                            let isMuted = peerView.isMuted
-                            let unreadCount = values.count(for: .peer(id: peerView.peerId, handleThreads: peerViewMainPeer(peerView).map { TelegramUtilsHooks.shared.peerIsForum($0) } == true))
-                            if let unreadCount = unreadCount, unreadCount > 0 {
-                                unread[peerView.peerId] = isMuted ? .muted(unreadCount) : .unmuted(unreadCount)
-                            }
-                        }
-                        return (peers, unread)
-                    } |> mapToSignal { peers, unread in
+                    searchUnreadBadges(postbox: context.account.postbox, peers: peers.map { ($0.peerId, $0.peer) }, requiresMembership: false)
+                    |> map { (peers, $0) }
+                } |> mapToSignal { peers, unread in
                         
                         return context.engine.data.subscribe(
                             EngineDataMap(
@@ -974,7 +940,6 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                         ) |> map { stats in
                             return (peers, unread, stats)
                         }
-                    }
                 }
                 
                 
@@ -1060,37 +1025,8 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                                  }
                                 |> mapToSignal { peers -> Signal<([FoundPeer], [FoundPeer], [PeerId : UnreadSearchBadge], [AdPeer]), NoError> in
                                     let all = peers.0 + peers.1
-                                    return combineLatest(all.map { context.account.postbox.peerView(id: $0.peer.id) |> take(1) }) |> mapToSignal { peerViews in
-                                        return context.account.postbox.unreadMessageCountsView(items: all.map {.peer(id: $0.peer.id, handleThreads: TelegramUtilsHooks.shared.peerIsForum($0.peer._asPeer()))}) |> take(1) |> map { values in
-                                            var unread:[PeerId: UnreadSearchBadge] = [:]
-                                            outer: for peerView in peerViews {
-                                                let isMuted = peerView.isMuted
-                                                let unreadCount = values.count(for: .peer(id: peerView.peerId, handleThreads: peerViewMainPeer(peerView).map { TelegramUtilsHooks.shared.peerIsForum($0) } == true))
-                                                if let unreadCount = unreadCount, unreadCount > 0 {
-                                                    if let peer = peerViewMainPeer(peerView) {
-                                                        if let peer = peer as? TelegramChannel {
-                                                            inner: switch peer.participationStatus {
-                                                            case .member:
-                                                                break inner
-                                                            default:
-                                                                continue outer
-                                                            }
-                                                        }
-                                                        if let peer = peer as? TelegramGroup {
-                                                            inner: switch peer.membership {
-                                                            case .Member:
-                                                                break inner
-                                                            default:
-                                                                continue outer
-                                                            }
-                                                        }
-                                                    }
-                                                    unread[peerView.peerId] = isMuted ? .muted(unreadCount) : .unmuted(unreadCount)
-                                                }
-                                            }
-                                            return (peers.0, peers.1, unread, peers.2)
-                                        }
-                                    }
+                                    return searchUnreadBadges(postbox: context.account.postbox, peers: all.map { ($0.peer.id, $0.peer._asPeer()) }, requiresMembership: true)
+                                    |> map { (peers.0, peers.1, $0, peers.2) }
                                 }
                                 |> map { _local, _remote, unread, adPeers -> ([ChatListSearchEntry], [ChatListSearchEntry], Bool) in
                                     var local: [ChatListSearchEntry] = []
@@ -1220,6 +1156,9 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                         |> delay(0.2, queue: prepareQueue)
                     }
                     
+                    if cache?.scope == scope, let request = cache?.pageRequest {
+                        signal = signal |> afterCompleted { completePage(request) }
+                    }
                     if let state {
                         signal = .single((state.result, state.state)) |> then(signal)
                     }
@@ -1307,9 +1246,9 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
 
                             switch target {
                             case .forum:
-                                entries.append(.separator(text: strings().searchSeparatorTopics, index: 0, state: .none))
+                                entries.append(.separator(text: L.search.separatorTopics, index: 0, state: .none))
                             default:
-                                entries.append(.separator(text: strings().searchSeparatorChatsAndContacts, index: 0, state: .none))
+                                entries.append(.separator(text: L.search.separatorChatsAndContacts, index: 0, state: .none))
                             }
                             if !remoteMessages.0.isEmpty {
                                 entries += peers
@@ -1330,7 +1269,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                                 state = .none
                             }
 
-                            entries.append(.separator(text: strings().searchSeparatorGlobalPeers, index: 10000, state: state))
+                            entries.append(.separator(text: L.search.separatorGlobalPeers, index: 10000, state: state))
                             
                             if !isRevealed {
                                 entries += remotePeers.1.prefix(5)
@@ -1340,7 +1279,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                         }
                         
                         if !hashtagSearch.0.isEmpty, let cached = hashtagSearch.2 {
-                            entries.append(.separator(text: strings().chatHashtagPublicPosts, index: 15000, state: hashtagSearch.1 ? .custom(strings().separatorShowMore, .showPublicPosts(cached)) : .none))
+                            entries.append(.separator(text: L.chat.hashtagPublicPosts, index: 15000, state: hashtagSearch.1 ? .custom(L.separator.showMore, .showPublicPosts(cached)) : .none))
                             entries += hashtagSearch.0.prefix(3)
                         }
                         
@@ -1348,9 +1287,9 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                         if !remoteMessages.0.isEmpty {
                             let blockState: SeparatorBlockState
                             if globalTags.publicPosts || globalTags.myMessages {
-                                blockState = .custom(strings().searchSeparatorShowAsMessages, .showAsMessages(onlyMy: globalTags.myMessages))
+                                blockState = .custom(L.search.separatorShowAsMessages, .showAsMessages(onlyMy: globalTags.myMessages))
                             } else {
-                                blockState = .dropdown(strings().searchFilterFrom(messagesSourceValue.string), [.init(title: MessaagesSourceValue.allChats.string, selected: messagesSourceValue == .allChats, action: {
+                                blockState = .dropdown(L.search.filterFrom(messagesSourceValue.string), [.init(title: MessaagesSourceValue.allChats.string, selected: messagesSourceValue == .allChats, action: {
                                     arguments.toggleMessageSourceValue(.allChats)
                                 }),
                                 .init(title: MessaagesSourceValue.privateChats.string, selected: messagesSourceValue == .privateChats, action: {
@@ -1363,7 +1302,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                                     arguments.toggleMessageSourceValue(.channels)
                                 })])
                             }
-                            entries.append(.separator(text: strings().searchSeparatorMessages, index: 20000, state: blockState))
+                            entries.append(.separator(text: L.search.separatorMessages, index: 20000, state: blockState))
                             entries += remoteMessages.0
                         }
                         if entries.isEmpty && !remotePeers.2 && !remoteMessages.1 {
@@ -1454,8 +1393,8 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                     let popularText: String
                     switch listType {
                     case .bots:
-                        header = strings().searchSeparatorAppsYouUse
-                        popularText = strings().searchSeparatorAppsPopular
+                        header = L.search.separatorAppsYouUse
+                        popularText = L.search.separatorAppsPopular
                         
                         if !recentApps.0.isEmpty {
                             let list = isChannelsRevealed ? recentApps.0 : Array(recentApps.0.prefix(5))
@@ -1471,7 +1410,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                                             ids[botId] = botId
                                             let stringTheme = PeerStatusStringTheme(titleFont: .medium(.title))
                                             let subCount = Int(peer.subscriberCount ?? 0)
-                                            let status = peer.subscriberCount == nil ? strings().presenceBot : strings().peerStatusUsersOther(subCount).replacingOccurrences(of: "\(subCount)", with: subCount.formattedWithSeparator)
+                                            let status = peer.subscriberCount == nil ? L.presence.bot : L.peer.statusUsers(subCount).replacingOccurrences(of: "\(subCount)", with: subCount.formattedWithSeparator)
                                             let result = PeerStatusStringResult(.initialize(string: peer.displayTitle, color: stringTheme.titleColor, font: stringTheme.titleFont), .initialize(string: status))
 
                                             entries.append(.recentlySearch(.init(peer: peer), i, nil, result, .none, true, nil, false, isGrossingApp: false, isRecentApp: true))
@@ -1494,7 +1433,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                                         ids[botId] = botId
                                         let stringTheme = PeerStatusStringTheme(titleFont: .medium(.title))
                                         let subCount = Int(peer.subscriberCount ?? 0)
-                                        let status = peer.subscriberCount == nil ? strings().presenceBot : strings().peerStatusUsersOther(subCount).replacingOccurrences(of: "\(subCount)", with: subCount.formattedWithSeparator)
+                                        let status = peer.subscriberCount == nil ? L.presence.bot : L.peer.statusUsers(subCount).replacingOccurrences(of: "\(subCount)", with: subCount.formattedWithSeparator)
                                         let result = PeerStatusStringResult(.initialize(string: peer.displayTitle, color: stringTheme.titleColor, font: stringTheme.titleFont), .initialize(string: status))
 
                                         entries.append(.recentlySearch(.init(peer: peer), i, nil, result, .none, true, nil, false, isGrossingApp: true, isRecentApp: false))
@@ -1508,12 +1447,12 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                         if entries.isEmpty {
                             entries.append(.emptyList(listType: listType, postState: nil, isPremium: context.isPremium, query: query))
                         } else {
-                            entries.append(.disclaimer(strings().botGrossingDisclaimer))
+                            entries.append(.disclaimer(L.bot.grossingDisclaimer))
                         }
                         
                     case .channels:
-                        header = strings().searchSeparatorChannelsJoined
-                        popularText = strings().searchSeparatorRecommended
+                        header = L.search.separatorChannelsJoined
+                        popularText = L.search.separatorRecommended
                         
                         if !localChannels.0.isEmpty {
                             
@@ -1534,7 +1473,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                                         ids[channelId] = channelId
                                         let stringTheme = PeerStatusStringTheme(titleFont: .medium(.title))
                                         let subCount = Int(subscribers ?? 0)
-                                        let status = subscribers == nil ? strings().peerStatusChannel : strings().peerStatusSubscribersOther(subCount).replacingOccurrences(of: "\(subCount)", with: subCount.formattedWithSeparator)
+                                        let status = subscribers == nil ? L.peer.statusChannel : L.peer.statusSubscribers(subCount).replacingOccurrences(of: "\(subCount)", with: subCount.formattedWithSeparator)
                                         let result = PeerStatusStringResult(.initialize(string: peer._asPeer().displayTitle, color: stringTheme.titleColor, font: stringTheme.titleFont), .initialize(string: status))
 
                                         entries.append(.recentlySearch(.init(peer: peer._asPeer()), i, nil, result, .none, true, storyStats, false, isGrossingApp: false, isRecentApp: false))
@@ -1553,7 +1492,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                                     ids[channel.peer.id] = channel.peer.id
                                     let stringTheme = PeerStatusStringTheme(titleFont: .medium(.title))
                                     let subCount = Int(channel.subscribers ?? 0)
-                                    let status = channel.subscribers == nil ? strings().peerStatusChannel : strings().peerStatusSubscribersOther(subCount).replacingOccurrences(of: "\(subCount)", with: subCount.formattedWithSeparator)
+                                    let status = channel.subscribers == nil ? L.peer.statusChannel : L.peer.statusSubscribers(subCount).replacingOccurrences(of: "\(subCount)", with: subCount.formattedWithSeparator)
                                     let result = PeerStatusStringResult(.initialize(string: channel.peer._asPeer().displayTitle, color: stringTheme.titleColor, font: stringTheme.titleFont), .initialize(string: status))
 
                                     entries.append(.recentlySearch(.init(channel), i, nil, result, .none, true, nil, false, isGrossingApp: false, isRecentApp: false))
@@ -1598,6 +1537,9 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                         var signal = context.engine.messages.searchMessages(location: location, query: query, state: state?.state)
                         
                         
+                        if cache?.scope == scope, let request = cache?.pageRequest {
+                            signal = signal |> afterCompleted { completePage(request) }
+                        }
                         if let state {
                             signal = .single((state.result, state.state)) |> then(signal)
                         }
@@ -1688,7 +1630,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                                             var isActive:Bool = false
                                             if let presence = peerView.peerPresences[peer.id] as? TelegramUserPresence {
                                                 let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
-                                                (_, isActive, _) = stringAndActivityForUserPresence(presence, timeDifference: context.timeDifference, relativeTo: Int32(timestamp))
+                                                (_, isActive, _) = userPresenceText(presence, timeDifference: context.timeDifference, relativeTo: Int32(timestamp))
                                             }
                                             let isMuted = peerView.isMuted
                                             let unreadCount = values.count(for: .peer(id: peerView.peerId, handleThreads: peerViewMainPeer(peerView).map { TelegramUtilsHooks.shared.peerIsForum($0) } == true))
@@ -1717,7 +1659,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                     entries.append(ChatListSearchEntry.topPeers(i, articlesEnabled: false, unreadArticles: 0, selfPeer: user, peers: top.0, unread: top.1, online: top.2))
                     
                     if recent.0.count > 0 {
-                        entries.append(.separator(text: strings().searchSeparatorRecent, index: i, state: .clear))
+                        entries.append(.separator(text: L.search.separatorRecent, index: i, state: .clear))
                         i += 1
                         for peerView in recent.0 {
                             if ids[peerView.peerId] == nil {
@@ -1806,220 +1748,249 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                 }
             }
         }
-        let searchItems = combinedInput |> mapToSignal { globalTags, query, _, approveGlobalPostState, forumTopicIconId in
-            return combineLatest(queue: prepareQueue, searchItemsForInput(globalTags, query, approveGlobalPostState, forumTopicIconId), messagesSourceValue) |> map { value, messagesSourceValue in
-                return (value, value.5 ?? SearchScope(query: query ?? "", tags: globalTags, approvedGlobalPostQuery: approveGlobalPostState, messagesSource: messagesSourceValue))
-            }
+        typealias SearchOutput = ([ChatListSearchEntry], Bool, Bool, SearchMessagesState?, SearchMessagesResult?, SearchScope?)
+        let searchItems: Signal<(SearchOutput, SearchScope, Int), NoError> = combineLatest(viewOnStageSignal, loomInput) |> mapToSignal { _, input in
+            searchItemsForInput(input.scope.tags ?? .init(messageTags: nil, peerTag: nil), input.scope.query, input.scope.approvedGlobalPostQuery, input.forumIcon, .single(input.scope.messagesSource))
+            |> map { ($0, input.scope, input.revision) }
         }
-        
-        
-        let transition = combineLatest(queue: prepareQueue, searchItems, appearanceSignal, context.globalPeerHandler.get() |> distinctUntilChanged, HiddenChatsContext.context(for: context.account).visibility) |> map { value, appearance, location, visibility in
-            return (filterHiddenSearchEntries(value.0.0, visibility: visibility, query: value.1.query).map {AppearanceWrapperEntry(entry: $0, appearance: appearance)}, value.0.1, value.0.2 ? nil : location, value.0.2, value.0.3, value.0.4, value.1)
-        }
-        |> map { entries, loading, location, animated, searchMessagesState, searchMessagesResult, scope -> (TableUpdateTransition, Bool, ChatLocation?, SearchMessagesState?, SearchMessagesResult?, SearchScope) in
-            let transition = prepareEntries(from: previousSearchItems.swap(entries) , to: entries, arguments: arguments, initialSize: atomicSize.modify { $0 }, animated: animated, target: target)
-            return (transition, loading, location, searchMessagesState, searchMessagesResult, scope)
+
+        let transition = combineLatest(queue: prepareQueue, searchItems, appearanceSignal, context.globalPeerHandler.get() |> distinctUntilChanged, HiddenChatsContext.context(for: context.account).visibility) |> map { value, appearance, location, visibility -> SearchRenderUpdate in
+            let entries = filterHiddenSearchEntries(value.0.0, visibility: visibility, query: value.1.query)
+            let location = value.0.2 ? nil : location
+            let results = ChatListSearchLoomResults.prepare(entries, context: arguments.context, target: arguments.target, appearance: appearance)
+            return SearchRenderUpdate(results: results, loading: value.0.1, location: location, messageState: value.0.3, messageResult: value.0.4, scope: value.1, revision: value.2)
         } |> deliverOnMainQueue
-        
-        
-        disposable.set(transition.start(next: { [weak self] (transition, loading, location, searchMessagesState, searchMessagesResult, scope) in
-            guard let `self` = self else {return}
-            var previousShimmerFrame: NSRect?
-            if let item = self.genericView.item(stableId: ChatListSearchEntryStableId.emptySearch) as? SearchShimmerRowItem, item.view != nil {
-                previousShimmerFrame = self.genericView.rectOf(index: item.index)
-            }
-            var approveSnapshot: (CGImage, NSRect)?
-            if loading, let item = self.genericView.item(stableId: ChatListSearchEntryStableId.emptySearch) as? SearchGlobalApproveItem, let view = item.view, let image = ModalMorphTransition.snapshotImage(view) {
-                approveSnapshot = (image, self.genericView.rectOf(index: item.index))
-            }
-            self.genericView.merge(with: transition)
-            if let (image, frame) = approveSnapshot, let item = self.genericView.item(stableId: ChatListSearchEntryStableId.emptySearch) as? SearchShimmerRowItem {
-                self.crossfadeToShimmer(from: image, frame: frame, shimmer: item)
-            }
+
+        disposable.set(transition.start(next: { [weak self] update in
+            guard let self else { return }
+            let loading = update.loading
+            let location = update.location
+            let searchMessagesState = update.messageState
+            let searchMessagesResult = update.messageResult
+            let scope = update.scope
+            let loomSearch = self.loomSearch
+            guard update.revision == self.revision, scope == self.searchScope else { return }
             self.resultsScope = scope
-            var shimmerFrame: NSRect?
-            if let item = self.genericView.item(stableId: ChatListSearchEntryStableId.emptySearch) as? SearchShimmerRowItem {
-                self.genericView.noteHeightOfRow(item.index, false)
-                shimmerFrame = self.genericView.rectOf(index: item.index)
-            }
-            if let previousShimmerFrame, previousShimmerFrame != shimmerFrame {
-                self.fadeOutShimmer(frame: previousShimmerFrame)
-            }
             self.isLoading.set(.single(loading))
-            if self.scrollupOnNextTransition {
-                self.scrollup()
-            }
-            
-            
-            self.scrollupOnNextTransition = false
+            let previousPage = self.currentMessagesSearchState
             if let searchMessagesResult, let searchMessagesState {
-                _ = searchMessagesStateValue.swap(.init(scope: scope, messages: .init(result: searchMessagesResult, state: searchMessagesState)))
-            }
-            
-            if let searchMessagesState, let searchMessagesResult {
                 self.currentMessagesSearchState = (searchMessagesResult, searchMessagesState)
             } else {
                 self.currentMessagesSearchState = nil
             }
-            
-            self._messagesValue.set(.single((ExternalSearchMessages(messages: searchMessagesResult?.messages ?? [], count: searchMessagesResult?.totalCount ?? 0), searchMessagesResult != nil)))
-            
-            if let location = location {
-                if !(self.genericView.selectedItem() is ChatListMessageRowItem) {
-                    switch location {
-                    case let .peer(peerId):
-                        let item = self.genericView.item(stableId: ChatListSearchEntryStableId.globalPeerId(peerId)) ?? self.genericView.item(stableId: ChatListSearchEntryStableId.localPeerId(peerId))
-                        if let item = item {
-                            _ = self.genericView.select(item: item, notify: false, byClick: false)
-                        }
-                    case .thread:
-                        break
-                    }
+            let canPage = !self.target.isForum && searchMessagesState != nil && searchMessagesResult?.completed == false
+            loomSearch.onNearEnd = canPage ? { [weak self] in self?.pageLoomSearch() } : nil
+            loomSearch.apply(update.results, location: location, scrollToTop: self.scrollupOnNextTransition, keepSelection: self.searchTags?.listType != nil)
+            if !update.results.allSatisfy({ $0.key == "loading" }) {
+                self.awaitingRows = false
+                if self.pendingReturn {
+                    self.pendingReturn = false
+                    self.openKeyboardSelection(loomSearch)
                 }
-            } else if self.searchTags?.listType == nil || self.searchTags == nil {
-                self.genericView.cancelSelection()
             }
+            if canPage && (previousPage?.1 != searchMessagesState || previousPage?.0.completed != false) {
+                loomSearch.scheduleVisibilityCheck()
+            }
+            self.scrollupOnNextTransition = false
             self.readyOnce()
         }))
+    }
 
-        
-        genericView.setScrollHandler { position in
-            switch position.direction {
-            case .bottom:
-                if !target.isForum {
-                    if let cache = searchMessagesStateValue.swap(nil) {
-                        searchMessagesState.set(cache)
-                    }
-                }
-            default:
-                break
+    private func pageLoomSearch() {
+        guard loomSearch.isInteractive, hasResultsForScope, !target.isForum, pendingPage == nil,
+              let (result, cursor) = currentMessagesSearchState, !result.completed,
+              requestedPage != cursor else { return }
+        lastPageRequest += 1
+        pendingPage = lastPageRequest
+        requestedPage = cursor
+        searchMessagesState.set(.init(scope: searchScope, messages: .init(result: result, state: cursor), pageRequest: lastPageRequest))
+    }
+
+    private func installLoomKeys(from old: Window?, to new: Window?) {
+        old?.removeAllHandlers(for: self)
+        guard let new else { return }
+        func arrow(_ direction: Int) -> (NSEvent) -> KeyHandlerResult {
+            return { [weak self] event in
+                guard let self, case let results = self.loomSearch, results.isInteractive,
+                      event.modifierFlags.intersection([.option, .command, .control, .shift]).isEmpty,
+                      self.highlightEnabled, self.searchFieldIsFirstResponder else { return .rejected }
+                if self.hasResultsForScope { results.moveHighlight(direction) }
+                return .invoked
             }
         }
-        
-        
+        new.set(handler: arrow(-1), with: self, for: .UpArrow, priority: .modal)
+        new.set(handler: arrow(1), with: self, for: .DownArrow, priority: .modal)
+        new.set(handler: { [weak self] event in
+            guard let self, case let results = self.loomSearch, results.isInteractive, self.searchFieldIsFirstResponder,
+                  event.modifierFlags.intersection([.option, .command, .control, .shift]).isEmpty else { return .rejected }
+            guard self.hasResultsForScope, !self.awaitingRows else {
+                self.pendingReturn = true
+                return .invoked
+            }
+            if self.marked, results.keyboardSelection(first: false) == nil { return .rejected }
+            self.openKeyboardSelection(results)
+            return .invoked
+        }, with: self, for: .Return, priority: .modal)
+    }
+
+    func openKeyboardSelection() {
+        openKeyboardSelection(loomSearch)
+    }
+
+    private func openKeyboardSelection(_ results: ChatListSearchLoomResults) {
+        guard let placement = results.keyboardSelection(first: !marked) else { return }
+        handleLoomResult("open", key: placement.key, token: placement.token, detail: "", forceClose: true)
+    }
+
+    private var searchFieldIsFirstResponder: Bool {
+        if let field = owningSearchField {
+            return field.state == .Focus && (loomSearch.currentWindow ?? window)?.firstResponder === field.input
+        }
+        return window?.firstResponder is SearchTextField
+    }
+
+    func moveLoomSearchSelection(_ direction: Int, wraps: Bool) {
+        guard case let results = loomSearch, results.isInteractive, hasResultsForScope,
+              let placement = results.keyboardSelection(direction: direction, wraps: wraps) else { return }
+        handleLoomResult("open", key: placement.key, token: placement.token, detail: "")
+        results.menuView?.revealWhenReady(id: placement.key, flash: false)
+    }
+
+    private func handleLoomResult(_ action: String, key: String, token: Int, detail: String, forceClose: Bool = false) {
+        guard case let results = loomSearch, hasResultsForScope, let row = results.current(key, token: token) else { return }
+        let valid = results.activation(key, token: token)
+        let event = results.menuView?.menuEvent ?? NSApp.currentEvent
+
+        switch action {
+        case "open":
+            guard row.selectable else { return }
+            if case let .foundStories(state, _, _) = row.entry {
+                arguments.openStorySearch(state)
+                return
+            }
+            guard searchSelectionWillChange(row.entry, byClick: true) else { return }
+            results.select(key)
+            activateSearchEntry(row.entry, forceClose: forceClose)
+        case "separator":
+            guard case let .separator(_, _, state) = row.entry, state != .none else { return }
+            if case .dropdown = state {
+                showLoomSearchMenu(searchEntryMenuItems(row.entry, arguments: arguments, initialSize: atomicSize.with { $0 }), event: event, valid: valid)
+            } else {
+                activateSearchEntry(row.entry, forceClose: false)
+            }
+        case "control":
+            switch row.entry {
+            case let .localPeer(rendered, _, _, _, _, add, _) where add:
+                if let peer = rendered.peer { arguments.setPeerAsTag(peer) }
+            case let .recentlySearch(rendered, _, secret, _, _, _, _, remove, _, _) where remove:
+                arguments.removeRecentPeerId(secret?.peerId ?? rendered.peerId)
+            default: break
+            }
+        case "miniApp", "story", "menu":
+            if action == "miniApp" {
+                openSearchMiniApp(row.entry, arguments: arguments)
+            } else if action == "story" {
+                guard let peer = row.entry.searchPeer else { return }
+                arguments.openStory(results.storyIndex(peerId: peer.id, key: key, token: token))
+            } else {
+                showLoomSearchMenu(searchEntryMenuItems(row.entry, arguments: arguments, initialSize: atomicSize.with { $0 }), event: event, valid: valid)
+            }
+        case "popular", "popularMenu":
+            guard case let .topPeers(_, _, _, selfPeer, peers, unread, online) = row.entry,
+                  let rawId = Int64(detail),
+                  let peer = ([selfPeer] + peers).first(where: { $0.id.toInt64() == rawId }) else { return }
+            let saved = peer.id == selfPeer.id
+            if action == "popular" {
+                arguments.openTopPeer(saved ? .savedMessages(peer) : .peer(peer, unread[peer.id], online[peer.id] == true))
+            } else {
+                let type: PopularItemType = saved ? .savedMessages(peer) : .peer(peer, unread[peer.id], online[peer.id] == true)
+                showLoomSearchMenu(popularPeerMenuItems(for: type, context: context), event: event, valid: valid)
+            }
+        case "ad":
+            if let ad = row.ad {
+                let menu = searchSponsoredMenu(ad, context: context, removeAd: arguments.removeAd)
+                showLoomSearchMenu(.single(menu.items.compactMap { $0 as? ContextMenuItem }), event: event, valid: valid)
+            }
+        case "approve":
+            guard case let .emptyList(.globalPosts, postState, _, query) = row.entry, !query.isEmpty else { return }
+            approveLoomSearch(query: query, postState: postState, valid: valid)
+        case "disclaimer":
+            alert(for: context.window, header: L.bot.grossingDisclaimerAlertHeader, info: L.bot.grossingDisclaimerAlertText, ok: L.bot.grossingDisclaimerAlertOk)
+        default: break
+        }
+    }
+
+    private func approveLoomSearch(query: String, postState: TelegramGlobalPostSearchState?, valid: @escaping () -> Bool) {
+        guard let postState else {
+            AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .settings, false, nil, nil))
+            return
+        }
+        if postState.remainingFreeSearches > 0 {
+            arguments.approveGlobalSearch(query, nil)
+            return
+        }
+        let price = postState.price
+        let context = self.context
+        let balance = context.starsContext.state |> take(1) |> deliverOnMainQueue
+        _ = balance.startStandalone(next: { [weak self] state in
+            if let state, state.balance.value >= price.value {
+                guard valid() else { return }
+                self?.arguments.approveGlobalSearch(query, price)
+            } else {
+                AppActions.perform(.featureShowStarsPurchase, context, (context.window, .stars, "global_search", price.value, nil))
+            }
+        })
+    }
+
+    private func showLoomSearchMenu(_ signal: Signal<[ContextMenuItem], NoError>, event: NSEvent?, valid: @escaping () -> Bool) {
+        searchMenu.set((signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] items in
+            guard valid(), !items.isEmpty, let self, let view = self.loomSearch.menuView else { return }
+            let event = event.flatMap { $0.window === view.window ? $0 : nil } ?? view.window.flatMap { window in
+                NSEvent.mouseEvent(with: .rightMouseDown, location: window.mouseLocationOutsideOfEventStream, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            }
+            guard let event else { return }
+            func guardActions(_ items: [ContextMenuItem]) {
+                for item in items {
+                    if let handler = item.handler {
+                        item.handler = { if valid() { handler() } }
+                    }
+                    if let submenu = item.submenu as? ContextMenu { guardActions(submenu.items.compactMap { $0 as? ContextMenuItem }) }
+                }
+            }
+            guardActions(items)
+            self.loomSearch.showMenu(items, event: event)
+        }))
     }
 
     public override func updateContainerContentInsets(_ insets: NSEdgeInsets, transition: ContainedViewLayoutTransition) {
         super.updateContainerContentInsets(insets, transition: transition)
-        if isLoaded() {
-            genericView.contentInsets.bottom = insets.bottom
-            genericView.scrollerInsets.bottom = 0
-        }
+        loomSearch.bottomInset = insets.bottom
     }
     
-    public override func initializer() -> TableView {
-        return TableView(frame: NSMakeRect(_frameRect.minX, _frameRect.minY, _frameRect.width, _frameRect.height - bar.height), drawBorder: true);
+    public override func initializer() -> NSView {
+        let view = loomSearch.hostView
+        view.frame = initializationRect
+        return view
     }
     
     public override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         isLoading.set(.single(false))
-        self.window?.remove(object: self, for: .UpArrow)
-        self.window?.remove(object: self, for: .DownArrow)
+        loomSearch.onStage = false
+        pendingReturn = false
+        searchMenu.set(nil)
     }
     
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        
-       
-        self.window?.set(handler: { [weak self] _ -> KeyHandlerResult in
-            guard let `self` = self else {return .rejected}
-            
-            if self.window?.firstResponder?.className != "TGUIKit.SearchTextField" {
-                return .rejected
-            }
-            
-            guard self.hasResultsForScope else {
-                return .invoked
-            }
-            
-            if let highlighted = self.genericView.highlightedItem() {
-                _ = self.genericView.select(item: highlighted)
-                self.closeNext = true
-                return .invoked
-            } else if !self.marked {
-                self.genericView.cancelSelection()
-                self.genericView.selectNext()
-                self.closeNext = true
-                return .invoked
-            }
-            
-            return .rejected
-        }, with: self, for: .Return, priority: .modal)
-        
-        
-        setHighlightEvents()
-        
+        loomSearch.onStage = true
     }
     
     public func updateHighlightEvents(_ hasChat: Bool) {
-        if !hasChat {
-            setHighlightEvents()
-        } else {
-            removeHighlightEvents()
-        }
+        highlightEnabled = !hasChat
+        if hasChat { loomSearch.clearHighlight() }
     }
     
-    private func setHighlightEvents() {
-        
-        removeHighlightEvents()
-        
-      
-        self.window?.set(handler: { [weak self] _ -> KeyHandlerResult in
-            if self?.window?.firstResponder?.className != "TGUIKit.SearchTextField" {
-                return .rejected
-            }
-            if self?.hasResultsForScope != true {
-                return .invoked
-            }
-            if let item = self?.genericView.highlightedItem(), item.index > 0 {
-                self?.genericView.highlightPrev(turnDirection: false)
-                while self?.genericView.highlightedItem() is PopularPeersRowItem || self?.genericView.highlightedItem() is SeparatorRowItem {
-                    self?.genericView.highlightNext(turnDirection: false)
-                }
-            }
-            return .invoked
-        }, with: self, for: .UpArrow, priority: .modal)
-        
-        
-        self.window?.set(handler: { [weak self] _ -> KeyHandlerResult in
-            if self?.window?.firstResponder?.className != "TGUIKit.SearchTextField" {
-                return .rejected
-            }
-            if self?.hasResultsForScope != true {
-                return .invoked
-            }
-            self?.genericView.highlightNext(turnDirection: false)
-            
-            while let item = self?.genericView.highlightedItem(), item is PopularPeersRowItem || item is SeparatorRowItem {
-                self?.genericView.highlightNext(turnDirection: false)
-                if self?.genericView.highlightedItem() === item {
-                    self?.genericView.cancelHighlight()
-                }
-            }
-            
-            return .invoked
-        }, with: self, for: .DownArrow, priority: .modal)
-        
-        
-        self.window?.set(handler: { _ -> KeyHandlerResult in
-            return .rejected
-        }, with: self, for: .UpArrow, priority: .modal, modifierFlags: [.command])
-        
-        self.window?.set(handler: { _ -> KeyHandlerResult in
-            return .rejected
-        }, with: self, for: .DownArrow, priority: .modal, modifierFlags: [.command])
-        
-        
-    }
-    
-    private func removeHighlightEvents() {
-        genericView.cancelHighlight()
-        self.window?.remove(object: self, for: .DownArrow)
-        self.window?.remove(object: self, for: .UpArrow)
-    }
-    
-
     public override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
     }
@@ -2032,7 +2003,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
     private let options: AppSearchOptions
     
     deinit {
-        openPeerDisposable.dispose()
+        searchMenu.dispose()
         globalDisposable.dispose()
         disposable.dispose()
         refreshGlobalPostSearchStateDisposable.dispose()
@@ -2047,7 +2018,8 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
         self.target = target
         self.communityId = communityId
         self.searchTags = tags
-        
+        self.loomSearch = ChatListSearchLoomResults(context: context)
+
         super.init(frame:frame)
         self.bar = .init(height: 0)
         self.analyticsScreen = tags.text != nil ? AnalyticsScreen.searchHashtag : AnalyticsScreen.search
@@ -2065,13 +2037,14 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                 return
             }
             self.approvedGlobalPostQuery = f(self.approvedGlobalPostQuery)
+            self.reviseLoomInput(keepApproval: true)
             self.approvedGlobalPostQueryState.set(self.approvedGlobalPostQuery)
         }
         
         self.arguments = SearchControllerArguments(context: context, target: target, removeRecentPeerId: { peerId in
             _ = context.engine.peers.removeRecentlySearchedPeer(peerId: peerId).start()
         }, clearRecent: {
-            verifyAlert_button(for: context.window, information: strings().searchConfirmClearHistory, successHandler: { _ in
+            verifyAlert_button(for: context.window, information: L.search.confirmClearHistory, successHandler: { _ in
                 _ = (context.engine.peers.recentlySearchedPeers() |> take(1) |> mapToSignal {
                     return combineLatest($0.map {context.engine.peers.removeRecentlySearchedPeer(peerId: $0.peer.peerId)})
                 }).start()
@@ -2095,11 +2068,16 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
             ChatUIHooks.shared.showStories(context, false, index, true)
         }, openStorySearch: { [weak self] state in
             if let query = self?.query {
-                showModal(with: StoryFoundListController(context: context, source: .hashtag(self?.searchTags?.peerTag, query), presentation: theme, existingsContext: self?.globalStorySearchContext), for: context.window)
+                if let controller = StoryFoundListController(context: context, source: .hashtag(self?.searchTags?.peerTag, query), presentation: theme, existingsContext: self?.globalStorySearchContext) {
+                    showModal(with: controller, for: context.window)
+                }
             }
         }, toggleMessageSourceValue: { [weak self] value in
-            self?.messagesSource = value
-            self?.messagesSourceValue.set(value)
+            guard let self else { return }
+            let changed = self.messagesSource != value
+            self.messagesSource = value
+            if changed { self.reviseLoomInput() }
+            self.messagesSourceValue.set(value)
         }, removeAd: { ad, all in
             updateSearchState { current in
                 var current = current
@@ -2114,7 +2092,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                 }
                 
                 if let stars {
-                    showModalText(for: window, text: strings().globalSearchPayAlertStarsSpent(strings().starListItemCountOther(Int(stars.value))))
+                    showModalText(for: window, text: L.globalSearch.payAlertStarsSpent(L.star.listItemCount(Int(stars.value))))
                 }
             }
             
@@ -2124,40 +2102,25 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
             self?.setPeerAsTag?(peer)
         }
         
-        globalDisposable.set(context.globalPeerHandler.get().start(next: { [weak self] peerId in
+        globalDisposable.set((context.globalPeerHandler.get() |> deliverOnMainQueue).start(next: { [weak self] peerId in
             if peerId == nil {
-                self?.genericView.cancelSelection()
+                self?.loomSearch.clearSelection()
             }
         }))
         
         self.globalTagsValue.set(tags)
-
+        reviseLoomInput()
     }
     
     private var scrollupOnNextTransition: Bool = false
     private var currentMessagesSearchState: (SearchMessagesResult, SearchMessagesState)?
 
-    private func crossfadeToShimmer(from image: CGImage, frame: NSRect, shimmer: SearchShimmerRowItem) {
-        let snapshot = ImageView(frame: frame)
-        snapshot.image = image
-        genericView.documentView?.addSubview(snapshot)
-        snapshot.layer?.animateAlpha(from: 1, to: 0, duration: 0.2, removeOnCompletion: false, completion: { [weak snapshot] _ in
-            snapshot?.removeFromSuperview()
-        })
-        shimmer.view?.layer?.animateAlpha(from: 0, to: 1, duration: 0.25)
-    }
-
-    private func fadeOutShimmer(frame: NSRect) {
-        let view = SearchShimmerView(frame: frame)
-        view.update(size: frame.size)
-        genericView.documentView?.addSubview(view)
-        view.layer?.animate(from: 1 as NSNumber, to: 0 as NSNumber, keyPath: "opacity", timingFunction: .easeOut, duration: 0.2, removeOnCompletion: false, completion: { [weak view] _ in
-            view?.removeFromSuperview()
-        })
-    }
-    
     func updateForumTopicIcon(_ fileId: Int64?) {
         scrollupOnNextTransition = true
+        if selectedForumIcon != fileId {
+            selectedForumIcon = fileId
+            reviseLoomInput()
+        }
         forumTopicIconId.set(fileId)
     }
 
@@ -2168,7 +2131,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
             return
         }
         
-        setHighlightEvents()
+        highlightEnabled = true
         marked = false
         
         self.query = query
@@ -2179,10 +2142,10 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
         
         
         updateGlobalStorySearch()
-        
+        reviseLoomInput()
+
         if let query = query, !query.isEmpty {
             searchQuery.set(query)
-            searchMessagesState.set(nil)
         } else {
             searchQuery.set(nil)
         }
@@ -2201,10 +2164,8 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
     }
     
     public override func scrollup(force: Bool = false) {
-        genericView.clipView.scroll(to: NSMakePoint(0, 0), animated: false)
+        loomSearch.scrollToTop()
     }
-    
-    private var closeNext: Bool = false
     
     private var analyticsMessageResultKind: AnalyticsEvents.SearchResultSelectResultKind {
         if self.searchTags?.listType == .globalPosts {
@@ -2226,7 +2187,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
         }
     }
     
-    public func selectionDidChange(row:Int, item:TableRowItem, byClick:Bool, isNew:Bool) -> Void {
+    private func activateSearchEntry(_ entry: ChatListSearchEntry, forceClose: Bool) {
         var peer:Peer?
         var peerId:PeerId?
         var messageId:MessageId?
@@ -2235,24 +2196,38 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
         let context = self.context
         var id: UIChatListEntryId?
         var resultKind: AnalyticsEvents.SearchResultSelectResultKind?
-        
-        if let item = item as? SearchTopicRowItem {
-            id = .chatId(item.item.id, item.item.renderedPeer.peerId, -1)
+        var isMessage = false
+        var isRecentApp = false
+        var adPeer: AdPeer?
+
+        switch entry {
+        case let .topic(item, _, _, _, _):
+            id = .chatId(item.id, item.renderedPeer.peerId, -1)
             resultKind = .chat
-        } else if let item = item as? ChatListMessageRowItem {
+        case .message:
+            guard let item = makeSearchMessageRow(entry, arguments: arguments, initialSize: atomicSize.with { $0 }) else { return }
+            isMessage = true
             resultKind = self.analyticsMessageResultKind
             peer = item.peer
             messageId = item.message?.id
             message = item.message
             peerId = item.peerId
             id = item.entryId
-            
             if let message = item.message {
                 context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
             }
-        } else if let item = item as? ShortPeerRowItem {
-            if let stableId = item.stableId.base as? ChatListSearchEntryStableId {
-                switch stableId {
+        case .localPeer, .recentlySearch, .globalPeer, .savedMessages:
+            switch entry {
+            case let .globalPeer(_, _, _, ad):
+                adPeer = ad
+            case let .recentlySearch(_, _, _, _, _, _, _, _, _, recentApp):
+                isRecentApp = recentApp
+            default:
+                break
+            }
+            peer = entry.searchPeer
+            if peer != nil {
+                switch entry.stableId {
                 case let .localPeerId(pId), let .secretChat(pId):
                     peerId = pId
                     resultKind = .chat
@@ -2270,8 +2245,6 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                     break
                 }
             }
-            peer = item.peer
-            
             if let peer = peer {
                 if case .savedMessages = target {
                     id = .chatId(.chatList(peer.id), peer.id, -1)
@@ -2280,12 +2253,10 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                 } else if let peerId = peerId {
                     id = .chatId(.chatList(peerId), peerId, -1)
                 }
-            }else if let peerId = peerId {
-                id = .chatId(.chatList(peerId), peerId, -1)
             }
-        } else if let item = item as? SeparatorRowItem {
-            if item.stableId == AnyHashable(ChatListSearchEntryStableId.separator(-1)) {
-                switch item.state {
+        case let .separator(_, index, state):
+            if index == -1 {
+                switch state {
                 case .short:
                     self.isChannelsRevealed.set(true)
                 case .all:
@@ -2293,8 +2264,8 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                 default:
                     break
                 }
-            } else if item.stableId == AnyHashable(ChatListSearchEntryStableId.separator(10000)) {
-                switch item.state {
+            } else if index == 10000 {
+                switch state {
                 case .short:
                     self.isRevealed.set(true)
                 case .all:
@@ -2302,41 +2273,24 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                 default:
                     break
                 }
-            } else if item.stableId == AnyHashable(ChatListSearchEntryStableId.separator(15000)) {
-                switch item.state {
-                case let .custom(_, action):
-                    switch action {
-                    case let .showPublicPosts(cached):
-                        let query = self.query ?? ""
-                        context.bindings.globalSearch(query, nil, self.hasResultsForScope ? cached : nil)
-                    default:
-                        break
-                    }
-                default:
-                    break
+            } else if index == 15000 {
+                if case let .custom(_, .showPublicPosts(cached)) = state {
+                    let query = self.query ?? ""
+                    context.bindings.globalSearch(query, nil, self.hasResultsForScope ? cached : nil)
                 }
-            } else if item.stableId == AnyHashable(ChatListSearchEntryStableId.separator(20000)) {
-                switch item.state {
-                case let .custom(_, action):
-                    switch action {
-                    case let .showAsMessages(onlyMy):
-                        let query = (self.query ?? "").replacingOccurrences(of: "[#$]", with: "", options: .regularExpression)
-                        
-                        let customChatContents = HashtagSearchGlobalChatContents(context: context, kind: .searchHashtag(hashtag: query, onlyMy: onlyMy), query: query, onlyMy: onlyMy, initialState: self.hasResultsForScope ? self.currentMessagesSearchState : nil)
-                        let current = context.bindings.rootNavigation().controller as? ChatController<Context>
-                        if case .searchHashtag(query, onlyMy) = current?.mode.customChatContents?.kind {
-                            current?.navigationController?.view.shake()
-                        } else {
-                            context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(context.peerId), mode: .customChatContents(contents: customChatContents)))
-                        }
-                    default:
-                        break
+            } else if index == 20000 {
+                if case let .custom(_, .showAsMessages(onlyMy)) = state {
+                    let query = (self.query ?? "").replacingOccurrences(of: "[#$]", with: "", options: .regularExpression)
+                    let customChatContents = HashtagSearchGlobalChatContents(context: context, kind: .searchHashtag(hashtag: query, onlyMy: onlyMy), query: query, onlyMy: onlyMy, initialState: self.hasResultsForScope ? self.currentMessagesSearchState : nil)
+                    let current = context.bindings.rootNavigation().controller as? ChatController<Context>
+                    if case .searchHashtag(query, onlyMy) = current?.mode.customChatContents?.kind {
+                        current?.navigationController?.view.shake()
+                    } else {
+                        context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(context.peerId), mode: .customChatContents(contents: customChatContents)))
                     }
-                default:
-                    break
                 }
             } else {
-                switch item.state {
+                switch state {
                 case .short:
                     statePromise.set(.single((.all, .short)))
                 case .all:
@@ -2347,13 +2301,13 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                     break
                 }
             }
-            
-
             return
-        } else if item is PopularPeersRowItem {
+        case .topPeers:
             peerId = context.peerId
             id = .chatId(.chatList(context.peerId), context.peerId, -1)
             resultKind = .recent
+        default:
+            break
         }
         
         if let resultKind {
@@ -2370,7 +2324,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
         }
         
         if let query = query, let peerId = peerId, messageId == nil {
-            let link = ChatListUIHooks.shared.inApp(query, context, peerId, { _, _, _, _ in })
+            let link = AppActions.perform(.chatListInApp, context, (query, peerId, { _, _, _, _ in })) ?? .other
             switch link {
             case let .followResolvedName(_, _, postId, _, _, _, _):
                 if let postId = postId {
@@ -2385,27 +2339,23 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
         
         
         let recently: Signal<Void, NoError>
-        if let peerId = peerId {
-            recently = (searchQuery.get() |> take(1)) |> mapToSignal { [weak self] query -> Signal<Void, NoError> in
-                if let context = self?.context, !(item is ChatListMessageRowItem) {
-                    return context.engine.peers.addRecentlySearchedPeer(peerId: peerId)
-                }
-                return .single(Void())
-            }
+        if let peerId, !isMessage {
+            recently = context.engine.peers.addRecentlySearchedPeer(peerId: peerId)
         } else {
             recently = .single(Void())
         }
         
         _ = combineLatest(storedPeer, recently).start()
         
-        removeHighlightEvents()
+        highlightEnabled = false
+        loomSearch.clearHighlight()
         
         marked = true
         
        
         
         let hasScope = searchTags?.listType != nil
-        let close = self.closeNext || (messageId == nil && !isGlobal && !hasScope)
+        let close = forceClose || (messageId == nil && !isGlobal && !hasScope)
 
         if let message, let tags = self.searchTags {
             let current = context.bindings.rootNavigation().controller as? ChatController<Context>
@@ -2418,15 +2368,13 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
         }
      
         if let peerId, let tags = self.searchTags, tags.listType == .bots {
-            if let item = item as? RecentPeerRowItem {
-                if !item.isRecentApp {
-                    ChatListUIHooks.shared.pushPeerInfo(context.bindings.rootNavigation(), context, peerId)
-                    return
-                }
+            if entry.searchPeer != nil, !isRecentApp {
+                AppActions.perform(.chatListPushPeerInfo, context, (context.bindings.rootNavigation(), peerId))
+                return
             }
         }
         
-        if let item = item as? RecentPeerRowItem, let adPeer = item.adPeer {
+        if let adPeer {
             context.engine.messages.markAdAction(opaqueId: adPeer.opaqueId, media: false, fullscreen: false)
         }
         
@@ -2435,18 +2383,14 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
         }
     }
 
-    public func selectionWillChange(row: Int, item: TableRowItem, byClick: Bool) -> Bool {
-        
-        
-        
+    private func searchSelectionWillChange(_ entry: ChatListSearchEntry, byClick: Bool) -> Bool {
         var peer: Peer? = nil
-        if let item = item as? ChatListMessageRowItem {
-            peer = item.peer
-        } else if let item = item as? ShortPeerRowItem {
-            peer = item.peer
-        } else if let item = item as? SeparatorRowItem {
+        switch entry {
+        case .message:
+            peer = makeSearchMessageRow(entry, arguments: arguments, initialSize: atomicSize.with { $0 })?.peer
+        case let .separator(_, _, state):
             if byClick {
-                switch item.state {
+                switch state {
                 case .none:
                     return false
                 default:
@@ -2455,6 +2399,8 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
             } else {
                 return false
             }
+        default:
+            peer = entry.searchPeer
         }
         
         if let peer = peer, let modalAction = navigationController?.modalAction {
@@ -2476,26 +2422,16 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
             
         }
         
-        return !(item is SearchEmptyRowItem || item is SearchShimmerRowItem)
-    }
-    
-    public func isSelectable(row:Int, item:TableRowItem) -> Bool {
-        return true
+        switch entry {
+        case .emptySearch, .loadingPlaceholder:
+            return false
+        default:
+            return true
+        }
     }
     
     public override var supportSwipes: Bool {
-        if let location = window?.mouseLocationOutsideOfEventStream {
-            let point = self.genericView.convert(location, from: nil)
-            let row = self.genericView.row(at: point)
-            if row != -1 {
-                let item = self.genericView.item(at: row)
-                if item is PopularPeersRowItem {
-                    return false
-                }
-                return true
-            }
-        }
-        return true
+        return !loomSearch.isPointerOverPopular
     }
     
 }

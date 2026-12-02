@@ -1,5 +1,6 @@
 import Foundation
 import TelegramCore
+import FoundationUtils
 
 public let markdownTaskListUncheckedNumber = "\u{001f}tg-md-task:unchecked"
 public let markdownTaskListCheckedNumber = "\u{001f}tg-md-task:checked"
@@ -135,7 +136,7 @@ private func markdownPreviewRichText(from block: InstantPageBlock) -> RichText? 
 
 /// Appends `richText`'s plain text to `out` (UTF-16), recording each inline custom emoji as a
 /// `.CustomEmoji` entity over the alt text it occupies.
-private func appendPreviewRichText(_ richText: RichText, into out: NSMutableString, entities: inout [MessageTextEntity]) {
+private func appendPreviewRichText(_ richText: RichText, into out: NSMutableString, entities: inout [MessageTextEntity], concealSpoilers: Bool) {
     switch richText {
     case .empty:
         break
@@ -145,30 +146,39 @@ private func appendPreviewRichText(_ richText: RichText, into out: NSMutableStri
          let .fixed(text), let .superscript(text), let .marked(text),
          let .textAutoEmail(text), let .textAutoPhone(text), let .textAutoUrl(text),
          let .textBankCard(text), let .textTonAddress(text), let .textBotCommand(text), let .textCashtag(text),
-         let .textHashtag(text), let .textMention(text), let .textSpoiler(text):
-        appendPreviewRichText(text, into: out, entities: &entities)
+         let .textHashtag(text), let .textMention(text):
+        appendPreviewRichText(text, into: out, entities: &entities, concealSpoilers: concealSpoilers)
+    case let .textSpoiler(text):
+        guard concealSpoilers else {
+            appendPreviewRichText(text, into: out, entities: &entities, concealSpoilers: concealSpoilers)
+            break
+        }
+        let hidden = NSMutableString()
+        var discarded: [MessageTextEntity] = []
+        appendPreviewRichText(text, into: hidden, entities: &discarded, concealSpoilers: true)
+        out.append((hidden as String).spoiler(NSRange(location: 0, length: hidden.length)))
     case let .`subscript`(text):
-        appendPreviewRichText(text, into: out, entities: &entities)
+        appendPreviewRichText(text, into: out, entities: &entities, concealSpoilers: concealSpoilers)
     case let .url(text, _, _):
-        appendPreviewRichText(text, into: out, entities: &entities)
+        appendPreviewRichText(text, into: out, entities: &entities, concealSpoilers: concealSpoilers)
     case let .email(text, _):
-        appendPreviewRichText(text, into: out, entities: &entities)
+        appendPreviewRichText(text, into: out, entities: &entities, concealSpoilers: concealSpoilers)
     case let .phone(text, _):
-        appendPreviewRichText(text, into: out, entities: &entities)
+        appendPreviewRichText(text, into: out, entities: &entities, concealSpoilers: concealSpoilers)
     case let .anchor(text, _):
-        appendPreviewRichText(text, into: out, entities: &entities)
+        appendPreviewRichText(text, into: out, entities: &entities, concealSpoilers: concealSpoilers)
     case let .textMentionName(text, _):
-        appendPreviewRichText(text, into: out, entities: &entities)
+        appendPreviewRichText(text, into: out, entities: &entities, concealSpoilers: concealSpoilers)
     case let .concat(texts):
         for text in texts {
-            appendPreviewRichText(text, into: out, entities: &entities)
+            appendPreviewRichText(text, into: out, entities: &entities, concealSpoilers: concealSpoilers)
         }
     case .image:
         break
     case let .textButton(button):
         // Previews (chat list, replies, notifications) are plain text: contribute the button's label
         // so a button-only paragraph doesn't preview as empty.
-        appendPreviewRichText(button.text, into: out, entities: &entities)
+        appendPreviewRichText(button.text, into: out, entities: &entities, concealSpoilers: concealSpoilers)
     case .formula:
         // Previews (chat list, replies, notifications) show a compact formula glyph rather than the raw
         // LaTeX source — a math-italic "𝑓𝑥" that reads like a formula icon.
@@ -181,7 +191,7 @@ private func appendPreviewRichText(_ richText: RichText, into out: NSMutableStri
             entities.append(MessageTextEntity(range: lower ..< upper, type: .CustomEmoji(stickerPack: nil, fileId: fileId)))
         }
     case let .textDate(text, _, _):
-        appendPreviewRichText(text, into: out, entities: &entities)
+        appendPreviewRichText(text, into: out, entities: &entities, concealSpoilers: concealSpoilers)
     }
 }
 
@@ -215,7 +225,7 @@ private func trimmedPreviewFragment(_ s: NSMutableString, entities: [MessageText
 /// One-line preview of a rich (InstantPage) message, for chat-list / notification previews:
 /// concatenates the leading blocks' text (until a short budget) along with `.CustomEmoji` entities
 /// so the chat list can render inline custom emoji as stickers.
-public func instantPagePreview(_ instantPage: InstantPage) -> (text: String, entities: [MessageTextEntity]) {
+public func instantPagePreview(_ instantPage: InstantPage, concealSpoilers: Bool = false) -> (text: String, entities: [MessageTextEntity]) {
     let out = NSMutableString()
     var entities: [MessageTextEntity] = []
     var total = 0
@@ -225,7 +235,7 @@ public func instantPagePreview(_ instantPage: InstantPage) -> (text: String, ent
         }
         let frag = NSMutableString()
         var fragEntities: [MessageTextEntity] = []
-        appendPreviewRichText(rich, into: frag, entities: &fragEntities)
+        appendPreviewRichText(rich, into: frag, entities: &fragEntities, concealSpoilers: concealSpoilers)
         let (trimmed, trimmedEntities) = trimmedPreviewFragment(frag, entities: fragEntities)
         if trimmed.length == 0 {
             continue

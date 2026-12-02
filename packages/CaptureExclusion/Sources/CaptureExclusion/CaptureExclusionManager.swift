@@ -192,3 +192,11 @@ private final class WeakViewRef {
     public weak var view: NSView?
     public init(_ view: NSView) { self.view = view }
 }
+
+public protocol CaptureExclusionContextProviding: AnyObject {
+    var captureExclusionManager: CaptureExclusionManager { get }
+}
+
+public func accountCaptureExclusionManager(for context: AnyObject) -> CaptureExclusionManager? {
+    return (context as? CaptureExclusionContextProviding)?.captureExclusionManager
+}

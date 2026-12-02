@@ -1,0 +1,17 @@
+import chatPaidStars
+
+component ChatInputPaidStarsPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let p = st.p
+    ZStack(alignment: .topLeading) {
+        Image(p.icon).frame(width: p.iconW, height: p.iconH).margin(leading: p.iconX, top: p.iconY).id(idp + "star")
+        Text(p.price).font(size: 13, weight: .medium).color(p.fg).lineLimit(1).margin(leading: p.textX, top: p.textY).id(idp + "price")
+    }
+        .frame(width: p.w, height: 32)
+        .background(p.bg)
+        .cornerRadius(16, curve: "continuous")
+        .pressScale(1.03)
+        .pressOpacity(1)
+        .accessibility(p.label, role: p.label == "" ? "none" : "button")
+        .onTap { chatPaidStars.send() }
+}

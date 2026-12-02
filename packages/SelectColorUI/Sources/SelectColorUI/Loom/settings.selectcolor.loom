@@ -1,0 +1,329 @@
+title "Telegram.AppearanceViewController"
+meta done = "SelectColor.Apply"
+meta doneState = "bar"
+meta analytics = "settings.account.color"
+meta ready = "data"
+meta widthState = "screenWidth"
+
+import navigate
+import selectColor
+import ui
+
+state screenWidth = 600
+state bar = ["title": "SelectColor.Apply", "enabled": false, "loading": false]
+state data = [
+    "ready": false,
+    "source": "account",
+    "destination": "profile",
+    "isPremium": false,
+    "changed": false,
+    "saving": false,
+    "peerTitle": "",
+    "subscribers": nil,
+    "bubbled": true,
+    "chatBackground": "#ffffff",
+    "previewChatMedia": "",
+    "nameColors": [],
+    "selectedNameColor": "",
+    "nameIconImage": "",
+    "nameIconBadge": "",
+    "nameIconBadgeWidth": 0,
+    "canResetName": false,
+    "profileAvatar": "",
+    "profileBgMedia": "",
+    "profileTextColor": "text",
+    "profileSubtextColor": "listGray",
+    "profileStatusMedia": "",
+    "profileStatusWidth": 0,
+    "profileStatusHeight": 0,
+    "profileColors": [],
+    "selectedProfileColor": "",
+    "profileIconImage": "",
+    "profileIconBadge": "",
+    "profileIconBadgeWidth": 0,
+    "canResetProfile": false,
+    "wallpaperBadge": "",
+    "wallpaperBadgeWidth": 0,
+    "emojiPackIconImage": "",
+    "emojiPackBadge": "",
+    "emojiPackBadgeWidth": 0,
+    "showGifts": false,
+    "hasCollections": false,
+    "collections": [],
+    "selectedCollection": 0,
+    "selectedCollectionId": -1,
+    "resaleLoading": false,
+    "resaleEmpty": false,
+    "giftRows": [],
+    "selectedGiftId": "",
+    "buyPrice": ""
+] from selectColor.state()
+
+func cardWidth() = max(0, min(600, screenWidth - 40))
+func buyWidth() = max(0, cardWidth() - 40)
+func swatchColumns() = max(1, floor((cardWidth() - 10) / 45))
+func showName() = (data.destination == "all" || data.destination == "name") && (data.source == "channel" || data.source == "account")
+func showProfile() = data.destination == "all" || data.destination == "profile"
+func nameIconFooter() = data.source == "account" ? l10n("SelectColor.Icon.Info.User") : l10n("SelectColor.Icon.Info.Channel")
+func profileIconFooter() = data.source == "account" ? l10n("SelectColor.Icon.Info.User.Profile") : (data.source == "channel" ? l10n("SelectColor.Icon.Info.Channel.Profile") : l10n("SelectColor.Icon.Info.Group.Profile"))
+func profileStatusText() = data.subscribers != nil ? (data.source == "group" ? l10n("Peer.Status.Member_other", data.subscribers) : l10n("Peer.Status.Subscribers_other", data.subscribers)) : l10n("Peer.Status.recently")
+func noGiftsText() = data.destination == "all" ? l10n("SelectColor.NoGifts") : (data.destination == "profile" ? l10n("SelectColor.NoGifts.Profile") : l10n("SelectColor.NoGifts.Name"))
+func successText() = data.source == "account" ? l10n("SelectColor.Success.Appearance.User") : (data.source == "group" ? l10n("SelectColor.Success.Appearance.Group") : l10n("SelectColor.Success.Appearance.Channel"))
+func doneBar() = ["title": "SelectColor.Apply", "enabled": !data.saving && data.changed, "loading": data.saving]
+
+on change(name) {
+    if name == "data" {
+        bar = doneBar()
+    }
+}
+
+on done() {
+    if !data.saving {
+        if data.source == "account" && !data.isPremium {
+            ui.alert(l10n("SelectColor.Premium"), "", "openPremium")
+        } else {
+            selectColor.apply("saved", "saveFailed", "closed")
+        }
+    }
+}
+
+on openPremium() {
+    navigate.premium("settings")
+}
+
+on saved() {
+    ui.toast(successText())
+    ui.done()
+}
+
+on closed() {
+    ui.done()
+}
+
+on saveFailed() {
+    ui.toast(l10n("UnknownError"))
+}
+
+on gift(key) {
+    selectColor.wearCollectible(key)
+}
+
+on scrollEnd() {
+    selectColor.loadMore()
+}
+
+on removed() {
+    selectColor.cancel()
+}
+
+component ColorSwatches(colors, selected, scope, id) {
+    let perRow = swatchColumns()
+    let rows = count(colors) > 0 ? ceil(count(colors) / perRow) : 0
+    VStack(spacing: 0, alignment: .leading) {
+        for r in range(0, rows) key r {
+            HStack(spacing: 0, alignment: .center) {
+                for c in slice(colors, r * perRow, min(count(colors), (r + 1) * perRow)) key c.id {
+                    let picked = c.id == selected
+                    ZStack {
+                        Image(c.ring).frame(width: 35, height: 35)
+                        Image(c.fill).frame(width: 35, height: 35).scale(picked ? 0.8 : 1).animation(duration: 0.2, curve: "easeOut")
+                    }.frame(width: 45, height: 45).pressOpacity(1).onTap { selectColor.toggleColor(c.id, scope) }
+                        .accessibility(c.label, role: "button", value: picked ? l10n("VoiceOver.Common.Selected") : "")
+                        .id("\(id)_\(c.id)")
+                }
+            }
+        }
+    }.padding(leading: 5, top: 5, bottom: 4, trailing: 5).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "group").id(id)
+}
+
+component NamePreview() {
+    ZStack(alignment: .topLeading) {
+        if data.bubbled {
+            Wallpaper().fillWidth().fillHeight()
+        } else {
+            Rect().background(data.chatBackground).fillWidth().fillHeight()
+        }
+        VStack(spacing: 0) {
+            Media(data.previewChatMedia).fillWidth()
+        }.padding(v: 12).fillWidth()
+        Divider().alignSelf(.bottom)
+    }.fillWidth().id("preview")
+}
+
+component ProfilePreview() {
+    let nameMax = max(0, cardWidth() - 60)
+    ZStack(alignment: .top) {
+        Media(data.profileBgMedia).frame(height: 240).fillWidth()
+        VStack(spacing: 0, alignment: .center) {
+            Image(data.profileAvatar).frame(width: 120, height: 120).cornerRadius(60).clip().margin(top: 30)
+            HStack(spacing: 0, alignment: .top) {
+                if data.profileStatusMedia != "" { Spacer().frame(width: data.profileStatusWidth + 4) }
+                Text(data.peerTitle).font(size: 18, weight: "medium").color(data.profileTextColor).lineLimit(1).frame(maxWidth: nameMax)
+                if data.profileStatusMedia != "" { Media(data.profileStatusMedia).frame(width: data.profileStatusWidth + 4, height: data.profileStatusHeight) }
+            }.margin(top: 20)
+            Text(profileStatusText()).font(size: 15).color(data.profileSubtextColor).frame(maxWidth: nameMax).margin(top: 4)
+        }.pixelCenter().fillWidth()
+    }.frame(height: 240).fillWidth().accessibility(data.peerTitle, role: "staticText", value: profileStatusText()).id("preview_profile")
+}
+
+component IconRow(id, title, badge, badgeWidth, iconImage, anchorId, scope) {
+    Row(id: id) {
+        RowTitle(text: title)
+        if badge != "" { Image(badge).frame(width: badgeWidth, height: 20).margin(leading: 8, top: 3) }
+        Spacer()
+        HStack(spacing: 0) {
+            if iconImage != "" {
+                Image(iconImage).frame(width: 25, height: 25).offset(y: -1)
+            } else {
+                RowValue(text: l10n("SelectColor.Icon.Select.Off"))
+            }
+        }.id(anchorId)
+    }.onTap { selectColor.showEmojiPanel(scope, anchorId) }
+}
+
+component WallpaperCard(title, info) {
+    Card {
+        Row(id: "wallpaper") {
+            RowTitle(text: title)
+            if data.wallpaperBadge != "" { Image(data.wallpaperBadge).frame(width: data.wallpaperBadgeWidth, height: 20).margin(leading: 8, top: 3) }
+            Spacer()
+            RowNext()
+        }.onTap { selectColor.showChannelWallpaper() }
+    }
+    Footer(text: info)
+}
+
+ZStack(alignment: .bottom) {
+    ScrollView {
+        SettingsColumn {
+            if data.ready {
+                if showName() {
+                    SectionGap()
+                    Card {
+                        NamePreview()
+                        ColorSwatches(colors: data.nameColors, selected: data.selectedNameColor, scope: "name", id: "colors")
+                        RowSeparator()
+                        IconRow(id: "icon_name", title: l10n("SelectColor.Icon.Select.Replies"), badge: data.nameIconBadge, badgeWidth: data.nameIconBadgeWidth, iconImage: data.nameIconImage, anchorId: "icon_name_anchor", scope: "name")
+                    }
+                    Footer(text: nameIconFooter())
+                    if data.canResetName {
+                        SectionGap()
+                        Card {
+                            ActionRow(title: l10n("SelectColor.ResetColor.Name"), id: "reset_color_name", color: "accent").onTap { selectColor.resetColor("name") }
+                        }
+                    }
+                }
+                if data.source == "channel" {
+                    SectionGap()
+                    WallpaperCard(title: l10n("SelectColor.ChannelWallpaper"), info: l10n("SelectColor.ChannelWallpaper.Info"))
+                }
+                if showProfile() {
+                    SectionGap()
+                    Header(text: l10n("SelectColor.ProfilePage.Title"))
+                    if data.source == "group" {
+                        Card(trailing: 0) {
+                            ProfilePreview()
+                        }
+                        SectionGap()
+                        Card(trailing: 0) {
+                            HStack(spacing: 14) {
+                                Image("icon.groupBlockBoost")
+                                Text(l10n("SelectColor.Group.BlockInfo")).markdown("medium").font(.body).color(.text).fillWidth()
+                            }.padding(leading: 14, top: 12, bottom: 12, trailing: 14).fillWidth().pixelCenter()
+                                .pressScale(1.03).pressOpacity(1).onTap { selectColor.boost() }
+                                .accessibility(l10n("SelectColor.Group.BlockInfo"), role: "button").id("group_block")
+                        }
+                        SectionGap()
+                        Card {
+                            ColorSwatches(colors: data.profileColors, selected: data.selectedProfileColor, scope: "profile", id: "colors_profile")
+                            RowSeparator()
+                            IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: data.profileIconBadge, badgeWidth: data.profileIconBadgeWidth, iconImage: data.profileIconImage, anchorId: "icon_profile_anchor", scope: "profile")
+                        }
+                    } else {
+                        Card {
+                            ProfilePreview()
+                            ColorSwatches(colors: data.profileColors, selected: data.selectedProfileColor, scope: "profile", id: "colors_profile")
+                            RowSeparator()
+                            IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: data.profileIconBadge, badgeWidth: data.profileIconBadgeWidth, iconImage: data.profileIconImage, anchorId: "icon_profile_anchor", scope: "profile")
+                        }
+                    }
+                    Footer(text: profileIconFooter())
+                    if data.canResetProfile {
+                        SectionGap()
+                        Card {
+                            ActionRow(title: l10n("SelectColor.ResetColor.Profile"), id: "reset_color_profile", color: "accent").onTap { selectColor.resetColor("profile") }
+                        }
+                    }
+                }
+                if data.source == "group" {
+                    SectionGap()
+                    Card {
+                        Row(id: "emoji_pack") {
+                            RowTitle(text: l10n("SelectColor.EmojiPack.Group"))
+                            if data.emojiPackBadge != "" { Image(data.emojiPackBadge).frame(width: data.emojiPackBadgeWidth, height: 20).margin(leading: 8, top: 3) }
+                            Spacer()
+                            if data.emojiPackIconImage != "" {
+                                Image(data.emojiPackIconImage).frame(width: 25, height: 25).offset(y: -1)
+                            } else {
+                                RowNext()
+                            }
+                        }.onTap { selectColor.showEmojiPack() }
+                    }
+                    Footer(text: l10n("SelectColor.EmojiPack.Info.Group"))
+                    SectionGap()
+                    WallpaperCard(title: l10n("SelectColor.GroupWallpaper"), info: l10n("SelectColor.GroupWallpaper.Info"))
+                }
+                if data.source == "account" && data.showGifts {
+                    SectionGap()
+                    Header(text: l10n("SelectColor.UseGift.Title"))
+                    Card(trailing: 0) {
+                        if data.hasCollections {
+                            VStack(spacing: 0, alignment: .center) {
+                                Segments(titles: data.collections, selected: data.selectedCollection)
+                                    .onChange { if data.collections[newValue] != nil { selectColor.selectCollection(data.collections[newValue].tab) } }
+                                    .id("collections")
+                            }.padding(h: 12, top: 12, bottom: 11).fillWidth()
+                                .accessibility(l10n("VoiceOver.Common.Filter"), role: "tabGroup")
+                        } else {
+                            Spacer().frame(height: 20)
+                        }
+                        if data.selectedCollectionId != -1 && count(data.giftRows) == 0 && data.resaleLoading {
+                            LoadingRow(height: 135).id("gifts_loading")
+                        } else if data.selectedCollectionId != -1 && count(data.giftRows) == 0 && data.resaleEmpty {
+                            StickerHeaderContent(source: "lottie:duck_empty") {
+                                Text(l10n("SelectColor.Empty")).font(.body).color(.secondary).textAlign(.center).padding(top: 10, bottom: 2).fillWidth()
+                            }.id("gifts_empty")
+                        }
+                        List(spacing: 0) {
+                            for row, i in data.giftRows key row.id {
+                                GiftRow(gifts: row.items, width: cardWidth(), perRow: 3, inset: 20, catalog: false, selected: data.selectedGiftId, fit: false)
+                                if i < count(data.giftRows) - 1 {
+                                    Spacer().frame(height: 20)
+                                }
+                            }
+                        }
+                        if data.selectedCollectionId == -1 && count(data.giftRows) == 0 {
+                            StickerHeaderContent(source: "lottie:duck_empty", bottom: 0) {
+                                Text(noGiftsText()).font(size: 13, weight: "medium").color(.secondary).markdown().onLink { selectColor.browseGifts() }.textAlign(.center).padding(top: 10).fillWidth()
+                            }.id("gifts_none")
+                        }
+                        Spacer().frame(height: 20)
+                    }
+                    Footer(text: l10n("SelectColor.UseGift.Info"))
+                }
+            }
+            Spacer().frame(height: (data.source == "account" && data.showGifts ? 10 : 20) + (data.buyPrice != "" ? 84 : 0))
+        }
+    }.background(.background).fillHeight()
+    if data.ready && data.buyPrice != "" {
+        ZStack(alignment: .bottom) {
+            EdgeShadow(color: "background", edge: "bottom").frame(height: 84).fillWidth()
+            Button {
+                Text(l10n("Star.Nft.BuyFor", data.buyPrice)).font(size: 13, weight: "medium").color(.accentText).lineLimit(1).textAlign(.center)
+            }.spacing(0).justify(.center).pixelCenter("round").frame(width: buyWidth(), height: 40)
+                .glass(radius: 999, tint: .accent).pressScale(1.03).pressOpacity(1)
+                .onTap { selectColor.buyAndApply(false, "closed") }.id("buy_button")
+                .margin(bottom: 8)
+        }.frame(height: 84).fillWidth().transition(.fade)
+    }
+}.fillHeight()

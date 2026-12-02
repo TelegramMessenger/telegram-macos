@@ -16,7 +16,7 @@ private struct RenderedDiamond {
     }
 }
 
-final class DiamondRenderSubmoduleCompatibilityTests: XCTestCase {
+final class DiamondRenderSubmoduleCompatibilityTests: WalletUITestCase {
     private let side = 192
 
     private func render(renderer: DiamondRenderer, device: MTLDevice, pixelFormat: MTLPixelFormat, style: DiamondStyle, highlightBoost: Float) throws -> RenderedDiamond {

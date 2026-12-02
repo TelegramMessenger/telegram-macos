@@ -1,0 +1,72 @@
+title "AIAgent.EditController.Title"
+
+import ui
+import ai
+meta priority = "medium"
+
+state agentId = 0
+state name = ""
+state instructions = ""
+state emoji = ""
+state palette = 0
+state shape = 0
+state choices = []
+state palettes = 12
+state shapes = 6
+state saving = false
+state initial = ["emoji": "", "palette": 0, "shape": 0]
+
+on submit(id) {
+    if trim(name) == "" { ui.shake("name") } else if trim(instructions) == "" { ui.shake("instructions") } else if !saving {
+        saving = true
+        ai.saveAgent("saved", agentId, trim(name), trim(instructions), emoji != initial.emoji || palette != initial.palette || shape != initial.shape ? ["emoji": emoji, "palette": palette, "shape": shape] : nil)
+    }
+}
+on open(id) {
+    if trim(name) == "" { ui.shake("name") } else if trim(instructions) == "" { ui.shake("instructions") } else if !saving {
+        saving = true
+        ai.saveAgent("saved", agentId, trim(name), trim(instructions), emoji != initial.emoji || palette != initial.palette || shape != initial.shape ? ["emoji": emoji, "palette": palette, "shape": shape] : nil)
+    }
+}
+on saved(error, agent) { saving = false; if error == "" { ui.done(agent) } else { ui.info(error) } }
+
+component AvatarCell(image, side, chosen, label) {
+    ZStack { Image(image).frame(width: side, height: side).cornerRadius(side / 2).clip() }.frame(width: 36, height: 36).cornerRadius(18).borderColor(.accent).borderWidth(chosen ? 2 : 0).pressScale(1.03).accessibility(label, role: "radioButton", value: chosen ? 1 : 0)
+}
+
+Screen {
+    SectionGap()
+    Header(text: l10n("AIAgent.EditController.Avatar"))
+    Card {
+        VStack(spacing: 16) {
+            Image("agentAvatar:\(emoji):\(palette):\(shape):1").frame(width: 72, height: 72)
+            VStack(spacing: 16, alignment: .leading) {
+            Wrap(6) {
+                for e in choices key e {
+                    AvatarCell(image: "agentAvatar:\(e):\(palette):\(shape):1", side: 30, chosen: e == emoji, label: e).onTap { emoji = e }
+                }
+            }
+            Wrap(6) {
+                for p in range(palettes) key p {
+                    AvatarCell(image: "agentAvatar:\(emoji):\(p):\(shape):0", side: 26, chosen: p == palette, label: l10n("AIAgent.EditController.Color", p + 1)).onTap { palette = p }
+                }
+            }
+            Wrap(6) {
+                for s in range(shapes) key s {
+                    AvatarCell(image: "agentAvatar:\(emoji):\(palette):\(s):0", side: 30, chosen: s == shape, label: l10n("AIAgent.EditController.Shape", s + 1)).onTap { shape = s }
+                }
+            }
+            }
+        }.padding(top: 12, bottom: 17, leading: 14, trailing: 14).fillWidth().accessibility(l10n("VoiceOver.Common.Photo"), role: "group")
+    }
+    SectionGap()
+    Header(text: l10n("AIAgent.EditController.Name"))
+    Card { InputRow(text: $name, id: "name", placeholder: l10n("AIAgent.EditController.NamePlaceholder"), limit: 60) }
+    SectionGap()
+    Header(text: l10n("AIAgent.EditController.InstructionsHeader"))
+    Card { InputRow(text: $instructions, id: "instructions", placeholder: l10n("AIAgent.EditController.InstructionsPlaceholder"), limit: 8000) }
+    SectionGap()
+    Card {
+        Row(id: "save", enabled: !saving) { RowTitle(text: saving ? l10n("AIAgent.EditController.Saving") : l10n("AIAgent.EditController.Save"), color: "accent", enabled: !saving); Spacer(); if saving { RowLoading() } }
+    }
+}

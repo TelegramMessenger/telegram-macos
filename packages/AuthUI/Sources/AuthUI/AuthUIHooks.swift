@@ -7,24 +7,22 @@ public enum AuthInAppLink {
     case external(link: String, Bool)
 }
 
-public protocol AuthUpdateTabController: ViewController {
+public extension AppAction where Input == ChatLocation, Output == ViewController {
+    static var authMakeChatController: Self { .init("auth.makeChatController") }
+}
 
+public extension AppAction where Input == (AccountWithInfo, Bool, (() -> Void)?), Output == ContextMenuItem {
+    static var authMakeAccountMenuItem: Self { .init("auth.makeAccountMenuItem") }
 }
 
 public struct AuthUIHooks {
-    public let makeChatController: (any AccountContextProtocol, ChatLocation) -> ViewController
-    public let makeAccountMenuItem: (AccountWithInfo, any AccountContextProtocol, Bool, (() -> Void)?) -> ContextMenuItem
     public let executeInApp: (AuthInAppLink) -> Void
-    public let makeUpdateTabController: (any SharedAccountContextProtocol) -> AuthUpdateTabController
+    public let makeUpdateContext: (any SharedAccountContextProtocol) -> AuthUpdateLoomLibrary.Context?
 
-    public init(makeChatController: @escaping (any AccountContextProtocol, ChatLocation) -> ViewController,
-                makeAccountMenuItem: @escaping (AccountWithInfo, any AccountContextProtocol, Bool, (() -> Void)?) -> ContextMenuItem,
-                executeInApp: @escaping (AuthInAppLink) -> Void,
-                makeUpdateTabController: @escaping (any SharedAccountContextProtocol) -> AuthUpdateTabController) {
-        self.makeChatController = makeChatController
-        self.makeAccountMenuItem = makeAccountMenuItem
+    public init(executeInApp: @escaping (AuthInAppLink) -> Void,
+                makeUpdateContext: @escaping (any SharedAccountContextProtocol) -> AuthUpdateLoomLibrary.Context?) {
         self.executeInApp = executeInApp
-        self.makeUpdateTabController = makeUpdateTabController
+        self.makeUpdateContext = makeUpdateContext
     }
 
     private static var _shared: AuthUIHooks?
@@ -46,16 +44,8 @@ public struct AuthUIHooks {
         _shared = hooks
     }
 
-    public static let placeholder = AuthUIHooks(makeChatController: { _, _ in
-        ViewController()
-    }, makeAccountMenuItem: { _, _, _, handler in
-        ContextMenuItem("", handler: handler)
-    }, executeInApp: { _ in
-    }, makeUpdateTabController: { _ in
-        AuthPlaceholderUpdateTabController()
+    public static let placeholder = AuthUIHooks(executeInApp: { _ in
+    }, makeUpdateContext: { _ in
+        nil
     })
-}
-
-private final class AuthPlaceholderUpdateTabController: ViewController, AuthUpdateTabController {
-
 }

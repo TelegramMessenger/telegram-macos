@@ -1,0 +1,45 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta heightState = "viewportHeight"
+
+state viewportHeight = 30
+state tabs = []
+state selected = ""
+state icons = []
+state selectedIcon = ""
+
+VStack(spacing: 0) {
+    ZStack(alignment: .bottomLeading) {
+        Rect().background("separator").fillWidth().frame(height: 1)
+        ScrollView(.horizontal, reveal: "search-tab." + selected, justify: .center) {
+            for tab in tabs key tab.id {
+                ZStack(alignment: .topLeading) {
+                    Text(tab.title).font(size: 13).color(tab.id == selected ? "text" : "secondary").lineLimit(1)
+                        .padding(h: 10).frame(height: 40).margin(top: -10)
+                    if tab.id == selected {
+                        HStack(spacing: 0) {
+                            Rect().background(.accent).cornerRadius(2, curve: "drawn").hardEdges().fillWidth().frame(height: 6)
+                                .matchedGeometry("searchTabSelection").animation(duration: 0.2, curve: "easeOut")
+                        }.padding(h: 10, top: 27)
+                    }
+                }.frame(height: 30).pressOpacity(1).id("search-tab." + tab.id).onTap { emit("selectTab", tab.id) }
+                    .accessibility(tab.title, role: "radioButton", value: tab.id == selected ? "1" : "0")
+            }
+        }.frame(height: 30).fillWidth()
+    }.frame(height: 30).fillWidth().clip().id("search-tabs")
+        .accessibility(l10n("VoiceOver.Search.Filters"), role: "tabGroup")
+    if viewportHeight > 30 {
+        ScrollView(.horizontal) {
+            HStack(spacing: 9) {
+                for icon in icons key icon.id {
+                    ZStack(alignment: .leading) {
+                        Image(icon.id == selectedIcon ? "icon.chatListForumTopicTagSelected" : "icon.chatListForumTopicTag")
+                            .contentMode("nine 3 5 3 15").frame(width: 30, height: 26).accessibility(role: "none")
+                        Media(icon.media).frame(width: 16, height: 16).margin(leading: 5).disabled(true).accessibility(role: "none")
+                    }.frame(width: 30, height: 40).id("search-icon." + icon.id).onTap { emit("selectIcon", icon.id) }.pressScale(0.95)
+                        .accessibility(icon.label, role: "radioButton", value: icon.id == selectedIcon ? "1" : "0")
+                }
+            }.padding(h: 10).frame(height: 40)
+        }.frame(height: 40).fillWidth()
+    }
+}.fillWidth()

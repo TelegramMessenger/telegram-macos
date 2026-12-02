@@ -35,7 +35,7 @@ public enum ShareAIContent: Equatable {
 public enum ShareAITargets {
     public static let folderId: Int32 = 1_000_000_002
 
-    public static let folder: ChatListFilter = .filter(id: folderId, title: ChatFolderTitle(text: strings().shareAITargetsAIAgents, entities: [], enableAnimations: false), emoticon: nil, data: ChatListFilterData(isShared: false, hasSharedLinks: false, categories: [], excludeMuted: false, excludeRead: false, excludeArchived: true, includePeers: ChatListFilterIncludePeers(), excludePeers: [], color: nil))
+    public static let folder: ChatListFilter = .filter(id: folderId, title: ChatFolderTitle(text: L.shareAITargets.aiAgents, entities: [], enableAnimations: false), emoticon: nil, data: ChatListFilterData(isShared: false, hasSharedLinks: false, categories: [], excludeMuted: false, excludeRead: false, excludeArchived: true, includePeers: ChatListFilterIncludePeers(), excludePeers: [], color: nil))
 
     public static var list: ((any AccountContextProtocol) -> Signal<[ShareAITarget], NoError>)?
     public static var send: ((any AccountContextProtocol, Int32, ShareAIContent, String) -> Void)?

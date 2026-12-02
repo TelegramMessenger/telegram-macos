@@ -11,10 +11,10 @@ Phase 2, after phase 1 is done: Full Keyboard Access (Tab focus on TGUIKit contr
 Phase 1 is done when all of these hold:
 
 1. **Auditor clean in the lab.** `AccessibilityAudit` (TGUIKit) reports zero issues for every component rendered by the accessibility lab and the TGUIKit tests.
-2. **Lint clean.** `tools/a11y_lint.py` reports zero icon buttons, image views or clickable controls created without a label or an explicit decorative mark.
+2. **Lint clean.** `docs/accessibility/tools/a11y_lint.py` reports zero icon buttons, image views or clickable controls created without a label or an explicit decorative mark.
 3. **Ledger complete.** Every item in `docs/accessibility/ledger.yaml` (one per screen in the macOS coverage inventory) is `done` or `n/a` with a reason.
 4. **Main flows match iOS.** Chat list rows, messages, the chat input, the chat header, the media viewer and calls read what iOS reads (see `docs/accessibility/ios-parity.md`).
-5. **Tests pass.** TGUIKit and GeneralRows accessibility tests pass with `swift test`.
+5. **Tests pass.** TGUIKit accessibility tests pass with `swift test` (`GeneralRows` has been removed).
 
 ## Rules for the implementation
 
@@ -32,7 +32,7 @@ Phase 1 is done when all of these hold:
 ## Layers
 
 1. **TGUIKit base classes**: `Control`, `Button`/`ImageButton`/`TextButton`, `TextView`, `SwitchView`, `SelectingControl`, `ImageView`, `TableRowView`/`TableRowItem`, `SearchView`, `NavigationBar`/back button, `ModalViewController`, `Window`.
-2. **GeneralRows**: `GeneralInteractedRowItem` and the other shared rows used by the `InputDataController` screens.
+2. **Shared rows (removed)**: `GeneralRows` and `InputDataController` have been removed; those screens are now Loom documents.
 3. **Main screens, iOS parity**: chat list, chat history, chat input, chat header, peer info, media viewer, calls, stories.
 4. **Long tail**: every other screen in the ledger, package by package, driven by the lint and the auditor.
 
@@ -41,4 +41,4 @@ Phase 1 is done when all of these hold:
 - `AccessibilityAudit` in TGUIKit: walks the accessibility tree and the view tree of a view or window and returns issues.
 - Accessibility lab: a TGUIKit-only window that renders every base control and shared row and prints the audit.
 - Developer menu "Accessibility Audit": audits the key window of the running app.
-- `tools/a11y_lint.py`: static check of creation sites.
+- `docs/accessibility/tools/a11y_lint.py`: static check of creation sites.

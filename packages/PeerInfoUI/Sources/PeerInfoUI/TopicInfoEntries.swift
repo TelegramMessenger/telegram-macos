@@ -1,9 +1,9 @@
 import Foundation
 import TelegramCore
+import HostedRows
 import TGUIKit
 import Postbox
 import SwiftSignalKit
-import GeneralRows
 import Localization
 import ShareUI
 import TelegramContext
@@ -15,8 +15,7 @@ final class TopicInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
     
     override func updateEditable(_ editable: Bool, peerView: PeerView, controller: PeerInfoController<Context>) -> Bool {
         
-        if let threadData = threadData, let state = state as? TopicInfoState {
-            let controller = PeerInfoNavigationHooks.shared.makeForumTopicEditController(context, peerId, threadData, state.threadId)
+        if let threadData = threadData, let state = state as? TopicInfoState, let controller = AppActions.perform(.peerInfoMakeForumTopicEditController, context, (peerId, threadData, state.threadId)) {
             self.pullNavigation()?.push(controller)
         }
         
@@ -36,7 +35,9 @@ final class TopicInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
                 }
                 link += "/\(threadId)"
                 
-                showModal(with: ShareModalController(ShareLinkObject(context, link: link)), for: context.window)
+                if let modal = ShareModalController(ShareLinkObject(context, link: link)) {
+                    showModal(with: modal, for: context.window)
+                }
             }
            
         })
@@ -47,7 +48,7 @@ final class TopicInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
         
         toggleNotificationsDisposable.set(context.engine.peers.togglePeerMuted(peerId: peerId, threadId: state.threadId).start())
         
-        showModalText(for: context.window, text: currentlyMuted ? strings().toastUnmuted : strings().toastMuted)
+        showModalText(for: context.window, text: currentlyMuted ? L.toast.unmuted : L.toast.muted)
     }
 }
 
@@ -75,12 +76,12 @@ class TopicInfoState: PeerInfoState {
 
 
 enum TopicInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
-    case info(section:Int, view: PeerView, threadPeer: EnginePeer?, editingState: Bool, threadData: MessageHistoryThreadData, threadId: Int64, viewType: GeneralViewType)
-    case addressName(section:Int, name:String, viewType: GeneralViewType)
-    case media(section:Int, controller: PeerMediaControllerHandle<Context>, isVisible: Bool, viewType: GeneralViewType)
+    case info(section:Int, view: PeerView, threadPeer: EnginePeer?, editingState: Bool, threadData: MessageHistoryThreadData, threadId: Int64, viewType: PeerInfoViewType)
+    case addressName(section:Int, name:String, viewType: PeerInfoViewType)
+    case media(section:Int, controller: PeerMediaControllerHandle, isVisible: Bool, viewType: PeerInfoViewType)
     case section(Int)
     
-    func withUpdatedViewType(_ viewType: GeneralViewType) -> TopicInfoEntry {
+    func withUpdatedViewType(_ viewType: PeerInfoViewType) -> TopicInfoEntry {
         switch self {
         case let .info(section, view, threadPeer, editingState, threadData, threadId, _): return .info(section: section, view: view, threadPeer: threadPeer, editingState: editingState, threadData: threadData, threadId: threadId, viewType: viewType)
         case let .addressName(section, name, _): return .addressName(section: section, name: name, viewType: viewType)
@@ -229,22 +230,24 @@ enum TopicInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         return self.sortIndex < other.sortIndex
     }
     
-    func item<C: AccountContextProtocol>(initialSize:NSSize, arguments:PeerInfoArguments<C>) -> TableRowItem {
+    func item<C: AccountContextProtocol>(initialSize:NSSize, arguments:PeerInfoArguments<C>) -> HostedRowItem {
         let arguments = arguments as! TopicInfoArguments<Context>
         switch self {
         case let .info(_, peerView, threadPeer, editable, threadData, threadId, viewType):
-            return PeerInfoHeadItem(initialSize, stableId: stableId.hashValue, context: arguments.context, arguments: arguments, peerView: peerView, threadData: threadData, threadId: threadId, viewType: viewType, editing: editable, threadPeer: threadPeer)
+            return PeerInfoProfileHeader(initialSize, stableId: stableId.hashValue, context: arguments.context, arguments: arguments, peerView: peerView, threadData: threadData, threadId: threadId, viewType: viewType, editing: editable, threadPeer: threadPeer)
         case let .addressName(_, value, viewType):
             let link = arguments.context.meUrlPrefix + "c/\(value)"
-            return  TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: strings().peerInfoSharelink, copyMenuText: strings().textCopyLabelShareLink, text: link, context: arguments.context, viewType: viewType, isTextSelectable: false, callback:{
-                showModal(with: ShareModalController(ShareLinkObject(arguments.context, link: link)), for: arguments.context.window)
+            return  TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: L.peerInfo.sharelink, copyMenuText: L.text.copyLabelShareLink, text: link, context: arguments.context, viewType: viewType, isTextSelectable: false, callback:{
+                if let modal = ShareModalController(ShareLinkObject(arguments.context, link: link)) {
+                    showModal(with: modal, for: arguments.context.window)
+                }
             }, selectFullWord: true, _copyToClipboard: {
                 arguments.copy(link)
             })
         case let .media(_, controller, isVisible, viewType):
-            return PeerMediaBlockRowItem(initialSize, stableId: stableId.hashValue, controller: controller.controller, isVisible: isVisible, viewType: viewType)
+            return PeerMediaBlockRowItem<Context>(initialSize, stableId: stableId.hashValue, controller: controller.controller, isVisible: isVisible, viewType: viewType)
         case .section:
-            return GeneralRowItem(initialSize, height: 20, stableId: stableId.hashValue, viewType: .separator)
+            return PeerInfoRowItem(initialSize, height: 20, stableId: stableId.hashValue, viewType: .separator)
         }
     }
 }
@@ -259,16 +262,16 @@ enum TopicInfoSection : Int {
 
 func topicInfoEntries<Context: AccountContextProtocol>(view: PeerView, threadData: MessageHistoryThreadData, threadPeer: EnginePeer?, arguments: PeerInfoArguments<Context>, mediaTabsData: PeerMediaTabsData) -> [PeerInfoEntry] {
     var entries: [TopicInfoEntry<Context>] = []
+    var addressBlock: [TopicInfoEntry<Context>] = []
     if let group = peerViewMainPeer(view), let arguments = arguments as? TopicInfoArguments<Context>, let state = arguments.state as? TopicInfoState {
         
         arguments.threadData = threadData
                 
         var infoBlock: [TopicInfoEntry<Context>] = []
-        var aboutBlock: [TopicInfoEntry<Context>] = []
         func applyBlock(_ block:[TopicInfoEntry<Context>]) {
             var block = block
             for (i, item) in block.enumerated() {
-                block[i] = item.withUpdatedViewType(bestGeneralViewType(block, for: i))
+                block[i] = item.withUpdatedViewType(bestPeerInfoViewType(block, for: i))
             }
             entries.append(contentsOf: block)
         }
@@ -283,10 +286,10 @@ func topicInfoEntries<Context: AccountContextProtocol>(view: PeerView, threadDat
         let addressName: String = group.addressName ?? "\(group.id.id._internalGetInt64Value())"
         
         if !addressName.isEmpty {
-            aboutBlock.append(.addressName(section: TopicInfoSection.desc.rawValue, name: "\(addressName)/\(state.threadId)", viewType: .singleItem))
+            addressBlock.append(.addressName(section: TopicInfoSection.desc.rawValue, name: "\(addressName)/\(state.threadId)", viewType: .singleItem))
         }
         
-        applyBlock(aboutBlock)
+        applyBlock(addressBlock)
 
         if mediaTabsData.loaded && !mediaTabsData.collections.isEmpty, let controller = arguments.mediaController() {
             entries.append(.media(section: TopicInfoSection.media.rawValue, controller: PeerMediaControllerHandle(controller), isVisible: state.editingState == nil, viewType: .singleItem))
@@ -308,7 +311,11 @@ func topicInfoEntries<Context: AccountContextProtocol>(view: PeerView, threadDat
         entries = items
     }
     
-    return entries.sorted(by: { p1, p2 -> Bool in
+    let sorted: [PeerInfoEntry] = entries.sorted(by: { p1, p2 -> Bool in
         return p1.isOrderedBefore(p2)
     })
+    return PeerInfoLoomRowsEntry.replaceProfileSections(in: sorted, infoBlock: addressBlock, infoBlockId: -3, descriptionSectionId: TopicInfoSection.desc.rawValue, arguments: arguments, sectionId: {
+        if case .section = $0 { return nil }
+        return $0.sectionId
+    }, supports: { PeerInfoLoomRowsEntry.supports($0, kinds: .all) })
 }

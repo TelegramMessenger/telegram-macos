@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentLockdownSyncTests: XCTestCase {
+final class LocalAgentLockdownSyncTests: LocalAgentTestCase {
     func testLockdownSyncPostsOnlyWhenTeleharnessDisagrees() {
         let now = Date()
         XCTAssertFalse(LocalAgentLockdownSync.shouldPost(local: true, remote: true, unsupportedSince: nil, now: now))

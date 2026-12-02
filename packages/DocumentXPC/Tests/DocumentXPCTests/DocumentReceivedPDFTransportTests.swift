@@ -41,24 +41,27 @@ final class DocumentReceivedPDFTransportTests: XCTestCase {
         return client
     }
 
-    private func pdf() throws -> Data {
+    private func pdf(width: CGFloat = 6000, height: CGFloat = 5000) throws -> Data {
         let data = NSMutableData()
         let consumer = try XCTUnwrap(CGDataConsumer(data: data))
-        var bounds = CGRect(x: 0, y: 0, width: 6000, height: 5000)
+        var bounds = CGRect(x: 0, y: 0, width: width, height: height)
         let context = try XCTUnwrap(CGContext(consumer: consumer, mediaBox: &bounds, nil))
         context.beginPDFPage(nil)
         context.setFillColor(CGColor(srgbRed: 0.7, green: 0.3, blue: 0.1, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: 6000, height: 5000))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         context.endPDFPage()
         context.closePDF()
         return data as Data
     }
 
     func testLargeReceivedPreviewCrossesNativeReplyLimitWithoutBecomingPoison() throws {
-        let data = try pdf()
+        let probe = try XCTUnwrap(NSImage(data: try pdf(width: 10, height: 10))?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let scale = max(1, probe.width / 10)
+        let pageSize = CGSize(width: 6000 / scale, height: 5000 / scale)
+        let data = try pdf(width: pageSize.width, height: pageSize.height)
         let expected = try XCTUnwrap(NSImage(data: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        XCTAssertEqual(expected.width, 6000)
-        XCTAssertEqual(expected.height, 5000)
+        XCTAssertEqual(expected.width, Int(pageSize.width) * scale)
+        XCTAssertEqual(expected.height, Int(pageSize.height) * scale)
         let service = ReceivedPDFTransportService()
         service.response = try XCTUnwrap(DocumentParser.renderReceivedPDFPreviewReply(data: data))
         XCTAssertGreaterThan(try XCTUnwrap(service.response).count, DocumentLimits.maximumReplyBytes)
@@ -69,7 +72,7 @@ final class DocumentReceivedPDFTransportTests: XCTestCase {
                 XCTAssertFalse(Thread.isMainThread)
                 XCTAssertEqual(result?.image.width, expected.width)
                 XCTAssertEqual(result?.image.height, expected.height)
-                XCTAssertEqual(result?.imageSize, CGSize(width: 6000, height: 5000))
+                XCTAssertEqual(result?.imageSize, pageSize)
                 XCTAssertEqual(client.admittedRequestCount, 0)
                 done.fulfill()
             }

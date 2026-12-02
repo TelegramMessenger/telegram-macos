@@ -76,7 +76,7 @@ public final class ChatAvatarView : Control {
         }
     }
 
-    private static func menuContext(_ item: ChatRowItem, peer: Peer) -> MenuContext {
+    private static func menuContext(_ item: any ChatFloatingAvatarRow, peer: Peer) -> MenuContext {
         let interaction = item.chatInteraction
         return MenuContext(account: ObjectIdentifier(interaction.interactionContext.account), interaction: ObjectIdentifier(interaction), chatPeerId: interaction.peerId, threadId: interaction.chatLocation.threadId, mode: interaction.mode, rowId: item.stableId, messageId: item.message?.id, peer: peer, chatPeer: interaction.peer.map(ChatPeerMenuContext.init), hasStories: item.entry.additionalData.authorStoryStats != nil)
     }
@@ -117,10 +117,10 @@ public final class ChatAvatarView : Control {
     }
     
     public override var accessibilityDefaultLabel: String? {
-        return peer.map { strings().voiceOverCommonPhotoOf($0.displayTitle) }
+        return peer.map { L.voiceOver.commonPhotoOf($0.displayTitle) }
     }
 
-    public func setPeer(item: ChatRowItem, peer: Peer, storyStats: PeerStoryStats? = nil, message: Message? = nil, size: NSSize? = nil, force: Bool = false, disableForum: Bool = false) {
+    func setPeer(item: any ChatFloatingAvatarRow, peer: Peer, storyStats: PeerStoryStats? = nil, message: Message? = nil, size: NSSize? = nil, force: Bool = false, disableForum: Bool = false) {
         
         let context = item.chatInteraction.interactionContext
         
@@ -134,7 +134,7 @@ public final class ChatAvatarView : Control {
         self.peer = peer
         if peer.id.id._internalGetInt64Value() != 0 {
             let menuContext = Self.menuContext(item, peer: peer)
-            self.updateContextMenu(ChatRowView.photoContextMenu(item, peer: peer, setOpenProgress: { [weak self] signal in
+            self.updateContextMenu(ChatAvatarContextMenu.photoContextMenu(item, peer: peer, setOpenProgress: { [weak self] signal in
                 self?.setOpenProgress(signal)
             }), context: menuContext, isCurrent: { [weak item] in
                 guard let item else { return false }
@@ -163,7 +163,7 @@ public final class ChatAvatarView : Control {
                 item?.chatInteraction.openChatPeerStories(id, peer.id, { [weak self] signal in
                     self?.setOpenProgress(signal)
                 })
-            } else if item?.chatInteraction.presentation.state == .selecting {
+            } else if item?.chatInteraction.presentation.isSelecting == true {
                 item?.chatInteraction.toggleUnderMouseMessage()
             } else {
                 item?.openInfo()

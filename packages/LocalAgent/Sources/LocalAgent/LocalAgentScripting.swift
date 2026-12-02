@@ -17,10 +17,10 @@ public enum LocalAgentScripting {
     public static func unreadSummary(_ object: Any) -> String {
         let chats = ((object as? [String: Any])?["chats"] as? [[String: Any]]) ?? []
         guard !chats.isEmpty else {
-            return strings().localAgentScriptingNoUnreadChats
+            return L.localAgent.scriptingNoUnreadChats
         }
         return chats.map { chat -> String in
-            let title = chat["title"] as? String ?? strings().localAgentScriptingChat
+            let title = chat["title"] as? String ?? L.localAgent.scriptingChat
             let unread = (chat["unread"] as? NSNumber)?.intValue ?? 0
             let last = ((chat["messages"] as? [[String: Any]])?.last?["text"] as? String)?.replacingOccurrences(of: "\n", with: " ") ?? ""
             let preview = last.count > 120 ? String(last.prefix(119)) + "…" : last

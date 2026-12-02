@@ -8,7 +8,7 @@ import TelegramContext
 
 final class TelegramAgentEnvironment: LocalAgentEnvironment {
     static let serviceUserId: Int64 = 777000
-    static let savedMessagesTitle = L10n.telegramAgentEnvironmentSavedMessages
+    static let savedMessagesTitle = L.telegramAgent.environmentSavedMessages
 
     let context: any AccountContextProtocol
     let searchCursors = LocalAgentSearchCursorCache<LocalAgentSearchCursor<Message, MessageId, SearchMessagesState>>(lifetime: LocalAgentActionDispatcher.searchCursorLifetime)
@@ -267,9 +267,9 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
             guard stars > 0 else {
                 return nil
             }
-            return L10n.telegramAgentEnvironmentPaidMessagesOther(chat.title, Int(stars))
+            return L.telegramAgent.environmentPaidMessages(chat.title, Int(stars))
         }
-        return L10n.telegramAgentEnvironmentCannotPost(chat.title)
+        return L.telegramAgent.environmentCannotPost(chat.title)
     }
 
     func messageId(_ id: Int32, in peerId: PeerId) -> MessageId {
@@ -280,40 +280,40 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
         var parts: [String] = []
         for media in message.media {
             if media is TelegramMediaImage {
-                parts.append(L10n.telegramAgentEnvironmentMediaPhoto)
+                parts.append(L.telegramAgent.environmentMediaPhoto)
             } else if let invoice = media as? TelegramMediaInvoice {
-                parts.append(L10n.telegramAgentEnvironmentMediaInvoice(invoice.title))
+                parts.append(L.telegramAgent.environmentMediaInvoice(invoice.title))
             } else if let file = media as? TelegramMediaFile {
                 if file.isVoice {
-                    parts.append(L10n.telegramAgentEnvironmentMediaVoice)
+                    parts.append(L.telegramAgent.environmentMediaVoice)
                 } else if file.isInstantVideo {
-                    parts.append(L10n.telegramAgentEnvironmentMediaVideoMessage)
+                    parts.append(L.telegramAgent.environmentMediaVideoMessage)
                 } else if file.isSticker || file.isAnimatedSticker {
-                    parts.append(L10n.telegramAgentEnvironmentMediaSticker)
+                    parts.append(L.telegramAgent.environmentMediaSticker)
                 } else if file.isVideo {
-                    parts.append(L10n.telegramAgentEnvironmentMediaVideo)
+                    parts.append(L.telegramAgent.environmentMediaVideo)
                 } else if file.isMusic {
-                    parts.append(L10n.telegramAgentEnvironmentMediaAudio(file.fileName.map { ": \($0)" } ?? ""))
+                    parts.append(L.telegramAgent.environmentMediaAudio(file.fileName.map { ": \($0)" } ?? ""))
                 } else {
-                    parts.append(L10n.telegramAgentEnvironmentMediaFile(file.fileName.map { ": \($0)" } ?? ""))
+                    parts.append(L.telegramAgent.environmentMediaFile(file.fileName.map { ": \($0)" } ?? ""))
                 }
             } else if let poll = media as? TelegramMediaPoll {
-                parts.append((poll.isClosed ? L10n.telegramAgentEnvironmentMediaClosedPoll(poll.text) : L10n.telegramAgentEnvironmentMediaPoll(poll.text)))
+                parts.append((poll.isClosed ? L.telegramAgent.environmentMediaClosedPoll(poll.text) : L.telegramAgent.environmentMediaPoll(poll.text)))
             } else if let todo = media as? TelegramMediaTodo {
                 let done = Set(todo.completions.map(\.id))
-                parts.append(L10n.telegramAgentEnvironmentMediaChecklist(todo.text, todo.items.enumerated().map { "\($0.offset). \(done.contains($0.element.id) ? "☑" : "☐") \($0.element.text)" }.joined(separator: "; ")))
+                parts.append(L.telegramAgent.environmentMediaChecklist(todo.text, todo.items.enumerated().map { "\($0.offset). \(done.contains($0.element.id) ? "☑" : "☐") \($0.element.text)" }.joined(separator: "; ")))
             } else if let map = media as? TelegramMediaMap {
-                parts.append(map.venue.map { L10n.telegramAgentEnvironmentMediaNamedLocation($0.title) } ?? L10n.telegramAgentEnvironmentMediaLocation)
+                parts.append(map.venue.map { L.telegramAgent.environmentMediaNamedLocation($0.title) } ?? L.telegramAgent.environmentMediaLocation)
             } else if let dice = media as? TelegramMediaDice {
-                parts.append(dice.value.map { L10n.telegramAgentEnvironmentMediaDiceRolled(dice.emoji, Int($0)) } ?? L10n.telegramAgentEnvironmentMediaDiceRolling(dice.emoji))
+                parts.append(dice.value.map { L.telegramAgent.environmentMediaDiceRolled(dice.emoji, Int($0)) } ?? L.telegramAgent.environmentMediaDiceRolling(dice.emoji))
             } else if media is TelegramMediaContact {
-                parts.append(L10n.telegramAgentEnvironmentMediaContact)
+                parts.append(L.telegramAgent.environmentMediaContact)
             } else if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
-                parts.append(L10n.telegramAgentEnvironmentMediaLink(content.title ?? content.url))
+                parts.append(L.telegramAgent.environmentMediaLink(content.title ?? content.url))
             } else if media is TelegramMediaAction {
-                parts.append(L10n.telegramAgentEnvironmentMediaService)
+                parts.append(L.telegramAgent.environmentMediaService)
             } else {
-                parts.append(L10n.telegramAgentEnvironmentMediaMedia)
+                parts.append(L.telegramAgent.environmentMediaMedia)
             }
         }
         if !message.text.isEmpty {
@@ -504,11 +504,11 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
         return (try? history(in: chat, limit: limit, before: before).get()) ?? []
     }
 
-    static let historyNotLoaded = L10n.telegramAgentEnvironmentHistoryNotLoaded
-    static let olderNotLoaded = L10n.telegramAgentEnvironmentOlderNotLoaded
-    static let newerNotLoaded = L10n.telegramAgentEnvironmentNewerNotLoaded
-    static let earlierInOldGroup = L10n.telegramAgentEnvironmentEarlierInOldGroup
-    static let olderNotLoadedChats = L10n.telegramAgentEnvironmentOlderNotLoadedChats
+    static let historyNotLoaded = L.telegramAgent.environmentHistoryNotLoaded
+    static let olderNotLoaded = L.telegramAgent.environmentOlderNotLoaded
+    static let newerNotLoaded = L.telegramAgent.environmentNewerNotLoaded
+    static let earlierInOldGroup = L.telegramAgent.environmentEarlierInOldGroup
+    static let olderNotLoadedChats = L.telegramAgent.environmentOlderNotLoadedChats
 
     func index(of id: Int32, in chat: LocalAgentChat, peerId: PeerId) -> MessageIndex? {
         let messageId = messageId(id, in: peerId)
@@ -530,7 +530,7 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
         var edge: MessageIndex?
         if let before {
             guard let index = index(of: before, in: chat, peerId: peerId) else {
-                return .failure(.failed(L10n.telegramAgentEnvironmentMessageNotFound(Int(before))))
+                return .failure(.failed(L.telegramAgent.environmentMessageNotFound(Int(before))))
             }
             anchor = .message(index)
             edge = index
@@ -591,7 +591,7 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
         return (try? foundMessages(query, in: chat, filter: filter, limit: limit).get()) ?? []
     }
 
-    static let searchNotAnswered = L10n.telegramAgentEnvironmentSearchNotAnswered
+    static let searchNotAnswered = L.telegramAgent.environmentSearchNotAnswered
 
     func foundMessages(_ query: String, in chat: LocalAgentChat?, filter: LocalAgentSearchFilter, limit: Int) -> Result<[(chat: LocalAgentChat, message: LocalAgentMessage)], LocalAgentActionError> {
         if filter.tag == nil, let problem = emptySearchProblem(query, in: chat, filter: filter) {
@@ -745,14 +745,14 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
 
     func createFolder(title: String, emoji: String?, chats: [LocalAgentChat]) -> Result<LocalAgentFolder, LocalAgentActionError> {
         guard let filters = wait(context.engine.peers.currentChatListFilters()) else {
-            return .failure(.failed(L10n.telegramAgentEnvironmentFoldersNotLoaded))
+            return .failure(.failed(L.telegramAgent.environmentFoldersNotLoaded))
         }
         let limits = folderLimits()
         if filters.filter({ if case .filter = $0 { return true } else { return false } }).count >= limits.folders {
-            return .failure(.failed(L10n.telegramAgentEnvironmentFolderLimitOther(Int(limits.folders))))
+            return .failure(.failed(L.telegramAgent.environmentFolderLimit(Int(limits.folders))))
         }
         if chats.count > limits.chats {
-            return .failure(.failed(L10n.telegramAgentEnvironmentFolderChatLimitOther(Int(limits.chats))))
+            return .failure(.failed(L.telegramAgent.environmentFolderChatLimit(Int(limits.chats))))
         }
         var include = ChatListFilterIncludePeers()
         include.setPeers(chats.compactMap { peerId($0) })
@@ -813,7 +813,7 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
             return .filter(id: id, title: title.map { ChatFolderTitle(text: $0, entities: [], enableAnimations: true) } ?? currentTitle, emoticon: emoticon, data: data)
         }
         if tooMany {
-            return .failure(.failed(L10n.telegramAgentEnvironmentFolderChatLimitOther(Int(maxChats))))
+            return .failure(.failed(L.telegramAgent.environmentFolderChatLimit(Int(maxChats))))
         }
         return folder.map { .success($0) } ?? .failure(.failed("could not change the folder"))
     }
@@ -921,11 +921,11 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
         case let .some(.some(error)):
             switch error {
             case .tooMuchJoined:
-                return L10n.telegramAgentEnvironmentTooManyChats
+                return L.telegramAgent.environmentTooManyChats
             case .inviteRequestSent:
                 return nil
             default:
-                return L10n.telegramAgentEnvironmentJoinRefused
+                return L.telegramAgent.environmentJoinRefused
             }
         case .none:
             return "joining timed out"
@@ -951,7 +951,7 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
         case .done:
             return nil
         case let .limitExceeded(_, limit):
-            return L10n.telegramAgentEnvironmentPinnedChatLimitOther(Int(limit))
+            return L.telegramAgent.environmentPinnedChatLimit(Int(limit))
         case .none:
             return "pinning timed out"
         }
@@ -984,7 +984,10 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
     func news(_ feed: LocalAgentNewsFeed, limit: Int, unreadOnly: Bool) -> [LocalAgentPost]? {
         switch feed {
         case .added:
-            let context = self.context.engine.feed.addedFeedContext(filterId: 0, source: newsServerAvailable ? .server : .localChannels)
+            guard newsServerAvailable else {
+                return nil
+            }
+            let context = self.context.engine.feed.addedFeedContext(filterId: 0, requestsHeld: false)
             guard var state = wait(context.state |> filter { !$0.isLoadingInitial && (!$0.entries.isEmpty || $0.hasError) }, timeout: 20) ?? wait(context.state) else {
                 return nil
             }
@@ -1008,7 +1011,7 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
             guard newsServerAvailable else {
                 return nil
             }
-            let context = self.context.engine.feed.forYouFeedContext()
+            let context = self.context.engine.feed.forYouFeedContext(requestsHeld: false)
             let loaded = context.state |> filter { state in
                 state.didLoadSnapshot && !state.isLoadingMore && (state.hasError || state.isExhausted || state.items.contains { if case .post = $0 { return true } else { return false } })
             }
@@ -1125,12 +1128,12 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
     }
 
     private func present(_ chat: LocalAgentChat, text: String?) -> Bool {
-        guard let hooks = LocalAgentHooks.shared, let peerId = peerId(chat) else {
+        guard AppActions.isRegistered(.localAgentOpenChat), let peerId = peerId(chat) else {
             return false
         }
         let context = self.context
         self.onMainAsync {
-            hooks.openChat(context, peerId, text)
+            AppActions.perform(.localAgentOpenChat, context, (peerId, text))
         }
         return true
     }
@@ -1199,7 +1202,7 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
         case .some(.none):
             return nil
         case .some(.some):
-            return L10n.telegramAgentEnvironmentEditRefused
+            return L.telegramAgent.environmentEditRefused
         case .none:
             return "the edit timed out"
         }
@@ -1249,7 +1252,7 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
         case .some(.none):
             return nil
         case .some(.some):
-            return L10n.telegramAgentEnvironmentPinRefused
+            return L.telegramAgent.environmentPinRefused
         case .none:
             return "pinning timed out"
         }
@@ -1292,34 +1295,37 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
         return finish(context.engine.peers.updatePeersGroupIdInteractively(peerIds: [peerId], groupId: archived ? .archive : .root)) != nil
     }
 
-    func confirm(_ confirmation: LocalAgentConfirmation) -> Bool {
-        guard let hooks = LocalAgentHooks.shared else {
-            return false
+    func confirm(_ confirmation: LocalAgentConfirmation) -> LocalAgentPendingConfirmation.Outcome {
+        guard AppActions.isRegistered(.localAgentConfirm) else {
+            return .declined
         }
         let semaphore = DispatchSemaphore(value: 0)
-        var approved = false
+        var outcome = LocalAgentPendingConfirmation.Outcome.declined
         let context = self.context
         self.onMainAsync {
-            hooks.confirm(context, confirmation) { result in
-                approved = result
+            AppActions.perform(.localAgentConfirm, context, (confirmation, { result in
+                outcome = result
                 semaphore.signal()
-            }
+            }))
         }
-        return waitForAgentOperation(semaphore, timeout: 170) && approved
+        guard waitForAgentOperation(semaphore, timeout: 170) else {
+            return LocalAgentOperationAccess.isAllowed ? .expired : .declined
+        }
+        return outcome
     }
 
     func handOff(_ confirmation: LocalAgentConfirmation) -> Bool {
-        guard let hooks = LocalAgentHooks.shared, confirmation.handsOff else {
+        guard AppActions.isRegistered(.localAgentConfirm), confirmation.handsOff else {
             return false
         }
         let semaphore = DispatchSemaphore(value: 0)
         var taken = false
         let context = self.context
         self.onMainAsync {
-            hooks.confirm(context, confirmation) { result in
-                taken = result
+            AppActions.perform(.localAgentConfirm, context, (confirmation, { result in
+                taken = result == .approved
                 semaphore.signal()
-            }
+            }))
         }
         return waitForAgentOperation(semaphore, timeout: 5) && taken
     }

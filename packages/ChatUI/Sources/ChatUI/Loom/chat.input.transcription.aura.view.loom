@@ -1,0 +1,71 @@
+component ChatInputTranscriptionAuraGradient(a, name) {
+    Rect()
+        .frame(width: a.side, height: a.side)
+        .margin(leading: a.sx, top: a.sy)
+        .gradient(type: "conic", colors: a.colors, locations: a.locs, center: [0.5, 0.5], startAngle: 0)
+        .keyframes(gradientColors: a.flow ? a.cflow : [a.colors, a.colors], duration: 9, repeat: true, curve: "linear")
+        .accessibility(role: "none")
+        .id(name + ".conic")
+}
+
+component ChatInputTranscriptionAuraStroke(a, d, w, o, blur, name) {
+    ZStack(alignment: .topLeading) {
+        ChatInputTranscriptionAuraGradient(a: a, name: name)
+    }
+        .frame(width: a.w, height: a.h)
+        .mask(["path": d, "stroke": w, "cap": "round", "join": "round"])
+        .opacity(o)
+        .blur(blur)
+        .animation(duration: 0.1, curve: "linear")
+        .id(name)
+}
+
+component ChatInputTranscriptionAuraPart(key, st) {
+    let idp = key == "" ? "" : key + "."
+    let a = st.a
+    ZStack(alignment: .topLeading) {
+        if a.on {
+            ZStack(alignment: .topLeading) {
+                if a.glowsOn {
+                    for g in a.glows key g.i {
+                        ChatInputTranscriptionAuraStroke(a: a, d: a.field, w: g.w, o: g.o, blur: g.blur, name: idp + "aura.glow\(g.i)")
+                    }
+                }
+                for p in a.pulses key p.id {
+                    ZStack(alignment: .topLeading) {
+                        ZStack(alignment: .topLeading) {
+                            ChatInputTranscriptionAuraGradient(a: a, name: idp + "aura.pulse\(p.id)")
+                        }
+                            .frame(width: a.w, height: a.h)
+                            .mask(["path": p.paths[0], "stroke": p.w, "cap": "round", "join": "round"])
+                            .keyframes(path: p.paths, lineWidth: p.lws, times: p.times, duration: p.d, curve: "linear", restart: p.id)
+                            .blur(p.blur)
+                            .id(idp + "aura.pulse\(p.id).stroke")
+                    }
+                        .frame(width: a.w, height: a.h)
+                        .keyframes(opacity: p.ops, times: p.times, duration: p.d, curve: "linear", restart: p.id)
+                        .id(idp + "aura.pulse\(p.id)")
+                }
+                ChatInputTranscriptionAuraStroke(a: a, d: a.field, w: a.ribbon, o: 1, blur: 0, name: idp + "aura.ribbon")
+                ZStack(alignment: .topLeading) {
+                    ChatInputTranscriptionAuraGradient(a: a, name: idp + "aura.filament")
+                }
+                    .frame(width: a.w, height: a.h)
+                    .mask(["path": a.fpaths[0], "stroke": 1, "cap": "round", "join": "round"])
+                    .keyframes(path: a.fpaths, duration: a.fd, repeat: true, curve: "linear", restart: a.fr)
+                    .opacity(a.fo)
+                    .animation(duration: 0.1, curve: "linear")
+                    .id(idp + "aura.filament")
+            }
+                .frame(width: a.w, height: a.h)
+                .mask(path: a.exterior, fillRule: "evenOdd")
+                .opacity(a.o)
+                .animation(duration: a.od, curve: "easeOut")
+                .offset(x: 0 - a.pad, y: 0 - a.pad)
+                .accessibility(role: "none")
+                .id(idp + "aura")
+        }
+    }
+        .frame(width: max(0, a.w - a.pad * 2), height: max(0, a.h - a.pad * 2))
+        .accessibility(role: "none")
+}

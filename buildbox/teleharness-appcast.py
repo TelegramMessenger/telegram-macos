@@ -43,7 +43,7 @@ def appcast(title, build, version, signature, length, url, internal_url, minimum
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--title", default="Teleharness")
+    parser.add_argument("--title", default="Dictator")
     parser.add_argument("--build", required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--signature", required=True)

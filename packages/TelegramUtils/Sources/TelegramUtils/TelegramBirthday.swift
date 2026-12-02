@@ -60,7 +60,7 @@ public extension TelegramBirthday {
     }
     var formattedYears: String {
         if let year = yearsSince(), year > 0 {
-            let string = formatted + " (\(strings().birthdayYearsOldOther(year)))"
+            let string = formatted + " (\(L.birthday.yearsOld(year)))"
             if isToday {
                 return "🎂 " + string
             } else {

@@ -1,0 +1,40 @@
+import telegram
+import plugin
+
+state context = [:]
+state selected = nil from telegram.messages.get(id: context.messageId)
+state translation = ""
+
+func translate(phrase) = phrase == "Bonjour !" ? "Hello!" :
+    phrase == "À bientôt !" ? "See you soon!" :
+    phrase == "Merci beaucoup !" ? "Thank you very much!" :
+    phrase == "Comment allez-vous ?" ? "How are you?" : ""
+
+on change(name) {
+    if name == "selected" { translation = translate(selected.text) }
+}
+
+on request() {
+    let allowed = await plugin.request("messages.read")
+}
+
+VStack(spacing: 14, alignment: .leading) {
+    Text("French to English").font(size: 22, weight: .semibold)
+    if context.messageId == nil {
+        Text("Choose Translate with Phrasebook from a message menu.").color(.secondary).fillWidth()
+        if context.point == "messageMenu" {
+            Button("Request message access") { emit("request") }.id("request")
+        }
+    } else {
+        VStack(spacing: 7, alignment: .leading) {
+            Text("ORIGINAL").font(size: 10, weight: .semibold).color(.secondary)
+            Text(selected.text ?? "Loading message…").font(size: 17).lineLimit(4)
+        }.padding(14).fillWidth().background(.surface).cornerRadius(10)
+        VStack(spacing: 7, alignment: .leading) {
+            Text("TRANSLATION").font(size: 10, weight: .semibold).color(.accent)
+            Text(translation != "" ? translation : "This phrase isn’t in the offline phrasebook.").font(size: 17).lineLimit(4)
+        }.padding(14).fillWidth().background(.surface).cornerRadius(10)
+    }
+    Spacer()
+    Text("Offline phrasebook").font(size: 11).color(.secondary)
+}.padding(18).fillWidth().fillHeight().background(.background)

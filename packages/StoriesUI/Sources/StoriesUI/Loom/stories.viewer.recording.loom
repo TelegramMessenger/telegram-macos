@@ -1,0 +1,96 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+state rec = [
+    "part": "",
+    "w": 0,
+    "h": 0,
+    "hud": [
+        "accent": "#00000000",
+        "text": "#ffffffff",
+        "timer": "",
+        "hint": "",
+        "hintX": 0,
+        "hintW": 0,
+        "hintWrap": 1
+    ],
+    "overlay": [
+        "circle": "#00000000",
+        "label": "",
+        "icon": ["name": "", "w": 0, "h": 0]
+    ],
+    "lock": [
+        "h": 50,
+        "percent": 1,
+        "bg": "#00000000",
+        "border": "#00000000",
+        "head": ["name": "", "w": 0, "h": 0, "x": 0, "y": 0],
+        "body": ["name": "", "w": 0, "h": 0, "x": 0, "y": 0],
+        "arrow": ["name": "", "w": 0, "h": 0, "x": 0, "y": 0]
+    ]
+]
+
+on update(v) {
+    rec = v
+}
+
+component StoryRecordingHud(r) {
+    ZStack(alignment: .topLeading) {
+        Rect().fill("#000000ff").frame(width: r.w, height: r.h).id("recording.bg")
+        ZStack {
+            Circle().fill(r.hud.accent).frame(width: 14, height: 14)
+                .keyframes(opacity: [1, 0.3], duration: 1.5, curve: "linear", repeat: true)
+                .accessibility(role: "none")
+                .id("recording.dot")
+        }.frame(width: 14, height: r.h).pixelCenter("round").offset(x: 20)
+        ZStack {
+            Text(r.hud.timer).font(size: 13).color(r.hud.text).lineLimit(1).id("recording.timer")
+        }.frame(height: r.h).pixelCenter("round").offset(x: 44)
+        ZStack {
+            Text(r.hud.hint).font(size: 13).color(r.hud.text).textAlign(.center).lineLimit(2).lineBreak(.middle)
+                .frame(maxWidth: r.hud.hintWrap).id("recording.hint")
+        }.frame(width: r.hud.hintW, height: r.h).pixelCenter("round").offset(x: r.hud.hintX)
+    }.frame(width: r.w, height: r.h)
+}
+
+component StoryRecordingOverlay(r) {
+    ZStack {
+        Media("storyRecording:blob").frame(width: r.w, height: r.h).id("overlay.blob")
+        ZStack {
+            Circle().fill(r.overlay.circle).frame(width: 80, height: 80).colorAnimation(duration: 0.1)
+                .accessibility(role: "none").id("overlay.circle")
+            Image(r.overlay.icon.name).frame(width: r.overlay.icon.w, height: r.overlay.icon.h)
+                .accessibility(r.overlay.label, role: "image").id("overlay.state")
+        }.frame(width: r.w, height: r.h).aboveNatives().id("overlay.top")
+    }.frame(width: r.w, height: r.h)
+}
+
+component StoryRecordingLock(r) {
+    ZStack(alignment: .top) {
+        ZStack(alignment: .topLeading) {
+            Image(r.lock.head.name).frame(width: r.lock.head.w, height: r.lock.head.h)
+                .offset(x: r.lock.head.x, y: r.lock.head.y).accessibility(role: "none")
+            Image(r.lock.arrow.name).frame(width: r.lock.arrow.w, height: r.lock.arrow.h)
+                .offset(x: r.lock.arrow.x, y: r.lock.h - r.lock.arrow.h - 8)
+                .opacity(r.lock.percent).animation(duration: 0.2, curve: "easeOut").accessibility(role: "none")
+            Image(r.lock.body.name).frame(width: r.lock.body.w, height: r.lock.body.h)
+                .offset(x: r.lock.body.x, y: r.lock.body.y).accessibility(role: "none")
+        }
+            .frame(width: 26, height: r.lock.h)
+            .background(r.lock.bg).cornerRadius(13).border(r.lock.border, 1)
+            .id("recording.lock")
+    }.frame(width: r.w, height: r.h)
+}
+
+ZStack(alignment: .topLeading) {
+    if rec.part == "hud" {
+        StoryRecordingHud(r: rec)
+    }
+    if rec.part == "overlay" {
+        StoryRecordingOverlay(r: rec)
+    }
+    if rec.part == "lock" {
+        StoryRecordingLock(r: rec)
+    }
+}.fillWidth().fillHeight()

@@ -31,16 +31,17 @@ final class CanvasMediaBlockTests: AppKitTestCase {
         v.keyDown(with: e)
     }
 
-    func test_videoKind_routesToHostedMediaBox_notImage() {
+    func test_videoKind_routesToHostedMediaBox_notImage() throws {
         XCTAssertEqual(RichTextEditorUI.MediaKind(rawValue: "video"), RichTextEditorUI.MediaKind.video, "the host inserts video via the \"video\" kind string")
         let v = DocumentCanvasView()
         v.setModelBlocks([
-            .media(MediaBlock(id: BlockID("v"), kind: .video, mediaID: "vid")),       // hosted chat node
+            .media(MediaBlock(id: BlockID("v"), kind: .video, mediaID: "vid")),
             .media(MediaBlock(id: BlockID("i"), kind: .image, mediaID: "img", naturalSize: Size2D(width: 10, height: 10))),
         ], width: 400)
-        XCTAssertTrue(v.boxes[0] is MediaBlockBox, "video renders as a hosted media view, like file/audio/map")
-        XCTAssertFalse(v.boxes[0] is ImageBlockBox)
-        XCTAssertTrue(v.boxes[1] is ImageBlockBox, "image stays a drawn bitmap")
+        let videoBox = try XCTUnwrap(v.boxes[0] as? MediaBlockBox)
+        let imageBox = try XCTUnwrap(v.boxes[1] as? MediaBlockBox)
+        XCTAssertEqual(videoBox.kind, .video)
+        XCTAssertEqual(imageBox.kind, .image)
     }
 
     func test_videoBleedsFullWidth_otherMediaDont() {
@@ -49,17 +50,19 @@ final class CanvasMediaBlockTests: AppKitTestCase {
                           mapper: AttributedStringMapper(), width: 300)
         }
         XCTAssertTrue(box(.video).mediaBleeds, "video fills the full bled width, like a photo")
+        XCTAssertTrue(box(.image).mediaBleeds)
         XCTAssertFalse(box(.file).mediaBleeds)
         XCTAssertFalse(box(.audio).mediaBleeds)
         XCTAssertFalse(box(.map).mediaBleeds)
     }
 
-    func test_insertMediaBlock_ignoresImageKind() {
+    func test_insertMediaBlock_insertsImageKindAsMediaBlockBox() {
         let (v, _) = seeded()
         v.setCaret(global: v.boxes[0].textStart)
-        v.insertMediaBlock(kind: .image, mediaID: "x")   // images must use insertImage; this is a guarded no-op
-        XCTAssertTrue(mediaBoxes(v).isEmpty)
-        XCTAssertFalse(v.boxes.contains { $0 is ImageBlockBox })
+        v.insertMediaBlock(kind: .image, mediaID: "x")
+        XCTAssertEqual(mediaBoxes(v).count, 1)
+        XCTAssertEqual(mediaBoxes(v).first?.kind, .image)
+        XCTAssertEqual(mediaBoxes(v).first?.mediaID, "x")
     }
 
     func test_clickSelectsMedia_thenBackspaceDeletesIt() {

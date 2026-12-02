@@ -6,7 +6,7 @@ func paymentChildController(analyticsContext: AnalyticsContext, create: () -> Mo
     let lifetime = analyticsContext.beginPresentation()
     let controller = create()
     controller.analyticsContext = analyticsContext
-    (controller as? InputDataModalController)?.current.analyticsContext = analyticsContext
+    (controller as? LoomModalController)?.screen.analyticsContext = analyticsContext
     let onDeinit = controller.onDeinit
     controller.onDeinit = {
         onDeinit?()

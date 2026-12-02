@@ -23,17 +23,17 @@ public enum AIAssistantPastedText {
     public static func size(_ text: String) -> String {
         let lines = lineCount(text)
         if lines > 1 {
-            return strings().aiAssistantPastedTextLinesCountOther(lines)
+            return L.aiAssistant.pastedTextLinesCount(lines)
         }
         let count = text.count
         if count >= 1000 {
             let thousands = Double(count) / 1000
-            return strings().aiAssistantPastedTextThousandsCharactersCountOther(count, thousands >= 10 ? String(Int(thousands.rounded())) : String(format: "%.1f", thousands))
+            return L.aiAssistant.pastedTextThousandsCharactersCount(count, thousands >= 10 ? String(Int(thousands.rounded())) : String(format: "%.1f", thousands))
         }
-        return strings().aiAssistantPastedTextCharactersCountOther(count)
+        return L.aiAssistant.pastedTextCharactersCount(count)
     }
 
-    public static let word = strings().aiAssistantPastedTextPasted
+    public static let word = L.aiAssistant.pastedTextPasted
 
     public static let space = "\u{00A0}"
 
@@ -62,7 +62,7 @@ public enum AIAssistantPastedText {
     }
 
     public static func accessibilityLabel(_ text: String) -> String {
-        return strings().aiAssistantPastedTextAccessibilityLabel + size(text)
+        return L.aiAssistant.pastedTextAccessibilityLabel + size(text)
     }
 
     public static func expand(_ text: String, pastes: [Int: String]) -> String {

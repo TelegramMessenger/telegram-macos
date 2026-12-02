@@ -119,13 +119,6 @@ public final class RichTextEditorView: NSView {
         }
     }
 
-    /// Registers an image bitmap under `id` so the canvas's image provider can draw `.image` blocks that
-    /// reference it — WITHOUT inserting a block. Call before `setOutgoingBlocks(_:)` when seeding
-    /// media-bearing content for editing (e.g. reopening a rich draft).
-    public func registerImageAsset(_ image: NSImage, id: String) {
-        assets[id] = image
-    }
-
     /// Media-preserving seed — the inverse of `outgoingBlocks()`. Replaces the document with `blocks`,
     /// keeping `.media`/`.mediaGroup` (unlike `document =`, which drops media). Resolve each `mediaID`
     /// beforehand via `registerImageAsset` (images) and the media-view provider (file/audio/map/video).
@@ -266,7 +259,6 @@ public final class RichTextEditorView: NSView {
     public func insertTableColumnRight() { canvas.insertTableColumnRight() }
     public func deleteTableColumn() { canvas.deleteTableColumn() }
     public func setTableColumnAlignment(_ alignment: TextAlignment) { canvas.setTableColumnAlignment(alignment) }
-    public func setTableColumnVerticalAlignment(_ alignment: VerticalAlignment) { canvas.setTableColumnVerticalAlignment(alignment) }
     /// Highlights the caret's cell (or every cell of a structural row/column selection, or the bounding
     /// cells of a multi-cell text selection) with `color`; `removeTableCellHighlight()` clears it.
     public func setTableCellHighlight(_ color: NSColor) { canvas.setTableCellBackground(color.rgba) }
@@ -303,14 +295,6 @@ public final class RichTextEditorView: NSView {
     public var withPasteContext: ((() -> Void) -> Void)? {
         get { canvas.withPasteContext }
         set { canvas.withPasteContext = newValue }
-    }
-
-    /// True when `windowPoint` (window coordinates) sits over a table that pans horizontally — a host's
-    /// global horizontal-swipe handlers (e.g. navigation-back) should yield so the pan reaches the table.
-    public func consumesHorizontalPan(atWindowPoint windowPoint: NSPoint) -> Bool {
-        guard window != nil else { return false }
-        let point = canvas.convert(windowPoint, from: nil)
-        return canvas.horizontallyScrollableTable(at: point) != nil
     }
 
     /// Inserts an empty `rows`×`cols` table (row 0 a header) at the caret. No-op unless the caret is in
@@ -493,26 +477,6 @@ public final class RichTextEditorView: NSView {
     public func setMediaSpoiler(blockID: String, tileIndex: Int?, spoiler: Bool) {
         canvas.setMediaSpoiler(blockID: BlockID(blockID), tileIndex: tileIndex, spoiler: spoiler)
     }
-
-    /// Demo helper: place a gap cursor just before the first image block.
-    public func placeGapCursorBeforeFirstImage() {
-        canvas.placeGapCursorBeforeFirstImage()
-    }
-
-    /// Demo helper: select from mid-way through the 2nd block to mid-way through the 3rd.
-    public func selectRangeAcrossFirstTwoBodyParagraphs() {
-        canvas.selectAcrossBlocks(firstIndex: 1, secondIndex: 2)
-    }
-
-    /// Demo helper: set a cross-cell selection spanning from mid-way through leaf region at
-    /// `firstLeaf` to mid-way through the region at `secondLeaf` (document order). Use this to
-    /// demonstrate Phase 4 continuous cross-cell selection.
-    public func selectAcrossLeafRegions(firstLeaf: Int, secondLeaf: Int) {
-        canvas.selectAcrossLeafRegions(firstLeaf: firstLeaf, secondLeaf: secondLeaf)
-    }
-
-    /// Demo helper: select the first table's first column (showcases the table handles + selection outline).
-    public func selectFirstTableColumn() { canvas.selectFirstTableColumn() }
 
     public func selectAll() {
         canvas.selectedGlobalRange = (0, canvas.documentSizeValue)

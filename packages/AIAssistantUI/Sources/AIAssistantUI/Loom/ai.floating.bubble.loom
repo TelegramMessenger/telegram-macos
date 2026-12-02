@@ -1,0 +1,104 @@
+meta background = "clear"
+meta analytics = "ai.floating_bubble"
+meta acceptsFocus = false
+
+import aiFloating
+
+state bubble = ["duck": false, "deform": false, "face": 0, "eager": false, "ring": false, "live": false, "unread": 0, "selected": 0, "snap": false, "busyHold": false] from aiFloating.bubble()
+
+let ringPath = "M26 52 C40.3594 52 52 40.3594 52 26 C52 11.6406 40.3594 0 26 0 C11.6406 0 0 11.6406 0 26 C0 40.3594 11.6406 52 26 52"
+let ringArc = [0.05, 0.0501, 0.0509, 0.0529, 0.0569, 0.0634, 0.0732, 0.0868, 0.105, 0.1283, 0.1574, 0.193, 0.2356, 0.286, 0.3448, 0.4125, 0.49, 0.5675, 0.6352, 0.694, 0.7444, 0.787, 0.8226, 0.8517, 0.875, 0.8932, 0.9068, 0.9166, 0.9231, 0.9271, 0.9291, 0.9299, 0.93, 0.9299, 0.9291, 0.9271, 0.9231, 0.9166, 0.9068, 0.8932, 0.875, 0.8517, 0.8226, 0.787, 0.7444, 0.694, 0.6352, 0.5675, 0.49, 0.4125, 0.3448, 0.286, 0.2356, 0.193, 0.1574, 0.1283, 0.105, 0.0868, 0.0732, 0.0634, 0.0569, 0.0529, 0.0509, 0.0501, 0.05]
+let ringTurn = [0, 4.95, 9.9, 14.85, 19.8, 24.75, 29.7, 34.65, 39.6, 44.55, 49.5, 54.45, 59.4, 64.35, 69.3, 74.25, 79.2, 84.15, 89.1, 94.05, 99, 103.95, 108.9, 113.85, 118.8, 123.75, 128.7, 133.65, 138.6, 143.55, 148.5, 153.45, 158.4, 163.3113, 167.9906, 172.2059, 175.725, 178.316, 179.7469, 179.7855, 178.2, 174.7582, 169.2281, 161.3777, 150.975, 137.7879, 121.5844, 102.1324, 79.2, 56.2676, 36.8156, 20.6121, 7.425, -2.9777, -10.8281, -16.3582, -19.8, -21.3855, -21.3469, -19.916, -17.325, -13.8059, -9.5906, -4.9113, 0]
+
+func label(n) { n > 99 ? "99+" : "" + n }
+
+ZStack(alignment: .center) {
+    Rect().frame(width: 56, height: 56).cornerRadius(28)
+        .glass(radius: 28, tint: "card@0.82", tintAlpha: 0, customTint: true)
+        .hidden(bubble.duck)
+        .opacity(bubble.deform ? 0 : 1)
+        .animation(duration: bubble.deform ? 0.08 : 0.2, curve: "linear")
+        .id("glass")
+    Rect().frame(width: 56, height: 56)
+        .accessibility(l10n("AIAssistant.ChatContents.Title"), role: "button", value: bubble.unread > 0 ? l10nPlural("VoiceOver.Chat.UnreadMessages", bubble.unread) : "")
+        .onAccessibilityPress { emit("accessibilityPress") }
+        .onMenu { emit("accessibilityMenu") }
+        .id("bubbleAX")
+    Rect().frame(width: 56, height: 56).cornerRadius(28)
+        .background("card@0.96").border("separator@0.5", 0.5)
+        .opacity(bubble.deform ? 1 : 0)
+        .animation(duration: bubble.deform ? 0.08 : 0.2, curve: "linear")
+        .id("disc")
+    ZStack(alignment: .center) {
+        ZStack(alignment: .center) {
+            Image("sparkles").font(size: 22, weight: .semibold).color(.text)
+        }.frame(width: 56, height: 56)
+            .scale(bubble.face == 0 ? 1 : 0.4)
+            .animation(mass: 1, stiffness: bubble.snap ? 1000000 : 320, damping: bubble.snap ? 2000 : 22)
+    }.frame(width: 56, height: 56)
+        .opacity(bubble.face == 0 ? 1 : 0)
+        .animation(duration: bubble.snap ? 0 : 0.22, curve: "easeInOut")
+        .accessibility(role: "none").id("icon")
+    ZStack(alignment: .center) {
+        ZStack(alignment: .center) {
+            Media("bubble.avatar").frame(width: 40, height: 40)
+        }.frame(width: 56, height: 56)
+            .scale(bubble.face == 1 ? 1 : 0.4)
+            .animation(mass: 1, stiffness: bubble.snap ? 1000000 : 320, damping: bubble.snap ? 2000 : 22)
+    }.frame(width: 56, height: 56)
+        .opacity(bubble.face == 1 ? 1 : 0)
+        .animation(duration: bubble.snap ? 0 : 0.22, curve: "easeInOut")
+        .accessibility(role: "none").id("avatar")
+    ZStack(alignment: .center) {
+        ZStack(alignment: .center) {
+            Image("arrowshape.turn.up.left.fill").font(size: 22, weight: .semibold).color(.text)
+                .keyframes(scale: bubble.eager ? [1, 1.12, 1] : [], times: [0, 0.5, 1], duration: 1.2, delay: 0.35, repeat: true, curve: "easeInOut")
+        }.frame(width: 56, height: 56)
+            .scale(bubble.face == 2 ? 1 : 0.4)
+            .animation(mass: 1, stiffness: bubble.snap ? 1000000 : 320, damping: bubble.snap ? 2000 : 22)
+    }.frame(width: 56, height: 56)
+        .opacity(bubble.face == 2 ? 1 : 0)
+        .animation(duration: bubble.snap ? 0 : 0.22, curve: "easeInOut")
+        .accessibility(role: "none").id("reply")
+    ZStack(alignment: .center) {
+        ZStack(alignment: .center) {
+            Media("bubble.busy").frame(width: 48, height: 48).id("busy")
+        }.frame(width: 56, height: 56)
+            .scale(bubble.face == 2 ? 0.6 : 1)
+            .animation(mass: 1, stiffness: bubble.snap ? 1000000 : 320, damping: bubble.snap ? 2000 : 22)
+    }.frame(width: 56, height: 56)
+        .opacity(bubble.face == 3 || bubble.busyHold ? 1 : 0)
+        .animation(duration: bubble.snap ? 0 : 0.22, curve: "easeInOut")
+        .accessibility(role: "none").id("busyFace")
+    Media("bubble.frost").frame(width: 121, height: 121).accessibility(role: "none").id("frost")
+    ZStack(alignment: .center) {
+        Media("bubble.duck").frame(width: 121, height: 121).id("duck")
+        if bubble.ring {
+            ZStack(alignment: .center) {
+                Path(ringPath).frame(width: 52, height: 52)
+                    .border(bubble.live ? "red" : "text", 2.5).lineCap("round")
+                    .stroke(start: 0, end: 0.05)
+                    .keyframes(strokeEnd: ringArc, rotation: ringTurn, times: map(range(65), k => k / 64), duration: 1.5, repeat: true, curve: "linear", since: 0.001)
+            }.frame(width: 56, height: 56)
+                .keyframes(rotation: [0, -360], duration: 0.9966777408637874, repeat: true, curve: "linear", since: 0.001)
+                .transition("|fade/0.25/linear")
+                .accessibility(role: "none").id("ring")
+        }
+        ZStack(alignment: .topLeading) {
+            Rect().frame(width: 80, height: 80)
+            if bubble.selected > 0 {
+                ZStack(alignment: .center) {
+                    Text(label(bubble.selected)).font(size: 11, weight: .medium).color(.accentText).lineLimit(1).pixelCenter("round").id("selectedText")
+                }.padding(h: 6).frame(minWidth: 22, height: 22).background(color(.accent, 0.88)).cornerRadius(11).glass(radius: 11, tint: .accent, tintAlpha: 0.78, interactive: false)
+                    .transition("bounce").animation(duration: 0.2, curve: "easeOut").offset(x: 8, y: 8).id("selected")
+            }
+            if bubble.unread > 0 {
+                ZStack(alignment: .center) {
+                    ZStack(alignment: .center) {
+                        Text(label(bubble.unread)).font(size: 11, weight: .medium).color(.white).lineLimit(1).pixelCenter("round").id("unreadText")
+                    }.padding(h: 5).frame(minWidth: 18, height: 18).background(.red).cornerRadius(9)
+                }.frame(width: 60, height: 18).offset(x: 29.8, y: 11).id("unread")
+            }
+        }.frame(width: 80, height: 80)
+    }.frame(width: 122, height: 122).accessibility(role: "none").aboveNatives()
+}.frame(width: 122, height: 122)

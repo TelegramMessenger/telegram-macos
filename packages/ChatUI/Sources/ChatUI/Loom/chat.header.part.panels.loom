@@ -1,0 +1,357 @@
+import chatHeader
+import "./chat.header.part.common.loom"
+import "./chat.header.part.panelcontent.loom"
+
+func actionsButtonWidth(width, p) = floor(max(0, width - p.areaInset) / max(1, count(p.buttons)))
+func pinnedReserved(p) = 40 + (p.button != "" ? p.buttonWidth : (p.showDismiss || p.tasks ? 30 : 0))
+func pinnedContentWidth(width, p) = max(0, width - pinnedReserved(p))
+func translateWidth(width, p) = p.width > 0 ? p.width : width
+func translateMorph(p) = p.morph ?? 0
+func botManagerSetupX(width, p) = width - 10 - p.setupWidth
+func botManagerStopX(width, p) = botManagerSetupX(width, p) - 10 - p.stopWidth
+func botManagerTextWidth(width, p) = max(0, (p.showStop ? botManagerStopX(width, p) : botManagerSetupX(width, p)) - 66 - 10)
+func botAdHeaderY(p) = 10 + p.adHeight + 4
+func botAdTextY(p) = botAdHeaderY(p) + p.headerHeight + 4
+func pendingTextWidth(width, p) = min(p.titleWidth, max(0, width - 150))
+func pendingTextX(width, p) = max(round((width - pendingTextWidth(width, p)) / 2), 30 + p.count * 15)
+
+component HeaderActions(p, width, ns) {
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 0) {
+            for b in p.buttons key b.id {
+                if p.fit {
+                    HStack(spacing: 0) {
+                        TextButton(title: b.title, color: b.color, highlightColor: b.highlight ?? "", image: b.icon)
+                            .id(ns + b.id)
+                            .accessibility(b.title, role: "button")
+                            .onTap {
+                                if b.id == "add" {
+                                    chatHeader.addContact(ns)
+                                } else if b.id == "block" || b.id == "blockBot" {
+                                    chatHeader.blockContact(ns)
+                                } else if b.id == "unarchive" {
+                                    chatHeader.unarchive(ns)
+                                } else if b.id == "share" {
+                                    chatHeader.shareContact(ns)
+                                } else if b.id == "report" {
+                                    chatHeader.reportSpam(ns)
+                                } else if b.id == "setPhoto" {
+                                    chatHeader.setBotPhoto(ns)
+                                }
+                            }
+                    }.justify(.center).pixelCenter("round").frame(width: actionsButtonWidth(width, p), height: p.height)
+                } else {
+                    TextButton(title: b.title, color: b.color, highlightColor: b.highlight ?? "", image: b.icon, width: actionsButtonWidth(width, p), height: p.height)
+                        .id(ns + b.id)
+                        .accessibility(b.title, role: "button")
+                        .onTap {
+                            if b.id == "add" {
+                                chatHeader.addContact(ns)
+                            } else if b.id == "block" || b.id == "blockBot" {
+                                chatHeader.blockContact(ns)
+                            } else if b.id == "unarchive" {
+                                chatHeader.unarchive(ns)
+                            } else if b.id == "share" {
+                                chatHeader.shareContact(ns)
+                            } else if b.id == "report" {
+                                chatHeader.reportSpam(ns)
+                            } else if b.id == "setPhoto" {
+                                chatHeader.setBotPhoto(ns)
+                            }
+                        }
+                }
+            }
+        }
+        if count(p.status) > 0 {
+            HStack(spacing: 0) {
+                Text(spans: p.status).font(size: 12).color(.secondary).textAlign(.center).frame(maxWidth: max(0, width - 80))
+                    .id(ns + "status")
+                    .onLink { if url == "premium" { chatHeader.profilePremium(ns) } }
+            }.justify(.center).pixelCenter("round").frame(width: width).margin(top: p.statusY)
+        }
+        if p.dismiss {
+            Image("icon.chatHeaderDismiss")
+                .margin(leading: width - 10 - p.dismissWidth, top: p.dismissY)
+                .pressOpacity(1)
+                .id(ns + "dismiss")
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .onTap { chatHeader.dismiss() }
+        }
+    }.fillWidth().fillHeight()
+}
+
+component HeaderRestartTopic(ns) {
+    ZStack {
+        Text(l10n("ChatHeader.RestartTopic")).font(size: 13).color(.text).lineLimit(1).id(ns + "title")
+    }.pixelCenter("round").fillWidth().fillHeight().padding(h: 20)
+        .pressOpacity(0.8)
+        .id(ns + "restart-topic")
+        .accessibility(l10n("ChatHeader.RestartTopic"), role: "button")
+        .onTap { chatHeader.restartTopic() }
+}
+
+component HeaderRequestChat(p, width, ns) {
+    ZStack(alignment: .topLeading) {
+        ZStack {
+            Text(spans: p.spans).font(size: 13).color(.text).frame(maxWidth: max(0, width - 60)).offset(y: p.overflowY)
+        }.pixelCenter("round").frame(width: width, height: 36)
+            .pressOpacity(1)
+            .id(ns + "request")
+            .accessibility(p.text, role: "button")
+            .onTap { chatHeader.requestChat(ns) }
+        Image("icon.chatHeaderDismiss")
+            .margin(leading: width - 10 - p.dismissWidth, top: p.dismissY)
+            .pressOpacity(1)
+            .id(ns + "dismiss")
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .onTap { chatHeader.dismiss() }
+    }.fillWidth().fillHeight()
+}
+
+component HeaderRemovePaid(p, width, ns) {
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 0) {
+            Text(spans: p.spans).font(size: 13).color(.secondary).textAlign(.center).frame(maxWidth: width)
+        }.justify(.center).pixelCenter("round").frame(width: width).margin(top: 5)
+            .accessibility(p.text, role: "text")
+        ZStack(alignment: .bottom) {
+            TextButton(title: l10n("Chat.Header.RemoveFee"), weight: "medium", color: "text", scale: 1.03)
+                .id(ns + "removeFee")
+                .accessibility(l10n("Chat.Header.RemoveFee"), role: "button")
+                .onTap { chatHeader.removeFee(ns) }
+        }.pixelCenter("round").padding(bottom: 5).frame(width: width, height: 40)
+    }.fillWidth().fillHeight()
+}
+
+component HeaderPendingRequests(p, width, ns) {
+    ZStack(alignment: .topLeading) {
+        for a in p.avatars key a.key {
+            Image(partImage(ns, a.name)).frame(width: 30, height: 30).margin(leading: 10 + a.x, top: 3).transition("springGrow|springShrink").animation(duration: 0.4, curve: "easeOut")
+        }
+        HStack(spacing: 0) {
+            Text(p.title).font(size: 13, weight: .medium).color(.text).lineLimit(1).frame(maxWidth: max(0, width - 150))
+        }.justify(.start).pixelCenter("round").padding(leading: pendingTextX(width, p)).frame(width: width, height: 36).accessibility(role: "none")
+        Image("icon.chatHeaderDismiss")
+            .margin(leading: width - 10 - p.dismissWidth, top: p.dismissY)
+            .pressOpacity(1)
+            .id(ns + "dismiss")
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .onTap { chatHeader.dismissPendingRequests(ns) }
+    }.frame(width: width, height: 36)
+        .pressOpacity(1)
+        .id(ns + "open")
+        .accessibility(p.title, role: "groupWithChildren")
+        .onTap { chatHeader.openPendingRequests(ns) }
+}
+
+component HeaderPromo(p, width, ns) {
+    ZStack(alignment: .topLeading) {
+        PromoContent(p: p, width: width, ns: ns).accessibility(role: "none")
+        Image("icon.chatHeaderDismiss")
+            .margin(leading: width - 10 - p.dismissWidth, top: p.dismissY)
+            .pressOpacity(1)
+            .id(ns + "dismiss")
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .onTap { chatHeader.dismissPromo(ns) }
+    }.frame(width: width, height: 36)
+        .pressOpacity(1)
+        .id(ns + "open")
+        .accessibility(p.label, role: "groupWithChildren")
+        .onTap { chatHeader.openPromo(ns) }
+}
+
+component HeaderTranslate(p, width, ns) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 6) {
+                Image("icon.chatHeaderTranslate")
+                Text(p.text).font(size: 13).color(.text).lineLimit(1).textAlign(.center).offset(y: -1)
+                    .animation(duration: translateMorph(p), curve: "easeOut").contentTransition("textMorph")
+            }.pixelCenter("round").frame(width: translateWidth(width, p), height: p.height)
+                .animation(duration: translateMorph(p) > 0 ? translateMorph(p) : p.resize, curve: translateMorph(p) > 0 ? "easeOut" : p.resizeCurve)
+        }.frame(width: translateWidth(width, p), height: p.height)
+            .animation(duration: p.resize, curve: p.resizeCurve)
+            .pressOpacity(0.8)
+            .id(ns + "translate")
+            .accessibility(p.text, role: "button")
+            .onTap { chatHeader.toggleTranslation(ns) }
+        Image("icon.chatHeaderTranslateActions")
+            .margin(leading: translateWidth(width, p) - 10 - p.actionsWidth, top: p.actionsY)
+            .animation(duration: p.resize, curve: p.resizeCurve)
+            .pressScale(1.03)
+            .id(ns + "options")
+            .accessibility(l10n("VoiceOver.Common.Options"), role: "button")
+            .onTap { chatHeader.translationMenu(ns) }
+            .onMenu { chatHeader.translationMenu(ns) }
+            .onLongPress { chatHeader.translationMenu(ns) }
+    }.fillWidth().fillHeight()
+}
+
+component HeaderBotManager(p, width, ns) {
+    ZStack(alignment: .topLeading) {
+        Image(partImage(ns, p.avatar)).frame(width: 30, height: 30).margin(leading: 25, top: 5).pressOpacity(1).id(ns + "avatar").onTap { chatHeader.botManagerAvatar(ns) }
+        Text(p.title).font(size: 13, weight: .medium).color(.text).lineLimit(1).frame(maxWidth: botManagerTextWidth(width, p)).margin(leading: 66, top: 6)
+        ZStack(alignment: .bottomLeading) {
+            Text(p.status).font(size: 13).color(.secondary).lineLimit(1).frame(maxWidth: botManagerTextWidth(width, p))
+        }.padding(leading: 66, bottom: 6).frame(width: width, height: 40)
+        if p.showStop {
+            TextButton(title: p.stop, weight: "medium", color: "accentText", background: "accent", radius: p.stopHeight / 2, width: p.stopWidth, height: p.stopHeight, scale: 1.03)
+                .margin(leading: botManagerStopX(width, p), top: round((40 - p.stopHeight) / 2))
+                .id(ns + "stop")
+                .accessibility(p.stop, role: "button")
+                .onTap { chatHeader.toggleBotPaused(ns) }
+        }
+        Image("icon.chatHeaderBotSettings")
+            .margin(leading: botManagerSetupX(width, p), top: p.setupY)
+            .pressScale(1.03)
+            .id(ns + "setup")
+            .accessibility(l10n("VoiceOver.Common.Settings"), role: "button")
+            .onTap { chatHeader.botSettingsMenu(ns) }
+            .onMenu { chatHeader.botSettingsMenu(ns) }
+            .onLongPress { chatHeader.botSettingsMenu(ns) }
+    }.frame(width: width, height: 40)
+        .pressOpacity(1)
+        .id(ns + "manage")
+        .accessibility(p.title, role: "button")
+        .onTap { chatHeader.manageBot(ns) }
+}
+
+component HeaderBotAd(p, width, ns) {
+    ZStack(alignment: .topLeading) {
+        Text(p.ad).font(size: 13, weight: .medium).color(.text).lineLimit(1).margin(leading: 20, top: 10)
+        ZStack {
+            Text(p.what).font(size: 11).color(.text).textAlign(.center).lineLimit(1)
+        }.frame(width: p.whatWidth + 8, height: p.whatHeight + 4)
+            .background(.accent, opacity: 0.2)
+            .cornerRadius((p.whatHeight + 4) / 2)
+            .pressScale(1.03)
+            .margin(leading: 20 + p.adWidth + 5, top: 10)
+            .id(ns + "what")
+            .accessibility(p.what, role: "button")
+            .onTap { chatHeader.botAdMenu(ns) }
+        Text(p.header).font(size: 13, weight: .medium).color(.text).frame(maxWidth: p.headerWidth).margin(leading: 20, top: botAdHeaderY(p))
+        BotAdText(p: p, ns: ns)
+        if p.media {
+            BotAdMedia(p: p, width: width, ns: ns)
+        } else {
+            ZStack {
+                Image(partImage(ns, p.dismiss)).frame(width: p.dismissWidth, height: p.dismissHeight)
+            }.frame(width: 36, height: 36)
+                .pressScale(1.03)
+                .margin(leading: width - 40, top: floor((p.height - 36) / 2))
+                .id(ns + "dismiss")
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .onTap { chatHeader.dismissBotAd(ns) }
+        }
+    }.frame(width: width, height: p.height)
+        .pressOpacity(1)
+        .id(ns + "open")
+        .accessibility(p.header, role: "button")
+        .onTap { chatHeader.openBotAd(ns) }
+        .onMenu { chatHeader.botAdMenu(ns) }
+}
+
+component HeaderGroupCall(p, width, ns) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Text(p.title).font(size: 13, weight: .medium).color(.text).lineLimit(1).frame(maxWidth: max(0, width - 100)).margin(leading: 22, top: p.titleY)
+            HStack(spacing: 0) {
+                for m, i in p.members key i {
+                    Text(m.text).font(size: 12).color(.secondary).lineLimit(1).textAlign(.center).frame(width: m.w).contentTransition(m.digit ? (p.rollUp ? "push" : "pushUp") : "")
+                }
+            }.margin(leading: 22, top: p.membersY).accessibility(p.membersLabel, role: "staticText")
+        }.frame(width: width, height: 40)
+            .id(ns + "open")
+            .accessibility(p.title, role: "button")
+            .onTap { chatHeader.joinGroupCall(ns) }
+        ZStack(alignment: .topLeading) {
+            for a in p.avatars key a.key {
+                if a.loom {
+                    ZStack(alignment: .topLeading) {
+                        ZStack(alignment: .topLeading) {
+                            if a.blob {
+                                VoiceBlob(level: a.level, max: 0.3, animated: a.speaking, blobs: [[0, 0], [0.7, 0.8], [0.8, 0.9]]).color(.accent).frame(width: 46, height: 46).offset(x: -4, y: -4)
+                            }
+                            ZStack(alignment: .topLeading) {
+                                Image(partImage(ns, a.image)).frame(width: 30, height: 30).opacity(a.clipped ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
+                                Image(partImage(ns, a.clip)).frame(width: 30, height: 30).opacity(a.clipped ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+                            }.frame(width: 30, height: 30).scale(a.scale).animation(duration: 0.1, curve: "easeOut").margin(leading: 4, top: 4)
+                        }.frame(width: 38, height: 38).opacity(p.dim ? 0.6 : 1).animation(duration: 0.2, curve: "easeOut")
+                    }.frame(width: 38, height: 38).margin(leading: a.x, top: 1).transition("springGrow|springShrink").animation(duration: 0.2, curve: "easeInOut")
+                } else {
+                    Media(a.name).frame(width: 38, height: 38).margin(leading: a.x, top: 1).transition("springGrow|springShrink").animation(duration: 0.2, curve: "easeInOut")
+                }
+            }
+        }.frame(width: width, height: 40).opacity(p.avatarsShown ? 1 : 0)
+        if p.timer != "" {
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: 0) {
+                    for t, i in p.timerSegments key i {
+                        Text(t.text).font(size: 13, weight: .bold, design: .rounded).color("white").lineLimit(1).textAlign(.center).frame(width: t.w).contentTransition(t.digit ? p.timerGlyphTransition : (p.timerGlyphTransition == "" ? "" : "fade"))
+                    }
+                }.margin(leading: 7, top: p.timerTextY)
+            }.frame(width: p.timerWidth, height: 24)
+                .gradient(colors: ["#ef436c", "#3252ef", "#3252ef"], stops: [0, 0.85, 1], start: [0, 0], end: p.timerAxis)
+                .cornerRadius(12)
+                .animation(duration: p.animateTimer ? 0.2 : 0, curve: "easeOut")
+                .margin(leading: p.timerX, top: 8)
+                .pressScale(1.03)
+                .id(ns + "timer")
+                .accessibility(p.timer, role: "button")
+                .onTap { chatHeader.joinGroupCall(ns) }
+        }
+        if p.joinShown {
+            TextButton(title: p.join, weight: "medium", color: "accentText", background: "accent", highlight: "accentHighlight", radius: p.joinHeight / 2, width: p.joinWidth, height: p.joinHeight, scale: 1.03)
+                .opacity(p.joinActive ? 1 : 0)
+                .animation(duration: 0.2)
+                .margin(leading: width - p.joinWidth - 10, top: p.joinY)
+                .id(ns + "join")
+                .accessibility(p.join, role: "button")
+                .onTap { chatHeader.joinGroupCall(ns) }
+        }
+    }.frame(width: width, height: 40)
+}
+
+component HeaderPinnedButton(title, width, height) {
+    TextButton(title: title, weight: "medium", color: "accentText", background: "accent", radius: height / 2, width: width, height: height, scale: 1.03)
+}
+
+component HeaderPinned(p, width, ns) {
+    ZStack(alignment: .topLeading) {
+        PinnedContent(p: p, width: width, ns: ns).accessibility(role: "none")
+        if p.showDismiss {
+            Image(partImage(ns, p.dismiss))
+                .frame(width: p.dismissWidth, height: p.dismissHeight)
+                .margin(leading: width - 10 - p.dismissWidth, top: p.dismissY)
+                .pressOpacity(1)
+                .id(ns + "dismiss")
+                .accessibility(p.dismissLabel, role: "button")
+                .onTap { chatHeader.dismissPinned(ns) }
+        }
+        for b in p.retiringButtons ?? [] key b.id {
+            HeaderPinnedButton(title: b.title, width: b.width, height: b.height)
+                .margin(leading: b.x, top: b.y)
+                .opacity(0)
+                .keyframes(opacity: [b.opacity, 0], duration: 0.2, curve: "easeOut", since: b.startedAt)
+                .transition("none")
+                .id(ns + "retiring-button-" + b.id)
+                .disabled(true)
+                .accessibility(role: "none")
+        }
+        if p.button != "" {
+            HeaderPinnedButton(title: p.button, width: p.buttonWidth, height: p.buttonHeight)
+                .margin(leading: width - 10 - p.buttonWidth, top: p.buttonY)
+                .transition("none|")
+                .keyframes(opacity: p.buttonAppearanceAt != nil ? [0, 1] : [], duration: 0.2, curve: "easeOut", since: p.buttonAppearanceAt)
+                .id(ns + "button")
+                .accessibility(p.button, role: "button")
+                .onTap { chatHeader.activatePinnedButton(ns) }
+        }
+    }.frame(width: width, height: 40)
+        .pressOpacity(1)
+        .id(ns + "open")
+        .accessibility(p.label, role: p.showDismiss || p.button != "" ? "groupWithChildren" : "button")
+        .onTap { chatHeader.openPinned(ns) }
+        .onMenu { chatHeader.pinnedMenu(ns) }
+        .onLongPress { chatHeader.pinnedMenu(ns) }
+}

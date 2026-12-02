@@ -5,7 +5,6 @@ import ImageDecodeXPC
 import Postbox
 import SwiftSignalKit
 import TelegramMediaResources
-import ArchiveUtils
 import TelegramUtils
 
 public func fetchGifMediaResource(resource: LocalFileGifMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
@@ -93,32 +92,7 @@ private func copyMovMediaResource(resource: LocalFileVideoMediaResource) -> Sign
 }
 
 public func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
-    return Signal { subscriber in
-        subscriber.putNext(.reset)
-        let source: ArchiveSource = .resource(resource)
-        let disposable = archiver.archive(source, startIfNeeded: true).start(next: { status in
-            switch status {
-            case let .done(url):
-                if resource.path.contains("tg_temp_archive_") {
-                    try? FileManager.default.removeItem(atPath: resource.path)
-                }
-                subscriber.putNext(.moveLocalFile(path: url.path))
-                subscriber.putCompletion()
-                archiver.remove(source)
-            case .fail:
-                subscriber.putError(.generic)
-                subscriber.putCompletion()
-            default:
-                break
-            }
-        }, completed: {
-            subscriber.putCompletion()
-        })
-        
-        return ActionDisposable {
-            disposable.dispose()
-        }
-    }
+    return MediaRenderHooks.shared.fetchArchiveMediaResource(resource)
 }
 
 

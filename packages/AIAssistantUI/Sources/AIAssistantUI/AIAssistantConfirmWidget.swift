@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation
 import LocalAgent
 
@@ -11,10 +12,37 @@ enum AIAssistantConfirmWidget {
         case expired
     }
 
-    static func data(_ confirmation: LocalAgentConfirmation, state: State) -> String {
+    static func data(_ confirmation: LocalAgentConfirmation, state: State, expires: Int32? = nil) -> String {
         return AIAssistantWidgetData.fit(trimming: confirmation.text) { text in
-            ["title": String(confirmation.title.prefix(80)), "text": text, "action": String(confirmation.actionTitle.prefix(24)), "state": state.rawValue]
+            var object: [String: Any] = ["title": String(confirmation.title.prefix(80)), "text": text, "action": String(confirmation.actionTitle.prefix(24)), "state": state.rawValue]
+            if state == .pending, let expires {
+                object["expires"] = Int(expires)
+            }
+            return object
         }
+    }
+
+    static func clock(_ data: [String: Any]) -> ChatAssistantCard.Clock? {
+        guard data["state"] as? String == State.pending.rawValue, let expires = data["expires"] as? NSNumber else {
+            return nil
+        }
+        return .countdown(to: expires.int32Value)
+    }
+
+    static func expired(_ data: String?) -> String? {
+        guard let data, var object = (try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any], object["state"] as? String == State.pending.rawValue else {
+            return data
+        }
+        object["state"] = State.expired.rawValue
+        object.removeValue(forKey: "expires")
+        return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) } ?? data
+    }
+
+    static func state(_ data: String?) -> State? {
+        guard let data, let object = (try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any], object["action"] != nil else {
+            return nil
+        }
+        return (object["state"] as? String).flatMap(State.init(rawValue:))
     }
 
     static func answer(_ data: String) -> Bool? {

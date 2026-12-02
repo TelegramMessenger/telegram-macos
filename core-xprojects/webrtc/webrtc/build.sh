@@ -22,7 +22,13 @@ rm -rf $BUILD_DIR || true
 mkdir -p $BUILD_DIR || true
 
 
-cp -R $SOURCE_DIR $BUILD_DIR
+git -C "$SOURCE_DIR" ls-files -z | rsync -a -0 --files-from=- "$SOURCE_DIR" "$BUILD_DIR"
+
+for DEPENDENCY in abseil-cpp:deps/abseil-cpp libyuv:deps/libyuv/third_party/libyuv libsrtp:deps/libsrtp/third_party/libsrtp crc32c:deps/crc32c
+do
+    mkdir -p "${BUILD_DIR}src/third_party/${DEPENDENCY%%:*}"
+    rsync -a --include='*/' --include='*.h' --include='*.inc' --exclude='*' "${BUILD_DIR}${DEPENDENCY#*:}/" "${BUILD_DIR}src/third_party/${DEPENDENCY%%:*}/"
+done
 
 
 

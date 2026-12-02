@@ -51,27 +51,6 @@
    "size": 1250
   },
   {
-   "messageId": 12,
-   "name": "anim_storymute",
-   "remote": false,
-   "sha256": "412cb1d51a51c9bbe7926c6ce296d16b481c2f3fe7d7f9892c53267fdc51c258",
-   "size": 5106
-  },
-  {
-   "messageId": 13,
-   "name": "anim_storyplayback",
-   "remote": false,
-   "sha256": "9d746f3d45c1114908332932443e84ebf7e0de4205ad1a269b803a088a4474a9",
-   "size": 925
-  },
-  {
-   "messageId": 14,
-   "name": "anim_storysave",
-   "remote": false,
-   "sha256": "5ab1b9bd96bfb142a3c28d2201feee9673050d8199363003e7a81a4a7344e5a6",
-   "size": 3465
-  },
-  {
    "messageId": 15,
    "name": "banned",
    "remote": false,
@@ -210,34 +189,6 @@
    "remote": true,
    "sha256": "63d0248c7623ae564a86f4961bd7df839849fe3c41dae1d910c006e5500bcf48",
    "size": 12761
-  },
-  {
-   "messageId": 35,
-   "name": "chatlist_game",
-   "remote": false,
-   "sha256": "5f014a394a8af3e0accef9ed6a47366dad58056da678f7d727b1f07bca497114",
-   "size": 21544
-  },
-  {
-   "messageId": 36,
-   "name": "chatlist_music",
-   "remote": false,
-   "sha256": "caba6e933b388ff6acb4fb27530162a7c94bac3f705b5919be56231419210627",
-   "size": 4959
-  },
-  {
-   "messageId": 37,
-   "name": "chatlist_poll",
-   "remote": false,
-   "sha256": "e2dd87e7f928434336c9c135ca011e0aee7d5cf27026c9e30d408e2a6099a9e3",
-   "size": 12078
-  },
-  {
-   "messageId": 38,
-   "name": "chatlist_voice",
-   "remote": false,
-   "sha256": "5644b52753a01a60c3d402c6a605e65b2ea9f49bad57e105a8a8994604d762de",
-   "size": 10952
   },
   {
    "messageId": 39,
@@ -427,13 +378,6 @@
    "remote": false,
    "sha256": "a7b07091ae8ef32f562673407c4695150e047f0d971ae0ee2ab5112856498b1c",
    "size": 4597
-  },
-  {
-   "messageId": 66,
-   "name": "emoji_category_arrow_to_search",
-   "remote": false,
-   "sha256": "38a4344232c100d1ded805a98dd474a6b450b9b24016207f908bb0359f5464a5",
-   "size": 885
   },
   {
    "messageId": 67,

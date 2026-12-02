@@ -1,8 +1,10 @@
 import ImageDecodeXPC
 import Cocoa
+import LoomUI
 import FFMpegBinding
 import SwiftSignalKit
 import Postbox
+import HiddenChats
 import TelegramCore
 import DateUtils
 import TGUIKit
@@ -32,14 +34,17 @@ import MetalEngine
 import TelegramMedia
 import KeyboardKey
 import PasscodeCore
+import PasscodeUI
 import EntertainmentUI
 #if DEBUG
 import NetworkLab
 #endif
 import CallsUI
+import GroupCallScreenUI
 import GalleryUI
 import ChatUI
 import TelegramMediaUtils
+import MessageTextUtils
 import PeerInfoUI
 import StoriesUI
 import ChatListUI
@@ -49,9 +54,23 @@ import StarsUI
 #if DEBUG
 import PerfLab
 #endif
-import SettingsUI
+import InputDataUI
 import HTMLBubbles
 import LocalAgent
+import DiceCache
+import AlertsUI
+import ChatHistoryModel
+import LocalAnimations
+import QuickSwitcher
+import TelegramCallsCore
+import TelegramLinks
+import TelegramTheme
+import TelegramUtils
+import WebAppUI
+import ProxyUI
+import ProxyUtils
+import ChatModeTypes
+import TelegramContext
 
 //#if BETA || DEBUG
 //import Firebase
@@ -164,35 +183,6 @@ private enum AppliedLocalization {
     }
 }
 
-private final class CtxInstallLayer : SimpleLayer {
-    private var timer: SwiftSignalKit.Timer?
-    override init() {
-        super.init()
-        self.contentsScale = 1
-        self.frame = NSMakeRect(-1, -1, 1, 1)
-        self.isOpaque = false
-        self.timer = SwiftSignalKit.Timer(timeout: 10, repeat: true, completion: { [weak self] in
-            self?.setNeedsDisplay()
-        }, queue: .mainQueue())
-        
-        self.timer?.start()
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    override func draw(in ctx: CGContext) {
-//        if FastSettings.useNativeGraphicContext {
-//        #if !APP_STORE
-//            DeviceGraphicsContextSettings.install(ctx)
-//        #endif
-//        } else {
-//            DeviceGraphicsContextSettings.install(nil)
-//        }
-    }
-}
-
 
 
 class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterDelegate, NSWindowDelegate {
@@ -256,6 +246,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         didSet {
             if oldValue !== contextValue {
                 HiddenChatsCoordinator.shared.leaveAll()
+                TelegramLoomPlugins.activate(contextValue, passcode: isPasscodeLocked)
             }
             updateActiveContexts()
             Analytics.shared.setEngine(contextValue?.context.engine)
@@ -288,7 +279,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     private var rustEngineCrash: CrashedRun?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        #if DEBUG || LOOM_BENCH
         LaunchTimeline.mark("app.willFinishLaunching")
+        #endif
         TGUIKitAccessibility.isEnabled = FastSettings.accessibilityTreeEffective
         Analytics.shared.isEnabled = false
         analyticsLaunchStart = Analytics.shared.now
@@ -314,10 +307,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         }
         return []
     }
-    
-    var baseAppBundleId: String {
-        return  Bundle.main.bundleIdentifier!
-    }
 
     var currentContext:AccountContext? {
         var context: AccountContext?
@@ -329,18 +318,17 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         return context
     }
     
-    private var ctxLayer: CtxInstallLayer?
-    
     func updateGraphicContext() {
-        ctxLayer?.display()
     }
     
     
 
     
     func applicationDidFinishLaunching(_ aNotification: Notification) {
+        #if DEBUG || LOOM_BENCH
         LaunchTimeline.mark("app.didFinishLaunching")
         LaunchTimeline.observe(window: window)
+        #endif
         installInvalidFrameDetector()
         memoryPressureMonitor = MemoryPressureMonitor()
         ImageDecodeClient.synchronousQueue.async {
@@ -391,7 +379,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             }
             recoverFromCrashOnLaunchIfNeeded(containerPath: containerUrl.path)
         }
+        #if DEBUG || LOOM_BENCH
         LaunchTimeline.mark("app.crashRecoveryChecked")
+        #endif
         
         initializeSelectManager()
         startLottieCacheCleaner()
@@ -436,15 +426,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         #if arch(arm64)
             v.layer?.addSublayer(MetalEngine.shared.rootLayer)
         #endif
-//        })
-        
-//        let ctxLayer = CtxInstallLayer()
-//        self.ctxLayer = ctxLayer
-//        window.contentView?.layer?.addSublayer(ctxLayer)
-        
-//        ctxLayer.setNeedsDisplay()
-//        ctxLayer.display()
-                
 
         uiLocalizationFunc = { key in
             return _NSLocalizedString(key)
@@ -489,10 +470,14 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         }
         
         
+        #if DEBUG || LOOM_BENCH
         LaunchTimeline.mark("app.launchInterface")
+        #endif
         hideWindowUntilLaunchContent()
         launchInterface()
+        #if DEBUG || LOOM_BENCH
         LaunchTimeline.mark("app.didFinishLaunching.end")
+        #endif
         
     }
     
@@ -501,13 +486,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
 
     private func refuseNewerProfile() {
         refusedProfile = true
-        let alert = NSAlert()
-        alert.alertStyle = .critical
-        alert.messageText = strings().appDelegateNewerData
-        alert.informativeText = strings().appDelegateNewerDataInfo
-        alert.addButton(withTitle: strings().appDelegateQuit)
-        NSApp.activate(ignoringOtherApps: true)
-        _ = alert.runModal()
+        runStartupAlert(title: L.appDelegate.newerData, info: L.appDelegate.newerDataInfo, buttons: [L.appDelegate.quit])
         NSApp.terminate(nil)
     }
 
@@ -539,12 +518,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 let paths = older.map { $0.standardizedFileURL.path }
                 Logger.shared.log("OlderCopies", "found \(paths.count) copies below build \(legacyGuardFirstBuild)")
                 UserDefaults.standard.set(Array(offered) + paths, forKey: AppDelegate.offeredOlderCopiesKey)
-                let alert = NSAlert()
-                alert.messageText = strings().appDelegateOlderCopies
-                alert.informativeText = strings().appDelegateOlderCopiesInfo(paths.joined(separator: "\n"))
-                alert.addButton(withTitle: strings().appDelegateOlderCopiesMove)
-                alert.addButton(withTitle: strings().appDelegateOlderCopiesKeep)
-                guard alert.runModal() == .alertFirstButtonReturn else {
+                guard runStartupAlert(title: L.appDelegate.olderCopies, info: L.appDelegate.olderCopiesInfo(paths.joined(separator: "\n")), buttons: [L.appDelegate.olderCopiesMove, L.appDelegate.olderCopiesKeep], usesAppTheme: true, activates: false) == 0 else {
                     Logger.shared.log("OlderCopies", "kept")
                     return
                 }
@@ -577,7 +551,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         window.displayIfNeeded()
         CATransaction.flush()
         window.alphaValue = 1
+        #if DEBUG || LOOM_BENCH
         LaunchTimeline.mark("window.revealed")
+        #endif
     }
 
     private func launchInterface() {
@@ -634,7 +610,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             MediaBoxPlaintextLeaseStore.shared.removeAbandonedProcessDirectories()
         }
         let prepareColdStart = Signal<(ColdStartLaunchFlow, AppEncryptionStatus, AppPasscodeState, AccountManager<TelegramAccountManagerTypes>?), NoError> { subscriber in
+            #if DEBUG || LOOM_BENCH
             LaunchTimeline.mark("coldStart.begin")
+            #endif
             let appEncryption = AppEncryptionParameters(path: rootPath)
 
             let accountsMetadataPath = rootPath + "/accounts-metadata"
@@ -664,7 +642,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 }
                 let accountManager = AccountManager<TelegramAccountManagerTypes>(basePath: accountsMetadataPath, isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, accessChallenge: makeAccountManagerAccessChallenge(basePath: accountsMetadataPath, isTemporary: false, isReadOnly: false), encryptionParameters: encryptionParameters)
                 openedAccountManager = accountManager
+                self.applyLeanSyncCoreDefault(accountManager: accountManager)
+                #if DEBUG || LOOM_BENCH
                 LaunchTimeline.mark("coldStart.accountManagerOpened")
+                #endif
                 let wallpapersPath = rootPath + "/Wallpapers"
                 let lottieCachePath = rootPath + "/lottie-animations"
                 let movedLegacyLottieCache = prepareLottieFrameCacheDirectory()
@@ -738,8 +719,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             }
             
             _ = data.startStandalone(next: { themeSettings, localization in
-                System.legacyMenu = themeSettings.legacyMenu
-
                 if openedAccountManager != nil {
                     self.applyLaunchLocalization(localization, rootPath: rootPath)
                 }
@@ -753,7 +732,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     return coldStart.retry()
                 }
 
-                showModal(with: ColdStartPasslockController(status: status, passcode: passcode, checkNextValue: { passcode in
+                let coldStartLock = ColdStartPasslockController(status: status, passcode: passcode, checkNextValue: { passcode in
                     return coldStart.check(passcode)
                 }, retry: retryWithoutPasscode, passcodeState: {
                     return coldStart.passcodeState()
@@ -774,7 +753,13 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                         }
                         return EmptyDisposable
                     } |> runOn(prepareQueue)
-                }), for: window)
+                })
+                if let coldStartLock {
+                    self.coldStartLock = coldStartLock
+                    showModal(with: coldStartLock, for: window)
+                } else {
+                    Logger.shared.log("ColdStartLock", "the lock screen could not be loaded")
+                }
                 self.revealLaunchWindow()
             })
         })
@@ -788,10 +773,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 usleep(50_000)
                 continue
             }
-            let alert = NSAlert()
-            alert.messageText = strings().appDelegateWaitingForLocalErasure
-            alert.informativeText = strings().appDelegateWaitingForLocalErasureInfo
-            alert.addButton(withTitle: strings().appDelegateQuit)
             var acquired = false
             let timer = Foundation.Timer(timeInterval: 0.1, repeats: true, block: { _ in
                 if tryLocalWipeLock(lock) {
@@ -800,8 +781,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 }
             })
             RunLoop.main.add(timer, forMode: .common)
-            NSApp.activate(ignoringOtherApps: true)
-            _ = alert.runModal()
+            runStartupAlert(title: L.appDelegate.waitingForLocalErasure, info: L.appDelegate.waitingForLocalErasureInfo, buttons: [L.appDelegate.quit])
             timer.invalidate()
             if acquired {
                 return lock
@@ -814,18 +794,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     
     private func confirmLocalWipeRetry(rootPath: String) -> Bool {
         while true {
-            let alert = NSAlert()
-            alert.alertStyle = .critical
-            alert.messageText = strings().appDelegateLocalErasureFailed
-            alert.informativeText = strings().appDelegateLocalErasureFailedInfo(rootPath)
-            alert.addButton(withTitle: strings().appDelegateTryAgain)
-            alert.addButton(withTitle: strings().appDelegateQuit)
-            alert.addButton(withTitle: strings().appDelegateShowFolder)
-            NSApp.activate(ignoringOtherApps: true)
-            switch alert.runModal() {
-            case .alertFirstButtonReturn:
+            switch runStartupAlert(title: L.appDelegate.localErasureFailed, info: L.appDelegate.localErasureFailedInfo(rootPath), buttons: [L.appDelegate.tryAgain, L.appDelegate.quit, L.appDelegate.showFolder]) {
+            case 0:
                 return true
-            case .alertThirdButtonReturn:
+            case 2:
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: rootPath)])
             default:
                 return false
@@ -881,7 +853,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             Logger.shared.log("DatabaseKey", "launch blocked: no account database opens with the unlocked key, \(status.rawValue)")
             return status
         case let .launch(launchParameters):
+            #if DEBUG || LOOM_BENCH
             LaunchTimeline.mark("coldStart.databaseKeyReady")
+            #endif
             DispatchQueue.main.async {
                 self.launchApp(accountManager: accountManager, encryptionParameters: launchParameters, appEncryption: appEncryption)
             }
@@ -894,8 +868,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         } |> timeout(1.0, queue: .mainQueue(), alternate: .single(nil)) |> take(1) |> deliverOnMainQueue
         _ = localization.startStandalone(next: { localization in
             self.applyLaunchLocalization(localization, rootPath: rootPath)
-            closeModal(ColdStartPasslockController.self)
-            let progressView = OpmizeDatabaseView(frame: self.window.bounds)
+            self.coldStartLock?.close()
+            let progressView = DatabaseUpgradeView(frame: self.window.bounds)
             progressView.setProgress(0)
             self.window.contentView?.addSubview(progressView)
             self.window.makeKeyAndOrderFront(self)
@@ -945,6 +919,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
 
     private var coldStartStringsApplied = false
+    private weak var coldStartLock: ModalViewController?
     private let coldStartStringsQueue = Queue(name: "AppDelegate.coldStartStrings", qos: .utility)
 
     private func applyColdStartStrings(rootPath: String) {
@@ -965,10 +940,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         }
     }
 
-    private var terminated = false
-    
     private func launchApp(accountManager: AccountManager<TelegramAccountManagerTypes>, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
+        #if DEBUG || LOOM_BENCH
         LaunchTimeline.mark("launchApp.begin")
+        #endif
         armCrashMarker(folder: containerUrl)
         if let rootPath = containerUrl {
             Queue.concurrentBackgroundQueue().async {
@@ -1014,14 +989,14 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         
         let displayUpgrade:(Float?) -> Void = { progress in
             if let progress = progress {
-                let existing = ObjcUtils.findElements(byClass: "Telegram.OpmizeDatabaseView", in: self.window.contentView!).first as? OpmizeDatabaseView
-                let view = existing.flatMap { $0.isDismissing ? nil : $0 } ?? OpmizeDatabaseView(frame: self.window.bounds)
+                let existing = DatabaseUpgradeView.existing(in: self.window.contentView)
+                let view = existing.flatMap { $0.isDismissing ? nil : $0 } ?? DatabaseUpgradeView(frame: self.window.bounds)
                 view.setProgress(progress)
                 self.window.contentView?.addSubview(view, positioned: .below, relativeTo: self.window.contentView?.subviews.first)
                 self.window.makeKeyAndOrderFront(self)
                 self.revealLaunchWindow()
             } else {
-                (ObjcUtils.findElements(byClass: "Telegram.OpmizeDatabaseView", in: self.window.contentView!).first as? OpmizeDatabaseView)?.dismiss()
+                DatabaseUpgradeView.existing(in: self.window.contentView)?.dismiss()
             }
         }
         
@@ -1033,7 +1008,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 displayUpgrade(nil)
             }
         }, completed: {
+            #if DEBUG || LOOM_BENCH
             LaunchTimeline.mark("launchApp.upgradeChecked")
+            #endif
             armCrashMarker(folder: rootPath)
             
             
@@ -1053,7 +1030,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             } |> deliverOnMainQueue
 
             _ = data.start(next: { passcode, themeSettings, localization, migratedPasscode in
+                #if DEBUG || LOOM_BENCH
                 LaunchTimeline.mark("launchApp.settingsLoaded")
+                #endif
                 if migratedPasscode {
                     _ = accountManager.transaction {
                         if $0.getAccessChallengeData() == passcode {
@@ -1065,7 +1044,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 self.applyLaunchLocalization(localization, rootPath: rootPath)
                             
                 telegramUpdateTheme(updateTheme(with: themeSettings), window: window, animated: false)
+                #if DEBUG || LOOM_BENCH
                 LaunchTimeline.mark("launchApp.themeApplied")
+                #endif
                 
                 let basicTheme = Atomic<ThemePaletteSettings?>(value: themeSettings.withUpdatedPalette(theme.colors))
                 let viewDidChangedAppearance: ValuePromise<Bool> = ValuePromise(true)
@@ -1073,32 +1054,32 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 
                 
                 let previousBackingScale: Atomic<CGFloat> = Atomic(value: System.backingScale)
-                let signal: Signal<(theme: TelegramPresentationTheme, animated: Bool)?, NoError> = combineLatest(queue: .mainQueue(), themeSettingsView(accountManager: accountManager), backingProperties.get(), systemThemeColorsSignal()) |> map { settings, backingScale, systemColors in
-                    System.legacyMenu = settings.legacyMenu
+                let signal: Signal<(theme: TelegramPresentationTheme, animated: Bool, chatStyleChanged: Bool)?, NoError> = combineLatest(queue: .mainQueue(), themeSettingsView(accountManager: accountManager), backingProperties.get(), systemThemeColorsSignal()) |> map { settings, backingScale, systemColors in
                     let resolved = settings.palette.name == systemPalette.name ? settings.withUpdatedPalette(systemColors) : settings
                     return (resolved, backingScale)
                 } |> deliverOn(resourcesQueue) |> map { settings, backingScale in
                     let previous = basicTheme.swap(settings)
                     let previousScale = previousBackingScale.swap(backingScale)
-                    if previous?.palette != settings.palette || previous?.bubbled != settings.bubbled || previous?.wallpaper != settings.wallpaper || previous?.fontSize != settings.fontSize || previous?.cloudTheme != settings.cloudTheme || previous?.contentFilter != settings.contentFilter || previous?.fontFamily != settings.fontFamily || previousScale != backingScale  {
-                        let animated = (previous?.fontSize == settings.fontSize && previous?.palette != settings.palette) || previous?.bubbled != settings.bubbled || previous?.cloudTheme?.id != settings.cloudTheme?.id || previous?.palette.isDark != settings.palette.isDark || (previous != nil && (previous?.contentFilter != settings.contentFilter || previous?.fontFamily != settings.fontFamily))
-                        return (theme: updateTheme(with: settings, animated: animated, resolvedSystemPalette: settings.palette, scaleFactor: backingScale), animated: animated)
+                    let chatStyleChanged = previous?.bubbled != settings.bubbled
+                    if previous?.palette != settings.palette || chatStyleChanged || previous?.wallpaper != settings.wallpaper || previous?.fontSize != settings.fontSize || previous?.cloudTheme != settings.cloudTheme || previous?.contentFilter != settings.contentFilter || previous?.fontFamily != settings.fontFamily || previousScale != backingScale  {
+                        let animated = (previous?.fontSize == settings.fontSize && previous?.palette != settings.palette) || chatStyleChanged || previous?.cloudTheme?.id != settings.cloudTheme?.id || previous?.palette.isDark != settings.palette.isDark || (previous != nil && (previous?.contentFilter != settings.contentFilter || previous?.fontFamily != settings.fontFamily))
+                        return (theme: updateTheme(with: settings, animated: animated, resolvedSystemPalette: settings.palette, scaleFactor: backingScale), animated: animated, chatStyleChanged: chatStyleChanged)
                     } else {
                         return nil
                     }
                 } |> deliverOnMainQueue
                 
                 _ = signal.start(next: { updated in
-                    if let (theme, animated) = updated {
+                    if let (theme, animated, chatStyleChanged) = updated {
                         if self.contextValue == nil {
-                            telegramUpdateTheme(theme, window: window, animated: animated)
+                            telegramUpdateTheme(theme, window: window, animated: animated, chatStyleChanged: chatStyleChanged)
                         } else {
                             self.enumerateApplicationContexts({ context in
-                                telegramUpdateTheme(theme, window: context.context.window, animated: animated)
+                                telegramUpdateTheme(theme, window: context.context.window, animated: animated, chatStyleChanged: chatStyleChanged)
                                 context.applyNewTheme()
                             })
                             self.enumerateExternalChatContexts({ context in
-                                telegramUpdateTheme(theme, window: context.window, animated: animated)
+                                telegramUpdateTheme(theme, window: context.window, animated: animated, chatStyleChanged: chatStyleChanged)
                                 context.window.applyChrome(.compact)
                             })
                         }
@@ -1244,7 +1225,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 
                 let sharedContext = SharedAccountContext(accountManager: accountManager, networkArguments: networkArguments, rootPath: rootPath, encryptionParameters: encryptionParameters, appEncryption: appEncryption, displayUpgradeProgress: displayUpgrade)
                 
+                #if DEBUG || LOOM_BENCH
                 LaunchTimeline.mark("sharedContext.created")
+                #endif
                 self.hangKeybind(sharedContext)
                 
                 let deviceModel: Signal<String, NoError> = Signal { subscriber in
@@ -1257,7 +1240,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     }
                 }
                 _ = combineLatest(sharedContext.activeAccounts, deviceModel).start(next: { accounts, deviceModel in
+                    #if DEBUG || LOOM_BENCH
                     LaunchTimeline.mark("sharedContext.activeAccounts")
+                    #endif
                     for (_, account, _) in accounts.accounts {
                         updateDeviceModel(account.network, deviceModel)
                     }
@@ -1368,10 +1353,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                         NSApp.activate(ignoringOtherApps: true)
                         window.deminiaturize(nil)
                     }
-                }, updateCurrectController: {
-                    if let contextValue = self.contextValue {
-                        contextValue.context.bindings.rootNavigation().controller.updateController()
-                    }
                 }, applyMaxReadIndexInteractively: { index in
                     if let context = self.contextValue?.context {
                         _ = context.engine.messages.applyMaxReadIndexInteractively(index: index).start()
@@ -1415,37 +1396,44 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                                 }
                                 return true
                             })
-                            |> mapToSignal { (account, _) -> Signal<(Account?, LaunchSettings?), NoError> in
+                            |> mapToSignal { (account, _) -> Signal<(Account?, LaunchSettings?, AccountContextInitialData?), NoError> in
                                 if let account = account {
-                                    if let action = sharedContext.getLaunchActionOnce(for: account.id) {
-                                        return .single((account, LaunchSettings(applyText: nil, previousText: nil, navigation: action)))
-                                    } else {
-                                        return account.postbox.transaction { transaction in
-                                            return transaction.getPreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings)?.get(LaunchSettings.self)
-                                        } |> map {
-                                            return (account, $0)
+                                    let action = sharedContext.getLaunchActionOnce(for: account.id)
+                                    return account.postbox.transaction { transaction -> (Account?, LaunchSettings?, AccountContextInitialData?) in
+                                        let settings: LaunchSettings?
+                                        if let action = action {
+                                            settings = LaunchSettings(applyText: nil, previousText: nil, navigation: action)
+                                        } else {
+                                            settings = transaction.getPreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings)?.get(LaunchSettings.self)
                                         }
+                                        return (account, settings, AccountContextInitialData.read(transaction, peerId: account.peerId))
                                     }
                                 } else {
-                                    return .single((nil, nil))
+                                    return .single((nil, nil, nil))
                                 }
-                            } |> mapToSignal { (account, settings) -> Signal<(Account?, LaunchSettings?, ChatListFolders?), NoError> in
+                            } |> mapToSignal { (account, settings, initialData) -> Signal<(Account?, LaunchSettings?, ChatListFolders?, AccountContextInitialData?), NoError> in
                                 if let account = account {
                                     return chatListFilterPreferences(engine: TelegramEngine(account: account)) |> take(1) |> map {
-                                        (account, settings, $0)
+                                        (account, settings, $0, initialData)
                                     }
                                 } else {
-                                    return .single((account, settings, nil))
+                                    return .single((account, settings, nil, initialData))
                                 }
                                 
                             } |> deliverOnMainQueue
-                            |> map { account, settings, folders in
+                            |> map { account, settings, folders, initialData in
                                 if let account = account {
+                                    #if DEBUG || LOOM_BENCH
                                     LaunchTimeline.mark("context.creating")
-                                    let context = AccountContext(sharedContext: sharedApplicationContext.sharedContext, window: window, account: account)
+                                    #endif
+                                    let context = AccountContext(sharedContext: sharedApplicationContext.sharedContext, window: window, account: account, initialData: initialData)
+                                    #if DEBUG || LOOM_BENCH
                                     LaunchTimeline.mark("context.accountContextCreated")
+                                    #endif
                                     let applicationContext = AuthorizedApplicationContext(window: window, context: context, launchSettings: settings ?? LaunchSettings.defaultSettings, callSession: sharedContext.getCrossAccountCallSession(), groupCallContext: sharedContext.getCrossAccountGroupCall(), inlinePlayerContext: sharedContext.getCrossInlinePlayer(), folders: folders)
+                                    #if DEBUG || LOOM_BENCH
                                     LaunchTimeline.mark("context.created")
+                                    #endif
                                     return applicationContext
                                     
                                 } else {
@@ -1510,6 +1498,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                             |> deliverOnMainQueue
                             |> mapToSignal { accountAndSettings -> Signal<UnauthorizedApplicationContext?, NoError> in
                                 if let accountAndSettings = accountAndSettings {
+                                    #if DEBUG
+                                    LoomParityLab.startMediaImagesSceneIfRequested(postbox: accountAndSettings.0.postbox)
+                                    #endif
                                     return .single(UnauthorizedApplicationContext(window: window, sharedContext: sharedApplicationContext.sharedContext, account: accountAndSettings.0, otherAccountPhoneNumbers: accountAndSettings.1))
                                 } else {
                                     return .single(nil)
@@ -1531,38 +1522,37 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     
                     } |> deliverOnMainQueue).start(next: { context in
                         assert(Queue.mainQueue().isCurrent())
+                        #if DEBUG || LOOM_BENCH
                         LaunchTimeline.mark("context.ready")
+                        #endif
                         
                         if let contextValue = self.contextValue {
-                            if AIAssistantService.shared.isAvailable {
-                                LocalAgentActionService.shared.stop()
-                            }
+                            LocalAgentActionService.shared.stop()
                             contextValue.context.isCurrent = false
                             contextValue.rootView.removeFromSuperview()
                         }
                         
-                        (ObjcUtils.findElements(byClass: "Telegram.OpmizeDatabaseView", in: self.window.contentView!).first as? OpmizeDatabaseView)?.dismiss()
+                        DatabaseUpgradeView.existing(in: self.window.contentView)?.dismiss()
                         
-                        closeModal(ColdStartPasslockController.self)
+                        self.coldStartLock?.close()
                         closeAllPopovers(for: window)
                         
                         self.contextValue = context
-                        if context == nil && AIAssistantService.shared.isAvailable {
+                        if context == nil {
                             deactivateFloatingAssistant()
                         }
                                                 
                         if let context = context {
                             context.context.isCurrent = true
-                            if AIAssistantService.shared.isAvailable {
-                                LocalAgentActionService.shared.start(context: context.context)
-                                activateAIAssistant(context: context.context)
-                            }
+                            LocalAgentActionService.shared.start(context: context.context)
+                            activateAIAssistant(context: context.context)
                             context.applyNewTheme()
                             self.window.contentView?.addSubview(context.rootView, positioned: .below, relativeTo: self.window.contentView?.subviews.first)
+                            #if DEBUG || LOOM_BENCH
                             LaunchTimeline.mark("context.rootViewAdded")
+                            #endif
                             context.runLaunchAction()
                             #if DEBUG
-                            EmojiPanelLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             GifPanelLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             ScreenCaptureLab.startIfRequested(outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             CallVideoLab.startIfRequested(outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
@@ -1571,13 +1561,17 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                             GalleryReleaseLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             ChatNavigationLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             ChatReadingMotionLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
-                            PeerMediaLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
-                            UniqueGiftLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
+                            MediaUtilsGoldenLab.startIfRequested(outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
+                            MessageTextGoldenLab.startIfRequested(account: context.context.account, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
+                            ChatMessageTextGoldenLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
+                            LoomParityLab.startAccountSceneIfRequested(context: context.context)
                             PerfLabViewCensusLab.startIfRequested(window: self.window, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"), screens: [
                                 .init("chats", open: { context.context.bindings.mainViewController.showChatList() }),
                                 .init("settings", open: { context.context.bindings.mainViewController.showPreferences() }),
                                 .init("calls", open: { context.context.bindings.mainViewController.showCalls() }),
-                                .init("edit-profile", open: { EditAccountInfoController(context: context.context, f: { context.context.bindings.rootNavigation().push($0) }) }),
+                                .init("edit-profile", open: {
+                                    LoomScreens.open("settings.editAccountInfo", context: context.context, presentation: .push)
+                                }),
                                 .init("peer-info", open: {
                                     let accountContext = context.context
                                     _ = (accountContext.account.postbox.loadedPeerWithId(accountContext.peerId) |> deliverOnMainQueue).start(next: { peer in
@@ -1646,7 +1640,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                             DispatchQueue.main.async {
                                 self.revealLaunchWindow()
                             }
+                            #if DEBUG || LOOM_BENCH
                             LaunchTimeline.mark("context.applied")
+                            #endif
                              
                             
                         }
@@ -1660,7 +1656,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 _ = (self.authContext.get()
                     |> deliverOnMainQueue).start(next: { context in
                         
-                        (ObjcUtils.findElements(byClass: "Telegram.OpmizeDatabaseView", in: self.window.contentView!).first as? OpmizeDatabaseView)?.dismiss()
+                        DatabaseUpgradeView.existing(in: self.window.contentView)?.dismiss()
                         
                         if let authContextValue = self.authContextValue {
                             authContextValue.account.shouldBeServiceTaskMaster.set(.single(.never))
@@ -1788,7 +1784,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
 
     @IBAction func checkForUpdates(_ sender: Any) {
         #if !APP_STORE
-            showModal(with: InputDataModalController(AppUpdateViewController()), for: window)
+            if let controller = AppUpdateViewController(modal: true) as? ModalViewController {
+                showModal(with: controller, for: window)
+            }
             #if STABLE
                 if let context = self.contextValue?.context {
                     updater_resetWithUpdaterSource(.internal(context: context))
@@ -1814,8 +1812,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         guard NSApp.servicesMenu == nil, let menu = NSApp.mainMenu?.item(at: 0)?.submenu, let index = menu.items.firstIndex(where: { $0.action == #selector(showQuickSwitcher(_:)) }) else {
             return
         }
-        let servicesMenu = NSMenu(title: strings().appMenuServices)
-        let servicesItem = NSMenuItem(title: strings().appMenuServices, action: nil, keyEquivalent: "")
+        let servicesMenu = NSMenu(title: L.app.menuServices)
+        let servicesItem = NSMenuItem(title: L.app.menuServices, action: nil, keyEquivalent: "")
         servicesItem.submenu = servicesMenu
         menu.insertItem(servicesItem, at: index)
         menu.insertItem(.separator(), at: index + 1)
@@ -1825,7 +1823,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     
     @objc func checkUpdates() {
         #if !APP_STORE
-        showModal(with: InputDataModalController(AppUpdateViewController()), for: window)
+        if let controller = AppUpdateViewController(modal: true) as? ModalViewController {
+            showModal(with: controller, for: window)
+        }
         #endif
     }
     
@@ -1845,11 +1845,26 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         #endif
         
         Logger.setSharedLogger(logger)
+        #if DEBUG
+        LaunchTimelineRecorder.loggerReady = true
+        #endif
         isolatedServiceLoggerReady()
     }
     
+    static private(set) var previousRunCrashed = false
+
+    private func applyLeanSyncCoreDefault(accountManager: AccountManager<TelegramAccountManagerTypes>) {
+        let marker = "leanSyncCoreDefaultApplied"
+        guard !UserDefaults.standard.bool(forKey: marker) else { return }
+        UserDefaults.standard.set(true, forKey: marker)
+        _ = updateLeanSyncCoreSettings(accountManager: accountManager, { current in
+            current.useLeanSyncCore == nil ? LeanSyncCoreSettings(useLeanSyncCore: true) : current
+        }).startStandalone()
+    }
+
     private func recoverFromCrashOnLaunchIfNeeded(containerPath: String) {
         let marker = readCrashMarker(folder: containerPath)
+        AppDelegate.previousRunCrashed = marker != nil
         self.rustEngineCrash = marker?.crashedRun(onThread: rustEngineOwnsThread(named:), orQueue: rustEngineOwnsQueue(label:))
         clearCrashMarker(folder: containerPath)
         guard let marker = marker else {
@@ -1906,18 +1921,19 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             }
             if let context = self.contextValue?.context {
                 AppDelegate.eventProcessed = nil
+                if TelegramLoomPlugins.link(url, context: context) { return }
                 if context.appConfiguration.getGeneralValue("dev", orElse: 0) == 1,
                    let components = URLComponents(string: url), components.scheme == "tg", components.host == "voxelclash",
                    let gameLink = components.queryItems?.first(where: { $0.name == "url" })?.value,
                    let gameURL = URL(string: gameLink), gameURL.scheme == "https", gameURL.host == "voxel-clash-production.up.railway.app",
                    let chat = HTMLDemoCatalog.chat("html-voxel-clash") {
-                    confirmLockdownCategory(for: context.window, category: .miniApps, scope: .extended, title: "Open Game?", information: gameLink, action: "Open Game", blockedInformation: "Mini apps and games are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+                    confirmLockdownCategory(for: context.window, category: .miniApps, scope: .extended, title: L.lockdown.confirmOpenGameTitle, information: gameLink, action: L.lockdown.confirmOpenGame, blockedInformation: L.lockdown.blockedMiniApps) { confirmed in
                         guard confirmed else { return }
                         let contents = HTMLDemoChatContents.reusing(chat: chat, accountPeerId: context.peerId, accountName: (context.myPeer as? TelegramUser)?.firstName ?? "You")
                         contents.openGameLink(gameLink)
                         contents.openExternalLink = { link in
                             guard let url = URL(string: link), url.scheme == "https" else { return }
-                            confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: "Open Link?", information: link, action: "Open Link", blockedInformation: "Links are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+                            confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: link, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
                                 if confirmed { NSWorkspace.shared.open(url) }
                             }
                         }
@@ -1953,7 +1969,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 }
                 
                 if url.range(of: legacyPassportUsername) != nil || url.range(of: "tg://passport") != nil {
-                    alert(for: mainWindow, info: strings().secureIdLoginText)
+                    alert(for: mainWindow, info: L.secureId.loginText)
                     self.executeUrlAfterLogin = url
                 }
             }
@@ -2005,10 +2021,15 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         var result: String?
         self.enumerateAccountContexts { context in
             if context.window == NSApp.keyWindow {
-                let config = context.appConfiguration
-                if let value = AutologinToken.with(appConfiguration: config, autologinToken: context.autologinToken) {
-                    result = value.applyTo(url, isTestServer: contextValue?.context.account.testingEnvironment ?? false)
-                }
+                let hiddenChats = HiddenChatsContext.context(for: context.account)
+                result = HiddenChatsAutologinGuard.apply(to: url, isProtected: {
+                    return HiddenChatsAutologinGuard.isProtected(hiddenChats.currentIfLoaded)
+                }, token: {
+                    return context.autologinToken
+                }, inject: { link, token in
+                    let config = context.appConfiguration
+                    return AutologinToken.with(appConfiguration: config, autologinToken: token)?.applyTo(link, isTestServer: contextValue?.context.account.testingEnvironment ?? false)
+                })
             }
         }
         return result
@@ -2130,7 +2151,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
     
     func applicationWillTerminate(_ notification: Notification) {
-        self.terminated = true
+        TelegramLoomPlugins.shutdown()
         MediaBoxPlaintextLeaseStore.shared.purgeAll()
         disarmCrashMarker()
         if let containerUrl = self.containerUrl, !refusedProfile {
@@ -2138,21 +2159,27 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         }
         
         DatabaseKeyMigrationExitGuard.shared.applicationWillTerminate()
-        holdPostboxQueueUntilExit()
+        holdDatabaseQueuesUntilExit()
         
         if let sharedContext = self.sharedApplicationContextValue?.sharedContext, sharedContext.getCrossAccountCallSession() != nil || sharedContext.getCrossAccountGroupCall() != nil {
             _exit(0)
         }
     }
     
-    private func holdPostboxQueueUntilExit() {
+    private func holdDatabaseQueuesUntilExit() {
+        let queues = [Postbox.sharedQueue, AccountManager<TelegramAccountManagerTypes>.sharedQueue]
         let held = DispatchSemaphore(value: 0)
-        Postbox.sharedQueue.async {
-            held.signal()
-            DispatchSemaphore(value: 0).wait()
+        for queue in queues {
+            queue.async {
+                held.signal()
+                DispatchSemaphore(value: 0).wait()
+            }
         }
-        if held.wait(timeout: .now() + 2.0) == .timedOut {
-            _exit(0)
+        let deadline = DispatchTime.now() + 2.0
+        for _ in queues {
+            if held.wait(timeout: deadline) == .timedOut {
+                _exit(0)
+            }
         }
     }
     
@@ -2187,7 +2214,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
     
     @IBAction func aboutAction(_ sender: Any) {
-        showModal(with: AboutModalController(), for: window)
+        if let modal = LoomScreens.modal("settings.about", environment: telegramLoomUI) {
+            showModal(with: modal, for: window)
+        }
         window.makeKeyAndOrderFront(sender)
     }
     @IBAction func preferencesAction(_ sender: Any) {
@@ -2225,26 +2254,23 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         }
         return false
     }
+
     func isPasscodeLockedValue() -> Bool {
-        return sharedApplicationContextValue?.notificationManager.isPasscodeLockedValue ?? false
+        sharedApplicationContextValue?.notificationManager._lockedValue.passcodeLock ?? false
     }
     
     func showSavedPathSuccess(_ path: String) {
         if let context = contextValue?.context {
             
-            let text: String = strings().savedAsModalOk
+            let text: String = L.savedAs.modalOk
             
             let attributedText = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .bold(15), textColor: .white), bold: MarkdownAttributeSet(font: .bold(15), textColor: .white), link: MarkdownAttributeSet(font: .bold(15), textColor: .link), linkAttribute: { contents in
                 return (NSAttributedString.Key.link.rawValue, inAppLink.callback(contents, { _ in }))
-            })).mutableCopy() as! NSMutableAttributedString
-            
-            let layout = TextViewLayout(attributedText, alignment: .center, lineSpacing: 5.0, alwaysStaticItems: true)
-            layout.interactions = TextViewInteractions(processURL: { _ in
+            }))
+
+            _ = showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, text: attributedText, onReveal: {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-            })
-            layout.measure(width: 160)
-            
-            _ = showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, text: layout, delay: 3.0).start()
+            }, delay: 3.0).start()
         }
     }
     
@@ -2291,7 +2317,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     self.enumerateApplicationContexts { applicationContext in
                         if applicationContext.context.window.isKeyWindow {
                             if !hasModals(applicationContext.context.window) {
-                                showModal(with: QuickSwitcherModalController(applicationContext.context), for: applicationContext.context.window)
+                                if let controller = QuickSwitcherModalController(applicationContext.context) {
+                                    showModal(with: controller, for: applicationContext.context.window)
+                                }
                                 applicationContext.context.window.makeKeyAndOrderFront(sender)
                             }
                         }
@@ -2303,13 +2331,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
     
     func applyExternalLoginCode(_ code: String) {
-        if let modal = findModal(ModalController.self) {
-            let controller = modal.controller.controller as? PhoneNumberCodeConfirmController
-            if let controller = controller {
-                controller.applyExternalLoginCode(code)
-                return
-            }
-        }
         self.authContextValue?.applyExternalLoginCode(code)
     }
 }
