@@ -12,7 +12,7 @@ extension ChatLoomDrawnAudio {
             suffix.split(separator: ".").last.map(String.init) ?? suffix
         }
         func frame(_ entry: Entry) -> CGRect {
-            CGRect(origin: entry.text.origin, size: entry.text.drawingSize)
+            CGRect(origin: entry.text.origin, size: entry.text.fold?.size ?? entry.text.drawingSize)
         }
         let order: [(String) -> Bool] = [
             { $0 == "n" }, { $0 == "b" }, { $0 == "f" }, { $0.hasPrefix("t") && $0 != "tr" }, { $0 == "tr" }

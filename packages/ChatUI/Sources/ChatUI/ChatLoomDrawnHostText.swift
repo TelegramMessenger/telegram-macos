@@ -7,6 +7,7 @@ import InputTextView
 import InputView
 import LoomCore
 import LoomUI
+import Postbox
 import SwiftSignalKit
 import TelegramContext
 import InlineStickers
@@ -205,13 +206,15 @@ final class ChatLoomDrawnTextRun {
     let range: NSRange
     let frame: CGRect
     let layout: TextViewLayout
+    let message: MessageId?
 
-    init(kind: Kind, part: String, range: NSRange, frame: CGRect, layout: TextViewLayout) {
+    init(kind: Kind, part: String, range: NSRange, frame: CGRect, layout: TextViewLayout, message: MessageId? = nil) {
         self.kind = kind
         self.part = part
         self.range = range
         self.frame = frame
         self.layout = layout
+        self.message = message
     }
 
     var region: ChatLoomTextBubble.Region {
@@ -226,11 +229,11 @@ final class ChatLoomDrawnTextRun {
     func perform(item: ChatHistoryMessageRow, window: Window?) -> Bool {
         switch kind {
         case .spoiler:
-            guard let messageId = item.message?.id else { return false }
+            guard let messageId = message ?? item.message?.id else { return false }
             item.chatInteraction.update({ $0.updatedInterfaceState({ $0.withRevealedSpoiler(messageId) }) })
             return true
         case let .quoteExpand(block):
-            guard let messageId = item.message?.id else { return false }
+            guard let messageId = message ?? item.message?.id else { return false }
             item.chatInteraction.toggleQuote(QuoteMessageIndex(messageId: messageId, index: block))
             return true
         case let .codeCopy(quote):
@@ -511,15 +514,19 @@ enum ChatLoomDrawnHostText {
     }
 
     static func runs(part: String, layout: TextViewLayout, origin: CGPoint, fold: ChatLoomDrawnTextFold?) -> [ChatLoomDrawnTextRun] {
+        runs(part: part, layout: layout, origin: origin, fold: fold, message: nil)
+    }
+
+    static func runs(part: String, layout: TextViewLayout, origin: CGPoint, fold: ChatLoomDrawnTextFold?, message: MessageId?) -> [ChatLoomDrawnTextRun] {
         var runs: [ChatLoomDrawnTextRun] = []
         for spoiler in spoilers(layout, fold: fold) {
             runs.append(ChatLoomDrawnTextRun(kind: .spoiler, part: part, range: spoiler.range,
-                                             frame: spoiler.frame.offsetBy(dx: origin.x, dy: origin.y), layout: layout))
+                                             frame: spoiler.frame.offsetBy(dx: origin.x, dy: origin.y), layout: layout, message: message))
         }
         if let fold, fold.canReveal {
             runs.append(ChatLoomDrawnTextRun(kind: .quoteExpand(block: fold.index), part: part,
                                              range: NSRange(location: 0, length: layout.attributedString.length),
-                                             frame: CGRect(origin: origin, size: fold.size), layout: layout))
+                                             frame: CGRect(origin: origin, size: fold.size), layout: layout, message: message))
         }
         if fold?.canReveal != true || fold?.layered == true {
             for (index, quote) in layout.blockQuotes.enumerated() where quote.header != nil {

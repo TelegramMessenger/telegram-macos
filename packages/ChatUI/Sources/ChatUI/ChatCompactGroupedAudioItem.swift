@@ -43,16 +43,21 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
         let string: NSAttributedString
         let decorations: ChatCompactTextLayout.Decorations?
         let interactions: TextViewInteractions
+        let folded: ChatCompactFoldedCaption?
         var host: ChatHostSelectableText?
 
-        init(message: Message, entry: ChatHistoryEntry, index: Int, string: NSAttributedString, decorations: ChatCompactTextLayout.Decorations?, interactions: TextViewInteractions) {
+        init(message: Message, entry: ChatHistoryEntry, index: Int, string: NSAttributedString, decorations: ChatCompactTextLayout.Decorations?, interactions: TextViewInteractions,
+             folded: ChatCompactFoldedCaption?) {
             self.message = message
             self.entry = entry
             self.index = index
             self.string = string
             self.decorations = decorations
             self.interactions = interactions
+            self.folded = folded
         }
+
+        var menuLayout: ChatDrawnSelectableText? { folded?.menuLayout ?? host }
     }
 
     private(set) var captions: [Caption] = []
@@ -144,8 +149,10 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
             let raw = ChatCompactCaption.string(message, entry: captionEntry, interaction: interaction, presentation: presentation, incoming: isIncoming, bubbled: bubbled)
             let decorations = ChatCompactCaption.decorations(raw, presentation: presentation, incoming: isIncoming, bubbled: bubbled, interactions: interactions,
                                                              searchQuery: captionEntry.additionalData.highlightFoundText?.query)
-            let string = ChatCompactTextLayout.body(raw, maxWidth: 10_000, decorations: decorations) == nil ? ChatCompactTextLayout.plainValues(raw, keeping: decorations?.vouchedKeys ?? []) : raw
-            builtCaptions.append(Caption(message: message, entry: captionEntry, index: index, string: string, decorations: decorations, interactions: interactions))
+            let folded = ChatCompactFoldedCaption.make(raw, message: message, entry: captionEntry, interaction: interaction, presentation: presentation, incoming: isIncoming, bubbled: bubbled)
+            let string = folded != nil || ChatCompactTextLayout.body(raw, maxWidth: 10_000, decorations: decorations) != nil
+                ? raw : ChatCompactTextLayout.plainValues(raw, keeping: decorations?.vouchedKeys ?? [])
+            builtCaptions.append(Caption(message: message, entry: captionEntry, index: index, string: string, decorations: decorations, interactions: interactions, folded: folded))
         }
         let time = Date(timeIntervalSince1970: TimeInterval(parent.timestamp) - context.timeDifference)
         let string = NSAttributedString.initialize(string: ChatCompactChrome.stampTime(parent, group: files.map { $0.0 }, interaction: interaction, date: time), color: presentation.chat.grayText(isIncoming, true), font: .normal(.small))
@@ -220,7 +227,7 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
         for caption in builtCaptions {
             caption.interactions.menuItems = { [weak self, weak caption] type in
                 guard let self, let caption else { return .single([]) }
-                return chatMenuItems(for: caption.message, entry: self.entry, textLayout: (caption.host, type), chatInteraction: self.chatInteraction)
+                return chatMenuItems(for: caption.message, entry: self.entry, textLayout: (caption.menuLayout, type), chatInteraction: self.chatInteraction)
             }
             caption.interactions.topWindow = { [weak self] in self?.menuAdditionView ?? .single(nil) }
             caption.interactions.processURL = { [weak self, weak caption] link in
@@ -230,6 +237,7 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
             caption.interactions.copyToClipboard = { text in
                 copyToClipboard(text)
             }
+            caption.folded?.set(caption.interactions)
         }
         for track in tracks {
             let parameters = track.parameters
@@ -246,12 +254,12 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
         let geometry: ChatCompactMediaGeometry
         let forward: ChatCompactForward.Header?
         let header: ChatCompactChrome.List.Header?
-        let captions: [LoomHostTextLayout]
+        let captions: [LoomHostTextLayout?]
         let trackFrames: [CGRect]
         let captionFrames: [CGRect]
     }
 
-    private static func place(group: GroupedLayout, captions: [Caption], inset: CGFloat, hosts: [LoomHostTextLayout], inline: Bool, captionX: CGFloat)
+    private static func place(group: GroupedLayout, captions: [Caption], inset: CGFloat, sizes: [CGSize], inline: Bool, captionX: CGFloat)
         -> (size: CGSize, tracks: [CGRect], captions: [CGRect]) {
         guard inline else {
             return (group.dimensions, group.messages.indices.map { group.frame(at: $0) }, [])
@@ -263,8 +271,8 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
             let frame = group.frame(at: index).offsetBy(dx: 0, dy: offset)
             tracks.append(frame)
             for (position, caption) in captions.enumerated() where caption.index == index {
-                frames[position] = CGRect(origin: CGPoint(x: captionX, y: frame.maxY + inset), size: hosts[position].size)
-                offset += hosts[position].size.height + 6
+                frames[position] = CGRect(origin: CGPoint(x: captionX, y: frame.maxY + inset), size: sizes[position])
+                offset += sizes[position].height + 6
             }
         }
         return (CGSize(width: group.dimensions.width, height: group.dimensions.height + offset), tracks, frames)
@@ -275,13 +283,22 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
                                 reply: ChatCompactReply?, captions: [Caption], comments: ChatCompactChrome.Comments?) -> Measured? {
         let inner = ChatHistoryMetrics.defaultContentInnerInset
         let inline = captions.count > 1
-        func hosts() -> [LoomHostTextLayout]? {
-            var result: [LoomHostTextLayout] = []
+        func hosts() -> (hosts: [LoomHostTextLayout?], sizes: [CGSize])? {
+            var hosts: [LoomHostTextLayout?] = []
+            var sizes: [CGSize] = []
+            let maxWidth = max(1, group.dimensions.width - inner)
             for caption in captions {
-                guard let host = ChatCompactTextLayout.body(caption.string, maxWidth: max(1, group.dimensions.width - inner), decorations: caption.decorations) else { return nil }
-                result.append(host)
+                if let folded = caption.folded {
+                    guard let metrics = folded.measure(width: maxWidth) else { return nil }
+                    hosts.append(nil)
+                    sizes.append(metrics.size)
+                } else {
+                    guard let host = ChatCompactTextLayout.body(caption.string, maxWidth: maxWidth, decorations: caption.decorations) else { return nil }
+                    hosts.append(host)
+                    sizes.append(host.size)
+                }
             }
-            return result
+            return (hosts, sizes)
         }
         if let list {
             let block = list.blockWidth(width)
@@ -291,11 +308,11 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
             let header = list.header(width: block)
             reactions?.measure(for: block)
             guard let texts = hosts() else { return nil }
-            let placed = place(group: group, captions: captions, inset: inner, hosts: texts, inline: inline, captionX: 0)
-            let bottom = inline ? nil : texts.first
+            let placed = place(group: group, captions: captions, inset: inner, sizes: texts.sizes, inline: inline, captionX: 0)
+            let bottom = inline ? nil : texts.sizes.first
             return Measured(geometry: ChatCompactMediaGeometry(list: list, width: width, size: placed.size, header: header, caption: bottom,
                                                                commentsHeight: comments == nil ? 0 : ChatCompactChrome.Comments.height, reactions: reactions?.size),
-                            forward: nil, header: header, captions: texts, trackFrames: placed.tracks, captionFrames: placed.captions)
+                            forward: nil, header: header, captions: texts.hosts, trackFrames: placed.tracks, captionFrames: placed.captions)
         }
         guard let chrome else { return nil }
         let block = ChatCompactCardGeometry.blockWidth(rowWidth: width, chrome: chrome.insets)
@@ -307,21 +324,22 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
         var insets = chrome.insets(forward: forward)
         if insets.headerHeight > 0 { insets.headerHeight += ChatHistoryMetrics.defaultContentInnerInset }
         guard let texts = hosts() else { return nil }
-        let captionX = texts.first.map {
-            ChatRowGeometry.captionFrame(contentFrame: CGRect(origin: .zero, size: group.dimensions), size: $0.size, offset: 0, invertedOffset: 0, contentInset: inner,
+        let captionX = texts.sizes.first.map {
+            ChatRowGeometry.captionFrame(contentFrame: CGRect(origin: .zero, size: group.dimensions), size: $0, offset: 0, invertedOffset: 0, contentInset: inner,
                                          innerInset: inner, elementsInset: 0, invertMedia: false, isBubbled: true).minX
         } ?? 0
-        let placed = place(group: group, captions: captions, inset: inner, hosts: texts, inline: inline, captionX: captionX)
-        let bottom = inline ? nil : texts.first
+        let placed = place(group: group, captions: captions, inset: inner, sizes: texts.sizes, inline: inline, captionX: captionX)
+        let bottom = inline ? nil : texts.sizes.first
         let value = ChatCompactCardGeometry(rowWidth: width, isIncoming: incoming, chrome: insets, content: placed.size, right: right,
-                                           captionHeight: bottom.map { $0.size.height + inner } ?? 0, reply: reply, reactions: reactions, reactionsWidth: group.dimensions.width,
-                                           forceRightLine: { _, _ in !texts.isEmpty || tracks.contains { $0.kind == .file } })
-        return Measured(geometry: ChatCompactMediaGeometry(value, reactions: reactions?.size, caption: bottom), forward: forward, header: nil, captions: texts,
+                                           captionHeight: bottom.map { $0.height + inner } ?? 0, reply: reply, reactions: reactions, reactionsWidth: group.dimensions.width,
+                                           forceRightLine: { _, _ in !texts.sizes.isEmpty || tracks.contains { $0.kind == .file } })
+        return Measured(geometry: ChatCompactMediaGeometry(value, reactions: reactions?.size, caption: bottom), forward: forward, header: nil, captions: texts.hosts,
                         trackFrames: placed.tracks, captionFrames: placed.captions)
     }
 
     private func apply(_ measured: Measured) {
         for (caption, host) in zip(captions, measured.captions) {
+            guard let host else { continue }
             let selected = caption.host?.selectedRange
             caption.host = ChatHostSelectableText(host: host, string: caption.string, interactions: caption.interactions, alwaysStaticItems: true,
                                                   selectText: presentation.chat.selectText(isIncoming, isBubbled))
@@ -434,11 +452,18 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
         guard ChatLoomDrawnAudioGroup.addTracks(tracks, frames: trackFrames, item: self, live: live, to: &result) else { return nil }
         if inlineCaptions {
             for (position, caption) in captions.enumerated() {
-                guard let host = caption.host, position < captionFrames.count else { continue }
+                guard position < captionFrames.count else { continue }
                 let origin = captionFrames[position].origin.offsetBy(dx: geometry.media.minX, dy: geometry.media.minY)
+                if let folded = caption.folded {
+                    guard result.addFolded("t\(position)", folded, at: origin) else { return nil }
+                    continue
+                }
+                guard let host = caption.host else { continue }
                 guard let rect = result.add("t\(position)", host, at: origin) else { return nil }
                 result.mediaRegions.append((.caption, rect))
             }
+        } else if let folded = captions.first?.folded, let frame = geometry.caption {
+            guard result.addFolded("t", folded, at: frame.origin) else { return nil }
         } else if let caption, let frame = geometry.caption {
             guard let rect = result.add("t", caption, at: frame.origin) else { return nil }
             result.mediaRegions.append((.caption, rect))
@@ -476,10 +501,11 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
         return trackFrames.firstIndex(where: { $0.contains(local) }).map { messages[$0] }
     }
 
-    func menuCaption(for selected: Message?) -> ChatHostSelectableText? {
-        guard let selected else { return caption }
-        if let own = captions.first(where: { $0.message.id == selected.id }) { return own.host }
-        return captions.count == 1 && selected.id == messages.last?.id ? caption : nil
+    func menuCaption(for selected: Message?) -> ChatDrawnSelectableText? {
+        let first = captions.first?.menuLayout
+        guard let selected else { return first }
+        if let own = captions.first(where: { $0.message.id == selected.id }) { return own.menuLayout }
+        return captions.count == 1 && selected.id == messages.last?.id ? first : nil
     }
 
     override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
