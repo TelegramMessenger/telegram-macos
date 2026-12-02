@@ -2,6 +2,21 @@ import XCTest
 @testable import CodeHighlightXPC
 
 final class CodeHighlightValidationTests: XCTestCase {
+    func testThemeKeysMatchGrammarTokenNames() throws {
+        let names = [
+            "comment", "block-comment", "prolog", "doctype", "cdata", "punctuation",
+            "property", "tag", "boolean", "number", "constant", "symbol", "deleted",
+            "selector", "attr-name", "string", "char", "builtin", "inserted", "operator",
+            "entity", "url", "atrule", "attr-value", "keyword", "function-definition", "class-name",
+            "function", "regex", "important", "variable"
+        ]
+        XCTAssertEqual(CodeHighlightTokenKind.allCases.count, names.count)
+        for (index, name) in names.enumerated() {
+            let kind = try XCTUnwrap(CodeHighlightTokenKind(rawValue: UInt32(index + 1)))
+            XCTAssertEqual(kind.themeKey, name)
+        }
+    }
+
     private func packet(_ values: [UInt32]) -> Data {
         var result = Data()
         for var value in values.map({ $0.littleEndian }) {
