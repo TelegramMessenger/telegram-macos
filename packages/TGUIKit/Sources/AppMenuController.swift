@@ -104,6 +104,12 @@ final class MenuView: Control, TableViewDelegate {
     }
     
     weak var controller: AppMenuController?
+    private(set) weak var contextMenuRef: ContextMenu?
+    private var heightLimit: CGFloat = .greatestFiniteMagnitude
+
+    var searchItem: ContextSearchMenuItem? {
+        return contextMenuRef?.contextItems.first(where: { $0 is ContextSearchMenuItem }) as? ContextSearchMenuItem
+    }
     
     
     let tableView: TableView = TableView(frame: .zero)
@@ -307,7 +313,8 @@ final class MenuView: Control, TableViewDelegate {
             return true
         })
         
-        self.setFrameSize(max, min(tableView.listHeight, min(maxHeight ?? appearMode.max, screen.visibleFrame.height - 200)))
+        self.heightLimit = min(maxHeight ?? appearMode.max, screen.visibleFrame.height - 200)
+        self.setFrameSize(max, min(tableView.listHeight, heightLimit))
         effectiveSize = max
         let appearance = NSAppearance.themed(isDark: presentation.colors.isDark)
         rimLayer.borderColor = NSColor.white.withAlphaComponent(presentation.colors.isDark ? 0.1 : 0.5).cgColor
@@ -348,9 +355,13 @@ final class MenuView: Control, TableViewDelegate {
     }
     
     func merge(menu: ContextMenu, presentation: AppMenu.Presentation, interaction: AppMenuBasicItem.Interaction) {
+        self.contextMenuRef = menu
         self.observation = menu.observe(\._items, options: [.new], changeHandler: { [weak self] menu, value in
             let new = value.newValue?.compactMap { $0 as? ContextMenuItem } ?? []
             self?.apply(current: new, presentation: presentation, interaction: interaction)
+            if let self, self.searchItem != nil {
+                self.fitHeightKeepingTop()
+            }
         })
         self.apply(current: menu.contextItems, presentation: presentation, interaction: interaction)
     }
@@ -393,6 +404,23 @@ final class MenuView: Control, TableViewDelegate {
 
     }
     
+    private func fitHeightKeepingTop() {
+        guard let surface = self.surface, !surface.isHidden else {
+            return
+        }
+        let height = min(tableView.listHeight, heightLimit)
+        if height == frame.height {
+            return
+        }
+        var rect = surface.screenFrame
+        let top = rect.maxY
+        self.setFrameSize(frame.width, height)
+        rect.size.height = height + 40
+        rect.origin.y = top - rect.height
+        surface.setScreenFrame(rect)
+        self.center()
+    }
+    
     deinit {
         self.observation?.invalidate()
     }
@@ -406,13 +434,13 @@ final class MenuView: Control, TableViewDelegate {
     }
     func selectionWillChange(row:Int, item:TableRowItem, byClick:Bool) -> Bool {
         if let item = item as? AppMenuBasicItem {
-            return item.menuItem != nil
+            return item.menuItem != nil && !(item.menuItem is ContextSearchMenuItem)
         }
         return false
     }
     func isSelectable(row:Int, item:TableRowItem) -> Bool {
         if let item = item as? AppMenuBasicItem {
-            return item.menuItem != nil
+            return item.menuItem != nil && !(item.menuItem is ContextSearchMenuItem)
         }
         return false
     }
@@ -626,7 +654,28 @@ final class AppMenuController : NSObject  {
         return self.windows.sorted(by: { $0.key.timestamp > $1.key.timestamp }).first?.value.view
     }
     
+    private func handleSearchInput(_ event: NSEvent) -> Bool {
+        guard let searchItem = self.activeMenu?.searchItem, !event.modifierFlags.contains(.command) else {
+            return false
+        }
+        if event.keyCode == KeyboardKey.Delete.rawValue {
+            searchItem.update(query: String(searchItem.query.dropLast()))
+            return true
+        }
+        guard let chars = event.characters, !chars.isEmpty, !chars.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) || (0xF700...0xF8FF).contains($0.value) }) else {
+            return false
+        }
+        if chars.trimmingCharacters(in: .whitespaces).isEmpty && searchItem.query.isEmpty {
+            return true
+        }
+        searchItem.update(query: searchItem.query + chars)
+        return true
+    }
+    
     private func addStackEvent(_ event: NSEvent) {
+        if handleSearchInput(event) {
+            return
+        }
         let chars = event.characters
         if let chars = chars?.trimmingCharacters(in: CharacterSet.alphanumerics.inverted), !chars.isEmpty {
             
