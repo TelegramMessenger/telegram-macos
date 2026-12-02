@@ -543,7 +543,7 @@ open class AppMenuRowView: AppMenuBasicItemView {
         containerView.isSelected = item.isSelected
         
         
-        let canHighlight = table.selectedItem() == nil || item.isSelected
+        let canHighlight = !(item.item is ContextSearchMenuItem) && (table.selectedItem() == nil || item.isSelected)
         containerView.isEnabled = item.item.isEnabled && canHighlight
 
         containerView.set(background: canHighlight ? item.presentation.highlightColor : .clear, for: .Hover)

@@ -286,3 +286,37 @@ public final class ContextMenu : NSMenu, NSMenuDelegate {
 
 
 
+
+public final class ContextSearchMenuItem : ContextMenuItem {
+    private let placeholder: String
+    private let updated: (String)->Void
+    public private(set) var query: String = ""
+
+    public init(placeholder: String, itemImage: ((NSColor, ContextMenuItem)->AppMenuItemImageDrawable)? = nil, updated: @escaping(String)->Void) {
+        self.placeholder = placeholder
+        self.updated = updated
+        super.init(placeholder, itemImage: itemImage, removeTail: false)
+        self.applyTitle()
+    }
+
+    required public convenience init(coder decoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(query: String) {
+        guard query != self.query else {
+            return
+        }
+        self.query = query
+        self.applyTitle()
+        self.updated(query)
+    }
+
+    private func applyTitle() {
+        let colors = PresentationTheme.current.colors
+        let string = query.isEmpty ? placeholder : query
+        let color = query.isEmpty ? colors.grayText : colors.text
+        self.attributedTitle = NSAttributedString(string: string, attributes: [.foregroundColor: color, .font: NSFont.normal(.text)])
+        self.redraw?()
+    }
+}

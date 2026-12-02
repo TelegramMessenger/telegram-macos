@@ -389,7 +389,29 @@ private final class MarketplaceFilterView: Control {
         self.setAccessibilityLabel(TGUIKitAccessibility.spokenText(item.text.attributedString))
         self.contextMenu = {
             let menu = ContextMenu()
-            menu.items = arguments.getMenuItems(item.attribute)
+            let items = arguments.getMenuItems(item.attribute)
+            guard !System.legacyMenu, items.contains(where: { $0 is AttributeMenuItem }) else {
+                menu.items = items
+                return menu
+            }
+            weak var search: ContextSearchMenuItem?
+            let filtered: (String) -> [ContextMenuItem] = { query in
+                let query = query.trimmingCharacters(in: .whitespaces)
+                return items.filter { item in
+                    guard let item = item as? AttributeMenuItem, !query.isEmpty else {
+                        return true
+                    }
+                    return item.attribute.name.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+                }
+            }
+            let searchItem = ContextSearchMenuItem(placeholder: strings().searchFieldSearch, itemImage: MenuAnimation.menu_search.value, updated: { [weak menu] query in
+                guard let menu, let search else {
+                    return
+                }
+                menu.items = [search, ContextSeparatorItem()] + filtered(query)
+            })
+            search = searchItem
+            menu.items = [searchItem, ContextSeparatorItem()] + items
             return menu
         }
 
@@ -1584,21 +1606,21 @@ public func StarGift_MarketplaceController(context: (any AccountContextProtocol)
                 })
                 
                 let allSelected: Bool = filteredAttrs.isEmpty
-    
 
-                if !allSelected {
-                    items.append(ContextMenuItem(strings().giftMarketplaceSelectAll, handler: {
-                        if let first = attrs.first?.resaleAttr {
-                            arguments.selectAll(first)
-                        }
-                    }, state: allSelected ? .on : nil))
-                    
-                    items.append(ContextSeparatorItem())
-                }
-                
-                
-                
-                for attr in attrs {
+                items.append(ContextMenuItem(strings().giftMarketplaceSelectAll, handler: {
+                    if !allSelected, let first = attrs.first?.resaleAttr {
+                        arguments.selectAll(first)
+                    }
+                }, itemImage: MenuAnimation.menu_select_multiple.value))
+                items.append(ContextSeparatorItem())
+
+                let sortedAttrs = attrs.enumerated().sorted { lhs, rhs in
+                    let l = resaleState.attributeCount[lhs.element.resaleAttr] ?? 0
+                    let r = resaleState.attributeCount[rhs.element.resaleAttr] ?? 0
+                    return l != r ? l > r : lhs.offset < rhs.offset
+                }.map { $0.element }
+
+                for attr in sortedAttrs {
                     let count = resaleState.attributeCount[attr.resaleAttr] ?? 0
                     items.append(AttributeMenuItem(attribute: attr, count: count, selected: resaleState.filterAttributes.contains(where: { $0 == attr.resaleAttr }) || allSelected, arguments: arguments))
                 }
