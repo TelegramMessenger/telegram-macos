@@ -30,6 +30,10 @@ public final class TranscribeAudioTextView : View {
         addSubview(textView)
     }
 
+    var textViews: [TextView] {
+        return textView.textViews
+    }
+
     public override func layout() {
         super.layout()
         self.updateLayout(size: frame.size, transition: .immediate)

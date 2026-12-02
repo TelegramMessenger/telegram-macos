@@ -142,6 +142,9 @@ public class ChatVoiceRowItem: ChatMediaItem {
     }
     
     public override func canMultiselectTextIn(_ location: NSPoint) -> Bool {
+        if let view = view as? ChatMediaView, let content = view.contentNode as? ChatVoiceContentView, content.transcriptionContains(windowPoint: location) {
+            return true
+        }
         return super.canMultiselectTextIn(location)
     }
     

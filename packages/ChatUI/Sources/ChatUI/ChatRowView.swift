@@ -497,9 +497,13 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
         bubbleView.update(rect: rect.offsetBy(dx: self.bubbleView.frame.minX, dy: inset), within: size, transition: transition, rotated: rotated)
     }
       
+    var contentTextViews: [TextView] {
+        return []
+    }
+
     var textSelectionSources: ChatTextSelectionSources {
         guard captionViews.contains(where: { $0.layerView != nil }) else { return .views(selectableTextViews) }
-        var sources: [ChatTextSelectionSource] = []
+        var sources: [ChatTextSelectionSource] = contentTextViews.map(ChatTextSelectionSource.view)
         for caption in captionViews {
             if let layer = caption.layerView {
                 sources.append(contentsOf: layer.body.textNodes.map { .layer($0, layer) })
@@ -512,7 +516,7 @@ public class ChatRowView: TableRowView, Notifable, MultipleSelectable, ChatTextS
     }
 
     public var selectableTextViews: [TextView] {
-        var views = captionViews.flatMap { $0.nativeView?.textViews ?? [] }
+        var views = contentTextViews + captionViews.flatMap { $0.nativeView?.textViews ?? [] }
         if let text = factCheckView?.textView.textView { views.append(text) }
         return views
     }
