@@ -123,8 +123,8 @@ if [ -n "${HARNESS_DICTATOR_ONLY:-}" ]; then
     TELEGRAM_DSYMS=""
     sh ./scripts/time-step.sh harness-build env CODESIGN_IDENTITY=- "$HARNESS/build.sh"
     set +u
-    load_update_channels
     source keychain.sh "$PWD"
+    load_update_channels
     export app_store_id app_team_id app_store_password
     set -u
 else
