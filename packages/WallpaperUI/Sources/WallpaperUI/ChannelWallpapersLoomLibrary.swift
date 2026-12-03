@@ -203,17 +203,7 @@ final class ChannelWallpapersLoomLibrary: LoomImageSource {
             self.filePanelOpen = false
             guard self.importGeneration == generation, let path = paths?.first else { return }
             let postbox = self.context.account.postbox
-            let read = Signal<Data?, NoError> { subscriber in
-                let data = fs(path).flatMap { size in
-                    size < 10 * 1024 * 1024 ? isolatedImageData(contentsOf: URL(fileURLWithPath: path)) : nil
-                }
-                subscriber.putNext(data)
-                subscriber.putCompletion()
-                return EmptyDisposable
-            } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
-            let load = read |> mapToSignal { data -> Signal<[TelegramMediaImageRepresentation]?, NoError> in
-                data.map { importWallpaperImage(postbox: postbox, data: $0) } ?? .single(nil)
-            } |> deliverOnMainQueue
+            let load = importCustomWallpaperImage(postbox: postbox, path: path)
             self.importWork.set(load.start(next: { [weak self] representations in
                 guard let self, self.importGeneration == generation else { return }
                 guard let representations else {

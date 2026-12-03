@@ -17,7 +17,7 @@ func canDelete(item) = item.cloud && !item.selected && item.kind != "default" &&
 
 on primary() { wallpaperPicker.importFile("imported") }
 on imported(status) {
-    if status == "invalid" { ui.info(l10n("Appearance.CustomBackground.FileError")) }
+    if status == "invalid" { ui.info(l10n("Appearance.CustomBackground.ImageError")) }
 }
 on close() { wallpaperPicker.cancelImport(); ui.done() }
 on deleteWallpaper(id) {

@@ -146,7 +146,7 @@ final class ChannelWallpapersFlowTests: XCTestCase {
         XCTAssertNotNil(row(runtime, "remove"))
         XCTAssertTrue(runtime.handle("primary"))
         drain(runtime)
-        XCTAssertEqual(capabilities.calls, ["import theme-A", "info Appearance.CustomBackground.FileError", "import theme-A", "cancelImport", "done imported"])
+        XCTAssertEqual(capabilities.calls, ["import theme-A", "info Appearance.CustomBackground.ImageError", "import theme-A", "cancelImport", "done imported"])
     }
 
     func testDismissCancelsImportWithoutApplyingAndGroupUsesItsTitle() throws {

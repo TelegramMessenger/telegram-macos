@@ -36,7 +36,7 @@ on close() {
 }
 on imported(status, tile) {
     if status == "invalid" {
-        ui.info(l10n("Appearance.CustomBackground.FileError"))
+        ui.info(l10n("Appearance.CustomBackground.ImageError"))
     } else {
         if status == "applied" {
             customEdited = true
