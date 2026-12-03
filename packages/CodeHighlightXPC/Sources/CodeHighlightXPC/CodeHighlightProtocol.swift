@@ -15,12 +15,37 @@ public enum CodeHighlightTokenKind: UInt32, CaseIterable {
 
     public var themeKey: String {
         switch self {
+        case .comment: return "comment"
         case .blockComment: return "block-comment"
+        case .prolog: return "prolog"
+        case .doctype: return "doctype"
+        case .cdata: return "cdata"
+        case .punctuation: return "punctuation"
+        case .property: return "property"
+        case .tag: return "tag"
+        case .boolean: return "boolean"
+        case .number: return "number"
+        case .constant: return "constant"
+        case .symbol: return "symbol"
+        case .deleted: return "deleted"
+        case .selector: return "selector"
         case .attributeName: return "attr-name"
+        case .string: return "string"
+        case .char: return "char"
+        case .builtin: return "builtin"
+        case .inserted: return "inserted"
+        case .operator: return "operator"
+        case .entity: return "entity"
+        case .url: return "url"
+        case .atrule: return "atrule"
         case .attributeValue: return "attr-value"
+        case .keyword: return "keyword"
         case .functionDefinition: return "function-definition"
         case .className: return "class-name"
-        default: return String(describing: self)
+        case .function: return "function"
+        case .regex: return "regex"
+        case .important: return "important"
+        case .variable: return "variable"
         }
     }
 }
