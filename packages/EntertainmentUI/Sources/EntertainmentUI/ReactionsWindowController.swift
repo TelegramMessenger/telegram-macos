@@ -63,10 +63,6 @@ public final class ReactionsWindowController : NSObject {
         popup.panel.frame = popup.panel.frame.offsetBy(dx: 20, dy: 20)
         contentView.addSubview(popup.panel)
         
-        initialView.removeFromSuperview()
-        contentView.addSubview(initialView)
-        initialView.frame = contentView.convert(panel.convertFromScreen(initialRect), from: nil)
-        
         return (panel, popup)
         
     }
@@ -226,7 +222,7 @@ public final class ReactionsWindowController : NSObject {
         })
         
         let barInInitial = NSMakeRect(10, 5, initialView.frame.width - 20, initialView.frame.height - 20)
-        let barInScreen = panel.convertToScreen(initialView.convert(barInInitial, to: nil))
+        let barInScreen = initialWindow.convertToScreen(initialView.convert(barInInitial, to: nil))
         popup.initFake(popup.panel.convert(panel.convertFromScreen(barInScreen), from: nil))
 
         overlay.frame = context.window.bounds
@@ -379,6 +375,11 @@ private final class ReactionsPopup {
     let panel: LoomMenuPanel
     private let clip: ReactionsRevealClipView
     private let contentView: NSView
+    private var animator: ConstantDisplayLinkAnimator?
+
+    deinit {
+        animator?.invalidate()
+    }
 
     init(_ content: NSView, theme: TelegramPresentationTheme) {
         let clip = ReactionsRevealClipView(frame: .zero)
@@ -406,8 +407,8 @@ private final class ReactionsPopup {
             fill: NSColor.clear.cgColor,
             scale: System.backingScale,
             cornerRadius: ReactionsPopup.cornerRadius,
-            rim: false,
-            shadow: nil,
+            rim: backdrop == .glass,
+            shadow: backdrop == .glass ? .glassMenu : nil,
             glassHostsContent: false,
             rasterizesVeil: false
         )
@@ -430,6 +431,10 @@ private final class ReactionsPopup {
     }
 
     func initFake(_ bar: NSRect) {
+        if usesGlass {
+            panel.alphaValue = 0
+            return
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         panel.bodyRect = bar
@@ -453,6 +458,12 @@ private final class ReactionsPopup {
         contentView.frame = panel.bounds
         contentView.layer?.opacity = 1
         let reveal = ReactionPickerReveal(source: bar, target: panel.bounds)
+        if usesGlass {
+            panel.alphaValue = 1
+            grow(reveal)
+            CATransaction.commit()
+            return
+        }
         if let layer = clip.layer {
             reveal.animateMask(on: layer)
         }
@@ -460,5 +471,37 @@ private final class ReactionsPopup {
             reveal.animateMaterial(on: layer)
         }
         CATransaction.commit()
+    }
+
+    private func grow(_ reveal: ReactionPickerReveal) {
+        guard let layer = clip.layer, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let mask = CALayer()
+        mask.backgroundColor = NSColor.black.cgColor
+        mask.cornerRadius = ReactionsPopup.cornerRadius
+        if #available(macOS 10.15, *) {
+            mask.cornerCurve = .continuous
+        }
+        let start = CACurrentMediaTime()
+        mask.frame = reveal.frame(at: 0)
+        layer.mask = mask
+        panel.backdropRect = mask.frame
+        let animator = ConstantDisplayLinkAnimator(framesPerSecond: .max, update: { [weak self] _ in
+            guard let self else { return }
+            let elapsed = CACurrentMediaTime() - start
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            if elapsed < ReactionPickerReveal.duration {
+                mask.frame = reveal.frame(at: elapsed)
+                self.panel.backdropRect = mask.frame
+            } else {
+                self.clip.layer?.mask = nil
+                self.panel.backdropRect = nil
+                self.animator?.invalidate()
+                self.animator = nil
+            }
+            CATransaction.commit()
+        })
+        self.animator = animator
+        animator.isPaused = false
     }
 }
